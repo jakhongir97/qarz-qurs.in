@@ -1,0 +1,132 @@
+
+import Foundation
+
+enum APIError: Error {
+    case invalidURL
+    case noData
+    case decodingError
+    case serverError(String)
+    case unauthorized
+}
+
+class APIClient: ObservableObject {
+    static let shared = APIClient()
+    
+    private init() {}
+    
+    func request<T: Decodable>(_ endpoint: APIEndpoints.Path, method: String = "GET", body: Encodable? = nil) async throws -> T {
+        try await performRequest(endpoint, method: method, body: body)
+    }
+
+    func request<T: Decodable>(_ endpoint: APIEndpoints.Path, method: String = "GET", body: [String: Any]) async throws -> T {
+        try await performRequest(endpoint, method: method, body: AnyEncodable(body))
+    }
+    
+    // Helper for Void response (204 or empty body)
+    func requestVoid(_ endpoint: APIEndpoints.Path, method: String = "POST", body: Encodable? = nil) async throws {
+         _ = try await performRequestVoid(endpoint, method: method, body: body)
+    }
+
+    func requestVoid(_ endpoint: APIEndpoints.Path, method: String = "POST", body: [String: Any]) async throws {
+         _ = try await performRequestVoid(endpoint, method: method, body: AnyEncodable(body))
+    }
+
+    // INTERNAL implementation to avoid dup
+    private func performRequest<T: Decodable>(_ endpoint: APIEndpoints.Path, method: String, body: Encodable?) async throws -> T {
+        guard let url = endpoint.url else { throw APIError.invalidURL }
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        
+        if let token = TokenManager.shared.getToken() {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        
+        if let body = body {
+            request.httpBody = try? JSONEncoder().encode(body)
+        }
+        
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let httpResponse = response as? HTTPURLResponse else { throw APIError.serverError("Unknown response") }
+        
+        if httpResponse.statusCode == 401 {
+             DispatchQueue.main.async { TokenManager.shared.clearToken() }
+             throw APIError.unauthorized
+        }
+        
+        if !(200...299).contains(httpResponse.statusCode) { throw APIError.serverError("Status code: \(httpResponse.statusCode)") }
+        
+        do {
+            return try JSONDecoder().decode(T.self, from: data)
+        } catch {
+             throw APIError.decodingError
+        }
+    }
+
+    private func performRequestVoid(_ endpoint: APIEndpoints.Path, method: String, body: Encodable?) async throws -> Void {
+        guard let url = endpoint.url else { throw APIError.invalidURL }
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        
+        if let token = TokenManager.shared.getToken() {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        if let body = body {
+            request.httpBody = try? JSONEncoder().encode(body)
+        }
+        let (_, response) = try await URLSession.shared.data(for: request)
+        guard let httpResponse = response as? HTTPURLResponse else { throw APIError.serverError("Unknown response") }
+         if httpResponse.statusCode == 401 {
+             DispatchQueue.main.async { TokenManager.shared.clearToken() }
+             throw APIError.unauthorized
+        }
+        if !(200...299).contains(httpResponse.statusCode) { throw APIError.serverError("Status code: \(httpResponse.statusCode)") }
+    }
+}
+
+// Type eraser for dictionary encoding
+struct AnyEncodable: Encodable {
+    let value: Any
+
+    init(_ value: Any) {
+        self.value = value
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        if let intVal = value as? Int { try container.encode(intVal) }
+        else if let doubleVal = value as? Double { try container.encode(doubleVal) }
+        else if let strVal = value as? String { try container.encode(strVal) }
+        else if let boolVal = value as? Bool { try container.encode(boolVal) }
+        else if let arrayVal = value as? [Any] {
+            var unkeyedContainer = encoder.unkeyedContainer()
+            for item in arrayVal {
+                 // For simplicity in MVP, assume simple types in array or string
+                 if let i = item as? Int { try unkeyedContainer.encode(i) }
+                 else if let s = item as? String { try unkeyedContainer.encode(s) }
+                 // Recursive handling for AnyEncodable array items would go here for complex objects
+            }
+        } else if let dictVal = value as? [String: Any] {
+             var keyedContainer = encoder.container(keyedBy: DynamicKey.self)
+             for (key, val) in dictVal {
+                 let dynamicKey = DynamicKey(stringValue: key)!
+                 // Simplified encoding logic for flat dictionaries
+                 if let i = val as? Int { try keyedContainer.encode(i, forKey: dynamicKey) }
+                 else if let s = val as? String { try keyedContainer.encode(s, forKey: dynamicKey) }
+                 else if let d = val as? Double { try keyedContainer.encode(d, forKey: dynamicKey) }
+                 else if let b = val as? Bool { try keyedContainer.encode(b, forKey: dynamicKey) }
+                 else if let arr = val as? [Int] { try keyedContainer.encode(arr, forKey: dynamicKey) } 
+             }
+        }
+    }
+}
+
+struct DynamicKey: CodingKey {
+    var stringValue: String
+    init?(stringValue: String) { self.stringValue = stringValue }
+    var intValue: Int?
+    init?(intValue: Int) { return nil }
+}
