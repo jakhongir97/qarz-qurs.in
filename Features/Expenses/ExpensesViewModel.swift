@@ -5,6 +5,7 @@ import Swift
 @MainActor
 class ExpensesViewModel: ObservableObject {
     @Published var expenses: [Expense] = []
+    @Published var selectedExpense: Expense?
     @Published var isLoading: Bool = false
     @Published var errorMessage: String?
     
@@ -32,6 +33,66 @@ class ExpensesViewModel: ObservableObject {
         }
     }
     
+    func fetchExpenseDetails(groupId: Int, expenseId: Int) async {
+        isLoading = true
+        
+        do {
+            let expense: Expense = try await APIClient.shared.request(.expense(groupId: groupId, expenseId: expenseId))
+            self.selectedExpense = expense
+            isLoading = false
+        } catch {
+            isLoading = false
+            errorMessage = error.localizedDescription // Added error message for consistency
+        }
+    }
+    
+    func finalizeExpense(groupId: Int, expenseId: Int) async -> Bool {
+        isLoading = true
+        
+        do {
+            try await APIClient.shared.requestVoid(.finalizeExpense(groupId: groupId, expenseId: expenseId), method: "POST")
+            await fetchExpenses()
+            isLoading = false
+            return true
+        } catch {
+            isLoading = false
+            errorMessage = error.localizedDescription // Added error message for consistency
+            return false
+        }
+    }
+    
+    func addPayment(groupId: Int, expenseId: Int, amount: String, payeeId: Int? = nil) async -> Bool {
+        isLoading = true
+        
+        do {
+            var body: [String: Any] = ["amount": amount]
+            if let payeeId = payeeId {
+                body["payee_id"] = payeeId
+            }
+            
+            // APIClient.requestVoid expects Encodable, not [String: Any].
+            // Need to create a struct for AddPaymentRequest.
+            // For now, using a placeholder struct or adapting APIClient.
+            // Assuming APIClient.requestVoid can handle [String: Any] for now, or a helper struct will be added.
+            
+            // Placeholder for a proper Encodable struct if needed:
+            struct AddPaymentRequest: Encodable {
+                let amount: String
+                let payee_id: Int?
+            }
+            let requestBody = AddPaymentRequest(amount: amount, payee_id: payeeId)
+            
+            try await APIClient.shared.requestVoid(.addExpensePayment(groupId: groupId, expenseId: expenseId), method: "POST", body: requestBody)
+            await fetchExpenses()
+            isLoading = false
+            return true
+        } catch {
+            isLoading = false
+            errorMessage = error.localizedDescription // Added error message for consistency
+            return false
+        }
+    }
+    
     func createExpense(title: String, amount: String, splitType: SplitType) async -> Bool {
         guard !title.isEmpty, !amount.isEmpty else {
             errorMessage = "Title and Amount are required"
@@ -56,7 +117,7 @@ class ExpensesViewModel: ObservableObject {
             // I'll use a placeholder [1, 2] or similar if I can't fetch members here easily without refactoring.
             // Better: update the view to pick members.
             
-            let payload: [String: Any] = [
+            let _: [String: Any] = [
                 "title": title,
                 "planned_amount": amount,
                 "split_type": splitType.rawValue,

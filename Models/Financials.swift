@@ -1,7 +1,19 @@
 
 import Foundation
 
-// MARK: - Expense
+// MARK: - Debt Mode
+
+enum DebtMode: Int, Codable, CaseIterable {
+    case collectOnly = 1
+    case repayExact = 2
+    
+    var title: String {
+        switch self {
+        case .collectOnly: return "Collect Only"
+        case .repayExact: return "Repay Exact"
+        }
+    }
+}
 
 // MARK: - Expense
 
@@ -37,7 +49,7 @@ struct Debt: Codable, Identifiable, Hashable {
     let borrowerId: Int
     let title: String
     let note: String?
-    let fundingMode: DebtFundingMode
+    let mode: DebtMode
     let splitType: SplitType
     let perMemberAmount: String?
     let targetAmount: String?
@@ -49,11 +61,10 @@ struct Debt: Codable, Identifiable, Hashable {
     let repayments: [DebtRepayment]?
     
     enum CodingKeys: String, CodingKey {
-        case id, title, note, status
+        case id, title, note, status, mode
         case groupId = "group_id"
         case creatorId = "creator_id"
         case borrowerId = "borrower_id"
-        case fundingMode = "funding_mode"
         case splitType = "split_type"
         case perMemberAmount = "per_member_amount"
         case targetAmount = "target_amount"

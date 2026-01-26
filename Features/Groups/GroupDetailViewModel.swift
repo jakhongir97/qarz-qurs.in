@@ -17,6 +17,34 @@ class GroupDetailViewModel: ObservableObject {
         self.groupId = groupId
     }
     
+    func addMembers(userIds: [Int]) async -> Bool {
+        isLoading = true
+        
+        do {
+            let body = ["user_ids": userIds]
+            try await APIClient.shared.requestVoid(.addGroupMembers(groupId: groupId), method: "POST", body: body)
+            await fetchGroupDetails()
+            isLoading = false
+            return true
+        } catch {
+            isLoading = false
+            return false
+        }
+    }
+    
+    func leaveGroup() async -> Bool {
+        isLoading = true
+        
+        do {
+            try await APIClient.shared.requestVoid(.leaveGroup(groupId: groupId), method: "POST")
+            isLoading = false
+            return true
+        } catch {
+            isLoading = false
+            return false
+        }
+    }
+    
     func fetchGroupDetails() async {
         isLoading = true
         errorMessage = nil

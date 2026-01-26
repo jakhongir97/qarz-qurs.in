@@ -51,7 +51,7 @@ class DebtsViewModel: ObservableObject {
             // Using placeholder user 1 (currentUser) for now if needed, or API default
             // Correction: Real implementation requires a 'Select Participants' UI. 
             // For now sending simplified request.
-             let body: [String: Any] = [
+            let _: [String: Any] = [
                 "title": title,
                 "amount": amount, // Some APIs take root amount ??
                 "borrower_id": borrowerId,
@@ -63,7 +63,7 @@ class DebtsViewModel: ObservableObject {
              // Re-using the stub logic from before but careful about API strictness.
              // The API requires participants. I will postpone complex creation UI for later task.
              // Just keeping this function simple for now.
-            try await APIClient.shared.requestVoid(.createDebt(groupId: groupId), method: "POST", body: CreateDebtRequest(title: title, note: "App created", borrowerId: borrowerId, splitType: 2, participants: [Participation(userId: borrowerId, plannedAmount: amount)]))
+            try await APIClient.shared.requestVoid(.createDebt(groupId: groupId), method: "POST", body: CreateDebtRequest(title: title, note: "App created", borrowerId: borrowerId, mode: 2, splitType: 2, participants: [Participation(userId: borrowerId, plannedAmount: amount)]))
 
             isLoading = false
             await fetchDebts()
@@ -131,11 +131,12 @@ struct CreateDebtRequest: Codable {
     let title: String
     let note: String
     let borrowerId: Int
+    let mode: Int
     let splitType: Int
     let participants: [Participation]
     
     enum CodingKeys: String, CodingKey {
-        case title, note, participants
+        case title, note, participants, mode
         case borrowerId = "borrower_id"
         case splitType = "split_type"
     }

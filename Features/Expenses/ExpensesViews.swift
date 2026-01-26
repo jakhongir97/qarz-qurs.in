@@ -21,10 +21,12 @@ struct ExpensesListView: View {
             } else {
                 List {
                     ForEach(viewModel.expenses) { expense in
-                        ExpenseRow(expense: expense)
+                        NavigationLink(destination: ExpenseDetailView(groupId: groupId, expense: expense)) {
+                            ExpenseRow(expense: expense)
+                        }
                     }
                 }
-                .listStyle(.plain)
+                .listStyle(.insetGrouped)
             }
         }
         .toolbar {

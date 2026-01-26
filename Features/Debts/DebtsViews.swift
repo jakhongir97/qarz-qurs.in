@@ -78,7 +78,7 @@ struct DebtRow: View {
                         .foregroundColor(AppColors.success)
                 }
                 
-                Text(debt.fundingMode.title)
+                Text(debt.mode.title)
                     .font(.caption2)
                     .foregroundColor(.secondary)
             }

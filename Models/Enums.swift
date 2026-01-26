@@ -67,13 +67,15 @@ enum SplitType: Int, Codable, CaseIterable {
 enum ExpenseStatus: Int, Codable {
     case draft = 1
     case finalized = 2
-    case cancelled = 3
+    case settled = 3
+    case closed = 4
     
     var title: String {
         switch self {
         case .draft: return "Draft"
         case .finalized: return "Finalized"
-        case .cancelled: return "Cancelled"
+        case .settled: return "Settled"
+        case .closed: return "Closed"
         }
     }
 }

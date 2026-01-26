@@ -4,6 +4,7 @@ import SwiftUI
 struct GroupDetailView: View {
     let groupId: Int
     @StateObject private var viewModel: GroupDetailViewModel
+    @State private var showAddMembers = false
     @Environment(\.dismiss) var dismiss
     
     init(groupId: Int) {
@@ -31,7 +32,7 @@ struct GroupDetailView: View {
                                 .multilineTextAlignment(.center)
                         }
                         
-                        Text("\(group.members?.count ?? 1) members")
+                        Text("\(viewModel.members.count) members")
                             .font(.caption)
                             .foregroundStyle(.tertiary)
                     }
@@ -41,12 +42,12 @@ struct GroupDetailView: View {
                 .listRowBackground(Color.clear)
                 
                 Section("Quick Actions") {
-                    NavigationLink(destination: Text("Add Expense")) {
+                    NavigationLink(destination: CreateExpenseView(groupId: groupId, viewModel: ExpensesViewModel(groupId: groupId))) {
                         Label("Add Expense", systemImage: "dollarsign.circle.fill")
                             .symbolRenderingMode(.multicolor)
                     }
                     
-                    NavigationLink(destination: Text("Add Debt")) {
+                    NavigationLink(destination: CreateDebtView(groupId: groupId, viewModel: DebtsViewModel(groupId: groupId))) {
                         Label("Create Debt", systemImage: "signature")
                     }
                     
@@ -72,6 +73,12 @@ struct GroupDetailView: View {
                             }
                         }
                     }
+                    
+                    Button {
+                        showAddMembers = true
+                    } label: {
+                        Label("Add Members", systemImage: "person.badge.plus")
+                    }
                 }
                 
                 Section("Activity") {
@@ -91,6 +98,9 @@ struct GroupDetailView: View {
         }
         .navigationTitle("Group")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showAddMembers) {
+            AddMembersView(groupId: groupId, groupViewModel: viewModel)
+        }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
@@ -103,7 +113,11 @@ struct GroupDetailView: View {
                     Divider()
                     
                     Button(role: .destructive) {
-                        // Leave group
+                        Task {
+                            if await viewModel.leaveGroup() {
+                                dismiss()
+                            }
+                        }
                     } label: {
                         Label("Leave Group", systemImage: "rectangle.portrait.and.arrow.right")
                     }

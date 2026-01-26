@@ -55,8 +55,11 @@ struct MainTabView: View {
     }
 }
 
+
 struct ProfileView: View {
     @EnvironmentObject var appState: AppState
+    @State private var showEditName = false
+    @State private var showDeleteConfirmation = false
     
     var body: some View {
         List {
@@ -68,9 +71,9 @@ struct ProfileView: View {
                             .frame(width: 60, height: 60)
                             .foregroundStyle(.tint)
                         
-                        VStack(alignment: .leading) {
-                            if let firstName = user.firstName {
-                                Text(firstName)
+                        VStack(alignment: .leading, spacing: 4) {
+                            if let firstName = user.firstName, let lastName = user.lastName {
+                                Text("\(firstName) \(lastName)")
                                     .font(.title2)
                                     .bold()
                             }
@@ -81,10 +84,24 @@ struct ProfileView: View {
                     }
                     .padding(.vertical, 8)
                 }
+                
+                Section {
+                    Button {
+                        showEditName = true
+                    } label: {
+                        Label("Edit Name", systemImage: "pencil")
+                    }
+                    
+                    NavigationLink(destination: ContactsView()) {
+                        Label("Contacts", systemImage: "person.2")
+                    }
+                } header: {
+                    Text("Account")
+                }
             }
             
             Section {
-                Button(role: .destructive) {
+                Button {
                     Task {
                         await appState.logout()
                     }
@@ -92,7 +109,32 @@ struct ProfileView: View {
                     Label("Log Out", systemImage: "rectangle.portrait.and.arrow.right")
                 }
             }
+            
+            Section {
+                Button(role: .destructive) {
+                    showDeleteConfirmation = true
+                } label: {
+                    Label("Delete Account", systemImage: "trash")
+                }
+            } footer: {
+                Text("This action cannot be undone")
+            }
         }
         .navigationTitle("Profile")
+        .sheet(isPresented: $showEditName) {
+            if let user = appState.currentUser {
+                EditNameView(user: user)
+            }
+        }
+        .confirmationDialog("Delete Account?", isPresented: $showDeleteConfirmation, titleVisibility: .visible) {
+            Button("Delete Account", role: .destructive) {
+                Task {
+                    _ = await appState.deleteAccount()
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Your account and all data will be permanently deleted")
+        }
     }
 }
