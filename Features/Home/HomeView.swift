@@ -68,7 +68,7 @@ struct HomeView: View {
                 Text("Account")
             }
         }
-        .navigationTitle("WePay")
+        .navigationTitle("Qarz-Qurs")
         .listStyle(.insetGrouped)
     }
 }

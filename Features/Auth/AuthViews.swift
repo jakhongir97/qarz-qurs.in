@@ -14,7 +14,7 @@ struct RequestOTPView: View {
                             .font(.system(size: 60))
                             .foregroundStyle(.tint)
                         
-                        Text("WePay")
+                        Text("Qarz-Qurs")
                             .font(.largeTitle)
                             .bold()
                         
@@ -69,6 +69,7 @@ struct RequestOTPView: View {
             .navigationTitle("Welcome")
             .navigationBarTitleDisplayMode(.large)
             .scrollDismissesKeyboard(.interactively)
+            .dismissKeyboardOnTap()
             .keyboardToolbar()
             .navigationDestination(isPresented: $viewModel.navigateToVerify) {
                 VerifyOTPView(viewModel: viewModel)
@@ -167,6 +168,7 @@ struct VerifyOTPView: View {
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
         .keyboardToolbar()
+        .dismissKeyboardOnTap()
         .onAppear {
             isCodeFocused = true
         }

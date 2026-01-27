@@ -19,10 +19,10 @@ struct ContactsView: View {
                     Label("Sync Phone Contacts", systemImage: "arrow.triangle.2.circlepath")
                 }
             } footer: {
-                Text("Scan your address book to find friends on WePay.")
+                Text("Scan your address book to find friends on Qarz-Qurs.")
             }
             
-            Section("Friends on WePay") {
+            Section("Friends on Qarz-Qurs") {
                 if viewModel.isLoading {
                     ProgressView().frame(maxWidth: .infinity)
                 } else if viewModel.contacts.isEmpty {
@@ -85,6 +85,7 @@ struct ContactsView: View {
                         .disabled(invitePhone.isEmpty)
                     }
                 }
+                .dismissKeyboardOnTap()
             }
         }
     }

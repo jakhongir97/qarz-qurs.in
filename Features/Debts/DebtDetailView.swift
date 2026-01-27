@@ -158,6 +158,7 @@ struct DebtDetailView: View {
                 .navigationTitle(viewModel.selectedDebt?.status == .open ? "Contribute" : "Repay")
                 .navigationBarTitleDisplayMode(.inline)
                 .keyboardToolbar()
+                .dismissKeyboardOnTap()
                 .presentationDetents([.medium])
             }
         }

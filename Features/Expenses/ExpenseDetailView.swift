@@ -52,6 +52,7 @@ struct ExpensePaymentView: View {
             .navigationTitle("Pay Expense")
             .navigationBarTitleDisplayMode(.inline)
             .keyboardToolbar()
+            .dismissKeyboardOnTap()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
