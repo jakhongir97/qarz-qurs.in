@@ -16,6 +16,6 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.WePay
         INFOPLIST_KEY_CFBundleDisplayName: "WePay"
-        INFOPLIST_KEY_UILaunchScreen_Generation: true
+        INFOPLIST_KEY_UILaunchStoryboardName: LaunchScreen
         GENERATE_INFOPLIST_FILE: YES
         ENABLE_PREVIEWS: YES
