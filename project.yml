@@ -11,6 +11,7 @@ targets:
       - Core
       - Models
       - Features
+      - Resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.WePay
