@@ -10,10 +10,9 @@ struct RequestOTPView: View {
             Form {
                 Section {
                     VStack(spacing: 16) {
-                        Image(systemName: "creditcard.fill")
-                            .font(.system(size: 60))
-                            .foregroundStyle(.tint)
-                        
+                        QarzQursLogo(size: 61)
+                            .foregroundStyle(.primary)
+
                         Text("Qarz-Qurs")
                             .font(.largeTitle)
                             .bold()
