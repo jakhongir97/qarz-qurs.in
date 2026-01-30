@@ -1,6 +1,6 @@
-# WePay iOS App
+# Qarz-Qurs iOS App
 
-This folder contains the source code and Xcode project for the WePay iOS Application.
+This folder contains the source code and Xcode project for the Qarz-Qurs iOS Application.
 
 ## Getting Started
 

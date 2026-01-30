@@ -4,7 +4,7 @@ import Swift
 
 @MainActor
 class GroupsViewModel: ObservableObject {
-    @Published var groups: [Group] = []
+    @Published var groups: [AppGroup] = []
     @Published var isLoading: Bool = false
     @Published var errorMessage: String?
     

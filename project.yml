@@ -1,6 +1,6 @@
 name: WePay
 options:
-  bundleIdPrefix: com.example
+  bundleIdPrefix: uz.qarz-qrus.in
 targets:
   WePay:
     type: application
@@ -14,8 +14,8 @@ targets:
       - Resources
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.example.WePay
-        INFOPLIST_KEY_CFBundleDisplayName: "WePay"
+        PRODUCT_BUNDLE_IDENTIFIER: uz.qarz-qrus.in
+        INFOPLIST_KEY_CFBundleDisplayName: "Qarz-Qurs"
         INFOPLIST_KEY_UILaunchStoryboardName: LaunchScreen
         GENERATE_INFOPLIST_FILE: YES
         ENABLE_PREVIEWS: YES

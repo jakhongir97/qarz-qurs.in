@@ -36,6 +36,7 @@ struct APIEndpoints {
         case listBundles(groupId: Int)
         case createBundle(groupId: Int)
         case bundle(groupId: Int, bundleId: Int)
+        case obligations
         
         var string: String {
             switch self {
@@ -70,6 +71,7 @@ struct APIEndpoints {
             case .listBundles(let groupId): return "/groups/\(groupId)/expense-bundles"
             case .createBundle(let groupId): return "/groups/\(groupId)/expense-bundles"
             case .bundle(let groupId, let bundleId): return "/groups/\(groupId)/expense-bundles/\(bundleId)"
+            case .obligations: return "/obligations"
             }
         }
         

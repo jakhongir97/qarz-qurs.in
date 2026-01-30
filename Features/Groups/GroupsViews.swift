@@ -7,29 +7,42 @@ struct GroupsListView: View {
     @State private var showCreateSheet = false
     
     var body: some View {
-        List {
+        ZStack {
+            AppColors.backgroundDark.ignoresSafeArea()
+            
             if viewModel.isLoading {
                 ProgressView()
-                    .frame(maxWidth: .infinity)
-                    .listRowBackground(Color.clear)
+                    .tint(.white)
             } else if viewModel.groups.isEmpty {
+                // Empty State
                 ContentUnavailableView {
-                    Label("No Groups", systemImage: "person.3")
+                    Label("No Groups Yet", systemImage: "person.3.fill")
                 } description: {
-                    Text("Create a group to split expenses with friends")
+                    Text("Create a group to start splitting expenses")
                 } actions: {
                     Button("Create Group") {
                         showCreateSheet = true
                     }
-                    .buttonStyle(.borderedProminent)
                 }
-                .listRowBackground(Color.clear)
+                .foregroundStyle(.white)
             } else {
-                ForEach(viewModel.groups) { group in
-                    NavigationLink(destination: GroupDetailView(groupId: group.id)) {
-                        GroupRow(group: group)
+                List {
+                    ForEach(viewModel.groups) { group in
+                        ZStack {
+                            NavigationLink(destination: GroupDetailView(groupId: group.id)) {
+                                EmptyView()
+                            }
+                            .opacity(0)
+                            
+                            GroupRow(group: group)
+                        }
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
                     }
                 }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
             }
         }
         .navigationTitle("Groups")
@@ -39,55 +52,72 @@ struct GroupsListView: View {
                     showCreateSheet = true
                 } label: {
                     Image(systemName: "plus")
+                        .foregroundStyle(.white)
                 }
             }
         }
         .sheet(isPresented: $showCreateSheet) {
             CreateGroupView(viewModel: viewModel)
         }
-        .refreshable {
+        .task {
             await viewModel.fetchGroups()
         }
-        .task {
+        .refreshable {
             await viewModel.fetchGroups()
         }
     }
 }
 
 struct GroupRow: View {
-    let group: Group
+    let group: AppGroup
+    
+    // Helper to get initials
+    var initials: String {
+        let words = group.title.split(separator: " ")
+        if let first = words.first?.first {
+            if words.count > 1, let second = words.last?.first {
+                return "\(first)\(second)".uppercased()
+            }
+            return String(first).uppercased()
+        }
+        return "?"
+    }
     
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "person.3.fill")
-                .font(.title2)
-                .foregroundStyle(.tint)
-                .frame(width: 44, height: 44)
-                .background(Color.accentColor.opacity(0.15))
-                .clipShape(Circle())
+        HStack(spacing: 16) {
+            // Avatar
+            ZStack {
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: 50, height: 50)
+                Text(initials)
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(.black)
+            }
             
+            // Content
             VStack(alignment: .leading, spacing: 4) {
                 Text(group.title)
-                    .font(.headline)
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
                 
-                if let description = group.description, !description.isEmpty {
-                    Text(description)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                
-                Text("\(group.members?.count ?? 1) members")
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
+                // Description
+                Text(group.description ?? "No description")
+                    .font(.system(size: 14))
+                    .foregroundStyle(Color(hex: "8E8E93"))
+                    .lineLimit(1)
             }
             
             Spacer()
             
+            // Navigation chevron
             Image(systemName: "chevron.right")
-                .font(.caption)
-                .foregroundStyle(.tertiary)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(Color(hex: "8E8E93"))
         }
-        .padding(.vertical, 4)
+        .padding(16)
+        .background(Color(hex: "1C1C1E"))
+        .clipShape(RoundedRectangle(cornerRadius: 20))
     }
 }

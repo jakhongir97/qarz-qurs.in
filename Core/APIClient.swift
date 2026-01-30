@@ -47,8 +47,16 @@ class APIClient: ObservableObject {
             request.httpBody = try? JSONEncoder().encode(body)
         }
         
+        print("🚀 [Request] \(method) \(url.absoluteString)")
+        if let headers = request.allHTTPHeaderFields { print("   Headers: \(headers)") }
+
+        logJSON(request.httpBody, label: "Request Body")
+        
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let httpResponse = response as? HTTPURLResponse else { throw APIError.serverError("Unknown response") }
+        
+        print("📥 [Response] \(httpResponse.statusCode) \(url.absoluteString)")
+        logJSON(data, label: "Response Body")
         
         if httpResponse.statusCode == 401 {
              DispatchQueue.main.async { TokenManager.shared.clearToken() }
@@ -60,6 +68,7 @@ class APIClient: ObservableObject {
         do {
             return try JSONDecoder().decode(T.self, from: data)
         } catch {
+             print("❌ Decoding Error: \(error)")
              throw APIError.decodingError
         }
     }
@@ -77,13 +86,40 @@ class APIClient: ObservableObject {
         if let body = body {
             request.httpBody = try? JSONEncoder().encode(body)
         }
-        let (_, response) = try await URLSession.shared.data(for: request)
+        
+        print("🚀 [Request Void] \(method) \(url.absoluteString)")
+        if let headers = request.allHTTPHeaderFields { print("   Headers: \(headers)") }
+
+        logJSON(request.httpBody, label: "Request Body")
+        
+        let (data, response) = try await URLSession.shared.data(for: request)
         guard let httpResponse = response as? HTTPURLResponse else { throw APIError.serverError("Unknown response") }
+        
+        print("📥 [Response Void] \(httpResponse.statusCode) \(url.absoluteString)")
+        logJSON(data, label: "Response Body")
+
          if httpResponse.statusCode == 401 {
              DispatchQueue.main.async { TokenManager.shared.clearToken() }
              throw APIError.unauthorized
         }
         if !(200...299).contains(httpResponse.statusCode) { throw APIError.serverError("Status code: \(httpResponse.statusCode)") }
+    }
+    func logJSON(_ data: Data?, label: String) {
+        guard let data = data, !data.isEmpty else { return }
+        do {
+            let jsonObject = try JSONSerialization.jsonObject(with: data, options: [])
+            let prettyData = try JSONSerialization.data(withJSONObject: jsonObject, options: [.prettyPrinted])
+            if let prettyString = String(data: prettyData, encoding: .utf8) {
+                print("   \(label): \n\(prettyString)")
+                return
+            }
+        } catch {
+            // Not valid JSON, just print string
+        }
+        
+        if let string = String(data: data, encoding: .utf8) {
+            print("   \(label): \(string)")
+        }
     }
 }
 

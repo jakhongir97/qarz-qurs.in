@@ -9,167 +9,215 @@ struct DebtDetailView: View {
     
     var body: some View {
         ZStack {
-            AppColors.background.ignoresSafeArea()
+            Color.black.ignoresSafeArea()
             
             if viewModel.isLoading && viewModel.selectedDebt == nil {
                 ProgressView()
+                    .tint(.white)
             } else if let debt = viewModel.selectedDebt {
                 ScrollView {
-                    VStack(spacing: 20) {
+                    VStack(spacing: 24) {
                         // Header
-                        VStack(spacing: 10) {
+                        VStack(spacing: 12) {
                             Text(debt.title)
-                                .font(.title2)
-                                .bold()
-                                .foregroundColor(AppColors.textPrimary)
+                                .font(.system(size: 28, weight: .bold))
+                                .foregroundStyle(.white)
                             
+                            // Status Badge
                             Text(debt.status.title.uppercased())
-                                .font(.caption)
-                                .fontWeight(.bold)
-                                .padding(6)
+                                .font(.system(size: 11, weight: .bold))
+                                .tracking(1.5)
+                                .foregroundStyle(statusColor(debt.status))
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
                                 .background(statusColor(debt.status).opacity(0.2))
-                                .foregroundColor(statusColor(debt.status))
-                                .cornerRadius(4)
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
                             
                             if let target = debt.targetAmount {
-                                Text("Target: \(target) UZS")
-                                    .font(.headline)
-                                    .foregroundColor(AppColors.textSecondary)
+                                Text("\(target) UZS")
+                                    .font(.system(size: 32, weight: .bold))
+                                    .foregroundStyle(.white)
                             }
                         }
-                        .padding()
+                        .padding(.top, 20)
                         
-                        // Funding Progress (if Open or Active)
-                        VStack(alignment: .leading) {
+                        // Funding Progress
+                        VStack(alignment: .leading, spacing: 16) {
                             Text("FUNDING PROGRESS")
-                                .font(.caption)
-                                .fontWeight(.bold)
-                                .foregroundColor(AppColors.textSecondary)
-                                .tracking(1.0)
+                                .font(.system(size: 11, weight: .bold))
+                                .tracking(1.5)
+                                .foregroundStyle(Color(hex: "8E8E93"))
                             
                             // Calculate total contributed
                             let totalContributed = (debt.contributions ?? []).reduce(0.0) { $0 + $1.amount }
                             let target = Double(debt.targetAmount ?? "0") ?? 1.0
                             let progress = min(totalContributed / max(target, 1.0), 1.0)
                             
-                            ProgressView(value: progress)
-                                .tint(AppColors.success)
-                            
-                            HStack {
-                                Text("\(Int(totalContributed))")
-                                Spacer()
-                                Text("\(Int(target))")
+                            VStack(spacing: 8) {
+                                ProgressView(value: progress)
+                                    .tint(.white)
+                                
+                                HStack {
+                                    Text("\(Int(totalContributed))")
+                                        .font(.system(size: 13, weight: .medium))
+                                    Spacer()
+                                    Text("\(Int(target))")
+                                        .font(.system(size: 13, weight: .medium))
+                                }
+                                .foregroundStyle(Color(hex: "8E8E93"))
                             }
-                            .font(.caption)
-                            .foregroundColor(AppColors.textSecondary)
                         }
-                        .padding()
+                        .padding(20)
+                        .background(Color(hex: "1C1C1E"))
+                        .clipShape(RoundedRectangle(cornerRadius: 24))
+                        .padding(.horizontal, 24)
                         
                         // Contributions List
                         if let contributions = debt.contributions, !contributions.isEmpty {
-                            VStack(alignment: .leading, spacing: 15) {
+                            VStack(alignment: .leading, spacing: 12) {
                                 Text("CONTRIBUTIONS")
-                                    .font(.caption)
-                                    .fontWeight(.bold)
-                                    .foregroundColor(AppColors.textSecondary)
+                                    .font(.system(size: 11, weight: .bold))
+                                    .tracking(1.5)
+                                    .foregroundStyle(Color(hex: "8E8E93"))
+                                    .padding(.horizontal, 24)
                                 
-                                ForEach(contributions) { contribution in
-                                    HStack {
-                                        Image(systemName: "person.circle")
-                                            .foregroundColor(AppColors.textSecondary)
-                                        Text("User #\(contribution.payerId)")
-                                            .foregroundColor(AppColors.textPrimary)
-                                        Spacer()
-                                        Text("+\(Int(contribution.amount))")
-                                            .bold()
-                                            .foregroundColor(AppColors.success)
+                                VStack(spacing: 12) {
+                                    ForEach(contributions) { contribution in
+                                        HStack {
+                                            Image(systemName: "person.circle.fill")
+                                                .font(.system(size: 24))
+                                                .foregroundStyle(Color(hex: "8E8E93"))
+                                            
+                                            Text("User #\(contribution.payerId)")
+                                                .font(.system(size: 15, weight: .semibold))
+                                                .foregroundStyle(.white)
+                                            
+                                            Spacer()
+                                            
+                                            Text("+\(Int(contribution.amount))")
+                                                .font(.system(size: 15, weight: .bold))
+                                                .foregroundStyle(.green)
+                                        }
+                                        .padding(16)
+                                        .background(Color(hex: "1C1C1E"))
+                                        .clipShape(RoundedRectangle(cornerRadius: 20))
                                     }
-                                    .padding(.vertical, 4)
-                                    Divider().background(Color.gray.opacity(0.2))
                                 }
+                                .padding(.horizontal, 24)
                             }
-                            .padding()
                         }
                         
-                        // Actions
-                        if debt.status == .open {
-                            Button(action: { showContributeSheet = true }) {
-                                Text("Contribute Funds")
-                                    .bold()
-                                    .frame(maxWidth: .infinity)
-                                    .padding()
-                                    .background(AppColors.primary)
-                                    .foregroundColor(.black)
-                                    .cornerRadius(12)
+                        // Action Buttons
+                        VStack(spacing: 12) {
+                            if debt.status == .open {
+                                Button {
+                                    showContributeSheet = true
+                                } label: {
+                                    Text("Contribute Funds")
+                                        .font(.system(size: 17, weight: .bold))
+                                        .foregroundStyle(.black)
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: 56)
+                                        .background(.white)
+                                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                                }
+                                
+                                Button {
+                                    Task { await viewModel.finalizeFunding(debtId: debt.id) }
+                                } label: {
+                                    Text("Finalize Funding")
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .foregroundStyle(.white.opacity(0.6))
+                                }
+                            } else if debt.status == .active {
+                                Button {
+                                    showContributeSheet = true
+                                } label: {
+                                    Text("Repay Debt")
+                                        .font(.system(size: 17, weight: .bold))
+                                        .foregroundStyle(.white)
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: 56)
+                                        .background(Color(hex: "1C1C1E"))
+                                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                                }
                             }
-                            .padding(.horizontal)
-                            
-                            // If Borrower (assuming we know ID, for now just showing button to test API)
-                            Button(action: {
-                                Task { await viewModel.finalizeFunding(debtId: debt.id) }
-                            }) {
-                                Text("Finalize Funding")
-                                    .bold()
-                                    .foregroundColor(AppColors.primary)
-                            }
-                            .padding()
-                        } else if debt.status == .active {
-                             Button(action: { showContributeSheet = true }) {
-                                Text("Repay Debt")
-                                    .bold()
-                                    .frame(maxWidth: .infinity)
-                                    .padding()
-                                    .background(AppColors.error) // Repayment is loss of money
-                                    .foregroundColor(.white)
-                                    .cornerRadius(12)
-                            }
-                            .padding(.horizontal)
                         }
+                        .padding(.horizontal, 24)
+                        .padding(.bottom, 40)
                     }
                 }
             } else {
                 Text("Debt not found")
-                    .foregroundColor(AppColors.textSecondary)
+                    .foregroundStyle(Color(hex: "8E8E93"))
             }
         }
+        .navigationTitle("Debt Details")
+        .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             Task { await viewModel.fetchDebtDetails(debtId: debtId) }
         }
         .sheet(isPresented: $showContributeSheet) {
             NavigationStack {
-                Form {
-                    TextField("Amount", text: $contributionAmount)
-                        .keyboardType(.decimalPad)
+                ZStack {
+                    Color.black.ignoresSafeArea()
                     
-                    Button("Submit") {
-                        Task {
-                             if let amount = Double(contributionAmount) {
-                                if viewModel.selectedDebt?.status == .open {
-                                    _ = await viewModel.contribute(debtId: debtId, amount: amount)
-                                } else {
-                                    _ = await viewModel.repay(debtId: debtId, amount: amount)
+                    VStack(spacing: 24) {
+                        TextField("Amount", text: $contributionAmount)
+                            .font(.system(size: 17, weight: .medium))
+                            .foregroundStyle(.white)
+                            .padding(18)
+                            .background(Color(hex: "1C1C1E"))
+                            .clipShape(RoundedRectangle(cornerRadius: 16))
+                            .keyboardType(.decimalPad)
+                        
+                        Button {
+                            Task {
+                                if let amount = Double(contributionAmount) {
+                                    if viewModel.selectedDebt?.status == .open {
+                                        _ = await viewModel.contribute(debtId: debtId, amount: amount)
+                                    } else {
+                                        _ = await viewModel.repay(debtId: debtId, amount: amount)
+                                    }
+                                    showContributeSheet = false
+                                    contributionAmount = ""
                                 }
-                                showContributeSheet = false
-                                contributionAmount = ""
-                             }
+                            }
+                        } label: {
+                            Text("Submit")
+                                .font(.system(size: 17, weight: .bold))
+                                .foregroundStyle(.black)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 56)
+                                .background(.white)
+                                .clipShape(RoundedRectangle(cornerRadius: 16))
                         }
+                        
+                        Spacer()
                     }
+                    .padding(24)
                 }
                 .navigationTitle(viewModel.selectedDebt?.status == .open ? "Contribute" : "Repay")
                 .navigationBarTitleDisplayMode(.inline)
-                .keyboardToolbar()
-                .dismissKeyboardOnTap()
-                .presentationDetents([.medium])
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") {
+                            showContributeSheet = false
+                        }
+                        .foregroundStyle(Color(hex: "8E8E93"))
+                    }
+                }
             }
+            .presentationDetents([.medium])
         }
     }
     
     func statusColor(_ status: DebtStatus) -> Color {
         switch status {
-        case .open: return Color.orange
-        case .active: return Color.blue
-        case .settled: return AppColors.success
-        case .cancelled: return Color.gray
+        case .open: return .orange
+        case .active: return .blue
+        case .settled: return .green
+        case .cancelled: return .gray
         }
     }
 }

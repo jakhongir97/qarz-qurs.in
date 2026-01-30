@@ -68,7 +68,7 @@ struct ExpenseRow: View {
             Spacer()
             
             VStack(alignment: .trailing, spacing: 2) {
-                Text(expense.totalPaid)
+                Text("\(expense.totalPaid) UZS")
                     .font(.headline)
                     .bold()
                     .foregroundColor(AppColors.error) // Expenses are money going out usually

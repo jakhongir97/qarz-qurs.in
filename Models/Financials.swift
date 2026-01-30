@@ -26,8 +26,8 @@ struct Expense: Codable, Identifiable, Hashable {
     let note: String?
     let status: ExpenseStatus
     let splitType: SplitType
-    let plannedAmount: String
-    let totalPaid: String
+    let plannedAmount: Int
+    let totalPaid: Int
     
     enum CodingKeys: String, CodingKey {
         case id, title, note, status
@@ -38,6 +38,14 @@ struct Expense: Codable, Identifiable, Hashable {
         case plannedAmount = "planned_amount"
         case totalPaid = "total_paid"
     }
+}
+
+struct ExpenseListResponse: Codable {
+    let data: [Expense]
+}
+
+struct ExpenseResponse: Codable {
+    let data: Expense
 }
 
 // MARK: - Debt

@@ -3,7 +3,7 @@ import Foundation
 
 // MARK: - Group
 
-struct Group: Codable, Identifiable, Hashable {
+struct AppGroup: Codable, Identifiable, Hashable {
     let id: Int
     let title: String
     let description: String?
@@ -20,13 +20,13 @@ struct Group: Codable, Identifiable, Hashable {
 }
 
 struct GroupListResponse: Codable {
-    let data: [Group]
+    let data: [AppGroup]
     let current_page: Int?
     let total: Int?
 }
 
 struct GroupResponse: Codable {
-    let data: Group
+    let data: AppGroup
 }
 
 // MARK: - Group Member

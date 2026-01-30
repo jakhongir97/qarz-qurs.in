@@ -10,47 +10,104 @@ struct CreateBundleView: View {
     
     var body: some View {
         NavigationStack {
-            Form {
-                Section(header: Text("Bundle Detail")) {
-                    TextField("Title (e.g. Ski Trip)", text: $title)
-                    TextField("Note", text: $note)
-                }
+            ZStack {
+                Color.black.ignoresSafeArea()
                 
-                Section {
-                    Button(action: {
-                        Task {
-                            if await viewModel.createBundle(title: title, note: note) {
-                                dismiss()
+                ScrollView {
+                    VStack(spacing: 32) {
+                        // Header Icon
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 24)
+                                .fill(.white.opacity(0.1))
+                                .frame(width: 80, height: 80)
+                            
+                            Image(systemName: "square.stack.3d.up.fill")
+                                .font(.system(size: 32, weight: .semibold))
+                                .foregroundStyle(.white)
+                        }
+                        .padding(.top, 40)
+                        
+                        VStack(spacing: 8) {
+                            Text("Create Bundle")
+                                .font(.system(size: 28, weight: .bold))
+                                .foregroundStyle(.white)
+                            
+                            Text("Group expenses together")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(Color(hex: "8E8E93"))
+                        }
+                        
+                        // Form Inputs
+                        VStack(spacing: 20) {
+                            // Title Input
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("TITLE")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .tracking(1.5)
+                                    .foregroundStyle(Color(hex: "8E8E93"))
+                                
+                                TextField("", text: $title, prompt: Text("Ski Trip").foregroundColor(.white.opacity(0.3)))
+                                    .font(.system(size: 17, weight: .medium))
+                                    .foregroundStyle(.white)
+                                    .padding(18)
+                                    .background(Color(hex: "1C1C1E"))
+                                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                            }
+                            
+                            // Note Input
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("NOTE (OPTIONAL)")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .tracking(1.5)
+                                    .foregroundStyle(Color(hex: "8E8E93"))
+                                
+                                TextField("", text: $note, prompt: Text("Add details...").foregroundColor(.white.opacity(0.3)))
+                                    .font(.system(size: 17, weight: .medium))
+                                    .foregroundStyle(.white)
+                                    .padding(18)
+                                    .background(Color(hex: "1C1C1E"))
+                                    .clipShape(RoundedRectangle(cornerRadius: 16))
                             }
                         }
-                    }) {
-                        if viewModel.isLoading {
-                            ProgressView()
-                        } else {
-                            Text("Create Bundle")
-                                .bold()
+                        .padding(.horizontal, 24)
+                        
+                        // Create Button
+                        Button {
+                            Task {
+                                if await viewModel.createBundle(title: title, note: note) {
+                                    dismiss()
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 8) {
+                                if viewModel.isLoading {
+                                    ProgressView()
+                                        .tint(.black)
+                                } else {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .font(.system(size: 20, weight: .bold))
+                                    
+                                    Text("Create Bundle")
+                                        .font(.system(size: 17, weight: .bold))
+                                }
+                            }
+                            .foregroundStyle(.black)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 56)
+                            .background(.white)
+                            .clipShape(RoundedRectangle(cornerRadius: 16))
+                            .opacity(title.isEmpty ? 0.5 : 1.0)
                         }
+                        .disabled(title.isEmpty || viewModel.isLoading)
+                        .padding(.horizontal, 24)
+                        
+                        Spacer()
                     }
-                    .disabled(title.isEmpty || viewModel.isLoading)
-                    .frame(maxWidth: .infinity)
-                    .listRowBackground(Color.clear)
-                    .buttonStyle(.borderedProminent)
-                    .tint(AppColors.primary)
-                    .foregroundColor(AppColors.background)
                 }
             }
             .navigationTitle("New Bundle")
             .navigationBarTitleDisplayMode(.inline)
             .scrollDismissesKeyboard(.interactively)
-            .keyboardToolbar()
-            .dismissKeyboardOnTap()
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
-                        dismiss()
-                    }
-                }
-            }
         }
     }
 }

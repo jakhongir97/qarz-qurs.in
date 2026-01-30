@@ -4,10 +4,11 @@ import Swift
 
 @MainActor
 class GroupDetailViewModel: ObservableObject {
-    @Published var group: Group?
+    @Published var group: AppGroup?
     @Published var members: [GroupMember] = []
     @Published var expenses: [Expense] = []
     @Published var debts: [Debt] = []
+    @Published var bundles: [ExpenseBundle] = []
     @Published var isLoading: Bool = false
     @Published var errorMessage: String?
     
@@ -45,6 +46,7 @@ class GroupDetailViewModel: ObservableObject {
         }
     }
     
+    
     func fetchGroupDetails() async {
         isLoading = true
         errorMessage = nil
@@ -55,13 +57,49 @@ class GroupDetailViewModel: ObservableObject {
             self.group = groupResponse.data
             
             // Fetch members
-             let membersResponse: GroupMemberListResponse = try await APIClient.shared.request(.groupMembers(groupId: groupId))
-             self.members = membersResponse.data
+            let membersResponse: GroupMemberListResponse = try await APIClient.shared.request(.groupMembers(groupId: groupId))
+            self.members = membersResponse.data
+            
+            // Fetch expenses
+            await fetchExpenses()
+            
+            // Fetch debts
+            await fetchDebts()
+            
+            // Fetch bundles
+            await fetchBundles()
             
             isLoading = false
         } catch {
             isLoading = false
             errorMessage = error.localizedDescription
+        }
+    }
+    
+    func fetchExpenses() async {
+        do {
+            let response: ExpenseListResponse = try await APIClient.shared.request(.listExpenses(groupId: groupId))
+            self.expenses = response.data
+        } catch {
+            print("Failed to fetch expenses: \(error)")
+        }
+    }
+    
+    func fetchDebts() async {
+        do {
+            let response: DebtListResponse = try await APIClient.shared.request(.listDebts(groupId: groupId))
+            self.debts = response.data
+        } catch {
+            print("Failed to fetch debts: \(error)")
+        }
+    }
+    
+    func fetchBundles() async {
+        do {
+            let response: BundleListResponse = try await APIClient.shared.request(.listBundles(groupId: groupId))
+            self.bundles = response.data
+        } catch {
+            print("Failed to fetch bundles: \(error)")
         }
     }
 }

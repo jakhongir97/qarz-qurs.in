@@ -48,9 +48,9 @@ class AppState: ObservableObject {
     func updateName(firstName: String, lastName: String) async -> Bool {
         do {
             let body = ["first_name": firstName, "last_name": lastName]
-            let user: User = try await APIClient.shared.request(.updateName, method: "PUT", body: body)
+            let response: APIResponse<User> = try await APIClient.shared.request(.updateName, method: "PUT", body: body)
             await MainActor.run {
-                self.currentUser = user
+                self.currentUser = response.data
             }
             return true
         } catch {
@@ -115,3 +115,6 @@ class AppState: ObservableObject {
         }
     }
 }
+// Checked AppState, it holds isLoggedIn logic.
+// I need to verify WePayApp.swift or ContentView.swift to see how it routes to MainTabView vs AuthView.
+// Assuming it was showing HomeView() before, I should check that file.

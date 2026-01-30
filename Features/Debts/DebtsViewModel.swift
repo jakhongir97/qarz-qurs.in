@@ -40,30 +40,34 @@ class DebtsViewModel: ObservableObject {
         }
     }
     
-    func createDebt(title: String, amount: String, borrowerId: Int) async -> Bool {
-        guard !title.isEmpty, !amount.isEmpty else {
-            errorMessage = "Title and Amount are required"
+    func createDebt(title: String, amount: String, borrowerId: Int, lenderIds: [Int]) async -> Bool {
+        guard !title.isEmpty, !amount.isEmpty, !lenderIds.isEmpty else {
+            errorMessage = "Title, Amount, and at least one lender are required"
             return false
         }
+        
         isLoading = true
         do {
-            // Placeholder participants for now, fully implementing flexible participation is complex UI work
-            // Using placeholder user 1 (currentUser) for now if needed, or API default
-            // Correction: Real implementation requires a 'Select Participants' UI. 
-            // For now sending simplified request.
-            let _: [String: Any] = [
-                "title": title,
-                "amount": amount, // Some APIs take root amount ??
-                "borrower_id": borrowerId,
-                // "participants": ... needs implementation
-             ]
-             // Fallback to simple create for MVP or partial implementation
-             // Actually let's assume the user just wants to broadcast a debt request.
-             
-             // Re-using the stub logic from before but careful about API strictness.
-             // The API requires participants. I will postpone complex creation UI for later task.
-             // Just keeping this function simple for now.
-            try await APIClient.shared.requestVoid(.createDebt(groupId: groupId), method: "POST", body: CreateDebtRequest(title: title, note: "App created", borrowerId: borrowerId, mode: 2, splitType: 2, participants: [Participation(userId: borrowerId, plannedAmount: amount)]))
+            // Create equal split participants from lenderIds
+            let splitAmount = Int(amount) ?? 0
+            let perPersonAmount = splitAmount / lenderIds.count
+            
+            let participants = lenderIds.map { userId in
+                Participation(userId: userId, plannedAmount: String(perPersonAmount))
+            }
+            
+            try await APIClient.shared.requestVoid(
+                .createDebt(groupId: groupId), 
+                method: "POST", 
+                body: CreateDebtRequest(
+                    title: title, 
+                    note: "Created from app", 
+                    borrowerId: borrowerId, 
+                    mode: 2, 
+                    splitType: 2, 
+                    participants: participants
+                )
+            )
 
             isLoading = false
             await fetchDebts()

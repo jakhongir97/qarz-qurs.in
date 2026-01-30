@@ -3,11 +3,13 @@ import SwiftUI
 
 struct DebtsListView: View {
     let groupId: Int
+    let members: [GroupMember]
     @StateObject private var viewModel: DebtsViewModel
     @State private var showCreateSheet: Bool = false
     
-    init(groupId: Int) {
+    init(groupId: Int, members: [GroupMember]) {
         self.groupId = groupId
+        self.members = members
         _viewModel = StateObject(wrappedValue: DebtsViewModel(groupId: groupId))
     }
     
@@ -38,7 +40,7 @@ struct DebtsListView: View {
             }
         }
         .sheet(isPresented: $showCreateSheet) {
-            CreateDebtView(groupId: groupId, viewModel: viewModel)
+            CreateDebtView(groupId: groupId, viewModel: viewModel, members: members)
         }
         .onAppear {
             Task {
