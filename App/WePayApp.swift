@@ -1,9 +1,20 @@
-
 import SwiftUI
+import DebugSwift
 
 @main
 struct WePayApp: App {
-    @StateObject var appState = AppState()
+    @StateObject private var appState = AppState()
+    
+    #if DEBUG
+    private let debugSwift = DebugSwift()
+    #endif
+    
+    init() {
+        #if DEBUG
+        debugSwift.setup()
+        debugSwift.show()
+        #endif
+    }
 
     var body: some Scene {
         WindowGroup {

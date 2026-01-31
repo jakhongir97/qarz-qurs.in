@@ -1,6 +1,10 @@
 name: WePay
 options:
   bundleIdPrefix: uz.qarz-qrus.in
+packages:
+  DebugSwift:
+    url: https://github.com/DebugSwift/DebugSwift
+    from: 1.0.0
 targets:
   WePay:
     type: application
@@ -12,6 +16,8 @@ targets:
       - Models
       - Features
       - Resources
+    dependencies:
+      - package: DebugSwift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: uz.qarz-qrus.in

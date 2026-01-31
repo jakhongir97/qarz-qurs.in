@@ -22,15 +22,6 @@ class AppState: ObservableObject {
         }
     }
     
-    func logout() {
-        TokenManager.shared.clearToken()
-        DispatchQueue.main.async {
-            self.currentUser = nil
-            self.isLoggedIn = false
-        }
-    }
-    
-    
     func logout() async {
         do {
             try await APIClient.shared.requestVoid(.logout, method: "POST")
