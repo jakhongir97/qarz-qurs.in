@@ -40,19 +40,15 @@ struct Step1PhoneView: View {
             VStack(alignment: .leading, spacing: 0) {
 
                 // Logo
+                // Animated brand lockup: [Q]arz-[Q]urs
                 HStack {
                     Spacer()
-                    QarzQursLogo(size: isCompact ? 52 : 61)
+                    QarzQursLogo(size: isCompact ? 52 : 61, variant: .lockup, animateWordmark: true)
                         .foregroundStyle(.white)
-                        .padding(.bottom, isCompact ? 16 : 24)
+                        .padding(.bottom, isCompact ? 12 : 18)
                     Spacer()
                 }
 
-                // Title
-                Text("Qarz-Qurs")
-                    .font(.system(size: isCompact ? 34 : 40, weight: .heavy, design: .rounded))
-                    .foregroundStyle(OnboardingColors.textPrimary)
-                    .padding(.bottom, isCompact ? 8 : 12)
 
                 Text("Enter your number to get started")
                     .font(.system(size: isCompact ? 16 : 18, weight: .medium))
@@ -174,11 +170,12 @@ struct VerifyOTPView: View {
         OnboardingStepView(step: 2, totalSteps: 3, onBack: { viewModel.goBack() }) {
             VStack(alignment: .leading, spacing: 0) {
 
+                // Animated brand lockup: [Q]arz-[Q]urs
                 HStack {
                     Spacer()
-                    QarzQursLogo(size: isCompact ? 52 : 61)
+                    QarzQursLogo(size: isCompact ? 52 : 61, variant: .lockup, animateWordmark: true)
                         .foregroundStyle(.white)
-                        .padding(.bottom, isCompact ? 16 : 24)
+                        .padding(.bottom, isCompact ? 12 : 18)
                     Spacer()
                 }
 
