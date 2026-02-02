@@ -15,6 +15,8 @@ struct LaunchAnimationView: View {
     private let logoSize: CGFloat = 111 // matches your storyboard constraints
 
     @State private var didStart = false
+    
+    @State private var iconZoom: CGFloat = 1.0
 
     // Overlay
     @State private var overlayOpacity: Double = 1
@@ -46,6 +48,7 @@ struct LaunchAnimationView: View {
                 displayScale: displayScale
             )
             .foregroundStyle(.white)
+            .scaleEffect(iconZoom)
         }
         .opacity(overlayOpacity)
         .allowsHitTesting(overlayOpacity > 0.01)
@@ -66,10 +69,10 @@ struct LaunchAnimationView: View {
         dotScale = 0.001
         dotDistanceFactor = 0.86
         dotNudge = 0
+        iconZoom = 1.0
 
         Task { @MainActor in
             if reduceMotion {
-                // Minimal motion: show final logo then fade
                 ringOpacity = 1
                 ringScale = 1
                 ringRotation = 0
@@ -78,9 +81,14 @@ struct LaunchAnimationView: View {
                 dotDistanceFactor = 1
                 dotNudge = 0
 
-                try? await Task.sleep(nanoseconds: 260_000_000)
-                withAnimation(.easeOut(duration: 0.22)) { overlayOpacity = 0 }
-                try? await Task.sleep(nanoseconds: 240_000_000)
+                let zoom: Double = 0.16
+                withAnimation(.easeInOut(duration: zoom)) { iconZoom = 1.03 } // smaller than 1.08
+                try? await Task.sleep(nanoseconds: UInt64(zoom * 1_000_000_000))
+
+                let fade: Double = 0.22
+                withAnimation(.easeOut(duration: fade)) { overlayOpacity = 0 }
+                try? await Task.sleep(nanoseconds: UInt64(fade * 1_000_000_000))
+
                 onFinished()
                 return
             }
@@ -126,6 +134,15 @@ struct LaunchAnimationView: View {
             // 4) Hold final exact logo
             try? await Task.sleep(nanoseconds: holdDelay)
             haptic(.rigid)
+
+            // 4.5) Photo zoom-in (camera push)
+            let zoomDuration: Double = 0.22
+            withAnimation(.easeInOut(duration: zoomDuration)) {
+                iconZoom = 1.28
+            }
+
+            // optionally let zoom start to read before fading
+            try? await Task.sleep(nanoseconds: 80_000_000)
 
             // 5) Fade out overlay
             withAnimation(.easeOut(duration: fadeDuration)) {
