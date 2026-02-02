@@ -40,3 +40,21 @@ extension View {
         }
     }
 }
+
+struct AvailableHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
+extension View {
+    func readAvailableHeight(_ height: Binding<CGFloat>) -> some View {
+        background(
+            GeometryReader { proxy in
+                Color.clear.preference(key: AvailableHeightKey.self, value: proxy.size.height)
+            }
+        )
+        .onPreferenceChange(AvailableHeightKey.self) { height.wrappedValue = $0 }
+    }
+}

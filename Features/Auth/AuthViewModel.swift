@@ -11,9 +11,19 @@ class AuthViewModel: ObservableObject {
     @Published var fullName: String = ""
     @Published var isLoading: Bool = false
     @Published var errorMessage: String?
-    @Published var currentStep: Int = 1
     @Published var navigateToVerify: Bool = false
     @Published var navigateToProfile: Bool = false
+    
+    @Published var currentStep: Int = 1
+    @Published private(set) var navDirection: AuthNavDirection = .forward
+
+    func go(to step: Int) {
+        navDirection = (step >= currentStep) ? .forward : .back
+        currentStep = min(max(step, 1), 3)
+    }
+
+    func goNext() { go(to: currentStep + 1) }
+    func goBack() { go(to: currentStep - 1) }
     
     // Keypad Logic
     func appendDigit(_ digit: String) {
@@ -44,22 +54,7 @@ class AuthViewModel: ObservableObject {
             }
         }
     }
-    
-    // Navigation
-    func goBack() {
-        withAnimation {
-            if currentStep > 1 {
-                currentStep -= 1
-                // Clear data for current step
-                if currentStep == 1 {
-                    otpCode = ""
-                } else if currentStep == 2 {
-                    fullName = ""
-                }
-                errorMessage = nil
-            }
-        }
-    }
+
     
     var formattedPhone: String {
         // Format: 90 123 45 67
