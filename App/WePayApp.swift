@@ -4,9 +4,10 @@ import DebugSwift
 @main
 struct WePayApp: App {
     @StateObject private var appState = AppState()
-    
+    @State private var showLaunch = true
+
     private let debugSwift = DebugSwift()
-    
+
     init() {
         debugSwift.setup()
         debugSwift.show()
@@ -14,15 +15,26 @@ struct WePayApp: App {
 
     var body: some Scene {
         WindowGroup {
-            if appState.isLoggedIn {
-                MainTabView()
-                    .environmentObject(appState)
-            } else {
-                RequestOTPView()
-                    .environmentObject(appState)
+            ZStack {
+                Group {
+                    if appState.isLoggedIn {
+                        MainTabView()
+                    } else {
+                        RequestOTPView()
+                    }
+                }
+                .environmentObject(appState)
+
+                if showLaunch {
+                    LaunchAnimationView {
+                        // remove overlay after it fades out
+                        showLaunch = false
+                    }
+                    .transition(.opacity)
+                    .zIndex(10)
+                }
             }
         }
     }
 }
-
 
