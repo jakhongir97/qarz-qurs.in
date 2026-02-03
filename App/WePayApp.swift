@@ -3,10 +3,6 @@ import DebugSwift
 
 @main
 struct WePayApp: App {
-    @AppStorage("app_theme") private var appThemeRaw = AppTheme.dark.rawValue
-    @StateObject private var appState = AppState()
-    @State private var showLaunch = true
-
     private let debugSwift = DebugSwift()
 
     init() {
@@ -20,26 +16,48 @@ struct WePayApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ZStack {
-                Group {
-                    if appState.isLoggedIn {
-                        MainTabView()
-                    } else {
-                        RequestOTPView()
-                    }
-                }
-                .environmentObject(appState)
+            RootView()
+        }
+    }
+}
 
-                if showLaunch {
-                    LaunchAnimationView {
-                        // remove overlay after it fades out
-                        showLaunch = false
-                    }
-                    .transition(.opacity)
-                    .zIndex(10)
+private struct RootView: View {
+    @AppStorage("app_theme") private var appThemeRaw = AppTheme.dark.rawValue
+    @StateObject private var appState = AppState()
+    @State private var showLaunch = true
+    @State private var toolbarLogoFrame: CGRect? = nil
+
+    var body: some View {
+        ZStack {
+            Group {
+                if appState.isLoggedIn {
+                    MainTabView()
+                } else {
+                    RequestOTPView()
                 }
             }
-            .preferredColorScheme((AppTheme(rawValue: appThemeRaw) ?? .dark).colorScheme)
+            .environmentObject(appState)
+
+            if showLaunch {
+                LaunchAnimationView(
+                    heroTargetFrame: $toolbarLogoFrame,
+                    heroEnabled: appState.isLoggedIn,
+                    onFinished: {
+                        // remove overlay after it fades out
+                        appState.isLaunchHeroActive = false
+                        showLaunch = false
+                    }
+                )
+                .transition(.opacity)
+                .zIndex(10)
+            }
+        }
+        .preferredColorScheme((AppTheme(rawValue: appThemeRaw) ?? .dark).colorScheme)
+        .onPreferenceChange(ToolbarLogoFrameKey.self) { frame in
+            toolbarLogoFrame = frame
+        }
+        .onAppear {
+            appState.isLaunchHeroActive = showLaunch
         }
     }
 }

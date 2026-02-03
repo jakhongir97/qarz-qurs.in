@@ -6,6 +6,7 @@ import Combine
 class AppState: ObservableObject {
     @Published var isLoggedIn: Bool = false
     @Published var currentUser: User?
+    @Published var isLaunchHeroActive: Bool = false
     
     init() {
         self.isLoggedIn = TokenManager.shared.isLoggedIn

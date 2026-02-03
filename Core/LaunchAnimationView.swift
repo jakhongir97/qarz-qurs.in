@@ -7,6 +7,8 @@ import UIKit
 // MARK: - LaunchAnimationView (≈ 2.0s total)
 
 struct LaunchAnimationView: View {
+    @Binding var heroTargetFrame: CGRect?
+    var heroEnabled: Bool = true
     var onFinished: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -15,11 +17,18 @@ struct LaunchAnimationView: View {
     private let logoSize: CGFloat = 111 // matches your storyboard constraints
 
     @State private var didStart = false
-    
+
     @State private var iconZoom: CGFloat = 1.0
 
     // Overlay
-    @State private var overlayOpacity: Double = 1
+    @State private var backgroundOpacity: Double = 1
+    @State private var morphOpacity: Double = 1
+    @State private var heroOpacity: Double = 0
+
+    // Hero
+    @State private var heroScale: CGFloat = 1.0
+    @State private var heroPosition: CGPoint = .zero
+    @State private var containerFrame: CGRect = .zero
 
     // Ring
     @State private var ringOpacity: Double = 0
@@ -33,35 +42,65 @@ struct LaunchAnimationView: View {
     @State private var dotNudge: CGFloat = 0             // tiny move to “separate”
 
     var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
+        GeometryReader { proxy in
+            let globalFrame = proxy.frame(in: .global)
+            let center = CGPoint(x: proxy.size.width * 0.5, y: proxy.size.height * 0.5)
 
-            LaunchMorphIcon(
-                size: logoSize,
-                ringOpacity: ringOpacity,
-                ringScale: ringScale,
-                ringRotation: ringRotation,
-                notchReveal: notchReveal,
-                dotScale: dotScale,
-                dotDistanceFactor: dotDistanceFactor,
-                dotNudge: dotNudge,
-                displayScale: displayScale
-            )
-            .foregroundStyle(.white)
-            .scaleEffect(iconZoom)
+            ZStack {
+                Color.black
+                    .opacity(backgroundOpacity)
+                    .ignoresSafeArea()
+
+                LaunchMorphIcon(
+                    size: logoSize,
+                    ringOpacity: ringOpacity,
+                    ringScale: ringScale,
+                    ringRotation: ringRotation,
+                    notchReveal: notchReveal,
+                    dotScale: dotScale,
+                    dotDistanceFactor: dotDistanceFactor,
+                    dotNudge: dotNudge,
+                    displayScale: displayScale
+                )
+                .foregroundStyle(.white)
+                .scaleEffect(iconZoom)
+                .opacity(morphOpacity)
+
+                QarzQursLogo(size: logoSize, variant: .icon, animateWordmark: false)
+                    .foregroundStyle(.white)
+                    .scaleEffect(heroScale)
+                    .opacity(heroOpacity)
+                    .position(heroPosition == .zero ? center : heroPosition)
+            }
+            .onAppear {
+                containerFrame = globalFrame
+                if heroPosition == .zero {
+                    heroPosition = center
+                }
+                startIfNeeded(containerCenter: center)
+            }
+            .onChange(of: globalFrame) { newFrame in
+                containerFrame = newFrame
+            }
+            .onChange(of: proxy.size) { newSize in
+                let newCenter = CGPoint(x: newSize.width * 0.5, y: newSize.height * 0.5)
+                if heroPosition == .zero {
+                    heroPosition = newCenter
+                }
+            }
         }
-        .opacity(overlayOpacity)
-        .allowsHitTesting(overlayOpacity > 0.01)
-        .onAppear { startIfNeeded() }
+        .allowsHitTesting(backgroundOpacity > 0.01 || morphOpacity > 0.01 || heroOpacity > 0.01)
     }
 
     @MainActor
-    private func startIfNeeded() {
+    private func startIfNeeded(containerCenter: CGPoint) {
         guard !didStart else { return }
         didStart = true
 
         // Reset to a clean first frame
-        overlayOpacity = 1
+        backgroundOpacity = 1
+        morphOpacity = 1
+        heroOpacity = 0
         ringOpacity = 0
         ringScale = 0.92
         ringRotation = 0
@@ -70,6 +109,8 @@ struct LaunchAnimationView: View {
         dotDistanceFactor = 0.86
         dotNudge = 0
         iconZoom = 1.0
+        heroScale = 1.0
+        heroPosition = containerCenter
 
         Task { @MainActor in
             if reduceMotion {
@@ -81,12 +122,11 @@ struct LaunchAnimationView: View {
                 dotDistanceFactor = 1
                 dotNudge = 0
 
-                let zoom: Double = 0.16
-                withAnimation(.easeInOut(duration: zoom)) { iconZoom = 1.03 } // smaller than 1.08
-                try? await Task.sleep(nanoseconds: UInt64(zoom * 1_000_000_000))
-
-                let fade: Double = 0.22
-                withAnimation(.easeOut(duration: fade)) { overlayOpacity = 0 }
+                let fade: Double = 0.16
+                withAnimation(.easeOut(duration: fade)) {
+                    backgroundOpacity = 0
+                    morphOpacity = 0
+                }
                 try? await Task.sleep(nanoseconds: UInt64(fade * 1_000_000_000))
 
                 onFinished()
@@ -97,9 +137,9 @@ struct LaunchAnimationView: View {
             let initialDelay: UInt64 = 60_000_000     // 0.06s
             let toSeparation: UInt64 = 440_000_000    // 0.44s
             let settleDelay: UInt64  = 160_000_000    // 0.16s
-            let holdDelay: UInt64    = 880_000_000    // 0.88s
-            let fadeDuration: Double = 0.26           // 0.26s
-            let afterFade: UInt64    = 200_000_000    // 0.20s
+            let holdDelay: UInt64    = 820_000_000    // 0.82s
+            let fadeDuration: Double = 0.20           // 0.20s
+            let afterFade: UInt64    = 120_000_000    // 0.12s
 
             try? await Task.sleep(nanoseconds: initialDelay)
 
@@ -111,7 +151,7 @@ struct LaunchAnimationView: View {
             haptic(.soft)
 
             // 2) Ring “circles” (spin) while still full
-            withAnimation(.easeInOut(duration: 1.25)) {
+            withAnimation(.easeInOut(duration: 1.15)) {
                 ringRotation = 540 // 1.5 turns reads better than 360
             }
 
@@ -135,25 +175,94 @@ struct LaunchAnimationView: View {
             try? await Task.sleep(nanoseconds: holdDelay)
             haptic(.rigid)
 
-            // 4.5) Photo zoom-in (camera push)
-            let zoomDuration: Double = 0.22
-            withAnimation(.easeInOut(duration: zoomDuration)) {
-                iconZoom = 1.28
+            // 4.5) Subtle camera push
+            let zoomDuration: Double = 0.16
+            withAnimation(.easeOut(duration: zoomDuration)) {
+                iconZoom = 1.06
             }
 
-            // optionally let zoom start to read before fading
-            try? await Task.sleep(nanoseconds: 80_000_000)
+            // let the zoom read briefly
+            try? await Task.sleep(nanoseconds: 70_000_000)
 
-            // 5) Fade out overlay
-            withAnimation(.easeOut(duration: fadeDuration)) {
-                overlayOpacity = 0
+            let targetFrame = await resolveHeroTargetFrame()
+
+            if heroEnabled, let targetFrame, targetFrame.width > 0, targetFrame.height > 0 {
+                let targetSize = min(targetFrame.width, targetFrame.height)
+                let targetScale = targetSize / max(1, logoSize)
+                let targetCenterGlobal = CGPoint(x: targetFrame.midX, y: targetFrame.midY)
+                let targetCenter = CGPoint(
+                    x: targetCenterGlobal.x - containerFrame.minX,
+                    y: targetCenterGlobal.y - containerFrame.minY
+                )
+                let snappedCenter = snap(point: targetCenter, scale: displayScale)
+
+                // Crossfade morph -> hero logo for a clean flight
+                heroScale = iconZoom
+                heroPosition = containerCenter
+                withAnimation(.easeOut(duration: 0.08)) {
+                    morphOpacity = 0
+                    heroOpacity = 1
+                }
+
+                withAnimation(.easeOut(duration: 0.16)) {
+                    backgroundOpacity = 0
+                    iconZoom = 1.0
+                }
+
+                // Fly to the toolbar position
+                withAnimation(.spring(response: 0.38, dampingFraction: 0.92)) {
+                    heroScale = targetScale
+                    heroPosition = snappedCenter
+                }
+
+                try? await Task.sleep(nanoseconds: 280_000_000)
+
+                withAnimation(.easeOut(duration: 0.10)) {
+                    heroOpacity = 0
+                }
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            } else {
+                // 5) Fade out overlay
+                withAnimation(.easeOut(duration: fadeDuration)) {
+                    backgroundOpacity = 0
+                    morphOpacity = 0
+                }
+
+                try? await Task.sleep(nanoseconds: UInt64(fadeDuration * 1_000_000_000))
+                try? await Task.sleep(nanoseconds: afterFade)
             }
-
-            try? await Task.sleep(nanoseconds: UInt64(fadeDuration * 1_000_000_000))
-            try? await Task.sleep(nanoseconds: afterFade)
 
             onFinished()
         }
+    }
+
+    private func snap(point: CGPoint, scale: CGFloat) -> CGPoint {
+        CGPoint(
+            x: (point.x * scale).rounded() / scale,
+            y: (point.y * scale).rounded() / scale
+        )
+    }
+
+    @MainActor
+    private func resolveHeroTargetFrame() async -> CGRect? {
+        var lastFrame: CGRect? = nil
+
+        for _ in 0..<8 {
+            if let frame = heroTargetFrame, frame.width > 1, frame.height > 1 {
+                if let lastFrame {
+                    let stableX = abs(frame.midX - lastFrame.midX) < 0.5
+                    let stableY = abs(frame.midY - lastFrame.midY) < 0.5
+                    if stableX && stableY {
+                        return frame
+                    }
+                }
+                lastFrame = frame
+            }
+
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+
+        return heroTargetFrame
     }
 
     private func haptic(_ style: UIImpactFeedbackGenerator.FeedbackStyle) {

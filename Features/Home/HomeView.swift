@@ -1,6 +1,16 @@
 import SwiftUI
 import UIKit
 
+struct ToolbarLogoFrameKey: PreferenceKey {
+    static var defaultValue: CGRect? = nil
+
+    static func reduce(value: inout CGRect?, nextValue: () -> CGRect?) {
+        if let next = nextValue() {
+            value = next
+        }
+    }
+}
+
 struct HomeView: View {
     @StateObject private var viewModel = HomeViewModel()
     @EnvironmentObject private var appState: AppState
@@ -48,6 +58,16 @@ struct HomeView: View {
             ToolbarItem(placement: .topBarLeading) {
                 QarzQursLogo(size: 28, variant: .icon, animateWordmark: false)
                     .foregroundStyle(.primary)
+                    .background(
+                        GeometryReader { proxy in
+                            Color.clear
+                                .preference(
+                                    key: ToolbarLogoFrameKey.self,
+                                    value: proxy.frame(in: .global)
+                                )
+                        }
+                    )
+                    .opacity(appState.isLaunchHeroActive ? 0 : 1)
             }
 
             ToolbarItem(placement: .topBarTrailing) {
