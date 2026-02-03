@@ -36,8 +36,7 @@ struct Step1PhoneView: View {
                 AuthTitleBlock(
                     title: "Enter your phone",
                     subtitle: "We’ll send you a secure 6‑digit code.",
-                    metrics: m,
-                    showLogo: true
+                    metrics: m
                 )
 
                 AuthCard(metrics: m) {
@@ -64,6 +63,7 @@ struct Step1PhoneView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    .frame(height: m.fieldHeight)
                 }
 
                 AuthErrorText(viewModel.errorMessage)
@@ -102,8 +102,7 @@ struct VerifyOTPView: View {
                 AuthTitleBlock(
                     title: "Verify your phone",
                     subtitle: "Enter the code sent to +998 \(viewModel.formattedPhone)",
-                    metrics: m,
-                    showLogo: true
+                    metrics: m
                 )
 
                 OTPRow(code: viewModel.otpCode, metrics: m)
@@ -148,8 +147,7 @@ struct ProfileSetupView: View {
                 AuthTitleBlock(
                     title: "Set your name",
                     subtitle: "This helps your friends recognize you.",
-                    metrics: m,
-                    showLogo: true
+                    metrics: m
                 )
 
                 AuthAvatarPlaceholder(metrics: m)
@@ -197,15 +195,9 @@ private struct AuthTitleBlock: View {
     let title: String
     let subtitle: String
     let metrics: AuthMetrics
-    let showLogo: Bool
 
     var body: some View {
         VStack(alignment: .center, spacing: 12) {
-            if showLogo {
-                QarzQursLogo(size: metrics.logoSize, variant: .lockup, animateWordmark: false)
-                    .foregroundStyle(OnboardingColors.textPrimary)
-            }
-
             Text(title)
                 .font(.system(size: metrics.titleSize, weight: .heavy, design: .rounded))
                 .foregroundStyle(OnboardingColors.textPrimary)
@@ -246,7 +238,8 @@ private struct AuthCard<Content: View>: View {
 
     var body: some View {
         content
-            .padding(16)
+            .padding(.horizontal, metrics.cardPaddingHorizontal)
+            .padding(.vertical, metrics.cardPaddingVertical)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(OnboardingColors.card)
             .clipShape(RoundedRectangle(cornerRadius: metrics.cardRadius, style: .continuous))

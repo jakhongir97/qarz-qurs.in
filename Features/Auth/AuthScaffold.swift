@@ -14,14 +14,22 @@ struct AuthMetrics {
     var headerBottomPad: CGFloat { isCompact ? 10 : 14 }
 
     var sectionSpacing: CGFloat { isCompact ? 16 : 20 }
+    var contentTopInset: CGFloat {
+        headerTopPad + headerBottomPad + headerLogoSize + (isCompact ? 12 : 18)
+    }
 
     var logoSize: CGFloat { isCompact ? 48 : 56 }
+    var headerLogoSize: CGFloat { isCompact ? 26 : 30 }
     var titleSize: CGFloat { isCompact ? 28 : 32 }
     var subtitleSize: CGFloat { isCompact ? 14 : 16 }
+
+    var fieldHeight: CGFloat { isCompact ? 56 : 64 }
 
     var otpBoxHeight: CGFloat { isCompact ? 48 : 56 }
 
     var cardRadius: CGFloat { 20 }
+    var cardPaddingHorizontal: CGFloat { 16 }
+    var cardPaddingVertical: CGFloat { isCompact ? 10 : 12 }
 
     var buttonHeight: CGFloat { isCompact ? 50 : 56 }
     var buttonRadius: CGFloat { 18 }
@@ -38,9 +46,28 @@ struct AuthScaffold<Content: View, Bottom: View>: View {
     let totalSteps: Int
     let showBackButton: Bool
     let onBack: (() -> Void)?
+    let showLogo: Bool
 
     @ViewBuilder var content: (AuthMetrics) -> Content
     @ViewBuilder var bottom: (AuthMetrics) -> Bottom
+
+    init(
+        step: Int,
+        totalSteps: Int,
+        showBackButton: Bool,
+        showLogo: Bool = true,
+        onBack: (() -> Void)?,
+        @ViewBuilder content: @escaping (AuthMetrics) -> Content,
+        @ViewBuilder bottom: @escaping (AuthMetrics) -> Bottom
+    ) {
+        self.step = step
+        self.totalSteps = totalSteps
+        self.showBackButton = showBackButton
+        self.showLogo = showLogo
+        self.onBack = onBack
+        self.content = content
+        self.bottom = bottom
+    }
 
     var body: some View {
         GeometryReader { geo in
@@ -50,25 +77,30 @@ struct AuthScaffold<Content: View, Bottom: View>: View {
                 OnboardingColors.background.ignoresSafeArea()
 
                 VStack(spacing: 0) {
-                    AuthHeader(
-                        step: step,
-                        totalSteps: totalSteps,
-                        showBackButton: showBackButton,
-                        onBack: onBack,
-                        metrics: metrics
-                    )
-
-                    ScrollView(showsIndicators: false) {
-                        VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
-                            content(metrics)
-                        }
-                        .frame(maxWidth: metrics.contentWidth, alignment: .leading)
-                        .padding(.horizontal, metrics.hPad)
-                        .padding(.top, metrics.sectionSpacing)
-                        .padding(.bottom, metrics.sectionSpacing)
-                        .frame(maxWidth: .infinity, alignment: .center)
+                    VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
+                        content(metrics)
                     }
+                    .frame(maxWidth: metrics.contentWidth, alignment: .leading)
+                    .padding(.horizontal, metrics.hPad)
+                    .padding(.top, metrics.contentTopInset)
+                    .padding(.bottom, metrics.sectionSpacing)
+                    .frame(maxWidth: .infinity, alignment: .center)
+
+                    Spacer(minLength: 0)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                AuthHeader(
+                    step: step,
+                    totalSteps: totalSteps,
+                    showBackButton: showBackButton,
+                    showLogo: showLogo,
+                    onBack: onBack,
+                    metrics: metrics
+                )
+                .frame(maxWidth: .infinity)
+                .background(OnboardingColors.background)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 AuthBottomSurface(metrics: metrics) {
@@ -83,12 +115,13 @@ private struct AuthHeader: View {
     let step: Int
     let totalSteps: Int
     let showBackButton: Bool
+    let showLogo: Bool
     let onBack: (() -> Void)?
     let metrics: AuthMetrics
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 12) {
+        VStack(spacing: 10) {
+            HStack {
                 if showBackButton {
                     Button { onBack?() } label: {
                         Image(systemName: "chevron.left")
@@ -98,18 +131,17 @@ private struct AuthHeader: View {
                             .background(OnboardingColors.card)
                             .clipShape(Circle())
                     }
-                } else {
-                    Color.clear.frame(width: 36, height: 36)
                 }
 
                 Spacer()
+            }
 
-                Text("Step \(step) of \(totalSteps)")
-                    .font(.caption)
-                    .fontWeight(.bold)
-                    .textCase(.uppercase)
-                    .tracking(1.8)
-                    .foregroundStyle(OnboardingColors.textSecondary)
+            if showLogo {
+                ViewThatFits(in: .horizontal) {
+                    QarzQursLogo(size: metrics.headerLogoSize, variant: .lockup, animateWordmark: false)
+                        .foregroundStyle(OnboardingColors.textPrimary)
+                }
+                .frame(maxWidth: .infinity)
             }
         }
         .padding(.horizontal, metrics.hPad)
