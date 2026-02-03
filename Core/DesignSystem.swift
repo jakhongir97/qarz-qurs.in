@@ -43,12 +43,12 @@ enum AppTheme: String, CaseIterable, Identifiable {
 }
 
 struct OnboardingColors {
-    static let background = Color(UIColor.systemBackground)
-    static let card = Color(UIColor.secondarySystemBackground)
-    static let cardFocus = Color(UIColor.tertiarySystemBackground)
-    static let textPrimary = Color.primary
-    static let textSecondary = Color.secondary
-    static let textTertiary = Color.secondary.opacity(0.6)
+    static let background = Color.black
+    static let card = Color(hex: "1c1c1e")
+    static let cardFocus = Color(hex: "2c2c2e")
+    static let textPrimary = Color.white
+    static let textSecondary = Color.white.opacity(0.4)
+    static let textTertiary = Color.white.opacity(0.3)
     static let error = Color.red
 }
 

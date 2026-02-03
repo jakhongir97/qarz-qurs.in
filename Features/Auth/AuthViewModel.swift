@@ -1,7 +1,6 @@
 
 import Foundation
 import SwiftUI
-import Combine
 
 @MainActor
 class AuthViewModel: ObservableObject {
@@ -11,8 +10,6 @@ class AuthViewModel: ObservableObject {
     @Published var fullName: String = ""
     @Published var isLoading: Bool = false
     @Published var errorMessage: String?
-    @Published var navigateToVerify: Bool = false
-    @Published var navigateToProfile: Bool = false
     
     @Published var currentStep: Int = 1
     @Published private(set) var navDirection: AuthNavDirection = .forward
@@ -89,8 +86,7 @@ class AuthViewModel: ObservableObject {
             
             // OTP Sent: Move to Step 2
             withAnimation {
-                currentStep = 2
-                navigateToVerify = true
+                go(to: 2)
             }
         } catch {
             isLoading = false
@@ -118,11 +114,6 @@ class AuthViewModel: ObservableObject {
                 await MainActor.run {
                     appState.currentUser = response.user
                 }
-                
-                withAnimation {
-                    currentStep = 3
-                    navigateToProfile = true
-                }
             } else {
                 // User already has a name, pre-populate and go to profile
                 fullName = response.user.fullName
@@ -130,11 +121,10 @@ class AuthViewModel: ObservableObject {
                 await MainActor.run {
                     appState.currentUser = response.user
                 }
-                
-                withAnimation {
-                    currentStep = 3
-                    navigateToProfile = true
-                }
+            }
+
+            withAnimation {
+                go(to: 3)
             }
         } catch {
             isLoading = false

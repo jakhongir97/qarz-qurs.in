@@ -1,38 +1,36 @@
-//
-//  AuthScaffold..swift
-//  WePay
-//
-//  Created by Jakhongir Nematov on 02/02/26.
-//
-
 import SwiftUI
 
 enum AuthNavDirection { case forward, back }
 
 struct AuthMetrics {
-    var availableHeight: CGFloat
+    var size: CGSize
 
-    var isCompact: Bool { availableHeight > 0 && availableHeight < 740 }
+    var isCompact: Bool { size.height < 740 || size.width < 360 }
 
-    var hPad: CGFloat { isCompact ? 16 : 20 }
+    var hPad: CGFloat { isCompact ? 16 : 24 }
+    var contentWidth: CGFloat { max(0, min(size.width - hPad * 2, 520)) }
 
-    var headerTopPad: CGFloat { isCompact ? 10 : 14 }
-    var headerBottomPad: CGFloat { isCompact ? 14 : 18 }
+    var headerTopPad: CGFloat { isCompact ? 8 : 12 }
+    var headerBottomPad: CGFloat { isCompact ? 10 : 14 }
 
-    var logoSize: CGFloat { isCompact ? 52 : 61 }
+    var sectionSpacing: CGFloat { isCompact ? 16 : 20 }
 
-    var titleSize: CGFloat { isCompact ? 34 : 40 }
-    var subtitleSize: CGFloat { isCompact ? 16 : 18 }
+    var logoSize: CGFloat { isCompact ? 48 : 56 }
+    var titleSize: CGFloat { isCompact ? 28 : 32 }
+    var subtitleSize: CGFloat { isCompact ? 14 : 16 }
 
-    var fieldHeight: CGFloat { 64 }
-    var otpBoxHeight: CGFloat { isCompact ? 60 : 68 }
+    var otpBoxHeight: CGFloat { isCompact ? 48 : 56 }
 
-    var cardRadius: CGFloat { 16 }
+    var cardRadius: CGFloat { 20 }
 
-    var ctaHeight: CGFloat { isCompact ? 52 : 56 }
-    var ctaRadius: CGFloat { 16 }
+    var buttonHeight: CGFloat { isCompact ? 50 : 56 }
+    var buttonRadius: CGFloat { 18 }
 
-    var bottomSpacing: CGFloat { isCompact ? 12 : 16 }
+    var keypadButtonHeight: CGFloat { isCompact ? 52 : 60 }
+    var keypadSpacing: CGFloat { isCompact ? 12 : 16 }
+    var keypadToButtonSpacing: CGFloat { isCompact ? 12 : 18 }
+
+    var bottomSpacing: CGFloat { isCompact ? 10 : 14 }
 }
 
 struct AuthScaffold<Content: View, Bottom: View>: View {
@@ -44,36 +42,38 @@ struct AuthScaffold<Content: View, Bottom: View>: View {
     @ViewBuilder var content: (AuthMetrics) -> Content
     @ViewBuilder var bottom: (AuthMetrics) -> Bottom
 
-    @State private var availableHeight: CGFloat = 0
-
-    private var metrics: AuthMetrics { .init(availableHeight: availableHeight) }
-
     var body: some View {
-        ZStack {
-            OnboardingColors.background.ignoresSafeArea()
+        GeometryReader { geo in
+            let metrics = AuthMetrics(size: geo.size)
 
-            VStack(spacing: 0) {
-                AuthHeader(
-                    step: step,
-                    totalSteps: totalSteps,
-                    showBackButton: showBackButton,
-                    onBack: onBack,
-                    metrics: metrics
-                )
+            ZStack {
+                OnboardingColors.background.ignoresSafeArea()
 
-                // Main content
-                content(metrics)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, metrics.hPad)
-                    .padding(.top, 2)
+                VStack(spacing: 0) {
+                    AuthHeader(
+                        step: step,
+                        totalSteps: totalSteps,
+                        showBackButton: showBackButton,
+                        onBack: onBack,
+                        metrics: metrics
+                    )
 
-                Spacer(minLength: 0)
+                    ScrollView(showsIndicators: false) {
+                        VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
+                            content(metrics)
+                        }
+                        .frame(maxWidth: metrics.contentWidth, alignment: .leading)
+                        .padding(.horizontal, metrics.hPad)
+                        .padding(.top, metrics.sectionSpacing)
+                        .padding(.bottom, metrics.sectionSpacing)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                    }
+                }
             }
-        }
-        .readAvailableHeight($availableHeight)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            AuthBottomSurface(metrics: metrics) {
-                bottom(metrics)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                AuthBottomSurface(metrics: metrics) {
+                    bottom(metrics)
+                }
             }
         }
     }
@@ -87,29 +87,30 @@ private struct AuthHeader: View {
     let metrics: AuthMetrics
 
     var body: some View {
-        HStack(spacing: 12) {
-            if showBackButton {
-                Button { onBack?() } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 18, weight: .bold))
-                        .foregroundStyle(OnboardingColors.textPrimary)
-                        .frame(width: 40, height: 40)
-                        .background(OnboardingColors.card)
-                        .clipShape(Circle())
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                if showBackButton {
+                    Button { onBack?() } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(OnboardingColors.textPrimary)
+                            .frame(width: 36, height: 36)
+                            .background(OnboardingColors.card)
+                            .clipShape(Circle())
+                    }
+                } else {
+                    Color.clear.frame(width: 36, height: 36)
                 }
-            } else {
-                // keep alignment consistent across steps
-                Color.clear.frame(width: 40, height: 40)
+
+                Spacer()
+
+                Text("Step \(step) of \(totalSteps)")
+                    .font(.caption)
+                    .fontWeight(.bold)
+                    .textCase(.uppercase)
+                    .tracking(1.8)
+                    .foregroundStyle(OnboardingColors.textSecondary)
             }
-
-            Spacer()
-
-            Text("Step \(step) of \(totalSteps)")
-                .font(.caption)
-                .fontWeight(.bold)
-                .textCase(.uppercase)
-                .tracking(2)
-                .foregroundStyle(OnboardingColors.textTertiary)
         }
         .padding(.horizontal, metrics.hPad)
         .padding(.top, metrics.headerTopPad)
@@ -130,18 +131,12 @@ private struct AuthBottomSurface<Content: View>: View {
         VStack(spacing: metrics.bottomSpacing) {
             content
         }
+        .frame(maxWidth: metrics.contentWidth)
+        .frame(maxWidth: .infinity)
         .padding(.horizontal, metrics.hPad)
-        .padding(.top, metrics.isCompact ? 8 : 10)
+        .padding(.top, metrics.isCompact ? 8 : 12)
         .padding(.bottom, 12)
-        .background(
-            OnboardingColors.background
-                .overlay(
-                    Rectangle()
-                        .fill(Color.white.opacity(0.08))
-                        .frame(height: 1),
-                    alignment: .top
-                )
-        )
+        .background(OnboardingColors.background)
     }
 }
 
@@ -156,34 +151,42 @@ struct AuthPrimaryButton: View {
         Button(action: action) {
             ZStack {
                 if isLoading {
-                    ProgressView().tint(.black)
+                    ProgressView()
+                        .tint(Color(UIColor.systemBackground))
                 } else {
                     Text(title)
-                        .font(.system(size: 17, weight: .bold, design: .rounded))
+                        .font(.system(size: 16, weight: .bold, design: .rounded))
                 }
             }
             .frame(maxWidth: .infinity)
-            .frame(height: metrics.ctaHeight)
-            .background(Color.white)
-            .foregroundStyle(.black)
-            .cornerRadius(metrics.ctaRadius)
+            .frame(height: metrics.buttonHeight)
+            .background(Color.primary)
+            .foregroundStyle(Color(UIColor.systemBackground))
+            .clipShape(RoundedRectangle(cornerRadius: metrics.buttonRadius, style: .continuous))
             .opacity(isEnabled ? 1 : 0.5)
         }
         .disabled(!isEnabled || isLoading)
     }
 }
 
-struct AuthTextButton: View {
+struct AuthSecondaryButton: View {
     let title: String
+    let metrics: AuthMetrics
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 14, weight: .semibold, design: .rounded))
-                .foregroundStyle(OnboardingColors.textSecondary)
+                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                .foregroundStyle(OnboardingColors.textPrimary)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 6)
+                .frame(height: metrics.buttonHeight)
+                .background(OnboardingColors.card)
+                .clipShape(RoundedRectangle(cornerRadius: metrics.buttonRadius, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: metrics.buttonRadius, style: .continuous)
+                        .stroke(OnboardingColors.cardFocus, lineWidth: 1)
+                )
         }
     }
 }
