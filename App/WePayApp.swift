@@ -3,6 +3,7 @@ import DebugSwift
 
 @main
 struct WePayApp: App {
+    @AppStorage("app_theme") private var appThemeRaw = AppTheme.dark.rawValue
     @StateObject private var appState = AppState()
     @State private var showLaunch = true
 
@@ -11,6 +12,10 @@ struct WePayApp: App {
     init() {
         debugSwift.setup()
         debugSwift.show()
+
+        if UserDefaults.standard.string(forKey: "app_theme") == nil {
+            UserDefaults.standard.set(AppTheme.dark.rawValue, forKey: "app_theme")
+        }
     }
 
     var body: some Scene {
@@ -34,7 +39,7 @@ struct WePayApp: App {
                     .zIndex(10)
                 }
             }
+            .preferredColorScheme((AppTheme(rawValue: appThemeRaw) ?? .dark).colorScheme)
         }
     }
 }
-

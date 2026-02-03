@@ -49,7 +49,7 @@ struct CustomTabBar: View {
             // iOS-like blur effect
             Rectangle()
                 .fill(.ultraThinMaterial)
-                .overlay(Color.black.opacity(0.85)) // Matches rgba(0,0,0,0.85) in CSS
+                .overlay(AppColors.background.opacity(0.85)) // Matches rgba(0,0,0,0.85) in CSS
                 .ignoresSafeArea()
         }
         .overlay(

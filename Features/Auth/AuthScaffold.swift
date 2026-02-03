@@ -76,7 +76,6 @@ struct AuthScaffold<Content: View, Bottom: View>: View {
                 bottom(metrics)
             }
         }
-        .preferredColorScheme(.dark)
     }
 }
 

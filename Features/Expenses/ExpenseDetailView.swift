@@ -13,7 +13,7 @@ struct ExpensePaymentView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                Color.black.ignoresSafeArea()
+                AppColors.background.ignoresSafeArea()
                 
                 VStack(spacing: 24) {
                     // Amount Input
@@ -27,7 +27,7 @@ struct ExpensePaymentView: View {
                             .font(.system(size: 17, weight: .medium))
                             .foregroundStyle(.white)
                             .padding(18)
-                            .background(Color(hex: "1C1C1E"))
+                            .background(AppColors.surface)
                             .clipShape(RoundedRectangle(cornerRadius: 16))
                             .keyboardType(.decimalPad)
                     }
@@ -47,7 +47,7 @@ struct ExpensePaymentView: View {
                         .tint(.white)
                     }
                     .padding(18)
-                    .background(Color(hex: "1C1C1E"))
+                    .background(AppColors.surface)
                     .clipShape(RoundedRectangle(cornerRadius: 16))
                     
                     Spacer()
@@ -107,7 +107,7 @@ struct ExpenseDetailView: View {
     
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            AppColors.background.ignoresSafeArea()
             
             ScrollView {
                 VStack(spacing: 24) {
@@ -156,7 +156,7 @@ struct ExpenseDetailView: View {
                         }
                     }
                     .padding(20)
-                    .background(Color(hex: "1C1C1E"))
+                    .background(AppColors.surface)
                     .clipShape(RoundedRectangle(cornerRadius: 24))
                     .padding(.horizontal, 24)
                     

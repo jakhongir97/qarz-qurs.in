@@ -1,202 +1,333 @@
-
 import SwiftUI
+import UIKit
 
 struct HomeView: View {
     @StateObject private var viewModel = HomeViewModel()
-    @EnvironmentObject var appState: AppState
-    
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.colorScheme) private var colorScheme
+
+    @State private var showCreateGroup = false
+
+    private var displayName: String {
+        let name = appState.currentUser?.firstName ?? appState.currentUser?.fullName
+        return name?.isEmpty == false ? name ?? "" : "there"
+    }
+
+    private var backgroundGradient: LinearGradient {
+        let top = colorScheme == .dark ? Color(hex: "0B0B0B") : Color(UIColor.systemGroupedBackground)
+        let bottom = colorScheme == .dark ? Color(UIColor.systemBackground) : Color(UIColor.systemBackground)
+        return LinearGradient(colors: [top, bottom], startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
-            
-            ScrollView(.vertical, showsIndicators: false) {
-                VStack(spacing: 40) {
-                    // Balance Header
-                    VStack(spacing: 8) {
-                        Text("TOTAL BALANCE")
-                            .font(.system(size: 11, weight: .bold))
-                            .tracking(2.0)
-                            .foregroundStyle(Color(hex: "8E8E93"))
-                        
-                        HStack(alignment: .firstTextBaseline, spacing: 0) {
-                            Text(String(format: "%.0f", viewModel.stats.totalBalance))
-                                .font(.system(size: 54, weight: .heavy))
-                                .foregroundStyle(.white)
-                            
-                            Text(" UZS")
-                                .font(.system(size: 20, weight: .heavy))
-                                .foregroundStyle(.white.opacity(0.3))
-                        }
-                    }
-                    .padding(.top, 24)
-                    
-                    // Bento Grid
-                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 16) {
-                        BentoCard(
-                            icon: "arrow.left.arrow.right",
-                            title: "Recent Transactions",
-                            value: "\(viewModel.stats.recentTransactionsCount)"
-                        )
-                        
-                        BentoCard(
-                            icon: "arrow.down.circle",
-                            title: "Owe Me",
-                            value: "\(viewModel.stats.peopleOweMeCount)"
-                        )
-                        
-                        BentoCard(
-                            icon: "clock",
-                            title: "Pending Requests",
-                            value: "\(viewModel.stats.pendingRequestsCount)"
-                        )
-                        
-                        BentoCard(
-                            icon: "arrow.up.circle",
-                            title: "I Owe",
-                            value: "\(viewModel.stats.iOweCount)"
-                        )
-                    }
-                    .frame(height: 340)
-                    .padding(.horizontal, 24)
-                    
-                    // Recent Activities
-                    if !viewModel.obligations.isEmpty {
-                        VStack(alignment: .leading, spacing: 16) {
-                            HStack {
-                                Text("RECENT ACTIVITIES")
-                                    .font(.system(size: 11, weight: .bold))
-                                    .tracking(1.5)
-                                    .foregroundStyle(Color(hex: "8E8E93"))
-                                
-                                Spacer()
-                                
-                                Text("SEE ALL")
-                                    .font(.system(size: 11, weight: .bold))
-                                    .tracking(2.0)
-                                    .foregroundStyle(.white.opacity(0.5))
-                            }
-                            .padding(.horizontal, 28)
-                            
-                            VStack(spacing: 12) {
-                                ForEach(Array(viewModel.obligations.prefix(3))) { obligation in
-                                    ActivityRow(obligation: obligation)
-                                }
-                            }
-                            .padding(.horizontal, 24)
-                        }
-                    }
-                    
-                    Spacer(minLength: 120)
+            backgroundGradient.ignoresSafeArea()
+
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 24) {
+                    balanceCard
+
+                    statsGrid
+
+                    quickActions
+
+                    recentActivity
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+                .padding(.bottom, 120)
+            }
+        }
+        .task { await viewModel.loadData() }
+        .refreshable { await viewModel.loadData() }
+        .sheet(isPresented: $showCreateGroup) {
+            CreateGroupView(viewModel: GroupsViewModel())
+        }
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                QarzQursLogo(size: 28, variant: .icon, animateWordmark: false)
+                    .foregroundStyle(.primary)
+            }
+
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink(destination: ProfileView()) {
+                    Image(systemName: "person.crop.circle")
+                        .foregroundStyle(.primary)
                 }
             }
         }
-        .navigationTitle("Home")
-        .task {
-            await viewModel.loadData()
+    }
+
+    private var balanceCard: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("TOTAL BALANCE")
+                .font(.system(size: 11, weight: .bold))
+                .tracking(1.6)
+                .foregroundStyle(Color.secondary)
+
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(formatAmount(viewModel.stats.totalBalance))
+                    .font(.system(size: 38, weight: .bold))
+                    .foregroundStyle(.primary)
+
+                Text("UZS")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(Color.secondary)
+            }
+
+            HStack(spacing: 10) {
+                StatPill(title: "Owe me", value: "\(viewModel.stats.peopleOweMeCount)")
+                StatPill(title: "I owe", value: "\(viewModel.stats.iOweCount)")
+                StatPill(title: "Pending", value: "\(viewModel.stats.pendingRequestsCount)")
+            }
         }
-        .refreshable {
-            await viewModel.loadData()
+        .padding(20)
+        .background(AppColors.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 24))
+        .overlay(
+            RoundedRectangle(cornerRadius: 24)
+                .stroke(colorScheme == .dark ? Color.white.opacity(0.06) : Color.black.opacity(0.06), lineWidth: 1)
+        )
+    }
+
+    private var statsGrid: some View {
+        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+            HomeStatCard(title: "Transactions", value: "\(viewModel.stats.recentTransactionsCount)", icon: "arrow.left.arrow.right")
+            HomeStatCard(title: "Contacts", value: "\(viewModel.contacts.count)", icon: "person.2.fill")
+        }
+    }
+
+    private var quickActions: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(title: "Quick Actions", subtitle: "Get things done fast")
+
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                Button {
+                    showCreateGroup = true
+                } label: {
+                    ActionTile(icon: "person.3.fill", title: "New Group", subtitle: "Split expenses")
+                }
+
+                NavigationLink(destination: ContactsView()) {
+                    ActionTile(icon: "person.badge.plus", title: "Invite", subtitle: "Find friends")
+                }
+
+                NavigationLink(destination: ActivityView()) {
+                    ActionTile(icon: "clock.fill", title: "Activity", subtitle: "Recent updates")
+                }
+
+                NavigationLink(destination: GroupsListView()) {
+                    ActionTile(icon: "bubble.left.and.bubble.right.fill", title: "Groups", subtitle: "Manage")
+                }
+            }
+        }
+    }
+
+    private var recentActivity: some View {
+        Group {
+            if !viewModel.obligations.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        SectionHeader(title: "Recent Activity", subtitle: "Latest obligations")
+                        Spacer()
+                        NavigationLink(destination: ActivityView()) {
+                            Text("View all")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+
+                    VStack(spacing: 10) {
+                        ForEach(Array(viewModel.obligations.prefix(4))) { obligation in
+                            HomeActivityRow(obligation: obligation)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func formatAmount(_ amount: Double) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.groupingSeparator = " "
+        let value = formatter.string(from: NSNumber(value: amount)) ?? "\(Int(amount))"
+        return value
+    }
+}
+
+private struct SectionHeader: View {
+    let title: String
+    let subtitle: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title.uppercased())
+                .font(.system(size: 11, weight: .bold))
+                .tracking(1.6)
+                .foregroundStyle(Color.secondary)
+
+            Text(subtitle)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(.primary.opacity(0.75))
         }
     }
 }
 
-// MARK: - Bento Card
-
-struct BentoCard: View {
-    let icon: String
+private struct StatPill: View {
     let title: String
     let value: String
-    
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // Icon
-            ZStack {
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(.white.opacity(0.1))
-                    .frame(width: 40, height: 40)
-                
-                Image(systemName: icon)
-                    .font(.system(size: 18, weight: .medium))
-                    .foregroundStyle(.white)
-            }
-            
-            Spacer()
-            
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title)
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(Color(hex: "8E8E93"))
-                
-                Text(value)
-                    .font(.system(size: 20, weight: .bold))
-                    .foregroundStyle(.white)
-            }
+        HStack(spacing: 6) {
+            Text(title)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.secondary)
+
+            Text(value)
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(.primary)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
-        .background(Color(hex: "1C1C1E"))
-        .clipShape(RoundedRectangle(cornerRadius: 32))
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(AppColors.surfaceHighlight)
+        .clipShape(Capsule())
     }
 }
 
-// MARK: - Activity Row
+private struct HomeStatCard: View {
+    let title: String
+    let value: String
+    let icon: String
 
-struct ActivityRow: View {
-    let obligation: Obligation
-    
     var body: some View {
-        HStack(spacing: 16) {
-            // Icon
+        HStack(spacing: 12) {
             ZStack {
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(.white.opacity(0.05))
-                    .frame(width: 48, height: 48)
-                
-                Image(systemName: activityIcon)
-                    .font(.system(size: 22, weight: .medium))
-                    .foregroundStyle(.white)
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(AppColors.surfaceHighlight)
+                    .frame(width: 40, height: 40)
+                Image(systemName: icon)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.primary)
             }
-            
-            // Info
-            VStack(alignment: .leading, spacing: 2) {
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.secondary)
+
+                Text(value)
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(.primary)
+            }
+
+            Spacer()
+        }
+        .padding(14)
+        .background(AppColors.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+    }
+}
+
+private struct ActionTile: View {
+    let icon: String
+    let title: String
+    let subtitle: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(AppColors.surfaceHighlight)
+                    .frame(width: 40, height: 40)
+                Image(systemName: icon)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.primary)
+            }
+
+            Text(title)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.primary)
+
+            Text(subtitle)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(AppColors.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+    }
+}
+
+private struct HomeActivityRow: View {
+    let obligation: Obligation
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(AppColors.surfaceHighlight)
+                    .frame(width: 44, height: 44)
+
+                Image(systemName: iconName)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(.primary)
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
                 Text(obligation.sourceType.title)
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(.white)
-                
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.primary)
+
                 Text(obligation.status.title)
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(Color(hex: "8E8E93"))
+                    .foregroundStyle(.secondary)
             }
-            
+
             Spacer()
-            
-            // Amount & Time
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(obligation.amount)
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(.white)
-                
-                Text(timeAgo)
-                    .font(.system(size: 9, weight: .black))
-                    .tracking(1.5)
-                    .foregroundStyle(Color(hex: "8E8E93"))
-                    .textCase(.uppercase)
+
+            VStack(alignment: .trailing, spacing: 4) {
+                Text(formatAmountString(obligation.amount))
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(.primary)
+
+                Text(timeLabel(obligation.createdAt))
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(.secondary)
             }
         }
-        .padding(20)
-        .background(Color(hex: "1C1C1E"))
-        .clipShape(RoundedRectangle(cornerRadius: 32))
+        .padding(14)
+        .background(AppColors.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 18))
     }
-    
-    private var activityIcon: String {
+
+    private var iconName: String {
         switch obligation.sourceType {
         case .expense: return "cart.fill"
         case .debt: return "creditcard.fill"
-        case .expenseBundle: return "arrow.down.circle.fill"
+        case .expenseBundle: return "square.stack.3d.up.fill"
         }
     }
-    
-    private var timeAgo: String {
-        "JUST NOW" // In real app, calculate from createdAt
+
+    private func timeLabel(_ isoString: String) -> String {
+        let formatter = ISO8601DateFormatter()
+        guard let date = formatter.date(from: isoString) else { return "—" }
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) { return "Today" }
+        if calendar.isDateInYesterday(date) { return "Yesterday" }
+        let df = DateFormatter()
+        df.dateFormat = "MMM d"
+        return df.string(from: date)
+    }
+
+    private func formatAmountString(_ amount: String) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.groupingSeparator = " "
+        let value = Double(amount) ?? 0
+        let text = formatter.string(from: NSNumber(value: value)) ?? amount
+        return "\(text) UZS"
     }
 }

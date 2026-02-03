@@ -49,7 +49,7 @@ struct CreateExpenseView: View {
                                 .submitLabel(.done)
                         }
                         .padding(20)
-                        .background(Color(hex: "121212"))
+                        .background(AppColors.surfaceHighlight)
                         .cornerRadius(20)
                     }
                     
@@ -77,7 +77,7 @@ struct CreateExpenseView: View {
                         }
                     }
                     .padding(20)
-                    .background(Color(hex: "121212"))
+                    .background(AppColors.surfaceHighlight)
                     .cornerRadius(20)
                     
                     // Members Section
@@ -197,7 +197,7 @@ struct MemberToggleRow: View {
             }
         }
         .padding(16)
-        .background(Color(hex: "121212"))
+        .background(AppColors.surfaceHighlight)
         .cornerRadius(20)
     }
 }

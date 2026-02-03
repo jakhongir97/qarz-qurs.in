@@ -11,7 +11,7 @@ struct CreateBundleView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                Color.black.ignoresSafeArea()
+                AppColors.background.ignoresSafeArea()
                 
                 ScrollView {
                     VStack(spacing: 32) {
@@ -50,7 +50,7 @@ struct CreateBundleView: View {
                                     .font(.system(size: 17, weight: .medium))
                                     .foregroundStyle(.white)
                                     .padding(18)
-                                    .background(Color(hex: "1C1C1E"))
+                                    .background(AppColors.surface)
                                     .clipShape(RoundedRectangle(cornerRadius: 16))
                             }
                             
@@ -65,7 +65,7 @@ struct CreateBundleView: View {
                                     .font(.system(size: 17, weight: .medium))
                                     .foregroundStyle(.white)
                                     .padding(18)
-                                    .background(Color(hex: "1C1C1E"))
+                                    .background(AppColors.surface)
                                     .clipShape(RoundedRectangle(cornerRadius: 16))
                             }
                         }

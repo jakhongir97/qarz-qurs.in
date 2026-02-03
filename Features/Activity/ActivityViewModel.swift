@@ -6,11 +6,40 @@ class ActivityViewModel: ObservableObject {
     @Published var obligations: [Obligation] = []
     @Published var isLoading = false
     @Published var errorMessage: String?
-    
-    var groupedObligations: [String: [Obligation]] {
-        Dictionary(grouping: obligations) { obligation in
-            formatDate(obligation.createdAt)
+
+    struct ActivitySection: Identifiable {
+        let id: String
+        let title: String
+        let date: Date
+        let items: [Obligation]
+    }
+
+    var sections: [ActivitySection] {
+        let calendar = Calendar.current
+        let formatter = ISO8601DateFormatter()
+
+        let grouped = Dictionary(grouping: obligations) { obligation -> Date in
+            if let date = formatter.date(from: obligation.createdAt) {
+                return calendar.startOfDay(for: date)
+            }
+            return Date.distantPast
         }
+
+        return grouped.map { date, items in
+            let title = sectionTitle(for: date)
+            let sortedItems = items.sorted { lhs, rhs in
+                let leftDate = formatter.date(from: lhs.createdAt) ?? .distantPast
+                let rightDate = formatter.date(from: rhs.createdAt) ?? .distantPast
+                return leftDate > rightDate
+            }
+            return ActivitySection(
+                id: "\(date.timeIntervalSince1970)",
+                title: title,
+                date: date,
+                items: sortedItems
+            )
+        }
+        .sorted { $0.date > $1.date }
     }
     
     func fetchObligations() async {
@@ -28,21 +57,13 @@ class ActivityViewModel: ObservableObject {
         }
     }
     
-    private func formatDate(_ isoString: String) -> String {
-        let formatter = ISO8601DateFormatter()
-        guard let date = formatter.date(from: isoString) else {
-            return "Unknown"
-        }
-        
+    private func sectionTitle(for date: Date) -> String {
+        if date == Date.distantPast { return "Unknown" }
         let calendar = Calendar.current
-        if calendar.isDateInToday(date) {
-            return "Today"
-        } else if calendar.isDateInYesterday(date) {
-            return "Yesterday"
-        } else {
-            let dateFormatter = DateFormatter()
-            dateFormatter.dateFormat = "MMM d"
-            return dateFormatter.string(from: date)
-        }
+        if calendar.isDateInToday(date) { return "Today" }
+        if calendar.isDateInYesterday(date) { return "Yesterday" }
+        let formatter = DateFormatter()
+        formatter.dateFormat = "MMM d"
+        return formatter.string(from: date)
     }
 }

@@ -9,7 +9,7 @@ struct DebtDetailView: View {
     
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            AppColors.background.ignoresSafeArea()
             
             if viewModel.isLoading && viewModel.selectedDebt == nil {
                 ProgressView()
@@ -68,7 +68,7 @@ struct DebtDetailView: View {
                             }
                         }
                         .padding(20)
-                        .background(Color(hex: "1C1C1E"))
+                        .background(AppColors.surface)
                         .clipShape(RoundedRectangle(cornerRadius: 24))
                         .padding(.horizontal, 24)
                         
@@ -99,7 +99,7 @@ struct DebtDetailView: View {
                                                 .foregroundStyle(.green)
                                         }
                                         .padding(16)
-                                        .background(Color(hex: "1C1C1E"))
+                                        .background(AppColors.surface)
                                         .clipShape(RoundedRectangle(cornerRadius: 20))
                                     }
                                 }
@@ -138,7 +138,7 @@ struct DebtDetailView: View {
                                         .foregroundStyle(.white)
                                         .frame(maxWidth: .infinity)
                                         .frame(height: 56)
-                                        .background(Color(hex: "1C1C1E"))
+                                        .background(AppColors.surface)
                                         .clipShape(RoundedRectangle(cornerRadius: 16))
                                 }
                             }
@@ -160,14 +160,14 @@ struct DebtDetailView: View {
         .sheet(isPresented: $showContributeSheet) {
             NavigationStack {
                 ZStack {
-                    Color.black.ignoresSafeArea()
+                    AppColors.background.ignoresSafeArea()
                     
                     VStack(spacing: 24) {
                         TextField("Amount", text: $contributionAmount)
                             .font(.system(size: 17, weight: .medium))
                             .foregroundStyle(.white)
                             .padding(18)
-                            .background(Color(hex: "1C1C1E"))
+                            .background(AppColors.surface)
                             .clipShape(RoundedRectangle(cornerRadius: 16))
                             .keyboardType(.decimalPad)
                         

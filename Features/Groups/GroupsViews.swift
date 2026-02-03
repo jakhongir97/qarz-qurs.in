@@ -47,12 +47,12 @@ struct GroupsListView: View {
         }
         .navigationTitle("Groups")
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
+            ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     showCreateSheet = true
                 } label: {
                     Image(systemName: "plus")
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.primary)
                 }
             }
         }
@@ -117,7 +117,7 @@ struct GroupRow: View {
                 .foregroundStyle(Color(hex: "8E8E93"))
         }
         .padding(16)
-        .background(Color(hex: "1C1C1E"))
+        .background(AppColors.surface)
         .clipShape(RoundedRectangle(cornerRadius: 20))
     }
 }

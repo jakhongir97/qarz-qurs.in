@@ -21,7 +21,7 @@ struct CreateDebtView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                Color.black.ignoresSafeArea()
+                AppColors.background.ignoresSafeArea()
                 
                 ScrollView {
                     VStack(spacing: 32) {
@@ -60,7 +60,7 @@ struct CreateDebtView: View {
                                     .font(.system(size: 17, weight: .medium))
                                     .foregroundStyle(.white)
                                     .padding(18)
-                                    .background(Color(hex: "1C1C1E"))
+                                    .background(AppColors.surface)
                                     .clipShape(RoundedRectangle(cornerRadius: 16))
                             }
                             
@@ -75,7 +75,7 @@ struct CreateDebtView: View {
                                     .font(.system(size: 17, weight: .medium))
                                     .foregroundStyle(.white)
                                     .padding(18)
-                                    .background(Color(hex: "1C1C1E"))
+                                    .background(AppColors.surface)
                                     .clipShape(RoundedRectangle(cornerRadius: 16))
                                     .keyboardType(.numberPad)
                             }
@@ -107,7 +107,7 @@ struct CreateDebtView: View {
                                     }
                                     .font(.system(size: 17, weight: .medium))
                                     .padding(18)
-                                    .background(Color(hex: "1C1C1E"))
+                                    .background(AppColors.surface)
                                     .clipShape(RoundedRectangle(cornerRadius: 16))
                                 }
                             }
@@ -191,7 +191,7 @@ struct SelectLendersView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                Color.black.ignoresSafeArea()
+                AppColors.background.ignoresSafeArea()
                 
                 VStack(spacing: 0) {
                     if members.isEmpty {
@@ -215,7 +215,7 @@ struct SelectLendersView: View {
                                         HStack {
                                             // Avatar
                                             Circle()
-                                                .fill(Color(hex: "1C1C1E"))
+                                                .fill(AppColors.surface)
                                                 .frame(width: 44, height: 44)
                                                 .overlay(
                                                     Text(String(member.userId))
@@ -246,7 +246,7 @@ struct SelectLendersView: View {
                                             }
                                         }
                                         .padding(16)
-                                        .background(Color(hex: "1C1C1E"))
+                                        .background(AppColors.surface)
                                         .clipShape(RoundedRectangle(cornerRadius: 16))
                                     }
                                 }

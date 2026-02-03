@@ -41,7 +41,7 @@ struct GroupDetailView: View {
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            AppColors.background.ignoresSafeArea()
 
             if viewModel.isLoading && viewModel.group == nil {
                 ProgressView()
@@ -208,7 +208,7 @@ private struct GroupTabPicker: View {
             }
         }
         .padding(6)
-        .background(Color(hex: "1C1C1E"))
+        .background(AppColors.surface)
         .clipShape(RoundedRectangle(cornerRadius: 18))
     }
 }
@@ -239,7 +239,7 @@ private struct GroupActionBar: View {
         .padding(.top, 12)
         .padding(.bottom, 12)
         .background(
-            Color.black.opacity(0.92)
+            AppColors.background.opacity(0.92)
                 .overlay(
                     Rectangle()
                         .fill(Color.white.opacity(0.08))
@@ -334,7 +334,7 @@ private struct GroupStatCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
-        .background(Color(hex: "1C1C1E"))
+        .background(AppColors.surface)
         .clipShape(RoundedRectangle(cornerRadius: 18))
     }
 }
@@ -518,7 +518,7 @@ private struct GroupItemCard: View {
             }
         }
         .padding(16)
-        .background(Color(hex: "1C1C1E"))
+        .background(AppColors.surface)
         .clipShape(RoundedRectangle(cornerRadius: 18))
     }
 }

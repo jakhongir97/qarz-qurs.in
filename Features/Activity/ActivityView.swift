@@ -1,116 +1,209 @@
-
 import SwiftUI
+import UIKit
 
 struct ActivityView: View {
-    @EnvironmentObject var appState: AppState
-    
+    @StateObject private var viewModel = ActivityViewModel()
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var backgroundGradient: LinearGradient {
+        let top = colorScheme == .dark ? Color(hex: "0B0B0B") : Color(UIColor.systemGroupedBackground)
+        let bottom = colorScheme == .dark ? Color(UIColor.systemBackground) : Color(UIColor.systemBackground)
+        return LinearGradient(colors: [top, bottom], startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
-            
-            ScrollView {
-                VStack(spacing: 24) {                    
-                    // Activity Feed
-                    VStack(spacing: 16) {
-                        ActivityInfoCard()
+            backgroundGradient.ignoresSafeArea()
+
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 24) {
+                    summaryCard
+
+                    if viewModel.isLoading {
+                        ProgressView()
+                            .tint(.primary)
+                            .padding(.top, 20)
+                    } else if viewModel.obligations.isEmpty {
+                        emptyState
+                    } else {
+                        activityList
                     }
-                    .padding(.horizontal, 24)
-                    
-                    Spacer()
                 }
-                .padding(.bottom, 100)
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+                .padding(.bottom, 120)
             }
         }
         .navigationTitle("Activity")
         .navigationBarTitleDisplayMode(.large)
+        .task {
+            await viewModel.fetchObligations()
+        }
+        .refreshable {
+            await viewModel.fetchObligations()
+        }
     }
-}
 
-// MARK: - Activity Info Card
+    private var summaryCard: some View {
+        let total = viewModel.obligations.count
+        let open = viewModel.obligations.filter { $0.status == .open }.count
 
-struct ActivityInfoCard: View {
-    var body: some View {
-        VStack(spacing: 20) {
-            // Icon
+        return VStack(alignment: .leading, spacing: 12) {
+            Text("Activity Overview")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(.primary)
+
+            HStack(spacing: 12) {
+                ActivityStatPill(title: "Total", value: "\(total)")
+                ActivityStatPill(title: "Open", value: "\(open)")
+                ActivityStatPill(title: "Settled", value: "\(max(total - open, 0))")
+            }
+        }
+        .padding(18)
+        .background(AppColors.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 20))
+        .overlay(
+            RoundedRectangle(cornerRadius: 20)
+                .stroke(colorScheme == .dark ? Color.white.opacity(0.06) : Color.black.opacity(0.06), lineWidth: 1)
+        )
+    }
+
+    private var activityList: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            ForEach(viewModel.sections) { section in
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(section.title.uppercased())
+                        .font(.system(size: 11, weight: .bold))
+                        .tracking(1.6)
+                        .foregroundStyle(.secondary)
+
+                    VStack(spacing: 10) {
+                        ForEach(section.items) { item in
+                            ActivityRowCard(obligation: item)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 16) {
             ZStack {
                 Circle()
-                    .fill(.white.opacity(0.1))
-                    .frame(width: 80, height: 80)
-                
+                    .fill(AppColors.surfaceHighlight)
+                    .frame(width: 72, height: 72)
+
                 Image(systemName: "clock.fill")
-                    .font(.system(size: 32, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .font(.system(size: 28, weight: .semibold))
+                    .foregroundStyle(.primary)
             }
-            .padding(.top, 40)
-            
-            VStack(spacing: 8) {
-                Text("Activity Feed")
-                    .font(.system(size: 24, weight: .bold))
-                    .foregroundStyle(.white)
-                
-                Text("Track all your group activities, expenses, debts, and transactions in one place. This feature will show:")
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(Color(hex: "8E8E93"))
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 24)
-            }
-            
-            // Activity Types
-            VStack(alignment: .leading, spacing: 12) {
-                ActivityTypeRow(icon: "person.3.fill", title: "Group Creation", description: "When you create or join groups")
-                
-                ActivityTypeRow(icon: "cart.fill", title: "Expenses", description: "New expenses and payments")
-                
-                ActivityTypeRow(icon: "banknote.fill", title: "Debts", description: "Debt creation and repayments")
-                
-                ActivityTypeRow(icon: "square.stack.3d.up.fill", title: "Bundles", description: "Bundle creation and updates")
-            }
-            .padding(20)
-            .background(Color(hex: "1C1C1E"))
-            .clipShape(RoundedRectangle(cornerRadius: 20))
-            .padding(.horizontal, 24)
-            
-            Text("Your activity history will appear here as you use the app")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(Color(hex: "8E8E93"))
+
+            Text("No activity yet")
+                .font(.system(size: 18, weight: .bold))
+                .foregroundStyle(.primary)
+
+            Text("Once you start creating expenses or debts, they will appear here.")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-                .padding(.horizontal, 32)
-                .padding(.bottom, 40)
+                .padding(.horizontal, 12)
         }
         .frame(maxWidth: .infinity)
+        .padding(.vertical, 36)
+        .background(AppColors.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 20))
     }
 }
 
-// MARK: - Activity Type Row
-
-struct ActivityTypeRow: View {
-    let icon: String
+private struct ActivityStatPill: View {
     let title: String
-    let description: String
-    
+    let value: String
+
     var body: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: 6) {
+            Text(title)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.secondary)
+
+            Text(value)
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(.primary)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(AppColors.surfaceHighlight)
+        .clipShape(Capsule())
+    }
+}
+
+private struct ActivityRowCard: View {
+    let obligation: Obligation
+
+    var body: some View {
+        HStack(spacing: 12) {
             ZStack {
                 RoundedRectangle(cornerRadius: 12)
-                    .fill(.white.opacity(0.1))
+                    .fill(AppColors.surfaceHighlight)
                     .frame(width: 44, height: 44)
-                
-                Image(systemName: icon)
+
+                Image(systemName: iconName)
                     .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
             }
-            
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(obligation.sourceType.title)
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.white)
-                
-                Text(description)
-                    .font(.system(size: 13))
-                    .foregroundStyle(Color(hex: "8E8E93"))
+                    .foregroundStyle(.primary)
+
+                Text(obligation.status.title)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
             }
-            
+
             Spacer()
+
+            VStack(alignment: .trailing, spacing: 4) {
+                Text(formatAmountString(obligation.amount))
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(.primary)
+
+                Text(timeLabel(obligation.createdAt))
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(.secondary)
+            }
         }
+        .padding(14)
+        .background(AppColors.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+    }
+
+    private var iconName: String {
+        switch obligation.sourceType {
+        case .expense: return "cart.fill"
+        case .debt: return "creditcard.fill"
+        case .expenseBundle: return "square.stack.3d.up.fill"
+        }
+    }
+
+    private func timeLabel(_ isoString: String) -> String {
+        let formatter = ISO8601DateFormatter()
+        guard let date = formatter.date(from: isoString) else { return "—" }
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) { return "Today" }
+        if calendar.isDateInYesterday(date) { return "Yesterday" }
+        let df = DateFormatter()
+        df.dateFormat = "MMM d"
+        return df.string(from: date)
+    }
+
+    private func formatAmountString(_ amount: String) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.groupingSeparator = " "
+        let value = Double(amount) ?? 0
+        let text = formatter.string(from: NSNumber(value: value)) ?? amount
+        return "\(text) UZS"
     }
 }
