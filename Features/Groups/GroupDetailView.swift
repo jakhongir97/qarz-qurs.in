@@ -1,157 +1,77 @@
-
 import SwiftUI
 
 struct GroupDetailView: View {
     let groupId: Int
     @StateObject private var viewModel: GroupDetailViewModel
-    @Environment(\.dismiss) var dismiss
-    @State private var selectedTab = "Expenses"
-    
+    @Environment(\.dismiss) private var dismiss
+    @State private var selectedTab: GroupDetailTab = .expenses
+
     init(groupId: Int) {
         self.groupId = groupId
         _viewModel = StateObject(wrappedValue: GroupDetailViewModel(groupId: groupId))
     }
-    
-    // Calculate stats from real data
-    private var totalSpend: String {
-        let total = viewModel.expenses.reduce(0) { sum, expense in
-            sum + expense.totalPaid
-        }
-        return String(format: "$%.2f", Double(total))
+
+    private var groupTitle: String {
+        viewModel.group?.title ?? "Group"
     }
-    
-    private var yourDebt: String {
-        // This would need current user ID to calculate properly
-        // For now, sum all open obligations
-        let total = viewModel.debts.filter { $0.status == .active }.reduce(0.0) { sum, debt in
-            sum + (Double(debt.targetAmount ?? "0") ?? 0.0)
-        }
-        return String(format: "$%.2f", total)
+
+    private var groupDescription: String? {
+        guard let description = viewModel.group?.description, !description.isEmpty else { return nil }
+        return description
     }
-    
+
+    private var groupInitials: String {
+        let words = groupTitle.split(separator: " ")
+        if let first = words.first?.first {
+            if words.count > 1, let second = words.last?.first {
+                return "\(first)\(second)".uppercased()
+            }
+            return String(first).uppercased()
+        }
+        return "?"
+    }
+
+    private var totalSpend: Int {
+        viewModel.expenses.reduce(0) { $0 + $1.totalPaid }
+    }
+
+    private var openDebtsCount: Int {
+        viewModel.debts.filter { $0.status == .open || $0.status == .active }.count
+    }
+
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            
-            if viewModel.isLoading {
+
+            if viewModel.isLoading && viewModel.group == nil {
                 ProgressView()
                     .tint(.white)
             } else {
                 ScrollView {
-                    VStack(spacing: 24) {
-                        // Header Stats & Tabs
-                        VStack(spacing: 0) {
-                            // Member count
-                            HStack {
-                                Text("\(viewModel.members.count) members • \(viewModel.group?.status.title ?? "Active")")
-                                    .font(.system(size: 14, weight: .medium))
-                                    .foregroundStyle(Color(hex: "8E8E93"))
-                                Spacer()
-                            }
-                            .padding(.horizontal, 24)
-                            .padding(.top, 16)
-                            .padding(.bottom, 24)
-                            
-                            // Stats Grid
-                            HStack(spacing: 16) {
-                                StatsCard(title: "TOTAL SPEND", amount: totalSpend, textColor: .white)
-                                StatsCard(title: "YOUR DEBT", amount: yourDebt, textColor: .gray)
-                            }
-                            .padding(.horizontal, 24)
-                            .padding(.bottom, 32)
-                            
-                            // Tabs
-                            HStack(spacing: 4) {
-                                TabButton(title: "Expenses", isSelected: selectedTab == "Expenses") { selectedTab = "Expenses" }
-                                TabButton(title: "Bundles", isSelected: selectedTab == "Bundles") { selectedTab = "Bundles" }
-                                TabButton(title: "Debts", isSelected: selectedTab == "Debts") { selectedTab = "Debts" }
-                            }
-                            .padding(6)
-                            .background(Color(hex: "1C1C1E"))
-                            .cornerRadius(20)
-                            .padding(.horizontal, 24)
-                            .padding(.bottom, 32)
-                        }
-                        
-                        // Main Content - Tab-based
-                        VStack(spacing: 24) {
-                            if selectedTab == "Expenses" {
-                                ExpensesTabContent(groupId: groupId, expenses: viewModel.expenses)
-                            } else if selectedTab == "Debts" {
-                                DebtsTabContent(groupId: groupId, debts: viewModel.debts)
-                            } else {
-                                BundlesTabContent(bundles: viewModel.bundles)
-                            }
-                        }
-                        .padding(.bottom, 100)
+                    LazyVStack(spacing: 24) {
+                        headerCard
+
+                        statsGrid
+
+                        GroupTabPicker(selectedTab: $selectedTab)
+                            .padding(.horizontal, 20)
+
+                        tabContent
+                            .padding(.bottom, 20)
                     }
-                }
-                
-                // Floating Button - Adaptive to selected tab
-                VStack {
-                    Spacer()
-                    
-                    if selectedTab == "Expenses" {
-                        NavigationLink(destination: CreateExpenseView(groupId: groupId, viewModel: ExpensesViewModel(groupId: groupId), members: viewModel.members)) {
-                            HStack(spacing: 8) {
-                                Image(systemName: "plus")
-                                    .font(.system(size: 24, weight: .bold))
-                                Text("ADD EXPENSE")
-                                    .font(.system(size: 16, weight: .black))
-                                    .tracking(0.5)
-                            }
-                            .foregroundStyle(.black)
-                            .frame(width: 200, height: 60)
-                            .background(Color.white)
-                            .cornerRadius(30)
-                            .shadow(color: .white.opacity(0.1), radius: 10, x: 0, y: 5)
-                        }
-                        .padding(.bottom, 20)
-                    } else if selectedTab == "Debts" {
-                        NavigationLink(destination: CreateDebtView(groupId: groupId, viewModel: DebtsViewModel(groupId: groupId), members: viewModel.members)) {
-                            HStack(spacing: 8) {
-                                Image(systemName: "plus")
-                                    .font(.system(size: 24, weight: .bold))
-                                Text("ADD DEBT")
-                                    .font(.system(size: 16, weight: .black))
-                                    .tracking(0.5)
-                            }
-                            .foregroundStyle(.black)
-                            .frame(width: 200, height: 60)
-                            .background(Color.white)
-                            .cornerRadius(30)
-                            .shadow(color: .white.opacity(0.1), radius: 10, x: 0, y: 5)
-                        }
-                        .padding(.bottom, 20)
-                    } else if selectedTab == "Bundles" {
-                        NavigationLink(destination: CreateBundleView(viewModel: BundlesViewModel(groupId: groupId))) {
-                            HStack(spacing: 8) {
-                                Image(systemName: "plus")
-                                    .font(.system(size: 24, weight: .bold))
-                                Text("ADD BUNDLE")
-                                    .font(.system(size: 16, weight: .black))
-                                    .tracking(0.5)
-                            }
-                            .foregroundStyle(.black)
-                            .frame(width: 200, height: 60)
-                            .background(Color.white)
-                            .cornerRadius(30)
-                            .shadow(color: .white.opacity(0.1), radius: 10, x: 0, y: 5)
-                        }
-                        .padding(.bottom, 20)
-                    }
+                    .padding(.top, 16)
                 }
             }
         }
-        .navigationTitle(viewModel.group?.title ?? "Group")
-        .navigationBarTitleDisplayMode(.large)
+        .navigationTitle(groupTitle)
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-             ToolbarItem(placement: .primaryAction) {
+            ToolbarItem(placement: .primaryAction) {
                 Menu {
                     NavigationLink(destination: AddMembersView(groupId: groupId, groupViewModel: viewModel)) {
                         Label("Add Members", systemImage: "person.badge.plus")
                     }
-                    
+
                     Button(role: .destructive) {
                         Task {
                             if await viewModel.leaveGroup() {
@@ -167,12 +87,255 @@ struct GroupDetailView: View {
                 }
             }
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            GroupActionBar(
+                selectedTab: selectedTab,
+                groupId: groupId,
+                members: viewModel.members
+            )
+        }
         .task {
             await viewModel.fetchGroupDetails()
         }
         .refreshable {
             await viewModel.fetchGroupDetails()
         }
+    }
+
+    private var headerCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 14) {
+                ZStack {
+                    Circle()
+                        .fill(Color.white)
+                        .frame(width: 56, height: 56)
+
+                    Text(groupInitials)
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(.black)
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(groupTitle)
+                        .font(.system(size: 24, weight: .bold))
+                        .foregroundStyle(.white)
+
+                    if let description = groupDescription {
+                        Text(description)
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(Color(hex: "B0B0B0"))
+                            .lineLimit(2)
+                    }
+                }
+
+                Spacer(minLength: 0)
+
+                StatusPill(status: viewModel.group?.status)
+            }
+
+            HStack(spacing: 8) {
+                InfoPill(icon: "person.3.fill", title: "\(viewModel.members.count) members")
+                InfoPill(icon: "cart.fill", title: "\(viewModel.expenses.count) expenses")
+                InfoPill(icon: "banknote.fill", title: "\(openDebtsCount) debts")
+            }
+        }
+        .padding(20)
+        .background(
+            LinearGradient(
+                colors: [Color(hex: "151515"), Color(hex: "0A0A0A")],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 24))
+        .overlay(
+            RoundedRectangle(cornerRadius: 24)
+                .stroke(Color.white.opacity(0.06), lineWidth: 1)
+        )
+        .padding(.horizontal, 20)
+    }
+
+    private var statsGrid: some View {
+        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+            GroupStatCard(title: "Total Spent", value: formatAmount(totalSpend))
+            GroupStatCard(title: "Expenses", value: "\(viewModel.expenses.count)")
+            GroupStatCard(title: "Open Debts", value: "\(openDebtsCount)")
+            GroupStatCard(title: "Members", value: "\(viewModel.members.count)")
+        }
+        .padding(.horizontal, 20)
+    }
+
+    @ViewBuilder
+    private var tabContent: some View {
+        switch selectedTab {
+        case .expenses:
+            ExpensesTabContent(groupId: groupId, expenses: viewModel.expenses)
+        case .debts:
+            DebtsTabContent(groupId: groupId, debts: viewModel.debts)
+        case .bundles:
+            BundlesTabContent(bundles: viewModel.bundles)
+        }
+    }
+}
+
+private enum GroupDetailTab: String, CaseIterable {
+    case expenses = "Expenses"
+    case debts = "Debts"
+    case bundles = "Bundles"
+
+    var title: String { rawValue }
+}
+
+private struct GroupTabPicker: View {
+    @Binding var selectedTab: GroupDetailTab
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(GroupDetailTab.allCases, id: \.self) { tab in
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        selectedTab = tab
+                    }
+                } label: {
+                    Text(tab.title)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(selectedTab == tab ? .black : .white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(selectedTab == tab ? Color.white : Color.clear)
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                }
+            }
+        }
+        .padding(6)
+        .background(Color(hex: "1C1C1E"))
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+    }
+}
+
+private struct GroupActionBar: View {
+    let selectedTab: GroupDetailTab
+    let groupId: Int
+    let members: [GroupMember]
+
+    var body: some View {
+        VStack(spacing: 10) {
+            switch selectedTab {
+            case .expenses:
+                NavigationLink(destination: CreateExpenseView(groupId: groupId, viewModel: ExpensesViewModel(groupId: groupId), members: members)) {
+                    ActionCTA(title: "Add Expense", icon: "plus")
+                }
+            case .debts:
+                NavigationLink(destination: CreateDebtView(groupId: groupId, viewModel: DebtsViewModel(groupId: groupId), members: members)) {
+                    ActionCTA(title: "Add Debt", icon: "plus")
+                }
+            case .bundles:
+                NavigationLink(destination: CreateBundleView(viewModel: BundlesViewModel(groupId: groupId))) {
+                    ActionCTA(title: "Add Bundle", icon: "plus")
+                }
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 12)
+        .padding(.bottom, 12)
+        .background(
+            Color.black.opacity(0.92)
+                .overlay(
+                    Rectangle()
+                        .fill(Color.white.opacity(0.08))
+                        .frame(height: 1),
+                    alignment: .top
+                )
+        )
+    }
+}
+
+private struct ActionCTA: View {
+    let title: String
+    let icon: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 18, weight: .bold))
+            Text(title)
+                .font(.system(size: 16, weight: .black))
+                .tracking(0.6)
+        }
+        .foregroundStyle(.black)
+        .frame(maxWidth: .infinity)
+        .frame(height: 56)
+        .background(Color.white)
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+    }
+}
+
+private struct StatusPill: View {
+    let status: GroupStatus?
+
+    private var text: String {
+        status?.title ?? "Active"
+    }
+
+    private var color: Color {
+        switch status {
+        case .archived:
+            return .gray
+        default:
+            return .green
+        }
+    }
+
+    var body: some View {
+        Text(text.uppercased())
+            .font(.system(size: 10, weight: .bold))
+            .tracking(1.2)
+            .foregroundStyle(color)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(color.opacity(0.18))
+            .clipShape(Capsule())
+    }
+}
+
+private struct InfoPill: View {
+    let icon: String
+    let title: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon)
+                .font(.system(size: 12, weight: .bold))
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+        }
+        .foregroundStyle(Color.white.opacity(0.8))
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(Color.white.opacity(0.08))
+        .clipShape(Capsule())
+    }
+}
+
+private struct GroupStatCard: View {
+    let title: String
+    let value: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title.uppercased())
+                .font(.system(size: 10, weight: .bold))
+                .tracking(1.4)
+                .foregroundStyle(Color(hex: "8E8E93"))
+
+            Text(value)
+                .font(.system(size: 20, weight: .bold))
+                .foregroundStyle(.white)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(Color(hex: "1C1C1E"))
+        .clipShape(RoundedRectangle(cornerRadius: 18))
     }
 }
 
@@ -181,17 +344,12 @@ struct GroupDetailView: View {
 struct ExpensesTabContent: View {
     let groupId: Int
     let expenses: [Expense]
-    
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text("Expenses")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(Color(hex: "8E8E93"))
-                Spacer()
-            }
-            .padding(.horizontal, 24)
-            
+            SectionHeader(title: "Expenses", subtitle: "Recent activity in this group")
+                .padding(.horizontal, 20)
+
             if expenses.isEmpty {
                 ContentUnavailableView {
                     Label("No Expenses", systemImage: "cart")
@@ -204,30 +362,17 @@ struct ExpensesTabContent: View {
                 VStack(spacing: 12) {
                     ForEach(expenses) { expense in
                         NavigationLink(destination: ExpenseDetailView(groupId: groupId, expense: expense)) {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(expense.title)
-                                        .font(.system(size: 16, weight: .semibold))
-                                        .foregroundStyle(.white)
-                                    
-                                    Text(expense.status.title)
-                                        .font(.system(size: 13))
-                                        .foregroundStyle(Color(hex: "8E8E93"))
-                                }
-                                
-                                Spacer()
-                                
-                                Text("\(expense.totalPaid) UZS")
-                                    .font(.system(size: 15, weight: .bold))
-                                    .foregroundStyle(.white)
-                            }
-                            .padding(16)
-                            .background(Color(hex: "1C1C1E"))
-                            .clipShape(RoundedRectangle(cornerRadius: 16))
+                            GroupItemCard(
+                                icon: "cart.fill",
+                                title: expense.title,
+                                subtitle: expense.status.title,
+                                amount: formatAmount(expense.totalPaid),
+                                badge: "Paid"
+                            )
                         }
                     }
                 }
-                .padding(.horizontal, 24)
+                .padding(.horizontal, 20)
             }
         }
     }
@@ -238,22 +383,17 @@ struct ExpensesTabContent: View {
 struct DebtsTabContent: View {
     let groupId: Int
     let debts: [Debt]
-    
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text("Debts")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(Color(hex: "8E8E93"))
-                Spacer()
-            }
-            .padding(.horizontal, 24)
-            
+            SectionHeader(title: "Debts", subtitle: "Borrowing and repayments")
+                .padding(.horizontal, 20)
+
             if debts.isEmpty {
                 ContentUnavailableView {
                     Label("No Debts", systemImage: "banknote")
                 } description: {
-                    Text("Create a debt to track group lending")
+                    Text("Create a debt to track lending")
                 }
                 .foregroundStyle(.white)
                 .padding(.vertical, 60)
@@ -261,32 +401,17 @@ struct DebtsTabContent: View {
                 VStack(spacing: 12) {
                     ForEach(debts) { debt in
                         NavigationLink(destination: DebtDetailView(debtId: debt.id, viewModel: DebtsViewModel(groupId: groupId))) {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(debt.title)
-                                        .font(.system(size: 16, weight: .semibold))
-                                        .foregroundStyle(.white)
-                                    
-                                    Text(debt.status.title)
-                                        .font(.system(size: 13))
-                                        .foregroundStyle(Color(hex: "8E8E93"))
-                                }
-                                
-                                Spacer()
-                                
-                                if let amount = debt.targetAmount {
-                                    Text("\(amount) UZS")
-                                        .font(.system(size: 15, weight: .bold))
-                                        .foregroundStyle(.white)
-                                }
-                            }
-                            .padding(16)
-                            .background(Color(hex: "1C1C1E"))
-                            .clipShape(RoundedRectangle(cornerRadius: 16))
+                            GroupItemCard(
+                                icon: "banknote.fill",
+                                title: debt.title,
+                                subtitle: debt.status.title,
+                                amount: formatAmountString(debt.targetAmount ?? debt.perMemberAmount),
+                                badge: debt.mode.title
+                            )
                         }
                     }
                 }
-                .padding(.horizontal, 24)
+                .padding(.horizontal, 20)
             }
         }
     }
@@ -296,17 +421,12 @@ struct DebtsTabContent: View {
 
 struct BundlesTabContent: View {
     let bundles: [ExpenseBundle]
-    
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text("Bundles")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(Color(hex: "8E8E93"))
-                Spacer()
-            }
-            .padding(.horizontal, 24)
-            
+            SectionHeader(title: "Bundles", subtitle: "Grouped expenses")
+                .padding(.horizontal, 20)
+
             if bundles.isEmpty {
                 ContentUnavailableView {
                     Label("No Bundles", systemImage: "square.stack.3d.up")
@@ -318,43 +438,16 @@ struct BundlesTabContent: View {
             } else {
                 VStack(spacing: 12) {
                     ForEach(bundles) { bundle in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(bundle.title)
-                                    .font(.system(size: 16, weight: .semibold))
-                                    .foregroundStyle(.white)
-                                
-                                if let note = bundle.note, !note.isEmpty {
-                                    Text(note)
-                                        .font(.system(size: 13))
-                                        .foregroundStyle(Color(hex: "8E8E93"))
-                                        .lineLimit(1)
-                                }
-                                
-                                Text(bundle.status.title)
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundStyle(bundle.status == .open ? .orange : .green)
-                            }
-                            
-                            Spacer()
-                            
-                            if let expenses = bundle.expenses {
-                                VStack(alignment: .trailing, spacing: 2) {
-                                    Text("\(expenses.count)")
-                                        .font(.system(size: 20, weight: .bold))
-                                        .foregroundStyle(.white)
-                                    Text("expenses")
-                                        .font(.system(size: 11))
-                                        .foregroundStyle(Color(hex: "8E8E93"))
-                                }
-                            }
-                        }
-                        .padding(16)
-                        .background(Color(hex: "1C1C1E"))
-                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                        GroupItemCard(
+                            icon: "square.stack.3d.up.fill",
+                            title: bundle.title,
+                            subtitle: (bundle.note?.isEmpty == false ? bundle.note : nil) ?? bundle.status.title,
+                            amount: bundle.expenses != nil ? "\(bundle.expenses?.count ?? 0)" : nil,
+                            badge: bundle.status.title
+                        )
+                        .padding(.horizontal, 20)
                     }
                 }
-                .padding(.horizontal, 24)
             }
         }
     }
@@ -362,43 +455,85 @@ struct BundlesTabContent: View {
 
 // MARK: - Supporting Components
 
-struct StatsCard: View {
+private struct SectionHeader: View {
     let title: String
-    let amount: String
-    let textColor: Color
-    
+    let subtitle: String
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title)
-                .font(.system(size: 10, weight: .bold))
-                .tracking(1.5)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title.uppercased())
+                .font(.system(size: 11, weight: .bold))
+                .tracking(1.6)
                 .foregroundStyle(Color(hex: "8E8E93"))
-            
-            Text(amount)
-                .font(.system(size: 24, weight: .bold))
-                .foregroundStyle(textColor)
+
+            Text(subtitle)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(.white.opacity(0.7))
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
-        .background(Color(hex: "1C1C1E"))
-        .clipShape(RoundedRectangle(cornerRadius: 20))
     }
 }
 
-struct TabButton: View {
+private struct GroupItemCard: View {
+    let icon: String
     let title: String
-    let isSelected: Bool
-    let action: () -> Void
-    
+    let subtitle: String
+    let amount: String?
+    let badge: String
+
     var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(isSelected ? .black : .white)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
-                .background(isSelected ? Color.white : Color.clear)
-                .clipShape(RoundedRectangle(cornerRadius: 16))
+        HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 14)
+                    .fill(Color.white.opacity(0.08))
+                    .frame(width: 44, height: 44)
+
+                Image(systemName: icon)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(.white)
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.white)
+
+                Text(subtitle)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Color(hex: "8E8E93"))
+            }
+
+            Spacer()
+
+            VStack(alignment: .trailing, spacing: 6) {
+                if let amount = amount {
+                    Text(amount)
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(.white)
+                }
+
+                Text(badge.uppercased())
+                    .font(.system(size: 9, weight: .bold))
+                    .tracking(1.2)
+                    .foregroundStyle(.white.opacity(0.6))
+            }
         }
+        .padding(16)
+        .background(Color(hex: "1C1C1E"))
+        .clipShape(RoundedRectangle(cornerRadius: 18))
     }
+}
+
+private func formatAmount(_ amount: Int) -> String {
+    let formatter = NumberFormatter()
+    formatter.numberStyle = .decimal
+    formatter.groupingSeparator = " "
+    let text = formatter.string(from: NSNumber(value: amount)) ?? "\(amount)"
+    return "\(text) UZS"
+}
+
+private func formatAmountString(_ amount: String?) -> String {
+    guard let amount = amount, let value = Int(amount) else {
+        return "—"
+    }
+    return formatAmount(value)
 }
