@@ -216,15 +216,20 @@ private struct HomeStatCard: View {
                 Text(title)
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
 
                 Text(value)
                     .font(.system(size: 18, weight: .bold))
                     .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
 
-            Spacer()
+            Spacer(minLength: 0)
         }
         .padding(14)
+        .frame(maxWidth: .infinity, minHeight: 78, alignment: .leading) // <- equal height
         .background(AppColors.surface)
         .clipShape(RoundedRectangle(cornerRadius: 18))
     }
