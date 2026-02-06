@@ -1,19 +1,19 @@
-
 import Foundation
 
 @MainActor
 class BundlesViewModel: ObservableObject {
     @Published var bundles: [ExpenseBundle] = []
     @Published var selectedBundle: ExpenseBundle?
+    @Published var bundleObligations: [ObligationSnapshot] = []
     @Published var isLoading: Bool = false
     @Published var errorMessage: String?
-    
+
     let groupId: Int
-    
+
     init(groupId: Int) {
         self.groupId = groupId
     }
-    
+
     func fetchBundles() async {
         isLoading = true
         errorMessage = nil
@@ -26,7 +26,7 @@ class BundlesViewModel: ObservableObject {
             errorMessage = error.localizedDescription
         }
     }
-    
+
     func createBundle(title: String, note: String?) async -> Bool {
         isLoading = true
         errorMessage = nil
@@ -43,11 +43,6 @@ class BundlesViewModel: ObservableObject {
         }
     }
 
-struct CreateBundleRequest: Codable {
-    let title: String
-    let note: String
-}
-    
     func fetchBundleDetails(bundleId: Int) async {
         isLoading = true
         do {
@@ -58,5 +53,65 @@ struct CreateBundleRequest: Codable {
             isLoading = false
             errorMessage = error.localizedDescription
         }
+    }
+
+    func finalizeBundle(bundleId: Int) async -> Bool {
+        isLoading = true
+        do {
+            try await APIClient.shared.requestVoid(.finalizeBundle(groupId: groupId, bundleId: bundleId), method: "POST")
+            await fetchBundleDetails(bundleId: bundleId)
+            await fetchBundleObligations(bundleId: bundleId)
+            isLoading = false
+            return true
+        } catch {
+            isLoading = false
+            errorMessage = error.localizedDescription
+            return false
+        }
+    }
+
+    func addBundleItems(bundleId: Int, expenseIds: [Int]) async -> Bool {
+        guard !expenseIds.isEmpty else {
+            errorMessage = "Select at least one expense"
+            return false
+        }
+
+        isLoading = true
+        do {
+            let request = AddBundleItemsRequest(expenseIds: expenseIds)
+            try await APIClient.shared.requestVoid(.bundleItems(groupId: groupId, bundleId: bundleId), method: "POST", body: request)
+            await fetchBundleDetails(bundleId: bundleId)
+            isLoading = false
+            return true
+        } catch {
+            isLoading = false
+            errorMessage = error.localizedDescription
+            return false
+        }
+    }
+
+    func fetchBundleObligations(bundleId: Int) async {
+        isLoading = true
+        do {
+            let response: APIResponse<[ObligationSnapshot]> = try await APIClient.shared.request(.bundleObligations(groupId: groupId, bundleId: bundleId))
+            self.bundleObligations = response.data
+            isLoading = false
+        } catch {
+            isLoading = false
+            errorMessage = error.localizedDescription
+        }
+    }
+}
+
+struct CreateBundleRequest: Codable {
+    let title: String
+    let note: String
+}
+
+private struct AddBundleItemsRequest: Codable {
+    let expenseIds: [Int]
+
+    enum CodingKeys: String, CodingKey {
+        case expenseIds = "expense_ids"
     }
 }

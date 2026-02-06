@@ -1,4 +1,3 @@
-
 import Foundation
 import Swift
 
@@ -6,20 +5,21 @@ import Swift
 class DebtsViewModel: ObservableObject {
     @Published var debts: [Debt] = []
     @Published var selectedDebt: Debt?
+    @Published var lastPaymentResult: PayExecutionResult?
     @Published var isLoading: Bool = false
     @Published var errorMessage: String?
-    
-    let groupId: Int
-    
-    init(groupId: Int) {
-        self.groupId = groupId
+
+    let scope: ScopeContext
+
+    init(scope: ScopeContext) {
+        self.scope = scope
     }
-    
+
     func fetchDebts() async {
         isLoading = true
         errorMessage = nil
         do {
-            let response: DebtListResponse = try await APIClient.shared.request(.listDebts(groupId: groupId))
+            let response: DebtListResponse = try await APIClient.shared.request(listEndpoint())
             self.debts = response.data
             isLoading = false
         } catch {
@@ -27,11 +27,11 @@ class DebtsViewModel: ObservableObject {
             errorMessage = error.localizedDescription
         }
     }
-    
+
     func fetchDebtDetails(debtId: Int) async {
         isLoading = true
         do {
-            let response: DebtResponse = try await APIClient.shared.request(.debtDetails(groupId: groupId, debtId: debtId))
+            let response: APIResponse<Debt> = try await APIClient.shared.request(detailEndpoint(debtId: debtId))
             self.selectedDebt = response.data
             isLoading = false
         } catch {
@@ -39,32 +39,36 @@ class DebtsViewModel: ObservableObject {
             errorMessage = error.localizedDescription
         }
     }
-    
+
     func createDebt(title: String, amount: String, borrowerId: Int, lenderIds: [Int]) async -> Bool {
         guard !title.isEmpty, !amount.isEmpty, !lenderIds.isEmpty else {
             errorMessage = "Title, Amount, and at least one lender are required"
             return false
         }
-        
+
+        guard case .group(let groupId) = scope else {
+            errorMessage = "Group debt creation is only available in groups"
+            return false
+        }
+
         isLoading = true
         do {
-            // Create equal split participants from lenderIds
             let splitAmount = Int(amount) ?? 0
-            let perPersonAmount = splitAmount / lenderIds.count
-            
+            let perPersonAmount = splitAmount / max(lenderIds.count, 1)
+
             let participants = lenderIds.map { userId in
                 Participation(userId: userId, plannedAmount: String(perPersonAmount))
             }
-            
+
             try await APIClient.shared.requestVoid(
-                .createDebt(groupId: groupId), 
-                method: "POST", 
+                .createDebt(groupId: groupId),
+                method: "POST",
                 body: CreateDebtRequest(
-                    title: title, 
-                    note: "Created from app", 
-                    borrowerId: borrowerId, 
-                    mode: 2, 
-                    splitType: 2, 
+                    title: title,
+                    note: "Created from app",
+                    borrowerId: borrowerId,
+                    mode: 2,
+                    splitType: 2,
                     participants: participants
                 )
             )
@@ -78,14 +82,31 @@ class DebtsViewModel: ObservableObject {
             return false
         }
     }
-    
-    func contribute(debtId: Int, amount: Double) async -> Bool {
+
+    func createPairDebt(title: String, amount: String, mode: DebtMode = .collectOnly) async -> Bool {
+        guard !title.isEmpty, !amount.isEmpty else {
+            errorMessage = "Title and Amount are required"
+            return false
+        }
+
+        guard case .pair(let pairId) = scope else {
+            errorMessage = "Pair debt creation is only available in pairs"
+            return false
+        }
+
+        let sanitizedAmount = Int(amount.replacingOccurrences(of: " ", with: "")) ?? 0
+        guard sanitizedAmount > 0 else {
+            errorMessage = "Enter a valid amount"
+            return false
+        }
+
         isLoading = true
+
         do {
-            let request = AmountRequest(amount: amount)
-            try await APIClient.shared.requestVoid(.contribute(groupId: groupId, debtId: debtId), method: "POST", body: request)
-            await fetchDebtDetails(debtId: debtId) // Refresh
+            let request = CreatePairDebtRequest(title: title, amount: sanitizedAmount, note: nil, mode: mode.rawValue)
+            try await APIClient.shared.requestVoid(.createPairDebt(pairId: pairId), method: "POST", body: request)
             isLoading = false
+            await fetchDebts()
             return true
         } catch {
             isLoading = false
@@ -93,11 +114,11 @@ class DebtsViewModel: ObservableObject {
             return false
         }
     }
-    
-    func finalizeFunding(debtId: Int) async -> Bool {
+
+    func finalizeDebt(debtId: Int) async -> Bool {
         isLoading = true
         do {
-            try await APIClient.shared.requestVoid(.finalizeFunding(groupId: groupId, debtId: debtId), method: "POST", body: EmptyRequest())
+            try await APIClient.shared.requestVoid(finalizeEndpoint(debtId: debtId), method: "POST")
             await fetchDebtDetails(debtId: debtId)
             isLoading = false
             return true
@@ -107,12 +128,25 @@ class DebtsViewModel: ObservableObject {
             return false
         }
     }
-    
-    func repay(debtId: Int, amount: Double) async -> Bool {
+
+    func payDebt(debtId: Int, amount: String) async -> Bool {
+        let sanitizedAmount = Int(amount.replacingOccurrences(of: " ", with: "")) ?? 0
+        guard sanitizedAmount > 0 else {
+            errorMessage = "Enter a valid amount"
+            return false
+        }
+
         isLoading = true
         do {
-            let request = AmountRequest(amount: amount)
-            try await APIClient.shared.requestVoid(.repay(groupId: groupId, debtId: debtId), method: "POST", body: request)
+            let request = PayExecuteRequest(
+                amount: sanitizedAmount,
+                mode: .target,
+                target: PayTarget(sourceType: .debt, sourceId: debtId),
+                idempotencyKey: nil
+            )
+
+            let response: APIResponse<PayExecutionResult> = try await APIClient.shared.request(payExecuteEndpoint(), method: "POST", body: request)
+            lastPaymentResult = response.data
             await fetchDebtDetails(debtId: debtId)
             isLoading = false
             return true
@@ -122,15 +156,44 @@ class DebtsViewModel: ObservableObject {
             return false
         }
     }
+
+    private func listEndpoint() -> APIEndpoints.Path {
+        switch scope {
+        case .group(let groupId):
+            return .listDebts(groupId: groupId)
+        case .pair(let pairId):
+            return .listPairDebts(pairId: pairId)
+        }
+    }
+
+    private func detailEndpoint(debtId: Int) -> APIEndpoints.Path {
+        switch scope {
+        case .group(let groupId):
+            return .debtDetails(groupId: groupId, debtId: debtId)
+        case .pair(let pairId):
+            return .pairDebt(pairId: pairId, debtId: debtId)
+        }
+    }
+
+    private func finalizeEndpoint(debtId: Int) -> APIEndpoints.Path {
+        switch scope {
+        case .group(let groupId):
+            return .finalizeDebt(groupId: groupId, debtId: debtId)
+        case .pair(let pairId):
+            return .finalizePairDebt(pairId: pairId, debtId: debtId)
+        }
+    }
+
+    private func payExecuteEndpoint() -> APIEndpoints.Path {
+        switch scope {
+        case .group(let groupId):
+            return .groupPayExecute(groupId: groupId)
+        case .pair(let pairId):
+            return .pairPayExecute(pairId: pairId)
+        }
+    }
 }
 
-struct AmountRequest: Codable {
-    let amount: Double
-}
-
-struct EmptyRequest: Codable {}
-
-// Keeping the request structs
 struct CreateDebtRequest: Codable {
     let title: String
     let note: String
@@ -138,7 +201,7 @@ struct CreateDebtRequest: Codable {
     let mode: Int
     let splitType: Int
     let participants: [Participation]
-    
+
     enum CodingKeys: String, CodingKey {
         case title, note, participants, mode
         case borrowerId = "borrower_id"
@@ -149,9 +212,16 @@ struct CreateDebtRequest: Codable {
 struct Participation: Codable {
     let userId: Int
     let plannedAmount: String
-    
+
     enum CodingKeys: String, CodingKey {
         case userId = "user_id"
         case plannedAmount = "planned_amount"
     }
+}
+
+private struct CreatePairDebtRequest: Codable {
+    let title: String
+    let amount: Int
+    let note: String?
+    let mode: Int
 }

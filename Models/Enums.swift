@@ -52,6 +52,18 @@ enum MemberStatus: Int, Codable {
     case removed = 4
 }
 
+enum ScopeType: Int, Codable {
+    case group = 1
+    case pair = 2
+
+    var title: String {
+        switch self {
+        case .group: return "Group"
+        case .pair: return "Pair"
+        }
+    }
+}
+
 enum SplitType: Int, Codable, CaseIterable {
     case equal = 1
     case custom = 2
@@ -93,14 +105,14 @@ enum DebtFundingMode: Int, Codable, CaseIterable {
 }
 
 enum DebtStatus: Int, Codable {
-    case open = 1
+    case draft = 1
     case active = 2
     case settled = 3
     case cancelled = 4
     
     var title: String {
         switch self {
-        case .open: return "Open"
+        case .draft: return "Draft"
         case .active: return "Active"
         case .settled: return "Settled"
         case .cancelled: return "Cancelled"

@@ -22,21 +22,41 @@ struct APIEndpoints {
         case groupMembers(groupId: Int)
         case addGroupMembers(groupId: Int)
         case leaveGroup(groupId: Int)
+        case archiveGroup(groupId: Int)
         case listExpenses(groupId: Int)
         case createExpense(groupId: Int)
         case expense(groupId: Int, expenseId: Int)
         case finalizeExpense(groupId: Int, expenseId: Int)
-        case addExpensePayment(groupId: Int, expenseId: Int)
+        case expensePayments(groupId: Int, expenseId: Int)
+        case closeExpense(groupId: Int, expenseId: Int)
         case listDebts(groupId: Int)
         case createDebt(groupId: Int)
         case debtDetails(groupId: Int, debtId: Int)
-        case contribute(groupId: Int, debtId: Int)
-        case finalizeFunding(groupId: Int, debtId: Int)
-        case repay(groupId: Int, debtId: Int)
+        case finalizeDebt(groupId: Int, debtId: Int)
         case listBundles(groupId: Int)
         case createBundle(groupId: Int)
         case bundle(groupId: Int, bundleId: Int)
-        case obligations
+        case finalizeBundle(groupId: Int, bundleId: Int)
+        case bundleItems(groupId: Int, bundleId: Int)
+        case bundleObligations(groupId: Int, bundleId: Int)
+        case groupPayPreview(groupId: Int)
+        case groupPayExecute(groupId: Int)
+        case pairs
+        case pair(id: Int)
+        case pairWith(userId: Int)
+        case pairDue(pairId: Int)
+        case listPairExpenses(pairId: Int)
+        case createPairExpense(pairId: Int)
+        case pairExpense(pairId: Int, expenseId: Int)
+        case finalizePairExpense(pairId: Int, expenseId: Int)
+        case pairExpensePayments(pairId: Int, expenseId: Int)
+        case closePairExpense(pairId: Int, expenseId: Int)
+        case listPairDebts(pairId: Int)
+        case createPairDebt(pairId: Int)
+        case pairDebt(pairId: Int, debtId: Int)
+        case finalizePairDebt(pairId: Int, debtId: Int)
+        case pairPayPreview(pairId: Int)
+        case pairPayExecute(pairId: Int)
         
         var string: String {
             switch self {
@@ -57,21 +77,41 @@ struct APIEndpoints {
             case .groupMembers(let groupId): return "/groups/\(groupId)/members"
             case .addGroupMembers(let groupId): return "/groups/\(groupId)/members"
             case .leaveGroup(let groupId): return "/groups/\(groupId)/leave"
+            case .archiveGroup(let groupId): return "/groups/\(groupId)/archive"
             case .listExpenses(let groupId): return "/groups/\(groupId)/expenses"
             case .createExpense(let groupId): return "/groups/\(groupId)/expenses"
             case .expense(let groupId, let expenseId): return "/groups/\(groupId)/expenses/\(expenseId)"
             case .finalizeExpense(let groupId, let expenseId): return "/groups/\(groupId)/expenses/\(expenseId)/finalize"
-            case .addExpensePayment(let groupId, let expenseId): return "/groups/\(groupId)/expenses/\(expenseId)/payments"
+            case .expensePayments(let groupId, let expenseId): return "/groups/\(groupId)/expenses/\(expenseId)/payments"
+            case .closeExpense(let groupId, let expenseId): return "/groups/\(groupId)/expenses/\(expenseId)/close"
             case .listDebts(let groupId): return "/groups/\(groupId)/debts"
             case .createDebt(let groupId): return "/groups/\(groupId)/debts"
             case .debtDetails(let groupId, let debtId): return "/groups/\(groupId)/debts/\(debtId)"
-            case .contribute(let groupId, let debtId): return "/groups/\(groupId)/debts/\(debtId)/contributions"
-            case .finalizeFunding(let groupId, let debtId): return "/groups/\(groupId)/debts/\(debtId)/finalize"
-            case .repay(let groupId, let debtId): return "/groups/\(groupId)/debts/\(debtId)/repayments"
+            case .finalizeDebt(let groupId, let debtId): return "/groups/\(groupId)/debts/\(debtId)/finalize"
             case .listBundles(let groupId): return "/groups/\(groupId)/expense-bundles"
             case .createBundle(let groupId): return "/groups/\(groupId)/expense-bundles"
             case .bundle(let groupId, let bundleId): return "/groups/\(groupId)/expense-bundles/\(bundleId)"
-            case .obligations: return "/obligations"
+            case .finalizeBundle(let groupId, let bundleId): return "/groups/\(groupId)/expense-bundles/\(bundleId)/finalize"
+            case .bundleItems(let groupId, let bundleId): return "/groups/\(groupId)/expense-bundles/\(bundleId)/items"
+            case .bundleObligations(let groupId, let bundleId): return "/groups/\(groupId)/expense-bundles/\(bundleId)/obligations"
+            case .groupPayPreview(let groupId): return "/groups/\(groupId)/pay/preview"
+            case .groupPayExecute(let groupId): return "/groups/\(groupId)/pay"
+            case .pairs: return "/pairs"
+            case .pair(let id): return "/pairs/\(id)"
+            case .pairWith(let userId): return "/pairs/with/\(userId)"
+            case .pairDue(let pairId): return "/pairs/\(pairId)/due"
+            case .listPairExpenses(let pairId): return "/pairs/\(pairId)/expenses"
+            case .createPairExpense(let pairId): return "/pairs/\(pairId)/expenses"
+            case .pairExpense(let pairId, let expenseId): return "/pairs/\(pairId)/expenses/\(expenseId)"
+            case .finalizePairExpense(let pairId, let expenseId): return "/pairs/\(pairId)/expenses/\(expenseId)/finalize"
+            case .pairExpensePayments(let pairId, let expenseId): return "/pairs/\(pairId)/expenses/\(expenseId)/payments"
+            case .closePairExpense(let pairId, let expenseId): return "/pairs/\(pairId)/expenses/\(expenseId)/close"
+            case .listPairDebts(let pairId): return "/pairs/\(pairId)/debts"
+            case .createPairDebt(let pairId): return "/pairs/\(pairId)/debts"
+            case .pairDebt(let pairId, let debtId): return "/pairs/\(pairId)/debts/\(debtId)"
+            case .finalizePairDebt(let pairId, let debtId): return "/pairs/\(pairId)/debts/\(debtId)/finalize"
+            case .pairPayPreview(let pairId): return "/pairs/\(pairId)/pay/preview"
+            case .pairPayExecute(let pairId): return "/pairs/\(pairId)/pay"
             }
         }
         

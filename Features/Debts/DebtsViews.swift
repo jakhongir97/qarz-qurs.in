@@ -10,7 +10,7 @@ struct DebtsListView: View {
     init(groupId: Int, members: [GroupMember]) {
         self.groupId = groupId
         self.members = members
-        _viewModel = StateObject(wrappedValue: DebtsViewModel(groupId: groupId))
+        _viewModel = StateObject(wrappedValue: DebtsViewModel(scope: .group(groupId)))
     }
     
     var body: some View {
@@ -23,7 +23,7 @@ struct DebtsListView: View {
             } else {
                 List {
                     ForEach(viewModel.debts) { debt in
-                        NavigationLink(destination: DebtDetailView(debtId: debt.id, viewModel: viewModel)) {
+                        NavigationLink(destination: DebtDetailView(scope: .group(groupId), debtId: debt.id)) {
                             DebtRow(debt: debt)
                         }
                     }
@@ -68,7 +68,7 @@ struct DebtRow: View {
             Spacer()
             
             VStack(alignment: .trailing, spacing: 2) {
-                if let amount = debt.targetAmount {
+                if let amount = debt.finalizedAmount ?? debt.targetAmount {
                     Text(amount)
                         .font(.headline)
                         .bold()

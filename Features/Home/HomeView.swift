@@ -137,8 +137,8 @@ struct HomeView: View {
                     ActionTile(icon: "clock.fill", title: "Activity", subtitle: "Recent updates")
                 }
 
-                NavigationLink(destination: GroupsListView()) {
-                    ActionTile(icon: "bubble.left.and.bubble.right.fill", title: "Groups", subtitle: "Manage")
+                NavigationLink(destination: ChatsView()) {
+                    ActionTile(icon: "bubble.left.and.bubble.right.fill", title: "Chats", subtitle: "Groups & pairs")
                 }
             }
         }

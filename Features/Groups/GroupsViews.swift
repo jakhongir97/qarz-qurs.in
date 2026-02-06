@@ -29,7 +29,7 @@ struct GroupsListView: View {
                 List {
                     ForEach(viewModel.groups) { group in
                         ZStack {
-                            NavigationLink(destination: GroupDetailView(groupId: group.id)) {
+                            NavigationLink(destination: GroupDetailChatView(groupId: group.id)) {
                                 EmptyView()
                             }
                             .opacity(0)

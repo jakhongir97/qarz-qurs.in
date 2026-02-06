@@ -10,6 +10,7 @@ struct GroupDetailChatView: View {
     @State private var showCreateExpense = false
     @State private var showCreateDebt = false
     @State private var showCreateBundle = false
+    @State private var showPaySheet = false
     @State private var draftMessage = ""
 
     init(groupId: Int) {
@@ -37,7 +38,7 @@ struct GroupDetailChatView: View {
         guard let userId = currentUserId else { return 0 }
         var balance: Double = 0
         for debt in viewModel.debts {
-            let amount = parseAmount(debt.targetAmount ?? debt.perMemberAmount)
+            let amount = parseAmount(debt.finalizedAmount ?? debt.targetAmount ?? debt.perMemberAmount)
             if debt.creatorId == userId {
                 balance += amount
             } else if debt.borrowerId == userId {
@@ -57,7 +58,11 @@ struct GroupDetailChatView: View {
             } else {
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 18) {
-                        GroupChatSummary(totalSpend: formatAmount(totalSpend), balance: formatSignedAmount(userBalance))
+                        GroupChatSummary(
+                            totalSpend: formatAmount(totalSpend),
+                            balance: formatSignedAmount(userBalance),
+                            onPay: { showPaySheet = true }
+                        )
                             .padding(.top, 12)
 
                         GroupChatTabPicker(selectedTab: $selectedTab)
@@ -103,6 +108,16 @@ struct GroupDetailChatView: View {
                         Label("Add Members", systemImage: "person.badge.plus")
                     }
 
+                    Button {
+                        Task {
+                            if await viewModel.archiveGroup() {
+                                dismiss()
+                            }
+                        }
+                    } label: {
+                        Label("Archive Group", systemImage: "archivebox")
+                    }
+
                     Button(role: .destructive) {
                         Task {
                             if await viewModel.leaveGroup() {
@@ -127,25 +142,37 @@ struct GroupDetailChatView: View {
                 text: $draftMessage,
                 onCreateExpense: { showCreateExpense = true },
                 onCreateDebt: { showCreateDebt = true },
-                onCreateBundle: { showCreateBundle = true }
+                onCreateBundle: { showCreateBundle = true },
+                onPay: { showPaySheet = true }
             )
         }
-        .sheet(isPresented: $showCreateExpense) {
+        .sheet(isPresented: $showCreateExpense, onDismiss: {
+            Task { await viewModel.fetchGroupDetails() }
+        }) {
             CreateExpenseView(
                 groupId: groupId,
-                viewModel: ExpensesViewModel(groupId: groupId),
+                viewModel: ExpensesViewModel(scope: .group(groupId)),
                 members: viewModel.members
             )
         }
-        .sheet(isPresented: $showCreateDebt) {
+        .sheet(isPresented: $showCreateDebt, onDismiss: {
+            Task { await viewModel.fetchGroupDetails() }
+        }) {
             CreateDebtView(
                 groupId: groupId,
-                viewModel: DebtsViewModel(groupId: groupId),
+                viewModel: DebtsViewModel(scope: .group(groupId)),
                 members: viewModel.members
             )
         }
-        .sheet(isPresented: $showCreateBundle) {
+        .sheet(isPresented: $showCreateBundle, onDismiss: {
+            Task { await viewModel.fetchGroupDetails() }
+        }) {
             CreateBundleView(viewModel: BundlesViewModel(groupId: groupId))
+        }
+        .sheet(isPresented: $showPaySheet, onDismiss: {
+            Task { await viewModel.fetchGroupDetails() }
+        }) {
+            PayFlowView(scope: .group(groupId))
         }
         .task { await viewModel.fetchGroupDetails() }
         .refreshable { await viewModel.fetchGroupDetails() }
@@ -162,7 +189,7 @@ struct GroupDetailChatView: View {
                     ChatSectionLabel("Recent")
                     ForEach(viewModel.expenses) { expense in
                         let outgoing = expense.creatorId == currentUserId
-                        NavigationLink(destination: ExpenseDetailView(groupId: groupId, expense: expense)) {
+                        NavigationLink(destination: ExpenseDetailView(scope: .group(groupId), expense: expense)) {
                             GroupChatBubble(
                                 senderLabel: senderLabel(for: expense.creatorId),
                                 title: expense.title,
@@ -184,8 +211,8 @@ struct GroupDetailChatView: View {
                     ChatSectionLabel("Debts")
                     ForEach(viewModel.debts) { debt in
                         let outgoing = debt.creatorId == currentUserId
-                        let amount = formatSignedAmount(parseAmount(debt.targetAmount ?? debt.perMemberAmount))
-                        NavigationLink(destination: DebtDetailView(debtId: debt.id, viewModel: DebtsViewModel(groupId: groupId))) {
+                        let amount = formatSignedAmount(parseAmount(debt.finalizedAmount ?? debt.targetAmount ?? debt.perMemberAmount))
+                        NavigationLink(destination: DebtDetailView(scope: .group(groupId), debtId: debt.id)) {
                             GroupChatBubble(
                                 senderLabel: senderLabel(for: debt.creatorId),
                                 title: debt.title,
@@ -227,6 +254,11 @@ struct GroupDetailChatView: View {
     private func senderLabel(for userId: Int) -> String {
         if let currentUserId, currentUserId == userId {
             return "YOU"
+        }
+        if let member = viewModel.members.first(where: { $0.userId == userId }) {
+            if let name = member.fullName, !name.isEmpty {
+                return name.uppercased()
+            }
         }
         return "MEMBER \(userId)"
     }
@@ -272,15 +304,32 @@ private struct GroupChatTabPicker: View {
 private struct GroupChatSummary: View {
     let totalSpend: String
     let balance: String
+    let onPay: () -> Void
 
     var body: some View {
-        HStack(spacing: 16) {
-            GroupChatStat(title: "TOTAL GROUP SPEND", value: totalSpend)
+        VStack(spacing: 14) {
+            HStack(spacing: 16) {
+                GroupChatStat(title: "TOTAL GROUP SPEND", value: totalSpend)
 
-            Divider()
+                Divider()
+                    .frame(height: 44)
+
+                GroupChatStat(title: "YOUR BALANCE", value: balance)
+            }
+
+            Button(action: onPay) {
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.up.circle.fill")
+                        .font(.system(size: 18, weight: .semibold))
+                    Text("Send Payment")
+                        .font(.system(size: 14, weight: .bold))
+                }
+                .foregroundStyle(.black)
+                .frame(maxWidth: .infinity)
                 .frame(height: 44)
-
-            GroupChatStat(title: "YOUR BALANCE", value: balance)
+                .background(.white)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
         }
         .padding(16)
         .background(AppColors.surface)
@@ -401,6 +450,7 @@ private struct GroupChatComposer: View {
     let onCreateExpense: () -> Void
     let onCreateDebt: () -> Void
     let onCreateBundle: () -> Void
+    let onPay: () -> Void
 
     var body: some View {
         HStack(spacing: 12) {
@@ -408,6 +458,7 @@ private struct GroupChatComposer: View {
                 Button("Add Expense") { onCreateExpense() }
                 Button("Add Debt") { onCreateDebt() }
                 Button("Add Bundle") { onCreateBundle() }
+                Button("Pay") { onPay() }
             } label: {
                 Image(systemName: "plus")
                     .font(.system(size: 16, weight: .semibold))

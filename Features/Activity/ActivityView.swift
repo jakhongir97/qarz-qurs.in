@@ -103,7 +103,7 @@ struct ActivityView: View {
                 .font(.system(size: 18, weight: .bold))
                 .foregroundStyle(.primary)
 
-            Text("Once you start creating expenses or debts, they will appear here.")
+            Text("Recent payments and obligations will appear here once the feed is enabled.")
                 .font(.system(size: 14, weight: .medium))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

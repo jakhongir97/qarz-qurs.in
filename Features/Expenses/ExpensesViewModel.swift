@@ -1,4 +1,3 @@
-
 import Foundation
 import Swift
 
@@ -6,25 +5,23 @@ import Swift
 class ExpensesViewModel: ObservableObject {
     @Published var expenses: [Expense] = []
     @Published var selectedExpense: Expense?
+    @Published var payments: [ExpensePayment] = []
+    @Published var lastPaymentResult: PayExecutionResult?
     @Published var isLoading: Bool = false
     @Published var errorMessage: String?
-    
-    let groupId: Int
-    
-    init(groupId: Int) {
-        self.groupId = groupId
+
+    let scope: ScopeContext
+
+    init(scope: ScopeContext) {
+        self.scope = scope
     }
-    
+
     func fetchExpenses() async {
         isLoading = true
         errorMessage = nil
-        
+
         do {
-            struct ExpensesListResponse: Codable {
-                 let data: [Expense]
-            }
-            
-            let response: ExpensesListResponse = try await APIClient.shared.request(.listExpenses(groupId: groupId))
+            let response: ExpenseListResponse = try await APIClient.shared.request(listEndpoint())
             self.expenses = response.data
             isLoading = false
         } catch {
@@ -32,106 +29,27 @@ class ExpensesViewModel: ObservableObject {
             errorMessage = error.localizedDescription
         }
     }
-    
-    func fetchExpenseDetails(groupId: Int, expenseId: Int) async {
+
+    func fetchExpenseDetails(expenseId: Int) async {
         isLoading = true
-        
+
         do {
-            let expense: Expense = try await APIClient.shared.request(.expense(groupId: groupId, expenseId: expenseId))
-            self.selectedExpense = expense
+            let response: APIResponse<Expense> = try await APIClient.shared.request(detailEndpoint(expenseId: expenseId))
+            self.selectedExpense = response.data
             isLoading = false
         } catch {
             isLoading = false
-            errorMessage = error.localizedDescription // Added error message for consistency
+            errorMessage = error.localizedDescription
         }
     }
-    
-    func finalizeExpense(groupId: Int, expenseId: Int) async -> Bool {
+
+    func finalizeExpense(expenseId: Int) async -> Bool {
         isLoading = true
-        
+
         do {
-            try await APIClient.shared.requestVoid(.finalizeExpense(groupId: groupId, expenseId: expenseId), method: "POST")
+            try await APIClient.shared.requestVoid(finalizeEndpoint(expenseId: expenseId), method: "POST")
             await fetchExpenses()
             isLoading = false
-            return true
-        } catch {
-            isLoading = false
-            errorMessage = error.localizedDescription // Added error message for consistency
-            return false
-        }
-    }
-    
-    func addPayment(groupId: Int, expenseId: Int, amount: String, payeeId: Int? = nil) async -> Bool {
-        isLoading = true
-        
-        do {
-            var body: [String: Any] = ["amount": amount]
-            if let payeeId = payeeId {
-                body["payee_id"] = payeeId
-            }
-            
-            // APIClient.requestVoid expects Encodable, not [String: Any].
-            // Need to create a struct for AddPaymentRequest.
-            // For now, using a placeholder struct or adapting APIClient.
-            // Assuming APIClient.requestVoid can handle [String: Any] for now, or a helper struct will be added.
-            
-            // Placeholder for a proper Encodable struct if needed:
-            struct AddPaymentRequest: Encodable {
-                let amount: String
-                let payee_id: Int?
-            }
-            let requestBody = AddPaymentRequest(amount: amount, payee_id: payeeId)
-            
-            try await APIClient.shared.requestVoid(.addExpensePayment(groupId: groupId, expenseId: expenseId), method: "POST", body: requestBody)
-            await fetchExpenses()
-            isLoading = false
-            return true
-        } catch {
-            isLoading = false
-            errorMessage = error.localizedDescription // Added error message for consistency
-            return false
-        }
-    }
-    
-    func createExpense(title: String, amount: String, splitType: SplitType) async -> Bool {
-        guard !title.isEmpty, !amount.isEmpty else {
-            errorMessage = "Title and Amount are required"
-            return false
-        }
-        
-        isLoading = true
-        errorMessage = nil
-        
-        do {
-            // MVP: Defaulting to equal split among all members (implied by backend if not sent? No, spec says participants required)
-            // For a "Quick Create", we might need to fetch members first or assume logic.
-            // Let's implement a simple payload. The user needs to select participants. 
-            // For this MVP step, I will simplify: passing just title/amount/type.
-            // *Wait*, spec says participants are required. 
-            // I'll need to update this method to accept participants or handle it in the view.
-            // For now, let's just scaffolding the network call.
-            
-            // NOTE: The backend spec requires 'participants'. 
-            // I will assume for MVP 'Equal Split' adds all group members? 
-            // Or I need to pass a list of user IDs. 
-            // I'll use a placeholder [1, 2] or similar if I can't fetch members here easily without refactoring.
-            // Better: update the view to pick members.
-            
-            let _: [String: Any] = [
-                "title": title,
-                "planned_amount": amount,
-                "split_type": splitType.rawValue,
-                "participants": [1] // Todo: Replace with actual selected member IDs
-            ]
-            
-            // Using a helper struct for Body if 'Any' doesn't work with JSONEncoder easily in APIClient
-            // APIClient.request accepts Encodable. [String: Any] is not Encodable.
-            // I need a struct.
-            
-            try await APIClient.shared.requestVoid(.createExpense(groupId: groupId), method: "POST", body: CreateExpenseRequest(title: title, plannedAmount: amount, splitType: splitType.rawValue, participants: [1])) // Placeholder
-            
-            isLoading = false
-            await fetchExpenses() // Refresh list
             return true
         } catch {
             isLoading = false
@@ -139,18 +57,252 @@ class ExpensesViewModel: ObservableObject {
             return false
         }
     }
+
+    func closeExpense(expenseId: Int) async -> Bool {
+        isLoading = true
+
+        do {
+            try await APIClient.shared.requestVoid(closeEndpoint(expenseId: expenseId), method: "POST")
+            await fetchExpenseDetails(expenseId: expenseId)
+            isLoading = false
+            return true
+        } catch {
+            isLoading = false
+            errorMessage = error.localizedDescription
+            return false
+        }
+    }
+
+    func fetchExpensePayments(expenseId: Int) async {
+        isLoading = true
+        errorMessage = nil
+
+        do {
+            let response: APIResponse<[ExpensePayment]> = try await APIClient.shared.request(paymentsEndpoint(expenseId: expenseId))
+            self.payments = response.data
+            isLoading = false
+        } catch {
+            isLoading = false
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func payExpense(expenseId: Int, amount: String) async -> Bool {
+        let sanitizedAmount = Int(amount.replacingOccurrences(of: " ", with: "")) ?? 0
+        guard sanitizedAmount > 0 else {
+            errorMessage = "Enter a valid amount"
+            return false
+        }
+
+        isLoading = true
+
+        do {
+            let request = PayExecuteRequest(
+                amount: sanitizedAmount,
+                mode: .target,
+                target: PayTarget(sourceType: .expense, sourceId: expenseId),
+                idempotencyKey: nil
+            )
+
+            let response: APIResponse<PayExecutionResult> = try await APIClient.shared.request(payExecuteEndpoint(), method: "POST", body: request)
+            lastPaymentResult = response.data
+            await fetchExpenseDetails(expenseId: expenseId)
+            await fetchExpensePayments(expenseId: expenseId)
+            isLoading = false
+            return true
+        } catch {
+            isLoading = false
+            errorMessage = error.localizedDescription
+            return false
+        }
+    }
+
+    func createExpense(title: String, amount: String, splitType: SplitType, participants: [Int], bundleId: Int? = nil) async -> Bool {
+        let sanitizedAmount = Int(amount.replacingOccurrences(of: " ", with: "")) ?? 0
+        guard !title.isEmpty, sanitizedAmount > 0 else {
+            errorMessage = "Title and Amount are required"
+            return false
+        }
+
+        if case .group = scope, participants.isEmpty {
+            errorMessage = "Select at least one participant"
+            return false
+        }
+
+        isLoading = true
+        errorMessage = nil
+
+        do {
+            switch scope {
+            case .group(let groupId):
+                let request = buildGroupExpenseRequest(
+                    title: title,
+                    amount: sanitizedAmount,
+                    splitType: splitType,
+                    participants: participants,
+                    bundleId: bundleId
+                )
+                try await APIClient.shared.requestVoid(.createExpense(groupId: groupId), method: "POST", body: request)
+            case .pair(let pairId):
+                let request = CreatePairExpenseRequest(
+                    title: title,
+                    amount: sanitizedAmount,
+                    note: nil,
+                    splitType: splitType.rawValue
+                )
+                try await APIClient.shared.requestVoid(.createPairExpense(pairId: pairId), method: "POST", body: request)
+            }
+
+            isLoading = false
+            await fetchExpenses()
+            return true
+        } catch {
+            isLoading = false
+            errorMessage = error.localizedDescription
+            return false
+        }
+    }
+
+    private func listEndpoint() -> APIEndpoints.Path {
+        switch scope {
+        case .group(let groupId):
+            return .listExpenses(groupId: groupId)
+        case .pair(let pairId):
+            return .listPairExpenses(pairId: pairId)
+        }
+    }
+
+    private func detailEndpoint(expenseId: Int) -> APIEndpoints.Path {
+        switch scope {
+        case .group(let groupId):
+            return .expense(groupId: groupId, expenseId: expenseId)
+        case .pair(let pairId):
+            return .pairExpense(pairId: pairId, expenseId: expenseId)
+        }
+    }
+
+    private func finalizeEndpoint(expenseId: Int) -> APIEndpoints.Path {
+        switch scope {
+        case .group(let groupId):
+            return .finalizeExpense(groupId: groupId, expenseId: expenseId)
+        case .pair(let pairId):
+            return .finalizePairExpense(pairId: pairId, expenseId: expenseId)
+        }
+    }
+
+    private func closeEndpoint(expenseId: Int) -> APIEndpoints.Path {
+        switch scope {
+        case .group(let groupId):
+            return .closeExpense(groupId: groupId, expenseId: expenseId)
+        case .pair(let pairId):
+            return .closePairExpense(pairId: pairId, expenseId: expenseId)
+        }
+    }
+
+    private func paymentsEndpoint(expenseId: Int) -> APIEndpoints.Path {
+        switch scope {
+        case .group(let groupId):
+            return .expensePayments(groupId: groupId, expenseId: expenseId)
+        case .pair(let pairId):
+            return .pairExpensePayments(pairId: pairId, expenseId: expenseId)
+        }
+    }
+
+    private func payExecuteEndpoint() -> APIEndpoints.Path {
+        switch scope {
+        case .group(let groupId):
+            return .groupPayExecute(groupId: groupId)
+        case .pair(let pairId):
+            return .pairPayExecute(pairId: pairId)
+        }
+    }
+
+    private func buildGroupExpenseRequest(title: String, amount: Int, splitType: SplitType, participants: [Int], bundleId: Int?) -> Encodable {
+        if splitType == .custom {
+            let shares = distributeAmount(amount, across: participants)
+            let shareParticipants = shares.map { ExpenseShareParticipant(userId: $0.key, shareAmount: $0.value) }
+            return CreateExpenseCustomRequest(
+                title: title,
+                note: nil,
+                plannedAmount: amount,
+                splitType: splitType.rawValue,
+                participants: shareParticipants,
+                bundleId: bundleId
+            )
+        }
+
+        return CreateExpenseEqualRequest(
+            title: title,
+            note: nil,
+            plannedAmount: amount,
+            splitType: splitType.rawValue,
+            participants: participants,
+            bundleId: bundleId
+        )
+    }
+
+    private func distributeAmount(_ amount: Int, across participants: [Int]) -> [Int: Int] {
+        guard !participants.isEmpty else { return [:] }
+        let base = amount / participants.count
+        let remainder = amount % participants.count
+        var result: [Int: Int] = [:]
+        for (index, userId) in participants.enumerated() {
+            result[userId] = base + (index < remainder ? 1 : 0)
+        }
+        return result
+    }
 }
 
-struct CreateExpenseRequest: Codable {
+private struct CreateExpenseEqualRequest: Encodable {
     let title: String
-    let plannedAmount: String
+    let note: String?
+    let plannedAmount: Int
     let splitType: Int
     let participants: [Int]
-    
+    let bundleId: Int?
+
     enum CodingKeys: String, CodingKey {
-        case title
+        case title, note, participants
         case plannedAmount = "planned_amount"
         case splitType = "split_type"
-        case participants
+        case bundleId = "bundle_id"
+    }
+}
+
+private struct ExpenseShareParticipant: Encodable {
+    let userId: Int
+    let shareAmount: Int
+
+    enum CodingKeys: String, CodingKey {
+        case userId = "user_id"
+        case shareAmount = "share_amount"
+    }
+}
+
+private struct CreateExpenseCustomRequest: Encodable {
+    let title: String
+    let note: String?
+    let plannedAmount: Int
+    let splitType: Int
+    let participants: [ExpenseShareParticipant]
+    let bundleId: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case title, note, participants
+        case plannedAmount = "planned_amount"
+        case splitType = "split_type"
+        case bundleId = "bundle_id"
+    }
+}
+
+private struct CreatePairExpenseRequest: Encodable {
+    let title: String
+    let amount: Int
+    let note: String?
+    let splitType: Int
+
+    enum CodingKeys: String, CodingKey {
+        case title, amount, note
+        case splitType = "split_type"
     }
 }

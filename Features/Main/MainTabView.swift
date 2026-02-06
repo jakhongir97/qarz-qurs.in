@@ -6,7 +6,7 @@ struct MainTabView: View {
     @EnvironmentObject var appState: AppState
     
     enum Tab {
-        case home, groups
+        case home, chats
     }
     
     var body: some View {
@@ -20,12 +20,12 @@ struct MainTabView: View {
             .tag(Tab.home)
             
             NavigationStack {
-                GroupsListView()
+                ChatsView()
             }
             .tabItem {
-                Label("Groups", systemImage: "bubble.left.and.bubble.right")
+                Label("Chats", systemImage: "bubble.left.and.bubble.right")
             }
-            .tag(Tab.groups)
+            .tag(Tab.chats)
         }
         .tint(.primary)
     }

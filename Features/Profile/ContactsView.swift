@@ -1,18 +1,18 @@
-
 import SwiftUI
 
 struct ContactsView: View {
     @StateObject private var viewModel = ContactsViewModel()
+    @StateObject private var pairsViewModel = PairsViewModel()
     @State private var showInviteSheet = false
     @State private var invitePhone = ""
-    
+    @State private var showPairChat = false
+    @State private var selectedPairId: Int?
+
     var body: some View {
         List {
             Section {
                 Button {
                     Task {
-                        // In a real app we would pick contacts from CNContactStore
-                        // For this demo, we'll just sync some dummy numbers
                         await viewModel.syncContacts(phones: ["+998901234567", "+998912345678"])
                     }
                 } label: {
@@ -21,7 +21,7 @@ struct ContactsView: View {
             } footer: {
                 Text("Scan your address book to find friends on Qarz-Qurs.")
             }
-            
+
             Section("Friends on Qarz-Qurs") {
                 if viewModel.isLoading {
                     ProgressView().frame(maxWidth: .infinity)
@@ -30,17 +30,20 @@ struct ContactsView: View {
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(viewModel.contacts) { contact in
-                        VStack(alignment: .leading) {
-                            Text("\(contact.firstName ?? "") \(contact.lastName ?? "")")
-                                .bold()
-                            Text(contact.phone)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                        Button {
+                            Task {
+                                if let pair = await pairsViewModel.createPair(with: contact.id) {
+                                    selectedPairId = pair.id
+                                    showPairChat = true
+                                }
+                            }
+                        } label: {
+                            ContactRow(contact: contact)
                         }
                     }
                 }
             }
-            
+
             Section {
                 Button {
                     showInviteSheet = true
@@ -60,7 +63,7 @@ struct ContactsView: View {
                         TextField("Phone", text: $invitePhone)
                             .keyboardType(.phonePad)
                     }
-                    
+
                     if let link = viewModel.inviteLink {
                         Section("Invite Link") {
                             ShareLink(item: link) {
@@ -88,5 +91,72 @@ struct ContactsView: View {
                 .dismissKeyboardOnTap()
             }
         }
+        .background(
+            NavigationLink(
+                destination: destinationPairChatView,
+                isActive: $showPairChat,
+                label: { EmptyView() }
+            )
+        )
+    }
+
+    @ViewBuilder
+    private var destinationPairChatView: some View {
+        if let pairId = selectedPairId {
+            PairChatView(pairId: pairId)
+        } else {
+            EmptyView()
+        }
+    }
+}
+
+private struct ContactRow: View {
+    let contact: Contact
+
+    var body: some View {
+        HStack(spacing: 16) {
+            ZStack {
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: 44, height: 44)
+                Text(initials)
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(.black)
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(displayName)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.primary)
+                Text(contact.phone)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+
+            Image(systemName: "bubble.left.and.bubble.right.fill")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.secondary)
+        }
+        .padding(12)
+        .background(AppColors.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+    }
+
+    private var displayName: String {
+        let name = [contact.firstName, contact.lastName].compactMap { $0 }.joined(separator: " ")
+        return name.isEmpty ? "Contact" : name
+    }
+
+    private var initials: String {
+        let words = displayName.split(separator: " ")
+        if let first = words.first?.first {
+            if words.count > 1, let second = words.last?.first {
+                return "\(first)\(second)".uppercased()
+            }
+            return String(first).uppercased()
+        }
+        return "?"
     }
 }

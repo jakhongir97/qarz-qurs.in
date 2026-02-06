@@ -19,7 +19,8 @@ enum DebtMode: Int, Codable, CaseIterable {
 
 struct Expense: Codable, Identifiable, Hashable {
     let id: Int
-    let groupId: Int
+    let scopeType: ScopeType?
+    let scopeId: Int
     let creatorId: Int
     let bundleId: Int?
     let title: String
@@ -28,15 +29,87 @@ struct Expense: Codable, Identifiable, Hashable {
     let splitType: SplitType
     let plannedAmount: Int
     let totalPaid: Int
+    let remainingAmount: Int?
+    let finalizedAt: String?
+    let settledAt: String?
+    let createdAt: String?
+    let participants: [ExpenseParticipant]?
+    let obligations: [ObligationSnapshot]?
+
+    var groupId: Int { scopeId }
     
     enum CodingKeys: String, CodingKey {
-        case id, title, note, status
+        case id, title, note, status, participants, obligations
+        case scopeType = "scope_type"
+        case scopeId = "scope_id"
         case groupId = "group_id"
         case creatorId = "creator_id"
         case bundleId = "bundle_id"
         case splitType = "split_type"
         case plannedAmount = "planned_amount"
         case totalPaid = "total_paid"
+        case remainingAmount = "remaining_amount"
+        case finalizedAt = "finalized_at"
+        case settledAt = "settled_at"
+        case createdAt = "created_at"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(Int.self, forKey: .id)
+        scopeType = try container.decodeIfPresent(ScopeType.self, forKey: .scopeType)
+        scopeId = try container.decodeIfPresent(Int.self, forKey: .scopeId)
+            ?? container.decodeIfPresent(Int.self, forKey: .groupId)
+            ?? 0
+        creatorId = try container.decodeIfPresent(Int.self, forKey: .creatorId) ?? 0
+        bundleId = try container.decodeIfPresent(Int.self, forKey: .bundleId)
+        title = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
+        note = try container.decodeIfPresent(String.self, forKey: .note)
+        status = try container.decodeIfPresent(ExpenseStatus.self, forKey: .status) ?? .draft
+        splitType = try container.decodeIfPresent(SplitType.self, forKey: .splitType) ?? .equal
+        plannedAmount = try container.decodeIfPresent(Int.self, forKey: .plannedAmount) ?? 0
+        totalPaid = try container.decodeIfPresent(Int.self, forKey: .totalPaid) ?? 0
+        remainingAmount = try container.decodeIfPresent(Int.self, forKey: .remainingAmount)
+        finalizedAt = try container.decodeIfPresent(String.self, forKey: .finalizedAt)
+        settledAt = try container.decodeIfPresent(String.self, forKey: .settledAt)
+        createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
+        participants = try container.decodeIfPresent([ExpenseParticipant].self, forKey: .participants)
+        obligations = try container.decodeIfPresent([ObligationSnapshot].self, forKey: .obligations)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encodeIfPresent(scopeType, forKey: .scopeType)
+        try container.encode(scopeId, forKey: .scopeId)
+        try container.encode(creatorId, forKey: .creatorId)
+        try container.encodeIfPresent(bundleId, forKey: .bundleId)
+        try container.encode(title, forKey: .title)
+        try container.encodeIfPresent(note, forKey: .note)
+        try container.encode(status, forKey: .status)
+        try container.encode(splitType, forKey: .splitType)
+        try container.encode(plannedAmount, forKey: .plannedAmount)
+        try container.encode(totalPaid, forKey: .totalPaid)
+        try container.encodeIfPresent(remainingAmount, forKey: .remainingAmount)
+        try container.encodeIfPresent(finalizedAt, forKey: .finalizedAt)
+        try container.encodeIfPresent(settledAt, forKey: .settledAt)
+        try container.encodeIfPresent(createdAt, forKey: .createdAt)
+        try container.encodeIfPresent(participants, forKey: .participants)
+        try container.encodeIfPresent(obligations, forKey: .obligations)
+    }
+}
+
+struct ExpenseParticipant: Codable, Identifiable, Hashable {
+    let userId: Int
+    let fullName: String?
+    let shareAmount: Int?
+
+    var id: Int { userId }
+
+    enum CodingKeys: String, CodingKey {
+        case userId = "user_id"
+        case fullName = "full_name"
+        case shareAmount = "share_amount"
     }
 }
 
@@ -52,24 +125,30 @@ struct ExpenseResponse: Codable {
 
 struct Debt: Codable, Identifiable, Hashable {
     let id: Int
-    let groupId: Int
+    let scopeType: ScopeType?
+    let scopeId: Int
     let creatorId: Int
     let borrowerId: Int
     let title: String
     let note: String?
     let mode: DebtMode
-    let splitType: SplitType
+    let splitType: SplitType?
     let perMemberAmount: String?
     let targetAmount: String?
     let status: DebtStatus
     let finalizedAmount: String?
     let finalizedAt: String?
+    let settledAt: String?
+    let createdAt: String?
     let participants: [DebtParticipant]?
-    let contributions: [DebtContribution]?
-    let repayments: [DebtRepayment]?
+    let obligations: [ObligationSnapshot]?
+
+    var groupId: Int { scopeId }
     
     enum CodingKeys: String, CodingKey {
-        case id, title, note, status, mode
+        case id, title, note, status, mode, participants, obligations
+        case scopeType = "scope_type"
+        case scopeId = "scope_id"
         case groupId = "group_id"
         case creatorId = "creator_id"
         case borrowerId = "borrower_id"
@@ -78,48 +157,95 @@ struct Debt: Codable, Identifiable, Hashable {
         case targetAmount = "target_amount"
         case finalizedAmount = "finalized_amount"
         case finalizedAt = "finalized_at"
-        case participants, contributions, repayments
+        case settledAt = "settled_at"
+        case createdAt = "created_at"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(Int.self, forKey: .id)
+        scopeType = try container.decodeIfPresent(ScopeType.self, forKey: .scopeType)
+        scopeId = try container.decodeIfPresent(Int.self, forKey: .scopeId)
+            ?? container.decodeIfPresent(Int.self, forKey: .groupId)
+            ?? 0
+        creatorId = try container.decodeIfPresent(Int.self, forKey: .creatorId) ?? 0
+        borrowerId = try container.decodeIfPresent(Int.self, forKey: .borrowerId) ?? 0
+        title = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
+        note = try container.decodeIfPresent(String.self, forKey: .note)
+        mode = try container.decodeIfPresent(DebtMode.self, forKey: .mode) ?? .collectOnly
+        splitType = try container.decodeIfPresent(SplitType.self, forKey: .splitType)
+        perMemberAmount = try container.decodeIfPresent(String.self, forKey: .perMemberAmount)
+        targetAmount = try container.decodeIfPresent(String.self, forKey: .targetAmount)
+        status = try container.decodeIfPresent(DebtStatus.self, forKey: .status) ?? .draft
+        finalizedAmount = try container.decodeIfPresent(String.self, forKey: .finalizedAmount)
+        finalizedAt = try container.decodeIfPresent(String.self, forKey: .finalizedAt)
+        settledAt = try container.decodeIfPresent(String.self, forKey: .settledAt)
+        createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
+        participants = try container.decodeIfPresent([DebtParticipant].self, forKey: .participants)
+        obligations = try container.decodeIfPresent([ObligationSnapshot].self, forKey: .obligations)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encodeIfPresent(scopeType, forKey: .scopeType)
+        try container.encode(scopeId, forKey: .scopeId)
+        try container.encode(creatorId, forKey: .creatorId)
+        try container.encode(borrowerId, forKey: .borrowerId)
+        try container.encode(title, forKey: .title)
+        try container.encodeIfPresent(note, forKey: .note)
+        try container.encode(mode, forKey: .mode)
+        try container.encodeIfPresent(splitType, forKey: .splitType)
+        try container.encodeIfPresent(perMemberAmount, forKey: .perMemberAmount)
+        try container.encodeIfPresent(targetAmount, forKey: .targetAmount)
+        try container.encode(status, forKey: .status)
+        try container.encodeIfPresent(finalizedAmount, forKey: .finalizedAmount)
+        try container.encodeIfPresent(finalizedAt, forKey: .finalizedAt)
+        try container.encodeIfPresent(settledAt, forKey: .settledAt)
+        try container.encodeIfPresent(createdAt, forKey: .createdAt)
+        try container.encodeIfPresent(participants, forKey: .participants)
+        try container.encodeIfPresent(obligations, forKey: .obligations)
     }
 }
 
 struct DebtParticipant: Codable, Identifiable, Hashable {
     var id: Int { userId }
     let userId: Int
+    let fullName: String?
     let plannedAmount: String?
     let status: ParticipantStatus
     
     enum CodingKeys: String, CodingKey {
         case userId = "user_id"
+        case fullName = "full_name"
         case plannedAmount = "planned_amount"
         case status
     }
 }
 
-struct DebtContribution: Codable, Identifiable, Hashable {
+struct ObligationSnapshot: Codable, Identifiable, Hashable {
     let id: Int
-    let payerId: Int
-    let amount: Double
-    let paidAt: String
-    
-    enum CodingKeys: String, CodingKey {
-        case id, amount
-        case payerId = "payer_id"
-        case paidAt = "paid_at"
-    }
-}
+    let creditorId: Int?
+    let debtorId: Int?
+    let fromUserId: Int?
+    let toUserId: Int?
+    let amount: Int
+    let amountPaid: Int?
+    let remainingAmount: Int?
+    let status: ObligationStatus
+    let settledAt: String?
+    let createdAt: String?
 
-struct DebtRepayment: Codable, Identifiable, Hashable {
-    let id: Int
-    let payerId: Int
-    let creditorId: Int
-    let amount: Double
-    let paidAt: String
-    
     enum CodingKeys: String, CodingKey {
-        case id, amount
-        case payerId = "payer_id"
+        case id, amount, status
         case creditorId = "creditor_id"
-        case paidAt = "paid_at"
+        case debtorId = "debtor_id"
+        case fromUserId = "from_user_id"
+        case toUserId = "to_user_id"
+        case amountPaid = "amount_paid"
+        case remainingAmount = "remaining_amount"
+        case settledAt = "settled_at"
+        case createdAt = "created_at"
     }
 }
 

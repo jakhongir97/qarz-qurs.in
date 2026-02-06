@@ -33,6 +33,7 @@ struct GroupResponse: Codable {
 
 struct GroupMember: Codable, Identifiable, Hashable {
     let userId: Int
+    let fullName: String?
     let role: GroupRole
     let status: MemberStatus
     let joinedAt: String?
@@ -46,6 +47,7 @@ struct GroupMember: Codable, Identifiable, Hashable {
     enum CodingKeys: String, CodingKey {
         case role, status
         case userId = "user_id"
+        case fullName = "full_name"
         case joinedAt = "joined_at"
     }
 }

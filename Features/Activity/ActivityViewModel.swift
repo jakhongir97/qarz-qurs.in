@@ -1,4 +1,3 @@
-
 import Foundation
 
 @MainActor
@@ -41,22 +40,12 @@ class ActivityViewModel: ObservableObject {
         }
         .sorted { $0.date > $1.date }
     }
-    
+
     func fetchObligations() async {
-        isLoading = true
-        errorMessage = nil
-        
-        do {
-            let response: ObligationListResponse = try await APIClient.shared.request(.obligations)
-            self.obligations = response.data
-            isLoading = false
-        } catch {
-            isLoading = false
-            errorMessage = error.localizedDescription
-            print("Failed to fetch obligations: \(error)")
-        }
+        isLoading = false
+        obligations = []
     }
-    
+
     private func sectionTitle(for date: Date) -> String {
         if date == Date.distantPast { return "Unknown" }
         let calendar = Calendar.current

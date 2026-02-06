@@ -20,8 +20,16 @@ targets:
       - package: DebugSwift
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: uz.qarz-qrus.in
-        INFOPLIST_KEY_CFBundleDisplayName: "Qarz-Qurs"
+        PRODUCT_BUNDLE_IDENTIFIER: "uz.qarz-qrus.in"
+        DEVELOPMENT_TEAM: 7A9V4SQ8LR
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_IDENTITY: "iPhone Developer"
+        INFOPLIST_KEY_CFBundleDisplayName: Qarz-Qurs
         INFOPLIST_KEY_UILaunchStoryboardName: LaunchScreen
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: 5
+        ASSETCATALOG_COMPILER_APPICON_NAME: Icon
         GENERATE_INFOPLIST_FILE: YES
         ENABLE_PREVIEWS: YES
+        IPHONEOS_DEPLOYMENT_TARGET: "17.0"

@@ -4,6 +4,7 @@ struct BundleDetailView: View {
     let groupId: Int
     let bundleId: Int
     @StateObject private var viewModel: BundlesViewModel
+    @State private var showAddItems = false
 
     init(groupId: Int, bundleId: Int) {
         self.groupId = groupId
@@ -52,8 +53,13 @@ struct BundleDetailView: View {
 
                         BundleDetailStatRow(
                             title: "Expenses",
-                            value: "\(bundle.expenses?.count ?? 0)"
+                            value: "\(bundle.summary?.expensesCount ?? bundle.expenses?.count ?? 0)"
                         )
+
+                        if let summary = bundle.summary {
+                            BundleDetailStatRow(title: "Planned", value: "\(summary.totalPlannedAmount) UZS")
+                            BundleDetailStatRow(title: "Paid", value: "\(summary.totalPaid) UZS")
+                        }
 
                         if let expenses = bundle.expenses, !expenses.isEmpty {
                             VStack(alignment: .leading, spacing: 12) {
@@ -65,7 +71,7 @@ struct BundleDetailView: View {
 
                                 VStack(spacing: 12) {
                                     ForEach(expenses) { expense in
-                                        NavigationLink(destination: ExpenseDetailView(groupId: groupId, expense: expense)) {
+                                        NavigationLink(destination: ExpenseDetailView(scope: .group(groupId), expense: expense)) {
                                             HStack {
                                                 VStack(alignment: .leading, spacing: 4) {
                                                     Text(expense.title)
@@ -93,6 +99,70 @@ struct BundleDetailView: View {
                                 .padding(.horizontal, 20)
                             }
                         }
+
+                        if bundle.status == .draft {
+                            Button {
+                                showAddItems = true
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "plus.circle.fill")
+                                        .font(.system(size: 18, weight: .semibold))
+                                    Text("Add Expenses")
+                                        .font(.system(size: 16, weight: .bold))
+                                }
+                                .foregroundStyle(.black)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 52)
+                                .background(.white)
+                                .clipShape(RoundedRectangle(cornerRadius: 16))
+                                .padding(.horizontal, 24)
+                            }
+                        }
+
+                        if !viewModel.bundleObligations.isEmpty {
+                            VStack(alignment: .leading, spacing: 12) {
+                                Text("OBLIGATIONS")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .tracking(1.5)
+                                    .foregroundStyle(.secondary)
+                                    .padding(.horizontal, 24)
+
+                                VStack(spacing: 12) {
+                                    ForEach(viewModel.bundleObligations) { obligation in
+                                        HStack {
+                                            Text("From #\(obligation.fromUserId ?? 0) → #\(obligation.toUserId ?? 0)")
+                                                .font(.system(size: 14, weight: .semibold))
+                                                .foregroundStyle(.primary)
+
+                                            Spacer()
+
+                                            Text("\(obligation.amount) UZS")
+                                                .font(.system(size: 14, weight: .bold))
+                                                .foregroundStyle(.primary)
+                                        }
+                                        .padding(16)
+                                        .background(AppColors.surface)
+                                        .clipShape(RoundedRectangle(cornerRadius: 18))
+                                    }
+                                }
+                                .padding(.horizontal, 20)
+                            }
+                        }
+
+                        if bundle.status == .draft {
+                            Button {
+                                Task { _ = await viewModel.finalizeBundle(bundleId: bundle.id) }
+                            } label: {
+                                Text("Finalize Bundle")
+                                    .font(.system(size: 17, weight: .bold))
+                                    .foregroundStyle(.black)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 56)
+                                    .background(.white)
+                                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                                    .padding(.horizontal, 24)
+                            }
+                        }
                     }
                     .padding(.bottom, 40)
                 }
@@ -103,8 +173,23 @@ struct BundleDetailView: View {
         }
         .navigationTitle("Bundle Details")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showAddItems, onDismiss: {
+            Task {
+                await viewModel.fetchBundleDetails(bundleId: bundleId)
+                await viewModel.fetchBundleObligations(bundleId: bundleId)
+            }
+        }) {
+            if let bundle = viewModel.selectedBundle {
+                BundleAddItemsView(
+                    groupId: groupId,
+                    bundle: bundle,
+                    bundleViewModel: viewModel
+                )
+            }
+        }
         .task {
             await viewModel.fetchBundleDetails(bundleId: bundleId)
+            await viewModel.fetchBundleObligations(bundleId: bundleId)
         }
     }
 

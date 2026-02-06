@@ -224,7 +224,7 @@ struct SelectLendersView: View {
                                                 )
                                             
                                             VStack(alignment: .leading, spacing: 2) {
-                                                Text("User #\(member.userId)")
+                                                Text(member.fullName?.isEmpty == false ? member.fullName! : "User #\(member.userId)")
                                                     .font(.system(size: 16, weight: .semibold))
                                                     .foregroundStyle(.white)
                                                 

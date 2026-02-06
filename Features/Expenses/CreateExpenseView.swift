@@ -6,6 +6,7 @@ struct CreateExpenseView: View {
     @ObservedObject var viewModel: ExpensesViewModel
     var members: [GroupMember] = [] 
     @Environment(\.dismiss) var dismiss
+    @EnvironmentObject var appState: AppState
     
     @State private var title: String = ""
     @State private var amount: String = ""
@@ -92,7 +93,8 @@ struct CreateExpenseView: View {
                             MemberToggleRow(initials: "ME", name: "You", isSelected: true, color: .white, textColor: .black)
                             
                             ForEach(members) { member in
-                                MemberToggleRow(initials: "U\(member.userId)", name: "User \(member.userId)", isSelected: selectedMemberIds.contains(member.userId), color: Color(hex: "27272a"), textColor: .white)
+                                let displayName = member.fullName?.isEmpty == false ? member.fullName! : "User \(member.userId)"
+                                MemberToggleRow(initials: initials(from: displayName), name: displayName, isSelected: selectedMemberIds.contains(member.userId), color: Color(hex: "27272a"), textColor: .white)
                                     .onTapGesture {
                                         if selectedMemberIds.contains(member.userId) {
                                             selectedMemberIds.remove(member.userId)
@@ -118,7 +120,18 @@ struct CreateExpenseView: View {
                 Spacer()
                 Button {
                     Task {
-                        if await viewModel.createExpense(title: title, amount: amount, splitType: splitType) {
+                        let currentUserId = appState.currentUser?.id
+                        var participantIds = Array(selectedMemberIds)
+                        if let currentUserId, !participantIds.contains(currentUserId) {
+                            participantIds.append(currentUserId)
+                        }
+
+                        if await viewModel.createExpense(
+                            title: title,
+                            amount: amount,
+                            splitType: splitType,
+                            participants: participantIds
+                        ) {
                             dismiss()
                         }
                     }
@@ -200,4 +213,15 @@ struct MemberToggleRow: View {
         .background(AppColors.surfaceHighlight)
         .cornerRadius(20)
     }
+}
+
+private func initials(from name: String) -> String {
+    let words = name.split(separator: " ")
+    if let first = words.first?.first {
+        if words.count > 1, let second = words.last?.first {
+            return "\(first)\(second)".uppercased()
+        }
+        return String(first).uppercased()
+    }
+    return "?"
 }

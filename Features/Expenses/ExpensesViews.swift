@@ -8,7 +8,7 @@ struct ExpensesListView: View {
     
     init(groupId: Int) {
         self.groupId = groupId
-        _viewModel = StateObject(wrappedValue: ExpensesViewModel(groupId: groupId))
+        _viewModel = StateObject(wrappedValue: ExpensesViewModel(scope: .group(groupId)))
     }
     
     var body: some View {
@@ -21,7 +21,7 @@ struct ExpensesListView: View {
             } else {
                 List {
                     ForEach(viewModel.expenses) { expense in
-                        NavigationLink(destination: ExpenseDetailView(groupId: groupId, expense: expense)) {
+                        NavigationLink(destination: ExpenseDetailView(scope: .group(groupId), expense: expense)) {
                             ExpenseRow(expense: expense)
                         }
                     }

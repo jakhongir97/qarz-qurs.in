@@ -36,7 +36,7 @@ struct GroupDetailView: View {
     }
 
     private var openDebtsCount: Int {
-        viewModel.debts.filter { $0.status == .open || $0.status == .active }.count
+        viewModel.debts.filter { $0.status == .draft || $0.status == .active }.count
     }
 
     var body: some View {
@@ -222,11 +222,11 @@ private struct GroupActionBar: View {
         VStack(spacing: 10) {
             switch selectedTab {
             case .expenses:
-                NavigationLink(destination: CreateExpenseView(groupId: groupId, viewModel: ExpensesViewModel(groupId: groupId), members: members)) {
+                NavigationLink(destination: CreateExpenseView(groupId: groupId, viewModel: ExpensesViewModel(scope: .group(groupId)), members: members)) {
                     ActionCTA(title: "Add Expense", icon: "plus")
                 }
             case .debts:
-                NavigationLink(destination: CreateDebtView(groupId: groupId, viewModel: DebtsViewModel(groupId: groupId), members: members)) {
+                NavigationLink(destination: CreateDebtView(groupId: groupId, viewModel: DebtsViewModel(scope: .group(groupId)), members: members)) {
                     ActionCTA(title: "Add Debt", icon: "plus")
                 }
             case .bundles:
@@ -361,7 +361,7 @@ struct ExpensesTabContent: View {
             } else {
                 VStack(spacing: 12) {
                     ForEach(expenses) { expense in
-                        NavigationLink(destination: ExpenseDetailView(groupId: groupId, expense: expense)) {
+                        NavigationLink(destination: ExpenseDetailView(scope: .group(groupId), expense: expense)) {
                             GroupItemCard(
                                 icon: "cart.fill",
                                 title: expense.title,
@@ -400,12 +400,12 @@ struct DebtsTabContent: View {
             } else {
                 VStack(spacing: 12) {
                     ForEach(debts) { debt in
-                        NavigationLink(destination: DebtDetailView(debtId: debt.id, viewModel: DebtsViewModel(groupId: groupId))) {
+                        NavigationLink(destination: DebtDetailView(scope: .group(groupId), debtId: debt.id)) {
                             GroupItemCard(
                                 icon: "banknote.fill",
                                 title: debt.title,
                                 subtitle: debt.status.title,
-                                amount: formatAmountString(debt.targetAmount ?? debt.perMemberAmount),
+                                amount: formatAmountString(debt.finalizedAmount ?? debt.targetAmount ?? debt.perMemberAmount),
                                 badge: debt.mode.title
                             )
                         }

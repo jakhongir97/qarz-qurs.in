@@ -45,6 +45,19 @@ class GroupDetailViewModel: ObservableObject {
             return false
         }
     }
+
+    func archiveGroup() async -> Bool {
+        isLoading = true
+
+        do {
+            try await APIClient.shared.requestVoid(.archiveGroup(groupId: groupId), method: "POST")
+            isLoading = false
+            return true
+        } catch {
+            isLoading = false
+            return false
+        }
+    }
     
     
     func fetchGroupDetails() async {

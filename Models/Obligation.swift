@@ -7,9 +7,9 @@ struct Obligation: Codable, Identifiable, Hashable {
     let id: Int
     let sourceType: ObligationSourceType
     let sourceId: Int
-    let groupId: Int
-    let payerId: Int
-    let recipientId: Int
+    let scopeId: Int?
+    let payerId: Int?
+    let recipientId: Int?
     let amount: String
     let status: ObligationStatus
     let createdAt: String
@@ -18,7 +18,7 @@ struct Obligation: Codable, Identifiable, Hashable {
         case id, amount, status
         case sourceType = "source_type"
         case sourceId = "source_id"
-        case groupId = "group_id"
+        case scopeId = "scope_id"
         case payerId = "payer_id"
         case recipientId = "recipient_id"
         case createdAt = "created_at"
@@ -26,14 +26,14 @@ struct Obligation: Codable, Identifiable, Hashable {
 }
 
 enum ObligationSourceType: Int, Codable {
-    case expense = 1
-    case debt = 2
+    case debt = 1
+    case expense = 2
     case expenseBundle = 3
     
     var title: String {
         switch self {
-        case .expense: return "Expense"
         case .debt: return "Debt"
+        case .expense: return "Expense"
         case .expenseBundle: return "Expense Bundle"
         }
     }

@@ -1,0 +1,251 @@
+import SwiftUI
+
+struct PayFlowView: View {
+    let scope: ScopeContext
+    let allowTargetSelection: Bool
+    let defaultAmount: Int?
+    let defaultMode: PayMode
+
+    @StateObject private var viewModel: PayViewModel
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var amountText: String = ""
+    @State private var mode: PayMode
+    @State private var targetType: ObligationSourceType = .expense
+    @State private var targetIdText: String = ""
+
+    init(scope: ScopeContext, allowTargetSelection: Bool = true, defaultAmount: Int? = nil, defaultMode: PayMode = .all) {
+        self.scope = scope
+        self.allowTargetSelection = allowTargetSelection
+        self.defaultAmount = defaultAmount
+        self.defaultMode = defaultMode
+        _viewModel = StateObject(wrappedValue: PayViewModel(scope: scope))
+        _mode = State(initialValue: defaultMode)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                AppColors.background.ignoresSafeArea()
+
+                ScrollView {
+                    VStack(spacing: 20) {
+                        amountSection
+                        Text("Auto-allocates across outstanding debts, expenses, and bundles.")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+
+                        if allowTargetSelection {
+                            modeSection
+                        }
+
+                        if allowTargetSelection && mode == .target {
+                            targetSection
+                        }
+
+                        previewSection
+
+                        if let error = viewModel.errorMessage {
+                            Text(error)
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(.red)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+
+                        HStack(spacing: 12) {
+                            Button {
+                                Task { await runPreview() }
+                            } label: {
+                                Text("Preview")
+                                    .font(.system(size: 16, weight: .bold))
+                                    .foregroundStyle(.black)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 52)
+                                    .background(.white)
+                                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                            }
+
+                            Button {
+                                Task { await runExecute() }
+                            } label: {
+                                Text("Pay Now")
+                                    .font(.system(size: 16, weight: .bold))
+                                    .foregroundStyle(.black)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 52)
+                                    .background(Color.white.opacity(0.9))
+                                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                            }
+                        }
+                    }
+                    .padding(24)
+                }
+            }
+            .navigationTitle("Send Payment")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                        .foregroundStyle(Color(hex: "8E8E93"))
+                }
+            }
+            .onAppear {
+                if let defaultAmount {
+                    amountText = String(defaultAmount)
+                }
+            }
+        }
+    }
+
+    private var amountSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("AMOUNT (UZS)")
+                .font(.system(size: 11, weight: .bold))
+                .tracking(1.5)
+                .foregroundStyle(Color(hex: "8E8E93"))
+
+            TextField("0", text: $amountText)
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(.white)
+                .padding(16)
+                .background(AppColors.surface)
+                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .keyboardType(.numberPad)
+        }
+    }
+
+    private var modeSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("PAY MODE")
+                .font(.system(size: 11, weight: .bold))
+                .tracking(1.5)
+                .foregroundStyle(Color(hex: "8E8E93"))
+
+            Picker("Mode", selection: $mode) {
+                Text("All").tag(PayMode.all)
+                Text("Target").tag(PayMode.target)
+            }
+            .pickerStyle(.segmented)
+            .padding(4)
+            .background(AppColors.surface)
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+        }
+    }
+
+    private var targetSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("TARGET")
+                .font(.system(size: 11, weight: .bold))
+                .tracking(1.5)
+                .foregroundStyle(Color(hex: "8E8E93"))
+
+            Picker("Type", selection: $targetType) {
+                Text("Debt").tag(ObligationSourceType.debt)
+                Text("Expense").tag(ObligationSourceType.expense)
+                Text("Bundle").tag(ObligationSourceType.expenseBundle)
+            }
+            .pickerStyle(.segmented)
+            .padding(4)
+            .background(AppColors.surface)
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+
+            TextField("Source ID", text: $targetIdText)
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(.white)
+                .padding(16)
+                .background(AppColors.surface)
+                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .keyboardType(.numberPad)
+        }
+    }
+
+    private var previewSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let preview = viewModel.preview {
+                Text("PREVIEW")
+                    .font(.system(size: 11, weight: .bold))
+                    .tracking(1.5)
+                    .foregroundStyle(Color(hex: "8E8E93"))
+
+                VStack(spacing: 10) {
+                    ForEach(preview.allocations) { allocation in
+                        HStack {
+                            Text(label(for: allocation))
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(.white)
+
+                            Spacer()
+
+                            Text("\(allocation.allocateAmount) UZS")
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundStyle(.white)
+                        }
+                        .padding(14)
+                        .background(AppColors.surface)
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                    }
+                }
+
+                HStack {
+                    Text("Allocated")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text("\(preview.totalAllocated) UZS")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(.white)
+                }
+
+                HStack {
+                    Text("Left")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text("\(preview.amountLeft) UZS")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(.white)
+                }
+            }
+        }
+    }
+
+    private func label(for allocation: PayAllocation) -> String {
+        switch allocation.sourceType {
+        case .debt: return "Debt #\(allocation.sourceId)"
+        case .expense: return "Expense #\(allocation.sourceId)"
+        case .expenseBundle: return "Bundle #\(allocation.sourceId)"
+        }
+    }
+
+    private func runPreview() async {
+        let amount = Int(amountText.replacingOccurrences(of: " ", with: "")) ?? 0
+        guard amount > 0 else {
+            viewModel.errorMessage = "Enter a valid amount"
+            return
+        }
+
+        let target = makeTargetIfNeeded()
+        _ = await viewModel.previewPay(amount: amount, mode: mode, target: target)
+    }
+
+    private func runExecute() async {
+        let amount = Int(amountText.replacingOccurrences(of: " ", with: "")) ?? 0
+        guard amount > 0 else {
+            viewModel.errorMessage = "Enter a valid amount"
+            return
+        }
+
+        let target = makeTargetIfNeeded()
+        if await viewModel.executePay(amount: amount, mode: mode, target: target) {
+            dismiss()
+        }
+    }
+
+    private func makeTargetIfNeeded() -> PayTarget? {
+        guard allowTargetSelection, mode == .target else { return nil }
+        let targetId = Int(targetIdText) ?? 0
+        guard targetId > 0 else { return nil }
+        return PayTarget(sourceType: targetType, sourceId: targetId)
+    }
+}
