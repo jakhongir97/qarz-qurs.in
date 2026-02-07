@@ -275,12 +275,12 @@ private struct HomeActivityRow: View {
         HStack(spacing: 12) {
             ZStack {
                 RoundedRectangle(cornerRadius: 12)
-                    .fill(AppColors.surfaceHighlight)
+                    .fill(accentColor.opacity(0.2))
                     .frame(width: 44, height: 44)
 
                 Image(systemName: iconName)
                     .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(accentColor)
             }
 
             VStack(alignment: .leading, spacing: 4) {
@@ -306,8 +306,7 @@ private struct HomeActivityRow: View {
             }
         }
         .padding(14)
-        .background(AppColors.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .liquidCardStyle(accent: accentColor, cornerRadius: 18)
     }
 
     private var iconName: String {
@@ -315,6 +314,14 @@ private struct HomeActivityRow: View {
         case .expense: return "cart.fill"
         case .debt: return "creditcard.fill"
         case .expenseBundle: return "square.stack.3d.up.fill"
+        }
+    }
+
+    private var accentColor: Color {
+        switch obligation.sourceType {
+        case .expense: return .orange
+        case .debt: return .blue
+        case .expenseBundle: return .mint
         }
     }
 

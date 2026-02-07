@@ -15,6 +15,8 @@ struct DebtsListView: View {
     
     var body: some View {
         ZStack {
+            AppColors.background.ignoresSafeArea()
+
             if viewModel.isLoading {
                 ProgressView()
             } else if viewModel.debts.isEmpty {
@@ -26,9 +28,13 @@ struct DebtsListView: View {
                         NavigationLink(destination: DebtDetailView(scope: .group(groupId), debtId: debt.id)) {
                             DebtRow(debt: debt)
                         }
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
                     }
                 }
                 .listStyle(.plain)
+                .scrollContentBackground(.hidden)
             }
         }
         .toolbar {
@@ -54,15 +60,24 @@ struct DebtRow: View {
     let debt: Debt
     
     var body: some View {
-        HStack {
+        HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(statusColor.opacity(0.2))
+                    .frame(width: 42, height: 42)
+                Image(systemName: "creditcard.fill")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(statusColor)
+            }
+
             VStack(alignment: .leading, spacing: 4) {
                 Text(debt.title)
-                    .font(.body)
-                    .foregroundColor(.primary)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.primary)
                 
                 Text(debt.status.title.capitalized)
-                    .font(.caption)
-                    .foregroundColor(debt.status == .active ? AppColors.success : .secondary)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
             }
             
             Spacer()
@@ -70,20 +85,24 @@ struct DebtRow: View {
             VStack(alignment: .trailing, spacing: 2) {
                 if let amount = debt.finalizedAmount ?? debt.targetAmount {
                     Text(amount)
-                        .font(.headline)
-                        .bold()
-                        .foregroundColor(AppColors.success)
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(statusColor)
                 } else if let perMember = debt.perMemberAmount {
                     Text("\(perMember) / person")
-                        .font(.subheadline)
-                        .bold()
-                        .foregroundColor(AppColors.success)
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(statusColor)
                 }
                 
                 Text(debt.mode.title)
                     .font(.caption2)
-                    .foregroundColor(.secondary)
+                    .foregroundStyle(.secondary)
             }
         }
+        .padding(14)
+        .liquidCardStyle(accent: statusColor, cornerRadius: 18)
+    }
+
+    private var statusColor: Color {
+        debt.status == .active ? .blue : .secondary
     }
 }

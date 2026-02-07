@@ -14,7 +14,9 @@ struct ChatsView: View {
                 VStack(spacing: 18) {
                     ChatsSectionHeader(title: "Direct Conversations", subtitle: "1:1 money chat")
 
-                    if pairsViewModel.pairs.isEmpty {
+                    if pairsViewModel.isLoading && pairsViewModel.pairs.isEmpty {
+                        ChatsLoadingCard(title: "Loading direct chats...")
+                    } else if pairsViewModel.pairs.isEmpty {
                         ChatsEmptyCard(
                             title: "No direct chats yet",
                             subtitle: "Start a money conversation with a contact.",
@@ -40,7 +42,9 @@ struct ChatsView: View {
 
                     ChatsSectionHeader(title: "Group Conversations", subtitle: "Shared money threads")
 
-                    if groupsViewModel.groups.isEmpty {
+                    if groupsViewModel.isLoading && groupsViewModel.groups.isEmpty {
+                        ChatsLoadingCard(title: "Loading group chats...")
+                    } else if groupsViewModel.groups.isEmpty {
                         ChatsEmptyCard(
                             title: "No groups yet",
                             subtitle: "Create a group to start money conversations.",
@@ -68,11 +72,6 @@ struct ChatsView: View {
                 .padding(.top, 16)
                 .padding(.bottom, 24)
             }
-
-            if groupsViewModel.isLoading || pairsViewModel.isLoading {
-                ProgressView()
-                    .tint(.primary)
-            }
         }
         .navigationTitle("Chats")
         .toolbar {
@@ -94,13 +93,17 @@ struct ChatsView: View {
             CreateGroupView(viewModel: groupsViewModel)
         }
         .task {
-            await groupsViewModel.fetchGroups()
-            await pairsViewModel.fetchPairs()
+            await loadChats(forceRefresh: false)
         }
         .refreshable {
-            await groupsViewModel.fetchGroups()
-            await pairsViewModel.fetchPairs()
+            await loadChats(forceRefresh: true)
         }
+    }
+
+    private func loadChats(forceRefresh: Bool) async {
+        async let groupsTask: Void = groupsViewModel.fetchGroups(forceRefresh: forceRefresh)
+        async let pairsTask: Void = pairsViewModel.fetchPairs(forceRefresh: forceRefresh)
+        _ = await (groupsTask, pairsTask)
     }
 }
 
@@ -152,6 +155,25 @@ private struct ChatsEmptyCard: View {
                 .background(.white)
                 .clipShape(Capsule())
             }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AppColors.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+}
+
+private struct ChatsLoadingCard: View {
+    let title: String
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ProgressView()
+                .tint(.primary)
+            Text(title)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 0)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)

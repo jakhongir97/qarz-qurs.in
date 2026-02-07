@@ -13,6 +13,8 @@ struct BundlesListView: View {
     
     var body: some View {
         ZStack {
+            AppColors.background.ignoresSafeArea()
+
             if viewModel.isLoading {
                 ProgressView()
             } else if viewModel.bundles.isEmpty {
@@ -58,29 +60,39 @@ struct BundleRow: View {
     let bundle: ExpenseBundle
     
     var body: some View {
-        HStack {
+        HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(Color.mint.opacity(0.22))
+                    .frame(width: 42, height: 42)
+                Image(systemName: "square.stack.3d.up.fill")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.mint)
+            }
+
             VStack(alignment: .leading, spacing: 4) {
                 Text(bundle.title)
-                    .font(.headline)
-                    .foregroundColor(AppColors.textPrimary)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.primary)
                 
                 if let note = bundle.note, !note.isEmpty {
                     Text(note)
-                        .font(.caption)
-                        .foregroundColor(AppColors.textSecondary)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
                 }
             }
             Spacer()
             
             Text(bundle.status.title.capitalized)
-                .font(.caption)
+                .font(.system(size: 11, weight: .bold))
                 .fontWeight(.bold)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
-                .background(Color.white.opacity(0.1))
-                .cornerRadius(4)
-                .foregroundColor(AppColors.textSecondary)
+                .background(Color.mint.opacity(0.16))
+                .cornerRadius(8)
+                .foregroundStyle(.mint)
         }
-        .padding(.vertical, 4)
+        .padding(14)
+        .liquidCardStyle(accent: .mint, cornerRadius: 18)
     }
 }

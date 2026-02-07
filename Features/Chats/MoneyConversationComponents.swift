@@ -70,22 +70,22 @@ struct MoneyConversationListRow: View {
         HStack(spacing: 12) {
             ZStack {
                 Circle()
-                    .fill(Color.white)
+                    .fill(typeColor.opacity(0.2))
                     .frame(width: 44, height: 44)
                 Text(avatar)
                     .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(.black)
+                    .foregroundStyle(.primary)
             }
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                     .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
 
                 Text(subtitle)
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(Color(hex: "8E8E93"))
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
 
@@ -101,8 +101,7 @@ struct MoneyConversationListRow: View {
                 .clipShape(Capsule())
         }
         .padding(14)
-        .background(AppColors.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .liquidCardStyle(accent: typeColor, cornerRadius: 18)
     }
 }
 
@@ -289,8 +288,7 @@ struct MoneyChatBubble: View {
                 }
             }
             .padding(16)
-            .background(isOutgoing ? AppColors.surfaceHighlight : AppColors.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .liquidCardStyle(accent: bubbleAccent, cornerRadius: 20)
         }
     }
 
@@ -306,6 +304,21 @@ struct MoneyChatBubble: View {
         case "CLOSED", "CANCELLED": return .gray
         default: return .secondary
         }
+    }
+
+    private var bubbleAccent: Color {
+        if let badge {
+            switch badge.uppercased() {
+            case "EXPENSE": return .orange
+            case "DEBT": return .blue
+            case "BUNDLE": return .mint
+            default: break
+            }
+        }
+        if let status {
+            return statusColor(for: status)
+        }
+        return isOutgoing ? .blue : .secondary
     }
 }
 
@@ -349,7 +362,7 @@ struct MoneyChatComposer: View {
     @State private var showTools = false
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 6) {
             if showTools {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -369,20 +382,23 @@ struct MoneyChatComposer: View {
                             )
                         }
                     }
+                    .padding(.horizontal, 2)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .frame(height: 34)
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
 
-            HStack(spacing: 8) {
+            HStack(spacing: 10) {
                 Button {
                     withAnimation(.easeInOut(duration: 0.2)) {
                         showTools.toggle()
                     }
                 } label: {
                     Image(systemName: showTools ? "xmark.circle.fill" : "plus.circle.fill")
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .frame(width: 30, height: 30)
                 }
 
                 TextField("Message or note (optional)", text: $text, axis: .vertical)
@@ -403,12 +419,15 @@ struct MoneyChatComposer: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
-            .background(AppColors.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .background(Color.clear)
+            .overlay(
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .stroke(Color.primary.opacity(0.22), lineWidth: 1)
+            )
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(AppColors.background)
+        .padding(.vertical, 8)
+        .background(Color.clear)
     }
 
     private func appendCustomField(_ field: MoneyChatCustomField) {
@@ -456,11 +475,11 @@ private struct MoneyChatToolChip: View {
             .foregroundStyle(.primary)
             .padding(.horizontal, 11)
             .padding(.vertical, 6)
-            .background(AppColors.surface)
+            .background(Color.clear)
             .clipShape(Capsule())
             .overlay(
                 Capsule()
-                    .stroke(Color.white.opacity(0.08), lineWidth: 1)
+                    .stroke(Color.primary.opacity(0.16), lineWidth: 1)
             )
         }
         .buttonStyle(.plain)

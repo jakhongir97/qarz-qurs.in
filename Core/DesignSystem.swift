@@ -89,3 +89,47 @@ extension Color {
     static let zinc500 = AppColors.zinc500
     static let zinc400 = AppColors.zinc400
 }
+
+struct LiquidCardModifier: ViewModifier {
+    let accent: Color
+    let cornerRadius: CGFloat
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        content
+            .background(
+                ZStack {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(.ultraThinMaterial)
+
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(colorScheme == .dark ? Color.white.opacity(0.03) : Color.white.opacity(0.48))
+
+                    Circle()
+                        .fill(accent.opacity(colorScheme == .dark ? 0.23 : 0.17))
+                        .frame(width: 180, height: 180)
+                        .offset(x: -52, y: -86)
+                        .blur(radius: 36)
+
+                    Circle()
+                        .fill(Color.white.opacity(colorScheme == .dark ? 0.08 : 0.24))
+                        .frame(width: 120, height: 120)
+                        .offset(x: 72, y: 64)
+                        .blur(radius: 24)
+
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .stroke(
+                            colorScheme == .dark ? Color.white.opacity(0.14) : Color.white.opacity(0.68),
+                            lineWidth: 1
+                        )
+                }
+            )
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+    }
+}
+
+extension View {
+    func liquidCardStyle(accent: Color = .accentColor, cornerRadius: CGFloat = 18) -> some View {
+        modifier(LiquidCardModifier(accent: accent, cornerRadius: cornerRadius))
+    }
+}

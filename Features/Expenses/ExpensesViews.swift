@@ -13,6 +13,8 @@ struct ExpensesListView: View {
     
     var body: some View {
         ZStack {
+            AppColors.background.ignoresSafeArea()
+
             if viewModel.isLoading {
                 ProgressView()
             } else if viewModel.expenses.isEmpty {
@@ -24,9 +26,13 @@ struct ExpensesListView: View {
                         NavigationLink(destination: ExpenseDetailView(scope: .group(groupId), expense: expense)) {
                             ExpenseRow(expense: expense)
                         }
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
                     }
                 }
-                .listStyle(.insetGrouped)
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
             }
         }
         .toolbar {
@@ -52,16 +58,25 @@ struct ExpenseRow: View {
     let expense: Expense
     
     var body: some View {
-        HStack {
+        HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(Color.orange.opacity(0.2))
+                    .frame(width: 42, height: 42)
+                Image(systemName: "cart.fill")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.orange)
+            }
+
             VStack(alignment: .leading, spacing: 4) {
                 Text(expense.title)
-                    .font(.body)
-                    .foregroundColor(.primary)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.primary)
                 
                 if let note = expense.note, !note.isEmpty {
                     Text(note)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
                 }
             }
             
@@ -69,14 +84,15 @@ struct ExpenseRow: View {
             
             VStack(alignment: .trailing, spacing: 2) {
                 Text("\(expense.totalPaid) UZS")
-                    .font(.headline)
-                    .bold()
-                    .foregroundColor(AppColors.error) // Expenses are money going out usually
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(.orange)
                 
                 Text(expense.splitType.title.capitalized)
                     .font(.caption2)
-                    .foregroundColor(.secondary)
+                    .foregroundStyle(.secondary)
             }
         }
+        .padding(14)
+        .liquidCardStyle(accent: .orange, cornerRadius: 18)
     }
 }
