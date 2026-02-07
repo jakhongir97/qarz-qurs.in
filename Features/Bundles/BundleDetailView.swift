@@ -46,6 +46,9 @@ struct BundleDetailView: View {
                         }
                         .padding(.top, 16)
 
+                        MoneyFlowTimeline(steps: bundleFlowSteps(for: bundle.status))
+                            .padding(.horizontal, 24)
+
                         BundleDetailStatRow(
                             title: "Created",
                             value: formattedDate(bundle.createdAt)
@@ -100,25 +103,6 @@ struct BundleDetailView: View {
                             }
                         }
 
-                        if bundle.status == .draft {
-                            Button {
-                                showAddItems = true
-                            } label: {
-                                HStack(spacing: 8) {
-                                    Image(systemName: "plus.circle.fill")
-                                        .font(.system(size: 18, weight: .semibold))
-                                    Text("Add Expenses")
-                                        .font(.system(size: 16, weight: .bold))
-                                }
-                                .foregroundStyle(.black)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 52)
-                                .background(.white)
-                                .clipShape(RoundedRectangle(cornerRadius: 16))
-                                .padding(.horizontal, 24)
-                            }
-                        }
-
                         if !viewModel.bundleObligations.isEmpty {
                             VStack(alignment: .leading, spacing: 12) {
                                 Text("OBLIGATIONS")
@@ -149,20 +133,25 @@ struct BundleDetailView: View {
                             }
                         }
 
-                        if bundle.status == .draft {
-                            Button {
-                                Task { _ = await viewModel.finalizeBundle(bundleId: bundle.id) }
-                            } label: {
-                                Text("Finalize Bundle")
-                                    .font(.system(size: 17, weight: .bold))
-                                    .foregroundStyle(.black)
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 56)
-                                    .background(.white)
-                                    .clipShape(RoundedRectangle(cornerRadius: 16))
-                                    .padding(.horizontal, 24)
-                            }
+                        if let nextStep = bundleNextStep(for: bundle) {
+                            MoneyNextStepCard(
+                                title: "Next Step",
+                                subtitle: nextStep.subtitle,
+                                buttonTitle: nextStep.buttonTitle,
+                                isLoading: viewModel.isLoading,
+                                action: nextStep.action
+                            )
+                            .padding(.horizontal, 24)
                         }
+
+                        if bundle.status == .finalized || bundle.status == .settled {
+                            Text(bundle.status == .settled ? "Bundle is fully settled." : "Bundle is finalized. Keep tracking payments in chat.")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 24)
+                        }
+
+                        Spacer(minLength: 16)
                     }
                     .padding(.bottom, 40)
                 }
@@ -200,6 +189,46 @@ struct BundleDetailView: View {
         let display = DateFormatter()
         display.dateFormat = "MMM d, yyyy"
         return display.string(from: date)
+    }
+
+    private func bundleFlowSteps(for status: BundleStatus) -> [MoneyFlowStep] {
+        let stage: Int
+        switch status {
+        case .draft: stage = 0
+        case .finalized: stage = 1
+        case .settled: stage = 2
+        }
+
+        let labels = ["Drafted", "Finalized", "Settled"]
+        return labels.enumerated().map { index, label in
+            MoneyFlowStep(
+                id: label,
+                title: label,
+                isDone: index < stage || status == .settled,
+                isCurrent: status != .settled && index == stage
+            )
+        }
+    }
+
+    private func bundleNextStep(for bundle: ExpenseBundle) -> (subtitle: String, buttonTitle: String, action: () -> Void)? {
+        switch bundle.status {
+        case .draft:
+            let expenseCount = bundle.summary?.expensesCount ?? bundle.expenses?.count ?? 0
+            if expenseCount == 0 {
+                return (
+                    "Add expense drafts before finalizing this bundle.",
+                    "Add Expenses",
+                    { showAddItems = true }
+                )
+            }
+            return (
+                "Items are ready. Finalize to create obligations.",
+                "Finalize Bundle",
+                { Task { _ = await viewModel.finalizeBundle(bundleId: bundle.id) } }
+            )
+        case .finalized, .settled:
+            return nil
+        }
     }
 }
 

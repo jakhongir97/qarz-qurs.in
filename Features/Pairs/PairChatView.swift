@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct PairChatView: View {
     let pairId: Int
@@ -6,9 +7,8 @@ struct PairChatView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var appState: AppState
 
-    @State private var selectedTab: PairChatTab = .activity
-    @State private var showCreateExpense = false
-    @State private var showCreateDebt = false
+    @State private var showCreateDraft = false
+    @State private var selectedDraftKind: PairDraftKind = .expense
     @State private var showPaySheet = false
     @State private var draftMessage = ""
 
@@ -25,10 +25,6 @@ struct PairChatView: View {
             return other.fullName ?? "Chat"
         }
         return "Chat"
-    }
-
-    private var totalSpend: Int {
-        viewModel.expenses.reduce(0) { $0 + $1.totalPaid }
     }
 
     private var totalDue: Int {
@@ -49,16 +45,6 @@ struct PairChatView: View {
             } else {
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 18) {
-                        PairSummaryCard(
-                            totalSpend: totalSpend,
-                            totalDue: totalDue,
-                            onPay: { showPaySheet = true }
-                        )
-                            .padding(.top, 12)
-
-                        PairChatTabPicker(selectedTab: $selectedTab)
-                            .padding(.horizontal, 20)
-
                         chatContent
                             .padding(.horizontal, 20)
                             .padding(.bottom, 20)
@@ -81,35 +67,40 @@ struct PairChatView: View {
             }
 
             ToolbarItem(placement: .principal) {
-                VStack(spacing: 2) {
-                    Text(titleText)
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(.primary)
-
-                    Text("DIRECT")
-                        .font(.system(size: 10, weight: .bold))
-                        .tracking(1.4)
-                        .foregroundStyle(.secondary)
-                }
+                Text(titleText)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.primary)
             }
         }
+        .toolbar(.hidden, for: .tabBar)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            PairChatComposer(
+            MoneyChatComposer(
                 text: $draftMessage,
-                onCreateExpense: { showCreateExpense = true },
-                onCreateDebt: { showCreateDebt = true },
-                onPay: { showPaySheet = true }
+                actions: [
+                    MoneyChatComposerAction(title: "Expense", systemImage: "cart.fill") {
+                        selectedDraftKind = .expense
+                        showCreateDraft = true
+                    },
+                    MoneyChatComposerAction(title: "Debt", systemImage: "creditcard.fill") {
+                        selectedDraftKind = .debt
+                        showCreateDraft = true
+                    }
+                ],
+                primaryAction: MoneyChatComposerAction(id: "pay", title: "Pay", systemImage: "arrow.up.right.circle.fill") {
+                    showPaySheet = true
+                }
             )
         }
-        .sheet(isPresented: $showCreateExpense, onDismiss: {
+        .sheet(isPresented: $showCreateDraft, onDismiss: {
             Task { await viewModel.fetchPairDetails() }
         }) {
-            CreatePairExpenseView(viewModel: ExpensesViewModel(scope: .pair(pairId)))
-        }
-        .sheet(isPresented: $showCreateDebt, onDismiss: {
-            Task { await viewModel.fetchPairDetails() }
-        }) {
-            CreatePairDebtView(viewModel: DebtsViewModel(scope: .pair(pairId)))
+            CreatePairMoneyConversationView(
+                pairId: pairId,
+                initialKind: selectedDraftKind
+            )
+            .presentationDetents([.height(390), .large])
+            .presentationDragIndicator(.visible)
+            .presentationCornerRadius(24)
         }
         .sheet(isPresented: $showPaySheet, onDismiss: {
             Task { await viewModel.fetchPairDetails() }
@@ -122,40 +113,42 @@ struct PairChatView: View {
 
     @ViewBuilder
     private var chatContent: some View {
-        switch selectedTab {
-        case .activity:
-            if viewModel.expenses.isEmpty {
-                PairEmptyState(title: "No activity yet", subtitle: "Start by adding an expense.")
-            } else {
-                LazyVStack(spacing: 16) {
-                    PairSectionLabel("Recent")
-                    ForEach(viewModel.expenses) { expense in
+        if chatItems.isEmpty {
+            MoneyChatEmptyState(title: "No activity yet", subtitle: "Add an expense or debt to get started.")
+        } else {
+            LazyVStack(spacing: 14) {
+                ForEach(chatItems) { item in
+                    switch item {
+                    case .expense(let expense):
                         let outgoing = expense.creatorId == currentUserId
+                        let detail = expenseDetail(for: expense)
                         NavigationLink(destination: ExpenseDetailView(scope: .pair(pairId), expense: expense)) {
-                            PairChatBubble(
+                            MoneyChatBubble(
+                                senderLabel: nil,
                                 title: expense.title,
-                                amount: "\(expense.totalPaid) UZS",
-                                subtitle: expense.splitType.title,
+                                amount: formatCurrency(expenseDisplayAmount(expense)),
+                                detail: detail,
+                                meta: expenseMeta(for: expense),
+                                status: expense.status.title.uppercased(),
+                                badge: nil,
+                                timestamp: timeLabel(expense.createdAt),
                                 isOutgoing: outgoing
                             )
                         }
                         .buttonStyle(.plain)
-                    }
-                }
-            }
-        case .debts:
-            if viewModel.debts.isEmpty {
-                PairEmptyState(title: "No debts yet", subtitle: "Create a debt to track borrowing.")
-            } else {
-                LazyVStack(spacing: 16) {
-                    PairSectionLabel("Debts")
-                    ForEach(viewModel.debts) { debt in
+                    case .debt(let debt):
                         let outgoing = debt.creatorId == currentUserId
+                        let detail = debtDetail(for: debt)
                         NavigationLink(destination: DebtDetailView(scope: .pair(pairId), debtId: debt.id)) {
-                            PairChatBubble(
+                            MoneyChatBubble(
+                                senderLabel: nil,
                                 title: debt.title,
-                                amount: formatDebtAmount(debt),
-                                subtitle: debt.status.title,
+                                amount: formatCurrency(debtDisplayAmount(debt)),
+                                detail: detail,
+                                meta: debtMeta(for: debt),
+                                status: debt.status.title.uppercased(),
+                                badge: nil,
+                                timestamp: timeLabel(debt.createdAt),
                                 isOutgoing: outgoing
                             )
                         }
@@ -166,209 +159,171 @@ struct PairChatView: View {
         }
     }
 
-    private func formatDebtAmount(_ debt: Debt) -> String {
-        if let value = debt.finalizedAmount ?? debt.targetAmount {
-            return "\(value) UZS"
-        }
-        if let perMember = debt.perMemberAmount {
-            return "\(perMember) UZS"
-        }
-        return "0 UZS"
+    private var chatItems: [PairChatItem] {
+        let items = viewModel.expenses.map(PairChatItem.expense)
+            + viewModel.debts.map(PairChatItem.debt)
+        return items.sorted { chatItemDate($0) < chatItemDate($1) }
     }
-}
 
-private enum PairChatTab: String, CaseIterable {
-    case activity = "Activity"
-    case debts = "Debts"
-}
+    private func chatItemDate(_ item: PairChatItem) -> Date {
+        parseDate(item.createdAt) ?? .distantPast
+    }
 
-private struct PairChatTabPicker: View {
-    @Binding var selectedTab: PairChatTab
+    private func parseDate(_ isoString: String?) -> Date? {
+        guard let isoString else { return nil }
+        let formatter = ISO8601DateFormatter()
+        return formatter.date(from: isoString)
+    }
 
-    var body: some View {
-        HStack(spacing: 10) {
-            ForEach(PairChatTab.allCases, id: \.self) { tab in
-                Button {
-                    withAnimation(.easeInOut) {
-                        selectedTab = tab
-                    }
-                } label: {
-                    Text(tab.rawValue.uppercased())
-                        .font(.system(size: 11, weight: .bold))
-                        .tracking(1.2)
-                        .foregroundStyle(selectedTab == tab ? .black : .secondary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(selectedTab == tab ? Color.white : AppColors.surface)
-                        .clipShape(RoundedRectangle(cornerRadius: 14))
-                }
+    private enum PairChatItem: Identifiable {
+        case expense(Expense)
+        case debt(Debt)
+
+        var id: String {
+            switch self {
+            case .expense(let expense): return "expense-\(expense.id)"
+            case .debt(let debt): return "debt-\(debt.id)"
             }
         }
-        .padding(6)
-        .background(AppColors.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 18))
-    }
-}
 
-private struct PairSummaryCard: View {
-    let totalSpend: Int
-    let totalDue: Int
-    let onPay: () -> Void
-
-    private var dueLabel: String {
-        totalDue >= 0 ? "You Owe" : "You Are Owed"
-    }
-
-    private var dueValue: Int {
-        abs(totalDue)
-    }
-
-    private var canPay: Bool {
-        totalDue > 0
-    }
-
-    var body: some View {
-        VStack(spacing: 12) {
-            HStack(spacing: 16) {
-                PairStat(title: "Total Spent", value: "\(totalSpend) UZS")
-                PairStat(title: dueLabel, value: "\(dueValue) UZS")
+        var createdAt: String? {
+            switch self {
+            case .expense(let expense): return expense.createdAt
+            case .debt(let debt): return debt.createdAt
             }
+        }
+    }
 
-            Button(action: onPay) {
-                HStack(spacing: 8) {
-                    Image(systemName: "arrow.up.right.circle.fill")
-                        .font(.system(size: 18, weight: .semibold))
-                    Text(canPay ? "Settle Up" : "All Settled")
-                        .font(.system(size: 14, weight: .bold))
-                }
-                .foregroundStyle(.black)
-                .frame(maxWidth: .infinity)
-                .frame(height: 44)
-                .background(.white)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    private func expenseDisplayAmount(_ expense: Expense) -> Int {
+        if expense.totalPaid > 0 { return expense.totalPaid }
+        if expense.plannedAmount > 0 { return expense.plannedAmount }
+        return 0
+    }
+
+    private func debtDisplayAmount(_ debt: Debt) -> Int {
+        if let value = parseAmount(debt.finalizedAmount) { return value }
+        if let value = parseAmount(debt.targetAmount) { return value }
+        if let perMember = parseAmount(debt.perMemberAmount), let count = debt.participants?.count, count > 0 {
+            return perMember * count
+        }
+        if let perMember = parseAmount(debt.perMemberAmount) { return perMember }
+        return 0
+    }
+
+    private func expenseDetail(for expense: Expense) -> MoneyChatDetail? {
+        guard let currentUserId else { return nil }
+        if expense.status == .draft {
+            return MoneyChatDetail(text: "Finalize to calculate", tone: .neutral)
+        }
+        guard let net = netAmount(for: expense, userId: currentUserId) else { return nil }
+        return detailLine(for: net)
+    }
+
+    private func debtDetail(for debt: Debt) -> MoneyChatDetail? {
+        guard let currentUserId else { return nil }
+        if debt.status == .draft {
+            return MoneyChatDetail(text: "Finalize to calculate", tone: .neutral)
+        }
+        guard let net = netAmount(for: debt, userId: currentUserId) else { return nil }
+        return detailLine(for: net)
+    }
+
+    private func expenseMeta(for expense: Expense) -> String? {
+        let count = max(expense.participants?.count ?? 0, 2)
+        return "\(expense.splitType.title) | \(count) people"
+    }
+
+    private func debtMeta(for debt: Debt) -> String? {
+        return debt.mode.title
+    }
+
+    private func detailLine(for net: Int) -> MoneyChatDetail {
+        if net > 0 {
+            return MoneyChatDetail(text: "You are owed \(formatCurrency(net))", tone: .positive)
+        }
+        if net < 0 {
+            return MoneyChatDetail(text: "You owe \(formatCurrency(-net))", tone: .negative)
+        }
+        return MoneyChatDetail(text: "Settled", tone: .neutral)
+    }
+
+    private func netAmount(for expense: Expense, userId: Int) -> Int? {
+        if let obligations = expense.obligations, !obligations.isEmpty {
+            return netAmount(from: obligations, userId: userId)
+        }
+        let total = expenseDisplayAmount(expense)
+        guard total > 0 else { return nil }
+        guard let share = expenseShareAmount(expense, userId: userId) else { return nil }
+        return expense.creatorId == userId ? total - share : -share
+    }
+
+    private func netAmount(for debt: Debt, userId: Int) -> Int? {
+        if let obligations = debt.obligations, !obligations.isEmpty {
+            return netAmount(from: obligations, userId: userId)
+        }
+        let total = debtDisplayAmount(debt)
+        guard total > 0 else { return nil }
+        if debt.borrowerId == userId { return -total }
+        if let participants = debt.participants,
+           let match = participants.first(where: { $0.userId == userId }),
+           let planned = parseAmount(match.plannedAmount) {
+            return planned
+        }
+        return total
+    }
+
+    private func expenseShareAmount(_ expense: Expense, userId: Int) -> Int? {
+        let total = expenseDisplayAmount(expense)
+        guard total > 0 else { return nil }
+        if let participants = expense.participants, !participants.isEmpty {
+            if let match = participants.first(where: { $0.userId == userId }), let share = match.shareAmount {
+                return share
             }
-            .disabled(!canPay)
-            .opacity(canPay ? 1.0 : 0.4)
+            return total / participants.count
         }
-        .padding(20)
-        .background(AppColors.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 24))
+        return total / 2
     }
-}
 
-private struct PairStat: View {
-    let title: String
-    let value: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title.uppercased())
-                .font(.system(size: 10, weight: .bold))
-                .tracking(1.2)
-                .foregroundStyle(.secondary)
-            Text(value)
-                .font(.system(size: 16, weight: .bold))
-                .foregroundStyle(.primary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-private struct PairChatBubble: View {
-    let title: String
-    let amount: String
-    let subtitle: String
-    let isOutgoing: Bool
-
-    var body: some View {
-        VStack(alignment: isOutgoing ? .trailing : .leading, spacing: 6) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(title)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.primary)
-
-                Text(amount)
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(.primary)
-
-                Text(subtitle)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.secondary)
+    private func netAmount(from obligations: [ObligationSnapshot], userId: Int) -> Int? {
+        var net = 0
+        var involved = false
+        for obligation in obligations {
+            let amount = obligation.remainingAmount ?? obligation.amount
+            if obligation.creditorId == userId || obligation.toUserId == userId {
+                net += amount
+                involved = true
             }
-            .padding(16)
-            .background(isOutgoing ? AppColors.surfaceHighlight : AppColors.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        }
-        .frame(maxWidth: .infinity, alignment: isOutgoing ? .trailing : .leading)
-    }
-}
-
-private struct PairSectionLabel: View {
-    let title: String
-
-    init(_ title: String) {
-        self.title = title
-    }
-
-    var body: some View {
-        Text(title.uppercased())
-            .font(.system(size: 11, weight: .bold))
-            .tracking(1.6)
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-private struct PairEmptyState: View {
-    let title: String
-    let subtitle: String
-
-    var body: some View {
-        VStack(spacing: 10) {
-            Text(title)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(.primary)
-            Text(subtitle)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 28)
-        .background(AppColors.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 18))
-    }
-}
-
-private struct PairChatComposer: View {
-    @Binding var text: String
-    let onCreateExpense: () -> Void
-    let onCreateDebt: () -> Void
-    let onPay: () -> Void
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Menu {
-                Button("Add Expense") { onCreateExpense() }
-                Button("Add Debt") { onCreateDebt() }
-                Button("Pay") { onPay() }
-            } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.primary)
-                    .frame(width: 34, height: 34)
-                    .background(AppColors.surfaceHighlight)
-                    .clipShape(Circle())
+            if obligation.debtorId == userId || obligation.fromUserId == userId {
+                net -= amount
+                involved = true
             }
-
-            TextField("Message or add expense...", text: $text)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(.primary)
         }
-        .padding(12)
-        .background(AppColors.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(AppColors.background)
+        return involved ? net : nil
+    }
+
+    private func parseAmount(_ amount: String?) -> Int? {
+        guard let amount else { return nil }
+        let sanitized = amount.replacingOccurrences(of: " ", with: "")
+        return Int(sanitized)
+    }
+
+    private func formatCurrency(_ amount: Int) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.groupingSeparator = " "
+        let text = formatter.string(from: NSNumber(value: amount)) ?? "\(amount)"
+        return "\(text) UZS"
+    }
+
+    private func timeLabel(_ isoString: String?) -> String? {
+        guard let isoString else { return nil }
+        let formatter = ISO8601DateFormatter()
+        guard let date = formatter.date(from: isoString) else { return nil }
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) { return "Today" }
+        if calendar.isDateInYesterday(date) { return "Yesterday" }
+        let df = DateFormatter()
+        df.dateFormat = "MMM d"
+        return df.string(from: date)
     }
 }

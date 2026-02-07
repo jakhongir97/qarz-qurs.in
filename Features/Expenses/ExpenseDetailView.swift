@@ -112,6 +112,9 @@ struct ExpenseDetailView: View {
                     }
                     .padding(.top, 20)
 
+                    MoneyFlowTimeline(steps: expenseFlowSteps(for: currentExpense.status))
+                        .padding(.horizontal, 24)
+
                     VStack(alignment: .leading, spacing: 16) {
                         HStack {
                             Text("Split Type:")
@@ -167,66 +170,25 @@ struct ExpenseDetailView: View {
                         }
                     }
 
-                    VStack(spacing: 12) {
-                        if currentExpense.status == ExpenseStatus.draft {
-                            Button {
-                                Task {
-                                    await viewModel.finalizeExpense(expenseId: currentExpense.id)
-                                }
-                            } label: {
-                                HStack(spacing: 8) {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .font(.system(size: 20))
-                                    Text("Finalize Expense")
-                                        .font(.system(size: 17, weight: .bold))
-                                }
-                                .foregroundStyle(.black)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 56)
-                                .background(.white)
-                                .clipShape(RoundedRectangle(cornerRadius: 16))
-                            }
-
-                            Text("Finalizing will create obligations for participants")
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(Color(hex: "8E8E93"))
-                                .multilineTextAlignment(.center)
-                        } else if currentExpense.status == ExpenseStatus.finalized {
-                            Button {
-                                showPaymentSheet = true
-                            } label: {
-                                HStack(spacing: 8) {
-                                    Image(systemName: "creditcard.fill")
-                                        .font(.system(size: 20))
-                                    Text("Make Payment")
-                                        .font(.system(size: 17, weight: .bold))
-                                }
-                                .foregroundStyle(.black)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 56)
-                                .background(.white)
-                                .clipShape(RoundedRectangle(cornerRadius: 16))
-                            }
-                        } else if currentExpense.status == ExpenseStatus.settled {
-                            Button {
-                                Task { _ = await viewModel.closeExpense(expenseId: currentExpense.id) }
-                            } label: {
-                                HStack(spacing: 8) {
-                                    Image(systemName: "lock.fill")
-                                        .font(.system(size: 20))
-                                    Text("Close Expense")
-                                        .font(.system(size: 17, weight: .bold))
-                                }
-                                .foregroundStyle(.black)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 56)
-                                .background(.white)
-                                .clipShape(RoundedRectangle(cornerRadius: 16))
-                            }
-                        }
+                    if let nextStep = expenseNextStep(for: currentExpense.status) {
+                        MoneyNextStepCard(
+                            title: "Next Step",
+                            subtitle: nextStep.subtitle,
+                            buttonTitle: nextStep.buttonTitle,
+                            isLoading: viewModel.isLoading,
+                            action: nextStep.action
+                        )
+                        .padding(.horizontal, 24)
                     }
-                    .padding(.horizontal, 24)
-                    .padding(.bottom, 40)
+
+                    if currentExpense.status == .closed {
+                        Text("This expense is closed.")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 24)
+                    }
+
+                    Spacer(minLength: 16)
                 }
             }
         }
@@ -247,6 +209,51 @@ struct ExpenseDetailView: View {
         case .finalized: return .blue
         case .settled: return .green
         case .closed: return .gray
+        }
+    }
+
+    private func expenseFlowSteps(for status: ExpenseStatus) -> [MoneyFlowStep] {
+        let stage: Int
+        switch status {
+        case .draft: stage = 0
+        case .finalized: stage = 1
+        case .settled: stage = 2
+        case .closed: stage = 3
+        }
+
+        let labels = ["Drafted", "Finalized", "Settled", "Closed"]
+        return labels.enumerated().map { index, label in
+            MoneyFlowStep(
+                id: label,
+                title: label,
+                isDone: index < stage || status == .closed,
+                isCurrent: status != .closed && index == stage
+            )
+        }
+    }
+
+    private func expenseNextStep(for status: ExpenseStatus) -> (subtitle: String, buttonTitle: String, action: () -> Void)? {
+        switch status {
+        case .draft:
+            return (
+                "Finalize to create obligations and start payment tracking.",
+                "Finalize Expense",
+                { Task { _ = await viewModel.finalizeExpense(expenseId: currentExpense.id) } }
+            )
+        case .finalized:
+            return (
+                "Submit payments as they happen. Progress updates automatically.",
+                "Make Payment",
+                { showPaymentSheet = true }
+            )
+        case .settled:
+            return (
+                "Everything is paid. Close the expense to complete the thread.",
+                "Close Expense",
+                { Task { _ = await viewModel.closeExpense(expenseId: currentExpense.id) } }
+            )
+        case .closed:
+            return nil
         }
     }
 }

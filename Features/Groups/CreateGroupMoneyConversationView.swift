@@ -1,0 +1,389 @@
+import SwiftUI
+
+enum GroupDraftKind: String, CaseIterable {
+    case expense = "Expense"
+    case debt = "Debt"
+    case bundle = "Bundle"
+}
+
+struct CreateGroupMoneyConversationView: View {
+    let groupId: Int
+    let members: [GroupMember]
+    let initialKind: GroupDraftKind
+
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var appState: AppState
+
+    @StateObject private var expensesViewModel: ExpensesViewModel
+    @StateObject private var debtsViewModel: DebtsViewModel
+    @StateObject private var bundlesViewModel: BundlesViewModel
+
+    @State private var kind: GroupDraftKind
+    @State private var title = ""
+    @State private var amount = ""
+    @State private var note = ""
+    @State private var splitType: SplitType = .equal
+    @State private var selectedParticipantIds: Set<Int> = []
+    @State private var selectedLenderIds: Set<Int> = []
+    @State private var showAdvanced = false
+
+    init(groupId: Int, members: [GroupMember], initialKind: GroupDraftKind) {
+        self.groupId = groupId
+        self.members = members
+        self.initialKind = initialKind
+        _kind = State(initialValue: initialKind)
+        _expensesViewModel = StateObject(wrappedValue: ExpensesViewModel(scope: .group(groupId)))
+        _debtsViewModel = StateObject(wrappedValue: DebtsViewModel(scope: .group(groupId)))
+        _bundlesViewModel = StateObject(wrappedValue: BundlesViewModel(groupId: groupId))
+    }
+
+    private var currentUserId: Int? {
+        appState.currentUser?.id
+    }
+
+    private var lenderMembers: [GroupMember] {
+        members.filter { $0.userId != currentUserId }
+    }
+
+    private var isLoading: Bool {
+        switch kind {
+        case .expense: return expensesViewModel.isLoading
+        case .debt: return debtsViewModel.isLoading
+        case .bundle: return bundlesViewModel.isLoading
+        }
+    }
+
+    private var errorMessage: String? {
+        switch kind {
+        case .expense: return expensesViewModel.errorMessage
+        case .debt: return debtsViewModel.errorMessage
+        case .bundle: return bundlesViewModel.errorMessage
+        }
+    }
+
+    private var isValid: Bool {
+        switch kind {
+        case .expense:
+            return !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                && !amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                && !allExpenseParticipantIds.isEmpty
+        case .debt:
+            return !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                && !amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                && !selectedLenderIds.isEmpty
+        case .bundle:
+            return !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+    }
+
+    private var allExpenseParticipantIds: [Int] {
+        var ids = selectedParticipantIds
+        if let currentUserId {
+            ids.insert(currentUserId)
+        }
+        return Array(ids)
+    }
+
+    private var supportsAdvancedOptions: Bool {
+        kind == .expense
+    }
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                AppColors.background.ignoresSafeArea()
+
+                VStack(spacing: 12) {
+                    ScrollView(showsIndicators: false) {
+                        VStack(spacing: 12) {
+                            pickerSection
+                            formSection
+                            memberSection
+                            if supportsAdvancedOptions {
+                                advancedToggle
+                                if showAdvanced {
+                                    advancedSection
+                                }
+                            }
+
+                            if let errorMessage, !errorMessage.isEmpty {
+                                Text(errorMessage)
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(.red)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                    }
+
+                    submitButton
+                }
+                .padding(14)
+            }
+            .navigationTitle("Quick Draft")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .onChange(of: kind) { _ in
+                showAdvanced = false
+            }
+        }
+        .keyboardToolbar()
+    }
+
+    private var pickerSection: some View {
+        Picker("Draft kind", selection: $kind) {
+            ForEach(GroupDraftKind.allCases, id: \.self) { type in
+                Text(type.rawValue).tag(type)
+            }
+        }
+        .pickerStyle(.segmented)
+        .padding(5)
+        .background(AppColors.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+
+    private var formSection: some View {
+        VStack(spacing: 10) {
+            inputField(title: "Title", text: $title, placeholder: titlePlaceholder)
+
+            if kind != .bundle {
+                inputField(title: "Amount (UZS)", text: $amount, placeholder: "0", keyboard: .numberPad)
+            } else {
+                inputField(title: "Note (Optional)", text: $note, placeholder: "Add context")
+            }
+        }
+        .padding(12)
+        .background(AppColors.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+    }
+
+    @ViewBuilder
+    private var memberSection: some View {
+        switch kind {
+        case .expense:
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Tag People")
+                    .font(.system(size: 11, weight: .bold))
+                    .tracking(1.2)
+                    .foregroundStyle(.secondary)
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        memberChip(
+                            title: "You",
+                            isSelected: true,
+                            isDisabled: true,
+                            action: {}
+                        )
+
+                        ForEach(members) { member in
+                            if member.userId != currentUserId {
+                                memberChip(
+                                    title: memberDisplayName(member),
+                                    isSelected: selectedParticipantIds.contains(member.userId),
+                                    isDisabled: false,
+                                    action: { toggleSelection(member.userId, in: $selectedParticipantIds) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(12)
+            .background(AppColors.surface)
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+        case .debt:
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Tag Lenders")
+                    .font(.system(size: 11, weight: .bold))
+                    .tracking(1.2)
+                    .foregroundStyle(.secondary)
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(lenderMembers) { member in
+                            memberChip(
+                                title: memberDisplayName(member),
+                                isSelected: selectedLenderIds.contains(member.userId),
+                                isDisabled: false,
+                                action: { toggleSelection(member.userId, in: $selectedLenderIds) }
+                            )
+                        }
+                    }
+                }
+            }
+            .padding(12)
+            .background(AppColors.surface)
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+        case .bundle:
+            EmptyView()
+        }
+    }
+
+    private var advancedToggle: some View {
+        Button {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                showAdvanced.toggle()
+            }
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "slider.horizontal.3")
+                    .font(.system(size: 12, weight: .semibold))
+                Text(showAdvanced ? "Hide Options" : "More Options")
+                    .font(.system(size: 12, weight: .semibold))
+                Spacer()
+                Image(systemName: showAdvanced ? "chevron.up" : "chevron.down")
+                    .font(.system(size: 11, weight: .bold))
+            }
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(AppColors.surface)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var advancedSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Split Type")
+                .font(.system(size: 11, weight: .bold))
+                .tracking(1.2)
+                .foregroundStyle(.secondary)
+
+            Picker("Split Type", selection: $splitType) {
+                ForEach(SplitType.allCases, id: \.self) { type in
+                    Text(type.title).tag(type)
+                }
+            }
+            .pickerStyle(.segmented)
+            .padding(5)
+            .background(AppColors.surfaceHighlight)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+        }
+        .padding(12)
+        .background(AppColors.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+    }
+
+    private var submitButton: some View {
+        Button {
+            Task { await submitDraft() }
+        } label: {
+            HStack(spacing: 8) {
+                if isLoading {
+                    ProgressView()
+                        .tint(.black)
+                } else {
+                    Image(systemName: "paperplane.fill")
+                        .font(.system(size: 13, weight: .bold))
+                }
+
+                Text(submitTitle)
+                    .font(.system(size: 15, weight: .bold))
+            }
+            .foregroundStyle(.black)
+            .frame(maxWidth: .infinity)
+            .frame(height: 46)
+            .background(.white)
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+        }
+        .disabled(!isValid || isLoading)
+        .opacity(isValid ? 1 : 0.5)
+    }
+
+    private var titlePlaceholder: String {
+        switch kind {
+        case .expense: return "Dinner, taxi, groceries"
+        case .debt: return "Borrowed for rent"
+        case .bundle: return "Trip, event, project"
+        }
+    }
+
+    private var submitTitle: String {
+        switch kind {
+        case .expense: return "Create Expense Draft"
+        case .debt: return "Create Debt Draft"
+        case .bundle: return "Create Bundle Draft"
+        }
+    }
+
+    private func inputField(title: String, text: Binding<String>, placeholder: String, keyboard: UIKeyboardType = .default) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title.uppercased())
+                .font(.system(size: 10, weight: .bold))
+                .tracking(1.2)
+                .foregroundStyle(.secondary)
+
+            TextField(placeholder, text: text)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.primary)
+                .keyboardType(keyboard)
+                .padding(.horizontal, 11)
+                .padding(.vertical, 9)
+                .background(AppColors.surfaceHighlight)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+        }
+    }
+
+    private func memberChip(title: String, isSelected: Bool, isDisabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(isSelected ? .black : .primary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(isSelected ? Color.white : AppColors.surfaceHighlight)
+                .clipShape(Capsule())
+        }
+        .disabled(isDisabled)
+        .opacity(isDisabled ? 0.8 : 1)
+    }
+
+    private func toggleSelection(_ id: Int, in set: Binding<Set<Int>>) {
+        if set.wrappedValue.contains(id) {
+            set.wrappedValue.remove(id)
+        } else {
+            set.wrappedValue.insert(id)
+        }
+    }
+
+    private func memberDisplayName(_ member: GroupMember) -> String {
+        if let name = member.fullName, !name.isEmpty {
+            return name
+        }
+        return "User #\(member.userId)"
+    }
+
+    private func submitDraft() async {
+        switch kind {
+        case .expense:
+            if await expensesViewModel.createExpense(
+                title: title,
+                amount: amount,
+                splitType: splitType,
+                participants: allExpenseParticipantIds
+            ) {
+                dismiss()
+            }
+        case .debt:
+            guard let borrowerId = currentUserId else { return }
+            if await debtsViewModel.createDebt(
+                title: title,
+                amount: amount,
+                borrowerId: borrowerId,
+                lenderIds: Array(selectedLenderIds)
+            ) {
+                dismiss()
+            }
+        case .bundle:
+            if await bundlesViewModel.createBundle(title: title, note: note) {
+                dismiss()
+            }
+        }
+    }
+}

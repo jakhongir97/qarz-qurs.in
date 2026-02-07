@@ -98,6 +98,9 @@ struct DebtDetailView: View {
                         }
                         .padding(.top, 20)
 
+                        MoneyFlowTimeline(steps: debtFlowSteps(for: debt.status))
+                            .padding(.horizontal, 24)
+
                         if let obligations = debt.obligations, !obligations.isEmpty {
                             let total = obligations.reduce(0) { $0 + $1.amount }
                             let paid = obligations.reduce(0) { $0 + ($1.amountPaid ?? 0) }
@@ -165,35 +168,25 @@ struct DebtDetailView: View {
                             }
                         }
 
-                        VStack(spacing: 12) {
-                            if debt.status == .draft {
-                                Button {
-                                    Task { _ = await viewModel.finalizeDebt(debtId: debt.id) }
-                                } label: {
-                                    Text("Finalize Debt")
-                                        .font(.system(size: 17, weight: .bold))
-                                        .foregroundStyle(.black)
-                                        .frame(maxWidth: .infinity)
-                                        .frame(height: 56)
-                                        .background(.white)
-                                        .clipShape(RoundedRectangle(cornerRadius: 16))
-                                }
-                            } else if debt.status == .active {
-                                Button {
-                                    showPaymentSheet = true
-                                } label: {
-                                    Text("Make Payment")
-                                        .font(.system(size: 17, weight: .bold))
-                                        .foregroundStyle(.black)
-                                        .frame(maxWidth: .infinity)
-                                        .frame(height: 56)
-                                        .background(.white)
-                                        .clipShape(RoundedRectangle(cornerRadius: 16))
-                                }
-                            }
+                        if let nextStep = debtNextStep(for: debt) {
+                            MoneyNextStepCard(
+                                title: "Next Step",
+                                subtitle: nextStep.subtitle,
+                                buttonTitle: nextStep.buttonTitle,
+                                isLoading: viewModel.isLoading,
+                                action: nextStep.action
+                            )
+                            .padding(.horizontal, 24)
                         }
-                        .padding(.horizontal, 24)
-                        .padding(.bottom, 40)
+
+                        if debt.status == .settled || debt.status == .cancelled {
+                            Text("This debt is no longer active.")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 24)
+                        }
+
+                        Spacer(minLength: 16)
                     }
                 }
             } else {
@@ -217,6 +210,44 @@ struct DebtDetailView: View {
         case .active: return .blue
         case .settled: return .green
         case .cancelled: return .gray
+        }
+    }
+
+    private func debtFlowSteps(for status: DebtStatus) -> [MoneyFlowStep] {
+        let stage: Int
+        switch status {
+        case .draft: stage = 0
+        case .active: stage = 1
+        case .settled, .cancelled: stage = 2
+        }
+
+        let labels = ["Drafted", "Active", "Settled"]
+        return labels.enumerated().map { index, label in
+            MoneyFlowStep(
+                id: label,
+                title: label,
+                isDone: index < stage || status == .settled || status == .cancelled,
+                isCurrent: (status == .draft || status == .active) && index == stage
+            )
+        }
+    }
+
+    private func debtNextStep(for debt: Debt) -> (subtitle: String, buttonTitle: String, action: () -> Void)? {
+        switch debt.status {
+        case .draft:
+            return (
+                "Finalize to activate lender obligations and repayment tracking.",
+                "Finalize Debt",
+                { Task { _ = await viewModel.finalizeDebt(debtId: debt.id) } }
+            )
+        case .active:
+            return (
+                "Record repayments as they happen. Progress updates in this thread.",
+                "Make Payment",
+                { showPaymentSheet = true }
+            )
+        case .settled, .cancelled:
+            return nil
         }
     }
 }

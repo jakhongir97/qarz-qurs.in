@@ -8,16 +8,16 @@ struct ChatsView: View {
 
     var body: some View {
         ZStack {
-            AppColors.backgroundDark.ignoresSafeArea()
+            AppColors.background.ignoresSafeArea()
 
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 24) {
-                    ChatsSectionHeader(title: "Direct Chats")
+                VStack(spacing: 18) {
+                    ChatsSectionHeader(title: "Direct Conversations", subtitle: "1:1 money chat")
 
                     if pairsViewModel.pairs.isEmpty {
                         ChatsEmptyCard(
                             title: "No direct chats yet",
-                            subtitle: "Start a chat with a contact to split expenses.",
+                            subtitle: "Start a money conversation with a contact.",
                             buttonTitle: "Start Chat",
                             action: { showContacts = true }
                         )
@@ -25,19 +25,25 @@ struct ChatsView: View {
                         LazyVStack(spacing: 12) {
                             ForEach(pairsViewModel.pairs) { pair in
                                 NavigationLink(destination: PairChatView(pairId: pair.id)) {
-                                    PairRow(pair: pair)
+                                    MoneyConversationListRow(
+                                        avatar: initials(from: pairDisplayName(pair)),
+                                        title: pairDisplayName(pair),
+                                        subtitle: "Draft, finalize, and settle in chat",
+                                        typeLabel: "PAIR",
+                                        typeColor: Color(hex: "3B82F6")
+                                    )
                                 }
                                 .buttonStyle(.plain)
                             }
                         }
                     }
 
-                    ChatsSectionHeader(title: "Groups")
+                    ChatsSectionHeader(title: "Group Conversations", subtitle: "Shared money threads")
 
                     if groupsViewModel.groups.isEmpty {
                         ChatsEmptyCard(
                             title: "No groups yet",
-                            subtitle: "Create a group to start sharing expenses.",
+                            subtitle: "Create a group to start money conversations.",
                             buttonTitle: "Create Group",
                             action: { showCreateGroup = true }
                         )
@@ -45,7 +51,13 @@ struct ChatsView: View {
                         LazyVStack(spacing: 12) {
                             ForEach(groupsViewModel.groups) { group in
                                 NavigationLink(destination: GroupDetailChatView(groupId: group.id)) {
-                                    ChatGroupRow(group: group)
+                                    MoneyConversationListRow(
+                                        avatar: initials(from: group.title),
+                                        title: group.title,
+                                        subtitle: group.description ?? "Draft, finalize, and settle in chat",
+                                        typeLabel: "GROUP",
+                                        typeColor: Color(hex: "10B981")
+                                    )
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -59,7 +71,7 @@ struct ChatsView: View {
 
             if groupsViewModel.isLoading || pairsViewModel.isLoading {
                 ProgressView()
-                    .tint(.white)
+                    .tint(.primary)
             }
         }
         .navigationTitle("Chats")
@@ -69,7 +81,7 @@ struct ChatsView: View {
                     showContacts = true
                 } label: {
                     Image(systemName: "square.and.pencil")
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.primary)
                 }
             }
         }
@@ -92,110 +104,22 @@ struct ChatsView: View {
     }
 }
 
-private struct PairRow: View {
-    let pair: Pair
-
-    var body: some View {
-        HStack(spacing: 16) {
-            ZStack {
-                Circle()
-                    .fill(Color.white)
-                    .frame(width: 52, height: 52)
-                Text(initials)
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(.black)
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(displayName)
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-
-                Text("Direct chat")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Color(hex: "8E8E93"))
-                    .lineLimit(1)
-            }
-
-            Spacer()
-        }
-        .padding(16)
-        .background(AppColors.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-    }
-
-    private var displayName: String {
-        pair.other?.fullName ?? "Chat"
-    }
-
-    private var initials: String {
-        let words = displayName.split(separator: " ")
-        if let first = words.first?.first {
-            if words.count > 1, let second = words.last?.first {
-                return "\(first)\(second)".uppercased()
-            }
-            return String(first).uppercased()
-        }
-        return "?"
-    }
-}
-
-private struct ChatGroupRow: View {
-    let group: AppGroup
-
-    private var initials: String {
-        let words = group.title.split(separator: " ")
-        if let first = words.first?.first {
-            if words.count > 1, let second = words.last?.first {
-                return "\(first)\(second)".uppercased()
-            }
-            return String(first).uppercased()
-        }
-        return "?"
-    }
-
-    var body: some View {
-        HStack(spacing: 16) {
-            ZStack {
-                Circle()
-                    .fill(Color.white)
-                    .frame(width: 52, height: 52)
-                Text(initials)
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(.black)
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(group.title)
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-
-                Text(group.description ?? "No description")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Color(hex: "8E8E93"))
-                    .lineLimit(1)
-            }
-
-            Spacer()
-        }
-        .padding(16)
-        .background(AppColors.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-    }
-}
-
 private struct ChatsSectionHeader: View {
     let title: String
+    let subtitle: String
 
     var body: some View {
-        Text(title.uppercased())
-            .font(.system(size: 12, weight: .bold))
-            .tracking(1.4)
-            .foregroundStyle(Color(hex: "8E8E93"))
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, 8)
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title.uppercased())
+                .font(.system(size: 11, weight: .bold))
+                .tracking(1.4)
+                .foregroundStyle(.secondary)
+            Text(subtitle)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 6)
     }
 }
 
@@ -209,11 +133,11 @@ private struct ChatsEmptyCard: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(title)
                 .font(.system(size: 16, weight: .bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
 
             Text(subtitle)
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(Color(hex: "8E8E93"))
+                .foregroundStyle(.secondary)
 
             Button(action: action) {
                 HStack(spacing: 8) {
@@ -234,4 +158,19 @@ private struct ChatsEmptyCard: View {
         .background(AppColors.surface)
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
+}
+
+private func pairDisplayName(_ pair: Pair) -> String {
+    pair.other?.fullName ?? "Direct chat"
+}
+
+private func initials(from name: String) -> String {
+    let words = name.split(separator: " ")
+    if let first = words.first?.first {
+        if words.count > 1, let second = words.last?.first {
+            return "\(first)\(second)".uppercased()
+        }
+        return String(first).uppercased()
+    }
+    return "?"
 }

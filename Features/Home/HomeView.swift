@@ -16,13 +16,6 @@ struct HomeView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.colorScheme) private var colorScheme
 
-    @State private var showCreateGroup = false
-
-    private var displayName: String {
-        let name = appState.currentUser?.firstName ?? appState.currentUser?.fullName
-        return name?.isEmpty == false ? name ?? "" : "there"
-    }
-
     private var backgroundGradient: LinearGradient {
         let top = colorScheme == .dark ? Color(hex: "0B0B0B") : Color(UIColor.systemGroupedBackground)
         let bottom = colorScheme == .dark ? Color(UIColor.systemBackground) : Color(UIColor.systemBackground)
@@ -33,26 +26,15 @@ struct HomeView: View {
         ZStack {
             backgroundGradient.ignoresSafeArea()
 
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 24) {
-                    balanceCard
-
-                    statsGrid
-
-                    quickActions
-
-                    recentActivity
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 16)
-                .padding(.bottom, 120)
+            VStack {
+                Spacer()
+                balanceCard
+                    .padding(.horizontal, 20)
+                Spacer()
             }
         }
         .task { await viewModel.loadData() }
         .refreshable { await viewModel.loadData() }
-        .sheet(isPresented: $showCreateGroup) {
-            CreateGroupView(viewModel: GroupsViewModel())
-        }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
@@ -83,16 +65,16 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("TOTAL BALANCE")
                 .font(.system(size: 11, weight: .bold))
-                .tracking(1.6)
+                .tracking(1.4)
                 .foregroundStyle(Color.secondary)
 
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(formatAmount(viewModel.stats.totalBalance))
-                    .font(.system(size: 38, weight: .bold))
+                    .font(.system(size: 36, weight: .bold))
                     .foregroundStyle(.primary)
 
                 Text("UZS")
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(Color.secondary)
             }
 
@@ -102,46 +84,39 @@ struct HomeView: View {
                 StatPill(title: "Pending", value: "\(viewModel.stats.pendingRequestsCount)")
             }
         }
-        .padding(20)
+        .padding(18)
         .background(AppColors.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 24))
+        .clipShape(RoundedRectangle(cornerRadius: 22))
         .overlay(
-            RoundedRectangle(cornerRadius: 24)
+            RoundedRectangle(cornerRadius: 22)
                 .stroke(colorScheme == .dark ? Color.white.opacity(0.06) : Color.black.opacity(0.06), lineWidth: 1)
         )
     }
 
-    private var statsGrid: some View {
-        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-            HomeStatCard(title: "Transactions", value: "\(viewModel.stats.recentTransactionsCount)", icon: "arrow.left.arrow.right")
-            HomeStatCard(title: "Contacts", value: "\(viewModel.contacts.count)", icon: "person.2.fill")
+    private var statsColumn: some View {
+        VStack(spacing: 10) {
+            MiniStatRow(title: "Transactions", value: "\(viewModel.stats.recentTransactionsCount)", icon: "arrow.left.arrow.right")
+            MiniStatRow(title: "Contacts", value: "\(viewModel.contacts.count)", icon: "person.2.fill")
         }
     }
 
     private var quickActions: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionHeader(title: "Quick Actions", subtitle: "Get things done fast")
-
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                Button {
-                    showCreateGroup = true
-                } label: {
-                    ActionTile(icon: "person.3.fill", title: "New Group", subtitle: "Split expenses")
-                }
-
-                NavigationLink(destination: ContactsView()) {
-                    ActionTile(icon: "person.badge.plus", title: "Invite", subtitle: "Find friends")
-                }
-
-                NavigationLink(destination: ActivityView()) {
-                    ActionTile(icon: "clock.fill", title: "Activity", subtitle: "Recent updates")
-                }
-
-                NavigationLink(destination: ChatsView()) {
-                    ActionTile(icon: "bubble.left.and.bubble.right.fill", title: "Chats", subtitle: "Groups & pairs")
-                }
-            }
+        VStack(spacing: 10) {
+            EmptyView()
         }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Welcome back")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.secondary)
+
+            Text(appState.currentUser?.firstName ?? appState.currentUser?.fullName ?? "there")
+                .font(.system(size: 22, weight: .bold))
+                .foregroundStyle(.primary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var recentActivity: some View {
@@ -216,7 +191,7 @@ private struct StatPill: View {
     }
 }
 
-private struct HomeStatCard: View {
+private struct MiniStatRow: View {
     let title: String
     let value: String
     let icon: String
@@ -232,7 +207,7 @@ private struct HomeStatCard: View {
                     .foregroundStyle(.primary)
             }
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.secondary)
@@ -249,38 +224,45 @@ private struct HomeStatCard: View {
             Spacer(minLength: 0)
         }
         .padding(14)
-        .frame(maxWidth: .infinity, minHeight: 78, alignment: .leading) // <- equal height
+        .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
         .background(AppColors.surface)
         .clipShape(RoundedRectangle(cornerRadius: 18))
     }
 }
 
-private struct ActionTile: View {
-    let icon: String
+private struct ActionRow: View {
     let title: String
     let subtitle: String
+    let icon: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        HStack(spacing: 12) {
             ZStack {
                 RoundedRectangle(cornerRadius: 12)
                     .fill(AppColors.surfaceHighlight)
-                    .frame(width: 40, height: 40)
+                    .frame(width: 44, height: 44)
                 Image(systemName: icon)
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(.primary)
             }
 
-            Text(title)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.primary)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.primary)
 
-            Text(subtitle)
-                .font(.system(size: 12, weight: .medium))
+                Text(subtitle)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+
+            Image(systemName: "chevron.right")
+                .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.secondary)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
+        .padding(14)
         .background(AppColors.surface)
         .clipShape(RoundedRectangle(cornerRadius: 18))
     }
