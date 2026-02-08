@@ -5,10 +5,12 @@ struct ChatsView: View {
     @StateObject private var pairsViewModel = PairsViewModel()
     @State private var showContacts = false
     @State private var showCreateGroup = false
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
         ZStack {
-            AppColors.background.ignoresSafeArea()
+            ChatBackground()
 
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 18) {
@@ -74,6 +76,8 @@ struct ChatsView: View {
             }
         }
         .navigationTitle("Chats")
+        .toolbarBackground(palette.background, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
@@ -158,8 +162,7 @@ private struct ChatsEmptyCard: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AppColors.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .chatCardStyle(cornerRadius: 20)
     }
 }
 
@@ -177,8 +180,7 @@ private struct ChatsLoadingCard: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AppColors.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .chatCardStyle(cornerRadius: 20)
     }
 }
 

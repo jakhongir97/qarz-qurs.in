@@ -4,17 +4,25 @@ import UIKit
 struct PairChatView: View {
     let pairId: Int
     @StateObject private var viewModel: PairDetailViewModel
+    @StateObject private var debtsViewModel: DebtsViewModel
+    @StateObject private var expensesViewModel: ExpensesViewModel
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var appState: AppState
+    @Environment(\.colorScheme) private var colorScheme
 
-    @State private var showCreateDraft = false
-    @State private var selectedDraftKind: PairDraftKind = .expense
     @State private var showPaySheet = false
     @State private var draftMessage = ""
+    @State private var pendingIntent: ChatIntent?
+    @State private var showIntentSheet = false
+    @State private var intentError: String?
+    @State private var isSubmittingIntent = false
+    @State private var selectedSummary: ChatSummaryItem?
 
     init(pairId: Int) {
         self.pairId = pairId
         _viewModel = StateObject(wrappedValue: PairDetailViewModel(pairId: pairId))
+        _debtsViewModel = StateObject(wrappedValue: DebtsViewModel(scope: .pair(pairId)))
+        _expensesViewModel = StateObject(wrappedValue: ExpensesViewModel(scope: .pair(pairId)))
     }
 
     private var titleText: String {
@@ -31,13 +39,19 @@ struct PairChatView: View {
         viewModel.dueSummary?.totalDue ?? 0
     }
 
+    private var chatSuggestion: String {
+        let name = titleText
+        return "Try: \"\(name) give me 1 000 000 sum\""
+    }
+
     private var currentUserId: Int? {
         appState.currentUser?.id
     }
 
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
         ZStack {
-            AppColors.background.ignoresSafeArea()
+            ChatBackground()
 
             if viewModel.isLoading && viewModel.pair == nil {
                 ProgressView()
@@ -54,6 +68,8 @@ struct PairChatView: View {
         }
         .navigationBarBackButtonHidden(true)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(palette.background, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Button { dismiss() } label: {
@@ -61,7 +77,7 @@ struct PairChatView: View {
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(.primary)
                         .frame(width: 36, height: 36)
-                        .background(AppColors.surface)
+                        .background(palette.surface)
                         .clipShape(Circle())
                 }
             }
@@ -76,31 +92,32 @@ struct PairChatView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             MoneyChatComposer(
                 text: $draftMessage,
-                actions: [
-                    MoneyChatComposerAction(title: "Expense", systemImage: "cart.fill") {
-                        selectedDraftKind = .expense
-                        showCreateDraft = true
-                    },
-                    MoneyChatComposerAction(title: "Debt", systemImage: "creditcard.fill") {
-                        selectedDraftKind = .debt
-                        showCreateDraft = true
+                menuActions: [
+                    MoneyChatComposerAction(id: "pay", title: "Pay", systemImage: "arrow.up.right.circle.fill") {
+                        showPaySheet = true
                     }
                 ],
-                primaryAction: MoneyChatComposerAction(id: "pay", title: "Pay", systemImage: "arrow.up.right.circle.fill") {
-                    showPaySheet = true
-                }
+                suggestion: chatSuggestion,
+                onSend: handleSend
             )
         }
-        .sheet(isPresented: $showCreateDraft, onDismiss: {
-            Task { await viewModel.fetchPairDetails() }
-        }) {
-            CreatePairMoneyConversationView(
-                pairId: pairId,
-                initialKind: selectedDraftKind
-            )
-            .presentationDetents([.height(390), .large])
-            .presentationDragIndicator(.visible)
-            .presentationCornerRadius(24)
+        .sheet(item: $selectedSummary) { summary in
+            ChatItemSummarySheet(summary: summary)
+        }
+        .sheet(isPresented: $showIntentSheet) {
+            if pendingIntent != nil {
+                ChatIntentSheet(
+                    intent: Binding(
+                        get: { pendingIntent ?? ChatIntent.empty },
+                        set: { pendingIntent = $0 }
+                    ),
+                    members: [],
+                    currentUserId: currentUserId,
+                    isSubmitting: isSubmittingIntent,
+                    onConfirm: submitIntent,
+                    onCancel: { showIntentSheet = false }
+                )
+            }
         }
         .sheet(isPresented: $showPaySheet, onDismiss: {
             Task { await viewModel.fetchPairDetails() }
@@ -109,6 +126,14 @@ struct PairChatView: View {
         }
         .task { await viewModel.fetchPairDetails() }
         .refreshable { await viewModel.fetchPairDetails() }
+        .alert("Couldn’t understand that", isPresented: Binding(
+            get: { intentError != nil },
+            set: { if !$0 { intentError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(intentError ?? "")
+        }
     }
 
     @ViewBuilder
@@ -122,9 +147,34 @@ struct PairChatView: View {
                     case .expense(let expense):
                         let outgoing = expense.creatorId == currentUserId
                         let detail = expenseDetail(for: expense)
-                        NavigationLink(destination: ExpenseDetailView(scope: .pair(pairId), expense: expense)) {
+                        Button {
+                            let canFinalize = expense.status == .draft
+                            let finalizeAction: (() async -> Bool)? = canFinalize ? {
+                                let success = await expensesViewModel.finalizeExpense(expenseId: expense.id)
+                                if success {
+                                    await viewModel.fetchPairDetails()
+                                }
+                                return success
+                            } : nil
+                            selectedSummary = ChatSummaryItem(
+                                id: "expense-\(expense.id)",
+                                type: "Expense",
+                                title: expense.title,
+                                amount: formatCurrency(expenseDisplayAmount(expense)),
+                                status: expense.status.title.uppercased(),
+                                canFinalize: canFinalize,
+                                finalizeTitle: "Finalize Expense",
+                                finalizedStatusText: ExpenseStatus.finalized.title.uppercased(),
+                                onFinalize: finalizeAction,
+                                detail: detail?.text,
+                                meta: expenseMeta(for: expense),
+                                sender: outgoing ? "You" : titleText,
+                                timestamp: timeLabel(expense.createdAt)
+                            )
+                        } label: {
                             MoneyChatBubble(
                                 senderLabel: nil,
+                                avatarText: avatarText(isOutgoing: outgoing),
                                 title: expense.title,
                                 amount: formatCurrency(expenseDisplayAmount(expense)),
                                 detail: detail,
@@ -139,9 +189,34 @@ struct PairChatView: View {
                     case .debt(let debt):
                         let outgoing = debt.creatorId == currentUserId
                         let detail = debtDetail(for: debt)
-                        NavigationLink(destination: DebtDetailView(scope: .pair(pairId), debtId: debt.id)) {
+                        Button {
+                            let canFinalize = debt.status == .draft
+                            let finalizeAction: (() async -> Bool)? = canFinalize ? {
+                                let success = await debtsViewModel.finalizeDebt(debtId: debt.id)
+                                if success {
+                                    await viewModel.fetchPairDetails()
+                                }
+                                return success
+                            } : nil
+                            selectedSummary = ChatSummaryItem(
+                                id: "debt-\(debt.id)",
+                                type: "Debt",
+                                title: debt.title,
+                                amount: formatCurrency(debtDisplayAmount(debt)),
+                                status: debt.status.title.uppercased(),
+                                canFinalize: canFinalize,
+                                finalizeTitle: "Finalize Debt",
+                                finalizedStatusText: DebtStatus.active.title.uppercased(),
+                                onFinalize: finalizeAction,
+                                detail: detail?.text,
+                                meta: debtMeta(for: debt),
+                                sender: outgoing ? "You" : titleText,
+                                timestamp: timeLabel(debt.createdAt)
+                            )
+                        } label: {
                             MoneyChatBubble(
                                 senderLabel: nil,
+                                avatarText: avatarText(isOutgoing: outgoing),
                                 title: debt.title,
                                 amount: formatCurrency(debtDisplayAmount(debt)),
                                 detail: detail,
@@ -325,5 +400,70 @@ struct PairChatView: View {
         let df = DateFormatter()
         df.dateFormat = "MMM d"
         return df.string(from: date)
+    }
+
+    private func handleSend() {
+        let text = draftMessage.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        switch ChatIntentParser.parse(
+            text,
+            defaultCounterpartyName: titleText,
+            members: nil,
+            currentUserName: appState.currentUser?.fullName
+        ) {
+        case .success(let intent):
+            pendingIntent = intent
+            showIntentSheet = true
+        case .failure(let error):
+            intentError = error.localizedDescription
+        }
+    }
+
+    private func submitIntent() {
+        guard let intent = pendingIntent else { return }
+        isSubmittingIntent = true
+        Task {
+            let amountText = String(intent.amount)
+            let success: Bool
+            switch intent.type {
+            case .debt:
+                success = await debtsViewModel.createPairDebt(title: intent.title, amount: amountText, mode: .collectOnly)
+            case .expense:
+                success = await expensesViewModel.createExpense(title: intent.title, amount: amountText, splitType: .equal, participants: [])
+            }
+            await MainActor.run {
+                isSubmittingIntent = false
+                if success {
+                    draftMessage = ""
+                    pendingIntent = nil
+                    showIntentSheet = false
+                    Task { await viewModel.fetchPairDetails() }
+                } else {
+                    intentError = debtsViewModel.errorMessage ?? expensesViewModel.errorMessage ?? "Something went wrong."
+                }
+            }
+        }
+    }
+
+    private func avatarText(isOutgoing: Bool) -> String {
+        let name: String
+        if isOutgoing {
+            let current = appState.currentUser?.fullName
+            name = current?.isEmpty == false ? current! : "You"
+        } else {
+            name = titleText
+        }
+        return initials(from: name)
+    }
+
+    private func initials(from name: String) -> String {
+        let words = name.split(separator: " ")
+        if let first = words.first?.first {
+            if words.count > 1, let second = words.last?.first {
+                return "\(first)\(second)".uppercased()
+            }
+            return String(first).uppercased()
+        }
+        return "?"
     }
 }

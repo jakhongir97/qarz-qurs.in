@@ -8,6 +8,7 @@ struct PayFlowView: View {
 
     @StateObject private var viewModel: PayViewModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
 
     @State private var amountText: String = ""
     @State private var mode: PayMode
@@ -24,9 +25,10 @@ struct PayFlowView: View {
     }
 
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
         NavigationStack {
             ZStack {
-                AppColors.background.ignoresSafeArea()
+                ChatBackground()
 
                 ScrollView {
                     VStack(spacing: 20) {
@@ -64,6 +66,10 @@ struct PayFlowView: View {
                                     .frame(height: 52)
                                     .background(.white)
                                     .clipShape(RoundedRectangle(cornerRadius: 16))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                            .stroke(colorScheme == .dark ? Color.clear : palette.border, lineWidth: colorScheme == .dark ? 0 : 1)
+                                    )
                             }
 
                             Button {
@@ -74,8 +80,12 @@ struct PayFlowView: View {
                                     .foregroundStyle(.black)
                                     .frame(maxWidth: .infinity)
                                     .frame(height: 52)
-                                    .background(Color.white.opacity(0.9))
+                                    .background(Color.white.opacity(colorScheme == .dark ? 0.9 : 1))
                                     .clipShape(RoundedRectangle(cornerRadius: 16))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                            .stroke(colorScheme == .dark ? Color.clear : palette.border, lineWidth: colorScheme == .dark ? 0 : 1)
+                                    )
                             }
                         }
                     }
@@ -87,7 +97,7 @@ struct PayFlowView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }
-                        .foregroundStyle(Color(hex: "8E8E93"))
+                        .foregroundStyle(palette.textSecondary)
                 }
             }
             .onAppear {
@@ -99,28 +109,30 @@ struct PayFlowView: View {
     }
 
     private var amountSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let palette = ChatPalette(colorScheme: colorScheme)
+        return VStack(alignment: .leading, spacing: 8) {
             Text("AMOUNT (UZS)")
                 .font(.system(size: 11, weight: .bold))
                 .tracking(1.5)
-                .foregroundStyle(Color(hex: "8E8E93"))
+                .foregroundStyle(palette.textSecondary)
 
             TextField("0", text: $amountText)
                 .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
                 .padding(16)
-                .background(AppColors.surface)
+                .background(palette.surface)
                 .clipShape(RoundedRectangle(cornerRadius: 16))
                 .keyboardType(.numberPad)
         }
     }
 
     private var modeSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let palette = ChatPalette(colorScheme: colorScheme)
+        return VStack(alignment: .leading, spacing: 10) {
             Text("PAY MODE")
                 .font(.system(size: 11, weight: .bold))
                 .tracking(1.5)
-                .foregroundStyle(Color(hex: "8E8E93"))
+                .foregroundStyle(palette.textSecondary)
 
             Picker("Mode", selection: $mode) {
                 Text("All").tag(PayMode.all)
@@ -128,17 +140,18 @@ struct PayFlowView: View {
             }
             .pickerStyle(.segmented)
             .padding(4)
-            .background(AppColors.surface)
+            .background(palette.surfaceAlt)
             .clipShape(RoundedRectangle(cornerRadius: 14))
         }
     }
 
     private var targetSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let palette = ChatPalette(colorScheme: colorScheme)
+        return VStack(alignment: .leading, spacing: 12) {
             Text("TARGET")
                 .font(.system(size: 11, weight: .bold))
                 .tracking(1.5)
-                .foregroundStyle(Color(hex: "8E8E93"))
+                .foregroundStyle(palette.textSecondary)
 
             Picker("Type", selection: $targetType) {
                 Text("Debt").tag(ObligationSourceType.debt)
@@ -147,42 +160,43 @@ struct PayFlowView: View {
             }
             .pickerStyle(.segmented)
             .padding(4)
-            .background(AppColors.surface)
+            .background(palette.surfaceAlt)
             .clipShape(RoundedRectangle(cornerRadius: 14))
 
             TextField("Source ID", text: $targetIdText)
                 .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
                 .padding(16)
-                .background(AppColors.surface)
+                .background(palette.surface)
                 .clipShape(RoundedRectangle(cornerRadius: 16))
                 .keyboardType(.numberPad)
         }
     }
 
     private var previewSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let palette = ChatPalette(colorScheme: colorScheme)
+        return VStack(alignment: .leading, spacing: 12) {
             if let preview = viewModel.preview {
                 Text("PREVIEW")
                     .font(.system(size: 11, weight: .bold))
                     .tracking(1.5)
-                    .foregroundStyle(Color(hex: "8E8E93"))
+                    .foregroundStyle(palette.textSecondary)
 
                 VStack(spacing: 10) {
                     ForEach(preview.allocations) { allocation in
                         HStack {
                             Text(label(for: allocation))
                                 .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(.primary)
 
                             Spacer()
 
                             Text("\(allocation.allocateAmount) UZS")
                                 .font(.system(size: 14, weight: .bold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(.primary)
                         }
                         .padding(14)
-                        .background(AppColors.surface)
+                        .background(palette.surface)
                         .clipShape(RoundedRectangle(cornerRadius: 14))
                     }
                 }
@@ -190,21 +204,21 @@ struct PayFlowView: View {
                 HStack {
                     Text("Allocated")
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.textSecondary)
                     Spacer()
                     Text("\(preview.totalAllocated) UZS")
                         .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.primary)
                 }
 
                 HStack {
                     Text("Left")
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.textSecondary)
                     Spacer()
                     Text("\(preview.amountLeft) UZS")
                         .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.primary)
                 }
             }
         }

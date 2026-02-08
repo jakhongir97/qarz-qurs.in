@@ -13,6 +13,7 @@ struct CreateGroupMoneyConversationView: View {
 
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var appState: AppState
+    @Environment(\.colorScheme) private var colorScheme
 
     @StateObject private var expensesViewModel: ExpensesViewModel
     @StateObject private var debtsViewModel: DebtsViewModel
@@ -26,6 +27,8 @@ struct CreateGroupMoneyConversationView: View {
     @State private var selectedParticipantIds: Set<Int> = []
     @State private var selectedLenderIds: Set<Int> = []
     @State private var showAdvanced = false
+
+    private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
 
     init(groupId: Int, members: [GroupMember], initialKind: GroupDraftKind) {
         self.groupId = groupId
@@ -91,7 +94,7 @@ struct CreateGroupMoneyConversationView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                AppColors.background.ignoresSafeArea()
+                ChatBackground()
 
                 VStack(spacing: 12) {
                     ScrollView(showsIndicators: false) {
@@ -142,8 +145,12 @@ struct CreateGroupMoneyConversationView: View {
         }
         .pickerStyle(.segmented)
         .padding(5)
-        .background(AppColors.surface)
+        .background(palette.surfaceAlt)
         .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(palette.border, lineWidth: 1)
+        )
     }
 
     private var formSection: some View {
@@ -157,7 +164,7 @@ struct CreateGroupMoneyConversationView: View {
             }
         }
         .padding(12)
-        .background(AppColors.surface)
+        .background(palette.surface)
         .clipShape(RoundedRectangle(cornerRadius: 16))
     }
 
@@ -194,7 +201,7 @@ struct CreateGroupMoneyConversationView: View {
                 }
             }
             .padding(12)
-            .background(AppColors.surface)
+            .background(palette.surface)
             .clipShape(RoundedRectangle(cornerRadius: 16))
         case .debt:
             VStack(alignment: .leading, spacing: 8) {
@@ -217,7 +224,7 @@ struct CreateGroupMoneyConversationView: View {
                 }
             }
             .padding(12)
-            .background(AppColors.surface)
+            .background(palette.surface)
             .clipShape(RoundedRectangle(cornerRadius: 16))
         case .bundle:
             EmptyView()
@@ -242,7 +249,7 @@ struct CreateGroupMoneyConversationView: View {
             .foregroundStyle(.primary)
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
-            .background(AppColors.surface)
+            .background(palette.surface)
             .clipShape(RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain)
@@ -262,11 +269,15 @@ struct CreateGroupMoneyConversationView: View {
             }
             .pickerStyle(.segmented)
             .padding(5)
-            .background(AppColors.surfaceHighlight)
+            .background(palette.surfaceAlt)
             .clipShape(RoundedRectangle(cornerRadius: 12))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(palette.border, lineWidth: 1)
+            )
         }
         .padding(12)
-        .background(AppColors.surface)
+        .background(palette.surface)
         .clipShape(RoundedRectangle(cornerRadius: 16))
     }
 
@@ -325,7 +336,7 @@ struct CreateGroupMoneyConversationView: View {
                 .keyboardType(keyboard)
                 .padding(.horizontal, 11)
                 .padding(.vertical, 9)
-                .background(AppColors.surfaceHighlight)
+                .background(palette.surfaceAlt)
                 .clipShape(RoundedRectangle(cornerRadius: 10))
         }
     }
@@ -337,7 +348,7 @@ struct CreateGroupMoneyConversationView: View {
                 .foregroundStyle(isSelected ? .black : .primary)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
-                .background(isSelected ? Color.white : AppColors.surfaceHighlight)
+                .background(isSelected ? Color.white : palette.surfaceAlt)
                 .clipShape(Capsule())
         }
         .disabled(isDisabled)

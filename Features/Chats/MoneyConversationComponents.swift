@@ -67,24 +67,24 @@ struct MoneyConversationListRow: View {
     let typeColor: Color
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             ZStack {
                 Circle()
-                    .fill(typeColor.opacity(0.2))
-                    .frame(width: 44, height: 44)
+                    .fill(typeColor.opacity(0.14))
+                    .frame(width: 36, height: 36)
                 Text(avatar)
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(.primary)
             }
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
 
                 Text(subtitle)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
@@ -92,16 +92,16 @@ struct MoneyConversationListRow: View {
             Spacer()
 
             Text(typeLabel)
-                .font(.system(size: 9, weight: .bold))
+                .font(.system(size: 8, weight: .bold))
                 .tracking(1.1)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 5)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 4)
                 .foregroundStyle(typeColor)
                 .background(typeColor.opacity(0.16))
                 .clipShape(Capsule())
         }
-        .padding(14)
-        .liquidCardStyle(accent: typeColor, cornerRadius: 18)
+        .padding(10)
+        .chatCardStyle(cornerRadius: 16)
     }
 }
 
@@ -204,8 +204,138 @@ enum MoneyChatDetailTone {
     }
 }
 
+struct ChatSummaryItem: Identifiable {
+    let id: String
+    let type: String
+    let title: String
+    let amount: String
+    let status: String?
+    let canFinalize: Bool
+    let finalizeTitle: String?
+    let finalizedStatusText: String?
+    let onFinalize: (() async -> Bool)?
+    let detail: String?
+    let meta: String?
+    let sender: String?
+    let timestamp: String?
+}
+
+struct ChatItemSummarySheet: View {
+    let summary: ChatSummaryItem
+    @Environment(\.dismiss) private var dismiss
+    @State private var statusText: String
+    @State private var canFinalize: Bool
+    @State private var isSubmitting = false
+    @State private var errorMessage: String?
+
+    init(summary: ChatSummaryItem) {
+        self.summary = summary
+        _statusText = State(initialValue: summary.status ?? "")
+        _canFinalize = State(initialValue: summary.canFinalize)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Overview") {
+                    infoRow(title: "Type", value: summary.type)
+                    infoRow(title: "Title", value: summary.title)
+                    infoRow(title: "Amount", value: summary.amount)
+                    if !statusText.isEmpty {
+                        infoRow(title: "Status", value: statusText)
+                    }
+                }
+
+                if let detail = summary.detail {
+                    Section("Your Position") {
+                        infoRow(title: "Result", value: detail)
+                    }
+                }
+
+                if let meta = summary.meta {
+                    Section("Details") {
+                        infoRow(title: "Info", value: meta)
+                    }
+                }
+
+                if let sender = summary.sender {
+                    Section("Created By") {
+                        infoRow(title: "User", value: sender)
+                    }
+                }
+
+                if let timestamp = summary.timestamp {
+                    Section("Created") {
+                        infoRow(title: "When", value: timestamp)
+                    }
+                }
+
+                if canFinalize, let finalizeTitle = summary.finalizeTitle, let onFinalize = summary.onFinalize {
+                    Section("Actions") {
+                        Button {
+                            Task { await finalize(using: onFinalize) }
+                        } label: {
+                            if isSubmitting {
+                                HStack {
+                                    Spacer()
+                                    ProgressView()
+                                    Spacer()
+                                }
+                            } else {
+                                Text(finalizeTitle)
+                            }
+                        }
+                        .disabled(isSubmitting)
+                    }
+                }
+            }
+            .navigationTitle("Review")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            .alert("Couldn’t finalize", isPresented: Binding(
+                get: { errorMessage != nil },
+                set: { if !$0 { errorMessage = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(errorMessage ?? "")
+            }
+        }
+    }
+
+    private func finalize(using action: @escaping () async -> Bool) async {
+        guard !isSubmitting else { return }
+        isSubmitting = true
+        let success = await action()
+        isSubmitting = false
+        if success {
+            if let finalizedText = summary.finalizedStatusText {
+                statusText = finalizedText
+            }
+            canFinalize = false
+        } else {
+            errorMessage = "Please try again."
+        }
+    }
+
+    @ViewBuilder
+    private func infoRow(title: String, value: String) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Text(value)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.trailing)
+        }
+    }
+}
+
 struct MoneyChatBubble: View {
     let senderLabel: String?
+    let avatarText: String?
     let title: String
     let amount: String
     let detail: MoneyChatDetail?
@@ -214,26 +344,38 @@ struct MoneyChatBubble: View {
     let badge: String?
     let timestamp: String?
     let isOutgoing: Bool
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        HStack {
-            if isOutgoing { Spacer(minLength: 40) }
+        HStack(alignment: .bottom, spacing: 8) {
+            if !isOutgoing {
+                avatarView
+            } else {
+                Spacer(minLength: 24)
+            }
+
             bubbleContent
                 .frame(maxWidth: bubbleMaxWidth, alignment: .leading)
-            if !isOutgoing { Spacer(minLength: 40) }
+
+            if isOutgoing {
+                avatarView
+            } else {
+                Spacer(minLength: 24)
+            }
         }
     }
 
     private var bubbleContent: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let palette = ChatPalette(colorScheme: colorScheme)
+        return VStack(alignment: .leading, spacing: 4) {
             if let senderLabel {
                 Text(senderLabel)
-                    .font(.system(size: 9, weight: .bold))
+                    .font(.system(size: 8, weight: .bold))
                     .tracking(1.2)
                     .foregroundStyle(.secondary)
             }
 
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 if badge != nil || status != nil {
                     HStack(spacing: 8) {
                         if let badge {
@@ -242,7 +384,7 @@ struct MoneyChatBubble: View {
                                 .tracking(1.2)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 4)
-                                .background(AppColors.surfaceHighlight)
+                                .background(palette.surfaceAlt)
                                 .clipShape(Capsule())
                         }
 
@@ -262,38 +404,42 @@ struct MoneyChatBubble: View {
                 }
 
                 Text(title)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.primary)
 
                 Text(amount)
-                    .font(.system(size: 20, weight: .bold))
+                    .font(.system(size: 18, weight: .bold))
                     .foregroundStyle(.primary)
 
                 if let detail {
                     Text(detail.text)
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(detail.tone.color)
                 }
 
                 if let meta {
                     Text(meta)
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(.secondary)
                 }
 
                 if let timestamp {
                     Text(timestamp)
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.system(size: 9, weight: .bold))
                         .foregroundStyle(.secondary)
                 }
             }
-            .padding(16)
-            .liquidCardStyle(accent: bubbleAccent, cornerRadius: 20)
+            .padding(12)
+            .chatCardStyle(cornerRadius: 20)
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .stroke(isOutgoing ? bubbleAccent.opacity(0.4) : Color.clear, lineWidth: isOutgoing ? 1 : 0)
+            )
         }
     }
 
     private var bubbleMaxWidth: CGFloat {
-        min(UIScreen.main.bounds.width * CGFloat(0.74), CGFloat(360))
+        min(UIScreen.main.bounds.width * CGFloat(0.72), CGFloat(340))
     }
 
     private func statusColor(for status: String) -> Color {
@@ -320,20 +466,57 @@ struct MoneyChatBubble: View {
         }
         return isOutgoing ? .blue : .secondary
     }
+
+    private var avatarView: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+        return Text(avatarLabel)
+            .font(.system(size: 10, weight: .bold))
+            .foregroundStyle(.primary)
+            .frame(width: 24, height: 24)
+            .background(palette.surfaceAlt)
+            .clipShape(Circle())
+            .overlay(
+                Circle()
+                    .stroke(palette.border, lineWidth: 1)
+            )
+    }
+
+    private var avatarLabel: String {
+        if let avatarText, !avatarText.isEmpty {
+            return avatarText
+        }
+        if let senderLabel, !senderLabel.isEmpty {
+            return initials(from: senderLabel)
+        }
+        return isOutgoing ? "ME" : "?"
+    }
+
+    private func initials(from name: String) -> String {
+        let words = name.split(separator: " ")
+        if let first = words.first?.first {
+            if words.count > 1, let second = words.last?.first {
+                return "\(first)\(second)".uppercased()
+            }
+            return String(first).uppercased()
+        }
+        return "?"
+    }
 }
 
 struct MoneyChatEmptyState: View {
     let title: String
     let subtitle: String
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
         VStack(spacing: 10) {
             Text(title)
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(.primary)
             Text(subtitle)
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(palette.textSecondary)
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
@@ -357,131 +540,81 @@ struct MoneyChatComposerAction: Identifiable {
 
 struct MoneyChatComposer: View {
     @Binding var text: String
-    let actions: [MoneyChatComposerAction]
-    let primaryAction: MoneyChatComposerAction?
-    @State private var showTools = false
+    let menuActions: [MoneyChatComposerAction]
+    let suggestion: String?
+    let onSend: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         VStack(spacing: 6) {
-            if showTools {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(actions) { item in
-                            MoneyChatToolChip(
-                                title: item.title,
-                                systemImage: item.systemImage,
-                                action: item.action
-                            )
-                        }
-
-                        ForEach(MoneyChatCustomField.defaults) { field in
-                            MoneyChatToolChip(
-                                title: field.title,
-                                systemImage: field.systemImage,
-                                action: { appendCustomField(field) }
-                            )
-                        }
-                    }
-                    .padding(.horizontal, 2)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .frame(height: 34)
-                .transition(.move(edge: .top).combined(with: .opacity))
+            if let suggestion, trimmed.isEmpty {
+                Text(suggestion)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(palette.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 6)
             }
 
             HStack(spacing: 10) {
-                Button {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        showTools.toggle()
+                if menuActions.count == 1, let action = menuActions.first {
+                    Button(action: action.action) {
+                        Image(systemName: "plus.circle.fill")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .frame(width: 30, height: 30)
                     }
-                } label: {
-                    Image(systemName: showTools ? "xmark.circle.fill" : "plus.circle.fill")
-                        .font(.system(size: 18, weight: .semibold))
+                } else {
+                    Menu {
+                        ForEach(menuActions) { item in
+                            Button(action: item.action) {
+                                Label(item.title, systemImage: item.systemImage)
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "plus.circle.fill")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .frame(width: 30, height: 30)
+                    }
+                }
+
+                ZStack(alignment: .leading) {
+                    if text.isEmpty {
+                        Text("Message or note (optional)")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(palette.textSecondary)
+                    }
+
+                    TextField("", text: $text, axis: .vertical)
+                        .lineLimit(1...4)
+                        .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(.primary)
-                        .frame(width: 30, height: 30)
                 }
 
-                TextField("Message or note (optional)", text: $text, axis: .vertical)
-                    .lineLimit(1...4)
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(.primary)
-
-                if let primaryAction {
-                    Button(action: primaryAction.action) {
-                        Image(systemName: primaryAction.systemImage)
-                            .font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(.black)
-                            .frame(width: 34, height: 34)
-                            .background(.white)
-                            .clipShape(Circle())
-                    }
+                Button(action: onSend) {
+                    Image(systemName: "paperplane.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.black)
+                        .frame(width: 34, height: 34)
+                        .background(.white)
+                        .clipShape(Circle())
                 }
+                .disabled(trimmed.isEmpty)
+                .opacity(trimmed.isEmpty ? 0.5 : 1)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
-            .background(Color.clear)
+            .background(palette.composerFill)
+            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .stroke(Color.primary.opacity(0.22), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 26, style: .continuous)
+                    .stroke(palette.composerStroke, lineWidth: 1)
             )
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .background(Color.clear)
-    }
-
-    private func appendCustomField(_ field: MoneyChatCustomField) {
-        let current = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if current.isEmpty {
-            text = field.snippet
-            return
-        }
-        text += " \(field.snippet)"
-    }
-}
-
-private struct MoneyChatCustomField: Identifiable {
-    let id: String
-    let title: String
-    let systemImage: String
-    let snippet: String
-
-    static let defaults: [MoneyChatCustomField] = [
-        MoneyChatCustomField(id: "mention", title: "@mention", systemImage: "at", snippet: "@"),
-        MoneyChatCustomField(id: "amount", title: "Amount", systemImage: "sum", snippet: "amount:"),
-        MoneyChatCustomField(id: "split", title: "Split", systemImage: "person.2", snippet: "split:"),
-        MoneyChatCustomField(id: "due", title: "Due", systemImage: "calendar", snippet: "due:"),
-        MoneyChatCustomField(id: "note", title: "Note", systemImage: "text.alignleft", snippet: "note:"),
-        MoneyChatCustomField(id: "tag", title: "Tag", systemImage: "tag", snippet: "tag:"),
-        MoneyChatCustomField(id: "fx", title: "FX", systemImage: "dollarsign.arrow.circlepath", snippet: "fx:"),
-        MoneyChatCustomField(id: "ref", title: "Ref", systemImage: "number", snippet: "ref:")
-    ]
-}
-
-private struct MoneyChatToolChip: View {
-    let title: String
-    let systemImage: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                Image(systemName: systemImage)
-                    .font(.system(size: 12, weight: .semibold))
-                Text(title.uppercased())
-                    .font(.system(size: 11, weight: .bold))
-                    .tracking(1.2)
-            }
-            .foregroundStyle(.primary)
-            .padding(.horizontal, 11)
-            .padding(.vertical, 6)
-            .background(Color.clear)
-            .clipShape(Capsule())
-            .overlay(
-                Capsule()
-                    .stroke(Color.primary.opacity(0.16), lineWidth: 1)
-            )
-        }
-        .buttonStyle(.plain)
     }
 }

@@ -6,6 +6,7 @@ struct AddMembersView: View {
     @ObservedObject var groupViewModel: GroupDetailViewModel
     @StateObject private var usersViewModel = UsersViewModel()
     @Environment(\.dismiss) var dismiss
+    @Environment(\.colorScheme) private var colorScheme
     
     @State private var searchText = ""
     @State private var selectedUserIds: Set<Int> = []
@@ -21,29 +22,30 @@ struct AddMembersView: View {
     }
     
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
         ZStack {
-            AppColors.backgroundDark.ignoresSafeArea()
+            ChatBackground()
             
             if usersViewModel.isLoading {
                 ProgressView()
-                    .tint(.white)
+                    .tint(.primary)
             } else {
                 VStack(spacing: 0) {
                     // Search Bar
                     HStack(spacing: 12) {
                         Image(systemName: "magnifyingglass")
                             .font(.system(size: 20))
-                            .foregroundStyle(.white.opacity(0.4))
+                            .foregroundStyle(palette.textSecondary)
                         
                         TextField("Search contacts...", text: $searchText)
                             .font(.system(size: 16))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(.primary)
                             .placeholder(when: searchText.isEmpty) {
-                                Text("Search by name or phone").foregroundColor(.white.opacity(0.3))
+                                Text("Search by name or phone").foregroundColor(palette.textSecondary)
                             }
                     }
                     .padding(16)
-                    .background(AppColors.surface)
+                    .background(palette.surface)
                     .cornerRadius(30)
                     .padding(.horizontal, 24)
                     .padding(.top, 24)
@@ -55,14 +57,14 @@ struct AddMembersView: View {
                         } description: {
                             Text(searchText.isEmpty ? "No users available" : "Try a different search")
                         }
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.primary)
                     } else {
                         // Suggested Header
                         HStack {
                             Text(searchText.isEmpty ? "SUGGESTED" : "RESULTS")
                                 .font(.system(size: 11, weight: .bold))
                                 .tracking(1.5)
-                                .foregroundStyle(.white.opacity(0.4))
+                                .foregroundStyle(palette.textSecondary)
                             Spacer()
                         }
                         .padding(.horizontal, 24)
@@ -105,7 +107,7 @@ struct AddMembersView: View {
                     }
                 }
                 .disabled(selectedUserIds.isEmpty)
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
             }
         }
         .task {
@@ -118,6 +120,7 @@ struct MemberSelectRow: View {
     let name: String
     let handle: String
     let isSelected: Bool
+    @Environment(\.colorScheme) private var colorScheme
     
     var initials: String {
         let words = name.split(separator: " ")
@@ -131,30 +134,31 @@ struct MemberSelectRow: View {
     }
     
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
         HStack(spacing: 16) {
             Circle()
-                .fill(Color(hex: "27272a"))
+                .fill(palette.surfaceAlt)
                 .frame(width: 50, height: 50)
                 .overlay(
                     Text(initials)
                         .font(.system(size: 18, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.primary)
                 )
             
             VStack(alignment: .leading, spacing: 2) {
                 Text(name)
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
                 Text(handle)
                     .font(.system(size: 14))
-                    .foregroundStyle(.white.opacity(0.4))
+                    .foregroundStyle(palette.textSecondary)
             }
             
             Spacer()
             
             ZStack {
                 Circle()
-                    .stroke(Color.white.opacity(0.2), lineWidth: 2)
+                    .stroke(palette.border, lineWidth: 2)
                     .frame(width: 24, height: 24)
                 
                 if isSelected {
@@ -169,7 +173,7 @@ struct MemberSelectRow: View {
             }
         }
         .padding(16)
-        .background(isSelected ? Color.white.opacity(0.05) : Color.clear)
+        .background(isSelected ? palette.surfaceAlt.opacity(0.6) : Color.clear)
         .cornerRadius(12)
     }
 }

@@ -10,6 +10,7 @@ struct CreatePairMoneyConversationView: View {
     let initialKind: PairDraftKind
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
 
     @StateObject private var expensesViewModel: ExpensesViewModel
     @StateObject private var debtsViewModel: DebtsViewModel
@@ -20,6 +21,8 @@ struct CreatePairMoneyConversationView: View {
     @State private var splitType: SplitType = .equal
     @State private var mode: DebtMode = .collectOnly
     @State private var showAdvanced = false
+
+    private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
 
     init(pairId: Int, initialKind: PairDraftKind) {
         self.pairId = pairId
@@ -51,7 +54,7 @@ struct CreatePairMoneyConversationView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                AppColors.background.ignoresSafeArea()
+                ChatBackground()
 
                 VStack(spacing: 12) {
                     ScrollView(showsIndicators: false) {
@@ -99,8 +102,12 @@ struct CreatePairMoneyConversationView: View {
         }
         .pickerStyle(.segmented)
         .padding(5)
-        .background(AppColors.surface)
+        .background(palette.surfaceAlt)
         .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(palette.border, lineWidth: 1)
+        )
     }
 
     private var formSection: some View {
@@ -109,7 +116,7 @@ struct CreatePairMoneyConversationView: View {
             inputField(title: "Amount (UZS)", text: $amount, placeholder: "0", keyboard: .numberPad)
         }
         .padding(12)
-        .background(AppColors.surface)
+        .background(palette.surface)
         .clipShape(RoundedRectangle(cornerRadius: 16))
     }
 
@@ -131,7 +138,7 @@ struct CreatePairMoneyConversationView: View {
             .foregroundStyle(.primary)
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
-            .background(AppColors.surface)
+            .background(palette.surface)
             .clipShape(RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain)
@@ -161,11 +168,15 @@ struct CreatePairMoneyConversationView: View {
             }
             .pickerStyle(.segmented)
             .padding(5)
-            .background(AppColors.surfaceHighlight)
+            .background(palette.surfaceAlt)
             .clipShape(RoundedRectangle(cornerRadius: 12))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(palette.border, lineWidth: 1)
+            )
         }
         .padding(12)
-        .background(AppColors.surface)
+        .background(palette.surface)
         .clipShape(RoundedRectangle(cornerRadius: 16))
     }
 
@@ -215,7 +226,7 @@ struct CreatePairMoneyConversationView: View {
                 .keyboardType(keyboard)
                 .padding(.horizontal, 11)
                 .padding(.vertical, 9)
-                .background(AppColors.surfaceHighlight)
+                .background(palette.surfaceAlt)
                 .clipShape(RoundedRectangle(cornerRadius: 10))
         }
     }

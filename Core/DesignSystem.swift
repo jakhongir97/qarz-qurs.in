@@ -90,6 +90,103 @@ extension Color {
     static let zinc400 = AppColors.zinc400
 }
 
+struct ChatPalette {
+    let colorScheme: ColorScheme
+
+    var background: Color {
+        colorScheme == .dark ? Color(hex: "000000") : Color(hex: "F7F7FA")
+    }
+
+    var backgroundAlt: Color {
+        colorScheme == .dark ? Color(hex: "0C0C0E") : Color(hex: "FFFFFF")
+    }
+
+    var surface: Color {
+        colorScheme == .dark ? Color(hex: "1C1C1E") : Color.white
+    }
+
+    var surfaceAlt: Color {
+        colorScheme == .dark ? Color(hex: "2C2C2E") : Color(hex: "F2F2F7")
+    }
+
+    var border: Color {
+        colorScheme == .dark ? Color.white.opacity(0.12) : Color.black.opacity(0.08)
+    }
+
+    var chipFill: Color {
+        colorScheme == .dark ? Color(hex: "232326") : Color(hex: "EEF0F3")
+    }
+
+    var chipStroke: Color {
+        colorScheme == .dark ? Color.white.opacity(0.12) : Color.black.opacity(0.08)
+    }
+
+    var composerFill: Color {
+        colorScheme == .dark ? Color(hex: "1C1C1E") : Color.white
+    }
+
+    var composerStroke: Color {
+        colorScheme == .dark ? Color.white.opacity(0.18) : Color.black.opacity(0.12)
+    }
+
+    var textSecondary: Color {
+        colorScheme == .dark ? Color.white.opacity(0.6) : Color.black.opacity(0.5)
+    }
+}
+
+struct ChatBackground: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+        LinearGradient(
+            colors: [palette.background, palette.backgroundAlt],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        .ignoresSafeArea()
+    }
+}
+
+struct ChatCardModifier: ViewModifier {
+    let cornerRadius: CGFloat
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+        return content
+            .background(palette.surface)
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .stroke(palette.border, lineWidth: 1)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .shadow(
+                color: Color.black.opacity(colorScheme == .dark ? 0.35 : 0.08),
+                radius: colorScheme == .dark ? 12 : 8,
+                x: 0,
+                y: 6
+            )
+    }
+}
+
+struct ChatChipModifier: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+        return content
+            .padding(.horizontal, 11)
+            .padding(.vertical, 6)
+            .background(palette.chipFill)
+            .clipShape(Capsule())
+            .overlay(
+                Capsule()
+                    .stroke(palette.chipStroke, lineWidth: 1)
+            )
+    }
+}
+
 struct LiquidCardModifier: ViewModifier {
     let accent: Color
     let cornerRadius: CGFloat
@@ -131,5 +228,17 @@ struct LiquidCardModifier: ViewModifier {
 extension View {
     func liquidCardStyle(accent: Color = .accentColor, cornerRadius: CGFloat = 18) -> some View {
         modifier(LiquidCardModifier(accent: accent, cornerRadius: cornerRadius))
+    }
+
+    func chatCardStyle(cornerRadius: CGFloat = 18) -> some View {
+        modifier(ChatCardModifier(cornerRadius: cornerRadius))
+    }
+
+    func chatChipStyle() -> some View {
+        modifier(ChatChipModifier())
+    }
+
+    func chatBackground() -> some View {
+        background(ChatBackground())
     }
 }

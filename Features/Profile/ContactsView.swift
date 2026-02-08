@@ -7,8 +7,10 @@ struct ContactsView: View {
     @State private var invitePhone = ""
     @State private var showPairChat = false
     @State private var selectedPairId: Int?
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
         List {
             Section {
                 Button {
@@ -18,6 +20,7 @@ struct ContactsView: View {
                 } label: {
                     Label("Sync Phone Contacts", systemImage: "arrow.triangle.2.circlepath")
                 }
+                .listRowBackground(palette.surface)
             } footer: {
                 Text("Scan your address book to find friends on Qarz-Qurs.")
             }
@@ -25,9 +28,11 @@ struct ContactsView: View {
             Section("Friends on Qarz-Qurs") {
                 if viewModel.isLoading {
                     ProgressView().frame(maxWidth: .infinity)
+                        .listRowBackground(palette.surface)
                 } else if viewModel.contacts.isEmpty {
                     Text("No contacts found yet.")
                         .foregroundStyle(.secondary)
+                        .listRowBackground(palette.surface)
                 } else {
                     ForEach(viewModel.contacts) { contact in
                         Button {
@@ -40,6 +45,7 @@ struct ContactsView: View {
                         } label: {
                             ContactRow(contact: contact)
                         }
+                        .listRowBackground(palette.surface)
                     }
                 }
             }
@@ -50,8 +56,11 @@ struct ContactsView: View {
                 } label: {
                     Label("Invite a Friend", systemImage: "person.badge.plus")
                 }
+                .listRowBackground(palette.surface)
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(ChatBackground())
         .navigationTitle("Contacts")
         .task {
             await viewModel.fetchContacts()
@@ -112,16 +121,18 @@ struct ContactsView: View {
 
 private struct ContactRow: View {
     let contact: Contact
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
         HStack(spacing: 16) {
             ZStack {
                 Circle()
-                    .fill(Color.white)
+                    .fill(palette.surfaceAlt)
                     .frame(width: 44, height: 44)
                 Text(initials)
                     .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(.black)
+                    .foregroundStyle(.primary)
             }
 
             VStack(alignment: .leading, spacing: 4) {
@@ -130,18 +141,17 @@ private struct ContactRow: View {
                     .foregroundStyle(.primary)
                 Text(contact.phone)
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.textSecondary)
             }
 
             Spacer()
 
             Image(systemName: "bubble.left.and.bubble.right.fill")
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(palette.textSecondary)
         }
         .padding(12)
-        .background(AppColors.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .chatCardStyle(cornerRadius: 16)
     }
 
     private var displayName: String {

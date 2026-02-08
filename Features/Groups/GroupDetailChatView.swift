@@ -4,17 +4,25 @@ import UIKit
 struct GroupDetailChatView: View {
     let groupId: Int
     @StateObject private var viewModel: GroupDetailViewModel
+    @StateObject private var debtsViewModel: DebtsViewModel
+    @StateObject private var expensesViewModel: ExpensesViewModel
     @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
 
-    @State private var showCreateDraft = false
-    @State private var selectedDraftKind: GroupDraftKind = .expense
     @State private var showPaySheet = false
     @State private var draftMessage = ""
+    @State private var pendingIntent: ChatIntent?
+    @State private var showIntentSheet = false
+    @State private var intentError: String?
+    @State private var isSubmittingIntent = false
+    @State private var selectedSummary: ChatSummaryItem?
 
     init(groupId: Int) {
         self.groupId = groupId
         _viewModel = StateObject(wrappedValue: GroupDetailViewModel(groupId: groupId))
+        _debtsViewModel = StateObject(wrappedValue: DebtsViewModel(scope: .group(groupId)))
+        _expensesViewModel = StateObject(wrappedValue: ExpensesViewModel(scope: .group(groupId)))
     }
 
     private var groupTitle: String {
@@ -25,9 +33,25 @@ struct GroupDetailChatView: View {
         appState.currentUser?.id
     }
 
+    private var suggestionNames: [String] {
+        let names = viewModel.members
+            .filter { $0.userId != currentUserId }
+            .compactMap { $0.fullName?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        return Array(names.prefix(2))
+    }
+
+    private var chatSuggestion: String {
+        if let first = suggestionNames.first {
+            return "Try: \"\(first) give me 1 000 000 sum\""
+        }
+        return "Try: \"Give me 1 000 000 sum\""
+    }
+
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
         ZStack {
-            AppColors.background.ignoresSafeArea()
+            ChatBackground()
 
             if viewModel.isLoading && viewModel.group == nil {
                 ProgressView()
@@ -44,6 +68,8 @@ struct GroupDetailChatView: View {
         }
         .navigationBarBackButtonHidden(true)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(palette.background, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Button { dismiss() } label: {
@@ -51,7 +77,7 @@ struct GroupDetailChatView: View {
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(.primary)
                         .frame(width: 36, height: 36)
-                        .background(AppColors.surface)
+                        .background(palette.surface)
                         .clipShape(Circle())
                 }
             }
@@ -92,7 +118,7 @@ struct GroupDetailChatView: View {
                         .font(.system(size: 18, weight: .semibold))
                         .foregroundStyle(.primary)
                         .frame(width: 36, height: 36)
-                        .background(AppColors.surface)
+                        .background(palette.surface)
                         .clipShape(Circle())
                 }
             }
@@ -101,36 +127,32 @@ struct GroupDetailChatView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             MoneyChatComposer(
                 text: $draftMessage,
-                actions: [
-                    MoneyChatComposerAction(title: "Expense", systemImage: "cart.fill") {
-                        selectedDraftKind = .expense
-                        showCreateDraft = true
-                    },
-                    MoneyChatComposerAction(title: "Debt", systemImage: "creditcard.fill") {
-                        selectedDraftKind = .debt
-                        showCreateDraft = true
-                    },
-                    MoneyChatComposerAction(title: "Bundle", systemImage: "square.stack.3d.up.fill") {
-                        selectedDraftKind = .bundle
-                        showCreateDraft = true
+                menuActions: [
+                    MoneyChatComposerAction(id: "pay", title: "Pay", systemImage: "arrow.up.right.circle.fill") {
+                        showPaySheet = true
                     }
                 ],
-                primaryAction: MoneyChatComposerAction(id: "pay", title: "Pay", systemImage: "arrow.up.right.circle.fill") {
-                    showPaySheet = true
-                }
+                suggestion: chatSuggestion,
+                onSend: handleSend
             )
         }
-        .sheet(isPresented: $showCreateDraft, onDismiss: {
-            Task { await viewModel.fetchGroupDetails() }
-        }) {
-            CreateGroupMoneyConversationView(
-                groupId: groupId,
-                members: viewModel.members,
-                initialKind: selectedDraftKind
-            )
-            .presentationDetents([.height(430), .large])
-            .presentationDragIndicator(.visible)
-            .presentationCornerRadius(24)
+        .sheet(item: $selectedSummary) { summary in
+            ChatItemSummarySheet(summary: summary)
+        }
+        .sheet(isPresented: $showIntentSheet) {
+            if pendingIntent != nil {
+                ChatIntentSheet(
+                    intent: Binding(
+                        get: { pendingIntent ?? ChatIntent.empty },
+                        set: { pendingIntent = $0 }
+                    ),
+                    members: viewModel.members,
+                    currentUserId: currentUserId,
+                    isSubmitting: isSubmittingIntent,
+                    onConfirm: submitIntent,
+                    onCancel: { showIntentSheet = false }
+                )
+            }
         }
         .sheet(isPresented: $showPaySheet, onDismiss: {
             Task { await viewModel.fetchGroupDetails() }
@@ -139,6 +161,14 @@ struct GroupDetailChatView: View {
         }
         .task { await viewModel.fetchGroupDetails() }
         .refreshable { await viewModel.fetchGroupDetails() }
+        .alert("Couldn’t understand that", isPresented: Binding(
+            get: { intentError != nil },
+            set: { if !$0 { intentError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(intentError ?? "")
+        }
     }
 
     @ViewBuilder
@@ -152,9 +182,34 @@ struct GroupDetailChatView: View {
                     case .expense(let expense):
                         let outgoing = expense.creatorId == currentUserId
                         let detail = expenseDetail(for: expense)
-                        NavigationLink(destination: ExpenseDetailView(scope: .group(groupId), expense: expense)) {
+                        Button {
+                            let canFinalize = expense.status == .draft
+                            let finalizeAction: (() async -> Bool)? = canFinalize ? {
+                                let success = await expensesViewModel.finalizeExpense(expenseId: expense.id)
+                                if success {
+                                    await viewModel.fetchGroupDetails()
+                                }
+                                return success
+                            } : nil
+                            selectedSummary = ChatSummaryItem(
+                                id: "expense-\(expense.id)",
+                                type: "Expense",
+                                title: expense.title,
+                                amount: formatCurrency(expenseDisplayAmount(expense)),
+                                status: expense.status.title.uppercased(),
+                                canFinalize: canFinalize,
+                                finalizeTitle: "Finalize Expense",
+                                finalizedStatusText: ExpenseStatus.finalized.title.uppercased(),
+                                onFinalize: finalizeAction,
+                                detail: detail?.text,
+                                meta: expenseMeta(for: expense),
+                                sender: displayName(for: expense.creatorId),
+                                timestamp: timeLabel(expense.createdAt)
+                            )
+                        } label: {
                             MoneyChatBubble(
                                 senderLabel: senderLabel(for: expense.creatorId),
+                                avatarText: avatarText(for: expense.creatorId),
                                 title: expense.title,
                                 amount: formatCurrency(expenseDisplayAmount(expense)),
                                 detail: detail,
@@ -169,9 +224,34 @@ struct GroupDetailChatView: View {
                     case .debt(let debt):
                         let outgoing = debt.creatorId == currentUserId
                         let detail = debtDetail(for: debt)
-                        NavigationLink(destination: DebtDetailView(scope: .group(groupId), debtId: debt.id)) {
+                        Button {
+                            let canFinalize = debt.status == .draft
+                            let finalizeAction: (() async -> Bool)? = canFinalize ? {
+                                let success = await debtsViewModel.finalizeDebt(debtId: debt.id)
+                                if success {
+                                    await viewModel.fetchGroupDetails()
+                                }
+                                return success
+                            } : nil
+                            selectedSummary = ChatSummaryItem(
+                                id: "debt-\(debt.id)",
+                                type: "Debt",
+                                title: debt.title,
+                                amount: formatCurrency(debtDisplayAmount(debt)),
+                                status: debt.status.title.uppercased(),
+                                canFinalize: canFinalize,
+                                finalizeTitle: "Finalize Debt",
+                                finalizedStatusText: DebtStatus.active.title.uppercased(),
+                                onFinalize: finalizeAction,
+                                detail: detail?.text,
+                                meta: debtMeta(for: debt),
+                                sender: displayName(for: debt.creatorId),
+                                timestamp: timeLabel(debt.createdAt)
+                            )
+                        } label: {
                             MoneyChatBubble(
                                 senderLabel: senderLabel(for: debt.creatorId),
+                                avatarText: avatarText(for: debt.creatorId),
                                 title: debt.title,
                                 amount: formatCurrency(debtDisplayAmount(debt)),
                                 detail: detail,
@@ -188,6 +268,7 @@ struct GroupDetailChatView: View {
                         NavigationLink(destination: BundleDetailView(groupId: groupId, bundleId: bundle.id)) {
                             MoneyChatBubble(
                                 senderLabel: senderLabel(for: bundle.creatorId),
+                                avatarText: avatarText(for: bundle.creatorId),
                                 title: bundle.title,
                                 amount: bundleAmountText(bundle),
                                 detail: nil,
@@ -262,6 +343,42 @@ struct GroupDetailChatView: View {
             }
         }
         return "MEMBER \(userId)"
+    }
+
+    private func displayName(for userId: Int) -> String {
+        if let currentUserId, currentUserId == userId {
+            return "You"
+        }
+        if let member = viewModel.members.first(where: { $0.userId == userId }) {
+            if let name = member.fullName, !name.isEmpty {
+                return name
+            }
+        }
+        return "Member \(userId)"
+    }
+
+    private func avatarText(for userId: Int) -> String {
+        if let currentUserId, currentUserId == userId {
+            let currentName = appState.currentUser?.fullName
+            return initials(from: currentName?.isEmpty == false ? currentName! : "You")
+        }
+        if let member = viewModel.members.first(where: { $0.userId == userId }) {
+            if let name = member.fullName, !name.isEmpty {
+                return initials(from: name)
+            }
+        }
+        return "?"
+    }
+
+    private func initials(from name: String) -> String {
+        let words = name.split(separator: " ")
+        if let first = words.first?.first {
+            if words.count > 1, let second = words.last?.first {
+                return "\(first)\(second)".uppercased()
+            }
+            return String(first).uppercased()
+        }
+        return "?"
     }
 
     private func expenseDisplayAmount(_ expense: Expense) -> Int {
@@ -407,5 +524,84 @@ struct GroupDetailChatView: View {
         let df = DateFormatter()
         df.dateFormat = "MMM d"
         return df.string(from: date)
+    }
+
+    private func handleSend() {
+        let text = draftMessage.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        switch ChatIntentParser.parse(
+            text,
+            defaultCounterpartyName: nil,
+            members: viewModel.members,
+            currentUserName: appState.currentUser?.fullName
+        ) {
+        case .success(let intent):
+            pendingIntent = intent
+            showIntentSheet = true
+        case .failure(let error):
+            intentError = error.localizedDescription
+        }
+    }
+
+    private func submitIntent() {
+        guard var intent = pendingIntent else { return }
+        isSubmittingIntent = true
+        Task {
+            let amountText = String(intent.amount)
+            let success: Bool
+            switch intent.type {
+            case .debt:
+                guard let borrowerId = borrowerId(from: intent),
+                      let lenderIds = lenderIds(from: intent),
+                      !lenderIds.isEmpty else {
+                    await MainActor.run {
+                        isSubmittingIntent = false
+                        intentError = "Select a lender to continue."
+                    }
+                    return
+                }
+                success = await debtsViewModel.createDebt(title: intent.title, amount: amountText, borrowerId: borrowerId, lenderIds: lenderIds)
+            case .expense:
+                guard let participants = expenseParticipants(from: intent), !participants.isEmpty else {
+                    await MainActor.run {
+                        isSubmittingIntent = false
+                        intentError = "Select participants to continue."
+                    }
+                    return
+                }
+                success = await expensesViewModel.createExpense(title: intent.title, amount: amountText, splitType: .equal, participants: participants)
+            }
+            await MainActor.run {
+                isSubmittingIntent = false
+                if success {
+                    draftMessage = ""
+                    pendingIntent = nil
+                    showIntentSheet = false
+                    Task { await viewModel.fetchGroupDetails() }
+                } else {
+                    intentError = debtsViewModel.errorMessage ?? expensesViewModel.errorMessage ?? "Something went wrong."
+                }
+            }
+        }
+    }
+
+    private func borrowerId(from intent: ChatIntent) -> Int? {
+        guard let currentUserId else { return nil }
+        guard let counterpartyId = intent.counterpartyId else { return nil }
+        return intent.isBorrowerCurrentUser ? currentUserId : counterpartyId
+    }
+
+    private func lenderIds(from intent: ChatIntent) -> [Int]? {
+        guard let currentUserId else { return nil }
+        guard let counterpartyId = intent.counterpartyId else { return nil }
+        return intent.isBorrowerCurrentUser ? [counterpartyId] : [currentUserId]
+    }
+
+    private func expenseParticipants(from intent: ChatIntent) -> [Int]? {
+        var participants = intent.participantIds
+        if let currentUserId {
+            participants.insert(currentUserId)
+        }
+        return Array(participants)
     }
 }
