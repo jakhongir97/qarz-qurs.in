@@ -394,6 +394,7 @@ struct GroupDetailChatView: View {
             return perMember * count
         }
         if let perMember = parseAmount(debt.perMemberAmount) { return perMember }
+        if let fallbackAmount = debtsViewModel.fallbackAmount(for: debt.id) { return fallbackAmount }
         return 0
     }
 
@@ -504,8 +505,16 @@ struct GroupDetailChatView: View {
 
     private func parseAmount(_ amount: String?) -> Int? {
         guard let amount else { return nil }
-        let sanitized = amount.replacingOccurrences(of: " ", with: "")
-        return Int(sanitized)
+        let sanitized = amount
+            .replacingOccurrences(of: " ", with: "")
+            .replacingOccurrences(of: ",", with: ".")
+        if let intValue = Int(sanitized) {
+            return intValue
+        }
+        if let decimal = Decimal(string: sanitized, locale: Locale(identifier: "en_US_POSIX")) {
+            return NSDecimalNumber(decimal: decimal).intValue
+        }
+        return nil
     }
 
     private func formatCurrency(_ amount: Int) -> String {

@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ChatsView: View {
+    @Binding var hideBottomButtons: Bool
     @StateObject private var groupsViewModel = GroupsViewModel()
     @StateObject private var pairsViewModel = PairsViewModel()
     @State private var showContacts = false
@@ -28,7 +29,11 @@ struct ChatsView: View {
                     } else {
                         LazyVStack(spacing: 12) {
                             ForEach(pairsViewModel.pairs) { pair in
-                                NavigationLink(destination: PairChatView(pairId: pair.id)) {
+                                NavigationLink(
+                                    destination: PairChatView(pairId: pair.id)
+                                        .onAppear { hideBottomButtons = true }
+                                        .onDisappear { hideBottomButtons = false }
+                                ) {
                                     MoneyConversationListRow(
                                         avatar: initials(from: pairDisplayName(pair)),
                                         title: pairDisplayName(pair),
@@ -56,7 +61,11 @@ struct ChatsView: View {
                     } else {
                         LazyVStack(spacing: 12) {
                             ForEach(groupsViewModel.groups) { group in
-                                NavigationLink(destination: GroupDetailChatView(groupId: group.id)) {
+                                NavigationLink(
+                                    destination: GroupDetailChatView(groupId: group.id)
+                                        .onAppear { hideBottomButtons = true }
+                                        .onDisappear { hideBottomButtons = false }
+                                ) {
                                     MoneyConversationListRow(
                                         avatar: initials(from: group.title),
                                         title: group.title,
@@ -102,6 +111,7 @@ struct ChatsView: View {
         .refreshable {
             await loadChats(forceRefresh: true)
         }
+        .onAppear { hideBottomButtons = false }
     }
 
     private func loadChats(forceRefresh: Bool) async {

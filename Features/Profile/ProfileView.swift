@@ -60,7 +60,7 @@ struct ProfileView: View {
                         icon: "person.text.rectangle",
                         title: "Edit Name",
                         subtitle: "Update display",
-                        tint: .blue
+                        tint: .primary
                     )
                 }
 
@@ -69,7 +69,7 @@ struct ProfileView: View {
                         icon: "person.2.fill",
                         title: "Contacts",
                         subtitle: "Find friends",
-                        tint: .purple
+                        tint: .primary
                     )
                 }
             }
@@ -83,7 +83,7 @@ struct ProfileView: View {
                     icon: "bell.fill",
                     title: "Push Notifications",
                     subtitle: "Important updates",
-                    tint: .orange,
+                    tint: .primary,
                     isOn: $pushNotifications
                 )
 
@@ -91,7 +91,7 @@ struct ProfileView: View {
                     icon: "eye.slash.fill",
                     title: "Privacy Mode",
                     subtitle: "Hide balances",
-                    tint: .indigo,
+                    tint: .primary,
                     isOn: $privacyMode
                 )
             }
@@ -101,7 +101,7 @@ struct ProfileView: View {
                     icon: "faceid",
                     title: "Face ID",
                     subtitle: "Quick unlock",
-                    tint: .green,
+                    tint: .primary,
                     isOn: $faceID
                 )
             }

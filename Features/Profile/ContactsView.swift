@@ -19,6 +19,7 @@ struct ContactsView: View {
                     }
                 } label: {
                     Label("Sync Phone Contacts", systemImage: "arrow.triangle.2.circlepath")
+                        .foregroundStyle(.primary)
                 }
                 .listRowBackground(palette.surface)
             } footer: {
@@ -55,10 +56,12 @@ struct ContactsView: View {
                     showInviteSheet = true
                 } label: {
                     Label("Invite a Friend", systemImage: "person.badge.plus")
+                        .foregroundStyle(.primary)
                 }
                 .listRowBackground(palette.surface)
             }
         }
+        .tint(.primary)
         .scrollContentBackground(.hidden)
         .background(ChatBackground())
         .navigationTitle("Contacts")
@@ -148,7 +151,7 @@ private struct ContactRow: View {
 
             Image(systemName: "bubble.left.and.bubble.right.fill")
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(palette.textSecondary)
+                .foregroundStyle(.primary)
         }
         .padding(12)
         .chatCardStyle(cornerRadius: 16)

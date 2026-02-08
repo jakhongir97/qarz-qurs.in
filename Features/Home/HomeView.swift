@@ -12,6 +12,7 @@ struct ToolbarLogoFrameKey: PreferenceKey {
 }
 
 struct HomeView: View {
+    @Binding var hideBottomButtons: Bool
     @StateObject private var viewModel = HomeViewModel()
     @EnvironmentObject private var appState: AppState
     @Environment(\.colorScheme) private var colorScheme
@@ -53,12 +54,16 @@ struct HomeView: View {
             }
 
             ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink(destination: ProfileView()) {
+                NavigationLink(
+                    destination: ProfileView()
+                        .onAppear { hideBottomButtons = true }
+                ) {
                     Image(systemName: "person.crop.circle")
                         .foregroundStyle(.primary)
                 }
             }
         }
+        .onAppear { hideBottomButtons = false }
     }
 
     private var balanceCard: some View {

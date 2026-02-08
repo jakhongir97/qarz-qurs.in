@@ -8,6 +8,7 @@ class DebtsViewModel: ObservableObject {
     @Published var lastPaymentResult: PayExecutionResult?
     @Published var isLoading: Bool = false
     @Published var errorMessage: String?
+    @Published private var draftAmountFallbackByDebtId: [Int: Int] = [:]
 
     let scope: ScopeContext
 
@@ -21,6 +22,8 @@ class DebtsViewModel: ObservableObject {
         do {
             let response: DebtListResponse = try await APIClient.shared.request(listEndpoint())
             self.debts = response.data
+            let debtIds = Set(response.data.map(\.id))
+            draftAmountFallbackByDebtId = draftAmountFallbackByDebtId.filter { debtIds.contains($0.key) }
             isLoading = false
         } catch {
             isLoading = false
@@ -53,25 +56,32 @@ class DebtsViewModel: ObservableObject {
 
         isLoading = true
         do {
-            let splitAmount = Int(amount) ?? 0
-            let perPersonAmount = splitAmount / max(lenderIds.count, 1)
+            let sanitizedAmount = Int(amount.replacingOccurrences(of: " ", with: "")) ?? 0
+            guard sanitizedAmount > 0 else {
+                isLoading = false
+                errorMessage = "Enter a valid amount"
+                return false
+            }
+            let perPersonAmount = sanitizedAmount / max(lenderIds.count, 1)
 
             let participants = lenderIds.map { userId in
                 Participation(userId: userId, plannedAmount: String(perPersonAmount))
             }
 
-            try await APIClient.shared.requestVoid(
+            let request = CreateDebtRequest(
+                title: title,
+                note: "Created from app",
+                borrowerId: borrowerId,
+                mode: 2,
+                splitType: 2,
+                participants: participants
+            )
+            let response: APIResponse<Debt> = try await APIClient.shared.request(
                 .createDebt(groupId: groupId),
                 method: "POST",
-                body: CreateDebtRequest(
-                    title: title,
-                    note: "Created from app",
-                    borrowerId: borrowerId,
-                    mode: 2,
-                    splitType: 2,
-                    participants: participants
-                )
+                body: request
             )
+            draftAmountFallbackByDebtId[response.data.id] = sanitizedAmount
 
             isLoading = false
             await fetchDebts()
@@ -104,7 +114,12 @@ class DebtsViewModel: ObservableObject {
 
         do {
             let request = CreatePairDebtRequest(title: title, amount: sanitizedAmount, note: nil, mode: mode.rawValue)
-            try await APIClient.shared.requestVoid(.createPairDebt(pairId: pairId), method: "POST", body: request)
+            let response: APIResponse<Debt> = try await APIClient.shared.request(
+                .createPairDebt(pairId: pairId),
+                method: "POST",
+                body: request
+            )
+            draftAmountFallbackByDebtId[response.data.id] = sanitizedAmount
             isLoading = false
             await fetchDebts()
             return true
@@ -113,6 +128,10 @@ class DebtsViewModel: ObservableObject {
             errorMessage = error.localizedDescription
             return false
         }
+    }
+
+    func fallbackAmount(for debtId: Int) -> Int? {
+        draftAmountFallbackByDebtId[debtId]
     }
 
     func finalizeDebt(debtId: Int) async -> Bool {
