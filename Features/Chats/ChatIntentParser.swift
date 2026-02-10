@@ -31,7 +31,7 @@ struct ChatIntent: Identifiable {
             counterpartyId: nil,
             participantIds: [],
             isBorrowerCurrentUser: true,
-            debtMode: .collectOnly,
+            debtMode: .repayExact,
             debtSplitType: .equal,
             debtCustomAmounts: [:]
         )
@@ -78,6 +78,7 @@ struct ChatIntentParser {
 
         let currency = detectCurrency(in: lower)
         let isBorrowerCurrentUser = detectBorrowerDirection(in: normalized)
+        let debtMode = detectDebtMode(in: normalized)
 
         let counterparty = detectCounterparty(in: normalized, members: members, currentUserName: currentUserName)
         let counterpartyName = counterparty?.name ?? defaultCounterpartyName
@@ -101,7 +102,7 @@ struct ChatIntentParser {
             counterpartyId: counterpartyId,
             participantIds: participantIds,
             isBorrowerCurrentUser: isBorrowerCurrentUser,
-            debtMode: .collectOnly,
+            debtMode: debtMode,
             debtSplitType: .equal,
             debtCustomAmounts: [:]
         )
@@ -177,6 +178,19 @@ struct ChatIntentParser {
             return "UZS"
         }
         return "UZS"
+    }
+
+    private static func detectDebtMode(in text: String) -> DebtMode {
+        let repayExactKeywords = [
+            "loan", "loaned", "borrow", "borrowed", "owe", "owed", "repay", "pay back", "debt", "iou",
+            "qarz", "qarz ber", "qarz ol", "qarzga", "berib tur"
+        ]
+
+        if repayExactKeywords.contains(where: { text.contains($0) }) {
+            return .repayExact
+        }
+
+        return .collectOnly
     }
 
     private static func extractAmount(from text: String) -> Int? {

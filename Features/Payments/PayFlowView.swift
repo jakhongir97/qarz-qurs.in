@@ -116,7 +116,7 @@ struct PayFlowView: View {
             }
             .onAppear {
                 if let defaultAmount {
-                    amountText = String(defaultAmount)
+                    amountText = MoneyCodec.inputString(fromMinorUnits: defaultAmount)
                 }
                 if fixedTarget != nil {
                     mode = .target
@@ -139,7 +139,7 @@ struct PayFlowView: View {
                 .padding(16)
                 .background(palette.surface)
                 .clipShape(RoundedRectangle(cornerRadius: 16))
-                .keyboardType(.numberPad)
+                .keyboardType(.decimalPad)
         }
     }
 
@@ -208,7 +208,7 @@ struct PayFlowView: View {
 
                             Spacer()
 
-                            Text("\(allocation.allocateAmount) UZS")
+                            Text(MoneyCodec.currencyString(fromMinorUnits: allocation.allocateAmount))
                                 .font(.system(size: 14, weight: .bold))
                                 .foregroundStyle(.primary)
                         }
@@ -223,7 +223,7 @@ struct PayFlowView: View {
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(palette.textSecondary)
                     Spacer()
-                    Text("\(preview.totalAllocated) UZS")
+                    Text(MoneyCodec.currencyString(fromMinorUnits: preview.totalAllocated))
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(.primary)
                 }
@@ -233,7 +233,7 @@ struct PayFlowView: View {
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(palette.textSecondary)
                     Spacer()
-                    Text("\(preview.amountLeft) UZS")
+                    Text(MoneyCodec.currencyString(fromMinorUnits: preview.amountLeft))
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(.primary)
                 }
@@ -250,7 +250,7 @@ struct PayFlowView: View {
     }
 
     private func runPreview() async {
-        let amount = Int(amountText.replacingOccurrences(of: " ", with: "")) ?? 0
+        let amount = MoneyCodec.minorUnits(fromMajorString: amountText) ?? 0
         guard amount > 0 else {
             viewModel.errorMessage = "Enter a valid amount"
             return
@@ -261,7 +261,7 @@ struct PayFlowView: View {
     }
 
     private func runExecute() async {
-        let amount = Int(amountText.replacingOccurrences(of: " ", with: "")) ?? 0
+        let amount = MoneyCodec.minorUnits(fromMajorString: amountText) ?? 0
         guard amount > 0 else {
             viewModel.errorMessage = "Enter a valid amount"
             return

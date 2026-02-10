@@ -88,7 +88,7 @@ class ExpensesViewModel: ObservableObject {
     }
 
     func payExpense(expenseId: Int, amount: String) async -> Bool {
-        let sanitizedAmount = Int(amount.replacingOccurrences(of: " ", with: "")) ?? 0
+        let sanitizedAmount = MoneyCodec.minorUnits(fromMajorString: amount) ?? 0
         guard sanitizedAmount > 0 else {
             errorMessage = "Enter a valid amount"
             return false
@@ -118,7 +118,7 @@ class ExpensesViewModel: ObservableObject {
     }
 
     func createExpense(title: String, amount: String, splitType: SplitType, participants: [Int], bundleId: Int? = nil) async -> Bool {
-        let sanitizedAmount = Int(amount.replacingOccurrences(of: " ", with: "")) ?? 0
+        let sanitizedAmount = MoneyCodec.minorUnits(fromMajorString: amount) ?? 0
         guard !title.isEmpty, sanitizedAmount > 0 else {
             errorMessage = "Title and Amount are required"
             return false
@@ -144,11 +144,11 @@ class ExpensesViewModel: ObservableObject {
                 )
                 try await APIClient.shared.requestVoid(.createExpense(groupId: groupId), method: "POST", body: request)
             case .pair(let pairId):
-                let request = CreatePairExpenseRequest(
+                let request = try await buildPairExpenseRequest(
+                    pairId: pairId,
                     title: title,
                     amount: sanitizedAmount,
-                    note: nil,
-                    splitType: splitType.rawValue
+                    splitType: splitType
                 )
                 try await APIClient.shared.requestVoid(.createPairExpense(pairId: pairId), method: "POST", body: request)
             }
@@ -220,11 +220,16 @@ class ExpensesViewModel: ObservableObject {
     private func buildGroupExpenseRequest(title: String, amount: Int, splitType: SplitType, participants: [Int], bundleId: Int?) -> Encodable {
         if splitType == .custom {
             let shares = distributeAmount(amount, across: participants)
-            let shareParticipants = shares.map { ExpenseShareParticipant(userId: $0.key, shareAmount: $0.value) }
+            let shareParticipants = shares.map {
+                ExpenseShareParticipant(
+                    userId: $0.key,
+                    shareAmount: MoneyCodec.decimalString(fromMinorUnits: $0.value)
+                )
+            }
             return CreateExpenseCustomRequest(
                 title: title,
                 note: nil,
-                plannedAmount: amount,
+                plannedAmount: MoneyCodec.decimalString(fromMinorUnits: amount),
                 splitType: splitType.rawValue,
                 participants: shareParticipants,
                 bundleId: bundleId
@@ -234,10 +239,52 @@ class ExpensesViewModel: ObservableObject {
         return CreateExpenseEqualRequest(
             title: title,
             note: nil,
-            plannedAmount: amount,
+            plannedAmount: MoneyCodec.decimalString(fromMinorUnits: amount),
             splitType: splitType.rawValue,
             participants: participants,
             bundleId: bundleId
+        )
+    }
+
+    private func buildPairExpenseRequest(
+        pairId: Int,
+        title: String,
+        amount: Int,
+        splitType: SplitType
+    ) async throws -> Encodable {
+        if splitType == .equal {
+            return CreatePairExpenseRequest(
+                title: title,
+                amount: MoneyCodec.decimalString(fromMinorUnits: amount),
+                note: nil,
+                splitType: splitType.rawValue
+            )
+        }
+
+        let pairResponse: PairEnvelope = try await APIClient.shared.request(.pair(id: pairId))
+        let userIds = Array(Set((pairResponse.pair.users ?? []).map(\.id))).sorted()
+        guard userIds.count == 2 else {
+            throw NSError(
+                domain: "ExpensesViewModel",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "Could not resolve both pair users for custom split."]
+            )
+        }
+
+        let shares = distributeAmount(amount, across: userIds)
+        let participants = userIds.map {
+            ExpenseShareParticipant(
+                userId: $0,
+                shareAmount: MoneyCodec.decimalString(fromMinorUnits: shares[$0] ?? 0)
+            )
+        }
+
+        return CreatePairExpenseCustomRequest(
+            title: title,
+            amount: MoneyCodec.decimalString(fromMinorUnits: amount),
+            note: nil,
+            splitType: splitType.rawValue,
+            participants: participants
         )
     }
 
@@ -256,7 +303,7 @@ class ExpensesViewModel: ObservableObject {
 private struct CreateExpenseEqualRequest: Encodable {
     let title: String
     let note: String?
-    let plannedAmount: Int
+    let plannedAmount: String
     let splitType: Int
     let participants: [Int]
     let bundleId: Int?
@@ -271,7 +318,7 @@ private struct CreateExpenseEqualRequest: Encodable {
 
 private struct ExpenseShareParticipant: Encodable {
     let userId: Int
-    let shareAmount: Int
+    let shareAmount: String
 
     enum CodingKeys: String, CodingKey {
         case userId = "user_id"
@@ -282,7 +329,7 @@ private struct ExpenseShareParticipant: Encodable {
 private struct CreateExpenseCustomRequest: Encodable {
     let title: String
     let note: String?
-    let plannedAmount: Int
+    let plannedAmount: String
     let splitType: Int
     let participants: [ExpenseShareParticipant]
     let bundleId: Int?
@@ -297,12 +344,25 @@ private struct CreateExpenseCustomRequest: Encodable {
 
 private struct CreatePairExpenseRequest: Encodable {
     let title: String
-    let amount: Int
+    let amount: String
     let note: String?
     let splitType: Int
 
     enum CodingKeys: String, CodingKey {
         case title, amount, note
+        case splitType = "split_type"
+    }
+}
+
+private struct CreatePairExpenseCustomRequest: Encodable {
+    let title: String
+    let amount: String
+    let note: String?
+    let splitType: Int
+    let participants: [ExpenseShareParticipant]
+
+    enum CodingKeys: String, CodingKey {
+        case title, amount, note, participants
         case splitType = "split_type"
     }
 }

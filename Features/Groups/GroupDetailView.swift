@@ -524,15 +524,11 @@ private struct GroupItemCard: View {
 }
 
 private func formatAmount(_ amount: Int) -> String {
-    let formatter = NumberFormatter()
-    formatter.numberStyle = .decimal
-    formatter.groupingSeparator = " "
-    let text = formatter.string(from: NSNumber(value: amount)) ?? "\(amount)"
-    return "\(text) UZS"
+    MoneyCodec.currencyString(fromMinorUnits: amount)
 }
 
 private func formatAmountString(_ amount: String?) -> String {
-    guard let amount = amount, let value = Int(amount) else {
+    guard let amount, let value = MoneyCodec.minorUnits(fromMajorString: amount) else {
         return "—"
     }
     return formatAmount(value)

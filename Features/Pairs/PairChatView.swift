@@ -166,7 +166,7 @@ struct PairChatView: View {
                         let outgoing = expense.creatorId == currentUserId
                         let detail = expenseDetail(for: expense)
                         Button {
-                            let canFinalize = expense.status == .draft
+                            let canFinalize = expense.status == .draft && expense.creatorId == currentUserId
                             let canPay = expense.status == .finalized && payableAmount(for: expense) != nil
                             let finalizeAction: (() async -> Bool)? = canFinalize ? {
                                 let success = await expensesViewModel.finalizeExpense(expenseId: expense.id)
@@ -413,16 +413,7 @@ struct PairChatView: View {
 
     private func parseAmount(_ amount: String?) -> Int? {
         guard let amount else { return nil }
-        let sanitized = amount
-            .replacingOccurrences(of: " ", with: "")
-            .replacingOccurrences(of: ",", with: ".")
-        if let intValue = Int(sanitized) {
-            return intValue
-        }
-        if let decimal = Decimal(string: sanitized, locale: Locale(identifier: "en_US_POSIX")) {
-            return NSDecimalNumber(decimal: decimal).intValue
-        }
-        return nil
+        return MoneyCodec.minorUnits(fromMajorString: amount)
     }
 
     private func payableAmount(for expense: Expense) -> Int? {
@@ -434,9 +425,13 @@ struct PairChatView: View {
 
     private func payableAmount(for debt: Debt) -> Int? {
         guard let currentUserId,
-              let net = netAmount(for: debt, userId: currentUserId),
-              net < 0 else { return nil }
-        return -net
+              let net = netAmount(for: debt, userId: currentUserId) else { return nil }
+        if net < 0 { return -net }
+        if debt.mode == .repayExact, debt.borrowerId == currentUserId {
+            let fallback = debtDisplayAmount(debt)
+            return fallback > 0 ? fallback : nil
+        }
+        return nil
     }
 
     private func makeTargetedPayRequest(for expense: Expense) -> PairTargetedPayRequest {
@@ -454,11 +449,7 @@ struct PairChatView: View {
     }
 
     private func formatCurrency(_ amount: Int) -> String {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .decimal
-        formatter.groupingSeparator = " "
-        let text = formatter.string(from: NSNumber(value: amount)) ?? "\(amount)"
-        return "\(text) UZS"
+        MoneyCodec.currencyString(fromMinorUnits: amount)
     }
 
     private func timeLabel(_ isoString: String?) -> String? {

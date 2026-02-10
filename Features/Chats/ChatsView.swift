@@ -223,16 +223,7 @@ struct ChatsView: View {
     }
 
     private func formatMinorCurrency(_ minorAmount: Int) -> String {
-        let major = minorAmount / 100
-        let fractional = minorAmount % 100
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .decimal
-        formatter.groupingSeparator = " "
-        let majorText = formatter.string(from: NSNumber(value: major)) ?? "\(major)"
-        if fractional == 0 {
-            return "\(majorText) UZS"
-        }
-        return "\(majorText).\(String(format: "%02d", fractional)) UZS"
+        MoneyCodec.currencyString(fromMinorUnits: minorAmount)
     }
 }
 

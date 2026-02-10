@@ -83,7 +83,7 @@ struct ExpenseRow: View {
             Spacer()
             
             VStack(alignment: .trailing, spacing: 2) {
-                Text("\(expense.totalPaid) UZS")
+                Text(MoneyCodec.currencyString(fromMinorUnits: expense.totalPaid))
                     .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(.orange)
                 

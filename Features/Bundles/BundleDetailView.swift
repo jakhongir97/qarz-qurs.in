@@ -60,8 +60,8 @@ struct BundleDetailView: View {
                         )
 
                         if let summary = bundle.summary {
-                            BundleDetailStatRow(title: "Planned", value: "\(summary.totalPlannedAmount) UZS")
-                            BundleDetailStatRow(title: "Paid", value: "\(summary.totalPaid) UZS")
+                            BundleDetailStatRow(title: "Planned", value: MoneyCodec.currencyString(fromMinorUnits: summary.totalPlannedAmount))
+                            BundleDetailStatRow(title: "Paid", value: MoneyCodec.currencyString(fromMinorUnits: summary.totalPaid))
                         }
 
                         if let expenses = bundle.expenses, !expenses.isEmpty {
@@ -88,7 +88,7 @@ struct BundleDetailView: View {
 
                                                 Spacer()
 
-                                                Text("\(expense.totalPaid) UZS")
+                                                Text(MoneyCodec.currencyString(fromMinorUnits: expense.totalPaid))
                                                     .font(.system(size: 14, weight: .bold))
                                                     .foregroundStyle(.primary)
                                             }
@@ -120,7 +120,7 @@ struct BundleDetailView: View {
 
                                             Spacer()
 
-                                            Text("\(obligation.amount) UZS")
+                                            Text(MoneyCodec.currencyString(fromMinorUnits: obligation.amount))
                                                 .font(.system(size: 14, weight: .bold))
                                                 .foregroundStyle(.primary)
                                         }

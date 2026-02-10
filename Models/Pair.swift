@@ -20,6 +20,19 @@ struct Pair: Codable, Identifiable, Hashable {
         case createdAt = "created_at"
         case updatedAt = "updated_at"
     }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(Int.self, forKey: .id)
+        userMinId = try container.decodeIfPresent(Int.self, forKey: .userMinId)
+        userMaxId = try container.decodeIfPresent(Int.self, forKey: .userMaxId)
+        other = try container.decodeIfPresent(PairUser.self, forKey: .other)
+        users = try container.decodeIfPresent([PairUser].self, forKey: .users)
+        currentUserOwesSum = try container.decodeMinorUnitsIfPresent(forKey: .currentUserOwesSum)
+        currentUserTakesSum = try container.decodeMinorUnitsIfPresent(forKey: .currentUserTakesSum)
+        createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
+        updatedAt = try container.decodeIfPresent(String.self, forKey: .updatedAt)
+    }
 }
 
 struct PairUser: Codable, Hashable, Identifiable {
@@ -51,5 +64,13 @@ struct PairDueSummary: Codable, Hashable {
         case actorId = "actor_id"
         case otherUserId = "other_user_id"
         case totalDue = "total_due"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        pairId = try container.decode(Int.self, forKey: .pairId)
+        actorId = try container.decode(Int.self, forKey: .actorId)
+        otherUserId = try container.decode(Int.self, forKey: .otherUserId)
+        totalDue = try container.decodeMinorUnits(forKey: .totalDue)
     }
 }

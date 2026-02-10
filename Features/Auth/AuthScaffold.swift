@@ -4,47 +4,45 @@ enum AuthNavDirection { case forward, back }
 
 struct AuthMetrics {
     var size: CGSize
+    var safeAreaBottom: CGFloat
 
     var isCompact: Bool { size.height < 740 || size.width < 360 }
-    private var heightScale: CGFloat {
-        let scale = size.height / 852
-        return min(1.0, max(0.86, scale))
-    }
-
-    private func scaled(_ value: CGFloat, min minValue: CGFloat) -> CGFloat {
-        max(minValue, value * heightScale)
-    }
 
     var hPad: CGFloat { isCompact ? 16 : 24 }
     var contentWidth: CGFloat { max(0, min(size.width - hPad * 2, 520)) }
 
-    var headerTopPad: CGFloat { scaled(isCompact ? 8 : 12, min: 6) }
-    var headerBottomPad: CGFloat { scaled(isCompact ? 10 : 14, min: 8) }
+    var headerTopPad: CGFloat { isCompact ? 8 : 12 }
+    var headerBottomPad: CGFloat { isCompact ? 10 : 14 }
 
-    var sectionSpacing: CGFloat { scaled(isCompact ? 16 : 20, min: 12) }
-    var contentTopInset: CGFloat { scaled(isCompact ? 6 : 12, min: 4) }
+    var sectionSpacing: CGFloat { isCompact ? 16 : 20 }
+    var contentTopInset: CGFloat {
+        headerTopPad + headerBottomPad + headerLogoSize + (isCompact ? 10 : 14)
+    }
 
-    var logoSize: CGFloat { scaled(isCompact ? 48 : 56, min: 44) }
-    var headerLogoSize: CGFloat { scaled(isCompact ? 26 : 30, min: 24) }
-    var titleSize: CGFloat { scaled(isCompact ? 28 : 32, min: 26) }
-    var subtitleSize: CGFloat { scaled(isCompact ? 14 : 16, min: 13) }
+    var logoSize: CGFloat { isCompact ? 48 : 56 }
+    var headerLogoSize: CGFloat { isCompact ? 26 : 30 }
+    var titleSize: CGFloat { isCompact ? 28 : 32 }
+    var subtitleSize: CGFloat { isCompact ? 14 : 16 }
 
-    var fieldHeight: CGFloat { scaled(isCompact ? 56 : 64, min: 50) }
+    var fieldHeight: CGFloat { isCompact ? 56 : 64 }
 
-    var otpBoxHeight: CGFloat { scaled(isCompact ? 48 : 56, min: 44) }
+    var otpBoxHeight: CGFloat { isCompact ? 48 : 56 }
 
     var cardRadius: CGFloat { 20 }
     var cardPaddingHorizontal: CGFloat { 16 }
-    var cardPaddingVertical: CGFloat { scaled(isCompact ? 10 : 12, min: 8) }
+    var cardPaddingVertical: CGFloat { isCompact ? 10 : 12 }
 
-    var buttonHeight: CGFloat { scaled(isCompact ? 50 : 56, min: 46) }
+    var buttonHeight: CGFloat { isCompact ? 50 : 56 }
     var buttonRadius: CGFloat { 18 }
 
-    var keypadButtonHeight: CGFloat { scaled(isCompact ? 52 : 60, min: 44) }
-    var keypadSpacing: CGFloat { scaled(isCompact ? 12 : 16, min: 8) }
-    var keypadToButtonSpacing: CGFloat { scaled(isCompact ? 12 : 18, min: 10) }
+    var keypadButtonHeight: CGFloat { isCompact ? 52 : 60 }
+    var keypadSpacing: CGFloat { isCompact ? 12 : 16 }
+    var keypadToButtonSpacing: CGFloat { isCompact ? 12 : 18 }
 
-    var bottomSpacing: CGFloat { scaled(isCompact ? 10 : 14, min: 8) }
+    var bottomSpacing: CGFloat { isCompact ? 10 : 14 }
+    var bottomSurfaceBottomPadding: CGFloat {
+        safeAreaBottom > 0 ? 0 : (isCompact ? 8 : 10)
+    }
 }
 
 struct AuthScaffold<Content: View, Bottom: View>: View {
@@ -77,7 +75,7 @@ struct AuthScaffold<Content: View, Bottom: View>: View {
 
     var body: some View {
         GeometryReader { geo in
-            let metrics = AuthMetrics(size: geo.size)
+            let metrics = AuthMetrics(size: geo.size, safeAreaBottom: geo.safeAreaInsets.bottom)
 
             ZStack {
                 OnboardingColors.background.ignoresSafeArea()
@@ -166,14 +164,14 @@ private struct AuthBottomSurface<Content: View>: View {
     }
 
     var body: some View {
-        VStack(spacing: metrics.bottomSpacing) {
+        VStack(spacing: 0) {
             content
         }
         .frame(maxWidth: metrics.contentWidth)
         .frame(maxWidth: .infinity)
         .padding(.horizontal, metrics.hPad)
-        .padding(.top, metrics.isCompact ? 6 : 10)
-        .padding(.bottom, metrics.isCompact ? 8 : 10)
+        .padding(.top, 0)
+        .padding(.bottom, metrics.bottomSurfaceBottomPadding)
         .background(OnboardingColors.background)
     }
 }

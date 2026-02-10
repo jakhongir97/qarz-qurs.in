@@ -34,6 +34,13 @@ struct BundleSummary: Codable, Hashable {
         case totalPlannedAmount = "total_planned_amount"
         case totalPaid = "total_paid"
     }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        expensesCount = try container.decodeIfPresent(Int.self, forKey: .expensesCount) ?? 0
+        totalPlannedAmount = try container.decodeMinorUnits(forKey: .totalPlannedAmount)
+        totalPaid = try container.decodeMinorUnits(forKey: .totalPaid)
+    }
 }
 
 enum BundleStatus: Int, Codable {

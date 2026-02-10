@@ -102,7 +102,7 @@ struct ExpenseDetailView: View {
                             .font(.system(size: 28, weight: .bold))
                             .foregroundStyle(.white)
 
-                        Text("\(currentExpense.totalPaid) UZS")
+                        Text(MoneyCodec.currencyString(fromMinorUnits: currentExpense.totalPaid))
                             .font(.system(size: 42, weight: .bold))
                             .foregroundStyle(.white)
 
@@ -136,7 +136,7 @@ struct ExpenseDetailView: View {
                                 .font(.system(size: 13, weight: .bold))
                                 .foregroundStyle(Color(hex: "8E8E93"))
                             Spacer()
-                            Text("\(currentExpense.plannedAmount) UZS")
+                            Text(MoneyCodec.currencyString(fromMinorUnits: currentExpense.plannedAmount))
                                 .font(.system(size: 15, weight: .semibold))
                                 .foregroundStyle(.white)
                         }
@@ -147,7 +147,7 @@ struct ExpenseDetailView: View {
                                     .font(.system(size: 13, weight: .bold))
                                     .foregroundStyle(Color(hex: "8E8E93"))
                                 Spacer()
-                                Text("\(remaining) UZS")
+                                Text(MoneyCodec.currencyString(fromMinorUnits: remaining))
                                     .font(.system(size: 15, weight: .semibold))
                                     .foregroundStyle(.white)
                             }
@@ -258,6 +258,7 @@ struct ExpenseDetailView: View {
     private func expenseNextStep(for status: ExpenseStatus) -> (subtitle: String, buttonTitle: String, action: () -> Void)? {
         switch status {
         case .draft:
+            guard currentExpense.creatorId == currentUserId else { return nil }
             return (
                 "Finalize to create obligations and start payment tracking.",
                 "Finalize Expense",
@@ -271,6 +272,7 @@ struct ExpenseDetailView: View {
                 { showPaymentSheet = true }
             )
         case .settled:
+            guard currentExpense.creatorId == currentUserId else { return nil }
             return (
                 "Everything is paid. Close the expense to complete the thread.",
                 "Close Expense",
@@ -314,7 +316,7 @@ private struct ExpensePaymentRow: View {
 
             Spacer()
 
-            Text("\(payment.amount) UZS")
+            Text(MoneyCodec.currencyString(fromMinorUnits: payment.amount))
                 .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(.white)
         }

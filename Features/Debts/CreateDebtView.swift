@@ -77,7 +77,7 @@ struct CreateDebtView: View {
                                     .padding(18)
                                     .background(AppColors.surface)
                                     .clipShape(RoundedRectangle(cornerRadius: 16))
-                                    .keyboardType(.numberPad)
+                                    .keyboardType(.decimalPad)
                             }
                             
                             // Lenders Selection

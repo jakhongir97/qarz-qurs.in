@@ -52,7 +52,7 @@ struct CreatePairDebtView: View {
                                 .padding(18)
                                 .background(AppColors.surface)
                                 .clipShape(RoundedRectangle(cornerRadius: 16))
-                                .keyboardType(.numberPad)
+                                .keyboardType(.decimalPad)
                         }
 
                         VStack(alignment: .leading, spacing: 10) {

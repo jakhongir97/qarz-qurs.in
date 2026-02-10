@@ -67,9 +67,9 @@ struct Expense: Codable, Identifiable, Hashable {
         note = try container.decodeIfPresent(String.self, forKey: .note)
         status = try container.decodeIfPresent(ExpenseStatus.self, forKey: .status) ?? .draft
         splitType = try container.decodeIfPresent(SplitType.self, forKey: .splitType) ?? .equal
-        plannedAmount = try container.decodeIfPresent(Int.self, forKey: .plannedAmount) ?? 0
-        totalPaid = try container.decodeIfPresent(Int.self, forKey: .totalPaid) ?? 0
-        remainingAmount = try container.decodeIfPresent(Int.self, forKey: .remainingAmount)
+        plannedAmount = try container.decodeMinorUnitsIfPresent(forKey: .plannedAmount) ?? 0
+        totalPaid = try container.decodeMinorUnitsIfPresent(forKey: .totalPaid) ?? 0
+        remainingAmount = try container.decodeMinorUnitsIfPresent(forKey: .remainingAmount)
         finalizedAt = try container.decodeIfPresent(String.self, forKey: .finalizedAt)
         settledAt = try container.decodeIfPresent(String.self, forKey: .settledAt)
         createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
@@ -88,9 +88,9 @@ struct Expense: Codable, Identifiable, Hashable {
         try container.encodeIfPresent(note, forKey: .note)
         try container.encode(status, forKey: .status)
         try container.encode(splitType, forKey: .splitType)
-        try container.encode(plannedAmount, forKey: .plannedAmount)
-        try container.encode(totalPaid, forKey: .totalPaid)
-        try container.encodeIfPresent(remainingAmount, forKey: .remainingAmount)
+        try container.encodeMinorUnits(plannedAmount, forKey: .plannedAmount)
+        try container.encodeMinorUnits(totalPaid, forKey: .totalPaid)
+        try container.encodeMinorUnitsIfPresent(remainingAmount, forKey: .remainingAmount)
         try container.encodeIfPresent(finalizedAt, forKey: .finalizedAt)
         try container.encodeIfPresent(settledAt, forKey: .settledAt)
         try container.encodeIfPresent(createdAt, forKey: .createdAt)
@@ -110,6 +110,13 @@ struct ExpenseParticipant: Codable, Identifiable, Hashable {
         case userId = "user_id"
         case fullName = "full_name"
         case shareAmount = "share_amount"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        userId = try container.decode(Int.self, forKey: .userId)
+        fullName = try container.decodeIfPresent(String.self, forKey: .fullName)
+        shareAmount = try container.decodeMinorUnitsIfPresent(forKey: .shareAmount)
     }
 }
 
@@ -246,6 +253,21 @@ struct ObligationSnapshot: Codable, Identifiable, Hashable {
         case remainingAmount = "remaining_amount"
         case settledAt = "settled_at"
         case createdAt = "created_at"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(Int.self, forKey: .id)
+        creditorId = try container.decodeIfPresent(Int.self, forKey: .creditorId)
+        debtorId = try container.decodeIfPresent(Int.self, forKey: .debtorId)
+        fromUserId = try container.decodeIfPresent(Int.self, forKey: .fromUserId)
+        toUserId = try container.decodeIfPresent(Int.self, forKey: .toUserId)
+        amount = try container.decodeMinorUnits(forKey: .amount)
+        amountPaid = try container.decodeMinorUnitsIfPresent(forKey: .amountPaid)
+        remainingAmount = try container.decodeMinorUnitsIfPresent(forKey: .remainingAmount)
+        status = try container.decodeIfPresent(ObligationStatus.self, forKey: .status) ?? .open
+        settledAt = try container.decodeIfPresent(String.self, forKey: .settledAt)
+        createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
     }
 }
 

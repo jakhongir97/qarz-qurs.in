@@ -65,7 +65,7 @@ class DebtsViewModel: ObservableObject {
 
         isLoading = true
         do {
-            let sanitizedAmount = Int(amount.replacingOccurrences(of: " ", with: "")) ?? 0
+            let sanitizedAmount = MoneyCodec.minorUnits(fromMajorString: amount) ?? 0
             guard sanitizedAmount > 0 else {
                 isLoading = false
                 errorMessage = "Enter a valid amount"
@@ -128,7 +128,7 @@ class DebtsViewModel: ObservableObject {
             return false
         }
 
-        let sanitizedAmount = Int(amount.replacingOccurrences(of: " ", with: "")) ?? 0
+        let sanitizedAmount = MoneyCodec.minorUnits(fromMajorString: amount) ?? 0
         guard sanitizedAmount > 0 else {
             errorMessage = "Enter a valid amount"
             return false
@@ -137,7 +137,12 @@ class DebtsViewModel: ObservableObject {
         isLoading = true
 
         do {
-            let request = CreatePairDebtRequest(title: title, amount: sanitizedAmount, note: note, mode: mode.rawValue)
+            let request = CreatePairDebtRequest(
+                title: title,
+                amount: MoneyCodec.decimalString(fromMinorUnits: sanitizedAmount),
+                note: note,
+                mode: mode.rawValue
+            )
             let response: APIResponse<Debt> = try await APIClient.shared.request(
                 .createPairDebt(pairId: pairId),
                 method: "POST",
@@ -173,7 +178,7 @@ class DebtsViewModel: ObservableObject {
     }
 
     func payDebt(debtId: Int, amount: String) async -> Bool {
-        let sanitizedAmount = Int(amount.replacingOccurrences(of: " ", with: "")) ?? 0
+        let sanitizedAmount = MoneyCodec.minorUnits(fromMajorString: amount) ?? 0
         guard sanitizedAmount > 0 else {
             errorMessage = "Enter a valid amount"
             return false
@@ -255,16 +260,19 @@ class DebtsViewModel: ObservableObject {
                 borrowerId: borrowerId,
                 mode: mode.rawValue,
                 splitType: splitType.rawValue,
-                perMemberAmount: String(perMemberAmount),
+                perMemberAmount: MoneyCodec.decimalString(fromMinorUnits: perMemberAmount),
                 participants: lenderIds
             )
         }
 
         let defaultSplit = distributeAmount(targetAmount, across: lenderIds)
         let participants = lenderIds.map { userId in
-            DebtPlannedParticipant(
+            let customMinorAmount = customAmountsByLenderId[userId]
+                .flatMap { MoneyCodec.minorUnits(fromMajorString: String($0)) }
+            let plannedAmount = max(customMinorAmount ?? defaultSplit[userId] ?? 0, 1)
+            return DebtPlannedParticipant(
                 userId: userId,
-                plannedAmount: max(customAmountsByLenderId[userId] ?? defaultSplit[userId] ?? 0, 1)
+                plannedAmount: MoneyCodec.decimalString(fromMinorUnits: plannedAmount)
             )
         }
 
@@ -309,7 +317,7 @@ private struct CreateDebtEqualRequest: Encodable {
 
 private struct DebtPlannedParticipant: Encodable {
     let userId: Int
-    let plannedAmount: Int
+    let plannedAmount: String
 
     enum CodingKeys: String, CodingKey {
         case userId = "user_id"
@@ -334,7 +342,7 @@ private struct CreateDebtCustomRequest: Encodable {
 
 private struct CreatePairDebtRequest: Codable {
     let title: String
-    let amount: Int
+    let amount: String
     let note: String?
     let mode: Int
 }

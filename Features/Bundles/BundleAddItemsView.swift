@@ -72,7 +72,7 @@ struct BundleAddItemsView: View {
 
                                                 Spacer()
 
-                                                Text("\(expense.totalPaid) UZS")
+                                                Text(MoneyCodec.currencyString(fromMinorUnits: expense.totalPaid))
                                                     .font(.system(size: 14, weight: .bold))
                                                     .foregroundStyle(.white)
 

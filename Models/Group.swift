@@ -23,11 +23,35 @@ struct AppGroup: Codable, Identifiable, Hashable {
         case currentUserObligations = "current_user_obligations"
         case createdAt = "created_at"
     }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(Int.self, forKey: .id)
+        title = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
+        description = try container.decodeIfPresent(String.self, forKey: .description)
+        status = try container.decodeIfPresent(GroupStatus.self, forKey: .status) ?? .active
+        ownerId = try container.decodeIfPresent(Int.self, forKey: .ownerId) ?? 0
+        currentUserOwesSum = try container.decodeMinorUnitsIfPresent(forKey: .currentUserOwesSum)
+        currentUserTakesSum = try container.decodeMinorUnitsIfPresent(forKey: .currentUserTakesSum)
+        currentUserObligations = try container.decodeIfPresent(GroupCurrentUserObligations.self, forKey: .currentUserObligations)
+        createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
+        members = try container.decodeIfPresent([GroupMember].self, forKey: .members)
+    }
 }
 
 struct GroupCurrentUserObligations: Codable, Hashable {
     let takes: Int?
     let owes: Int?
+
+    private enum CodingKeys: String, CodingKey {
+        case takes, owes
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        takes = try container.decodeMinorUnitsIfPresent(forKey: .takes)
+        owes = try container.decodeMinorUnitsIfPresent(forKey: .owes)
+    }
 }
 
 struct GroupListResponse: Codable {

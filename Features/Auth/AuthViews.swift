@@ -69,22 +69,22 @@ struct Step1PhoneView: View {
                 AuthErrorText(viewModel.errorMessage)
             }
         } bottom: { m in
-            CustomKeypad(
-                onKeyPress: { viewModel.appendDigit($0) },
-                onDelete: { viewModel.removeDigit() },
-                buttonHeight: m.keypadButtonHeight,
-                spacing: m.keypadSpacing
-            )
+            VStack(spacing: m.keypadToButtonSpacing) {
+                CustomKeypad(
+                    onKeyPress: { viewModel.appendDigit($0) },
+                    onDelete: { viewModel.removeDigit() },
+                    buttonHeight: m.keypadButtonHeight,
+                    spacing: m.keypadSpacing
+                )
 
-            Color.clear.frame(height: m.keypadToButtonSpacing)
-
-            AuthPrimaryButton(
-                title: "Send Code",
-                isLoading: viewModel.isLoading,
-                isEnabled: viewModel.phone.count >= 9,
-                metrics: m
-            ) {
-                Task { await viewModel.requestOTP() }
+                AuthPrimaryButton(
+                    title: "Send Code",
+                    isLoading: viewModel.isLoading,
+                    isEnabled: viewModel.phone.count >= 9,
+                    metrics: m
+                ) {
+                    Task { await viewModel.requestOTP() }
+                }
             }
         }
     }
@@ -110,26 +110,28 @@ struct VerifyOTPView: View {
                 AuthErrorText(viewModel.errorMessage)
             }
         } bottom: { m in
-            CustomKeypad(
-                onKeyPress: { viewModel.appendDigit($0) },
-                onDelete: { viewModel.removeDigit() },
-                buttonHeight: m.keypadButtonHeight,
-                spacing: m.keypadSpacing
-            )
+            VStack(spacing: m.keypadToButtonSpacing) {
+                CustomKeypad(
+                    onKeyPress: { viewModel.appendDigit($0) },
+                    onDelete: { viewModel.removeDigit() },
+                    buttonHeight: m.keypadButtonHeight,
+                    spacing: m.keypadSpacing
+                )
 
-            Color.clear.frame(height: m.keypadToButtonSpacing)
+                VStack(spacing: m.bottomSpacing) {
+                    AuthSecondaryButton(title: "Resend Code", metrics: m) {
+                        Task { await viewModel.requestOTP() }
+                    }
 
-            AuthSecondaryButton(title: "Resend Code", metrics: m) {
-                Task { await viewModel.requestOTP() }
-            }
-
-            AuthPrimaryButton(
-                title: "Verify",
-                isLoading: viewModel.isLoading,
-                isEnabled: viewModel.otpCode.count == 6,
-                metrics: m
-            ) {
-                Task { await viewModel.verifyOTP(appState: appState) }
+                    AuthPrimaryButton(
+                        title: "Verify",
+                        isLoading: viewModel.isLoading,
+                        isEnabled: viewModel.otpCode.count == 6,
+                        metrics: m
+                    ) {
+                        Task { await viewModel.verifyOTP(appState: appState) }
+                    }
+                }
             }
         }
     }
@@ -173,17 +175,19 @@ struct ProfileSetupView: View {
             }
             .onAppear { Task { await viewModel.fetchCurrentUser() } }
         } bottom: { m in
-            AuthPrimaryButton(
-                title: "Finish",
-                isLoading: viewModel.isLoading,
-                isEnabled: !viewModel.fullName.isEmpty,
-                metrics: m
-            ) {
-                Task { await viewModel.updateProfile(appState: appState) }
-            }
+            VStack(spacing: m.bottomSpacing) {
+                AuthPrimaryButton(
+                    title: "Finish",
+                    isLoading: viewModel.isLoading,
+                    isEnabled: !viewModel.fullName.isEmpty,
+                    metrics: m
+                ) {
+                    Task { await viewModel.updateProfile(appState: appState) }
+                }
 
-            AuthSecondaryButton(title: "Skip for now", metrics: m) {
-                Task { await viewModel.skipProfileSetup(appState: appState) }
+                AuthSecondaryButton(title: "Skip for now", metrics: m) {
+                    Task { await viewModel.skipProfileSetup(appState: appState) }
+                }
             }
         }
     }

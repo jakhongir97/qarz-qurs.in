@@ -91,8 +91,12 @@ struct DebtDetailView: View {
                                 .background(statusColor(debt.status).opacity(0.2))
                                 .clipShape(RoundedRectangle(cornerRadius: 8))
 
-                            if let amount = debt.finalizedAmount ?? debt.targetAmount {
-                                Text("\(amount) UZS")
+                            if let amountMinor = parseAmount(debt.finalizedAmount ?? debt.targetAmount) {
+                                Text(MoneyCodec.currencyString(fromMinorUnits: amountMinor))
+                                    .font(.system(size: 32, weight: .bold))
+                                    .foregroundStyle(.white)
+                            } else if let amountRaw = debt.finalizedAmount ?? debt.targetAmount {
+                                Text("\(amountRaw) UZS")
                                     .font(.system(size: 32, weight: .bold))
                                     .foregroundStyle(.white)
                             }
@@ -118,10 +122,10 @@ struct DebtDetailView: View {
                                         .tint(.white)
 
                                     HStack {
-                                        Text("\(paid)")
+                                        Text(MoneyCodec.currencyString(fromMinorUnits: paid))
                                             .font(.system(size: 13, weight: .medium))
                                         Spacer()
-                                        Text("\(total)")
+                                        Text(MoneyCodec.currencyString(fromMinorUnits: total))
                                             .font(.system(size: 13, weight: .medium))
                                     }
                                     .foregroundStyle(Color(hex: "8E8E93"))
@@ -155,7 +159,7 @@ struct DebtDetailView: View {
                                             Spacer()
 
                                             if let planned = participant.plannedAmount {
-                                                Text("\(planned)")
+                                                Text(MoneyCodec.currencyString(fromMinorUnits: parseAmount(planned) ?? 0))
                                                     .font(.system(size: 14, weight: .bold))
                                                     .foregroundStyle(.white)
                                             }
@@ -280,5 +284,10 @@ struct DebtDetailView: View {
             return partial + (obligation.remainingAmount ?? max(obligation.amount - (obligation.amountPaid ?? 0), 0))
         }
         return remaining > 0 ? remaining : nil
+    }
+
+    private func parseAmount(_ amount: String?) -> Int? {
+        guard let amount else { return nil }
+        return MoneyCodec.minorUnits(fromMajorString: amount)
     }
 }

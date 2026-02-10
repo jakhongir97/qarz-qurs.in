@@ -15,13 +15,24 @@ struct PayTarget: Codable, Hashable {
     }
 }
 
-struct PayPreviewRequest: Codable {
+struct PayPreviewRequest: Encodable {
     let amount: Int
     let mode: PayMode
     let target: PayTarget?
+
+    enum CodingKeys: String, CodingKey {
+        case amount, mode, target
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeMinorUnits(amount, forKey: .amount)
+        try container.encode(mode, forKey: .mode)
+        try container.encodeIfPresent(target, forKey: .target)
+    }
 }
 
-struct PayExecuteRequest: Codable {
+struct PayExecuteRequest: Encodable {
     let amount: Int
     let mode: PayMode
     let target: PayTarget?
@@ -30,6 +41,14 @@ struct PayExecuteRequest: Codable {
     enum CodingKeys: String, CodingKey {
         case amount, mode, target
         case idempotencyKey = "idempotency_key"
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeMinorUnits(amount, forKey: .amount)
+        try container.encode(mode, forKey: .mode)
+        try container.encodeIfPresent(target, forKey: .target)
+        try container.encodeIfPresent(idempotencyKey, forKey: .idempotencyKey)
     }
 }
 
@@ -53,6 +72,17 @@ struct PayAllocation: Codable, Identifiable, Hashable {
         case allocateAmount = "allocate_amount"
         case remainingAfter = "remaining_after"
     }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        obligationId = try container.decode(Int.self, forKey: .obligationId)
+        sourceType = try container.decode(ObligationSourceType.self, forKey: .sourceType)
+        sourceId = try container.decode(Int.self, forKey: .sourceId)
+        creditorId = try container.decode(Int.self, forKey: .creditorId)
+        remainingBefore = try container.decodeMinorUnits(forKey: .remainingBefore)
+        allocateAmount = try container.decodeMinorUnits(forKey: .allocateAmount)
+        remainingAfter = try container.decodeMinorUnits(forKey: .remainingAfter)
+    }
 }
 
 struct PayPreviewResult: Codable, Hashable {
@@ -64,6 +94,13 @@ struct PayPreviewResult: Codable, Hashable {
         case allocations
         case totalAllocated = "total_allocated"
         case amountLeft = "amount_left"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        allocations = try container.decodeIfPresent([PayAllocation].self, forKey: .allocations) ?? []
+        totalAllocated = try container.decodeMinorUnits(forKey: .totalAllocated)
+        amountLeft = try container.decodeMinorUnits(forKey: .amountLeft)
     }
 }
 
@@ -82,6 +119,18 @@ struct PayExecutionResult: Codable, Hashable {
         case requestedAmount = "requested_amount"
         case totalAllocated = "total_allocated"
         case amountLeft = "amount_left"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        success = try container.decodeIfPresent(Bool.self, forKey: .success)
+        status = try container.decodeIfPresent(String.self, forKey: .status)
+        message = try container.decodeIfPresent(String.self, forKey: .message)
+        requestedAmount = try container.decodeMinorUnitsIfPresent(forKey: .requestedAmount)
+        totalAllocated = try container.decodeMinorUnitsIfPresent(forKey: .totalAllocated)
+        amountLeft = try container.decodeMinorUnitsIfPresent(forKey: .amountLeft)
+        allocations = try container.decodeIfPresent([PayAllocation].self, forKey: .allocations)
+        executed = try container.decodeIfPresent([PaymentExecution].self, forKey: .executed)
     }
 }
 
@@ -110,5 +159,19 @@ struct PaymentExecution: Codable, Hashable, Identifiable {
         case obligationRemaining = "obligation_remaining"
         case obligationStatus = "obligation_status"
         case idempotencyKey = "idempotency_key"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        paymentId = try container.decode(Int.self, forKey: .paymentId)
+        obligationId = try container.decode(Int.self, forKey: .obligationId)
+        payerId = try container.decode(Int.self, forKey: .payerId)
+        amount = try container.decodeMinorUnits(forKey: .amount)
+        paidAt = try container.decodeIfPresent(String.self, forKey: .paidAt)
+        obligationAmount = try container.decodeMinorUnitsIfPresent(forKey: .obligationAmount)
+        obligationAmountPaid = try container.decodeMinorUnitsIfPresent(forKey: .obligationAmountPaid)
+        obligationRemaining = try container.decodeMinorUnitsIfPresent(forKey: .obligationRemaining)
+        obligationStatus = try container.decodeIfPresent(Int.self, forKey: .obligationStatus)
+        idempotencyKey = try container.decodeIfPresent(String.self, forKey: .idempotencyKey)
     }
 }

@@ -84,11 +84,14 @@ struct DebtRow: View {
             
             VStack(alignment: .trailing, spacing: 2) {
                 if let amount = debt.finalizedAmount ?? debt.targetAmount {
-                    Text(amount)
+                    Text(MoneyCodec.minorUnits(fromMajorString: amount).map { MoneyCodec.currencyString(fromMinorUnits: $0) } ?? amount)
                         .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(statusColor)
                 } else if let perMember = debt.perMemberAmount {
-                    Text("\(perMember) / person")
+                    let text = MoneyCodec.minorUnits(fromMajorString: perMember)
+                        .map { "\(MoneyCodec.currencyString(fromMinorUnits: $0)) / person" }
+                        ?? "\(perMember) / person"
+                    Text(text)
                         .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(statusColor)
                 }
