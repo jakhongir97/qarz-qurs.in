@@ -26,8 +26,8 @@ struct Obligation: Codable, Identifiable, Hashable {
 }
 
 enum ObligationSourceType: Int, Codable {
-    case debt = 1
-    case expense = 2
+    case expense = 1
+    case debt = 2
     case expenseBundle = 3
     
     var title: String {

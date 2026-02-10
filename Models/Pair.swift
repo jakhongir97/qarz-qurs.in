@@ -6,6 +6,8 @@ struct Pair: Codable, Identifiable, Hashable {
     let userMaxId: Int?
     let other: PairUser?
     let users: [PairUser]?
+    let currentUserOwesSum: Int?
+    let currentUserTakesSum: Int?
     let createdAt: String?
     let updatedAt: String?
 
@@ -13,6 +15,8 @@ struct Pair: Codable, Identifiable, Hashable {
         case id, other, users
         case userMinId = "user_min_id"
         case userMaxId = "user_max_id"
+        case currentUserOwesSum = "current_user_owes_sum"
+        case currentUserTakesSum = "current_user_takes_sum"
         case createdAt = "created_at"
         case updatedAt = "updated_at"
     }

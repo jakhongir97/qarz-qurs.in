@@ -1,6 +1,12 @@
 import SwiftUI
 import UIKit
 
+private struct TargetedPayRequest: Identifiable {
+    let id = UUID()
+    let target: PayTarget
+    let defaultAmount: Int?
+}
+
 struct GroupDetailChatView: View {
     let groupId: Int
     @StateObject private var viewModel: GroupDetailViewModel
@@ -17,6 +23,7 @@ struct GroupDetailChatView: View {
     @State private var intentError: String?
     @State private var isSubmittingIntent = false
     @State private var selectedSummary: ChatSummaryItem?
+    @State private var targetedPayRequest: TargetedPayRequest?
 
     init(groupId: Int) {
         self.groupId = groupId
@@ -139,6 +146,17 @@ struct GroupDetailChatView: View {
         .sheet(item: $selectedSummary) { summary in
             ChatItemSummarySheet(summary: summary)
         }
+        .sheet(item: $targetedPayRequest, onDismiss: {
+            Task { await viewModel.fetchGroupDetails() }
+        }) { request in
+            PayFlowView(
+                scope: .group(groupId),
+                allowTargetSelection: false,
+                defaultAmount: request.defaultAmount,
+                defaultMode: .target,
+                fixedTarget: request.target
+            )
+        }
         .sheet(isPresented: $showIntentSheet) {
             if pendingIntent != nil {
                 ChatIntentSheet(
@@ -184,12 +202,17 @@ struct GroupDetailChatView: View {
                         let detail = expenseDetail(for: expense)
                         Button {
                             let canFinalize = expense.status == .draft
+                            let canPay = expense.status == .finalized && payableAmount(for: expense) != nil
                             let finalizeAction: (() async -> Bool)? = canFinalize ? {
                                 let success = await expensesViewModel.finalizeExpense(expenseId: expense.id)
                                 if success {
                                     await viewModel.fetchGroupDetails()
                                 }
                                 return success
+                            } : nil
+                            let payAction: (() -> Void)? = canPay ? {
+                                selectedSummary = nil
+                                targetedPayRequest = makeTargetedPayRequest(for: expense)
                             } : nil
                             selectedSummary = ChatSummaryItem(
                                 id: "expense-\(expense.id)",
@@ -201,6 +224,9 @@ struct GroupDetailChatView: View {
                                 finalizeTitle: "Finalize Expense",
                                 finalizedStatusText: ExpenseStatus.finalized.title.uppercased(),
                                 onFinalize: finalizeAction,
+                                canPay: canPay,
+                                payTitle: "Pay This Expense",
+                                onPay: payAction,
                                 detail: detail?.text,
                                 meta: expenseMeta(for: expense),
                                 sender: displayName(for: expense.creatorId),
@@ -225,13 +251,18 @@ struct GroupDetailChatView: View {
                         let outgoing = debt.creatorId == currentUserId
                         let detail = debtDetail(for: debt)
                         Button {
-                            let canFinalize = debt.status == .draft
+                            let canFinalize = debt.status == .draft && debt.creatorId == currentUserId
+                            let canPay = debt.status == .active && payableAmount(for: debt) != nil
                             let finalizeAction: (() async -> Bool)? = canFinalize ? {
                                 let success = await debtsViewModel.finalizeDebt(debtId: debt.id)
                                 if success {
                                     await viewModel.fetchGroupDetails()
                                 }
                                 return success
+                            } : nil
+                            let payAction: (() -> Void)? = canPay ? {
+                                selectedSummary = nil
+                                targetedPayRequest = makeTargetedPayRequest(for: debt)
                             } : nil
                             selectedSummary = ChatSummaryItem(
                                 id: "debt-\(debt.id)",
@@ -243,6 +274,9 @@ struct GroupDetailChatView: View {
                                 finalizeTitle: "Finalize Debt",
                                 finalizedStatusText: DebtStatus.active.title.uppercased(),
                                 onFinalize: finalizeAction,
+                                canPay: canPay,
+                                payTitle: "Pay This Debt",
+                                onPay: payAction,
                                 detail: detail?.text,
                                 meta: debtMeta(for: debt),
                                 sender: displayName(for: debt.creatorId),
@@ -464,13 +498,14 @@ struct GroupDetailChatView: View {
         }
         let total = debtDisplayAmount(debt)
         guard total > 0 else { return nil }
-        if debt.borrowerId == userId { return -total }
+        if debt.borrowerId == userId { return total }
         if let participants = debt.participants,
            let match = participants.first(where: { $0.userId == userId }),
            let planned = parseAmount(match.plannedAmount) {
-            return planned
+            return -planned
         }
-        return total
+        if debt.participants != nil { return nil }
+        return -total
     }
 
     private func expenseShareAmount(_ expense: Expense, userId: Int) -> Int? {
@@ -517,6 +552,34 @@ struct GroupDetailChatView: View {
         return nil
     }
 
+    private func payableAmount(for expense: Expense) -> Int? {
+        guard let currentUserId,
+              let net = netAmount(for: expense, userId: currentUserId),
+              net < 0 else { return nil }
+        return -net
+    }
+
+    private func payableAmount(for debt: Debt) -> Int? {
+        guard let currentUserId,
+              let net = netAmount(for: debt, userId: currentUserId),
+              net < 0 else { return nil }
+        return -net
+    }
+
+    private func makeTargetedPayRequest(for expense: Expense) -> TargetedPayRequest {
+        TargetedPayRequest(
+            target: PayTarget(sourceType: .expense, sourceId: expense.id),
+            defaultAmount: payableAmount(for: expense)
+        )
+    }
+
+    private func makeTargetedPayRequest(for debt: Debt) -> TargetedPayRequest {
+        TargetedPayRequest(
+            target: PayTarget(sourceType: .debt, sourceId: debt.id),
+            defaultAmount: payableAmount(for: debt)
+        )
+    }
+
     private func formatCurrency(_ amount: Int) -> String {
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
@@ -553,7 +616,7 @@ struct GroupDetailChatView: View {
     }
 
     private func submitIntent() {
-        guard var intent = pendingIntent else { return }
+        guard let intent = pendingIntent else { return }
         isSubmittingIntent = true
         Task {
             let amountText = String(intent.amount)
@@ -561,7 +624,7 @@ struct GroupDetailChatView: View {
             switch intent.type {
             case .debt:
                 guard let borrowerId = borrowerId(from: intent),
-                      let lenderIds = lenderIds(from: intent),
+                      let lenderIds = lenderIds(from: intent, borrowerId: borrowerId),
                       !lenderIds.isEmpty else {
                     await MainActor.run {
                         isSubmittingIntent = false
@@ -569,7 +632,16 @@ struct GroupDetailChatView: View {
                     }
                     return
                 }
-                success = await debtsViewModel.createDebt(title: intent.title, amount: amountText, borrowerId: borrowerId, lenderIds: lenderIds)
+                success = await debtsViewModel.createDebt(
+                    title: intent.title,
+                    amount: amountText,
+                    borrowerId: borrowerId,
+                    lenderIds: lenderIds,
+                    mode: intent.debtMode,
+                    splitType: intent.debtSplitType,
+                    customAmountsByLenderId: intent.debtCustomAmounts,
+                    note: intent.rawText
+                )
             case .expense:
                 guard let participants = expenseParticipants(from: intent), !participants.isEmpty else {
                     await MainActor.run {
@@ -595,15 +667,29 @@ struct GroupDetailChatView: View {
     }
 
     private func borrowerId(from intent: ChatIntent) -> Int? {
-        guard let currentUserId else { return nil }
-        guard let counterpartyId = intent.counterpartyId else { return nil }
-        return intent.isBorrowerCurrentUser ? currentUserId : counterpartyId
+        if intent.isBorrowerCurrentUser {
+            return currentUserId
+        }
+        return intent.counterpartyId
     }
 
-    private func lenderIds(from intent: ChatIntent) -> [Int]? {
-        guard let currentUserId else { return nil }
-        guard let counterpartyId = intent.counterpartyId else { return nil }
-        return intent.isBorrowerCurrentUser ? [counterpartyId] : [currentUserId]
+    private func lenderIds(from intent: ChatIntent, borrowerId: Int) -> [Int]? {
+        let validMemberIds = Set(viewModel.members.map(\.userId))
+        var selected = intent.participantIds.intersection(validMemberIds)
+        selected.remove(borrowerId)
+
+        if selected.isEmpty {
+            if intent.isBorrowerCurrentUser,
+               let counterpartyId = intent.counterpartyId,
+               counterpartyId != borrowerId {
+                selected = [counterpartyId]
+            } else if let currentUserId, currentUserId != borrowerId {
+                selected = [currentUserId]
+            }
+        }
+
+        let lenderIds = Array(selected).sorted()
+        return lenderIds.isEmpty ? nil : lenderIds
     }
 
     private func expenseParticipants(from intent: ChatIntent) -> [Int]? {

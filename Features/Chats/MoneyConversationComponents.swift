@@ -63,6 +63,7 @@ struct MoneyConversationListRow: View {
     let avatar: String
     let title: String
     let subtitle: String
+    let subtitleColor: Color
     let typeLabel: String
     let typeColor: Color
 
@@ -85,7 +86,7 @@ struct MoneyConversationListRow: View {
 
                 Text(subtitle)
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(subtitleColor)
                     .lineLimit(1)
             }
 
@@ -214,6 +215,9 @@ struct ChatSummaryItem: Identifiable {
     let finalizeTitle: String?
     let finalizedStatusText: String?
     let onFinalize: (() async -> Bool)?
+    let canPay: Bool
+    let payTitle: String?
+    let onPay: (() -> Void)?
     let detail: String?
     let meta: String?
     let sender: String?
@@ -225,6 +229,7 @@ struct ChatItemSummarySheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var statusText: String
     @State private var canFinalize: Bool
+    @State private var canPay: Bool
     @State private var isSubmitting = false
     @State private var errorMessage: String?
 
@@ -232,6 +237,7 @@ struct ChatItemSummarySheet: View {
         self.summary = summary
         _statusText = State(initialValue: summary.status ?? "")
         _canFinalize = State(initialValue: summary.canFinalize)
+        _canPay = State(initialValue: summary.canPay)
     }
 
     var body: some View {
@@ -270,22 +276,30 @@ struct ChatItemSummarySheet: View {
                     }
                 }
 
-                if canFinalize, let finalizeTitle = summary.finalizeTitle, let onFinalize = summary.onFinalize {
+                if canPay || (canFinalize && summary.finalizeTitle != nil && summary.onFinalize != nil) {
                     Section("Actions") {
-                        Button {
-                            Task { await finalize(using: onFinalize) }
-                        } label: {
-                            if isSubmitting {
-                                HStack {
-                                    Spacer()
-                                    ProgressView()
-                                    Spacer()
-                                }
-                            } else {
-                                Text(finalizeTitle)
+                        if canPay, let payTitle = summary.payTitle, let onPay = summary.onPay {
+                            Button(payTitle) {
+                                pay(using: onPay)
                             }
                         }
-                        .disabled(isSubmitting)
+
+                        if canFinalize, let finalizeTitle = summary.finalizeTitle, let onFinalize = summary.onFinalize {
+                            Button {
+                                Task { await finalize(using: onFinalize) }
+                            } label: {
+                                if isSubmitting {
+                                    HStack {
+                                        Spacer()
+                                        ProgressView()
+                                        Spacer()
+                                    }
+                                } else {
+                                    Text(finalizeTitle)
+                                }
+                            }
+                            .disabled(isSubmitting)
+                        }
                     }
                 }
             }
@@ -318,6 +332,14 @@ struct ChatItemSummarySheet: View {
             canFinalize = false
         } else {
             errorMessage = "Please try again."
+        }
+    }
+
+    private func pay(using action: @escaping () -> Void) {
+        canPay = false
+        dismiss()
+        DispatchQueue.main.async {
+            action()
         }
     }
 

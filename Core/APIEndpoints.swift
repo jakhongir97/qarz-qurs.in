@@ -12,7 +12,6 @@ struct APIEndpoints {
         case updateName
         case deleteAccount
         case users
-        case enums
         case contacts
         case syncContacts
         case inviteContact
@@ -67,7 +66,6 @@ struct APIEndpoints {
             case .updateName: return "/me/name"
             case .deleteAccount: return "/me"
             case .users: return "/users"
-            case .enums: return "/enums"
             case .contacts: return "/contacts"
             case .syncContacts: return "/contacts/sync"
             case .inviteContact: return "/contacts/invite"

@@ -9,14 +9,25 @@ struct AppGroup: Codable, Identifiable, Hashable {
     let description: String?
     let status: GroupStatus
     let ownerId: Int
+    let currentUserOwesSum: Int?
+    let currentUserTakesSum: Int?
+    let currentUserObligations: GroupCurrentUserObligations?
     let createdAt: String?
     let members: [GroupMember]? // Optional summary
     
     enum CodingKeys: String, CodingKey {
         case id, title, description, status, members
         case ownerId = "owner_id"
+        case currentUserOwesSum = "current_user_owes_sum"
+        case currentUserTakesSum = "current_user_takes_sum"
+        case currentUserObligations = "current_user_obligations"
         case createdAt = "created_at"
     }
+}
+
+struct GroupCurrentUserObligations: Codable, Hashable {
+    let takes: Int?
+    let owes: Int?
 }
 
 struct GroupListResponse: Codable {

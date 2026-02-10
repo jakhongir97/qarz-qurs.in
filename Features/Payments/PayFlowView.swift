@@ -5,6 +5,7 @@ struct PayFlowView: View {
     let allowTargetSelection: Bool
     let defaultAmount: Int?
     let defaultMode: PayMode
+    let fixedTarget: PayTarget?
 
     @StateObject private var viewModel: PayViewModel
     @Environment(\.dismiss) private var dismiss
@@ -15,13 +16,24 @@ struct PayFlowView: View {
     @State private var targetType: ObligationSourceType = .expense
     @State private var targetIdText: String = ""
 
-    init(scope: ScopeContext, allowTargetSelection: Bool = true, defaultAmount: Int? = nil, defaultMode: PayMode = .all) {
+    init(
+        scope: ScopeContext,
+        allowTargetSelection: Bool = true,
+        defaultAmount: Int? = nil,
+        defaultMode: PayMode = .all,
+        fixedTarget: PayTarget? = nil
+    ) {
         self.scope = scope
         self.allowTargetSelection = allowTargetSelection
         self.defaultAmount = defaultAmount
         self.defaultMode = defaultMode
+        self.fixedTarget = fixedTarget
         _viewModel = StateObject(wrappedValue: PayViewModel(scope: scope))
-        _mode = State(initialValue: defaultMode)
+        _mode = State(initialValue: fixedTarget == nil ? defaultMode : .target)
+        if let fixedTarget {
+            _targetType = State(initialValue: fixedTarget.sourceType)
+            _targetIdText = State(initialValue: String(fixedTarget.sourceId))
+        }
     }
 
     var body: some View {
@@ -33,16 +45,18 @@ struct PayFlowView: View {
                 ScrollView {
                     VStack(spacing: 20) {
                         amountSection
-                        Text("Auto-allocates across outstanding debts, expenses, and bundles.")
+                        Text(fixedTarget == nil
+                             ? "Auto-allocates across outstanding debts, expenses, and bundles."
+                             : "Applies payment only to the selected target.")
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
 
-                        if allowTargetSelection {
+                        if allowTargetSelection && fixedTarget == nil {
                             modeSection
                         }
 
-                        if allowTargetSelection && mode == .target {
+                        if allowTargetSelection && fixedTarget == nil && mode == .target {
                             targetSection
                         }
 
@@ -103,6 +117,9 @@ struct PayFlowView: View {
             .onAppear {
                 if let defaultAmount {
                     amountText = String(defaultAmount)
+                }
+                if fixedTarget != nil {
+                    mode = .target
                 }
             }
         }
@@ -257,6 +274,9 @@ struct PayFlowView: View {
     }
 
     private func makeTargetIfNeeded() -> PayTarget? {
+        if let fixedTarget {
+            return fixedTarget
+        }
         guard allowTargetSelection, mode == .target else { return nil }
         let targetId = Int(targetIdText) ?? 0
         guard targetId > 0 else { return nil }

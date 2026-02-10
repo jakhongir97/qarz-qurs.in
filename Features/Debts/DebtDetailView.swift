@@ -58,6 +58,7 @@ struct DebtDetailView: View {
     let scope: ScopeContext
     let debtId: Int
     @StateObject private var viewModel: DebtsViewModel
+    @EnvironmentObject private var appState: AppState
     @State private var showPaymentSheet: Bool = false
 
     init(scope: ScopeContext, debtId: Int) {
@@ -179,6 +180,13 @@ struct DebtDetailView: View {
                             .padding(.horizontal, 24)
                         }
 
+                        if debt.status == .active && suggestedPayAmount == nil {
+                            Text("No open obligations for you on this debt right now.")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 24)
+                        }
+
                         if debt.status == .settled || debt.status == .cancelled {
                             Text("This debt is no longer active.")
                                 .font(.system(size: 13, weight: .medium))
@@ -199,8 +207,16 @@ struct DebtDetailView: View {
         .onAppear {
             Task { await viewModel.fetchDebtDetails(debtId: debtId) }
         }
-        .sheet(isPresented: $showPaymentSheet) {
-            DebtPaymentView(debtId: debtId, viewModel: viewModel)
+        .sheet(isPresented: $showPaymentSheet, onDismiss: {
+            Task { await viewModel.fetchDebtDetails(debtId: debtId) }
+        }) {
+            PayFlowView(
+                scope: scope,
+                allowTargetSelection: false,
+                defaultAmount: suggestedPayAmount,
+                defaultMode: .target,
+                fixedTarget: PayTarget(sourceType: .debt, sourceId: debtId)
+            )
         }
     }
 
@@ -235,12 +251,14 @@ struct DebtDetailView: View {
     private func debtNextStep(for debt: Debt) -> (subtitle: String, buttonTitle: String, action: () -> Void)? {
         switch debt.status {
         case .draft:
+            guard debt.creatorId == appState.currentUser?.id else { return nil }
             return (
                 "Finalize to activate lender obligations and repayment tracking.",
                 "Finalize Debt",
                 { Task { _ = await viewModel.finalizeDebt(debtId: debt.id) } }
             )
         case .active:
+            guard suggestedPayAmount != nil else { return nil }
             return (
                 "Record repayments as they happen. Progress updates in this thread.",
                 "Make Payment",
@@ -249,5 +267,18 @@ struct DebtDetailView: View {
         case .settled, .cancelled:
             return nil
         }
+    }
+
+    private var suggestedPayAmount: Int? {
+        guard let currentUserId = appState.currentUser?.id else { return nil }
+        guard let debt = viewModel.selectedDebt else { return nil }
+        guard let obligations = debt.obligations, !obligations.isEmpty else { return nil }
+        let remaining = obligations.reduce(0) { partial, obligation in
+            guard obligation.debtorId == currentUserId || obligation.fromUserId == currentUserId else {
+                return partial
+            }
+            return partial + (obligation.remainingAmount ?? max(obligation.amount - (obligation.amountPaid ?? 0), 0))
+        }
+        return remaining > 0 ? remaining : nil
     }
 }

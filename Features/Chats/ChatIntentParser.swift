@@ -16,6 +16,9 @@ struct ChatIntent: Identifiable {
     var counterpartyId: Int?
     var participantIds: Set<Int>
     var isBorrowerCurrentUser: Bool
+    var debtMode: DebtMode
+    var debtSplitType: SplitType
+    var debtCustomAmounts: [Int: Int]
 
     static var empty: ChatIntent {
         ChatIntent(
@@ -27,7 +30,10 @@ struct ChatIntent: Identifiable {
             counterpartyName: nil,
             counterpartyId: nil,
             participantIds: [],
-            isBorrowerCurrentUser: true
+            isBorrowerCurrentUser: true,
+            debtMode: .collectOnly,
+            debtSplitType: .equal,
+            debtCustomAmounts: [:]
         )
     }
 }
@@ -94,7 +100,10 @@ struct ChatIntentParser {
             counterpartyName: counterpartyName,
             counterpartyId: counterpartyId,
             participantIds: participantIds,
-            isBorrowerCurrentUser: isBorrowerCurrentUser
+            isBorrowerCurrentUser: isBorrowerCurrentUser,
+            debtMode: .collectOnly,
+            debtSplitType: .equal,
+            debtCustomAmounts: [:]
         )
 
         return .success(intent)

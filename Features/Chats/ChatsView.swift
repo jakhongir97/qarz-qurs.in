@@ -1,11 +1,17 @@
 import SwiftUI
 
 struct ChatsView: View {
+    private struct ChatListSummary {
+        let text: String
+        let color: Color
+    }
+
     @Binding var hideBottomButtons: Bool
     @StateObject private var groupsViewModel = GroupsViewModel()
     @StateObject private var pairsViewModel = PairsViewModel()
     @State private var showContacts = false
     @State private var showCreateGroup = false
+    @EnvironmentObject private var appState: AppState
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -29,6 +35,7 @@ struct ChatsView: View {
                     } else {
                         LazyVStack(spacing: 12) {
                             ForEach(pairsViewModel.pairs) { pair in
+                                let summary = pairSummary(for: pair)
                                 NavigationLink(
                                     destination: PairChatView(pairId: pair.id)
                                         .onAppear { hideBottomButtons = true }
@@ -37,7 +44,8 @@ struct ChatsView: View {
                                     MoneyConversationListRow(
                                         avatar: initials(from: pairDisplayName(pair)),
                                         title: pairDisplayName(pair),
-                                        subtitle: "Draft, finalize, and settle in chat",
+                                        subtitle: summary.text,
+                                        subtitleColor: summary.color,
                                         typeLabel: "PAIR",
                                         typeColor: Color(hex: "3B82F6")
                                     )
@@ -61,6 +69,7 @@ struct ChatsView: View {
                     } else {
                         LazyVStack(spacing: 12) {
                             ForEach(groupsViewModel.groups) { group in
+                                let summary = groupSummary(for: group)
                                 NavigationLink(
                                     destination: GroupDetailChatView(groupId: group.id)
                                         .onAppear { hideBottomButtons = true }
@@ -69,7 +78,8 @@ struct ChatsView: View {
                                     MoneyConversationListRow(
                                         avatar: initials(from: group.title),
                                         title: group.title,
-                                        subtitle: group.description ?? "Draft, finalize, and settle in chat",
+                                        subtitle: summary.text,
+                                        subtitleColor: summary.color,
                                         typeLabel: "GROUP",
                                         typeColor: Color(hex: "10B981")
                                     )
@@ -118,6 +128,111 @@ struct ChatsView: View {
         async let groupsTask: Void = groupsViewModel.fetchGroups(forceRefresh: forceRefresh)
         async let pairsTask: Void = pairsViewModel.fetchPairs(forceRefresh: forceRefresh)
         _ = await (groupsTask, pairsTask)
+    }
+
+    private func pairDisplayName(_ pair: Pair) -> String {
+        if let name = cleanedName(pair.other?.fullName) {
+            return name
+        }
+
+        if let users = pair.users {
+            if let currentUserId = appState.currentUser?.id,
+               let otherName = users.first(where: { $0.id != currentUserId }).flatMap({ cleanedName($0.fullName) }) {
+                return otherName
+            }
+
+            if let firstNamed = users.compactMap({ cleanedName($0.fullName) }).first {
+                return firstNamed
+            }
+        }
+
+        if let currentUserId = appState.currentUser?.id {
+            if let otherId = [pair.userMinId, pair.userMaxId].compactMap({ $0 }).first(where: { $0 != currentUserId }) {
+                return "User #\(otherId)"
+            }
+        }
+
+        if let knownId = pair.userMinId ?? pair.userMaxId {
+            return "User #\(knownId)"
+        }
+
+        return "User"
+    }
+
+    private func cleanedName(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return value.isEmpty ? nil : value
+    }
+
+    private func pairSummary(for pair: Pair) -> ChatListSummary {
+        let fallback = ChatListSummary(
+            text: "Draft, finalize, and settle in chat",
+            color: .secondary
+        )
+        guard let balance = pairBalance(for: pair) else { return fallback }
+        return summaryFromBalance(balance)
+    }
+
+    private func groupSummary(for group: AppGroup) -> ChatListSummary {
+        let fallback = ChatListSummary(
+            text: group.description ?? "Draft, finalize, and settle in chat",
+            color: .secondary
+        )
+        guard let balance = groupBalance(for: group) else { return fallback }
+        return summaryFromBalance(balance)
+    }
+
+    private func pairBalance(for pair: Pair) -> (owes: Int, gets: Int)? {
+        if let cached = pairsViewModel.balanceByPairId[pair.id] {
+            return cached
+        }
+        return makeBalance(owes: pair.currentUserOwesSum, gets: pair.currentUserTakesSum)
+    }
+
+    private func groupBalance(for group: AppGroup) -> (owes: Int, gets: Int)? {
+        if let cached = groupsViewModel.balanceByGroupId[group.id] {
+            return cached
+        }
+        return makeBalance(
+            owes: group.currentUserOwesSum ?? group.currentUserObligations?.owes,
+            gets: group.currentUserTakesSum ?? group.currentUserObligations?.takes
+        )
+    }
+
+    private func makeBalance(owes: Int?, gets: Int?) -> (owes: Int, gets: Int)? {
+        guard owes != nil || gets != nil else { return nil }
+        return (max(owes ?? 0, 0), max(gets ?? 0, 0))
+    }
+
+    private func summaryFromBalance(_ balance: (owes: Int, gets: Int)) -> ChatListSummary {
+        let net = balance.gets - balance.owes
+        if net > 0 {
+            return ChatListSummary(
+                text: "You get \(formatMinorCurrency(net))",
+                color: AppColors.success
+            )
+        }
+        if net < 0 {
+            return ChatListSummary(
+                text: "You owe \(formatMinorCurrency(-net))",
+                color: AppColors.error
+            )
+        }
+        return ChatListSummary(text: "Settled", color: .secondary)
+    }
+
+    private func formatMinorCurrency(_ minorAmount: Int) -> String {
+        let major = minorAmount / 100
+        let fractional = minorAmount % 100
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.groupingSeparator = " "
+        let majorText = formatter.string(from: NSNumber(value: major)) ?? "\(major)"
+        if fractional == 0 {
+            return "\(majorText) UZS"
+        }
+        return "\(majorText).\(String(format: "%02d", fractional)) UZS"
     }
 }
 
@@ -192,10 +307,6 @@ private struct ChatsLoadingCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .chatCardStyle(cornerRadius: 20)
     }
-}
-
-private func pairDisplayName(_ pair: Pair) -> String {
-    pair.other?.fullName ?? "Direct chat"
 }
 
 private func initials(from name: String) -> String {

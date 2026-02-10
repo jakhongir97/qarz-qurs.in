@@ -43,7 +43,16 @@ class DebtsViewModel: ObservableObject {
         }
     }
 
-    func createDebt(title: String, amount: String, borrowerId: Int, lenderIds: [Int]) async -> Bool {
+    func createDebt(
+        title: String,
+        amount: String,
+        borrowerId: Int,
+        lenderIds: [Int],
+        mode: DebtMode = .repayExact,
+        splitType: SplitType = .custom,
+        customAmountsByLenderId: [Int: Int] = [:],
+        note: String? = "Created from app"
+    ) async -> Bool {
         guard !title.isEmpty, !amount.isEmpty, !lenderIds.isEmpty else {
             errorMessage = "Title, Amount, and at least one lender are required"
             return false
@@ -62,20 +71,35 @@ class DebtsViewModel: ObservableObject {
                 errorMessage = "Enter a valid amount"
                 return false
             }
-            let perPersonAmount = sanitizedAmount / max(lenderIds.count, 1)
-
-            let participants = lenderIds.map { userId in
-                Participation(userId: userId, plannedAmount: String(perPersonAmount))
+            let uniqueLenderIds = Array(Set(lenderIds.filter { $0 != borrowerId })).sorted()
+            guard !uniqueLenderIds.isEmpty else {
+                isLoading = false
+                errorMessage = "Borrower cannot be a participant"
+                return false
+            }
+            if splitType == .equal && sanitizedAmount < uniqueLenderIds.count {
+                isLoading = false
+                errorMessage = "Amount is too small for equal split"
+                return false
             }
 
-            let request = CreateDebtRequest(
+            let trimmedNote: String? = {
+                guard let note else { return nil }
+                let cleaned = note.trimmingCharacters(in: .whitespacesAndNewlines)
+                return cleaned.isEmpty ? nil : cleaned
+            }()
+
+            let request = buildGroupDebtRequest(
                 title: title,
-                note: "Created from app",
+                note: trimmedNote,
                 borrowerId: borrowerId,
-                mode: 2,
-                splitType: 2,
-                participants: participants
+                mode: mode,
+                splitType: splitType,
+                targetAmount: sanitizedAmount,
+                lenderIds: uniqueLenderIds,
+                customAmountsByLenderId: customAmountsByLenderId
             )
+
             let response: APIResponse<Debt> = try await APIClient.shared.request(
                 .createDebt(groupId: groupId),
                 method: "POST",
@@ -93,7 +117,7 @@ class DebtsViewModel: ObservableObject {
         }
     }
 
-    func createPairDebt(title: String, amount: String, mode: DebtMode = .collectOnly) async -> Bool {
+    func createPairDebt(title: String, amount: String, mode: DebtMode = .collectOnly, note: String? = nil) async -> Bool {
         guard !title.isEmpty, !amount.isEmpty else {
             errorMessage = "Title and Amount are required"
             return false
@@ -113,7 +137,7 @@ class DebtsViewModel: ObservableObject {
         isLoading = true
 
         do {
-            let request = CreatePairDebtRequest(title: title, amount: sanitizedAmount, note: nil, mode: mode.rawValue)
+            let request = CreatePairDebtRequest(title: title, amount: sanitizedAmount, note: note, mode: mode.rawValue)
             let response: APIResponse<Debt> = try await APIClient.shared.request(
                 .createPairDebt(pairId: pairId),
                 method: "POST",
@@ -211,30 +235,100 @@ class DebtsViewModel: ObservableObject {
             return .pairPayExecute(pairId: pairId)
         }
     }
-}
 
-struct CreateDebtRequest: Codable {
-    let title: String
-    let note: String
-    let borrowerId: Int
-    let mode: Int
-    let splitType: Int
-    let participants: [Participation]
+    private func buildGroupDebtRequest(
+        title: String,
+        note: String?,
+        borrowerId: Int,
+        mode: DebtMode,
+        splitType: SplitType,
+        targetAmount: Int,
+        lenderIds: [Int],
+        customAmountsByLenderId: [Int: Int]
+    ) -> Encodable {
+        if splitType == .equal {
+            let count = lenderIds.count
+            let perMemberAmount = targetAmount / count
+            return CreateDebtEqualRequest(
+                title: title,
+                note: note,
+                borrowerId: borrowerId,
+                mode: mode.rawValue,
+                splitType: splitType.rawValue,
+                perMemberAmount: String(perMemberAmount),
+                participants: lenderIds
+            )
+        }
 
-    enum CodingKeys: String, CodingKey {
-        case title, note, participants, mode
-        case borrowerId = "borrower_id"
-        case splitType = "split_type"
+        let defaultSplit = distributeAmount(targetAmount, across: lenderIds)
+        let participants = lenderIds.map { userId in
+            DebtPlannedParticipant(
+                userId: userId,
+                plannedAmount: max(customAmountsByLenderId[userId] ?? defaultSplit[userId] ?? 0, 1)
+            )
+        }
+
+        return CreateDebtCustomRequest(
+            title: title,
+            note: note,
+            borrowerId: borrowerId,
+            mode: mode.rawValue,
+            splitType: splitType.rawValue,
+            participants: participants
+        )
+    }
+
+    private func distributeAmount(_ amount: Int, across participantIds: [Int]) -> [Int: Int] {
+        guard !participantIds.isEmpty else { return [:] }
+        let base = amount / participantIds.count
+        let remainder = amount % participantIds.count
+        var result: [Int: Int] = [:]
+        for (index, userId) in participantIds.enumerated() {
+            result[userId] = base + (index < remainder ? 1 : 0)
+        }
+        return result
     }
 }
 
-struct Participation: Codable {
+private struct CreateDebtEqualRequest: Encodable {
+    let title: String
+    let note: String?
+    let borrowerId: Int
+    let mode: Int
+    let splitType: Int
+    let perMemberAmount: String
+    let participants: [Int]
+
+    enum CodingKeys: String, CodingKey {
+        case title, note, mode, participants
+        case borrowerId = "borrower_id"
+        case splitType = "split_type"
+        case perMemberAmount = "per_member_amount"
+    }
+}
+
+private struct DebtPlannedParticipant: Encodable {
     let userId: Int
-    let plannedAmount: String
+    let plannedAmount: Int
 
     enum CodingKeys: String, CodingKey {
         case userId = "user_id"
         case plannedAmount = "planned_amount"
+    }
+}
+
+private struct CreateDebtCustomRequest: Encodable {
+    let title: String
+    let note: String?
+    let borrowerId: Int
+    let mode: Int
+    let splitType: Int
+    let participants: [DebtPlannedParticipant]
+
+    enum CodingKeys: String, CodingKey {
+        case title, note, mode, participants
+        case borrowerId = "borrower_id"
+        case splitType = "split_type"
     }
 }
 

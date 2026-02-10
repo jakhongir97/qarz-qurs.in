@@ -74,6 +74,7 @@ struct ExpenseDetailView: View {
     let scope: ScopeContext
     let expense: Expense
     @StateObject private var viewModel: ExpensesViewModel
+    @EnvironmentObject private var appState: AppState
     @State private var showPaymentSheet = false
 
     init(scope: ScopeContext, expense: Expense) {
@@ -84,6 +85,10 @@ struct ExpenseDetailView: View {
 
     private var currentExpense: Expense {
         viewModel.selectedExpense ?? expense
+    }
+
+    private var currentUserId: Int? {
+        appState.currentUser?.id
     }
 
     var body: some View {
@@ -181,6 +186,13 @@ struct ExpenseDetailView: View {
                         .padding(.horizontal, 24)
                     }
 
+                    if currentExpense.status == .finalized && suggestedPayAmount == nil {
+                        Text("No open obligations for you on this expense right now.")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 24)
+                    }
+
                     if currentExpense.status == .closed {
                         Text("This expense is closed.")
                             .font(.system(size: 13, weight: .medium))
@@ -194,8 +206,19 @@ struct ExpenseDetailView: View {
         }
         .navigationTitle("Expense Details")
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $showPaymentSheet) {
-            ExpensePaymentView(expenseId: currentExpense.id, viewModel: viewModel)
+        .sheet(isPresented: $showPaymentSheet, onDismiss: {
+            Task {
+                await viewModel.fetchExpenseDetails(expenseId: expense.id)
+                await viewModel.fetchExpensePayments(expenseId: expense.id)
+            }
+        }) {
+            PayFlowView(
+                scope: scope,
+                allowTargetSelection: false,
+                defaultAmount: suggestedPayAmount,
+                defaultMode: .target,
+                fixedTarget: PayTarget(sourceType: .expense, sourceId: currentExpense.id)
+            )
         }
         .task {
             await viewModel.fetchExpenseDetails(expenseId: expense.id)
@@ -241,6 +264,7 @@ struct ExpenseDetailView: View {
                 { Task { _ = await viewModel.finalizeExpense(expenseId: currentExpense.id) } }
             )
         case .finalized:
+            guard suggestedPayAmount != nil else { return nil }
             return (
                 "Submit payments as they happen. Progress updates automatically.",
                 "Make Payment",
@@ -255,6 +279,19 @@ struct ExpenseDetailView: View {
         case .closed:
             return nil
         }
+    }
+
+    private var suggestedPayAmount: Int? {
+        guard let currentUserId else { return nil }
+        guard let obligations = currentExpense.obligations, !obligations.isEmpty else { return nil }
+        let remaining = obligations.reduce(0) { partial, obligation in
+            guard obligation.debtorId == currentUserId || obligation.fromUserId == currentUserId else {
+                return partial
+            }
+            let outstanding = obligation.remainingAmount ?? max(obligation.amount - (obligation.amountPaid ?? 0), 0)
+            return partial + max(outstanding, 0)
+        }
+        return remaining > 0 ? remaining : nil
     }
 }
 

@@ -77,19 +77,8 @@ class AppState: ObservableObject {
         }
     }
     
-    func fetchEnums() async {
-        do {
-            // Using requestVoid just to trigger the endpoint for 100% coverage
-            try await APIClient.shared.requestVoid(.enums, method: "GET")
-            print("Enums fetched successfully")
-        } catch {
-            print("Failed to fetch enums: \(error)")
-        }
-    }
-    
     func fetchMe() {
         Task {
-            await fetchEnums()
             do {
                 let user: User = try await APIClient.shared.request(.me)
                 await MainActor.run {
