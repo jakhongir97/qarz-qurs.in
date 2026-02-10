@@ -117,7 +117,7 @@ class DebtsViewModel: ObservableObject {
         }
     }
 
-    func createPairDebt(title: String, amount: String, mode: DebtMode = .collectOnly, note: String? = nil) async -> Bool {
+    func createPairDebt(title: String, amount: String, mode: DebtMode = .repayExact, note: String? = nil) async -> Bool {
         guard !title.isEmpty, !amount.isEmpty else {
             errorMessage = "Title and Amount are required"
             return false
@@ -186,14 +186,16 @@ class DebtsViewModel: ObservableObject {
 
         isLoading = true
         do {
-            let request = PayExecuteRequest(
+            let request = UnifiedPayExecuteRequest(
+                scopeType: PayScopeType(scope: scope),
+                scopeId: scope.id,
                 amount: sanitizedAmount,
                 mode: .target,
                 target: PayTarget(sourceType: .debt, sourceId: debtId),
                 idempotencyKey: nil
             )
 
-            let response: APIResponse<PayExecutionResult> = try await APIClient.shared.request(payExecuteEndpoint(), method: "POST", body: request)
+            let response: APIResponse<PayExecutionResult> = try await APIClient.shared.request(.unifiedPayExecute, method: "POST", body: request)
             lastPaymentResult = response.data
             await fetchDebtDetails(debtId: debtId)
             isLoading = false
@@ -229,15 +231,6 @@ class DebtsViewModel: ObservableObject {
             return .finalizeDebt(groupId: groupId, debtId: debtId)
         case .pair(let pairId):
             return .finalizePairDebt(pairId: pairId, debtId: debtId)
-        }
-    }
-
-    private func payExecuteEndpoint() -> APIEndpoints.Path {
-        switch scope {
-        case .group(let groupId):
-            return .groupPayExecute(groupId: groupId)
-        case .pair(let pairId):
-            return .pairPayExecute(pairId: pairId)
         }
     }
 

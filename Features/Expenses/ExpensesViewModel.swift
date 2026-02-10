@@ -97,14 +97,16 @@ class ExpensesViewModel: ObservableObject {
         isLoading = true
 
         do {
-            let request = PayExecuteRequest(
+            let request = UnifiedPayExecuteRequest(
+                scopeType: PayScopeType(scope: scope),
+                scopeId: scope.id,
                 amount: sanitizedAmount,
                 mode: .target,
                 target: PayTarget(sourceType: .expense, sourceId: expenseId),
                 idempotencyKey: nil
             )
 
-            let response: APIResponse<PayExecutionResult> = try await APIClient.shared.request(payExecuteEndpoint(), method: "POST", body: request)
+            let response: APIResponse<PayExecutionResult> = try await APIClient.shared.request(.unifiedPayExecute, method: "POST", body: request)
             lastPaymentResult = response.data
             await fetchExpenseDetails(expenseId: expenseId)
             await fetchExpensePayments(expenseId: expenseId)
@@ -205,15 +207,6 @@ class ExpensesViewModel: ObservableObject {
             return .expensePayments(groupId: groupId, expenseId: expenseId)
         case .pair(let pairId):
             return .pairExpensePayments(pairId: pairId, expenseId: expenseId)
-        }
-    }
-
-    private func payExecuteEndpoint() -> APIEndpoints.Path {
-        switch scope {
-        case .group(let groupId):
-            return .groupPayExecute(groupId: groupId)
-        case .pair(let pairId):
-            return .pairPayExecute(pairId: pairId)
         }
     }
 

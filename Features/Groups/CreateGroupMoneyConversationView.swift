@@ -158,7 +158,7 @@ struct CreateGroupMoneyConversationView: View {
             inputField(title: "Title", text: $title, placeholder: titlePlaceholder)
 
             if kind != .bundle {
-                inputField(title: "Amount (UZS)", text: $amount, placeholder: "0", keyboard: .numberPad)
+                inputField(title: "Amount (UZS)", text: $amount, placeholder: "0", keyboard: .decimalPad)
             } else {
                 inputField(title: "Note (Optional)", text: $note, placeholder: "Add context")
             }

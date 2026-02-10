@@ -56,6 +56,8 @@ struct APIEndpoints {
         case finalizePairDebt(pairId: Int, debtId: Int)
         case pairPayPreview(pairId: Int)
         case pairPayExecute(pairId: Int)
+        case unifiedPayPreview
+        case unifiedPayExecute
         
         var string: String {
             switch self {
@@ -110,6 +112,8 @@ struct APIEndpoints {
             case .finalizePairDebt(let pairId, let debtId): return "/pairs/\(pairId)/debts/\(debtId)/finalize"
             case .pairPayPreview(let pairId): return "/pairs/\(pairId)/pay/preview"
             case .pairPayExecute(let pairId): return "/pairs/\(pairId)/pay"
+            case .unifiedPayPreview: return "/pay/preview"
+            case .unifiedPayExecute: return "/pay"
             }
         }
         

@@ -5,6 +5,20 @@ enum PayMode: String, Codable {
     case target
 }
 
+enum PayScopeType: String, Codable {
+    case group
+    case pair
+
+    init(scope: ScopeContext) {
+        switch scope {
+        case .group:
+            self = .group
+        case .pair:
+            self = .pair
+        }
+    }
+}
+
 struct PayTarget: Codable, Hashable {
     let sourceType: ObligationSourceType
     let sourceId: Int
@@ -46,6 +60,55 @@ struct PayExecuteRequest: Encodable {
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encodeMinorUnits(amount, forKey: .amount)
+        try container.encode(mode, forKey: .mode)
+        try container.encodeIfPresent(target, forKey: .target)
+        try container.encodeIfPresent(idempotencyKey, forKey: .idempotencyKey)
+    }
+}
+
+struct UnifiedPayPreviewRequest: Encodable {
+    let scopeType: PayScopeType
+    let scopeId: Int
+    let amount: Int?
+    let mode: PayMode
+    let target: PayTarget?
+
+    enum CodingKeys: String, CodingKey {
+        case scopeType = "scope_type"
+        case scopeId = "scope_id"
+        case amount, mode, target
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(scopeType, forKey: .scopeType)
+        try container.encode(scopeId, forKey: .scopeId)
+        try container.encodeMinorUnitsIfPresent(amount, forKey: .amount)
+        try container.encode(mode, forKey: .mode)
+        try container.encodeIfPresent(target, forKey: .target)
+    }
+}
+
+struct UnifiedPayExecuteRequest: Encodable {
+    let scopeType: PayScopeType
+    let scopeId: Int
+    let amount: Int?
+    let mode: PayMode
+    let target: PayTarget?
+    let idempotencyKey: String?
+
+    enum CodingKeys: String, CodingKey {
+        case scopeType = "scope_type"
+        case scopeId = "scope_id"
+        case amount, mode, target
+        case idempotencyKey = "idempotency_key"
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(scopeType, forKey: .scopeType)
+        try container.encode(scopeId, forKey: .scopeId)
+        try container.encodeMinorUnitsIfPresent(amount, forKey: .amount)
         try container.encode(mode, forKey: .mode)
         try container.encodeIfPresent(target, forKey: .target)
         try container.encodeIfPresent(idempotencyKey, forKey: .idempotencyKey)

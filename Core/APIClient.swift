@@ -1,12 +1,27 @@
 
 import Foundation
 
-enum APIError: Error {
+enum APIError: Error, LocalizedError {
     case invalidURL
     case noData
     case decodingError
     case serverError(String)
     case unauthorized
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidURL:
+            return "Invalid request URL."
+        case .noData:
+            return "No data received from server."
+        case .decodingError:
+            return "Failed to decode server response."
+        case .serverError(let message):
+            return message
+        case .unauthorized:
+            return "Session expired. Please log in again."
+        }
+    }
 }
 
 class APIClient: ObservableObject {
@@ -62,8 +77,10 @@ class APIClient: ObservableObject {
              DispatchQueue.main.async { TokenManager.shared.clearToken() }
              throw APIError.unauthorized
         }
-        
-        if !(200...299).contains(httpResponse.statusCode) { throw APIError.serverError("Status code: \(httpResponse.statusCode)") }
+
+        if !(200...299).contains(httpResponse.statusCode) {
+            throw APIError.serverError(serverErrorMessage(statusCode: httpResponse.statusCode, data: data))
+        }
         
         do {
             return try JSONDecoder().decode(T.self, from: data)
@@ -102,7 +119,26 @@ class APIClient: ObservableObject {
              DispatchQueue.main.async { TokenManager.shared.clearToken() }
              throw APIError.unauthorized
         }
-        if !(200...299).contains(httpResponse.statusCode) { throw APIError.serverError("Status code: \(httpResponse.statusCode)") }
+        if !(200...299).contains(httpResponse.statusCode) {
+            throw APIError.serverError(serverErrorMessage(statusCode: httpResponse.statusCode, data: data))
+        }
+    }
+
+    private func serverErrorMessage(statusCode: Int, data: Data) -> String {
+        if let payload = try? JSONDecoder().decode(ServerErrorPayload.self, from: data) {
+            let message = payload.message?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let code = payload.code?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !message.isEmpty && !code.isEmpty {
+                return "\(message) [\(code)]"
+            }
+            if !message.isEmpty {
+                return message
+            }
+            if !code.isEmpty {
+                return "Server error [\(code)]"
+            }
+        }
+        return "Request failed with status \(statusCode)."
     }
     func logJSON(_ data: Data?, label: String) {
         guard let data = data, !data.isEmpty else { return }
@@ -165,4 +201,9 @@ struct DynamicKey: CodingKey {
     init?(stringValue: String) { self.stringValue = stringValue }
     var intValue: Int?
     init?(intValue: Int) { return nil }
+}
+
+private struct ServerErrorPayload: Decodable {
+    let message: String?
+    let code: String?
 }

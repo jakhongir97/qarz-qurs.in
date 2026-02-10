@@ -128,7 +128,7 @@ struct PayFlowView: View {
     private var amountSection: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
         return VStack(alignment: .leading, spacing: 8) {
-            Text("AMOUNT (UZS)")
+            Text(mode == .all ? "AMOUNT (UZS, OPTIONAL FOR ALL)" : "AMOUNT (UZS)")
                 .font(.system(size: 11, weight: .bold))
                 .tracking(1.5)
                 .foregroundStyle(palette.textSecondary)
@@ -250,25 +250,15 @@ struct PayFlowView: View {
     }
 
     private func runPreview() async {
-        let amount = MoneyCodec.minorUnits(fromMajorString: amountText) ?? 0
-        guard amount > 0 else {
-            viewModel.errorMessage = "Enter a valid amount"
-            return
-        }
-
         let target = makeTargetIfNeeded()
-        _ = await viewModel.previewPay(amount: amount, mode: mode, target: target)
+        guard let requestAmount = requestAmountForCurrentMode(target: target) else { return }
+        _ = await viewModel.previewPay(amount: requestAmount, mode: mode, target: target)
     }
 
     private func runExecute() async {
-        let amount = MoneyCodec.minorUnits(fromMajorString: amountText) ?? 0
-        guard amount > 0 else {
-            viewModel.errorMessage = "Enter a valid amount"
-            return
-        }
-
         let target = makeTargetIfNeeded()
-        if await viewModel.executePay(amount: amount, mode: mode, target: target) {
+        guard let requestAmount = requestAmountForCurrentMode(target: target) else { return }
+        if await viewModel.executePay(amount: requestAmount, mode: mode, target: target) {
             dismiss()
         }
     }
@@ -281,5 +271,32 @@ struct PayFlowView: View {
         let targetId = Int(targetIdText) ?? 0
         guard targetId > 0 else { return nil }
         return PayTarget(sourceType: targetType, sourceId: targetId)
+    }
+
+    private func requestAmountForCurrentMode(target: PayTarget?) -> Int? {
+        let parsedAmount = MoneyCodec.minorUnits(fromMajorString: amountText)
+
+        if mode == .target {
+            guard target != nil else {
+                viewModel.errorMessage = "Select a valid target"
+                return nil
+            }
+            guard let parsedAmount, parsedAmount > 0 else {
+                viewModel.errorMessage = "Enter a valid amount"
+                return nil
+            }
+            return parsedAmount
+        }
+
+        if let parsedAmount {
+            guard parsedAmount > 0 else {
+                viewModel.errorMessage = "Enter a valid amount"
+                return nil
+            }
+            return parsedAmount
+        }
+
+        // Unified /api/pay supports mode=all without amount.
+        return nil
     }
 }

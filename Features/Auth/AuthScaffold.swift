@@ -4,6 +4,7 @@ enum AuthNavDirection { case forward, back }
 
 struct AuthMetrics {
     var size: CGSize
+    var safeAreaTop: CGFloat
     var safeAreaBottom: CGFloat
 
     var isCompact: Bool { size.height < 740 || size.width < 360 }
@@ -16,7 +17,7 @@ struct AuthMetrics {
 
     var sectionSpacing: CGFloat { isCompact ? 16 : 20 }
     var contentTopInset: CGFloat {
-        headerTopPad + headerBottomPad + headerLogoSize + (isCompact ? 10 : 14)
+        isCompact ? 8 : 14
     }
 
     var logoSize: CGFloat { isCompact ? 48 : 56 }
@@ -41,7 +42,7 @@ struct AuthMetrics {
 
     var bottomSpacing: CGFloat { isCompact ? 10 : 14 }
     var bottomSurfaceBottomPadding: CGFloat {
-        safeAreaBottom > 0 ? 0 : (isCompact ? 8 : 10)
+        max(safeAreaBottom, isCompact ? 10 : 14)
     }
 }
 
@@ -75,12 +76,27 @@ struct AuthScaffold<Content: View, Bottom: View>: View {
 
     var body: some View {
         GeometryReader { geo in
-            let metrics = AuthMetrics(size: geo.size, safeAreaBottom: geo.safeAreaInsets.bottom)
+            let metrics = AuthMetrics(
+                size: geo.size,
+                safeAreaTop: geo.safeAreaInsets.top,
+                safeAreaBottom: geo.safeAreaInsets.bottom
+            )
 
             ZStack {
                 OnboardingColors.background.ignoresSafeArea()
 
                 VStack(spacing: 0) {
+                    AuthHeader(
+                        step: step,
+                        totalSteps: totalSteps,
+                        showBackButton: showBackButton,
+                        showLogo: showLogo,
+                        onBack: onBack,
+                        metrics: metrics
+                    )
+                    .frame(maxWidth: .infinity)
+                    .background(OnboardingColors.background)
+
                     VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
                         content(metrics)
                     }
@@ -91,25 +107,12 @@ struct AuthScaffold<Content: View, Bottom: View>: View {
                     .frame(maxWidth: .infinity, alignment: .center)
 
                     Spacer(minLength: 0)
+
+                    AuthBottomSurface(metrics: metrics) {
+                        bottom(metrics)
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            }
-            .safeAreaInset(edge: .top, spacing: 0) {
-                AuthHeader(
-                    step: step,
-                    totalSteps: totalSteps,
-                    showBackButton: showBackButton,
-                    showLogo: showLogo,
-                    onBack: onBack,
-                    metrics: metrics
-                )
-                .frame(maxWidth: .infinity)
-                .background(OnboardingColors.background)
-            }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                AuthBottomSurface(metrics: metrics) {
-                    bottom(metrics)
-                }
             }
         }
     }
@@ -149,7 +152,7 @@ private struct AuthHeader: View {
             }
         }
         .padding(.horizontal, metrics.hPad)
-        .padding(.top, metrics.headerTopPad)
+        .padding(.top, metrics.safeAreaTop + metrics.headerTopPad)
         .padding(.bottom, metrics.headerBottomPad)
     }
 }

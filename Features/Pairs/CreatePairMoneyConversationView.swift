@@ -19,7 +19,7 @@ struct CreatePairMoneyConversationView: View {
     @State private var title = ""
     @State private var amount = ""
     @State private var splitType: SplitType = .equal
-    @State private var mode: DebtMode = .collectOnly
+    @State private var mode: DebtMode = .repayExact
     @State private var showAdvanced = false
 
     private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
@@ -113,7 +113,7 @@ struct CreatePairMoneyConversationView: View {
     private var formSection: some View {
         VStack(spacing: 10) {
             inputField(title: "Title", text: $title, placeholder: titlePlaceholder)
-            inputField(title: "Amount (UZS)", text: $amount, placeholder: "0", keyboard: .numberPad)
+            inputField(title: "Amount (UZS)", text: $amount, placeholder: "0", keyboard: .decimalPad)
         }
         .padding(12)
         .background(palette.surface)

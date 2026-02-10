@@ -6,7 +6,7 @@ struct CreatePairDebtView: View {
 
     @State private var title: String = ""
     @State private var amount: String = ""
-    @State private var mode: DebtMode = .collectOnly
+    @State private var mode: DebtMode = .repayExact
 
     var body: some View {
         NavigationStack {

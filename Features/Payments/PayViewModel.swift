@@ -13,11 +13,17 @@ class PayViewModel: ObservableObject {
         self.scope = scope
     }
 
-    func previewPay(amount: Int, mode: PayMode, target: PayTarget?) async -> Bool {
+    func previewPay(amount: Int?, mode: PayMode, target: PayTarget?) async -> Bool {
         isLoading = true
         errorMessage = nil
         do {
-            let request = PayPreviewRequest(amount: amount, mode: mode, target: target)
+            let request = UnifiedPayPreviewRequest(
+                scopeType: PayScopeType(scope: scope),
+                scopeId: scope.id,
+                amount: amount,
+                mode: mode,
+                target: target
+            )
             let response: APIResponse<PayPreviewResult> = try await APIClient.shared.request(previewEndpoint(), method: "POST", body: request)
             preview = response.data
             isLoading = false
@@ -29,11 +35,18 @@ class PayViewModel: ObservableObject {
         }
     }
 
-    func executePay(amount: Int, mode: PayMode, target: PayTarget?) async -> Bool {
+    func executePay(amount: Int?, mode: PayMode, target: PayTarget?) async -> Bool {
         isLoading = true
         errorMessage = nil
         do {
-            let request = PayExecuteRequest(amount: amount, mode: mode, target: target, idempotencyKey: nil)
+            let request = UnifiedPayExecuteRequest(
+                scopeType: PayScopeType(scope: scope),
+                scopeId: scope.id,
+                amount: amount,
+                mode: mode,
+                target: target,
+                idempotencyKey: nil
+            )
             let response: APIResponse<PayExecutionResult> = try await APIClient.shared.request(executeEndpoint(), method: "POST", body: request)
             execution = response.data
             isLoading = false
@@ -46,16 +59,10 @@ class PayViewModel: ObservableObject {
     }
 
     private func previewEndpoint() -> APIEndpoints.Path {
-        switch scope {
-        case .group(let groupId): return .groupPayPreview(groupId: groupId)
-        case .pair(let pairId): return .pairPayPreview(pairId: pairId)
-        }
+        .unifiedPayPreview
     }
 
     private func executeEndpoint() -> APIEndpoints.Path {
-        switch scope {
-        case .group(let groupId): return .groupPayExecute(groupId: groupId)
-        case .pair(let pairId): return .pairPayExecute(pairId: pairId)
-        }
+        .unifiedPayExecute
     }
 }

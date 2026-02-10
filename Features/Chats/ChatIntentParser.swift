@@ -181,16 +181,15 @@ struct ChatIntentParser {
     }
 
     private static func detectDebtMode(in text: String) -> DebtMode {
-        let repayExactKeywords = [
-            "loan", "loaned", "borrow", "borrowed", "owe", "owed", "repay", "pay back", "debt", "iou",
-            "qarz", "qarz ber", "qarz ol", "qarzga", "berib tur"
+        let collectOnlyKeywords = [
+            "collect only", "collection only", "fundraise", "fund raising", "pool money", "chipping in"
         ]
 
-        if repayExactKeywords.contains(where: { text.contains($0) }) {
-            return .repayExact
+        if collectOnlyKeywords.contains(where: { text.contains($0) }) {
+            return .collectOnly
         }
 
-        return .collectOnly
+        return .repayExact
     }
 
     private static func extractAmount(from text: String) -> Int? {
