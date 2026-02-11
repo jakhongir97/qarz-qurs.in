@@ -3,8 +3,13 @@ import SwiftUI
 struct ContactsView: View {
     @StateObject private var viewModel = ContactsViewModel()
     @StateObject private var pairsViewModel = PairsViewModel()
+    @EnvironmentObject private var appState: AppState
     @State private var showInviteSheet = false
+    @State private var showAcceptInviteSheet = false
     @State private var invitePhone = ""
+    @State private var inviteToken = ""
+    @State private var isAcceptingInvite = false
+    @State private var inviteStatusMessage: String?
     @State private var showPairChat = false
     @State private var selectedPairId: Int?
     @Environment(\.colorScheme) private var colorScheme
@@ -59,6 +64,21 @@ struct ContactsView: View {
                         .foregroundStyle(.primary)
                 }
                 .listRowBackground(palette.surface)
+
+                Button {
+                    showAcceptInviteSheet = true
+                } label: {
+                    Label("Accept Invite Token", systemImage: "link.badge.plus")
+                        .foregroundStyle(.primary)
+                }
+                .listRowBackground(palette.surface)
+
+                if let inviteStatusMessage {
+                    Text(inviteStatusMessage)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .listRowBackground(palette.surface)
+                }
             }
         }
         .tint(.primary)
@@ -103,6 +123,37 @@ struct ContactsView: View {
                 .dismissKeyboardOnTap()
             }
         }
+        .sheet(isPresented: $showAcceptInviteSheet) {
+            NavigationStack {
+                Form {
+                    Section("Invite Token") {
+                        TextField("Token", text: $inviteToken)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                    }
+                }
+                .navigationTitle("Accept Invite")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Close") { showAcceptInviteSheet = false }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button {
+                            Task { await acceptInvite() }
+                        } label: {
+                            if isAcceptingInvite {
+                                ProgressView()
+                            } else {
+                                Text("Accept")
+                            }
+                        }
+                        .disabled(inviteToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isAcceptingInvite)
+                    }
+                }
+                .dismissKeyboardOnTap()
+            }
+        }
         .background(
             NavigationLink(
                 destination: destinationPairChatView,
@@ -118,6 +169,24 @@ struct ContactsView: View {
             PairChatView(pairId: pairId)
         } else {
             EmptyView()
+        }
+    }
+
+    private func acceptInvite() async {
+        let trimmedToken = inviteToken.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedToken.isEmpty else { return }
+
+        isAcceptingInvite = true
+        let success = await appState.acceptInvite(token: trimmedToken)
+        isAcceptingInvite = false
+
+        if success {
+            inviteStatusMessage = "Invite accepted successfully."
+            inviteToken = ""
+            showAcceptInviteSheet = false
+            await viewModel.fetchContacts()
+        } else {
+            inviteStatusMessage = "Failed to accept invite token."
         }
     }
 }

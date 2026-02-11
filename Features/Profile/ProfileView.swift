@@ -72,6 +72,15 @@ struct ProfileView: View {
                         tint: .primary
                     )
                 }
+
+                NavigationLink(destination: APIToolsView()) {
+                    ProfileNavigationRow(
+                        icon: "network",
+                        title: "API Tools",
+                        subtitle: "Endpoints check",
+                        tint: .primary
+                    )
+                }
             }
 
             Section("Appearance") {

@@ -1,14 +1,22 @@
 
 import Foundation
 
+enum BalanceType: String, Codable, Hashable {
+    case pay
+    case receive
+}
+
 struct APIEndpoints {
     static let baseURL = "https://qarz-qurs.uz/api" // Production
     
     enum Path {
         case requestOTP
         case verifyOTP
+        case enums
+        case systemDBReset
         case logout
         case me
+        case meBalances(type: BalanceType, sourceType: ObligationSourceType? = nil, sourceId: Int? = nil)
         case updateName
         case deleteAccount
         case users
@@ -63,8 +71,11 @@ struct APIEndpoints {
             switch self {
             case .requestOTP: return "/auth/request-otp"
             case .verifyOTP: return "/auth/verify-otp"
+            case .enums: return "/enums"
+            case .systemDBReset: return "/system/db-reset"
             case .logout: return "/logout"
             case .me: return "/me"
+            case .meBalances: return "/me/balances"
             case .updateName: return "/me/name"
             case .deleteAccount: return "/me"
             case .users: return "/users"
@@ -116,9 +127,31 @@ struct APIEndpoints {
             case .unifiedPayExecute: return "/pay"
             }
         }
+
+        private var queryItems: [URLQueryItem] {
+            switch self {
+            case .meBalances(let type, let sourceType, let sourceId):
+                var items = [URLQueryItem(name: "type", value: type.rawValue)]
+                if let sourceType {
+                    items.append(URLQueryItem(name: "source_type", value: "\(sourceType.rawValue)"))
+                }
+                if let sourceId {
+                    items.append(URLQueryItem(name: "source_id", value: "\(sourceId)"))
+                }
+                return items
+            default:
+                return []
+            }
+        }
         
         var url: URL? {
-            return URL(string: APIEndpoints.baseURL + self.string)
+            guard var components = URLComponents(string: APIEndpoints.baseURL + self.string) else {
+                return nil
+            }
+            if !queryItems.isEmpty {
+                components.queryItems = queryItems
+            }
+            return components.url
         }
     }
 }

@@ -92,9 +92,15 @@ struct HomeView: View {
             }
 
             HStack(spacing: 10) {
-                StatPill(title: "Owe me", value: "\(viewModel.stats.peopleOweMeCount)")
-                StatPill(title: "I owe", value: "\(viewModel.stats.iOweCount)")
-                StatPill(title: "Pending", value: "\(viewModel.stats.pendingRequestsCount)")
+                NavigationLink(destination: BalanceListView(type: .receive)) {
+                    StatPill(title: "Receive", value: MoneyCodec.currencyString(fromMinorUnits: viewModel.stats.totalReceive))
+                }
+                .buttonStyle(.plain)
+
+                NavigationLink(destination: BalanceListView(type: .pay)) {
+                    StatPill(title: "Pay", value: MoneyCodec.currencyString(fromMinorUnits: viewModel.stats.totalPay))
+                }
+                .buttonStyle(.plain)
             }
         }
         .padding(18)
@@ -104,19 +110,6 @@ struct HomeView: View {
             RoundedRectangle(cornerRadius: 22)
                 .stroke(colorScheme == .dark ? Color.white.opacity(0.06) : Color.black.opacity(0.06), lineWidth: 1)
         )
-    }
-
-    private var statsColumn: some View {
-        VStack(spacing: 10) {
-            MiniStatRow(title: "Transactions", value: "\(viewModel.stats.recentTransactionsCount)", icon: "arrow.left.arrow.right")
-            MiniStatRow(title: "Contacts", value: "\(viewModel.contacts.count)", icon: "person.2.fill")
-        }
-    }
-
-    private var quickActions: some View {
-        VStack(spacing: 10) {
-            EmptyView()
-        }
     }
 
     private var header: some View {
@@ -156,12 +149,19 @@ struct HomeView: View {
         }
     }
 
-    private func formatAmount(_ amount: Double) -> String {
+    private func formatAmount(_ minorUnits: Int) -> String {
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
         formatter.groupingSeparator = " "
-        let value = formatter.string(from: NSNumber(value: amount)) ?? "\(Int(amount))"
-        return value
+        let sign = minorUnits < 0 ? "-" : ""
+        let absolute = Swift.abs(minorUnits)
+        let major = absolute / 100
+        let fraction = absolute % 100
+        let majorText = formatter.string(from: NSNumber(value: major)) ?? "\(major)"
+        if fraction == 0 {
+            return "\(sign)\(majorText)"
+        }
+        return "\(sign)\(majorText).\(String(format: "%02d", fraction))"
     }
 }
 

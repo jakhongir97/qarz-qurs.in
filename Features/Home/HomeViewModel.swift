@@ -11,31 +11,79 @@ class HomeViewModel: ObservableObject {
     @Published var errorMessage: String?
 
     struct HomeStats {
-        var totalBalance: Double = 0
-        var peopleOweMeCount: Int = 0
-        var iOweCount: Int = 0
-        var recentTransactionsCount: Int = 0
-        var pendingRequestsCount: Int = 0
+        var totalBalance: Int = 0
+        var totalPay: Int = 0
+        var totalReceive: Int = 0
     }
 
     func loadData() async {
-        await fetchContacts()
-        calculateStats()
+        isLoadingContacts = true
+        isLoadingObligations = true
+        errorMessage = nil
+
+        async let contactsResult = fetchContactsResult()
+        async let meResult = fetchCurrentUserResult()
+
+        let contacts = await contactsResult
+        let me = await meResult
+
+        var currentUser: User?
+        var collectedErrors: [String] = []
+
+        switch contacts {
+        case .success(let items):
+            self.contacts = items
+        case .failure(let error):
+            collectedErrors.append(readableMessage(for: error))
+        }
+
+        switch me {
+        case .success(let user):
+            currentUser = user
+        case .failure(let error):
+            collectedErrors.append(readableMessage(for: error))
+        }
+
+        calculateStats(currentUser: currentUser)
+        obligations = []
+
+        errorMessage = collectedErrors.first
+        isLoadingContacts = false
+        isLoadingObligations = false
     }
 
-    func fetchContacts() async {
-        isLoadingContacts = true
+    private func fetchContactsResult() async -> Result<[Contact], Error> {
         do {
             let response: ContactListResponse = try await APIClient.shared.request(.contacts)
-            self.contacts = response.data
-            isLoadingContacts = false
+            return .success(response.data)
         } catch {
-            isLoadingContacts = false
-            print("Failed to fetch contacts: \(error)")
+            return .failure(error)
         }
     }
 
-    private func calculateStats() {
-        stats = HomeStats()
+    private func fetchCurrentUserResult() async -> Result<User, Error> {
+        do {
+            let user: User = try await APIClient.shared.request(.me)
+            return .success(user)
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    private func calculateStats(currentUser: User?) {
+        let totalPay = max(currentUser?.currentPay ?? 0, 0)
+        let totalReceive = max(currentUser?.currentReceive ?? 0, 0)
+        stats = HomeStats(
+            totalBalance: totalReceive - totalPay,
+            totalPay: totalPay,
+            totalReceive: totalReceive
+        )
+    }
+
+    private func readableMessage(for error: Error) -> String {
+        if let apiError = error as? APIError, let message = apiError.errorDescription {
+            return message
+        }
+        return error.localizedDescription
     }
 }
