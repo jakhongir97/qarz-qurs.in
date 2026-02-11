@@ -173,7 +173,7 @@ struct GroupDetailView: View {
         case .debts:
             DebtsTabContent(groupId: groupId, debts: viewModel.debts)
         case .bundles:
-            BundlesTabContent(bundles: viewModel.bundles)
+            BundlesTabContent(groupId: groupId, bundles: viewModel.bundles)
         }
     }
 }
@@ -420,6 +420,7 @@ struct DebtsTabContent: View {
 // MARK: - Bundles Tab Content
 
 struct BundlesTabContent: View {
+    let groupId: Int
     let bundles: [ExpenseBundle]
 
     var body: some View {
@@ -438,14 +439,16 @@ struct BundlesTabContent: View {
             } else {
                 VStack(spacing: 12) {
                     ForEach(bundles) { bundle in
-                        GroupItemCard(
-                            icon: "square.stack.3d.up.fill",
-                            title: bundle.title,
-                            subtitle: (bundle.note?.isEmpty == false ? bundle.note : nil) ?? bundle.status.title,
-                            amount: bundle.expenses != nil ? "\(bundle.expenses?.count ?? 0)" : nil,
-                            badge: bundle.status.title
-                        )
-                        .padding(.horizontal, 20)
+                        NavigationLink(destination: BundleDetailView(groupId: groupId, bundleId: bundle.id)) {
+                            GroupItemCard(
+                                icon: "square.stack.3d.up.fill",
+                                title: bundle.title,
+                                subtitle: (bundle.note?.isEmpty == false ? bundle.note : nil) ?? bundle.status.title,
+                                amount: bundle.expenses != nil ? "\(bundle.expenses?.count ?? 0)" : nil,
+                                badge: bundle.status.title
+                            )
+                            .padding(.horizontal, 20)
+                        }
                     }
                 }
             }

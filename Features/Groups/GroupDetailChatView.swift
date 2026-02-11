@@ -12,6 +12,7 @@ struct GroupDetailChatView: View {
     @StateObject private var viewModel: GroupDetailViewModel
     @StateObject private var debtsViewModel: DebtsViewModel
     @StateObject private var expensesViewModel: ExpensesViewModel
+    @StateObject private var bundlesViewModel: BundlesViewModel
     @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
@@ -24,12 +25,16 @@ struct GroupDetailChatView: View {
     @State private var isSubmittingIntent = false
     @State private var selectedSummary: ChatSummaryItem?
     @State private var targetedPayRequest: TargetedPayRequest?
+    @State private var showCreateExpenseSheet = false
+    @State private var showCreateDebtSheet = false
+    @State private var showCreateBundleSheet = false
 
     init(groupId: Int) {
         self.groupId = groupId
         _viewModel = StateObject(wrappedValue: GroupDetailViewModel(groupId: groupId))
         _debtsViewModel = StateObject(wrappedValue: DebtsViewModel(scope: .group(groupId)))
         _expensesViewModel = StateObject(wrappedValue: ExpensesViewModel(scope: .group(groupId)))
+        _bundlesViewModel = StateObject(wrappedValue: BundlesViewModel(groupId: groupId))
     }
 
     private var groupTitle: String {
@@ -135,6 +140,15 @@ struct GroupDetailChatView: View {
             MoneyChatComposer(
                 text: $draftMessage,
                 menuActions: [
+                    MoneyChatComposerAction(id: "expense", title: "New Expense", systemImage: "cart.fill") {
+                        showCreateExpenseSheet = true
+                    },
+                    MoneyChatComposerAction(id: "debt", title: "New Debt", systemImage: "banknote.fill") {
+                        showCreateDebtSheet = true
+                    },
+                    MoneyChatComposerAction(id: "bundle", title: "New Bundle", systemImage: "square.stack.3d.up.fill") {
+                        showCreateBundleSheet = true
+                    },
                     MoneyChatComposerAction(id: "pay", title: "Pay", systemImage: "arrow.up.right.circle.fill") {
                         showPaySheet = true
                     }
@@ -176,6 +190,29 @@ struct GroupDetailChatView: View {
             Task { await viewModel.fetchGroupDetails() }
         }) {
             PayFlowView(scope: .group(groupId))
+        }
+        .sheet(isPresented: $showCreateExpenseSheet, onDismiss: {
+            Task { await viewModel.fetchGroupDetails() }
+        }) {
+            CreateExpenseView(
+                groupId: groupId,
+                viewModel: expensesViewModel,
+                members: viewModel.members
+            )
+        }
+        .sheet(isPresented: $showCreateDebtSheet, onDismiss: {
+            Task { await viewModel.fetchGroupDetails() }
+        }) {
+            CreateDebtView(
+                groupId: groupId,
+                viewModel: debtsViewModel,
+                members: viewModel.members
+            )
+        }
+        .sheet(isPresented: $showCreateBundleSheet, onDismiss: {
+            Task { await viewModel.fetchGroupDetails() }
+        }) {
+            CreateBundleView(viewModel: bundlesViewModel)
         }
         .task { await viewModel.fetchGroupDetails() }
         .refreshable { await viewModel.fetchGroupDetails() }
@@ -466,10 +503,16 @@ struct GroupDetailChatView: View {
     }
 
     private func bundleMeta(for bundle: ExpenseBundle) -> String? {
+        var parts: [String] = []
         if let summary = bundle.summary {
-            return "Planned \(formatCurrency(summary.totalPlannedAmount))"
+            parts.append("Planned \(formatCurrency(summary.totalPlannedAmount))")
         }
-        return nil
+        if bundle.status == .draft, bundle.creatorId != currentUserId {
+            parts.append("Waiting for creator finalize")
+        } else if bundle.status == .draft, !canFinalize(bundle: bundle) {
+            parts.append("Finalize all bundle expenses first")
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " | ")
     }
 
     private func detailLine(for net: Int) -> MoneyChatDetail {
@@ -575,6 +618,17 @@ struct GroupDetailChatView: View {
         )
     }
 
+    private func canFinalize(bundle: ExpenseBundle) -> Bool {
+        guard bundle.status == .draft else { return false }
+        guard bundle.creatorId == currentUserId else { return false }
+        guard let expenses = bundle.expenses else {
+            let knownCount = bundle.summary?.expensesCount ?? 0
+            return knownCount > 0
+        }
+        guard !expenses.isEmpty else { return false }
+        return expenses.allSatisfy { $0.status == .finalized }
+    }
+
     private func formatCurrency(_ amount: Int) -> String {
         MoneyCodec.currencyString(fromMinorUnits: amount)
     }
@@ -630,7 +684,7 @@ struct GroupDetailChatView: View {
                     lenderIds: lenderIds,
                     mode: intent.debtMode,
                     splitType: intent.debtSplitType,
-                    customAmountsByLenderId: intent.debtCustomAmounts,
+                    customAmountsByLenderId: intent.debtCustomAmounts.mapValues { String($0) },
                     note: intent.rawText
                 )
             case .expense:

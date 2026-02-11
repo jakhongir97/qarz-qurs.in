@@ -36,12 +36,6 @@ struct ChatIntentSheet: View {
 
                 if intent.type == .debt {
                     Section("Debt Rules") {
-                        Picker("Direction", selection: borrowerBinding) {
-                            Text("You owe").tag(true)
-                            Text("They owe").tag(false)
-                        }
-                        .pickerStyle(.segmented)
-
                         Picker("Mode", selection: $intent.debtMode) {
                             ForEach(DebtMode.allCases, id: \.self) { mode in
                                 Text(mode.title).tag(mode)
@@ -166,13 +160,6 @@ struct ChatIntentSheet: View {
                 let digits = newValue.filter { $0.isNumber }
                 intent.amount = Int(digits) ?? 0
             }
-        )
-    }
-
-    private var borrowerBinding: Binding<Bool> {
-        Binding(
-            get: { intent.isBorrowerCurrentUser },
-            set: { intent.isBorrowerCurrentUser = $0 }
         )
     }
 

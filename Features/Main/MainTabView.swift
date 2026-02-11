@@ -5,17 +5,23 @@ struct MainTabView: View {
     @State private var showChats = false
     @State private var showAI = false
     @State private var hideBottomButtons = false
+    @State private var isHomeVisible = false
     @EnvironmentObject var appState: AppState
     
     var body: some View {
         NavigationStack {
-            HomeView(hideBottomButtons: $hideBottomButtons)
+            HomeView(
+                hideBottomButtons: $hideBottomButtons,
+                onHomeVisibilityChanged: { isVisible in
+                    isHomeVisible = isVisible
+                }
+            )
                 .navigationDestination(isPresented: $showChats) {
                     ChatsView(hideBottomButtons: $hideBottomButtons)
                 }
         }
         .overlay(alignment: .bottom) {
-            if !hideBottomButtons {
+            if isHomeVisible && !hideBottomButtons && !showChats && !showAI {
                 HStack {
                     // Bottom Left: Chat
                     GlassButton {

@@ -24,7 +24,10 @@ struct BundlesListView: View {
                 ScrollView {
                     LazyVStack(spacing: 15) {
                         ForEach(viewModel.bundles) { bundle in
-                            BundleRow(bundle: bundle)
+                            NavigationLink(destination: BundleDetailView(groupId: groupId, bundleId: bundle.id)) {
+                                BundleRow(bundle: bundle)
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
                     .padding()

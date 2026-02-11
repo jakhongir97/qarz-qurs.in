@@ -89,6 +89,7 @@ struct CreatePairMoneyConversationView: View {
             }
             .onChange(of: kind) { _ in
                 showAdvanced = false
+                splitType = .equal
             }
         }
         .keyboardToolbar()
@@ -154,9 +155,7 @@ struct CreatePairMoneyConversationView: View {
             Group {
                 if kind == .expense {
                     Picker("Split Type", selection: $splitType) {
-                        ForEach(SplitType.allCases, id: \.self) { type in
-                            Text(type.title).tag(type)
-                        }
+                        Text(SplitType.equal.title).tag(SplitType.equal)
                     }
                 } else {
                     Picker("Debt Mode", selection: $mode) {
@@ -237,7 +236,7 @@ struct CreatePairMoneyConversationView: View {
             if await expensesViewModel.createExpense(
                 title: title,
                 amount: amount,
-                splitType: splitType,
+                splitType: .equal,
                 participants: []
             ) {
                 dismiss()

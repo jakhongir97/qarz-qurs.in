@@ -4,7 +4,9 @@ struct BundleDetailView: View {
     let groupId: Int
     let bundleId: Int
     @StateObject private var viewModel: BundlesViewModel
+    @EnvironmentObject private var appState: AppState
     @State private var showAddItems = false
+    @State private var showPaySheet = false
 
     init(groupId: Int, bundleId: Int) {
         self.groupId = groupId
@@ -120,7 +122,7 @@ struct BundleDetailView: View {
 
                                             Spacer()
 
-                                            Text(MoneyCodec.currencyString(fromMinorUnits: obligation.amount))
+                                            Text(MoneyCodec.currencyString(fromMinorUnits: obligation.remainingAmount ?? obligation.amount))
                                                 .font(.system(size: 14, weight: .bold))
                                                 .foregroundStyle(.primary)
                                         }
@@ -144,6 +146,24 @@ struct BundleDetailView: View {
                             .padding(.horizontal, 24)
                         }
 
+                        if bundle.status == .draft, bundle.creatorId != appState.currentUser?.id {
+                            Text("Only the bundle creator can finalize this bundle.")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 24)
+                        }
+
+                        if bundle.status == .draft,
+                           bundle.creatorId == appState.currentUser?.id,
+                           let expenses = bundle.expenses,
+                           !expenses.isEmpty,
+                           expenses.contains(where: { $0.status != .finalized }) {
+                            Text("Finalize every expense in this bundle before finalizing the bundle.")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 24)
+                        }
+
                         if bundle.status == .finalized || bundle.status == .settled {
                             Text(bundle.status == .settled ? "Bundle is fully settled." : "Bundle is finalized. Keep tracking payments in chat.")
                                 .font(.system(size: 13, weight: .medium))
@@ -162,6 +182,20 @@ struct BundleDetailView: View {
         }
         .navigationTitle("Bundle Details")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showPaySheet, onDismiss: {
+            Task {
+                await viewModel.fetchBundleDetails(bundleId: bundleId)
+                await viewModel.fetchBundleObligations(bundleId: bundleId)
+            }
+        }) {
+            PayFlowView(
+                scope: .group(groupId),
+                allowTargetSelection: false,
+                defaultAmount: suggestedBundlePayAmount,
+                defaultMode: .target,
+                fixedTarget: PayTarget(sourceType: .expenseBundle, sourceId: bundleId)
+            )
+        }
         .sheet(isPresented: $showAddItems, onDismiss: {
             Task {
                 await viewModel.fetchBundleDetails(bundleId: bundleId)
@@ -213,6 +247,7 @@ struct BundleDetailView: View {
     private func bundleNextStep(for bundle: ExpenseBundle) -> (subtitle: String, buttonTitle: String, action: () -> Void)? {
         switch bundle.status {
         case .draft:
+            guard bundle.creatorId == appState.currentUser?.id else { return nil }
             let expenseCount = bundle.summary?.expensesCount ?? bundle.expenses?.count ?? 0
             if expenseCount == 0 {
                 return (
@@ -221,14 +256,38 @@ struct BundleDetailView: View {
                     { showAddItems = true }
                 )
             }
+            if let expenses = bundle.expenses,
+               !expenses.isEmpty,
+               expenses.contains(where: { $0.status != .finalized }) {
+                return nil
+            }
             return (
                 "Items are ready. Finalize to create obligations.",
                 "Finalize Bundle",
                 { Task { _ = await viewModel.finalizeBundle(bundleId: bundle.id) } }
             )
-        case .finalized, .settled:
+        case .finalized:
+            guard suggestedBundlePayAmount != nil else { return nil }
+            return (
+                "Your bundle obligations are open. Pay using targeted bundle payment.",
+                "Pay Bundle",
+                { showPaySheet = true }
+            )
+        case .settled:
             return nil
         }
+    }
+
+    private var suggestedBundlePayAmount: Int? {
+        guard let currentUserId = appState.currentUser?.id else { return nil }
+        let remaining = viewModel.bundleObligations.reduce(0) { partial, obligation in
+            guard obligation.fromUserId == currentUserId || obligation.debtorId == currentUserId else {
+                return partial
+            }
+            let outstanding = obligation.remainingAmount ?? max(obligation.amount - (obligation.amountPaid ?? 0), 0)
+            return partial + max(outstanding, 0)
+        }
+        return remaining > 0 ? remaining : nil
     }
 }
 

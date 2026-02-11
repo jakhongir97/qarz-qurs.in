@@ -31,57 +31,63 @@ struct Step1PhoneView: View {
     @ObservedObject var viewModel: AuthViewModel
 
     var body: some View {
-        AuthScaffold(step: 1, totalSteps: 3, showBackButton: false, onBack: nil) { m in
-            VStack(alignment: .leading, spacing: m.sectionSpacing) {
+        AuthScaffold(step: 1, totalSteps: 3, showBackButton: false, onBack: nil) { metrics in
+            VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
+                AuthHeroBadge(icon: "phone.fill", metrics: metrics)
+
                 AuthTitleBlock(
                     title: "Enter your phone",
-                    subtitle: "We’ll send you a secure 6‑digit code.",
-                    metrics: m
+                    subtitle: "We will send a secure 6-digit code to continue.",
+                    metrics: metrics
                 )
 
-                AuthCard(metrics: m) {
+                AuthCard(metrics: metrics) {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 6) {
                             AuthFieldLabel("REGION")
                             Text("+998")
-                                .font(.system(size: 18, weight: .semibold, design: .rounded))
+                                .font(.system(size: 19, weight: .semibold, design: .rounded))
                                 .foregroundStyle(OnboardingColors.textPrimary)
+                                .monospacedDigit()
                         }
-                        .frame(width: 80, alignment: .leading)
+                        .frame(width: 88, alignment: .leading)
 
-                        Divider()
-                            .background(OnboardingColors.cardFocus)
+                        Rectangle()
+                            .fill(OnboardingColors.cardFocus)
+                            .frame(width: 1)
+                            .frame(maxHeight: .infinity)
 
                         VStack(alignment: .leading, spacing: 6) {
                             AuthFieldLabel("PHONE NUMBER")
                             Text(viewModel.phone.isEmpty ? "00 000 00 00" : viewModel.formattedPhone)
-                                .font(.system(size: 18, weight: .semibold, design: .rounded))
+                                .font(.system(size: 20, weight: .semibold, design: .rounded))
                                 .foregroundStyle(viewModel.phone.isEmpty
-                                                 ? OnboardingColors.textSecondary.opacity(0.5)
+                                                 ? OnboardingColors.textSecondary.opacity(0.55)
                                                  : OnboardingColors.textPrimary)
                                 .monospacedDigit()
+                                .lineLimit(1)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .frame(height: m.fieldHeight)
+                    .frame(height: metrics.fieldHeight)
                 }
 
                 AuthErrorText(viewModel.errorMessage)
             }
-        } bottom: { m in
-            VStack(spacing: m.keypadToButtonSpacing) {
+        } bottom: { metrics in
+            VStack(spacing: metrics.keypadToButtonSpacing) {
                 CustomKeypad(
                     onKeyPress: { viewModel.appendDigit($0) },
                     onDelete: { viewModel.removeDigit() },
-                    buttonHeight: m.keypadButtonHeight,
-                    spacing: m.keypadSpacing
+                    buttonHeight: metrics.keypadButtonHeight,
+                    spacing: metrics.keypadSpacing
                 )
 
                 AuthPrimaryButton(
                     title: "Send Code",
                     isLoading: viewModel.isLoading,
                     isEnabled: viewModel.phone.count >= 9,
-                    metrics: m
+                    metrics: metrics
                 ) {
                     Task { await viewModel.requestOTP() }
                 }
@@ -97,29 +103,31 @@ struct VerifyOTPView: View {
     @EnvironmentObject var appState: AppState
 
     var body: some View {
-        AuthScaffold(step: 2, totalSteps: 3, showBackButton: true, onBack: { viewModel.goBack() }) { m in
-            VStack(alignment: .leading, spacing: m.sectionSpacing) {
+        AuthScaffold(step: 2, totalSteps: 3, showBackButton: true, onBack: { viewModel.goBack() }) { metrics in
+            VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
+                AuthHeroBadge(icon: "lock.shield.fill", metrics: metrics)
+
                 AuthTitleBlock(
                     title: "Verify your phone",
                     subtitle: "Enter the code sent to +998 \(viewModel.formattedPhone)",
-                    metrics: m
+                    metrics: metrics
                 )
 
-                OTPRow(code: viewModel.otpCode, metrics: m)
+                OTPRow(code: viewModel.otpCode, metrics: metrics)
 
                 AuthErrorText(viewModel.errorMessage)
             }
-        } bottom: { m in
-            VStack(spacing: m.keypadToButtonSpacing) {
+        } bottom: { metrics in
+            VStack(spacing: metrics.keypadToButtonSpacing) {
                 CustomKeypad(
                     onKeyPress: { viewModel.appendDigit($0) },
                     onDelete: { viewModel.removeDigit() },
-                    buttonHeight: m.keypadButtonHeight,
-                    spacing: m.keypadSpacing
+                    buttonHeight: metrics.keypadButtonHeight,
+                    spacing: metrics.keypadSpacing
                 )
 
-                VStack(spacing: m.bottomSpacing) {
-                    AuthSecondaryButton(title: "Resend Code", metrics: m) {
+                VStack(spacing: metrics.bottomSpacing) {
+                    AuthSecondaryButton(title: "Resend Code", metrics: metrics) {
                         Task { await viewModel.requestOTP() }
                     }
 
@@ -127,7 +135,7 @@ struct VerifyOTPView: View {
                         title: "Verify",
                         isLoading: viewModel.isLoading,
                         isEnabled: viewModel.otpCode.count == 6,
-                        metrics: m
+                        metrics: metrics
                     ) {
                         Task { await viewModel.verifyOTP(appState: appState) }
                     }
@@ -142,58 +150,87 @@ struct VerifyOTPView: View {
 struct ProfileSetupView: View {
     @ObservedObject var viewModel: AuthViewModel
     @EnvironmentObject var appState: AppState
+    @FocusState private var isNameFocused: Bool
 
     var body: some View {
-        AuthScaffold(step: 3, totalSteps: 3, showBackButton: true, onBack: { viewModel.goBack() }) { m in
-            VStack(alignment: .leading, spacing: m.sectionSpacing) {
+        AuthScaffold(step: 3, totalSteps: 3, showBackButton: true, onBack: { viewModel.goBack() }) { metrics in
+            VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
+                AuthHeroBadge(icon: "person.crop.circle.badge.plus", metrics: metrics)
+
                 AuthTitleBlock(
                     title: "Set your name",
-                    subtitle: "This helps your friends recognize you.",
-                    metrics: m
+                    subtitle: "Your name will be visible to your contacts.",
+                    metrics: metrics
                 )
 
-                AuthAvatarPlaceholder(metrics: m)
-
-                AuthCard(metrics: m) {
+                AuthCard(metrics: metrics) {
                     VStack(alignment: .leading, spacing: 8) {
                         AuthFieldLabel("FULL NAME")
 
                         TextField(
                             "",
                             text: $viewModel.fullName,
-                            prompt: Text("Enter your name").foregroundColor(OnboardingColors.textSecondary)
+                            prompt: Text("Enter your full name").foregroundColor(OnboardingColors.textSecondary)
                         )
-                        .font(.system(size: 18, weight: .semibold, design: .rounded))
+                        .font(.system(size: 19, weight: .semibold, design: .rounded))
                         .foregroundStyle(OnboardingColors.textPrimary)
                         .tint(OnboardingColors.textPrimary)
                         .textInputAutocapitalization(.words)
                         .textContentType(.name)
+                        .submitLabel(.done)
+                        .focused($isNameFocused)
                     }
                 }
 
                 AuthErrorText(viewModel.errorMessage)
             }
             .onAppear { Task { await viewModel.fetchCurrentUser() } }
-        } bottom: { m in
-            VStack(spacing: m.bottomSpacing) {
+            .onTapGesture { isNameFocused = false }
+        } bottom: { metrics in
+            VStack(spacing: metrics.bottomSpacing) {
                 AuthPrimaryButton(
                     title: "Finish",
                     isLoading: viewModel.isLoading,
                     isEnabled: !viewModel.fullName.isEmpty,
-                    metrics: m
+                    metrics: metrics
                 ) {
                     Task { await viewModel.updateProfile(appState: appState) }
                 }
 
-                AuthSecondaryButton(title: "Skip for now", metrics: m) {
+                AuthSecondaryButton(title: "Skip for now", metrics: metrics) {
                     Task { await viewModel.skipProfileSetup(appState: appState) }
                 }
             }
         }
+        .keyboardToolbar()
     }
 }
 
 // MARK: - Components
+
+private struct AuthHeroBadge: View {
+    let icon: String
+    let metrics: AuthMetrics
+
+    var body: some View {
+        HStack {
+            ZStack {
+                Circle()
+                    .fill(OnboardingColors.card)
+                    .frame(width: metrics.isCompactHeight ? 64 : 74, height: metrics.isCompactHeight ? 64 : 74)
+                    .overlay(
+                        Circle()
+                            .stroke(OnboardingColors.cardFocus, lineWidth: 1)
+                    )
+
+                Image(systemName: icon)
+                    .font(.system(size: metrics.isCompactHeight ? 24 : 28, weight: .semibold))
+                    .foregroundStyle(OnboardingColors.textPrimary)
+            }
+            Spacer()
+        }
+    }
+}
 
 private struct AuthTitleBlock: View {
     let title: String
@@ -201,18 +238,19 @@ private struct AuthTitleBlock: View {
     let metrics: AuthMetrics
 
     var body: some View {
-        VStack(alignment: .center, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             Text(title)
                 .font(.system(size: metrics.titleSize, weight: .heavy, design: .rounded))
                 .foregroundStyle(OnboardingColors.textPrimary)
-                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.85)
 
             Text(subtitle)
                 .font(.system(size: metrics.subtitleSize, weight: .medium))
                 .foregroundStyle(OnboardingColors.textSecondary)
-                .multilineTextAlignment(.center)
+                .lineSpacing(2)
         }
-        .frame(maxWidth: .infinity, alignment: .center)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -254,34 +292,13 @@ private struct AuthCard<Content: View>: View {
     }
 }
 
-private struct AuthAvatarPlaceholder: View {
-    let metrics: AuthMetrics
-
-    var body: some View {
-        HStack {
-            Spacer()
-            ZStack {
-                Circle()
-                    .fill(OnboardingColors.card)
-                    .frame(width: metrics.isCompact ? 96 : 112, height: metrics.isCompact ? 96 : 112)
-                    .overlay(Circle().stroke(OnboardingColors.cardFocus, lineWidth: 1))
-
-                Image(systemName: "camera.fill")
-                    .font(.system(size: metrics.isCompact ? 22 : 26, weight: .semibold))
-                    .foregroundStyle(OnboardingColors.textSecondary)
-            }
-            Spacer()
-        }
-    }
-}
-
 private struct OTPRow: View {
     let code: String
     let metrics: AuthMetrics
 
     var body: some View {
         HStack(spacing: 10) {
-            ForEach(0..<6, id: \.self) { idx in
+            ForEach(0..<6, id: \.self) { index in
                 ZStack {
                     RoundedRectangle(cornerRadius: metrics.cardRadius, style: .continuous)
                         .fill(OnboardingColors.card)
@@ -291,16 +308,16 @@ private struct OTPRow: View {
                                 .stroke(OnboardingColors.cardFocus, lineWidth: 1)
                         )
 
-                    if idx < code.count {
-                        let digit = String(Array(code)[idx])
+                    if index < code.count {
+                        let digit = String(Array(code)[index])
                         Text(digit)
-                            .font(.system(size: 22, weight: .bold, design: .rounded))
+                            .font(.system(size: 24, weight: .bold, design: .rounded))
                             .foregroundStyle(OnboardingColors.textPrimary)
                             .monospacedDigit()
                     } else {
                         Text("•")
-                            .font(.system(size: 16, weight: .bold, design: .rounded))
-                            .foregroundStyle(OnboardingColors.textTertiary.opacity(0.4))
+                            .font(.system(size: 18, weight: .bold, design: .rounded))
+                            .foregroundStyle(OnboardingColors.textTertiary.opacity(0.42))
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -319,10 +336,10 @@ private struct AuthErrorText: View {
     var body: some View {
         if let message, !message.isEmpty {
             Text(message)
+                .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(OnboardingColors.error)
-                .font(.caption)
-                .frame(maxWidth: .infinity, alignment: .center)
-                .padding(.top, 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 2)
         }
     }
 }

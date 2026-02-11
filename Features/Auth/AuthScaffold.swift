@@ -3,47 +3,44 @@ import SwiftUI
 enum AuthNavDirection { case forward, back }
 
 struct AuthMetrics {
-    var size: CGSize
-    var safeAreaTop: CGFloat
-    var safeAreaBottom: CGFloat
+    let size: CGSize
+    let safeAreaTop: CGFloat
+    let safeAreaBottom: CGFloat
 
-    var isCompact: Bool { size.height < 740 || size.width < 360 }
+    var isCompactWidth: Bool { size.width < 375 }
+    var isCompactHeight: Bool { size.height < 760 }
 
-    var hPad: CGFloat { isCompact ? 16 : 24 }
-    var contentWidth: CGFloat { max(0, min(size.width - hPad * 2, 520)) }
+    var horizontalPadding: CGFloat { isCompactWidth ? 18 : 24 }
+    var contentWidth: CGFloat { max(0, min(size.width - horizontalPadding * 2, 560)) }
 
-    var headerTopPad: CGFloat { isCompact ? 8 : 12 }
-    var headerBottomPad: CGFloat { isCompact ? 10 : 14 }
+    var headerTopPadding: CGFloat { 8 }
+    var headerBottomPadding: CGFloat { isCompactHeight ? 10 : 14 }
+    var headerButtonSize: CGFloat { 38 }
+    var headerHeight: CGFloat { headerTopPadding + headerButtonSize + headerBottomPadding }
 
-    var sectionSpacing: CGFloat { isCompact ? 16 : 20 }
-    var contentTopInset: CGFloat {
-        isCompact ? 8 : 14
-    }
+    var sectionSpacing: CGFloat { isCompactHeight ? 16 : 22 }
+    var contentTopInset: CGFloat { isCompactHeight ? 12 : 20 }
 
-    var logoSize: CGFloat { isCompact ? 48 : 56 }
-    var headerLogoSize: CGFloat { isCompact ? 26 : 30 }
-    var titleSize: CGFloat { isCompact ? 28 : 32 }
-    var subtitleSize: CGFloat { isCompact ? 14 : 16 }
+    var titleSize: CGFloat { isCompactHeight ? 30 : 36 }
+    var subtitleSize: CGFloat { isCompactHeight ? 14 : 16 }
 
-    var fieldHeight: CGFloat { isCompact ? 56 : 64 }
+    var fieldHeight: CGFloat { isCompactHeight ? 58 : 66 }
+    var otpBoxHeight: CGFloat { isCompactHeight ? 52 : 60 }
 
-    var otpBoxHeight: CGFloat { isCompact ? 48 : 56 }
+    var cardRadius: CGFloat { 24 }
+    var cardPaddingHorizontal: CGFloat { isCompactWidth ? 14 : 18 }
+    var cardPaddingVertical: CGFloat { isCompactHeight ? 12 : 14 }
 
-    var cardRadius: CGFloat { 20 }
-    var cardPaddingHorizontal: CGFloat { 16 }
-    var cardPaddingVertical: CGFloat { isCompact ? 10 : 12 }
-
-    var buttonHeight: CGFloat { isCompact ? 50 : 56 }
+    var buttonHeight: CGFloat { isCompactHeight ? 50 : 56 }
     var buttonRadius: CGFloat { 18 }
 
-    var keypadButtonHeight: CGFloat { isCompact ? 52 : 60 }
-    var keypadSpacing: CGFloat { isCompact ? 12 : 16 }
-    var keypadToButtonSpacing: CGFloat { isCompact ? 12 : 18 }
+    var keypadButtonHeight: CGFloat { isCompactHeight ? 50 : 60 }
+    var keypadSpacing: CGFloat { isCompactHeight ? 10 : 16 }
+    var keypadToButtonSpacing: CGFloat { isCompactHeight ? 12 : 18 }
 
-    var bottomSpacing: CGFloat { isCompact ? 10 : 14 }
-    var bottomSurfaceBottomPadding: CGFloat {
-        max(safeAreaBottom, isCompact ? 10 : 14)
-    }
+    var bottomSpacing: CGFloat { isCompactHeight ? 10 : 14 }
+    var bottomTopPadding: CGFloat { isCompactHeight ? 12 : 16 }
+    var bottomBottomPadding: CGFloat { max(safeAreaBottom, isCompactHeight ? 10 : 14) }
 }
 
 struct AuthScaffold<Content: View, Bottom: View>: View {
@@ -82,37 +79,35 @@ struct AuthScaffold<Content: View, Bottom: View>: View {
                 safeAreaBottom: geo.safeAreaInsets.bottom
             )
 
-            ZStack {
+            ZStack(alignment: .top) {
                 OnboardingColors.background.ignoresSafeArea()
 
-                VStack(spacing: 0) {
-                    AuthHeader(
-                        step: step,
-                        totalSteps: totalSteps,
-                        showBackButton: showBackButton,
-                        showLogo: showLogo,
-                        onBack: onBack,
-                        metrics: metrics
-                    )
-                    .frame(maxWidth: .infinity)
-                    .background(OnboardingColors.background)
-
-                    VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: metrics.sectionSpacing) {
                         content(metrics)
                     }
                     .frame(maxWidth: metrics.contentWidth, alignment: .leading)
-                    .padding(.horizontal, metrics.hPad)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.horizontal, metrics.horizontalPadding)
                     .padding(.top, metrics.contentTopInset)
                     .padding(.bottom, metrics.sectionSpacing)
-                    .frame(maxWidth: .infinity, alignment: .center)
-
-                    Spacer(minLength: 0)
-
-                    AuthBottomSurface(metrics: metrics) {
-                        bottom(metrics)
-                    }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .scrollDismissesKeyboard(.interactively)
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                AuthHeader(
+                    step: step,
+                    totalSteps: totalSteps,
+                    showBackButton: showBackButton,
+                    showLogo: showLogo,
+                    onBack: onBack,
+                    metrics: metrics
+                )
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                AuthBottomSurface(metrics: metrics) {
+                    bottom(metrics)
+                }
             }
         }
     }
@@ -127,33 +122,61 @@ private struct AuthHeader: View {
     let metrics: AuthMetrics
 
     var body: some View {
-        VStack(spacing: 10) {
-            HStack {
-                if showBackButton {
-                    Button { onBack?() } label: {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(OnboardingColors.textPrimary)
-                            .frame(width: 36, height: 36)
-                            .background(OnboardingColors.card)
-                            .clipShape(Circle())
-                    }
+        HStack {
+            if showBackButton {
+                Button { onBack?() } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(OnboardingColors.textPrimary)
+                        .frame(width: metrics.headerButtonSize, height: metrics.headerButtonSize)
+                        .background(OnboardingColors.card)
+                        .clipShape(Circle())
                 }
-
-                Spacer()
+            } else {
+                Color.clear
+                    .frame(width: metrics.headerButtonSize, height: metrics.headerButtonSize)
             }
 
+            Spacer()
+
+            AuthStepBadge(step: step, totalSteps: totalSteps)
+        }
+        .overlay {
             if showLogo {
-                ViewThatFits(in: .horizontal) {
-                    QarzQursLogo(size: metrics.headerLogoSize, variant: .lockup, animateWordmark: false)
-                        .foregroundStyle(OnboardingColors.textPrimary)
-                }
-                .frame(maxWidth: .infinity)
+                QarzQursLogo(size: metrics.isCompactHeight ? 24 : 28, variant: .lockup, animateWordmark: false)
+                    .foregroundStyle(OnboardingColors.textPrimary)
             }
         }
-        .padding(.horizontal, metrics.hPad)
-        .padding(.top, metrics.safeAreaTop + metrics.headerTopPad)
-        .padding(.bottom, metrics.headerBottomPad)
+        .padding(.horizontal, metrics.horizontalPadding)
+        .padding(.top, metrics.headerTopPadding)
+        .padding(.bottom, metrics.headerBottomPadding)
+        .background(
+            LinearGradient(
+                colors: [OnboardingColors.background, OnboardingColors.background.opacity(0.92), .clear],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        )
+    }
+}
+
+private struct AuthStepBadge: View {
+    let step: Int
+    let totalSteps: Int
+
+    var body: some View {
+        Text("\(step)/\(totalSteps)")
+            .font(.system(size: 11, weight: .bold))
+            .tracking(1.2)
+            .foregroundStyle(OnboardingColors.textSecondary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(OnboardingColors.card)
+            .clipShape(Capsule())
+            .overlay(
+                Capsule()
+                    .stroke(OnboardingColors.cardFocus, lineWidth: 1)
+            )
     }
 }
 
@@ -169,13 +192,22 @@ private struct AuthBottomSurface<Content: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             content
+                .frame(maxWidth: metrics.contentWidth)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, metrics.horizontalPadding)
+                .padding(.top, metrics.bottomTopPadding)
+                .padding(.bottom, metrics.bottomBottomPadding)
         }
-        .frame(maxWidth: metrics.contentWidth)
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, metrics.hPad)
-        .padding(.top, 0)
-        .padding(.bottom, metrics.bottomSurfaceBottomPadding)
-        .background(OnboardingColors.background)
+        .background(
+            Rectangle()
+                .fill(OnboardingColors.background)
+                .overlay(
+                    Rectangle()
+                        .fill(OnboardingColors.cardFocus.opacity(0.55))
+                        .frame(height: 1),
+                    alignment: .top
+                )
+        )
     }
 }
 
@@ -242,10 +274,10 @@ extension AnyTransition {
         switch direction {
         case .forward:
             insertion = .move(edge: .trailing).combined(with: .opacity)
-            removal   = .move(edge: .leading).combined(with: .opacity)
+            removal = .move(edge: .leading).combined(with: .opacity)
         case .back:
             insertion = .move(edge: .leading).combined(with: .opacity)
-            removal   = .move(edge: .trailing).combined(with: .opacity)
+            removal = .move(edge: .trailing).combined(with: .opacity)
         }
 
         return .asymmetric(insertion: insertion, removal: removal)

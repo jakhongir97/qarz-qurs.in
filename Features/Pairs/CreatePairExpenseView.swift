@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct CreatePairExpenseView: View {
     @ObservedObject var viewModel: ExpensesViewModel
@@ -7,6 +8,44 @@ struct CreatePairExpenseView: View {
     @State private var title: String = ""
     @State private var amount: String = ""
     @State private var splitType: SplitType = .equal
+    @State private var pairUsers: [PairUser] = []
+    @State private var customShareInputs: [Int: String] = [:]
+    @State private var isLoadingParticipants = false
+
+    private var participantIds: [Int] {
+        Array(Set(pairUsers.map(\.id))).sorted()
+    }
+
+    private var customSharesMatchAmount: Bool {
+        guard splitType == .custom else { return true }
+        guard let totalMinor = MoneyCodec.minorUnits(fromMajorString: amount), totalMinor > 0 else { return false }
+        guard !participantIds.isEmpty else { return false }
+
+        let shares = participantIds.compactMap { userId in
+            customShareInputs[userId].flatMap { MoneyCodec.minorUnits(fromMajorString: $0) }
+        }
+        guard shares.count == participantIds.count else { return false }
+        return shares.reduce(0, +) == totalMinor
+    }
+
+    private var isFormValid: Bool {
+        guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        guard let parsedAmount = MoneyCodec.minorUnits(fromMajorString: amount), parsedAmount > 0 else { return false }
+
+        if splitType == .custom {
+            guard participantIds.count == 2 else { return false }
+            for userId in participantIds {
+                guard let raw = customShareInputs[userId],
+                      let parsed = MoneyCodec.minorUnits(fromMajorString: raw),
+                      parsed > 0 else {
+                    return false
+                }
+            }
+            return customSharesMatchAmount
+        }
+
+        return parsedAmount > 0
+    }
 
     var body: some View {
         NavigationStack {
@@ -26,34 +65,8 @@ struct CreatePairExpenseView: View {
                         }
                         .padding(.top, 20)
 
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("TITLE")
-                                .font(.system(size: 11, weight: .bold))
-                                .tracking(1.5)
-                                .foregroundStyle(Color(hex: "8E8E93"))
-
-                            TextField("Dinner", text: $title)
-                                .font(.system(size: 17, weight: .medium))
-                                .foregroundStyle(.white)
-                                .padding(18)
-                                .background(AppColors.surface)
-                                .clipShape(RoundedRectangle(cornerRadius: 16))
-                        }
-
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("AMOUNT (UZS)")
-                                .font(.system(size: 11, weight: .bold))
-                                .tracking(1.5)
-                                .foregroundStyle(Color(hex: "8E8E93"))
-
-                            TextField("0", text: $amount)
-                                .font(.system(size: 17, weight: .medium))
-                                .foregroundStyle(.white)
-                                .padding(18)
-                                .background(AppColors.surface)
-                                .clipShape(RoundedRectangle(cornerRadius: 16))
-                                .keyboardType(.decimalPad)
-                        }
+                        inputCard(title: "TITLE", placeholder: "Coffee", text: $title, keyboard: .default)
+                        inputCard(title: "AMOUNT (UZS)", placeholder: "10.00", text: $amount, keyboard: .decimalPad)
 
                         VStack(alignment: .leading, spacing: 10) {
                             Text("SPLIT TYPE")
@@ -72,6 +85,58 @@ struct CreatePairExpenseView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 14))
                         }
 
+                        if splitType == .custom {
+                            VStack(alignment: .leading, spacing: 12) {
+                                Text("CUSTOM SHARES")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .tracking(1.5)
+                                    .foregroundStyle(Color(hex: "8E8E93"))
+
+                                if isLoadingParticipants {
+                                    ProgressView()
+                                        .tint(.white)
+                                        .frame(maxWidth: .infinity, alignment: .center)
+                                } else if participantIds.isEmpty {
+                                    Text("Could not load pair participants.")
+                                        .font(.system(size: 13, weight: .medium))
+                                        .foregroundStyle(.red)
+                                } else {
+                                    ForEach(participantIds, id: \.self) { userId in
+                                        HStack(spacing: 12) {
+                                            Text(displayName(for: userId))
+                                                .font(.system(size: 15, weight: .semibold))
+                                                .foregroundStyle(.white)
+
+                                            Spacer()
+
+                                            TextField("0.00", text: Binding(
+                                                get: { customShareInputs[userId] ?? "" },
+                                                set: { customShareInputs[userId] = $0 }
+                                            ))
+                                            .font(.system(size: 15, weight: .medium))
+                                            .foregroundStyle(.white)
+                                            .multilineTextAlignment(.trailing)
+                                            .keyboardType(.decimalPad)
+                                            .frame(width: 120)
+                                        }
+                                        .padding(14)
+                                        .background(AppColors.surface)
+                                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                                    }
+                                }
+
+                                Text("Shares must equal amount.")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(Color(hex: "8E8E93"))
+
+                                if !customSharesMatchAmount && !amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                    Text("Custom shares do not match amount.")
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundStyle(.red)
+                                }
+                            }
+                        }
+
                         if let error = viewModel.errorMessage {
                             Text(error)
                                 .font(.system(size: 13, weight: .medium))
@@ -81,11 +146,16 @@ struct CreatePairExpenseView: View {
 
                         Button {
                             Task {
+                                let customPayload: [Int: String] = splitType == .custom
+                                    ? customShareInputs.filter { participantIds.contains($0.key) }
+                                    : [:]
+
                                 if await viewModel.createExpense(
-                                    title: title,
+                                    title: title.trimmingCharacters(in: .whitespacesAndNewlines),
                                     amount: amount,
                                     splitType: splitType,
-                                    participants: []
+                                    participants: participantIds,
+                                    customSharesByUserId: customPayload
                                 ) {
                                     dismiss()
                                 }
@@ -96,8 +166,6 @@ struct CreatePairExpenseView: View {
                                     ProgressView()
                                         .tint(.black)
                                 } else {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .font(.system(size: 18, weight: .bold))
                                     Text("Create Expense")
                                         .font(.system(size: 16, weight: .bold))
                                 }
@@ -108,8 +176,8 @@ struct CreatePairExpenseView: View {
                             .background(.white)
                             .clipShape(RoundedRectangle(cornerRadius: 16))
                         }
-                        .disabled(title.isEmpty || amount.isEmpty || viewModel.isLoading)
-                        .opacity(title.isEmpty || amount.isEmpty ? 0.5 : 1.0)
+                        .disabled(!isFormValid || viewModel.isLoading || isLoadingParticipants)
+                        .opacity(isFormValid ? 1 : 0.5)
 
                         Spacer()
                     }
@@ -123,6 +191,48 @@ struct CreatePairExpenseView: View {
                         .foregroundStyle(Color(hex: "8E8E93"))
                 }
             }
+        }
+        .task {
+            guard splitType == .custom || pairUsers.isEmpty else { return }
+            isLoadingParticipants = true
+            pairUsers = await viewModel.fetchPairParticipants()
+            isLoadingParticipants = false
+        }
+        .onChange(of: splitType) { newValue in
+            guard newValue == .custom, pairUsers.isEmpty else { return }
+            Task {
+                isLoadingParticipants = true
+                pairUsers = await viewModel.fetchPairParticipants()
+                isLoadingParticipants = false
+            }
+        }
+    }
+
+    private func displayName(for userId: Int) -> String {
+        if let user = pairUsers.first(where: { $0.id == userId }) {
+            let trimmed = user.fullName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return trimmed.isEmpty ? "User #\(user.id)" : trimmed
+        }
+        return "User #\(userId)"
+    }
+}
+
+private extension CreatePairExpenseView {
+    @ViewBuilder
+    func inputCard(title: String, placeholder: String, text: Binding<String>, keyboard: UIKeyboardType) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.system(size: 11, weight: .bold))
+                .tracking(1.5)
+                .foregroundStyle(Color(hex: "8E8E93"))
+
+            TextField("", text: text, prompt: Text(placeholder).foregroundColor(.white.opacity(0.35)))
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(.white)
+                .padding(18)
+                .background(AppColors.surface)
+                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .keyboardType(keyboard)
         }
     }
 }

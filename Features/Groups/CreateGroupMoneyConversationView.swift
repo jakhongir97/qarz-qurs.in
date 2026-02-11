@@ -132,6 +132,7 @@ struct CreateGroupMoneyConversationView: View {
             }
             .onChange(of: kind) { _ in
                 showAdvanced = false
+                splitType = .equal
             }
         }
         .keyboardToolbar()
@@ -263,9 +264,7 @@ struct CreateGroupMoneyConversationView: View {
                 .foregroundStyle(.secondary)
 
             Picker("Split Type", selection: $splitType) {
-                ForEach(SplitType.allCases, id: \.self) { type in
-                    Text(type.title).tag(type)
-                }
+                Text(SplitType.equal.title).tag(SplitType.equal)
             }
             .pickerStyle(.segmented)
             .padding(5)
@@ -376,7 +375,7 @@ struct CreateGroupMoneyConversationView: View {
             if await expensesViewModel.createExpense(
                 title: title,
                 amount: amount,
-                splitType: splitType,
+                splitType: .equal,
                 participants: allExpenseParticipantIds
             ) {
                 dismiss()
@@ -387,7 +386,9 @@ struct CreateGroupMoneyConversationView: View {
                 title: title,
                 amount: amount,
                 borrowerId: borrowerId,
-                lenderIds: Array(selectedLenderIds)
+                lenderIds: Array(selectedLenderIds),
+                mode: .repayExact,
+                splitType: .equal
             ) {
                 dismiss()
             }

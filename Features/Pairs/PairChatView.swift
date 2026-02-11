@@ -24,6 +24,8 @@ struct PairChatView: View {
     @State private var isSubmittingIntent = false
     @State private var selectedSummary: ChatSummaryItem?
     @State private var targetedPayRequest: PairTargetedPayRequest?
+    @State private var showCreateExpenseSheet = false
+    @State private var showCreateDebtSheet = false
 
     init(pairId: Int) {
         self.pairId = pairId
@@ -100,6 +102,12 @@ struct PairChatView: View {
             MoneyChatComposer(
                 text: $draftMessage,
                 menuActions: [
+                    MoneyChatComposerAction(id: "expense", title: "New Expense", systemImage: "cart.fill") {
+                        showCreateExpenseSheet = true
+                    },
+                    MoneyChatComposerAction(id: "debt", title: "New Debt", systemImage: "banknote.fill") {
+                        showCreateDebtSheet = true
+                    },
                     MoneyChatComposerAction(id: "pay", title: "Pay", systemImage: "arrow.up.right.circle.fill") {
                         showPaySheet = true
                     }
@@ -141,6 +149,16 @@ struct PairChatView: View {
             Task { await viewModel.fetchPairDetails() }
         }) {
             PayFlowView(scope: .pair(pairId), allowTargetSelection: true, defaultAmount: max(totalDue, 0), defaultMode: .all)
+        }
+        .sheet(isPresented: $showCreateExpenseSheet, onDismiss: {
+            Task { await viewModel.fetchPairDetails() }
+        }) {
+            CreatePairExpenseView(viewModel: expensesViewModel)
+        }
+        .sheet(isPresented: $showCreateDebtSheet, onDismiss: {
+            Task { await viewModel.fetchPairDetails() }
+        }) {
+            CreatePairDebtView(viewModel: debtsViewModel)
         }
         .task { await viewModel.fetchPairDetails() }
         .refreshable { await viewModel.fetchPairDetails() }

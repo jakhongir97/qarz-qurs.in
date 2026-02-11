@@ -50,7 +50,7 @@ class DebtsViewModel: ObservableObject {
         lenderIds: [Int],
         mode: DebtMode = .repayExact,
         splitType: SplitType = .custom,
-        customAmountsByLenderId: [Int: Int] = [:],
+        customAmountsByLenderId: [Int: String] = [:],
         note: String? = "Created from app"
     ) async -> Bool {
         guard !title.isEmpty, !amount.isEmpty, !lenderIds.isEmpty else {
@@ -81,6 +81,36 @@ class DebtsViewModel: ObservableObject {
                 isLoading = false
                 errorMessage = "Amount is too small for equal split"
                 return false
+            }
+            if splitType == .equal && sanitizedAmount % uniqueLenderIds.count != 0 {
+                isLoading = false
+                errorMessage = "For equal split, total amount must divide evenly across lenders"
+                return false
+            }
+            if splitType == .custom {
+                guard !customAmountsByLenderId.isEmpty else {
+                    isLoading = false
+                    errorMessage = "Enter custom participant amounts"
+                    return false
+                }
+
+                var customSum = 0
+                for lenderId in uniqueLenderIds {
+                    guard let raw = customAmountsByLenderId[lenderId],
+                          let parsed = MoneyCodec.minorUnits(fromMajorString: raw),
+                          parsed > 0 else {
+                        isLoading = false
+                        errorMessage = "Each participant must have a valid custom amount"
+                        return false
+                    }
+                    customSum += parsed
+                }
+
+                guard customSum == sanitizedAmount else {
+                    isLoading = false
+                    errorMessage = "Custom participant amounts must match total amount"
+                    return false
+                }
             }
 
             let trimmedNote: String? = {
@@ -242,7 +272,7 @@ class DebtsViewModel: ObservableObject {
         splitType: SplitType,
         targetAmount: Int,
         lenderIds: [Int],
-        customAmountsByLenderId: [Int: Int]
+        customAmountsByLenderId: [Int: String]
     ) -> Encodable {
         if splitType == .equal {
             let count = lenderIds.count
@@ -261,7 +291,7 @@ class DebtsViewModel: ObservableObject {
         let defaultSplit = distributeAmount(targetAmount, across: lenderIds)
         let participants = lenderIds.map { userId in
             let customMinorAmount = customAmountsByLenderId[userId]
-                .flatMap { MoneyCodec.minorUnits(fromMajorString: String($0)) }
+                .flatMap { MoneyCodec.minorUnits(fromMajorString: $0) }
             let plannedAmount = max(customMinorAmount ?? defaultSplit[userId] ?? 0, 1)
             return DebtPlannedParticipant(
                 userId: userId,

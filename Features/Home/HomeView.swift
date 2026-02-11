@@ -13,6 +13,7 @@ struct ToolbarLogoFrameKey: PreferenceKey {
 
 struct HomeView: View {
     @Binding var hideBottomButtons: Bool
+    let onHomeVisibilityChanged: (Bool) -> Void
     @StateObject private var viewModel = HomeViewModel()
     @EnvironmentObject private var appState: AppState
     @Environment(\.colorScheme) private var colorScheme
@@ -63,7 +64,14 @@ struct HomeView: View {
                 }
             }
         }
-        .onAppear { hideBottomButtons = false }
+        .onAppear {
+            hideBottomButtons = false
+            onHomeVisibilityChanged(true)
+        }
+        .onDisappear {
+            hideBottomButtons = true
+            onHomeVisibilityChanged(false)
+        }
     }
 
     private var balanceCard: some View {

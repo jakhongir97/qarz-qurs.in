@@ -119,16 +119,48 @@ class ExpensesViewModel: ObservableObject {
         }
     }
 
-    func createExpense(title: String, amount: String, splitType: SplitType, participants: [Int], bundleId: Int? = nil) async -> Bool {
+    func createExpense(
+        title: String,
+        amount: String,
+        splitType: SplitType,
+        participants: [Int],
+        customSharesByUserId: [Int: String] = [:],
+        bundleId: Int? = nil
+    ) async -> Bool {
         let sanitizedAmount = MoneyCodec.minorUnits(fromMajorString: amount) ?? 0
         guard !title.isEmpty, sanitizedAmount > 0 else {
             errorMessage = "Title and Amount are required"
             return false
         }
 
-        if case .group = scope, participants.isEmpty {
+        let uniqueParticipants = Array(Set(participants)).sorted()
+
+        if case .group = scope, uniqueParticipants.isEmpty {
             errorMessage = "Select at least one participant"
             return false
+        }
+
+        var customSharesMinorByUserId: [Int: Int] = [:]
+        if splitType == .custom {
+            guard !customSharesByUserId.isEmpty else {
+                errorMessage = "Enter custom shares"
+                return false
+            }
+            for participantId in uniqueParticipants {
+                guard let raw = customSharesByUserId[participantId],
+                      let parsed = MoneyCodec.minorUnits(fromMajorString: raw),
+                      parsed > 0 else {
+                    errorMessage = "Each participant must have a valid share"
+                    return false
+                }
+                customSharesMinorByUserId[participantId] = parsed
+            }
+
+            let customTotal = customSharesMinorByUserId.values.reduce(0, +)
+            guard customTotal == sanitizedAmount else {
+                errorMessage = "Custom shares must add up to the planned amount"
+                return false
+            }
         }
 
         isLoading = true
@@ -141,7 +173,8 @@ class ExpensesViewModel: ObservableObject {
                     title: title,
                     amount: sanitizedAmount,
                     splitType: splitType,
-                    participants: participants,
+                    participants: uniqueParticipants,
+                    customSharesMinorByUserId: customSharesMinorByUserId,
                     bundleId: bundleId
                 )
                 try await APIClient.shared.requestVoid(.createExpense(groupId: groupId), method: "POST", body: request)
@@ -150,7 +183,9 @@ class ExpensesViewModel: ObservableObject {
                     pairId: pairId,
                     title: title,
                     amount: sanitizedAmount,
-                    splitType: splitType
+                    splitType: splitType,
+                    participants: uniqueParticipants,
+                    customSharesMinorByUserId: customSharesMinorByUserId
                 )
                 try await APIClient.shared.requestVoid(.createPairExpense(pairId: pairId), method: "POST", body: request)
             }
@@ -210,13 +245,20 @@ class ExpensesViewModel: ObservableObject {
         }
     }
 
-    private func buildGroupExpenseRequest(title: String, amount: Int, splitType: SplitType, participants: [Int], bundleId: Int?) -> Encodable {
+    private func buildGroupExpenseRequest(
+        title: String,
+        amount: Int,
+        splitType: SplitType,
+        participants: [Int],
+        customSharesMinorByUserId: [Int: Int],
+        bundleId: Int?
+    ) -> Encodable {
         if splitType == .custom {
-            let shares = distributeAmount(amount, across: participants)
-            let shareParticipants = shares.map {
-                ExpenseShareParticipant(
-                    userId: $0.key,
-                    shareAmount: MoneyCodec.decimalString(fromMinorUnits: $0.value)
+            let shareParticipants: [ExpenseShareParticipant] = participants.sorted().compactMap { participantId in
+                guard let shareMinor = customSharesMinorByUserId[participantId] else { return nil }
+                return ExpenseShareParticipant(
+                    userId: participantId,
+                    shareAmount: MoneyCodec.decimalString(fromMinorUnits: shareMinor)
                 )
             }
             return CreateExpenseCustomRequest(
@@ -239,11 +281,24 @@ class ExpensesViewModel: ObservableObject {
         )
     }
 
+    func fetchPairParticipants() async -> [PairUser] {
+        guard case .pair(let pairId) = scope else { return [] }
+        do {
+            let pairResponse: PairEnvelope = try await APIClient.shared.request(.pair(id: pairId))
+            return pairResponse.pair.users ?? []
+        } catch {
+            errorMessage = error.localizedDescription
+            return []
+        }
+    }
+
     private func buildPairExpenseRequest(
         pairId: Int,
         title: String,
         amount: Int,
-        splitType: SplitType
+        splitType: SplitType,
+        participants: [Int],
+        customSharesMinorByUserId: [Int: Int]
     ) async throws -> Encodable {
         if splitType == .equal {
             return CreatePairExpenseRequest(
@@ -264,8 +319,43 @@ class ExpensesViewModel: ObservableObject {
             )
         }
 
-        let shares = distributeAmount(amount, across: userIds)
-        let participants = userIds.map {
+        let providedIds = Set(participants)
+        guard providedIds.isEmpty || providedIds == Set(userIds) else {
+            throw NSError(
+                domain: "ExpensesViewModel",
+                code: 2,
+                userInfo: [NSLocalizedDescriptionKey: "Custom pair split must include both pair users."]
+            )
+        }
+
+        let shares: [Int: Int]
+        if customSharesMinorByUserId.isEmpty {
+            shares = distributeAmount(amount, across: userIds)
+        } else {
+            var parsed: [Int: Int] = [:]
+            for userId in userIds {
+                guard let value = customSharesMinorByUserId[userId], value > 0 else {
+                    throw NSError(
+                        domain: "ExpensesViewModel",
+                        code: 3,
+                        userInfo: [NSLocalizedDescriptionKey: "Each pair participant must have a valid custom share."]
+                    )
+                }
+                parsed[userId] = value
+            }
+
+            let total = parsed.values.reduce(0, +)
+            guard total == amount else {
+                throw NSError(
+                    domain: "ExpensesViewModel",
+                    code: 4,
+                    userInfo: [NSLocalizedDescriptionKey: "Custom shares must add up to the amount."]
+                )
+            }
+            shares = parsed
+        }
+
+        let shareParticipants = userIds.map {
             ExpenseShareParticipant(
                 userId: $0,
                 shareAmount: MoneyCodec.decimalString(fromMinorUnits: shares[$0] ?? 0)
@@ -273,12 +363,12 @@ class ExpensesViewModel: ObservableObject {
         }
 
         return CreatePairExpenseCustomRequest(
-            title: title,
-            amount: MoneyCodec.decimalString(fromMinorUnits: amount),
-            note: nil,
-            splitType: splitType.rawValue,
-            participants: participants
-        )
+                title: title,
+                amount: MoneyCodec.decimalString(fromMinorUnits: amount),
+                note: nil,
+                splitType: splitType.rawValue,
+                participants: shareParticipants
+            )
     }
 
     private func distributeAmount(_ amount: Int, across participants: [Int]) -> [Int: Int] {
