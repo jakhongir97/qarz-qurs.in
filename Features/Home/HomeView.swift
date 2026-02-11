@@ -17,6 +17,8 @@ struct HomeView: View {
     @StateObject private var viewModel = HomeViewModel()
     @EnvironmentObject private var appState: AppState
     @Environment(\.colorScheme) private var colorScheme
+    @State private var cardDragOffset: CGSize = .zero
+    @State private var isDraggingBalanceCard = false
 
     private var backgroundGradient: LinearGradient {
         let top = colorScheme == .dark ? Color(hex: "0B0B0B") : Color(UIColor.systemGroupedBackground)
@@ -32,6 +34,18 @@ struct HomeView: View {
                 Spacer()
                 balanceCard
                     .padding(.horizontal, 20)
+                    .offset(cardDragOffset)
+                    .rotationEffect(.degrees(Double(cardDragOffset.width) / 18))
+                    .scaleEffect(isDraggingBalanceCard ? 1.03 : 1)
+                    .shadow(
+                        color: Color.black.opacity(isDraggingBalanceCard ? 0.16 : 0.08),
+                        radius: isDraggingBalanceCard ? 22 : 10,
+                        x: 0,
+                        y: isDraggingBalanceCard ? 16 : 8
+                    )
+                    .animation(.spring(response: 0.42, dampingFraction: 0.76), value: cardDragOffset)
+                    .animation(.spring(response: 0.24, dampingFraction: 0.82), value: isDraggingBalanceCard)
+                    .simultaneousGesture(balanceCardDragGesture)
                 Spacer()
             }
         }
@@ -96,11 +110,13 @@ struct HomeView: View {
                     StatPill(title: "Receive", value: MoneyCodec.currencyString(fromMinorUnits: viewModel.stats.totalReceive))
                 }
                 .buttonStyle(.plain)
+                .disabled(isDraggingBalanceCard)
 
                 NavigationLink(destination: BalanceListView(type: .pay)) {
                     StatPill(title: "Pay", value: MoneyCodec.currencyString(fromMinorUnits: viewModel.stats.totalPay))
                 }
                 .buttonStyle(.plain)
+                .disabled(isDraggingBalanceCard)
             }
         }
         .padding(18)
@@ -110,6 +126,24 @@ struct HomeView: View {
             RoundedRectangle(cornerRadius: 22)
                 .stroke(colorScheme == .dark ? Color.white.opacity(0.06) : Color.black.opacity(0.06), lineWidth: 1)
         )
+    }
+
+    private var balanceCardDragGesture: some Gesture {
+        DragGesture(minimumDistance: 1)
+            .onChanged { value in
+                cardDragOffset = value.translation
+
+                if !isDraggingBalanceCard {
+                    isDraggingBalanceCard = true
+                }
+            }
+            .onEnded { _ in
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                withAnimation(.spring(response: 0.48, dampingFraction: 0.68)) {
+                    cardDragOffset = .zero
+                    isDraggingBalanceCard = false
+                }
+            }
     }
 
     private var header: some View {
