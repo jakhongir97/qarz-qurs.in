@@ -106,7 +106,9 @@ struct ChatIntentSheet: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle("Review")
+            .scrollContentBackground(.hidden)
+            .background(ChatBackground())
+            .navigationTitle("Review Draft")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", action: onCancel)

@@ -67,6 +67,16 @@ struct PairChatView: View {
             } else {
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 18) {
+                        MoneyChatContextCard(
+                            icon: pairContextIcon,
+                            title: pairContextTitle,
+                            subtitle: pairContextSubtitle,
+                            value: pairContextValue,
+                            tone: pairContextTone
+                        )
+                        .padding(.horizontal, 20)
+                        .padding(.top, 2)
+
                         chatContent
                             .padding(.horizontal, 20)
                             .padding(.bottom, 20)
@@ -572,6 +582,48 @@ struct PairChatView: View {
         Task {
             await viewModel.fetchPairDetails()
         }
+    }
+
+    private var pairNetAmount: Int {
+        let gets = max(viewModel.pair?.currentUserTakesSum ?? 0, 0)
+        let owes = max(viewModel.pair?.currentUserOwesSum ?? 0, 0)
+        return gets - owes
+    }
+
+    private var openItemCount: Int {
+        let openExpenses = viewModel.expenses.filter { $0.status == .draft || $0.status == .finalized }.count
+        let openDebts = viewModel.debts.filter { $0.status == .draft || $0.status == .active }.count
+        return openExpenses + openDebts
+    }
+
+    private var pairContextTitle: String {
+        if pairNetAmount > 0 { return "You are owed" }
+        if pairNetAmount < 0 { return "You need to pay" }
+        return "You are settled"
+    }
+
+    private var pairContextSubtitle: String {
+        if openItemCount > 0 {
+            return "\(openItemCount) open items in this conversation"
+        }
+        return "Everything is up to date in this chat"
+    }
+
+    private var pairContextValue: String {
+        if pairNetAmount == 0 { return "Settled" }
+        return MoneyCodec.currencyString(fromMinorUnits: abs(pairNetAmount))
+    }
+
+    private var pairContextTone: MoneyChatContextTone {
+        if pairNetAmount > 0 { return .positive }
+        if pairNetAmount < 0 { return .caution }
+        return .neutral
+    }
+
+    private var pairContextIcon: String {
+        if pairNetAmount > 0 { return "arrow.down.right.circle.fill" }
+        if pairNetAmount < 0 { return "arrow.up.right.circle.fill" }
+        return "checkmark.seal.fill"
     }
 }
 

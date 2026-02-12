@@ -82,7 +82,7 @@ struct GroupDetailView: View {
                         Label("Leave Group", systemImage: "rectangle.portrait.and.arrow.right")
                     }
                 } label: {
-                    Image(systemName: "ellipsis.circle")
+                    Image(systemName: "ellipsis")
                         .foregroundStyle(.white)
                 }
             }

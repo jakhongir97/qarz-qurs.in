@@ -70,6 +70,16 @@ struct GroupDetailChatView: View {
             } else {
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 18) {
+                        MoneyChatContextCard(
+                            icon: groupContextIcon,
+                            title: groupContextTitle,
+                            subtitle: groupContextSubtitle,
+                            value: groupContextValue,
+                            tone: groupContextTone
+                        )
+                        .padding(.horizontal, 20)
+                        .padding(.top, 2)
+
                         chatContent
                             .padding(.horizontal, 20)
                             .padding(.bottom, 20)
@@ -125,7 +135,7 @@ struct GroupDetailChatView: View {
                         Label("Leave Group", systemImage: "rectangle.portrait.and.arrow.right")
                     }
                 } label: {
-                    Image(systemName: "ellipsis.circle")
+                    Image(systemName: "ellipsis")
                         .font(.system(size: 19, weight: .semibold))
                         .foregroundStyle(.primary)
                         .frame(width: 28, height: 28)
@@ -730,9 +740,12 @@ struct GroupDetailChatView: View {
         if selected.isEmpty {
             if intent.isBorrowerCurrentUser,
                let counterpartyId = intent.counterpartyId,
-               counterpartyId != borrowerId {
+               counterpartyId != borrowerId,
+               validMemberIds.contains(counterpartyId) {
                 selected = [counterpartyId]
-            } else if let currentUserId, currentUserId != borrowerId {
+            } else if let currentUserId,
+                      currentUserId != borrowerId,
+                      validMemberIds.contains(currentUserId) {
                 selected = [currentUserId]
             }
         }
@@ -742,16 +755,61 @@ struct GroupDetailChatView: View {
     }
 
     private func expenseParticipants(from intent: ChatIntent) -> [Int]? {
-        var participants = intent.participantIds
-        if let currentUserId {
+        let validMemberIds = Set(viewModel.members.map(\.userId))
+        var participants = intent.participantIds.intersection(validMemberIds)
+        if let currentUserId, validMemberIds.contains(currentUserId) {
             participants.insert(currentUserId)
         }
-        return Array(participants)
+        let resolvedParticipants = Array(participants).sorted()
+        return resolvedParticipants.isEmpty ? nil : resolvedParticipants
     }
 
     private func refreshGroupDetails() {
         Task {
             await viewModel.fetchGroupDetails()
         }
+    }
+
+    private var groupNetAmount: Int {
+        let gets = max(viewModel.group?.currentUserTakesSum ?? viewModel.group?.currentUserObligations?.takes ?? 0, 0)
+        let owes = max(viewModel.group?.currentUserOwesSum ?? viewModel.group?.currentUserObligations?.owes ?? 0, 0)
+        return gets - owes
+    }
+
+    private var groupOpenItemCount: Int {
+        let openExpenses = viewModel.expenses.filter { $0.status == .draft || $0.status == .finalized }.count
+        let openDebts = viewModel.debts.filter { $0.status == .draft || $0.status == .active }.count
+        let openBundles = viewModel.bundles.filter { $0.status != .settled }.count
+        return openExpenses + openDebts + openBundles
+    }
+
+    private var groupContextTitle: String {
+        if groupNetAmount > 0 { return "Group owes you" }
+        if groupNetAmount < 0 { return "You owe in this group" }
+        return "Group is settled"
+    }
+
+    private var groupContextSubtitle: String {
+        if groupOpenItemCount > 0 {
+            return "\(groupOpenItemCount) open items across expenses, debts, and bundles"
+        }
+        return "No pending actions right now"
+    }
+
+    private var groupContextValue: String {
+        if groupNetAmount == 0 { return "Settled" }
+        return MoneyCodec.currencyString(fromMinorUnits: abs(groupNetAmount))
+    }
+
+    private var groupContextTone: MoneyChatContextTone {
+        if groupNetAmount > 0 { return .positive }
+        if groupNetAmount < 0 { return .caution }
+        return .neutral
+    }
+
+    private var groupContextIcon: String {
+        if groupNetAmount > 0 { return "arrow.down.right.circle.fill" }
+        if groupNetAmount < 0 { return "arrow.up.right.circle.fill" }
+        return "checkmark.seal.fill"
     }
 }

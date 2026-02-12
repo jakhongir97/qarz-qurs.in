@@ -66,26 +66,32 @@ struct MoneyConversationListRow: View {
     let subtitleColor: Color
     let typeLabel: String
     let typeColor: Color
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        HStack(spacing: 10) {
+        let palette = ChatPalette(colorScheme: colorScheme)
+        HStack(spacing: 12) {
             ZStack {
                 Circle()
-                    .fill(typeColor.opacity(0.14))
-                    .frame(width: 36, height: 36)
+                    .fill(typeColor.opacity(0.18))
+                    .frame(width: 44, height: 44)
+                    .overlay(
+                        Circle()
+                            .stroke(typeColor.opacity(0.28), lineWidth: 1)
+                    )
                 Text(avatar)
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(.primary)
             }
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 5) {
                 Text(title)
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
 
                 Text(subtitle)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(subtitleColor)
                     .lineLimit(1)
             }
@@ -93,16 +99,27 @@ struct MoneyConversationListRow: View {
             Spacer()
 
             Text(typeLabel)
-                .font(.system(size: 8, weight: .bold))
-                .tracking(1.1)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 4)
+                .font(.system(size: 9, weight: .bold))
+                .tracking(1.2)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
                 .foregroundStyle(typeColor)
                 .background(typeColor.opacity(0.16))
                 .clipShape(Capsule())
         }
-        .padding(10)
-        .chatCardStyle(cornerRadius: 16)
+        .padding(14)
+        .background(palette.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(palette.border, lineWidth: 1)
+        )
+        .shadow(
+            color: Color.black.opacity(colorScheme == .dark ? 0.32 : 0.06),
+            radius: colorScheme == .dark ? 12 : 8,
+            x: 0,
+            y: 5
+        )
     }
 }
 
@@ -183,6 +200,66 @@ struct MoneyNextStepCard: View {
         .padding(14)
         .background(AppColors.surface)
         .clipShape(RoundedRectangle(cornerRadius: 18))
+    }
+}
+
+enum MoneyChatContextTone {
+    case neutral
+    case positive
+    case caution
+
+    var accent: Color {
+        switch self {
+        case .neutral:
+            return Color(hex: "3B82F6")
+        case .positive:
+            return AppColors.success
+        case .caution:
+            return AppColors.warning
+        }
+    }
+}
+
+struct MoneyChatContextCard: View {
+    let icon: String
+    let title: String
+    let subtitle: String
+    let value: String
+    let tone: MoneyChatContextTone
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        HStack(spacing: 12) {
+            ZStack {
+                Circle()
+                    .fill(tone.accent.opacity(0.2))
+                    .frame(width: 42, height: 42)
+                Image(systemName: icon)
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(tone.accent)
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(.primary)
+                Text(subtitle)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(palette.textSecondary)
+                    .lineLimit(2)
+            }
+
+            Spacer(minLength: 10)
+
+            Text(value)
+                .font(.system(size: 15, weight: .black))
+                .foregroundStyle(tone.accent)
+                .multilineTextAlignment(.trailing)
+        }
+        .padding(14)
+        .chatCardStyle(cornerRadius: 20)
     }
 }
 
@@ -303,6 +380,8 @@ struct ChatItemSummarySheet: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(ChatBackground())
             .navigationTitle("Review")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -372,41 +451,40 @@ struct MoneyChatBubble: View {
         HStack(alignment: .bottom, spacing: 8) {
             if !isOutgoing {
                 avatarView
-            } else {
-                Spacer(minLength: 24)
             }
 
             bubbleContent
                 .frame(maxWidth: bubbleMaxWidth, alignment: .leading)
 
-            if isOutgoing {
-                avatarView
-            } else {
-                Spacer(minLength: 24)
+            if !isOutgoing {
+                Spacer(minLength: 26)
             }
         }
+        .frame(maxWidth: .infinity, alignment: isOutgoing ? .trailing : .leading)
     }
 
     private var bubbleContent: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
-        return VStack(alignment: .leading, spacing: 4) {
-            if let senderLabel {
+        return VStack(alignment: isOutgoing ? .trailing : .leading, spacing: 5) {
+            if let senderLabel, !isOutgoing {
                 Text(senderLabel)
-                    .font(.system(size: 8, weight: .bold))
-                    .tracking(1.2)
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 9, weight: .bold))
+                    .tracking(1.1)
+                    .foregroundStyle(palette.textSecondary)
+                    .padding(.horizontal, 6)
             }
 
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 9) {
                 if badge != nil || status != nil {
                     HStack(spacing: 8) {
                         if let badge {
                             Text(badge)
                                 .font(.system(size: 9, weight: .bold))
-                                .tracking(1.2)
+                                .tracking(1.1)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 4)
-                                .background(palette.surfaceAlt)
+                                .foregroundStyle(isOutgoing ? Color.white : Color.primary)
+                                .background(isOutgoing ? Color.white.opacity(0.24) : palette.surfaceAlt)
                                 .clipShape(Capsule())
                         }
 
@@ -415,53 +493,81 @@ struct MoneyChatBubble: View {
                         if let status {
                             Text(status)
                                 .font(.system(size: 9, weight: .bold))
-                                .tracking(1.1)
+                                .tracking(1.05)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 4)
-                                .foregroundStyle(statusColor(for: status))
-                                .background(statusColor(for: status).opacity(0.14))
+                                .foregroundStyle(isOutgoing ? Color.white : statusColor(for: status))
+                                .background(isOutgoing ? Color.white.opacity(0.24) : statusColor(for: status).opacity(0.16))
                                 .clipShape(Capsule())
                         }
                     }
                 }
 
                 Text(title)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.primary)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(isOutgoing ? Color.white : Color.primary)
 
                 Text(amount)
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(.primary)
+                    .font(.system(size: 20, weight: .black))
+                    .foregroundStyle(isOutgoing ? Color.white : Color.primary)
 
                 if let detail {
                     Text(detail.text)
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(detail.tone.color)
+                        .foregroundStyle(isOutgoing ? Color.white.opacity(0.9) : detail.tone.color)
                 }
 
                 if let meta {
                     Text(meta)
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(isOutgoing ? Color.white.opacity(0.84) : palette.textSecondary)
                 }
 
                 if let timestamp {
                     Text(timestamp)
                         .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(isOutgoing ? Color.white.opacity(0.72) : palette.textSecondary)
                 }
             }
-            .padding(12)
-            .chatCardStyle(cornerRadius: 20)
+            .padding(.horizontal, 13)
+            .padding(.vertical, 12)
+            .background(bubbleBackground)
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .stroke(isOutgoing ? bubbleAccent.opacity(0.4) : Color.clear, lineWidth: isOutgoing ? 1 : 0)
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .stroke(
+                        isOutgoing ? Color.white.opacity(0.16) : palette.border,
+                        lineWidth: 1
+                    )
+            )
+            .shadow(
+                color: Color.black.opacity(colorScheme == .dark ? 0.34 : 0.07),
+                radius: colorScheme == .dark ? 12 : 8,
+                x: 0,
+                y: 4
             )
         }
     }
 
+    private var bubbleBackground: some View {
+        Group {
+            if isOutgoing {
+                LinearGradient(
+                    colors: [
+                        bubbleAccent.opacity(colorScheme == .dark ? 0.95 : 0.9),
+                        bubbleAccent.opacity(colorScheme == .dark ? 0.75 : 0.72)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            } else {
+                ChatPalette(colorScheme: colorScheme).surface
+            }
+        }
+    }
+
     private var bubbleMaxWidth: CGFloat {
-        min(UIScreen.main.bounds.width * CGFloat(0.72), CGFloat(340))
+        min(UIScreen.main.bounds.width * CGFloat(0.8), CGFloat(360))
     }
 
     private func statusColor(for status: String) -> Color {
@@ -492,9 +598,9 @@ struct MoneyChatBubble: View {
     private var avatarView: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
         return Text(avatarLabel)
-            .font(.system(size: 10, weight: .bold))
+            .font(.system(size: 11, weight: .bold))
             .foregroundStyle(.primary)
-            .frame(width: 24, height: 24)
+            .frame(width: 28, height: 28)
             .background(palette.surfaceAlt)
             .clipShape(Circle())
             .overlay(
@@ -532,17 +638,29 @@ struct MoneyChatEmptyState: View {
 
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
-        VStack(spacing: 10) {
+        VStack(spacing: 12) {
+            ZStack {
+                Circle()
+                    .fill(palette.surfaceAlt)
+                    .frame(width: 58, height: 58)
+                Image(systemName: "bubble.left.and.bubble.right.fill")
+                    .font(.system(size: 20, weight: .bold))
+                    .foregroundStyle(.primary)
+            }
+
             Text(title)
-                .font(.system(size: 16, weight: .semibold))
+                .font(.system(size: 18, weight: .bold))
                 .foregroundStyle(.primary)
+
             Text(subtitle)
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(palette.textSecondary)
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 36)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 28)
+        .chatCardStyle(cornerRadius: 24)
     }
 }
 
@@ -570,22 +688,30 @@ struct MoneyChatComposer: View {
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        VStack(spacing: 6) {
+        VStack(spacing: 8) {
             if let suggestion, trimmed.isEmpty {
-                Text(suggestion)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(palette.textSecondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 6)
+                HStack(spacing: 6) {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 10, weight: .bold))
+                    Text(suggestion)
+                        .lineLimit(1)
+                }
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(palette.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
             }
 
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 if menuActions.count == 1, let action = menuActions.first {
                     Button(action: action.action) {
-                        Image(systemName: "plus.circle.fill")
-                            .font(.system(size: 18, weight: .semibold))
+                        Image(systemName: "plus")
+                            .font(.system(size: 16, weight: .bold))
                             .foregroundStyle(.primary)
-                            .frame(width: 30, height: 30)
+                            .frame(width: 34, height: 34)
+                            .background(palette.surfaceAlt)
+                            .clipShape(Circle())
                     }
                 } else {
                     Menu {
@@ -595,16 +721,18 @@ struct MoneyChatComposer: View {
                             }
                         }
                     } label: {
-                        Image(systemName: "plus.circle.fill")
-                            .font(.system(size: 18, weight: .semibold))
+                        Image(systemName: "plus")
+                            .font(.system(size: 16, weight: .bold))
                             .foregroundStyle(.primary)
-                            .frame(width: 30, height: 30)
+                            .frame(width: 34, height: 34)
+                            .background(palette.surfaceAlt)
+                            .clipShape(Circle())
                     }
                 }
 
                 ZStack(alignment: .leading) {
                     if text.isEmpty {
-                        Text("Message or note (optional)")
+                        Text("Message")
                             .font(.system(size: 15, weight: .medium))
                             .foregroundStyle(palette.textSecondary)
                     }
@@ -616,11 +744,17 @@ struct MoneyChatComposer: View {
                 }
 
                 Button(action: onSend) {
-                    Image(systemName: "paperplane.fill")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(.black)
-                        .frame(width: 34, height: 34)
-                        .background(.white)
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 15, weight: .black))
+                        .foregroundStyle(.white)
+                        .frame(width: 36, height: 36)
+                        .background(
+                            LinearGradient(
+                                colors: [Color(hex: "3B82F6"), Color(hex: "2563EB")],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
                         .clipShape(Circle())
                 }
                 .disabled(trimmed.isEmpty)
@@ -636,7 +770,7 @@ struct MoneyChatComposer: View {
             )
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        .padding(.vertical, 10)
         .background(Color.clear)
     }
 }
