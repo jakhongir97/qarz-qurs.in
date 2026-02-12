@@ -34,12 +34,9 @@ struct AddMembersView: View {
         let palette = ChatPalette(colorScheme: colorScheme)
         ZStack {
             ChatBackground()
-            
-            if usersViewModel.isLoading {
-                ProgressView()
-                    .tint(.primary)
-            } else {
-                VStack(spacing: 0) {
+
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 14) {
                     HStack(spacing: 10) {
                         Image(systemName: "magnifyingglass")
                             .font(.system(size: 16, weight: .semibold))
@@ -48,7 +45,7 @@ struct AddMembersView: View {
                         TextField(
                             "",
                             text: $searchText,
-                            prompt: Text("Search by name or phone").foregroundStyle(palette.textSecondary)
+                            prompt: Text("Search members by name or phone").foregroundStyle(palette.textSecondary)
                         )
                         .font(.system(size: 16, weight: .medium))
                         .foregroundStyle(.primary)
@@ -66,93 +63,124 @@ struct AddMembersView: View {
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 12)
-                    .background(palette.surface)
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16)
-                            .stroke(palette.border, lineWidth: 1)
-                    )
-                    .padding(.horizontal, 24)
-                    .padding(.top, 24)
-                    .padding(.bottom, 12)
+                    .chatCardStyle(cornerRadius: 16)
 
-                    if !existingMemberIds.isEmpty {
-                        HStack(spacing: 6) {
-                            Image(systemName: "checkmark.circle.fill")
-                                .font(.system(size: 12, weight: .bold))
-                            Text("\(existingMemberIds.count) already in this group")
-                                .font(.system(size: 12, weight: .semibold))
-                        }
-                        .foregroundStyle(palette.textSecondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 24)
-                        .padding(.bottom, 12)
+                    HStack(spacing: 8) {
+                        Image(systemName: "person.3.fill")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(Color(hex: "3B82F6"))
+
+                        Text("\(existingMemberIds.count) already in group")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(palette.textSecondary)
+
+                        Spacer()
+
+                        Text("\(addableSelectedUserIds.count) selected")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(Color(hex: "3B82F6"))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Color(hex: "3B82F6").opacity(0.14))
+                            .clipShape(Capsule())
                     }
+                    .padding(12)
+                    .chatCardStyle(cornerRadius: 16)
 
-                    if filteredUsers.isEmpty {
-                        ContentUnavailableView {
-                            Label("No Users Found", systemImage: "person.3")
-                        } description: {
-                            Text(searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "No users available" : "Try a different search")
+                    if usersViewModel.isLoading {
+                        HStack(spacing: 10) {
+                            ProgressView()
+                                .tint(.primary)
+                            Text("Loading users...")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(.primary)
                         }
-                        .foregroundStyle(.primary)
-                    } else {
-                        HStack {
-                            Text(searchText.isEmpty ? "SUGGESTED" : "RESULTS")
-                                .font(.system(size: 11, weight: .bold))
-                                .tracking(1.5)
+                        .padding(16)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .chatCardStyle(cornerRadius: 16)
+                    } else if filteredUsers.isEmpty {
+                        VStack(spacing: 10) {
+                            Image(systemName: "person.2.slash")
+                                .font(.system(size: 22, weight: .bold))
                                 .foregroundStyle(palette.textSecondary)
-                            Spacer()
+                            Text("No users found")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundStyle(.primary)
+                            Text(searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "No available users to add." : "Try another search keyword.")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(palette.textSecondary)
+                                .multilineTextAlignment(.center)
                         }
-                        .padding(.horizontal, 24)
-                        .padding(.bottom, 8)
-                        
-                        ScrollView {
-                            VStack(spacing: 4) {
-                                ForEach(filteredUsers) { user in
-                                    let isAlreadyMember = existingMemberIds.contains(user.id)
-                                    let displayName = user.fullName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                        ? "User #\(user.id)"
-                                        : user.fullName
-                                    MemberSelectRow(
-                                        name: displayName,
-                                        handle: user.phone ?? "No phone",
-                                        isSelected: selectedUserIds.contains(user.id),
-                                        isAlreadyMember: isAlreadyMember
-                                    )
-                                    .onTapGesture {
-                                        guard !isAlreadyMember else { return }
-                                        if selectedUserIds.contains(user.id) {
-                                            selectedUserIds.remove(user.id)
-                                        } else {
-                                            selectedUserIds.insert(user.id)
-                                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 22)
+                        .chatCardStyle(cornerRadius: 18)
+                    } else {
+                        VStack(spacing: 10) {
+                            ForEach(filteredUsers) { user in
+                                let isAlreadyMember = existingMemberIds.contains(user.id)
+                                let displayName = user.fullName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                    ? "User #\(user.id)"
+                                    : user.fullName
+
+                                MemberSelectRow(
+                                    name: displayName,
+                                    handle: user.phone ?? "No phone",
+                                    isSelected: selectedUserIds.contains(user.id),
+                                    isAlreadyMember: isAlreadyMember
+                                )
+                                .onTapGesture {
+                                    guard !isAlreadyMember else { return }
+                                    if selectedUserIds.contains(user.id) {
+                                        selectedUserIds.remove(user.id)
+                                    } else {
+                                        selectedUserIds.insert(user.id)
                                     }
                                 }
                             }
-                            .padding(.horizontal, 8)
                         }
                     }
                 }
+                .padding(.horizontal, 16)
+                .padding(.top, 14)
+                .padding(.bottom, 100)
             }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Button {
+                Task {
+                    let newUserIds = Array(addableSelectedUserIds)
+                    if !newUserIds.isEmpty {
+                        _ = await groupViewModel.addMembers(userIds: newUserIds)
+                        dismiss()
+                    }
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "person.badge.plus")
+                        .font(.system(size: 14, weight: .bold))
+                    Text(addableSelectedUserIds.isEmpty ? "Select Members" : "Add \(addableSelectedUserIds.count) Member\(addableSelectedUserIds.count == 1 ? "" : "s")")
+                        .font(.system(size: 15, weight: .bold))
+                }
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+                .frame(height: 50)
+                .background(
+                    LinearGradient(
+                        colors: [Color(hex: "3B82F6"), Color(hex: "2563EB")],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .disabled(addableSelectedUserIds.isEmpty || groupViewModel.isLoading)
+            .opacity(addableSelectedUserIds.isEmpty ? 0.55 : 1)
         }
         .navigationTitle("Add Members")
-        .navigationBarTitleDisplayMode(.large)
-        .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Done") {
-                    Task {
-                        let newUserIds = Array(addableSelectedUserIds)
-                        if !newUserIds.isEmpty {
-                            _ = await groupViewModel.addMembers(userIds: newUserIds)
-                            dismiss()
-                        }
-                    }
-                }
-                .disabled(addableSelectedUserIds.isEmpty)
-                .foregroundStyle(.primary)
-            }
-        }
+        .navigationBarTitleDisplayMode(.inline)
         .task {
             await usersViewModel.fetchUsers()
         }
@@ -235,9 +263,9 @@ struct MemberSelectRow: View {
         .padding(16)
         .background(
             isAlreadyMember
-                ? palette.surfaceAlt.opacity(0.35)
-                : (isSelected ? palette.surfaceAlt.opacity(0.6) : Color.clear)
+                ? palette.surfaceAlt.opacity(0.32)
+                : (isSelected ? Color(hex: "3B82F6").opacity(0.08) : Color.clear)
         )
-        .cornerRadius(12)
+        .chatCardStyle(cornerRadius: 16)
     }
 }

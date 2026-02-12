@@ -7,14 +7,17 @@ struct CreateDebtView: View {
     let members: [GroupMember]
     @Environment(\.dismiss) var dismiss
     @EnvironmentObject var appState: AppState
+    @Environment(\.colorScheme) private var colorScheme
 
-    @State private var title: String = ""
+    @State private var title = ""
     @State private var mode: DebtMode = .repayExact
     @State private var splitType: SplitType = .equal
-    @State private var perMemberAmount: String = ""
+    @State private var perMemberAmount = ""
     @State private var selectedMemberIds: Set<Int> = []
     @State private var customAmountInputs: [Int: String] = [:]
     @State private var showMemberSelection = false
+
+    private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
 
     private var availableLenders: [GroupMember] {
         members.filter { $0.userId != appState.currentUser?.id }
@@ -61,205 +64,227 @@ struct CreateDebtView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                AppColors.background.ignoresSafeArea()
+                ChatBackground()
 
-                ScrollView {
-                    VStack(spacing: 28) {
-                        VStack(spacing: 8) {
-                            Text("Create Debt")
-                                .font(.system(size: 28, weight: .bold))
-                                .foregroundStyle(.white)
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 16) {
+                        VStack(spacing: 10) {
+                            ZStack {
+                                Circle()
+                                    .fill(Color(hex: "F59E0B").opacity(0.2))
+                                    .frame(width: 64, height: 64)
+                                Image(systemName: "banknote.fill")
+                                    .font(.system(size: 24, weight: .bold))
+                                    .foregroundStyle(Color(hex: "F59E0B"))
+                            }
 
-                            Text("Create draft, finalize, then collect targeted payments")
+                            Text("New Debt Draft")
+                                .font(.system(size: 23, weight: .bold))
+                                .foregroundStyle(.primary)
+
+                            Text("Create a group debt and select lenders.")
                                 .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(Color(hex: "8E8E93"))
+                                .foregroundStyle(palette.textSecondary)
                         }
-                        .padding(.top, 20)
+                        .frame(maxWidth: .infinity)
+                        .padding(20)
+                        .chatCardStyle(cornerRadius: 22)
 
-                        inputCard(
-                            title: "TITLE",
-                            placeholder: "Loan for trip",
-                            text: $title,
-                            keyboard: .default
-                        )
-
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("MODE")
-                                .font(.system(size: 11, weight: .bold))
-                                .tracking(1.5)
-                                .foregroundStyle(Color(hex: "8E8E93"))
-
-                            Picker("Mode", selection: $mode) {
-                                ForEach(DebtMode.allCases, id: \.self) { option in
-                                    Text(option.title).tag(option)
-                                }
-                            }
-                            .pickerStyle(.segmented)
-                            .padding(4)
-                            .background(AppColors.surface)
-                            .clipShape(RoundedRectangle(cornerRadius: 14))
-                        }
-
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("SPLIT TYPE")
-                                .font(.system(size: 11, weight: .bold))
-                                .tracking(1.5)
-                                .foregroundStyle(Color(hex: "8E8E93"))
-
-                            Picker("Split Type", selection: $splitType) {
-                                ForEach(SplitType.allCases, id: \.self) { split in
-                                    Text(split.title).tag(split)
-                                }
-                            }
-                            .pickerStyle(.segmented)
-                            .padding(4)
-                            .background(AppColors.surface)
-                            .clipShape(RoundedRectangle(cornerRadius: 14))
-                        }
-
-                        if splitType == .equal {
-                            inputCard(
-                                title: "PER MEMBER AMOUNT (UZS)",
-                                placeholder: "12.55",
-                                text: $perMemberAmount,
-                                keyboard: .decimalPad
+                        VStack(spacing: 14) {
+                            debtField(
+                                title: "Title",
+                                placeholder: "Loan for trip",
+                                text: $title
                             )
-                        }
 
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("LENDERS")
-                                .font(.system(size: 11, weight: .bold))
-                                .tracking(1.5)
-                                .foregroundStyle(Color(hex: "8E8E93"))
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("Mode")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(palette.textSecondary)
+
+                                Picker("Mode", selection: $mode) {
+                                    ForEach(DebtMode.allCases, id: \.self) { option in
+                                        Text(option.title).tag(option)
+                                    }
+                                }
+                                .pickerStyle(.segmented)
+                                .padding(4)
+                                .background(palette.surfaceAlt)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            }
+
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("Split Type")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(palette.textSecondary)
+
+                                Picker("Split Type", selection: $splitType) {
+                                    ForEach(SplitType.allCases, id: \.self) { split in
+                                        Text(split.title).tag(split)
+                                    }
+                                }
+                                .pickerStyle(.segmented)
+                                .padding(4)
+                                .background(palette.surfaceAlt)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            }
+
+                            if splitType == .equal {
+                                debtField(
+                                    title: "Per Member Amount (UZS)",
+                                    placeholder: "0",
+                                    text: $perMemberAmount,
+                                    keyboard: .decimalPad
+                                )
+                            }
 
                             Button {
                                 showMemberSelection = true
                             } label: {
                                 HStack {
-                                    if selectedMemberIds.isEmpty {
-                                        Text("Select lenders")
-                                            .foregroundStyle(.white.opacity(0.35))
-                                    } else {
-                                        Text("\(selectedMemberIds.count) lender(s) selected")
-                                            .foregroundStyle(.white)
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text("Lenders")
+                                            .font(.system(size: 12, weight: .semibold))
+                                            .foregroundStyle(palette.textSecondary)
+                                        Text(selectedMemberIds.isEmpty ? "Select lenders" : "\(selectedMemberIds.count) selected")
+                                            .font(.system(size: 15, weight: .semibold))
+                                            .foregroundStyle(.primary)
                                     }
 
                                     Spacer()
 
                                     Image(systemName: "chevron.right")
-                                        .font(.system(size: 14, weight: .semibold))
-                                        .foregroundStyle(Color(hex: "8E8E93"))
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundStyle(palette.textSecondary)
                                 }
-                                .font(.system(size: 17, weight: .medium))
-                                .padding(18)
-                                .background(AppColors.surface)
-                                .clipShape(RoundedRectangle(cornerRadius: 16))
+                                .padding(12)
+                                .background(palette.surfaceAlt)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .stroke(palette.border, lineWidth: 1)
+                                )
                             }
+                            .buttonStyle(.plain)
                         }
+                        .padding(16)
+                        .chatCardStyle(cornerRadius: 22)
 
                         if splitType == .custom, !selectedMemberIds.isEmpty {
-                            VStack(alignment: .leading, spacing: 12) {
-                                Text("CUSTOM AMOUNTS")
-                                    .font(.system(size: 11, weight: .bold))
-                                    .tracking(1.5)
-                                    .foregroundStyle(Color(hex: "8E8E93"))
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text("Custom Amounts")
+                                    .font(.system(size: 14, weight: .bold))
+                                    .foregroundStyle(.primary)
 
                                 ForEach(Array(selectedMemberIds).sorted(), id: \.self) { userId in
                                     HStack {
                                         Text(displayName(for: userId))
-                                            .font(.system(size: 15, weight: .semibold))
-                                            .foregroundStyle(.white)
-
+                                            .font(.system(size: 14, weight: .semibold))
+                                            .foregroundStyle(.primary)
                                         Spacer()
-
-                                        TextField("0.00", text: Binding(
+                                        TextField("0", text: Binding(
                                             get: { customAmountInputs[userId] ?? "" },
                                             set: { customAmountInputs[userId] = $0 }
                                         ))
-                                        .font(.system(size: 15, weight: .medium))
-                                        .foregroundStyle(.white)
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundStyle(.primary)
                                         .multilineTextAlignment(.trailing)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 8)
+                                        .background(palette.surfaceAlt)
+                                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                .stroke(palette.border, lineWidth: 1)
+                                        )
                                         .keyboardType(.decimalPad)
-                                        .frame(width: 120)
+                                        .frame(width: 124)
                                     }
-                                    .padding(14)
-                                    .background(AppColors.surface)
-                                    .clipShape(RoundedRectangle(cornerRadius: 14))
                                 }
                             }
+                            .padding(16)
+                            .chatCardStyle(cornerRadius: 20)
                         }
 
                         if let totalAmountPreviewText {
                             HStack {
-                                Text("Total")
-                                    .font(.system(size: 13, weight: .bold))
-                                    .foregroundStyle(Color(hex: "8E8E93"))
+                                Text("Total Amount")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(palette.textSecondary)
                                 Spacer()
                                 Text(totalAmountPreviewText)
                                     .font(.system(size: 15, weight: .bold))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(.primary)
                             }
-                            .padding(16)
-                            .background(AppColors.surface)
-                            .clipShape(RoundedRectangle(cornerRadius: 16))
+                            .padding(14)
+                            .chatCardStyle(cornerRadius: 16)
                         }
 
-                        if let error = viewModel.errorMessage {
+                        if let error = viewModel.errorMessage, !error.isEmpty {
                             Text(error)
-                                .font(.system(size: 13, weight: .medium))
+                                .font(.system(size: 12, weight: .medium))
                                 .foregroundStyle(.red)
                                 .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(14)
+                                .chatCardStyle(cornerRadius: 16)
                         }
                     }
-                    .padding(.horizontal, 24)
-                    .padding(.bottom, 120)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 14)
+                    .padding(.bottom, 100)
                 }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Button {
+                    Task {
+                        guard let borrowerId = appState.currentUser?.id,
+                              let totalMinor = totalAmountForRequestMinor else { return }
 
-                VStack {
-                    Spacer()
-                    Button {
-                        Task {
-                            guard let borrowerId = appState.currentUser?.id,
-                                  let totalMinor = totalAmountForRequestMinor else { return }
+                        let totalAmountMajor = MoneyCodec.decimalString(fromMinorUnits: totalMinor)
+                        let customPayload: [Int: String] = splitType == .custom
+                            ? customAmountInputs.filter { selectedMemberIds.contains($0.key) }
+                            : [:]
 
-                            let totalAmountMajor = MoneyCodec.decimalString(fromMinorUnits: totalMinor)
-                            let customPayload: [Int: String] = splitType == .custom
-                                ? customAmountInputs.filter { selectedMemberIds.contains($0.key) }
-                                : [:]
-
-                            if await viewModel.createDebt(
-                                title: title.trimmingCharacters(in: .whitespacesAndNewlines),
-                                amount: totalAmountMajor,
-                                borrowerId: borrowerId,
-                                lenderIds: Array(selectedMemberIds).sorted(),
-                                mode: mode,
-                                splitType: splitType,
-                                customAmountsByLenderId: customPayload
-                            ) {
-                                dismiss()
-                            }
+                        if await viewModel.createDebt(
+                            title: title.trimmingCharacters(in: .whitespacesAndNewlines),
+                            amount: totalAmountMajor,
+                            borrowerId: borrowerId,
+                            lenderIds: Array(selectedMemberIds).sorted(),
+                            mode: mode,
+                            splitType: splitType,
+                            customAmountsByLenderId: customPayload
+                        ) {
+                            dismiss()
                         }
-                    } label: {
-                        HStack(spacing: 8) {
-                            if viewModel.isLoading {
-                                ProgressView()
-                                    .tint(.black)
-                            } else {
-                                Text("Create Debt")
-                                    .font(.system(size: 16, weight: .bold))
-                            }
-                        }
-                        .foregroundStyle(.black)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 56)
-                        .background(.white)
-                        .clipShape(RoundedRectangle(cornerRadius: 18))
                     }
-                    .disabled(!isFormValid || viewModel.isLoading)
-                    .opacity(isFormValid ? 1 : 0.55)
-                    .padding(.horizontal, 24)
-                    .padding(.bottom, 20)
+                } label: {
+                    HStack(spacing: 8) {
+                        if viewModel.isLoading {
+                            ProgressView()
+                                .tint(.white)
+                        } else {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.system(size: 15, weight: .bold))
+                            Text("Create Debt")
+                                .font(.system(size: 16, weight: .bold))
+                        }
+                    }
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 50)
+                    .background(
+                        LinearGradient(
+                            colors: [Color(hex: "3B82F6"), Color(hex: "2563EB")],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
+                .disabled(!isFormValid || viewModel.isLoading)
+                .opacity(isFormValid ? 1 : 0.55)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
             }
             .navigationTitle("New Debt")
             .navigationBarTitleDisplayMode(.inline)
@@ -271,37 +296,46 @@ struct CreateDebtView: View {
                     customAmountInputs: $customAmountInputs
                 )
             }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                        .foregroundStyle(.secondary)
+                }
+            }
         }
+        .keyboardToolbar()
     }
 
     private func displayName(for userId: Int) -> String {
         if let member = availableLenders.first(where: { $0.userId == userId }) {
-            return member.fullName?.isEmpty == false ? member.fullName! : "User #\(member.userId)"
+            let trimmed = member.fullName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return trimmed.isEmpty ? "User #\(member.userId)" : trimmed
         }
         return "User #\(userId)"
     }
-}
 
-private extension CreateDebtView {
-    @ViewBuilder
-    func inputCard(
+    private func debtField(
         title: String,
         placeholder: String,
         text: Binding<String>,
-        keyboard: UIKeyboardType
+        keyboard: UIKeyboardType = .default
     ) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             Text(title)
-                .font(.system(size: 11, weight: .bold))
-                .tracking(1.5)
-                .foregroundStyle(Color(hex: "8E8E93"))
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(palette.textSecondary)
 
-            TextField("", text: text, prompt: Text(placeholder).foregroundColor(.white.opacity(0.35)))
-                .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(.white)
-                .padding(18)
-                .background(AppColors.surface)
-                .clipShape(RoundedRectangle(cornerRadius: 16))
+            TextField("", text: text, prompt: Text(placeholder).foregroundStyle(palette.textSecondary))
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(.primary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(palette.surfaceAlt)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(palette.border, lineWidth: 1)
+                )
                 .keyboardType(keyboard)
         }
     }
@@ -312,72 +346,88 @@ struct SelectLendersView: View {
     @Binding var selectedMemberIds: Set<Int>
     @Binding var customAmountInputs: [Int: String]
     @Environment(\.dismiss) var dismiss
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
 
     var body: some View {
         NavigationStack {
             ZStack {
-                AppColors.background.ignoresSafeArea()
+                ChatBackground()
 
-                VStack(spacing: 0) {
-                    if members.isEmpty {
-                        ContentUnavailableView {
-                            Label("No Members", systemImage: "person.2")
-                        } description: {
-                            Text("Add members to the group first")
-                        }
-                        .foregroundStyle(.white)
-                    } else {
-                        ScrollView {
-                            VStack(spacing: 12) {
-                                ForEach(members) { member in
-                                    Button {
-                                        if selectedMemberIds.contains(member.userId) {
-                                            selectedMemberIds.remove(member.userId)
-                                            customAmountInputs.removeValue(forKey: member.userId)
-                                        } else {
-                                            selectedMemberIds.insert(member.userId)
+                if members.isEmpty {
+                    VStack(spacing: 10) {
+                        Image(systemName: "person.2.slash")
+                            .font(.system(size: 24, weight: .bold))
+                            .foregroundStyle(palette.textSecondary)
+                        Text("No members available")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(.primary)
+                        Text("Add members to the group first.")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(palette.textSecondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(20)
+                    .chatCardStyle(cornerRadius: 20)
+                    .padding(.horizontal, 16)
+                } else {
+                    ScrollView(showsIndicators: false) {
+                        VStack(spacing: 10) {
+                            ForEach(members) { member in
+                                Button {
+                                    if selectedMemberIds.contains(member.userId) {
+                                        selectedMemberIds.remove(member.userId)
+                                        customAmountInputs.removeValue(forKey: member.userId)
+                                    } else {
+                                        selectedMemberIds.insert(member.userId)
+                                    }
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        Circle()
+                                            .fill(palette.surfaceAlt)
+                                            .frame(width: 38, height: 38)
+                                            .overlay(
+                                                Text(initials(for: member))
+                                                    .font(.system(size: 12, weight: .bold))
+                                                    .foregroundStyle(.primary)
+                                            )
+
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            Text(displayName(for: member))
+                                                .font(.system(size: 14, weight: .semibold))
+                                                .foregroundStyle(.primary)
+                                            Text(member.role.title)
+                                                .font(.system(size: 11, weight: .medium))
+                                                .foregroundStyle(palette.textSecondary)
                                         }
-                                    } label: {
-                                        HStack {
+
+                                        Spacer()
+
+                                        ZStack {
                                             Circle()
-                                                .fill(AppColors.surface)
-                                                .frame(width: 44, height: 44)
-                                                .overlay(
-                                                    Text(String(member.userId))
-                                                        .font(.system(size: 16, weight: .bold))
-                                                        .foregroundStyle(.white)
-                                                )
-
-                                            VStack(alignment: .leading, spacing: 2) {
-                                                Text(member.fullName?.isEmpty == false ? member.fullName! : "User #\(member.userId)")
-                                                    .font(.system(size: 16, weight: .semibold))
-                                                    .foregroundStyle(.white)
-
-                                                Text(member.role.title)
-                                                    .font(.system(size: 13))
-                                                    .foregroundStyle(Color(hex: "8E8E93"))
-                                            }
-
-                                            Spacer()
+                                                .stroke(palette.border, lineWidth: 1.5)
+                                                .frame(width: 22, height: 22)
 
                                             if selectedMemberIds.contains(member.userId) {
-                                                Image(systemName: "checkmark.circle.fill")
-                                                    .font(.system(size: 24))
-                                                    .foregroundStyle(.white)
-                                            } else {
                                                 Circle()
-                                                    .stroke(Color(hex: "8E8E93"), lineWidth: 2)
-                                                    .frame(width: 24, height: 24)
+                                                    .fill(Color(hex: "3B82F6"))
+                                                    .frame(width: 22, height: 22)
+                                                Image(systemName: "checkmark")
+                                                    .font(.system(size: 11, weight: .bold))
+                                                    .foregroundStyle(.white)
                                             }
                                         }
-                                        .padding(16)
-                                        .background(AppColors.surface)
-                                        .clipShape(RoundedRectangle(cornerRadius: 16))
                                     }
+                                    .padding(12)
+                                    .chatCardStyle(cornerRadius: 16)
                                 }
+                                .buttonStyle(.plain)
                             }
-                            .padding(24)
                         }
+                        .padding(.horizontal, 16)
+                        .padding(.top, 14)
+                        .padding(.bottom, 20)
                     }
                 }
             }
@@ -385,20 +435,31 @@ struct SelectLendersView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") {
-                        dismiss()
-                    }
-                    .foregroundStyle(.white)
-                    .disabled(selectedMemberIds.isEmpty)
+                    Button("Done") { dismiss() }
+                        .disabled(selectedMemberIds.isEmpty)
                 }
 
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
-                        dismiss()
-                    }
-                    .foregroundStyle(Color(hex: "8E8E93"))
+                    Button("Cancel") { dismiss() }
+                        .foregroundStyle(.secondary)
                 }
             }
         }
+    }
+
+    private func displayName(for member: GroupMember) -> String {
+        let trimmed = member.fullName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return trimmed.isEmpty ? "User #\(member.userId)" : trimmed
+    }
+
+    private func initials(for member: GroupMember) -> String {
+        let words = displayName(for: member).split(separator: " ")
+        if let first = words.first?.first {
+            if words.count > 1, let second = words.last?.first {
+                return "\(first)\(second)".uppercased()
+            }
+            return String(first).uppercased()
+        }
+        return "?"
     }
 }

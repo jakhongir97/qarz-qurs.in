@@ -44,6 +44,18 @@ struct PayFlowView: View {
 
                 ScrollView {
                     VStack(spacing: 20) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Send Payment")
+                                .font(.system(size: 22, weight: .bold))
+                                .foregroundStyle(.primary)
+                            Text(fixedTarget == nil
+                                 ? "Auto-allocate across your open balances or send to a specific target."
+                                 : "Payment will be applied to one fixed target.")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(palette.textSecondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
                         amountSection
                         Text(fixedTarget == nil
                              ? "Auto-allocates across outstanding debts, expenses, and bundles."
@@ -51,6 +63,8 @@ struct PayFlowView: View {
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(12)
+                            .chatCardStyle(cornerRadius: 14)
 
                         if allowTargetSelection && fixedTarget == nil {
                             modeSection
@@ -75,14 +89,14 @@ struct PayFlowView: View {
                             } label: {
                                 Text("Preview")
                                     .font(.system(size: 16, weight: .bold))
-                                    .foregroundStyle(.black)
+                                    .foregroundStyle(.primary)
                                     .frame(maxWidth: .infinity)
                                     .frame(height: 52)
-                                    .background(.white)
+                                    .background(palette.surface)
                                     .clipShape(RoundedRectangle(cornerRadius: 16))
                                     .overlay(
                                         RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                            .stroke(colorScheme == .dark ? Color.clear : palette.border, lineWidth: colorScheme == .dark ? 0 : 1)
+                                            .stroke(palette.border, lineWidth: 1)
                                     )
                             }
 
@@ -91,15 +105,17 @@ struct PayFlowView: View {
                             } label: {
                                 Text("Pay Now")
                                     .font(.system(size: 16, weight: .bold))
-                                    .foregroundStyle(.black)
+                                    .foregroundStyle(.white)
                                     .frame(maxWidth: .infinity)
                                     .frame(height: 52)
-                                    .background(Color.white.opacity(colorScheme == .dark ? 0.9 : 1))
-                                    .clipShape(RoundedRectangle(cornerRadius: 16))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                            .stroke(colorScheme == .dark ? Color.clear : palette.border, lineWidth: colorScheme == .dark ? 0 : 1)
+                                    .background(
+                                        LinearGradient(
+                                            colors: [Color(hex: "3B82F6"), Color(hex: "2563EB")],
+                                            startPoint: .topLeading,
+                                            endPoint: .bottomTrailing
+                                        )
                                     )
+                                    .clipShape(RoundedRectangle(cornerRadius: 16))
                             }
                         }
                     }
@@ -141,6 +157,8 @@ struct PayFlowView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 16))
                 .keyboardType(.decimalPad)
         }
+        .padding(14)
+        .chatCardStyle(cornerRadius: 18)
     }
 
     private var modeSection: some View {
@@ -160,6 +178,8 @@ struct PayFlowView: View {
             .background(palette.surfaceAlt)
             .clipShape(RoundedRectangle(cornerRadius: 14))
         }
+        .padding(14)
+        .chatCardStyle(cornerRadius: 18)
     }
 
     private var targetSection: some View {
@@ -188,12 +208,15 @@ struct PayFlowView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 16))
                 .keyboardType(.numberPad)
         }
+        .padding(14)
+        .chatCardStyle(cornerRadius: 18)
     }
 
+    @ViewBuilder
     private var previewSection: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
-        return VStack(alignment: .leading, spacing: 12) {
-            if let preview = viewModel.preview {
+        if let preview = viewModel.preview {
+            VStack(alignment: .leading, spacing: 12) {
                 Text("PREVIEW")
                     .font(.system(size: 11, weight: .bold))
                     .tracking(1.5)
@@ -213,8 +236,12 @@ struct PayFlowView: View {
                                 .foregroundStyle(.primary)
                         }
                         .padding(14)
-                        .background(palette.surface)
-                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                        .background(palette.surfaceAlt)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .stroke(palette.border, lineWidth: 1)
+                        )
                     }
                 }
 
@@ -238,6 +265,8 @@ struct PayFlowView: View {
                         .foregroundStyle(.primary)
                 }
             }
+            .padding(14)
+            .chatCardStyle(cornerRadius: 18)
         }
     }
 

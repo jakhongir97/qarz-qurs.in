@@ -726,6 +726,24 @@ private struct PairUserInfoView: View {
         getsMinor - owesMinor
     }
 
+    private var netTone: MoneyChatContextTone {
+        if netMinor > 0 { return .positive }
+        if netMinor < 0 { return .caution }
+        return .neutral
+    }
+
+    private var netIcon: String {
+        if netMinor > 0 { return "arrow.down.right.circle.fill" }
+        if netMinor < 0 { return "arrow.up.right.circle.fill" }
+        return "checkmark.seal.fill"
+    }
+
+    private var netTitle: String {
+        if netMinor > 0 { return "You are owed" }
+        if netMinor < 0 { return "You need to pay" }
+        return "You are settled"
+    }
+
     var body: some View {
         ZStack {
             ChatBackground()
@@ -746,16 +764,18 @@ private struct PairUserInfoView: View {
                             .font(.system(size: 22, weight: .bold))
                             .foregroundStyle(.primary)
                             .multilineTextAlignment(.center)
-
-                        if let otherUserId {
-                            Text("User ID: \(otherUserId)")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(.secondary)
-                        }
                     }
                     .padding(20)
                     .frame(maxWidth: .infinity)
                     .chatCardStyle(cornerRadius: 20)
+
+                    MoneyChatContextCard(
+                        icon: netIcon,
+                        title: netTitle,
+                        subtitle: "Current balance in this direct conversation",
+                        value: netMinor == 0 ? "Settled" : MoneyCodec.currencyString(fromMinorUnits: abs(netMinor)),
+                        tone: netTone
+                    )
 
                     VStack(spacing: 10) {
                         if usersViewModel.isLoading, resolvedUser == nil {

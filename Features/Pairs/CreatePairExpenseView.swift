@@ -1,16 +1,18 @@
 import SwiftUI
-import UIKit
 
 struct CreatePairExpenseView: View {
     @ObservedObject var viewModel: ExpensesViewModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
 
-    @State private var title: String = ""
-    @State private var amount: String = ""
+    @State private var title = ""
+    @State private var amount = ""
     @State private var splitType: SplitType = .equal
     @State private var pairUsers: [PairUser] = []
     @State private var customShareInputs: [Int: String] = [:]
     @State private var isLoadingParticipants = false
+
+    private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
 
     private var participantIds: [Int] {
         Array(Set(pairUsers.map(\.id))).sorted()
@@ -44,154 +46,197 @@ struct CreatePairExpenseView: View {
             return customSharesMatchAmount
         }
 
-        return parsedAmount > 0
+        return true
     }
 
     var body: some View {
         NavigationStack {
             ZStack {
-                AppColors.background.ignoresSafeArea()
+                ChatBackground()
 
-                ScrollView {
-                    VStack(spacing: 24) {
-                        VStack(spacing: 8) {
-                            Text("New Expense")
-                                .font(.system(size: 24, weight: .bold))
-                                .foregroundStyle(.white)
-
-                            Text("Track a shared payment")
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundStyle(Color(hex: "8E8E93"))
-                        }
-                        .padding(.top, 20)
-
-                        inputCard(title: "TITLE", placeholder: "Coffee", text: $title, keyboard: .default)
-                        inputCard(title: "AMOUNT (UZS)", placeholder: "10.00", text: $amount, keyboard: .decimalPad)
-
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("SPLIT TYPE")
-                                .font(.system(size: 11, weight: .bold))
-                                .tracking(1.5)
-                                .foregroundStyle(Color(hex: "8E8E93"))
-
-                            Picker("Split", selection: $splitType) {
-                                ForEach(SplitType.allCases, id: \.self) { type in
-                                    Text(type.title).tag(type)
-                                }
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 16) {
+                        VStack(spacing: 10) {
+                            ZStack {
+                                Circle()
+                                    .fill(Color(hex: "10B981").opacity(0.18))
+                                    .frame(width: 64, height: 64)
+                                Image(systemName: "cart.fill")
+                                    .font(.system(size: 24, weight: .bold))
+                                    .foregroundStyle(Color(hex: "10B981"))
                             }
-                            .pickerStyle(.segmented)
-                            .padding(4)
-                            .background(AppColors.surface)
-                            .clipShape(RoundedRectangle(cornerRadius: 14))
+
+                            Text("New Expense Draft")
+                                .font(.system(size: 23, weight: .bold))
+                                .foregroundStyle(.primary)
+
+                            Text("Track a shared payment in this direct chat.")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(palette.textSecondary)
                         }
+                        .frame(maxWidth: .infinity)
+                        .padding(20)
+                        .chatCardStyle(cornerRadius: 22)
+
+                        VStack(spacing: 14) {
+                            pairDraftField(
+                                title: "Title",
+                                placeholder: "Coffee",
+                                text: $title
+                            )
+
+                            pairDraftField(
+                                title: "Amount (UZS)",
+                                placeholder: "0",
+                                text: $amount,
+                                keyboard: .decimalPad
+                            )
+
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("Split Type")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(palette.textSecondary)
+
+                                Picker("Split", selection: $splitType) {
+                                    ForEach(SplitType.allCases, id: \.self) { type in
+                                        Text(type.title).tag(type)
+                                    }
+                                }
+                                .pickerStyle(.segmented)
+                                .padding(4)
+                                .background(palette.surfaceAlt)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            }
+                        }
+                        .padding(16)
+                        .chatCardStyle(cornerRadius: 22)
 
                         if splitType == .custom {
-                            VStack(alignment: .leading, spacing: 12) {
-                                Text("CUSTOM SHARES")
-                                    .font(.system(size: 11, weight: .bold))
-                                    .tracking(1.5)
-                                    .foregroundStyle(Color(hex: "8E8E93"))
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text("Custom Shares")
+                                    .font(.system(size: 14, weight: .bold))
+                                    .foregroundStyle(.primary)
 
                                 if isLoadingParticipants {
-                                    ProgressView()
-                                        .tint(.white)
-                                        .frame(maxWidth: .infinity, alignment: .center)
+                                    HStack(spacing: 10) {
+                                        ProgressView()
+                                            .tint(.primary)
+                                        Text("Loading pair participants...")
+                                            .font(.system(size: 13, weight: .medium))
+                                            .foregroundStyle(palette.textSecondary)
+                                    }
                                 } else if participantIds.isEmpty {
                                     Text("Could not load pair participants.")
                                         .font(.system(size: 13, weight: .medium))
                                         .foregroundStyle(.red)
                                 } else {
                                     ForEach(participantIds, id: \.self) { userId in
-                                        HStack(spacing: 12) {
+                                        HStack(spacing: 10) {
                                             Text(displayName(for: userId))
-                                                .font(.system(size: 15, weight: .semibold))
-                                                .foregroundStyle(.white)
-
+                                                .font(.system(size: 14, weight: .semibold))
+                                                .foregroundStyle(.primary)
                                             Spacer()
-
-                                            TextField("0.00", text: Binding(
+                                            TextField("0", text: Binding(
                                                 get: { customShareInputs[userId] ?? "" },
                                                 set: { customShareInputs[userId] = $0 }
                                             ))
-                                            .font(.system(size: 15, weight: .medium))
-                                            .foregroundStyle(.white)
+                                            .font(.system(size: 14, weight: .semibold))
+                                            .foregroundStyle(.primary)
                                             .multilineTextAlignment(.trailing)
+                                            .padding(.horizontal, 12)
+                                            .padding(.vertical, 8)
+                                            .background(palette.surfaceAlt)
+                                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                    .stroke(palette.border, lineWidth: 1)
+                                            )
                                             .keyboardType(.decimalPad)
-                                            .frame(width: 120)
+                                            .frame(width: 124)
                                         }
-                                        .padding(14)
-                                        .background(AppColors.surface)
-                                        .clipShape(RoundedRectangle(cornerRadius: 14))
                                     }
                                 }
 
-                                Text("Shares must equal amount.")
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundStyle(Color(hex: "8E8E93"))
-
                                 if !customSharesMatchAmount && !amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                    Text("Custom shares do not match amount.")
+                                    Text("Custom shares must add up to the total amount.")
                                         .font(.system(size: 12, weight: .medium))
                                         .foregroundStyle(.red)
                                 }
                             }
+                            .padding(16)
+                            .chatCardStyle(cornerRadius: 20)
                         }
 
-                        if let error = viewModel.errorMessage {
+                        if let error = viewModel.errorMessage, !error.isEmpty {
                             Text(error)
-                                .font(.system(size: 13, weight: .medium))
+                                .font(.system(size: 12, weight: .medium))
                                 .foregroundStyle(.red)
                                 .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(14)
+                                .chatCardStyle(cornerRadius: 16)
                         }
-
-                        Button {
-                            Task {
-                                let customPayload: [Int: String] = splitType == .custom
-                                    ? customShareInputs.filter { participantIds.contains($0.key) }
-                                    : [:]
-
-                                if await viewModel.createExpense(
-                                    title: title.trimmingCharacters(in: .whitespacesAndNewlines),
-                                    amount: amount,
-                                    splitType: splitType,
-                                    participants: participantIds,
-                                    customSharesByUserId: customPayload
-                                ) {
-                                    dismiss()
-                                }
-                            }
-                        } label: {
-                            HStack(spacing: 8) {
-                                if viewModel.isLoading {
-                                    ProgressView()
-                                        .tint(.black)
-                                } else {
-                                    Text("Create Expense")
-                                        .font(.system(size: 16, weight: .bold))
-                                }
-                            }
-                            .foregroundStyle(.black)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 52)
-                            .background(.white)
-                            .clipShape(RoundedRectangle(cornerRadius: 16))
-                        }
-                        .disabled(!isFormValid || viewModel.isLoading || isLoadingParticipants)
-                        .opacity(isFormValid ? 1 : 0.5)
-
-                        Spacer()
                     }
-                    .padding(24)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 14)
+                    .padding(.bottom, 100)
                 }
             }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Button {
+                    Task {
+                        let customPayload: [Int: String] = splitType == .custom
+                            ? customShareInputs.filter { participantIds.contains($0.key) }
+                            : [:]
+
+                        if await viewModel.createExpense(
+                            title: title.trimmingCharacters(in: .whitespacesAndNewlines),
+                            amount: amount,
+                            splitType: splitType,
+                            participants: participantIds,
+                            customSharesByUserId: customPayload
+                        ) {
+                            dismiss()
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        if viewModel.isLoading {
+                            ProgressView()
+                                .tint(.white)
+                        } else {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.system(size: 15, weight: .bold))
+                            Text("Create Expense")
+                                .font(.system(size: 16, weight: .bold))
+                        }
+                    }
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 50)
+                    .background(
+                        LinearGradient(
+                            colors: [Color(hex: "3B82F6"), Color(hex: "2563EB")],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+                .disabled(!isFormValid || viewModel.isLoading || isLoadingParticipants)
+                .opacity(isFormValid ? 1 : 0.55)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+            }
+            .navigationTitle("New Expense")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
-                        .foregroundStyle(Color(hex: "8E8E93"))
+                        .foregroundStyle(.secondary)
                 }
             }
         }
+        .keyboardToolbar()
         .task {
             guard splitType == .custom || pairUsers.isEmpty else { return }
             isLoadingParticipants = true
@@ -215,23 +260,29 @@ struct CreatePairExpenseView: View {
         }
         return "User #\(userId)"
     }
-}
 
-private extension CreatePairExpenseView {
-    @ViewBuilder
-    func inputCard(title: String, placeholder: String, text: Binding<String>, keyboard: UIKeyboardType) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+    private func pairDraftField(
+        title: String,
+        placeholder: String,
+        text: Binding<String>,
+        keyboard: UIKeyboardType = .default
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
             Text(title)
-                .font(.system(size: 11, weight: .bold))
-                .tracking(1.5)
-                .foregroundStyle(Color(hex: "8E8E93"))
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(palette.textSecondary)
 
-            TextField("", text: text, prompt: Text(placeholder).foregroundColor(.white.opacity(0.35)))
-                .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(.white)
-                .padding(18)
-                .background(AppColors.surface)
-                .clipShape(RoundedRectangle(cornerRadius: 16))
+            TextField("", text: text, prompt: Text(placeholder).foregroundStyle(palette.textSecondary))
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(.primary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(palette.surfaceAlt)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(palette.border, lineWidth: 1)
+                )
                 .keyboardType(keyboard)
         }
     }

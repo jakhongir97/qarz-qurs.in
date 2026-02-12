@@ -16,87 +16,142 @@ struct ContactsView: View {
 
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
-        List {
-            Section {
-                Button {
-                    Task {
-                        await viewModel.syncDeviceContacts()
-                    }
-                } label: {
-                    Label("Sync Phone Contacts", systemImage: "arrow.triangle.2.circlepath")
-                        .foregroundStyle(.primary)
-                }
-                .disabled(viewModel.isLoading)
-                .listRowBackground(palette.surface)
-            } footer: {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Scan your address book to find friends on Qarz-Qurs.")
+        ZStack {
+            ChatBackground()
 
-                    if let syncStatusMessage = viewModel.syncStatusMessage {
-                        Text(syncStatusMessage)
-                            .foregroundStyle(.secondary)
-                    }
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 16) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Find people from your phonebook who are already on Qarz-Qurs.")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(palette.textSecondary)
 
-                    if let errorMessage = viewModel.errorMessage {
-                        Text(errorMessage)
-                            .foregroundStyle(.red)
-                    }
-                }
-            }
-
-            Section("Friends on Qarz-Qurs") {
-                if viewModel.isLoading {
-                    ProgressView().frame(maxWidth: .infinity)
-                        .listRowBackground(palette.surface)
-                } else if viewModel.contacts.isEmpty {
-                    Text("No contacts found yet.")
-                        .foregroundStyle(.secondary)
-                        .listRowBackground(palette.surface)
-                } else {
-                    ForEach(viewModel.contacts) { contact in
                         Button {
                             Task {
-                                if let pair = await pairsViewModel.createPair(with: contact.id) {
-                                    selectedPairId = pair.id
-                                    showPairChat = true
-                                }
+                                await viewModel.syncDeviceContacts()
                             }
                         } label: {
-                            ContactRow(contact: contact)
+                            HStack(spacing: 8) {
+                                Image(systemName: "arrow.triangle.2.circlepath")
+                                    .font(.system(size: 13, weight: .bold))
+                                Text(viewModel.isLoading ? "Syncing..." : "Sync Phone Contacts")
+                                    .font(.system(size: 15, weight: .bold))
+                            }
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 44)
+                            .background(
+                                LinearGradient(
+                                    colors: [Color(hex: "3B82F6"), Color(hex: "2563EB")],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         }
-                        .listRowBackground(palette.surface)
+                        .disabled(viewModel.isLoading)
+                    }
+                    .padding(16)
+                    .chatCardStyle(cornerRadius: 20)
+
+                    if let syncStatusMessage = viewModel.syncStatusMessage, !syncStatusMessage.isEmpty {
+                        ContactsInfoCard(
+                            icon: "checkmark.seal.fill",
+                            text: syncStatusMessage,
+                            color: AppColors.success
+                        )
+                    }
+
+                    if let errorMessage = viewModel.errorMessage, !errorMessage.isEmpty {
+                        ContactsInfoCard(
+                            icon: "exclamationmark.triangle.fill",
+                            text: errorMessage,
+                            color: AppColors.error
+                        )
+                    }
+
+                    ContactsSectionHeader(title: "Friends on Qarz-Qurs", subtitle: "Start a direct chat")
+
+                    if viewModel.isLoading && viewModel.contacts.isEmpty {
+                        HStack(spacing: 10) {
+                            ProgressView()
+                                .tint(.primary)
+                            Text("Loading contacts...")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(.primary)
+                        }
+                        .padding(16)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .chatCardStyle(cornerRadius: 20)
+                    } else if viewModel.contacts.isEmpty {
+                        VStack(spacing: 10) {
+                            Image(systemName: "person.2.slash")
+                                .font(.system(size: 24, weight: .bold))
+                                .foregroundStyle(palette.textSecondary)
+                            Text("No contacts found yet")
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundStyle(.primary)
+                            Text("Sync contacts or invite friends to start chatting.")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(palette.textSecondary)
+                                .multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 24)
+                        .chatCardStyle(cornerRadius: 22)
+                    } else {
+                        LazyVStack(spacing: 10) {
+                            ForEach(viewModel.contacts) { contact in
+                                Button {
+                                    Task {
+                                        if let pair = await pairsViewModel.createPair(with: contact.id) {
+                                            selectedPairId = pair.id
+                                            showPairChat = true
+                                        }
+                                    }
+                                } label: {
+                                    ContactRow(contact: contact)
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(pairsViewModel.isLoading)
+                            }
+                        }
+                    }
+
+                    ContactsSectionHeader(title: "Invites", subtitle: "Bring new friends into chat")
+
+                    VStack(spacing: 10) {
+                        ContactsActionCard(
+                            title: "Invite a Friend",
+                            subtitle: "Generate an invite link by phone number",
+                            icon: "person.badge.plus"
+                        ) {
+                            showInviteSheet = true
+                        }
+
+                        ContactsActionCard(
+                            title: "Accept Invite Token",
+                            subtitle: "Join with a shared token",
+                            icon: "link.badge.plus"
+                        ) {
+                            showAcceptInviteSheet = true
+                        }
+
+                        if let inviteStatusMessage, !inviteStatusMessage.isEmpty {
+                            ContactsInfoCard(
+                                icon: "checkmark.circle.fill",
+                                text: inviteStatusMessage,
+                                color: Color(hex: "3B82F6")
+                            )
+                        }
                     }
                 }
-            }
-
-            Section {
-                Button {
-                    showInviteSheet = true
-                } label: {
-                    Label("Invite a Friend", systemImage: "person.badge.plus")
-                        .foregroundStyle(.primary)
-                }
-                .listRowBackground(palette.surface)
-
-                Button {
-                    showAcceptInviteSheet = true
-                } label: {
-                    Label("Accept Invite Token", systemImage: "link.badge.plus")
-                        .foregroundStyle(.primary)
-                }
-                .listRowBackground(palette.surface)
-
-                if let inviteStatusMessage {
-                    Text(inviteStatusMessage)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .listRowBackground(palette.surface)
-                }
+                .padding(.horizontal, 16)
+                .padding(.top, 14)
+                .padding(.bottom, 24)
             }
         }
-        .tint(.primary)
-        .scrollContentBackground(.hidden)
-        .background(ChatBackground())
         .navigationTitle("Contacts")
         .task {
             await viewModel.fetchContacts()
@@ -118,6 +173,8 @@ struct ContactsView: View {
                         }
                     }
                 }
+                .scrollContentBackground(.hidden)
+                .background(ChatBackground())
                 .navigationTitle("Invite Friend")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -145,6 +202,8 @@ struct ContactsView: View {
                             .autocorrectionDisabled()
                     }
                 }
+                .scrollContentBackground(.hidden)
+                .background(ChatBackground())
                 .navigationTitle("Accept Invite")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -201,6 +260,87 @@ struct ContactsView: View {
         } else {
             inviteStatusMessage = "Failed to accept invite token."
         }
+    }
+}
+
+private struct ContactsSectionHeader: View {
+    let title: String
+    let subtitle: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.system(size: 17, weight: .bold))
+                .foregroundStyle(.primary)
+            Text(subtitle)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct ContactsInfoCard: View {
+    let icon: String
+    let text: String
+    let color: Color
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(color)
+            Text(text)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.primary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(12)
+        .chatCardStyle(cornerRadius: 16)
+    }
+}
+
+private struct ContactsActionCard: View {
+    let title: String
+    let subtitle: String
+    let icon: String
+    let action: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        Button(action: action) {
+            HStack(spacing: 12) {
+                ZStack {
+                    Circle()
+                        .fill(Color(hex: "3B82F6").opacity(0.18))
+                        .frame(width: 38, height: 38)
+                    Image(systemName: icon)
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(Color(hex: "3B82F6"))
+                }
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.primary)
+                    Text(subtitle)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(palette.textSecondary)
+                        .lineLimit(2)
+                }
+
+                Spacer(minLength: 8)
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(palette.textSecondary)
+            }
+            .padding(14)
+            .chatCardStyle(cornerRadius: 18)
+        }
+        .buttonStyle(.plain)
     }
 }
 

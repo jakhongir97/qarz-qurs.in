@@ -1,121 +1,160 @@
-
 import SwiftUI
 
 struct CreateGroupView: View {
     @ObservedObject var viewModel: GroupsViewModel
     @Environment(\.dismiss) var dismiss
     @Environment(\.colorScheme) private var colorScheme
-    
-    @State private var title: String = ""
-    @State private var description: String = ""
+    @State private var title = ""
+    @State private var description = ""
+    @FocusState private var focusedField: Field?
+
+    private enum Field {
+        case title
+        case description
+    }
 
     private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
-    
+
+    private var isFormValid: Bool {
+        !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     var body: some View {
         ZStack {
             ChatBackground()
-            
-            ScrollView {
-                VStack(spacing: 40) {
-                    // Header Icon
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 24)
-                            .fill(palette.surfaceAlt)
-                            .frame(width: 80, height: 80)
-                        
-                        Image(systemName: "person.3.fill")
-                            .font(.system(size: 32, weight: .semibold))
+
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 16) {
+                    VStack(spacing: 12) {
+                        ZStack {
+                            Circle()
+                                .fill(Color(hex: "3B82F6").opacity(0.2))
+                                .frame(width: 68, height: 68)
+                            Image(systemName: "person.3.fill")
+                                .font(.system(size: 26, weight: .bold))
+                                .foregroundStyle(Color(hex: "3B82F6"))
+                        }
+
+                        Text("Create Group Chat")
+                            .font(.system(size: 24, weight: .bold))
                             .foregroundStyle(.primary)
-                    }
-                    .padding(.top, 40)
-                    
-                    VStack(spacing: 8) {
-                        Text("Create New Group")
-                            .font(.system(size: 28, weight: .bold))
-                            .foregroundStyle(.primary)
-                        
-                        Text("Split expenses with friends")
-                            .font(.system(size: 14, weight: .medium))
+
+                        Text("Set the name and optional description. You can add members right after.")
+                            .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(palette.textSecondary)
+                            .multilineTextAlignment(.center)
                     }
-                    
-                    // Form Inputs
-                    VStack(spacing: 20) {
-                        // Group Name
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("GROUP NAME")
-                                .font(.system(size: 11, weight: .bold))
-                                .tracking(1.5)
-                                .foregroundStyle(palette.textSecondary)
-                            
-                            TextField("", text: $title, prompt: Text("Enter group name").foregroundColor(palette.textSecondary))
-                                .font(.system(size: 17, weight: .medium))
-                                .foregroundStyle(.primary)
-                                .padding(18)
-                                .background(palette.surface)
-                                .clipShape(RoundedRectangle(cornerRadius: 16))
-                        }
-                        
-                        // Description
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("DESCRIPTION (OPTIONAL)")
-                                .font(.system(size: 11, weight: .bold))
-                                .tracking(1.5)
-                                .foregroundStyle(palette.textSecondary)
-                            
-                            TextField("", text: $description, prompt: Text("Add a description").foregroundColor(palette.textSecondary), axis: .vertical)
-                                .font(.system(size: 17, weight: .medium))
-                                .foregroundStyle(.primary)
-                                .lineLimit(3...5)
-                                .padding(18)
-                                .background(palette.surface)
-                                .clipShape(RoundedRectangle(cornerRadius: 16))
-                        }
-                    }
-                    .padding(.horizontal, 24)
-                    
-                    // Create Button
-                    Button {
-                        Task {
-                            if await viewModel.createGroup(title: title, description: description) {
-                                dismiss()
-                            }
-                        }
-                    } label: {
-                        HStack(spacing: 8) {
-                            if viewModel.isLoading {
-                                ProgressView()
-                                    .tint(.black)
-                            } else {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .font(.system(size: 20, weight: .bold))
-                                
-                                Text("Create Group")
-                                    .font(.system(size: 17, weight: .bold))
-                            }
-                        }
-                        .foregroundStyle(.black)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 56)
-                        .background(.white)
-                        .clipShape(RoundedRectangle(cornerRadius: 16))
-                        .opacity(title.isEmpty ? 0.5 : 1.0)
-                        .shadow(
-                            color: (colorScheme == .dark ? Color.white : Color.black).opacity(title.isEmpty ? 0 : 0.15),
-                            radius: 20,
-                            x: 0,
-                            y: 10
+                    .frame(maxWidth: .infinity)
+                    .padding(20)
+                    .chatCardStyle(cornerRadius: 22)
+
+                    VStack(alignment: .leading, spacing: 14) {
+                        formField(
+                            title: "Group Name",
+                            text: $title,
+                            placeholder: "Weekend Trip",
+                            axis: .horizontal
                         )
+                        .focused($focusedField, equals: .title)
+
+                        formField(
+                            title: "Description (Optional)",
+                            text: $description,
+                            placeholder: "Shared costs for flights, hotel, and food",
+                            axis: .vertical
+                        )
+                        .focused($focusedField, equals: .description)
                     }
-                    .disabled(title.isEmpty || viewModel.isLoading)
-                    .padding(.horizontal, 24)
-                    
-                    Spacer()
+                    .padding(16)
+                    .chatCardStyle(cornerRadius: 22)
+
+                    if let error = viewModel.errorMessage, !error.isEmpty {
+                        Text(error)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.red)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(14)
+                            .chatCardStyle(cornerRadius: 16)
+                    }
                 }
+                .padding(.horizontal, 16)
+                .padding(.top, 14)
+                .padding(.bottom, 120)
             }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Button {
+                Task {
+                    let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let trimmedDescription = description.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if await viewModel.createGroup(title: trimmedTitle, description: trimmedDescription) {
+                        dismiss()
+                    }
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    if viewModel.isLoading {
+                        ProgressView()
+                            .tint(.white)
+                    } else {
+                        Image(systemName: "person.3.fill")
+                            .font(.system(size: 15, weight: .bold))
+                        Text("Create Group")
+                            .font(.system(size: 16, weight: .bold))
+                    }
+                }
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+                .frame(height: 52)
+                .background(
+                    LinearGradient(
+                        colors: [Color(hex: "3B82F6"), Color(hex: "2563EB")],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .disabled(!isFormValid || viewModel.isLoading)
+            .opacity(isFormValid ? 1 : 0.55)
+            .background(.clear)
         }
         .navigationTitle("New Group")
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
+        .keyboardToolbar()
+    }
+
+    private func formField(
+        title: String,
+        text: Binding<String>,
+        placeholder: String,
+        axis: Axis
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(palette.textSecondary)
+
+            TextField(
+                "",
+                text: text,
+                prompt: Text(placeholder).foregroundStyle(palette.textSecondary),
+                axis: axis
+            )
+            .font(.system(size: 16, weight: .medium))
+            .foregroundStyle(.primary)
+            .lineLimit(axis == .vertical ? 3...5 : 1...1)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(palette.surfaceAlt)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(palette.border, lineWidth: 1)
+            )
+        }
     }
 }

@@ -3,121 +3,170 @@ import SwiftUI
 struct CreatePairDebtView: View {
     @ObservedObject var viewModel: DebtsViewModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
 
-    @State private var title: String = ""
-    @State private var amount: String = ""
+    @State private var title = ""
+    @State private var amount = ""
     @State private var mode: DebtMode = .repayExact
+
+    private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
+
+    private var isFormValid: Bool {
+        !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && (MoneyCodec.minorUnits(fromMajorString: amount) ?? 0) > 0
+    }
 
     var body: some View {
         NavigationStack {
             ZStack {
-                AppColors.background.ignoresSafeArea()
+                ChatBackground()
 
-                ScrollView {
-                    VStack(spacing: 24) {
-                        VStack(spacing: 8) {
-                            Text("New Debt")
-                                .font(.system(size: 24, weight: .bold))
-                                .foregroundStyle(.white)
-
-                            Text("Track what is owed")
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundStyle(Color(hex: "8E8E93"))
-                        }
-                        .padding(.top, 20)
-
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("TITLE")
-                                .font(.system(size: 11, weight: .bold))
-                                .tracking(1.5)
-                                .foregroundStyle(Color(hex: "8E8E93"))
-
-                            TextField("Borrowed for taxi", text: $title)
-                                .font(.system(size: 17, weight: .medium))
-                                .foregroundStyle(.white)
-                                .padding(18)
-                                .background(AppColors.surface)
-                                .clipShape(RoundedRectangle(cornerRadius: 16))
-                        }
-
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("AMOUNT (UZS)")
-                                .font(.system(size: 11, weight: .bold))
-                                .tracking(1.5)
-                                .foregroundStyle(Color(hex: "8E8E93"))
-
-                            TextField("0", text: $amount)
-                                .font(.system(size: 17, weight: .medium))
-                                .foregroundStyle(.white)
-                                .padding(18)
-                                .background(AppColors.surface)
-                                .clipShape(RoundedRectangle(cornerRadius: 16))
-                                .keyboardType(.decimalPad)
-                        }
-
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("MODE")
-                                .font(.system(size: 11, weight: .bold))
-                                .tracking(1.5)
-                                .foregroundStyle(Color(hex: "8E8E93"))
-
-                            Picker("Mode", selection: $mode) {
-                                ForEach(DebtMode.allCases, id: \.self) { option in
-                                    Text(option.title).tag(option)
-                                }
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 16) {
+                        VStack(spacing: 10) {
+                            ZStack {
+                                Circle()
+                                    .fill(Color(hex: "3B82F6").opacity(0.2))
+                                    .frame(width: 64, height: 64)
+                                Image(systemName: "banknote.fill")
+                                    .font(.system(size: 24, weight: .bold))
+                                    .foregroundStyle(Color(hex: "3B82F6"))
                             }
-                            .pickerStyle(.segmented)
-                            .padding(4)
-                            .background(AppColors.surface)
-                            .clipShape(RoundedRectangle(cornerRadius: 14))
-                        }
 
-                        if let error = viewModel.errorMessage {
-                            Text(error)
+                            Text("New Debt Draft")
+                                .font(.system(size: 23, weight: .bold))
+                                .foregroundStyle(.primary)
+
+                            Text("Create a debt in this direct chat.")
                                 .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(palette.textSecondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(20)
+                        .chatCardStyle(cornerRadius: 22)
+
+                        VStack(spacing: 14) {
+                            pairDraftField(
+                                title: "Title",
+                                placeholder: "Borrowed for taxi",
+                                text: $title
+                            )
+
+                            pairDraftField(
+                                title: "Amount (UZS)",
+                                placeholder: "0",
+                                text: $amount,
+                                keyboard: .decimalPad
+                            )
+
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("Mode")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(palette.textSecondary)
+
+                                Picker("Mode", selection: $mode) {
+                                    ForEach(DebtMode.allCases, id: \.self) { option in
+                                        Text(option.title).tag(option)
+                                    }
+                                }
+                                .pickerStyle(.segmented)
+                                .padding(4)
+                                .background(palette.surfaceAlt)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            }
+                        }
+                        .padding(16)
+                        .chatCardStyle(cornerRadius: 22)
+
+                        if let error = viewModel.errorMessage, !error.isEmpty {
+                            Text(error)
+                                .font(.system(size: 12, weight: .medium))
                                 .foregroundStyle(.red)
                                 .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(14)
+                                .chatCardStyle(cornerRadius: 16)
                         }
-
-                        Button {
-                            Task {
-                                if await viewModel.createPairDebt(title: title, amount: amount, mode: mode) {
-                                    dismiss()
-                                }
-                            }
-                        } label: {
-                            HStack(spacing: 8) {
-                                if viewModel.isLoading {
-                                    ProgressView()
-                                        .tint(.black)
-                                } else {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .font(.system(size: 18, weight: .bold))
-                                    Text("Create Debt")
-                                        .font(.system(size: 16, weight: .bold))
-                                }
-                            }
-                            .foregroundStyle(.black)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 52)
-                            .background(.white)
-                            .clipShape(RoundedRectangle(cornerRadius: 16))
-                        }
-                        .disabled(title.isEmpty || amount.isEmpty || viewModel.isLoading)
-                        .opacity(title.isEmpty || amount.isEmpty ? 0.5 : 1.0)
-
-                        Spacer()
                     }
-                    .padding(24)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 14)
+                    .padding(.bottom, 100)
                 }
             }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Button {
+                    Task {
+                        if await viewModel.createPairDebt(
+                            title: title.trimmingCharacters(in: .whitespacesAndNewlines),
+                            amount: amount,
+                            mode: mode
+                        ) {
+                            dismiss()
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        if viewModel.isLoading {
+                            ProgressView()
+                                .tint(.white)
+                        } else {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.system(size: 15, weight: .bold))
+                            Text("Create Debt")
+                                .font(.system(size: 16, weight: .bold))
+                        }
+                    }
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 50)
+                    .background(
+                        LinearGradient(
+                            colors: [Color(hex: "3B82F6"), Color(hex: "2563EB")],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+                .disabled(!isFormValid || viewModel.isLoading)
+                .opacity(isFormValid ? 1 : 0.55)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+            }
+            .navigationTitle("New Debt")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
-                        .foregroundStyle(Color(hex: "8E8E93"))
+                        .foregroundStyle(.secondary)
                 }
             }
+        }
+        .keyboardToolbar()
+    }
+
+    private func pairDraftField(
+        title: String,
+        placeholder: String,
+        text: Binding<String>,
+        keyboard: UIKeyboardType = .default
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(palette.textSecondary)
+
+            TextField("", text: text, prompt: Text(placeholder).foregroundStyle(palette.textSecondary))
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(.primary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(palette.surfaceAlt)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(palette.border, lineWidth: 1)
+                )
+                .keyboardType(keyboard)
         }
     }
 }
