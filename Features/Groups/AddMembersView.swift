@@ -10,14 +10,23 @@ struct AddMembersView: View {
     
     @State private var searchText = ""
     @State private var selectedUserIds: Set<Int> = []
-    
+
+    private var existingMemberIds: Set<Int> {
+        Set(groupViewModel.members.map(\.userId))
+    }
+
+    private var addableSelectedUserIds: Set<Int> {
+        selectedUserIds.subtracting(existingMemberIds)
+    }
+
     var filteredUsers: [User] {
-        if searchText.isEmpty {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if query.isEmpty {
             return usersViewModel.users
         }
         return usersViewModel.users.filter { user in
-            user.fullName.localizedCaseInsensitiveContains(searchText) ||
-            user.phone?.contains(searchText) == true
+            user.fullName.localizedCaseInsensitiveContains(query) ||
+            user.phone?.localizedCaseInsensitiveContains(query) == true
         }
     }
     
@@ -31,35 +40,63 @@ struct AddMembersView: View {
                     .tint(.primary)
             } else {
                 VStack(spacing: 0) {
-                    // Search Bar
-                    HStack(spacing: 12) {
+                    HStack(spacing: 10) {
                         Image(systemName: "magnifyingglass")
-                            .font(.system(size: 20))
+                            .font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(palette.textSecondary)
-                        
-                        TextField("Search contacts...", text: $searchText)
-                            .font(.system(size: 16))
-                            .foregroundStyle(.primary)
-                            .placeholder(when: searchText.isEmpty) {
-                                Text("Search by name or phone").foregroundColor(palette.textSecondary)
+
+                        TextField(
+                            "",
+                            text: $searchText,
+                            prompt: Text("Search by name or phone").foregroundStyle(palette.textSecondary)
+                        )
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(.primary)
+
+                        if !searchText.isEmpty {
+                            Button {
+                                searchText = ""
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.system(size: 18, weight: .semibold))
+                                    .foregroundStyle(palette.textSecondary)
                             }
+                            .buttonStyle(.plain)
+                        }
                     }
-                    .padding(16)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
                     .background(palette.surface)
-                    .cornerRadius(30)
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16)
+                            .stroke(palette.border, lineWidth: 1)
+                    )
                     .padding(.horizontal, 24)
                     .padding(.top, 24)
-                    .padding(.bottom, 24)
-                    
+                    .padding(.bottom, 12)
+
+                    if !existingMemberIds.isEmpty {
+                        HStack(spacing: 6) {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.system(size: 12, weight: .bold))
+                            Text("\(existingMemberIds.count) already in this group")
+                                .font(.system(size: 12, weight: .semibold))
+                        }
+                        .foregroundStyle(palette.textSecondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 24)
+                        .padding(.bottom, 12)
+                    }
+
                     if filteredUsers.isEmpty {
                         ContentUnavailableView {
                             Label("No Users Found", systemImage: "person.3")
                         } description: {
-                            Text(searchText.isEmpty ? "No users available" : "Try a different search")
+                            Text(searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "No users available" : "Try a different search")
                         }
                         .foregroundStyle(.primary)
                     } else {
-                        // Suggested Header
                         HStack {
                             Text(searchText.isEmpty ? "SUGGESTED" : "RESULTS")
                                 .font(.system(size: 11, weight: .bold))
@@ -70,16 +107,21 @@ struct AddMembersView: View {
                         .padding(.horizontal, 24)
                         .padding(.bottom, 8)
                         
-                        // List
                         ScrollView {
                             VStack(spacing: 4) {
                                 ForEach(filteredUsers) { user in
+                                    let isAlreadyMember = existingMemberIds.contains(user.id)
+                                    let displayName = user.fullName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                        ? "User #\(user.id)"
+                                        : user.fullName
                                     MemberSelectRow(
-                                        name: user.fullName,
+                                        name: displayName,
                                         handle: user.phone ?? "No phone",
-                                        isSelected: selectedUserIds.contains(user.id)
+                                        isSelected: selectedUserIds.contains(user.id),
+                                        isAlreadyMember: isAlreadyMember
                                     )
                                     .onTapGesture {
+                                        guard !isAlreadyMember else { return }
                                         if selectedUserIds.contains(user.id) {
                                             selectedUserIds.remove(user.id)
                                         } else {
@@ -100,13 +142,14 @@ struct AddMembersView: View {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Done") {
                     Task {
-                        if !selectedUserIds.isEmpty {
-                            _ = await groupViewModel.addMembers(userIds: Array(selectedUserIds))
+                        let newUserIds = Array(addableSelectedUserIds)
+                        if !newUserIds.isEmpty {
+                            _ = await groupViewModel.addMembers(userIds: newUserIds)
                             dismiss()
                         }
                     }
                 }
-                .disabled(selectedUserIds.isEmpty)
+                .disabled(addableSelectedUserIds.isEmpty)
                 .foregroundStyle(.primary)
             }
         }
@@ -120,6 +163,7 @@ struct MemberSelectRow: View {
     let name: String
     let handle: String
     let isSelected: Bool
+    let isAlreadyMember: Bool
     @Environment(\.colorScheme) private var colorScheme
     
     var initials: String {
@@ -155,39 +199,45 @@ struct MemberSelectRow: View {
             }
             
             Spacer()
-            
-            ZStack {
-                Circle()
-                    .stroke(palette.border, lineWidth: 2)
-                    .frame(width: 24, height: 24)
-                
-                if isSelected {
+
+            if isAlreadyMember {
+                HStack(spacing: 6) {
+                    Text("Included")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(palette.textSecondary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(palette.surfaceAlt)
+                        .clipShape(Capsule())
+
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(palette.textSecondary)
+                }
+            } else {
+                ZStack {
                     Circle()
-                        .fill(Color.white)
+                        .stroke(palette.border, lineWidth: 2)
                         .frame(width: 24, height: 24)
-                    
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(.black)
+
+                    if isSelected {
+                        Circle()
+                            .fill(Color.white)
+                            .frame(width: 24, height: 24)
+
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(.black)
+                    }
                 }
             }
         }
         .padding(16)
-        .background(isSelected ? palette.surfaceAlt.opacity(0.6) : Color.clear)
+        .background(
+            isAlreadyMember
+                ? palette.surfaceAlt.opacity(0.35)
+                : (isSelected ? palette.surfaceAlt.opacity(0.6) : Color.clear)
+        )
         .cornerRadius(12)
-    }
-}
-
-// Placeholder extension
-extension View {
-    func placeholder<Content: View>(
-        when shouldShow: Bool,
-        alignment: Alignment = .leading,
-        @ViewBuilder placeholder: () -> Content) -> some View {
-
-        ZStack(alignment: alignment) {
-            placeholder().opacity(shouldShow ? 1 : 0)
-            self
-        }
     }
 }
