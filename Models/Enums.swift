@@ -3,11 +3,67 @@ import Foundation
 
 // MARK: - API Enum Models
 
+func normalizedEnumKey(_ raw: String) -> String {
+    raw
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+        .replacingOccurrences(of: "-", with: "_")
+        .replacingOccurrences(of: " ", with: "_")
+        .uppercased()
+}
+
+func decodeEnumRawValue(from decoder: Decoder) throws -> (intValue: Int?, stringValue: String?) {
+    let container = try decoder.singleValueContainer()
+    if let intValue = try? container.decode(Int.self) {
+        return (intValue, nil)
+    }
+    if let stringValue = try? container.decode(String.self) {
+        return (Int(stringValue), stringValue)
+    }
+
+    throw DecodingError.typeMismatch(
+        String.self,
+        DecodingError.Context(
+            codingPath: decoder.codingPath,
+            debugDescription: "Expected enum raw value as Int or String."
+        )
+    )
+}
+
 enum UserStatus: Int, Codable {
     case active = 1
     case blocked = 2
     case suspended = 3
     case deleted = 4
+
+    init(from decoder: Decoder) throws {
+        let raw = try decodeEnumRawValue(from: decoder)
+        if let intValue = raw.intValue, let mapped = UserStatus(rawValue: intValue) {
+            self = mapped
+            return
+        }
+        if let stringValue = raw.stringValue {
+            switch normalizedEnumKey(stringValue) {
+            case "ACTIVE":
+                self = .active
+                return
+            case "BLOCKED":
+                self = .blocked
+                return
+            case "SUSPENDED":
+                self = .suspended
+                return
+            case "DELETED":
+                self = .deleted
+                return
+            default:
+                break
+            }
+        }
+        throw DecodingError.typeMismatch(
+            UserStatus.self,
+            DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Unsupported user status value.")
+        )
+    }
     
     var title: String {
         switch self {
@@ -22,6 +78,30 @@ enum UserStatus: Int, Codable {
 enum GroupStatus: Int, Codable {
     case active = 1
     case archived = 2
+
+    init(from decoder: Decoder) throws {
+        let raw = try decodeEnumRawValue(from: decoder)
+        if let intValue = raw.intValue, let mapped = GroupStatus(rawValue: intValue) {
+            self = mapped
+            return
+        }
+        if let stringValue = raw.stringValue {
+            switch normalizedEnumKey(stringValue) {
+            case "ACTIVE":
+                self = .active
+                return
+            case "ARCHIVED":
+                self = .archived
+                return
+            default:
+                break
+            }
+        }
+        throw DecodingError.typeMismatch(
+            GroupStatus.self,
+            DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Unsupported group status value.")
+        )
+    }
     
     var title: String {
         switch self {
@@ -35,6 +115,33 @@ enum GroupRole: Int, Codable {
     case owner = 1
     case admin = 2
     case member = 3
+
+    init(from decoder: Decoder) throws {
+        let raw = try decodeEnumRawValue(from: decoder)
+        if let intValue = raw.intValue, let mapped = GroupRole(rawValue: intValue) {
+            self = mapped
+            return
+        }
+        if let stringValue = raw.stringValue {
+            switch normalizedEnumKey(stringValue) {
+            case "OWNER":
+                self = .owner
+                return
+            case "ADMIN":
+                self = .admin
+                return
+            case "MEMBER":
+                self = .member
+                return
+            default:
+                break
+            }
+        }
+        throw DecodingError.typeMismatch(
+            GroupRole.self,
+            DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Unsupported group role value.")
+        )
+    }
     
     var title: String {
         switch self {
@@ -50,11 +157,65 @@ enum MemberStatus: Int, Codable {
     case active = 2
     case left = 3
     case removed = 4
+
+    init(from decoder: Decoder) throws {
+        let raw = try decodeEnumRawValue(from: decoder)
+        if let intValue = raw.intValue, let mapped = MemberStatus(rawValue: intValue) {
+            self = mapped
+            return
+        }
+        if let stringValue = raw.stringValue {
+            switch normalizedEnumKey(stringValue) {
+            case "INVITED":
+                self = .invited
+                return
+            case "ACTIVE":
+                self = .active
+                return
+            case "LEFT":
+                self = .left
+                return
+            case "REMOVED":
+                self = .removed
+                return
+            default:
+                break
+            }
+        }
+        throw DecodingError.typeMismatch(
+            MemberStatus.self,
+            DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Unsupported group member status value.")
+        )
+    }
 }
 
 enum ScopeType: Int, Codable {
     case group = 1
     case pair = 2
+
+    init(from decoder: Decoder) throws {
+        let raw = try decodeEnumRawValue(from: decoder)
+        if let intValue = raw.intValue, let mapped = ScopeType(rawValue: intValue) {
+            self = mapped
+            return
+        }
+        if let stringValue = raw.stringValue {
+            switch normalizedEnumKey(stringValue) {
+            case "GROUP":
+                self = .group
+                return
+            case "PAIR":
+                self = .pair
+                return
+            default:
+                break
+            }
+        }
+        throw DecodingError.typeMismatch(
+            ScopeType.self,
+            DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Unsupported scope type value.")
+        )
+    }
 
     var title: String {
         switch self {
@@ -67,6 +228,30 @@ enum ScopeType: Int, Codable {
 enum SplitType: Int, Codable, CaseIterable {
     case equal = 1
     case custom = 2
+
+    init(from decoder: Decoder) throws {
+        let raw = try decodeEnumRawValue(from: decoder)
+        if let intValue = raw.intValue, let mapped = SplitType(rawValue: intValue) {
+            self = mapped
+            return
+        }
+        if let stringValue = raw.stringValue {
+            switch normalizedEnumKey(stringValue) {
+            case "EQUAL", "EQUAL_SPLIT":
+                self = .equal
+                return
+            case "CUSTOM", "CUSTOM_SPLIT":
+                self = .custom
+                return
+            default:
+                break
+            }
+        }
+        throw DecodingError.typeMismatch(
+            SplitType.self,
+            DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Unsupported split type value.")
+        )
+    }
     
     var title: String {
         switch self {
@@ -81,6 +266,36 @@ enum ExpenseStatus: Int, Codable {
     case finalized = 2
     case settled = 3
     case closed = 4
+
+    init(from decoder: Decoder) throws {
+        let raw = try decodeEnumRawValue(from: decoder)
+        if let intValue = raw.intValue, let mapped = ExpenseStatus(rawValue: intValue) {
+            self = mapped
+            return
+        }
+        if let stringValue = raw.stringValue {
+            switch normalizedEnumKey(stringValue) {
+            case "DRAFT":
+                self = .draft
+                return
+            case "ACTIVE", "FINALIZED":
+                self = .finalized
+                return
+            case "SETTLED":
+                self = .settled
+                return
+            case "CLOSED":
+                self = .closed
+                return
+            default:
+                break
+            }
+        }
+        throw DecodingError.typeMismatch(
+            ExpenseStatus.self,
+            DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Unsupported expense status value.")
+        )
+    }
     
     var title: String {
         switch self {
@@ -109,6 +324,36 @@ enum DebtStatus: Int, Codable {
     case active = 2
     case settled = 3
     case cancelled = 4
+
+    init(from decoder: Decoder) throws {
+        let raw = try decodeEnumRawValue(from: decoder)
+        if let intValue = raw.intValue, let mapped = DebtStatus(rawValue: intValue) {
+            self = mapped
+            return
+        }
+        if let stringValue = raw.stringValue {
+            switch normalizedEnumKey(stringValue) {
+            case "DRAFT":
+                self = .draft
+                return
+            case "ACTIVE":
+                self = .active
+                return
+            case "SETTLED":
+                self = .settled
+                return
+            case "CANCELLED", "CANCELED":
+                self = .cancelled
+                return
+            default:
+                break
+            }
+        }
+        throw DecodingError.typeMismatch(
+            DebtStatus.self,
+            DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Unsupported debt status value.")
+        )
+    }
     
     var title: String {
         switch self {

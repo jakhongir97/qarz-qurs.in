@@ -47,6 +47,33 @@ enum BundleStatus: Int, Codable {
     case draft = 1
     case finalized = 2
     case settled = 3
+
+    init(from decoder: Decoder) throws {
+        let raw = try decodeEnumRawValue(from: decoder)
+        if let intValue = raw.intValue, let mapped = BundleStatus(rawValue: intValue) {
+            self = mapped
+            return
+        }
+        if let stringValue = raw.stringValue {
+            switch normalizedEnumKey(stringValue) {
+            case "DRAFT":
+                self = .draft
+                return
+            case "ACTIVE", "FINALIZED":
+                self = .finalized
+                return
+            case "SETTLED":
+                self = .settled
+                return
+            default:
+                break
+            }
+        }
+        throw DecodingError.typeMismatch(
+            BundleStatus.self,
+            DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Unsupported expense bundle status value.")
+        )
+    }
     
     var title: String {
         switch self {

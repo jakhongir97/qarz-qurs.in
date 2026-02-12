@@ -314,16 +314,41 @@ extension MeBalanceItem {
 
 enum APIEnumValue: Decodable, Hashable {
     case int(Int)
+    case double(Double)
+    case bool(Bool)
     case string(String)
+    case object([String: APIEnumValue])
+    case array([APIEnumValue])
+    case null
 
     init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
+        if container.decodeNil() {
+            self = .null
+            return
+        }
         if let intValue = try? container.decode(Int.self) {
             self = .int(intValue)
             return
         }
+        if let doubleValue = try? container.decode(Double.self) {
+            self = .double(doubleValue)
+            return
+        }
+        if let boolValue = try? container.decode(Bool.self) {
+            self = .bool(boolValue)
+            return
+        }
         if let stringValue = try? container.decode(String.self) {
             self = .string(stringValue)
+            return
+        }
+        if let objectValue = try? container.decode([String: APIEnumValue].self) {
+            self = .object(objectValue)
+            return
+        }
+        if let arrayValue = try? container.decode([APIEnumValue].self) {
+            self = .array(arrayValue)
             return
         }
         throw DecodingError.typeMismatch(
@@ -335,19 +360,92 @@ enum APIEnumValue: Decodable, Hashable {
     var displayText: String {
         switch self {
         case .int(let value): return "\(value)"
+        case .double(let value):
+            let rounded = value.rounded()
+            if rounded == value {
+                return "\(Int(rounded))"
+            }
+            return "\(value)"
+        case .bool(let value): return value ? "true" : "false"
         case .string(let value): return value
+        case .null: return "null"
+        case .array(let values):
+            guard !values.isEmpty else { return "[]" }
+            let optionRows = values.compactMap { $0.enumOptionRow }
+            if optionRows.count == values.count {
+                return optionRows.joined(separator: ", ")
+            }
+            return "Array(\(values.count))"
+        case .object(let values):
+            if let optionRow = self.enumOptionRow {
+                return optionRow
+            }
+
+            let primitivePairs = values
+                .filter { $0.value.isPrimitive }
+                .map { key, value in (key, value.displayText) }
+                .sorted { $0.0 < $1.0 }
+
+            if !primitivePairs.isEmpty, primitivePairs.count == values.count {
+                return primitivePairs.map { "\($0): \($1)" }.joined(separator: ", ")
+            }
+
+            return "Object(\(values.count))"
         }
+    }
+
+    private var isPrimitive: Bool {
+        switch self {
+        case .int, .double, .bool, .string, .null:
+            return true
+        case .object, .array:
+            return false
+        }
+    }
+
+    private var enumOptionRow: String? {
+        guard case .object(let values) = self else { return nil }
+
+        let key = values["key"]?.stringText
+        let label = values["label"]?.stringText
+        let raw = values["value"]?.displayText
+
+        if let key, let raw {
+            return "\(key)=\(raw)"
+        }
+        if let label, let raw {
+            return "\(label)=\(raw)"
+        }
+        if let key {
+            return key
+        }
+        if let label {
+            return label
+        }
+        return nil
+    }
+
+    private var stringText: String? {
+        if case .string(let value) = self {
+            return value
+        }
+        return nil
     }
 }
 
 struct AppEnumsResponse: Decodable {
+    let shared: [String: APIEnumValue]?
     let debts: [String: APIEnumValue]?
     let expenses: [String: APIEnumValue]?
+    let groups: [String: APIEnumValue]?
+    let scopeType: APIEnumValue?
     let expenseBundles: [String: APIEnumValue]?
     let payments: [String: APIEnumValue]?
+    let users: [String: APIEnumValue]?
 
     enum CodingKeys: String, CodingKey {
-        case debts, expenses, payments
+        case shared, debts, expenses, groups, payments, users
+        case scopeType = "scope_type"
         case expenseBundles = "expense_bundles"
     }
 }

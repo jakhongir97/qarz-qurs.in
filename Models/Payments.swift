@@ -3,11 +3,53 @@ import Foundation
 enum PayMode: String, Codable {
     case all
     case target
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let stringValue = try? container.decode(String.self) {
+            switch normalizedEnumKey(stringValue) {
+            case "ALL":
+                self = .all
+                return
+            case "TARGET":
+                self = .target
+                return
+            default:
+                break
+            }
+        }
+
+        throw DecodingError.typeMismatch(
+            PayMode.self,
+            DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Unsupported pay mode value.")
+        )
+    }
 }
 
 enum PayScopeType: String, Codable {
     case group
     case pair
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let stringValue = try? container.decode(String.self) {
+            switch normalizedEnumKey(stringValue) {
+            case "GROUP":
+                self = .group
+                return
+            case "PAIR":
+                self = .pair
+                return
+            default:
+                break
+            }
+        }
+
+        throw DecodingError.typeMismatch(
+            PayScopeType.self,
+            DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Unsupported pay scope type value.")
+        )
+    }
 
     init(scope: ScopeContext) {
         switch scope {

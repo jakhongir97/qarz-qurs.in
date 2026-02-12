@@ -68,10 +68,20 @@ struct APIToolsView: View {
                 .disabled(viewModel.isLoadingEnums)
 
                 if let enums = viewModel.enums {
+                    EnumGroupCard(title: "Shared", values: enums.shared)
                     EnumGroupCard(title: "Debts", values: enums.debts)
                     EnumGroupCard(title: "Expenses", values: enums.expenses)
+                    EnumGroupCard(title: "Groups", values: enums.groups)
+                    EnumSingleValueCard(title: "Scope Type", value: enums.scopeType)
                     EnumGroupCard(title: "Expense Bundles", values: enums.expenseBundles)
                     EnumGroupCard(title: "Payments", values: enums.payments)
+                    EnumGroupCard(title: "Users", values: enums.users)
+                }
+            }
+
+            Section("App Enum Snapshot") {
+                ForEach(AppEnumSnapshot.rows, id: \.key) { row in
+                    EnumSnapshotRow(path: row.key, values: row.value)
                 }
             }
 
@@ -121,6 +131,25 @@ struct APIToolsView: View {
     }
 }
 
+private enum AppEnumSnapshot {
+    static let rows: [(key: String, value: [String])] = [
+        ("shared.obligations.status", ["OPEN=1", "SETTLED=2", "CLOSED=3"]),
+        ("shared.obligations.source_type", ["DEBT=1", "EXPENSE=2", "EXPENSE_BUNDLE=3"]),
+        ("shared.split_type", ["EQUAL=1", "CUSTOM=2"]),
+        ("debts.mode", ["COLLECT_ONLY=1", "REPAY_EXACT=2"]),
+        ("debts.status", ["DRAFT=1", "ACTIVE=2", "SETTLED=3", "CANCELLED=4"]),
+        ("debts.participant_status", ["PENDING=1", "FULFILLED=2", "ACCEPTED=3 (legacy)", "REJECTED=4 (legacy)"]),
+        ("expenses.status", ["DRAFT=1", "ACTIVE|FINALIZED=2", "SETTLED=3", "CLOSED=4"]),
+        ("groups.status", ["ACTIVE=1", "ARCHIVED=2"]),
+        ("groups.member_status", ["INVITED=1", "ACTIVE=2", "LEFT=3", "REMOVED=4"]),
+        ("groups.member_role", ["OWNER=1", "ADMIN=2", "MEMBER=3"]),
+        ("scope_type", ["GROUP=1", "PAIR=2"]),
+        ("expense_bundles.status", ["DRAFT=1", "ACTIVE|FINALIZED=2", "SETTLED=3"]),
+        ("users.status", ["ACTIVE=1", "BLOCKED=2", "SUSPENDED=3", "DELETED=4"]),
+        ("payments.mode", ["ALL=all", "TARGET=target"])
+    ]
+}
+
 private struct EnumGroupCard: View {
     let title: String
     let values: [String: APIEnumValue]?
@@ -156,5 +185,41 @@ private struct EnumGroupCard: View {
             }
         }
         .padding(.vertical, 4)
+    }
+}
+
+private struct EnumSingleValueCard: View {
+    let title: String
+    let value: APIEnumValue?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.primary)
+
+            Text(value?.displayText ?? "No values")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+private struct EnumSnapshotRow: View {
+    let path: String
+    let values: [String]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(path)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.primary)
+
+            Text(values.joined(separator: ", "))
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 2)
     }
 }

@@ -6,6 +6,30 @@ import Foundation
 enum DebtMode: Int, Codable, CaseIterable {
     case collectOnly = 1
     case repayExact = 2
+
+    init(from decoder: Decoder) throws {
+        let raw = try decodeEnumRawValue(from: decoder)
+        if let intValue = raw.intValue, let mapped = DebtMode(rawValue: intValue) {
+            self = mapped
+            return
+        }
+        if let stringValue = raw.stringValue {
+            switch normalizedEnumKey(stringValue) {
+            case "COLLECT_ONLY", "COLLECTONLY", "PER_MEMBER":
+                self = .collectOnly
+                return
+            case "REPAY_EXACT", "REPAYEXACT", "TOTAL_TARGET":
+                self = .repayExact
+                return
+            default:
+                break
+            }
+        }
+        throw DecodingError.typeMismatch(
+            DebtMode.self,
+            DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Unsupported debt mode value.")
+        )
+    }
     
     var title: String {
         switch self {
@@ -273,9 +297,39 @@ struct ObligationSnapshot: Codable, Identifiable, Hashable {
 
 enum ParticipantStatus: Int, Codable {
     case pending = 1
-    case accepted = 2
-    case rejected = 3
-    case fulfilled = 4
+    case fulfilled = 2
+    case accepted = 3
+    case rejected = 4
+
+    init(from decoder: Decoder) throws {
+        let raw = try decodeEnumRawValue(from: decoder)
+        if let intValue = raw.intValue, let mapped = ParticipantStatus(rawValue: intValue) {
+            self = mapped
+            return
+        }
+        if let stringValue = raw.stringValue {
+            switch normalizedEnumKey(stringValue) {
+            case "PENDING":
+                self = .pending
+                return
+            case "FULFILLED":
+                self = .fulfilled
+                return
+            case "ACCEPTED":
+                self = .accepted
+                return
+            case "REJECTED":
+                self = .rejected
+                return
+            default:
+                break
+            }
+        }
+        throw DecodingError.typeMismatch(
+            ParticipantStatus.self,
+            DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Unsupported participant status value.")
+        )
+    }
 }
 
 struct DebtListResponse: Codable {

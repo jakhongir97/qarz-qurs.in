@@ -29,6 +29,33 @@ enum ObligationSourceType: Int, Codable {
     case debt = 1
     case expense = 2
     case expenseBundle = 3
+
+    init(from decoder: Decoder) throws {
+        let raw = try decodeEnumRawValue(from: decoder)
+        if let intValue = raw.intValue, let mapped = ObligationSourceType(rawValue: intValue) {
+            self = mapped
+            return
+        }
+        if let stringValue = raw.stringValue {
+            switch normalizedEnumKey(stringValue) {
+            case "DEBT":
+                self = .debt
+                return
+            case "EXPENSE":
+                self = .expense
+                return
+            case "EXPENSE_BUNDLE", "BUNDLE", "EXPENSEBUNDLE":
+                self = .expenseBundle
+                return
+            default:
+                break
+            }
+        }
+        throw DecodingError.typeMismatch(
+            ObligationSourceType.self,
+            DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Unsupported obligation source type value.")
+        )
+    }
     
     var title: String {
         switch self {
@@ -43,6 +70,33 @@ enum ObligationStatus: Int, Codable {
     case open = 1
     case settled = 2
     case closed = 3
+
+    init(from decoder: Decoder) throws {
+        let raw = try decodeEnumRawValue(from: decoder)
+        if let intValue = raw.intValue, let mapped = ObligationStatus(rawValue: intValue) {
+            self = mapped
+            return
+        }
+        if let stringValue = raw.stringValue {
+            switch normalizedEnumKey(stringValue) {
+            case "OPEN":
+                self = .open
+                return
+            case "SETTLED":
+                self = .settled
+                return
+            case "CLOSED":
+                self = .closed
+                return
+            default:
+                break
+            }
+        }
+        throw DecodingError.typeMismatch(
+            ObligationStatus.self,
+            DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Unsupported obligation status value.")
+        )
+    }
     
     var title: String {
         switch self {
