@@ -109,13 +109,23 @@ struct HomeView: View {
 
             HStack(spacing: 10) {
                 NavigationLink(destination: BalanceListView(type: .receive)) {
-                    StatPill(title: "Receive", value: MoneyCodec.currencyString(fromMinorUnits: viewModel.stats.totalReceive))
+                    HomeBalanceShortcutCard(
+                        title: "Receive",
+                        value: MoneyCodec.currencyString(fromMinorUnits: viewModel.stats.totalReceive),
+                        icon: "arrow.down.left",
+                        accent: AppColors.success
+                    )
                 }
                 .buttonStyle(.plain)
                 .disabled(isDraggingBalanceCard)
 
                 NavigationLink(destination: BalanceListView(type: .pay)) {
-                    StatPill(title: "Pay", value: MoneyCodec.currencyString(fromMinorUnits: viewModel.stats.totalPay))
+                    HomeBalanceShortcutCard(
+                        title: "Pay",
+                        value: MoneyCodec.currencyString(fromMinorUnits: viewModel.stats.totalPay),
+                        icon: "arrow.up.right",
+                        accent: AppColors.warning
+                    )
                 }
                 .buttonStyle(.plain)
                 .disabled(isDraggingBalanceCard)
@@ -219,24 +229,56 @@ private struct SectionHeader: View {
     }
 }
 
-private struct StatPill: View {
+private struct HomeBalanceShortcutCard: View {
     let title: String
     let value: String
+    let icon: String
+    let accent: Color
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        HStack(spacing: 6) {
-            Text(title)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.secondary)
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(accent)
+
+                Text(title)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(palette.textSecondary)
+
+                Spacer(minLength: 6)
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(palette.textSecondary)
+            }
 
             Text(value)
-                .font(.system(size: 12, weight: .bold))
+                .font(.system(size: 15, weight: .bold))
                 .foregroundStyle(.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.82)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(AppColors.surfaceHighlight)
-        .clipShape(Capsule())
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            LinearGradient(
+                colors: [
+                    accent.opacity(colorScheme == .dark ? 0.16 : 0.12),
+                    palette.surfaceAlt
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(accent.opacity(colorScheme == .dark ? 0.35 : 0.22), lineWidth: 1)
+        )
     }
 }
 
