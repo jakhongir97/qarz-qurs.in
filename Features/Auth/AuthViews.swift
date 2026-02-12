@@ -14,8 +14,11 @@ struct RequestOTPView: View {
                 } else if viewModel.currentStep == 2 {
                     VerifyOTPView(viewModel: viewModel)
                         .transition(.authSlide(viewModel.navDirection, reduceMotion: reduceMotion))
-                } else {
+                } else if viewModel.currentStep == 3 {
                     ProfileSetupView(viewModel: viewModel)
+                        .transition(.authSlide(viewModel.navDirection, reduceMotion: reduceMotion))
+                } else {
+                    Step4ContactsSyncView(viewModel: viewModel)
                         .transition(.authSlide(viewModel.navDirection, reduceMotion: reduceMotion))
                 }
             }
@@ -31,7 +34,7 @@ struct Step1PhoneView: View {
     @ObservedObject var viewModel: AuthViewModel
 
     var body: some View {
-        AuthScaffold(step: 1, totalSteps: 3, showBackButton: false, onBack: nil) { metrics in
+        AuthScaffold(step: 1, totalSteps: 4, showBackButton: false, onBack: nil) { metrics in
             VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
                 AuthHeroBadge(icon: "phone.fill", metrics: metrics)
 
@@ -103,7 +106,7 @@ struct VerifyOTPView: View {
     @EnvironmentObject var appState: AppState
 
     var body: some View {
-        AuthScaffold(step: 2, totalSteps: 3, showBackButton: true, onBack: { viewModel.goBack() }) { metrics in
+        AuthScaffold(step: 2, totalSteps: 4, showBackButton: true, onBack: { viewModel.goBack() }) { metrics in
             VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
                 AuthHeroBadge(icon: "lock.shield.fill", metrics: metrics)
 
@@ -153,7 +156,7 @@ struct ProfileSetupView: View {
     @FocusState private var isNameFocused: Bool
 
     var body: some View {
-        AuthScaffold(step: 3, totalSteps: 3, showBackButton: true, onBack: { viewModel.goBack() }) { metrics in
+        AuthScaffold(step: 3, totalSteps: 4, showBackButton: true, onBack: { viewModel.goBack() }) { metrics in
             VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
                 AuthHeroBadge(icon: "person.crop.circle.badge.plus", metrics: metrics)
 
@@ -189,7 +192,7 @@ struct ProfileSetupView: View {
         } bottom: { metrics in
             VStack(spacing: metrics.bottomSpacing) {
                 AuthPrimaryButton(
-                    title: "Finish",
+                    title: "Continue",
                     isLoading: viewModel.isLoading,
                     isEnabled: !viewModel.fullName.isEmpty,
                     metrics: metrics
@@ -206,7 +209,156 @@ struct ProfileSetupView: View {
     }
 }
 
+// MARK: - Step 4: Contact Sync
+
+struct Step4ContactsSyncView: View {
+    @ObservedObject var viewModel: AuthViewModel
+    @EnvironmentObject var appState: AppState
+    @StateObject private var contactsViewModel = ContactsViewModel()
+    @State private var loadedExistingContacts = false
+
+    var body: some View {
+        AuthScaffold(step: 4, totalSteps: 4, showBackButton: true, onBack: { viewModel.goBack() }) { metrics in
+            VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
+                AuthHeroBadge(icon: "person.2.fill", metrics: metrics)
+
+                AuthTitleBlock(
+                    title: "Sync your contacts",
+                    subtitle: "Find friends already on Qarz-Qurs. You can continue without syncing.",
+                    metrics: metrics
+                )
+
+                AuthCard(metrics: metrics) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Contact sync only uploads normalized phone numbers for matching.")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(OnboardingColors.textSecondary)
+
+                        if !contactsViewModel.contacts.isEmpty {
+                            let count = contactsViewModel.contacts.count
+                            let suffix = count == 1 ? "" : "s"
+                            Text("You already have \(count) synced contact\(suffix).")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(OnboardingColors.textPrimary)
+                        }
+
+                        if let message = contactsViewModel.syncStatusMessage {
+                            Text(message)
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(OnboardingColors.textSecondary)
+                        }
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Synced contacts")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(OnboardingColors.textPrimary)
+
+                    if contactsViewModel.contacts.isEmpty && !contactsViewModel.isLoading {
+                        Text("No synced contacts yet.")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(OnboardingColors.textSecondary)
+                    } else {
+                        ForEach(contactsViewModel.contacts) { contact in
+                            AuthSyncedContactRow(contact: contact)
+                        }
+                    }
+                }
+
+                if contactsViewModel.isLoading {
+                    ProgressView()
+                        .tint(OnboardingColors.textPrimary)
+                }
+
+                AuthErrorText(contactsViewModel.errorMessage)
+                AuthErrorText(viewModel.errorMessage)
+            }
+            .task {
+                if !loadedExistingContacts {
+                    loadedExistingContacts = true
+                    await contactsViewModel.fetchContacts()
+                }
+            }
+        } bottom: { metrics in
+            VStack(spacing: metrics.bottomSpacing) {
+                AuthSecondaryButton(
+                    title: contactsViewModel.isLoading ? "Syncing..." : "Sync Contacts",
+                    metrics: metrics
+                ) {
+                    Task { await contactsViewModel.syncDeviceContacts() }
+                }
+                .disabled(contactsViewModel.isLoading || viewModel.isLoading)
+
+                AuthPrimaryButton(
+                    title: "Continue",
+                    isLoading: viewModel.isLoading,
+                    isEnabled: true,
+                    metrics: metrics
+                ) {
+                    Task { await viewModel.completeAuth(appState: appState) }
+                }
+            }
+        }
+    }
+}
+
 // MARK: - Components
+
+private struct AuthSyncedContactRow: View {
+    let contact: Contact
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+        HStack(spacing: 16) {
+            ZStack {
+                Circle()
+                    .fill(palette.surfaceAlt)
+                    .frame(width: 44, height: 44)
+                Text(initials)
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(.primary)
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(displayName)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+
+                Text(contact.phone)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(palette.textSecondary)
+                    .lineLimit(1)
+            }
+
+            Spacer()
+
+            Image(systemName: "bubble.left.and.bubble.right.fill")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.primary)
+        }
+        .padding(12)
+        .chatCardStyle(cornerRadius: 16)
+    }
+
+    private var displayName: String {
+        let name = [contact.firstName, contact.lastName].compactMap { $0 }.joined(separator: " ")
+        return name.isEmpty ? "Contact" : name
+    }
+
+    private var initials: String {
+        let words = displayName.split(separator: " ")
+        if let first = words.first?.first {
+            if words.count > 1, let second = words.last?.first {
+                return "\(first)\(second)".uppercased()
+            }
+            return String(first).uppercased()
+        }
+        return "?"
+    }
+}
 
 private struct AuthHeroBadge: View {
     let icon: String

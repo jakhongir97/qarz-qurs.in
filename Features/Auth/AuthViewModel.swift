@@ -16,7 +16,7 @@ class AuthViewModel: ObservableObject {
 
     func go(to step: Int) {
         navDirection = (step >= currentStep) ? .forward : .back
-        currentStep = min(max(step, 1), 3)
+        currentStep = min(max(step, 1), 4)
     }
 
     func goNext() { go(to: currentStep + 1) }
@@ -106,21 +106,14 @@ class AuthViewModel: ObservableObject {
             let response: LoginResponse = try await APIClient.shared.request(.verifyOTP, method: "POST", body: body)
             
             isLoading = false
-            
-            // Check if user has name (first_name). If not, go to profile setup
-            if response.user.firstName == nil || response.user.firstName?.isEmpty == true {
-                // Save token so we are authenticated for profile update
-                TokenManager.shared.saveToken(response.token)
-                await MainActor.run {
-                    appState.currentUser = response.user
-                }
-            } else {
-                // User already has a name, pre-populate and go to profile
+
+            TokenManager.shared.saveToken(response.token)
+            await MainActor.run {
+                appState.currentUser = response.user
+            }
+
+            if response.user.firstName?.isEmpty == false {
                 fullName = response.user.fullName
-                TokenManager.shared.saveToken(response.token)
-                await MainActor.run {
-                    appState.currentUser = response.user
-                }
             }
 
             withAnimation {
@@ -162,7 +155,12 @@ class AuthViewModel: ObservableObject {
             let response: APIResponse<User> = try await APIClient.shared.request(.updateName, method: "PUT", body: body)
             
             isLoading = false
-            await appState.login(token: TokenManager.shared.getToken() ?? "", user: response.data)
+            await MainActor.run {
+                appState.currentUser = response.data
+            }
+            withAnimation {
+                go(to: 4)
+            }
         } catch {
             isLoading = false
             errorMessage = "Failed to update profile"
@@ -171,13 +169,52 @@ class AuthViewModel: ObservableObject {
     }
     
     func skipProfileSetup(appState: AppState) async {
-        // Fetch user and log in without updating profile
+        isLoading = true
+        errorMessage = nil
+
         do {
             let user: User = try await APIClient.shared.request(.me)
-            await appState.login(token: TokenManager.shared.getToken() ?? "", user: user)
+            isLoading = false
+            await MainActor.run {
+                appState.currentUser = user
+            }
+            withAnimation {
+                go(to: 4)
+            }
         } catch {
+            isLoading = false
             errorMessage = "Failed to fetch user data"
             print("Skip profile error: \(error)")
+        }
+    }
+
+    func completeAuth(appState: AppState) async {
+        guard !isLoading else { return }
+
+        isLoading = true
+        errorMessage = nil
+
+        let token = TokenManager.shared.getToken() ?? ""
+        guard !token.isEmpty else {
+            isLoading = false
+            errorMessage = "Missing auth token. Please verify your phone again."
+            return
+        }
+
+        do {
+            let user: User
+            if let cachedUser = appState.currentUser {
+                user = cachedUser
+            } else {
+                user = try await APIClient.shared.request(.me)
+            }
+
+            isLoading = false
+            appState.login(token: token, user: user)
+        } catch {
+            isLoading = false
+            errorMessage = "Failed to complete sign in"
+            print("Complete auth error: \(error)")
         }
     }
 }
