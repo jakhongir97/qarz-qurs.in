@@ -99,15 +99,25 @@ struct ChatsView: View {
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    showContacts = true
+                Menu {
+                    Button {
+                        showContacts = true
+                    } label: {
+                        Label("New Direct Chat", systemImage: "person.crop.circle.badge.plus")
+                    }
+
+                    Button {
+                        showCreateGroup = true
+                    } label: {
+                        Label("New Group Chat", systemImage: "person.3.fill")
+                    }
                 } label: {
-                    Image(systemName: "square.and.pencil")
+                    Image(systemName: "plus")
                         .foregroundStyle(.primary)
                 }
             }
         }
-        .sheet(isPresented: $showCreateGroup) {
+        .navigationDestination(isPresented: $showCreateGroup) {
             CreateGroupView(viewModel: groupsViewModel)
         }
         .background(
@@ -122,6 +132,12 @@ struct ChatsView: View {
         }
         .refreshable {
             await loadChats(forceRefresh: true)
+        }
+        .onChange(of: showContacts) { isActive in
+            guard !isActive else { return }
+            Task {
+                await pairsViewModel.fetchPairs(forceRefresh: true)
+            }
         }
         .onAppear { hideBottomButtons = false }
     }

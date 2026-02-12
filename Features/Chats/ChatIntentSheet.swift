@@ -17,31 +17,31 @@ struct ChatIntentSheet: View {
         NavigationStack {
             Form {
                 Section("Review") {
+                    TextField("Title", text: $intent.title)
+
+                    TextField("Amount", text: amountBinding)
+                        .keyboardType(.numberPad)
+
                     Picker("Type", selection: $intent.type) {
                         ForEach(ChatIntentType.allCases, id: \.self) { type in
                             Text(type.rawValue).tag(type)
                         }
                     }
-
-                    TextField("Amount", text: amountBinding)
-                        .keyboardType(.numberPad)
+                    .pickerStyle(.menu)
 
                     Picker("Currency", selection: $intent.currency) {
                         Text("UZS").tag("UZS")
                         Text("USD").tag("USD")
                     }
+                    .pickerStyle(.menu)
 
-                    TextField("Title", text: $intent.title)
-                }
-
-                if intent.type == .debt {
-                    Section("Debt Rules") {
+                    if intent.type == .debt {
                         Picker("Mode", selection: $intent.debtMode) {
                             ForEach(DebtMode.allCases, id: \.self) { mode in
                                 Text(mode.title).tag(mode)
                             }
                         }
-                        .pickerStyle(.segmented)
+                        .pickerStyle(.menu)
 
                         if !members.isEmpty {
                             Picker("Split", selection: $intent.debtSplitType) {
@@ -49,7 +49,7 @@ struct ChatIntentSheet: View {
                                     Text(split.title).tag(split)
                                 }
                             }
-                            .pickerStyle(.segmented)
+                            .pickerStyle(.menu)
                         }
                     }
                 }
@@ -155,7 +155,14 @@ struct ChatIntentSheet: View {
 
     private var amountBinding: Binding<String> {
         Binding(
-            get: { intent.amount == 0 ? "" : String(intent.amount) },
+            get: {
+                guard intent.amount > 0 else { return "" }
+                let formatter = NumberFormatter()
+                formatter.numberStyle = .decimal
+                formatter.groupingSeparator = " "
+                formatter.maximumFractionDigits = 0
+                return formatter.string(from: NSNumber(value: intent.amount)) ?? String(intent.amount)
+            },
             set: { newValue in
                 let digits = newValue.filter { $0.isNumber }
                 intent.amount = Int(digits) ?? 0

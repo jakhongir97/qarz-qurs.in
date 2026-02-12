@@ -57,7 +57,9 @@ struct GroupsListView: View {
             }
         }
         .sheet(isPresented: $showCreateSheet) {
-            CreateGroupView(viewModel: viewModel)
+            NavigationStack {
+                CreateGroupView(viewModel: viewModel)
+            }
         }
         .task {
             await viewModel.fetchGroups()
