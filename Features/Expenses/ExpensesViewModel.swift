@@ -48,6 +48,7 @@ class ExpensesViewModel: ObservableObject {
 
         do {
             try await APIClient.shared.requestVoid(finalizeEndpoint(expenseId: expenseId), method: "POST")
+            await fetchExpenseDetails(expenseId: expenseId)
             await fetchExpenses()
             isLoading = false
             return true
@@ -64,6 +65,7 @@ class ExpensesViewModel: ObservableObject {
         do {
             try await APIClient.shared.requestVoid(closeEndpoint(expenseId: expenseId), method: "POST")
             await fetchExpenseDetails(expenseId: expenseId)
+            await fetchExpenses()
             isLoading = false
             return true
         } catch {
@@ -108,6 +110,7 @@ class ExpensesViewModel: ObservableObject {
             lastPaymentResult = response.data
             await fetchExpenseDetails(expenseId: expenseId)
             await fetchExpensePayments(expenseId: expenseId)
+            await fetchExpenses()
             isLoading = false
             return true
         } catch {

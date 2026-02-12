@@ -14,7 +14,7 @@ struct PairChatView: View {
     @StateObject private var expensesViewModel: ExpensesViewModel
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var appState: AppState
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var showPaySheet = false
     @State private var draftMessage = ""
@@ -58,7 +58,6 @@ struct PairChatView: View {
     }
 
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
         ZStack {
             ChatBackground()
 
@@ -77,17 +76,13 @@ struct PairChatView: View {
         }
         .navigationBarBackButtonHidden(true)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(palette.background, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Button { dismiss() } label: {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(.primary)
-                        .frame(width: 36, height: 36)
-                        .background(palette.surface)
-                        .clipShape(Circle())
+                        .frame(width: 28, height: 28)
                 }
             }
 
@@ -95,6 +90,20 @@ struct PairChatView: View {
                 Text(titleText)
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(.primary)
+            }
+
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink(
+                    destination: PairUserInfoView(
+                        pair: viewModel.pair,
+                        currentUserId: currentUserId
+                    )
+                ) {
+                    Image(systemName: "person.crop.circle")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .frame(width: 36, height: 36)
+                }
             }
         }
         .toolbar(.hidden, for: .tabBar)
@@ -120,7 +129,7 @@ struct PairChatView: View {
             ChatItemSummarySheet(summary: summary)
         }
         .sheet(item: $targetedPayRequest, onDismiss: {
-            Task { await viewModel.fetchPairDetails() }
+            refreshPairDetails()
         }) { request in
             PayFlowView(
                 scope: .pair(pairId),
@@ -146,22 +155,29 @@ struct PairChatView: View {
             }
         }
         .sheet(isPresented: $showPaySheet, onDismiss: {
-            Task { await viewModel.fetchPairDetails() }
+            refreshPairDetails()
         }) {
             PayFlowView(scope: .pair(pairId), allowTargetSelection: true, defaultAmount: max(totalDue, 0), defaultMode: .all)
         }
         .sheet(isPresented: $showCreateExpenseSheet, onDismiss: {
-            Task { await viewModel.fetchPairDetails() }
+            refreshPairDetails()
         }) {
             CreatePairExpenseView(viewModel: expensesViewModel)
         }
         .sheet(isPresented: $showCreateDebtSheet, onDismiss: {
-            Task { await viewModel.fetchPairDetails() }
+            refreshPairDetails()
         }) {
             CreatePairDebtView(viewModel: debtsViewModel)
         }
-        .task { await viewModel.fetchPairDetails() }
         .refreshable { await viewModel.fetchPairDetails() }
+        .onAppear {
+            refreshPairDetails()
+        }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active {
+                refreshPairDetails()
+            }
+        }
         .alert("Couldn’t understand that", isPresented: Binding(
             get: { intentError != nil },
             set: { if !$0 { intentError = nil } }
@@ -522,7 +538,7 @@ struct PairChatView: View {
                     draftMessage = ""
                     pendingIntent = nil
                     showIntentSheet = false
-                    Task { await viewModel.fetchPairDetails() }
+                    refreshPairDetails()
                 } else {
                     intentError = debtsViewModel.errorMessage ?? expensesViewModel.errorMessage ?? "Something went wrong."
                 }
@@ -550,5 +566,244 @@ struct PairChatView: View {
             return String(first).uppercased()
         }
         return "?"
+    }
+
+    private func refreshPairDetails() {
+        Task {
+            await viewModel.fetchPairDetails()
+        }
+    }
+}
+
+private struct PairUserInfoView: View {
+    let pair: Pair?
+    let currentUserId: Int?
+    @StateObject private var usersViewModel = UsersViewModel()
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
+
+    private var otherUserId: Int? {
+        if let id = pair?.other?.id {
+            return id
+        }
+
+        if let currentUserId,
+           let users = pair?.users,
+           let other = users.first(where: { $0.id != currentUserId }) {
+            return other.id
+        }
+
+        return pair?.userMinId ?? pair?.userMaxId
+    }
+
+    private var otherUserName: String {
+        if let resolved = resolvedUserName {
+            return resolved
+        }
+
+        if let name = pair?.other?.fullName?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !name.isEmpty {
+            return name
+        }
+
+        if let currentUserId,
+           let users = pair?.users,
+           let name = users
+                .first(where: { $0.id != currentUserId })?
+                .fullName?
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+           !name.isEmpty {
+            return name
+        }
+
+        if let otherUserId {
+            return "User #\(otherUserId)"
+        }
+
+        return "Direct User"
+    }
+
+    private var resolvedUser: User? {
+        guard let otherUserId else { return nil }
+        return usersViewModel.users.first(where: { $0.id == otherUserId })
+    }
+
+    private var resolvedUserName: String? {
+        guard let resolvedUser else { return nil }
+        let value = resolvedUser.fullName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return value.isEmpty ? nil : value
+    }
+
+    private var phoneText: String {
+        guard let value = resolvedUser?.phone?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !value.isEmpty else {
+            return "No phone"
+        }
+        return value
+    }
+
+    private var roleText: String {
+        resolvedUser?.role?.capitalized ?? "Member"
+    }
+
+    private var statusText: String {
+        resolvedUser?.status?.title ?? "Unknown"
+    }
+
+    private var initials: String {
+        let words = otherUserName.split(separator: " ")
+        if let first = words.first?.first {
+            if words.count > 1, let second = words.last?.first {
+                return "\(first)\(second)".uppercased()
+            }
+            return String(first).uppercased()
+        }
+        return "?"
+    }
+
+    private var owesMinor: Int {
+        max(pair?.currentUserOwesSum ?? 0, 0)
+    }
+
+    private var getsMinor: Int {
+        max(pair?.currentUserTakesSum ?? 0, 0)
+    }
+
+    private var netMinor: Int {
+        getsMinor - owesMinor
+    }
+
+    var body: some View {
+        ZStack {
+            ChatBackground()
+
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 16) {
+                    VStack(spacing: 10) {
+                        Circle()
+                            .fill(palette.surfaceAlt)
+                            .frame(width: 84, height: 84)
+                            .overlay(
+                                Text(initials)
+                                    .font(.system(size: 28, weight: .bold))
+                                    .foregroundStyle(.primary)
+                            )
+
+                        Text(otherUserName)
+                            .font(.system(size: 22, weight: .bold))
+                            .foregroundStyle(.primary)
+                            .multilineTextAlignment(.center)
+
+                        if let otherUserId {
+                            Text("User ID: \(otherUserId)")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(20)
+                    .frame(maxWidth: .infinity)
+                    .chatCardStyle(cornerRadius: 20)
+
+                    VStack(spacing: 10) {
+                        if usersViewModel.isLoading, resolvedUser == nil {
+                            ProgressView()
+                                .tint(.primary)
+                                .frame(maxWidth: .infinity)
+                        } else {
+                            PairInfoDetailRow(title: "Phone", value: phoneText)
+                            PairInfoDetailRow(title: "Role", value: roleText)
+                            PairInfoDetailRow(title: "Status", value: statusText)
+
+                            if let errorMessage = usersViewModel.errorMessage,
+                               resolvedUser == nil {
+                                Text(errorMessage)
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(.red)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                    }
+                    .padding(16)
+                    .frame(maxWidth: .infinity)
+                    .chatCardStyle(cornerRadius: 20)
+
+                    VStack(spacing: 10) {
+                        PairInfoMetricRow(
+                            title: "You Owe",
+                            value: MoneyCodec.currencyString(fromMinorUnits: owesMinor),
+                            color: AppColors.error
+                        )
+                        PairInfoMetricRow(
+                            title: "You Get",
+                            value: MoneyCodec.currencyString(fromMinorUnits: getsMinor),
+                            color: AppColors.success
+                        )
+                        PairInfoMetricRow(
+                            title: "Net Position",
+                            value: MoneyCodec.currencyString(fromMinorUnits: abs(netMinor)),
+                            color: netMinor >= 0 ? AppColors.success : AppColors.error,
+                            suffix: netMinor >= 0 ? "to receive" : "to pay"
+                        )
+                    }
+                    .padding(16)
+                    .frame(maxWidth: .infinity)
+                    .chatCardStyle(cornerRadius: 20)
+                }
+                .padding(16)
+            }
+        }
+        .navigationTitle("Direct Profile")
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
+            guard otherUserId != nil else { return }
+            await usersViewModel.fetchUsers()
+        }
+    }
+}
+
+private struct PairInfoMetricRow: View {
+    let title: String
+    let value: String
+    let color: Color
+    var suffix: String? = nil
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.secondary)
+
+            Spacer()
+
+            Text(value)
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(color)
+
+            if let suffix {
+                Text(suffix)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+private struct PairInfoDetailRow: View {
+    let title: String
+    let value: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.secondary)
+
+            Spacer()
+
+            Text(value)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.primary)
+        }
     }
 }

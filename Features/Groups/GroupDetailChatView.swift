@@ -15,7 +15,7 @@ struct GroupDetailChatView: View {
     @StateObject private var bundlesViewModel: BundlesViewModel
     @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var showPaySheet = false
     @State private var draftMessage = ""
@@ -61,7 +61,6 @@ struct GroupDetailChatView: View {
     }
 
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
         ZStack {
             ChatBackground()
 
@@ -80,17 +79,13 @@ struct GroupDetailChatView: View {
         }
         .navigationBarBackButtonHidden(true)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(palette.background, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Button { dismiss() } label: {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(.primary)
-                        .frame(width: 36, height: 36)
-                        .background(palette.surface)
-                        .clipShape(Circle())
+                        .frame(width: 28, height: 28)
                 }
             }
 
@@ -102,6 +97,10 @@ struct GroupDetailChatView: View {
 
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
+                    NavigationLink(destination: GroupDetailView(groupId: groupId)) {
+                        Label("Group Info", systemImage: "person.3")
+                    }
+
                     NavigationLink(destination: AddMembersView(groupId: groupId, groupViewModel: viewModel)) {
                         Label("Add Members", systemImage: "person.badge.plus")
                     }
@@ -126,12 +125,10 @@ struct GroupDetailChatView: View {
                         Label("Leave Group", systemImage: "rectangle.portrait.and.arrow.right")
                     }
                 } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 18, weight: .semibold))
+                    Image(systemName: "ellipsis.circle")
+                        .font(.system(size: 19, weight: .semibold))
                         .foregroundStyle(.primary)
-                        .frame(width: 36, height: 36)
-                        .background(palette.surface)
-                        .clipShape(Circle())
+                        .frame(width: 28, height: 28)
                 }
             }
         }
@@ -161,7 +158,7 @@ struct GroupDetailChatView: View {
             ChatItemSummarySheet(summary: summary)
         }
         .sheet(item: $targetedPayRequest, onDismiss: {
-            Task { await viewModel.fetchGroupDetails() }
+            refreshGroupDetails()
         }) { request in
             PayFlowView(
                 scope: .group(groupId),
@@ -187,12 +184,12 @@ struct GroupDetailChatView: View {
             }
         }
         .sheet(isPresented: $showPaySheet, onDismiss: {
-            Task { await viewModel.fetchGroupDetails() }
+            refreshGroupDetails()
         }) {
             PayFlowView(scope: .group(groupId))
         }
         .sheet(isPresented: $showCreateExpenseSheet, onDismiss: {
-            Task { await viewModel.fetchGroupDetails() }
+            refreshGroupDetails()
         }) {
             CreateExpenseView(
                 groupId: groupId,
@@ -201,7 +198,7 @@ struct GroupDetailChatView: View {
             )
         }
         .sheet(isPresented: $showCreateDebtSheet, onDismiss: {
-            Task { await viewModel.fetchGroupDetails() }
+            refreshGroupDetails()
         }) {
             CreateDebtView(
                 groupId: groupId,
@@ -210,12 +207,19 @@ struct GroupDetailChatView: View {
             )
         }
         .sheet(isPresented: $showCreateBundleSheet, onDismiss: {
-            Task { await viewModel.fetchGroupDetails() }
+            refreshGroupDetails()
         }) {
             CreateBundleView(viewModel: bundlesViewModel)
         }
-        .task { await viewModel.fetchGroupDetails() }
         .refreshable { await viewModel.fetchGroupDetails() }
+        .onAppear {
+            refreshGroupDetails()
+        }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active {
+                refreshGroupDetails()
+            }
+        }
         .alert("Couldn’t understand that", isPresented: Binding(
             get: { intentError != nil },
             set: { if !$0 { intentError = nil } }
@@ -703,7 +707,7 @@ struct GroupDetailChatView: View {
                     draftMessage = ""
                     pendingIntent = nil
                     showIntentSheet = false
-                    Task { await viewModel.fetchGroupDetails() }
+                    refreshGroupDetails()
                 } else {
                     intentError = debtsViewModel.errorMessage ?? expensesViewModel.errorMessage ?? "Something went wrong."
                 }
@@ -743,5 +747,11 @@ struct GroupDetailChatView: View {
             participants.insert(currentUserId)
         }
         return Array(participants)
+    }
+
+    private func refreshGroupDetails() {
+        Task {
+            await viewModel.fetchGroupDetails()
+        }
     }
 }

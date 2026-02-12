@@ -198,6 +198,7 @@ class DebtsViewModel: ObservableObject {
         do {
             try await APIClient.shared.requestVoid(finalizeEndpoint(debtId: debtId), method: "POST")
             await fetchDebtDetails(debtId: debtId)
+            await fetchDebts()
             isLoading = false
             return true
         } catch {
@@ -226,6 +227,7 @@ class DebtsViewModel: ObservableObject {
             let response: APIResponse<PayExecutionResult> = try await APIClient.shared.request(payExecuteEndpoint(), method: "POST", body: request)
             lastPaymentResult = response.data
             await fetchDebtDetails(debtId: debtId)
+            await fetchDebts()
             isLoading = false
             return true
         } catch {

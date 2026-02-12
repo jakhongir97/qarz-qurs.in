@@ -12,10 +12,9 @@ struct ChatsView: View {
     @State private var showContacts = false
     @State private var showCreateGroup = false
     @EnvironmentObject private var appState: AppState
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
         ZStack {
             ChatBackground()
 
@@ -95,8 +94,6 @@ struct ChatsView: View {
             }
         }
         .navigationTitle("Chats")
-        .toolbarBackground(palette.background, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
@@ -139,7 +136,17 @@ struct ChatsView: View {
                 await pairsViewModel.fetchPairs(forceRefresh: true)
             }
         }
-        .onAppear { hideBottomButtons = false }
+        .onAppear {
+            hideBottomButtons = false
+            Task {
+                await loadChats(forceRefresh: true)
+            }
+        }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active {
+                Task { await loadChats(forceRefresh: true) }
+            }
+        }
     }
 
     private func loadChats(forceRefresh: Bool) async {
