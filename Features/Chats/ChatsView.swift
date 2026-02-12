@@ -107,14 +107,16 @@ struct ChatsView: View {
                 }
             }
         }
-        .sheet(isPresented: $showContacts) {
-            NavigationStack {
-                ContactsView()
-            }
-        }
         .sheet(isPresented: $showCreateGroup) {
             CreateGroupView(viewModel: groupsViewModel)
         }
+        .background(
+            NavigationLink(
+                destination: ContactsView(),
+                isActive: $showContacts,
+                label: { EmptyView() }
+            )
+        )
         .task {
             await loadChats(forceRefresh: false)
         }

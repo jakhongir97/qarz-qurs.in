@@ -49,8 +49,6 @@ struct HomeView: View {
                 Spacer()
             }
         }
-        .task { await viewModel.loadData() }
-        .refreshable { await viewModel.loadData() }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
@@ -81,10 +79,14 @@ struct HomeView: View {
         .onAppear {
             hideBottomButtons = false
             onHomeVisibilityChanged(true)
+            viewModel.updateStats(currentUser: appState.currentUser)
         }
         .onDisappear {
             hideBottomButtons = true
             onHomeVisibilityChanged(false)
+        }
+        .onChange(of: appState.currentUser) { updatedUser in
+            viewModel.updateStats(currentUser: updatedUser)
         }
     }
 

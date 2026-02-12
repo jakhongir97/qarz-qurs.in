@@ -20,15 +20,28 @@ struct ContactsView: View {
             Section {
                 Button {
                     Task {
-                        await viewModel.syncContacts(phones: ["+998901234567", "+998912345678"])
+                        await viewModel.syncDeviceContacts()
                     }
                 } label: {
                     Label("Sync Phone Contacts", systemImage: "arrow.triangle.2.circlepath")
                         .foregroundStyle(.primary)
                 }
+                .disabled(viewModel.isLoading)
                 .listRowBackground(palette.surface)
             } footer: {
-                Text("Scan your address book to find friends on Qarz-Qurs.")
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Scan your address book to find friends on Qarz-Qurs.")
+
+                    if let syncStatusMessage = viewModel.syncStatusMessage {
+                        Text(syncStatusMessage)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    if let errorMessage = viewModel.errorMessage {
+                        Text(errorMessage)
+                            .foregroundStyle(.red)
+                    }
+                }
             }
 
             Section("Friends on Qarz-Qurs") {
