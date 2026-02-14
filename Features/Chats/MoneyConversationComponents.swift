@@ -552,15 +552,22 @@ struct MoneyChatBubble: View {
     private var bubbleBackground: some View {
         Group {
             if isOutgoing {
-                bubbleAccent
+                LinearGradient(
+                    colors: [
+                        bubbleAccent.opacity(colorScheme == .dark ? 0.95 : 0.9),
+                        bubbleAccent.opacity(colorScheme == .dark ? 0.75 : 0.72)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
             } else {
-                Color(UIColor.secondarySystemBackground)
+                ChatPalette(colorScheme: colorScheme).surface
             }
         }
     }
 
     private var bubbleMaxWidth: CGFloat {
-        min(UIScreen.main.bounds.width * CGFloat(0.75), CGFloat(340))
+        min(UIScreen.main.bounds.width * CGFloat(0.8), CGFloat(360))
     }
 
     private func statusColor(for status: String) -> Color {
@@ -568,8 +575,7 @@ struct MoneyChatBubble: View {
         case "DRAFT": return .orange
         case "FINALIZED", "ACTIVE": return .blue
         case "SETTLED": return .green
-        case "CLOSED": return .gray
-        case "CANCELLED": return .red
+        case "CLOSED", "CANCELLED": return .gray
         default: return .secondary
         }
     }
@@ -577,9 +583,9 @@ struct MoneyChatBubble: View {
     private var bubbleAccent: Color {
         if let badge {
             switch badge.uppercased() {
-            case "EXPENSE": return .blue
+            case "EXPENSE": return .orange
             case "DEBT": return .blue
-            case "BUNDLE": return .blue
+            case "BUNDLE": return .mint
             default: break
             }
         }
@@ -592,11 +598,15 @@ struct MoneyChatBubble: View {
     private var avatarView: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
         return Text(avatarLabel)
-            .font(.system(size: 10, weight: .bold))
+            .font(.system(size: 11, weight: .bold))
             .foregroundStyle(.primary)
             .frame(width: 28, height: 28)
-            .background(Color(UIColor.secondarySystemBackground))
+            .background(palette.surfaceAlt)
             .clipShape(Circle())
+            .overlay(
+                Circle()
+                    .stroke(palette.border, lineWidth: 1)
+            )
     }
 
     private var avatarLabel: String {
