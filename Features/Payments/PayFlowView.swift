@@ -36,6 +36,100 @@ struct PayFlowView: View {
         }
     }
 
+    private var formContent: some View {
+        Form {
+            Section {
+                HStack {
+                    Text(mode == .all ? "label_amount_optional".localized : "label_amount".localized)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                }
+                
+                TextField("0", text: $amountText)
+                    .font(.title2)
+                    .keyboardType(.decimalPad)
+            }
+            
+            if allowTargetSelection && fixedTarget == nil {
+                Section {
+                    HStack {
+                        Text("label_pay_mode".localized)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                    }
+                    
+                    Picker("label_mode".localized, selection: $mode) {
+                        Text("mode_all".localized).tag(PayMode.all)
+                        Text("mode_target".localized).tag(PayMode.target)
+                    }
+                    .pickerStyle(.segmented)
+                }
+            }
+            
+            if allowTargetSelection && fixedTarget == nil && mode == .target {
+                Section {
+                    HStack {
+                        Text("label_target".localized)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                    }
+                    
+                    Picker("label_type".localized, selection: $targetType) {
+                        Text("type_debt".localized).tag(ObligationSourceType.debt)
+                        Text("type_expense".localized).tag(ObligationSourceType.expense)
+                        Text("type_bundle".localized).tag(ObligationSourceType.expenseBundle)
+                    }
+                    .pickerStyle(.segmented)
+                    
+                    TextField("placeholder_source_id".localized, text: $targetIdText)
+                        .keyboardType(.numberPad)
+                }
+            }
+            
+            if let response = viewModel.preview {
+                Section {
+                    HStack {
+                        Text("label_preview".localized)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                    }
+                    
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            Text("label_allocated".localized)
+                            Spacer()
+                            Text(formatCurrency(response.totalAllocated))
+                                .fontWeight(.bold)
+                        }
+                        
+                        HStack {
+                            Text("label_left".localized)
+                            Spacer()
+                            Text(formatCurrency(response.amountLeft))
+                                .foregroundStyle(.secondary)
+                        }
+                        
+                        Divider()
+                        
+                        ForEach(response.allocations, id: \.sourceId) { allocation in
+                            HStack {
+                                Text(targetDescription(for: allocation))
+                                    .font(.system(size: 14))
+                                Spacer()
+                                Text(formatCurrency(allocation.allocateAmount))
+                                    .font(.system(size: 14, weight: .semibold))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
         NavigationStack {
@@ -43,91 +137,69 @@ struct PayFlowView: View {
                 ChatBackground()
 
                 ScrollView {
-                    VStack(spacing: 20) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Send Payment")
-                                .font(.system(size: 22, weight: .bold))
-                                .foregroundStyle(.primary)
-                            Text(fixedTarget == nil
-                                 ? "Auto-allocate across your open balances or send to a specific target."
-                                 : "Payment will be applied to one fixed target.")
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(palette.textSecondary)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(spacing: 8) {
+                        Text("title_send_payment".localized)
+                            .font(.headline)
 
-                        amountSection
-                        Text(fixedTarget == nil
-                             ? "Auto-allocates across outstanding debts, expenses, and bundles."
-                             : "Applies payment only to the selected target.")
-                            .font(.system(size: 12, weight: .medium))
+                        Text(mode == .all
+                             ? "desc_pay_mode_all".localized
+                             : "desc_pay_mode_target".localized)
+                            .font(.caption)
                             .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(12)
-                            .chatCardStyle(cornerRadius: 14)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal)
 
-                        if allowTargetSelection && fixedTarget == nil {
-                            modeSection
-                        }
-
-                        if allowTargetSelection && fixedTarget == nil && mode == .target {
-                            targetSection
-                        }
-
-                        previewSection
-
-                        if let error = viewModel.errorMessage {
-                            Text(error)
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(.red)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-
-                        HStack(spacing: 12) {
-                            Button {
-                                Task { await runPreview() }
-                            } label: {
-                                Text("Preview")
-                                    .font(.system(size: 16, weight: .bold))
-                                    .foregroundStyle(.primary)
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 52)
-                                    .background(palette.surface)
-                                    .clipShape(RoundedRectangle(cornerRadius: 16))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                            .stroke(palette.border, lineWidth: 1)
-                                    )
-                            }
-
-                            Button {
-                                Task { await runExecute() }
-                            } label: {
-                                Text("Pay Now")
-                                    .font(.system(size: 16, weight: .bold))
-                                    .foregroundStyle(.white)
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 52)
-                                    .background(
-                                        LinearGradient(
-                                            colors: [Color(hex: "3B82F6"), Color(hex: "2563EB")],
-                                            startPoint: .topLeading,
-                                            endPoint: .bottomTrailing
-                                        )
-                                    )
-                                    .clipShape(RoundedRectangle(cornerRadius: 16))
-                            }
-                        }
+                        Text(mode == .all
+                             ? "desc_auto_allocate".localized
+                             : "desc_target_payment".localized)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal)
                     }
-                    .padding(24)
+                    .padding()
+
+                    formContent
+
+                    if viewModel.isLoading {
+                        ProgressView()
+                    } else {
+                        Button {
+                            if viewModel.preview != nil {
+                                Task {
+                                    await runExecute()
+                                }
+                            } else {
+                                Task {
+                                    await runPreview()
+                                }
+                            }
+                        } label: {
+                            Text(viewModel.preview != nil ? "button_pay_now".localized : "button_preview".localized)
+                                .fontWeight(.bold)
+                                .frame(maxWidth: .infinity)
+                                .padding()
+                                .background(
+                                    LinearGradient(
+                                        colors: [Color(hex: "3B82F6"), Color(hex: "2563EB")],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
+                                .foregroundStyle(.white)
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                        }
+                        .disabled(viewModel.isLoading)
+                        .padding()
+                    }
                 }
             }
-            .navigationTitle("Send Payment")
+            .background(Color(hex: "F2F2F7"))
+            .navigationTitle("title_send_payment".localized)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
-                        .foregroundStyle(palette.textSecondary)
+                    Button("close".localized) { dismiss() }
                 }
             }
             .onAppear {
@@ -141,83 +213,12 @@ struct PayFlowView: View {
         }
     }
 
-    private var amountSection: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-        return VStack(alignment: .leading, spacing: 8) {
-            Text(mode == .all ? "AMOUNT (UZS, OPTIONAL FOR ALL)" : "AMOUNT (UZS)")
-                .font(.system(size: 11, weight: .bold))
-                .tracking(1.5)
-                .foregroundStyle(palette.textSecondary)
-
-            TextField("0", text: $amountText)
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(.primary)
-                .padding(16)
-                .background(palette.surface)
-                .clipShape(RoundedRectangle(cornerRadius: 16))
-                .keyboardType(.decimalPad)
-        }
-        .padding(14)
-        .chatCardStyle(cornerRadius: 18)
-    }
-
-    private var modeSection: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-        return VStack(alignment: .leading, spacing: 10) {
-            Text("PAY MODE")
-                .font(.system(size: 11, weight: .bold))
-                .tracking(1.5)
-                .foregroundStyle(palette.textSecondary)
-
-            Picker("Mode", selection: $mode) {
-                Text("All").tag(PayMode.all)
-                Text("Target").tag(PayMode.target)
-            }
-            .pickerStyle(.segmented)
-            .padding(4)
-            .background(palette.surfaceAlt)
-            .clipShape(RoundedRectangle(cornerRadius: 14))
-        }
-        .padding(14)
-        .chatCardStyle(cornerRadius: 18)
-    }
-
-    private var targetSection: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-        return VStack(alignment: .leading, spacing: 12) {
-            Text("TARGET")
-                .font(.system(size: 11, weight: .bold))
-                .tracking(1.5)
-                .foregroundStyle(palette.textSecondary)
-
-            Picker("Type", selection: $targetType) {
-                Text("Debt").tag(ObligationSourceType.debt)
-                Text("Expense").tag(ObligationSourceType.expense)
-                Text("Bundle").tag(ObligationSourceType.expenseBundle)
-            }
-            .pickerStyle(.segmented)
-            .padding(4)
-            .background(palette.surfaceAlt)
-            .clipShape(RoundedRectangle(cornerRadius: 14))
-
-            TextField("Source ID", text: $targetIdText)
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(.primary)
-                .padding(16)
-                .background(palette.surface)
-                .clipShape(RoundedRectangle(cornerRadius: 16))
-                .keyboardType(.numberPad)
-        }
-        .padding(14)
-        .chatCardStyle(cornerRadius: 18)
-    }
-
     @ViewBuilder
     private var previewSection: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
         if let preview = viewModel.preview {
             VStack(alignment: .leading, spacing: 12) {
-                Text("PREVIEW")
+                Text("title_preview".localized)
                     .font(.system(size: 11, weight: .bold))
                     .tracking(1.5)
                     .foregroundStyle(palette.textSecondary)
@@ -246,7 +247,7 @@ struct PayFlowView: View {
                 }
 
                 HStack {
-                    Text("Allocated")
+                    Text("label_allocated".localized)
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(palette.textSecondary)
                     Spacer()
@@ -256,7 +257,7 @@ struct PayFlowView: View {
                 }
 
                 HStack {
-                    Text("Left")
+                    Text("label_left".localized)
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(palette.textSecondary)
                     Spacer()
@@ -270,13 +271,15 @@ struct PayFlowView: View {
         }
     }
 
-    private func label(for allocation: PayAllocation) -> String {
+    private func targetDescription(for allocation: PayAllocation) -> String {
         switch allocation.sourceType {
-        case .debt: return "Debt #\(allocation.sourceId)"
-        case .expense: return "Expense #\(allocation.sourceId)"
-        case .expenseBundle: return "Bundle #\(allocation.sourceId)"
+        case .debt: return String(format: "format_debt_id".localized, allocation.sourceId)
+        case .expense: return String(format: "format_expense_id".localized, allocation.sourceId)
+        case .expenseBundle: return String(format: "format_bundle_id".localized, allocation.sourceId)
         }
     }
+
+
 
     private func runPreview() async {
         let target = makeTargetIfNeeded()
@@ -307,7 +310,7 @@ struct PayFlowView: View {
 
         if mode == .target {
             guard target != nil else {
-                viewModel.errorMessage = "Select a valid target"
+                viewModel.errorMessage = "error_select_target".localized
                 return nil
             }
             guard let parsedAmount, parsedAmount > 0 else {
@@ -319,7 +322,7 @@ struct PayFlowView: View {
 
         if let parsedAmount {
             guard parsedAmount > 0 else {
-                viewModel.errorMessage = "Enter a valid amount"
+                viewModel.errorMessage = "error_enter_amount".localized
                 return nil
             }
             return parsedAmount
@@ -328,4 +331,12 @@ struct PayFlowView: View {
         // Unified /api/pay supports mode=all without amount.
         return nil
     }
+    private func formatCurrency(_ amount: Int) -> String {
+        MoneyCodec.currencyString(fromMinorUnits: amount)
+    }
+
+    private func label(for allocation: PayAllocation) -> String {
+        targetDescription(for: allocation)
+    }
 }
+

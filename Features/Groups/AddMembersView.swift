@@ -91,7 +91,7 @@ struct AddMembersView: View {
                         HStack(spacing: 10) {
                             ProgressView()
                                 .tint(.primary)
-                            Text("Loading users...")
+                            Text("loading_users".localized)
                                 .font(.system(size: 14, weight: .semibold))
                                 .foregroundStyle(.primary)
                         }

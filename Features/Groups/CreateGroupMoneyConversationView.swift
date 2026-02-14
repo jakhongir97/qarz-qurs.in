@@ -122,11 +122,11 @@ struct CreateGroupMoneyConversationView: View {
                 }
                 .padding(14)
             }
-            .navigationTitle("Quick Draft")
+            .navigationTitle("title_quick_draft".localized)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                    Button("button_close".localized) { dismiss() }
                         .foregroundStyle(.secondary)
                 }
             }
@@ -139,7 +139,7 @@ struct CreateGroupMoneyConversationView: View {
     }
 
     private var pickerSection: some View {
-        Picker("Draft kind", selection: $kind) {
+        Picker("label_draft_kind".localized, selection: $kind) {
             ForEach(GroupDraftKind.allCases, id: \.self) { type in
                 Text(type.rawValue).tag(type)
             }
@@ -156,12 +156,12 @@ struct CreateGroupMoneyConversationView: View {
 
     private var formSection: some View {
         VStack(spacing: 10) {
-            inputField(title: "Title", text: $title, placeholder: titlePlaceholder)
+            inputField(title: "label_title".localized, text: $title, placeholder: titlePlaceholder)
 
             if kind != .bundle {
-                inputField(title: "Amount (UZS)", text: $amount, placeholder: "0", keyboard: .decimalPad)
+                inputField(title: "label_amount_uzs".localized, text: $amount, placeholder: "0", keyboard: .decimalPad)
             } else {
-                inputField(title: "Note (Optional)", text: $note, placeholder: "Add context")
+                inputField(title: "label_note_optional".localized, text: $note, placeholder: "placeholder_add_context".localized)
             }
         }
         .padding(12)
@@ -174,7 +174,7 @@ struct CreateGroupMoneyConversationView: View {
         switch kind {
         case .expense:
             VStack(alignment: .leading, spacing: 8) {
-                Text("Tag People")
+                Text("label_tag_people".localized)
                     .font(.system(size: 11, weight: .bold))
                     .tracking(1.2)
                     .foregroundStyle(.secondary)
@@ -182,7 +182,7 @@ struct CreateGroupMoneyConversationView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         memberChip(
-                            title: "You",
+                            title: "label_you".localized,
                             isSelected: true,
                             isDisabled: true,
                             action: {}
@@ -206,7 +206,7 @@ struct CreateGroupMoneyConversationView: View {
             .clipShape(RoundedRectangle(cornerRadius: 16))
         case .debt:
             VStack(alignment: .leading, spacing: 8) {
-                Text("Tag Lenders")
+                Text("label_tag_lenders".localized)
                     .font(.system(size: 11, weight: .bold))
                     .tracking(1.2)
                     .foregroundStyle(.secondary)
@@ -241,7 +241,7 @@ struct CreateGroupMoneyConversationView: View {
             HStack(spacing: 8) {
                 Image(systemName: "slider.horizontal.3")
                     .font(.system(size: 12, weight: .semibold))
-                Text(showAdvanced ? "Hide Options" : "More Options")
+                Text(showAdvanced ? "label_hide_options".localized : "label_more_options".localized)
                     .font(.system(size: 12, weight: .semibold))
                 Spacer()
                 Image(systemName: showAdvanced ? "chevron.up" : "chevron.down")
@@ -258,12 +258,12 @@ struct CreateGroupMoneyConversationView: View {
 
     private var advancedSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Split Type")
+            Text("label_split_type".localized)
                 .font(.system(size: 11, weight: .bold))
                 .tracking(1.2)
                 .foregroundStyle(.secondary)
 
-            Picker("Split Type", selection: $splitType) {
+            Picker("label_split_type".localized, selection: $splitType) {
                 Text(SplitType.equal.title).tag(SplitType.equal)
             }
             .pickerStyle(.segmented)
@@ -308,17 +308,17 @@ struct CreateGroupMoneyConversationView: View {
 
     private var titlePlaceholder: String {
         switch kind {
-        case .expense: return "Dinner, taxi, groceries"
-        case .debt: return "Borrowed for rent"
-        case .bundle: return "Trip, event, project"
+        case .expense: return "placeholder_dinner_taxi".localized
+        case .debt: return "placeholder_borrowed_rent".localized
+        case .bundle: return "placeholder_trip_event".localized
         }
     }
 
     private var submitTitle: String {
         switch kind {
-        case .expense: return "Create Expense Draft"
-        case .debt: return "Create Debt Draft"
-        case .bundle: return "Create Bundle Draft"
+        case .expense: return "button_create_expense_draft".localized
+        case .debt: return "button_create_debt_draft".localized
+        case .bundle: return "button_create_bundle_draft".localized
         }
     }
 

@@ -39,18 +39,14 @@ struct PairChatView: View {
             return other
         }
         if let users = viewModel.pair?.users, let other = users.first(where: { $0.id != viewModel.dueSummary?.actorId }) {
-            return other.fullName ?? "Chat"
+            return other.fullName ?? "chat_default_name".localized
         }
-        return "Chat"
-    }
-
-    private var totalDue: Int {
-        viewModel.dueSummary?.totalDue ?? 0
+        return "chat_default_name".localized
     }
 
     private var chatSuggestion: String {
         let name = titleText
-        return "Try: \"\(name) give me 1 000 000 sum\""
+        return String(format: "chat_placeholder_try".localized, name)
     }
 
     private var currentUserId: Int? {
@@ -121,13 +117,13 @@ struct PairChatView: View {
             MoneyChatComposer(
                 text: $draftMessage,
                 menuActions: [
-                    MoneyChatComposerAction(id: "expense", title: "New Expense", systemImage: "cart.fill") {
+                    MoneyChatComposerAction(id: "expense", title: "menu_new_expense".localized, systemImage: "cart.fill") {
                         showCreateExpenseSheet = true
                     },
-                    MoneyChatComposerAction(id: "debt", title: "New Debt", systemImage: "banknote.fill") {
+                    MoneyChatComposerAction(id: "debt", title: "menu_new_debt".localized, systemImage: "banknote.fill") {
                         showCreateDebtSheet = true
                     },
-                    MoneyChatComposerAction(id: "pay", title: "Pay", systemImage: "arrow.up.right.circle.fill") {
+                    MoneyChatComposerAction(id: "pay", title: "menu_pay".localized, systemImage: "arrow.up.right.circle.fill") {
                         showPaySheet = true
                     }
                 ],
@@ -167,7 +163,7 @@ struct PairChatView: View {
         .sheet(isPresented: $showPaySheet, onDismiss: {
             refreshPairDetails()
         }) {
-            PayFlowView(scope: .pair(pairId), allowTargetSelection: true, defaultAmount: max(totalDue, 0), defaultMode: .all)
+            PayFlowView(scope: .pair(pairId), allowTargetSelection: true, defaultAmount: max(-pairNetAmount, 0), defaultMode: .all)
         }
         .sheet(isPresented: $showCreateExpenseSheet, onDismiss: {
             refreshPairDetails()
@@ -188,11 +184,11 @@ struct PairChatView: View {
                 refreshPairDetails()
             }
         }
-        .alert("Couldn’t understand that", isPresented: Binding(
+        .alert("chat_error_understand".localized, isPresented: Binding(
             get: { intentError != nil },
             set: { if !$0 { intentError = nil } }
         )) {
-            Button("OK", role: .cancel) {}
+            Button("ok".localized, role: .cancel) {}
         } message: {
             Text(intentError ?? "")
         }
@@ -200,8 +196,8 @@ struct PairChatView: View {
 
     @ViewBuilder
     private var chatContent: some View {
-        if chatItems.isEmpty {
-            MoneyChatEmptyState(title: "No activity yet", subtitle: "Add an expense or debt to get started.")
+        if expensesViewModel.expenses.isEmpty && debtsViewModel.debts.isEmpty {
+            MoneyChatEmptyState(title: "chat_no_activity".localized, subtitle: "chat_no_activity_desc".localized)
         } else {
             LazyVStack(spacing: 14) {
                 ForEach(chatItems) { item in
@@ -230,15 +226,15 @@ struct PairChatView: View {
                                 amount: formatCurrency(expenseDisplayAmount(expense)),
                                 status: expense.status.title.uppercased(),
                                 canFinalize: canFinalize,
-                                finalizeTitle: "Finalize Expense",
+                                finalizeTitle: "finalize_expense".localized,
                                 finalizedStatusText: ExpenseStatus.finalized.title.uppercased(),
                                 onFinalize: finalizeAction,
                                 canPay: canPay,
-                                payTitle: "Pay This Expense",
+                                payTitle: "pay_this_expense".localized,
                                 onPay: payAction,
                                 detail: detail?.text,
                                 meta: expenseMeta(for: expense),
-                                sender: outgoing ? "You" : titleText,
+                                sender: outgoing ? "you".localized : titleText,
                                 timestamp: timeLabel(expense.createdAt)
                             )
                         } label: {
@@ -280,15 +276,15 @@ struct PairChatView: View {
                                 amount: formatCurrency(debtDisplayAmount(debt)),
                                 status: debt.status.title.uppercased(),
                                 canFinalize: canFinalize,
-                                finalizeTitle: "Finalize Debt",
+                                finalizeTitle: "finalize_debt".localized,
                                 finalizedStatusText: DebtStatus.active.title.uppercased(),
                                 onFinalize: finalizeAction,
                                 canPay: canPay,
-                                payTitle: "Pay This Debt",
+                                payTitle: "pay_this_debt".localized,
                                 onPay: payAction,
                                 detail: detail?.text,
                                 meta: debtMeta(for: debt),
-                                sender: outgoing ? "You" : titleText,
+                                sender: outgoing ? "you".localized : titleText,
                                 timestamp: timeLabel(debt.createdAt)
                             )
                         } label: {
@@ -367,7 +363,7 @@ struct PairChatView: View {
     private func expenseDetail(for expense: Expense) -> MoneyChatDetail? {
         guard let currentUserId else { return nil }
         if expense.status == .draft {
-            return MoneyChatDetail(text: "Finalize to calculate", tone: .neutral)
+            return MoneyChatDetail(text: "finalize_to_calculate".localized, tone: .neutral)
         }
         guard let net = netAmount(for: expense, userId: currentUserId) else { return nil }
         return detailLine(for: net)
@@ -376,7 +372,7 @@ struct PairChatView: View {
     private func debtDetail(for debt: Debt) -> MoneyChatDetail? {
         guard let currentUserId else { return nil }
         if debt.status == .draft {
-            return MoneyChatDetail(text: "Finalize to calculate", tone: .neutral)
+            return MoneyChatDetail(text: "finalize_to_calculate".localized, tone: .neutral)
         }
         guard let net = netAmount(for: debt, userId: currentUserId) else { return nil }
         return detailLine(for: net)
@@ -384,7 +380,7 @@ struct PairChatView: View {
 
     private func expenseMeta(for expense: Expense) -> String? {
         let count = max(expense.participants?.count ?? 0, 2)
-        return "\(expense.splitType.title) | \(count) people"
+        return String(format: "expense_meta_format".localized, expense.splitType.title, count)
     }
 
     private func debtMeta(for debt: Debt) -> String? {
@@ -393,12 +389,12 @@ struct PairChatView: View {
 
     private func detailLine(for net: Int) -> MoneyChatDetail {
         if net > 0 {
-            return MoneyChatDetail(text: "You are owed \(formatCurrency(net))", tone: .positive)
+            return MoneyChatDetail(text: String(format: "you_are_owed".localized, formatCurrency(net)), tone: .positive)
         }
         if net < 0 {
-            return MoneyChatDetail(text: "You owe \(formatCurrency(-net))", tone: .negative)
+            return MoneyChatDetail(text: String(format: "you_owe".localized, formatCurrency(-net)), tone: .negative)
         }
-        return MoneyChatDetail(text: "Settled", tone: .neutral)
+        return MoneyChatDetail(text: "settled".localized, tone: .neutral)
     }
 
     private func netAmount(for expense: Expense, userId: Int) -> Int? {
@@ -501,8 +497,8 @@ struct PairChatView: View {
         let formatter = ISO8601DateFormatter()
         guard let date = formatter.date(from: isoString) else { return nil }
         let calendar = Calendar.current
-        if calendar.isDateInToday(date) { return "Today" }
-        if calendar.isDateInYesterday(date) { return "Yesterday" }
+        if calendar.isDateInToday(date) { return "today".localized }
+        if calendar.isDateInYesterday(date) { return "yesterday".localized }
         let df = DateFormatter()
         df.dateFormat = "MMM d"
         return df.string(from: date)
@@ -550,7 +546,7 @@ struct PairChatView: View {
                     showIntentSheet = false
                     refreshPairDetails()
                 } else {
-                    intentError = debtsViewModel.errorMessage ?? expensesViewModel.errorMessage ?? "Something went wrong."
+                    intentError = debtsViewModel.errorMessage ?? expensesViewModel.errorMessage ?? "error_something_wrong".localized
                 }
             }
         }
@@ -560,7 +556,7 @@ struct PairChatView: View {
         let name: String
         if isOutgoing {
             let current = appState.currentUser?.fullName
-            name = current?.isEmpty == false ? current! : "You"
+            name = current?.isEmpty == false ? current! : "you".localized
         } else {
             name = titleText
         }
@@ -597,20 +593,20 @@ struct PairChatView: View {
     }
 
     private var pairContextTitle: String {
-        if pairNetAmount > 0 { return "You are owed" }
-        if pairNetAmount < 0 { return "You need to pay" }
-        return "You are settled"
+        if pairNetAmount > 0 { return "you_are_owed".localized.replacingOccurrences(of: "%@", with: "") }
+        if pairNetAmount < 0 { return "you_need_to_pay".localized }
+        return "you_are_settled".localized
     }
 
     private var pairContextSubtitle: String {
         if openItemCount > 0 {
-            return "\(openItemCount) open items in this conversation"
+            return String(format: "chat_open_items_count".localized, openItemCount)
         }
-        return "Everything is up to date in this chat"
+        return "chat_all_settled".localized
     }
 
     private var pairContextValue: String {
-        if pairNetAmount == 0 { return "Settled" }
+        if pairNetAmount == 0 { return "settled".localized }
         return MoneyCodec.currencyString(fromMinorUnits: abs(pairNetAmount))
     }
 
@@ -670,10 +666,10 @@ private struct PairUserInfoView: View {
         }
 
         if let otherUserId {
-            return "User #\(otherUserId)"
+            return String(format: "user_id_format".localized, otherUserId)
         }
 
-        return "Direct User"
+        return "direct_user".localized
     }
 
     private var resolvedUser: User? {
@@ -690,17 +686,17 @@ private struct PairUserInfoView: View {
     private var phoneText: String {
         guard let value = resolvedUser?.phone?.trimmingCharacters(in: .whitespacesAndNewlines),
               !value.isEmpty else {
-            return "No phone"
+            return "no_phone".localized
         }
         return value
     }
 
     private var roleText: String {
-        resolvedUser?.role?.capitalized ?? "Member"
+        resolvedUser?.role?.capitalized ?? "member".localized
     }
 
     private var statusText: String {
-        resolvedUser?.status?.title ?? "Unknown"
+        resolvedUser?.status?.title ?? "unknown".localized
     }
 
     private var initials: String {
@@ -739,9 +735,9 @@ private struct PairUserInfoView: View {
     }
 
     private var netTitle: String {
-        if netMinor > 0 { return "You are owed" }
-        if netMinor < 0 { return "You need to pay" }
-        return "You are settled"
+        if netMinor > 0 { return "you_are_owed".localized.replacingOccurrences(of: "%@", with: "") }
+        if netMinor < 0 { return "you_need_to_pay".localized }
+        return "you_are_settled".localized
     }
 
     var body: some View {
@@ -772,8 +768,8 @@ private struct PairUserInfoView: View {
                     MoneyChatContextCard(
                         icon: netIcon,
                         title: netTitle,
-                        subtitle: "Current balance in this direct conversation",
-                        value: netMinor == 0 ? "Settled" : MoneyCodec.currencyString(fromMinorUnits: abs(netMinor)),
+                        subtitle: "direct_profile_balance_subtitle".localized,
+                        value: netMinor == 0 ? "settled".localized : MoneyCodec.currencyString(fromMinorUnits: abs(netMinor)),
                         tone: netTone
                     )
 
@@ -783,9 +779,9 @@ private struct PairUserInfoView: View {
                                 .tint(.primary)
                                 .frame(maxWidth: .infinity)
                         } else {
-                            PairInfoDetailRow(title: "Phone", value: phoneText)
-                            PairInfoDetailRow(title: "Role", value: roleText)
-                            PairInfoDetailRow(title: "Status", value: statusText)
+                            PairInfoDetailRow(title: "label_phone".localized, value: phoneText)
+                            PairInfoDetailRow(title: "label_role".localized, value: roleText)
+                            PairInfoDetailRow(title: "label_status".localized, value: statusText)
 
                             if let errorMessage = usersViewModel.errorMessage,
                                resolvedUser == nil {
@@ -802,20 +798,20 @@ private struct PairUserInfoView: View {
 
                     VStack(spacing: 10) {
                         PairInfoMetricRow(
-                            title: "You Owe",
+                            title: "label_you_owe".localized,
                             value: MoneyCodec.currencyString(fromMinorUnits: owesMinor),
                             color: AppColors.error
                         )
                         PairInfoMetricRow(
-                            title: "You Get",
+                            title: "label_you_get".localized,
                             value: MoneyCodec.currencyString(fromMinorUnits: getsMinor),
                             color: AppColors.success
                         )
                         PairInfoMetricRow(
-                            title: "Net Position",
+                            title: "label_net_position".localized,
                             value: MoneyCodec.currencyString(fromMinorUnits: abs(netMinor)),
                             color: netMinor >= 0 ? AppColors.success : AppColors.error,
-                            suffix: netMinor >= 0 ? "to receive" : "to pay"
+                            suffix: netMinor >= 0 ? "suffix_receive".localized : "suffix_pay".localized
                         )
                     }
                     .padding(16)
@@ -825,7 +821,7 @@ private struct PairUserInfoView: View {
                 .padding(16)
             }
         }
-        .navigationTitle("Direct Profile")
+        .navigationTitle("direct_profile_title".localized)
         .navigationBarTitleDisplayMode(.inline)
         .task {
             guard otherUserId != nil else { return }

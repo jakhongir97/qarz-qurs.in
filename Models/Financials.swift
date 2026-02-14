@@ -33,8 +33,8 @@ enum DebtMode: Int, Codable, CaseIterable {
     
     var title: String {
         switch self {
-        case .collectOnly: return "Collect Only"
-        case .repayExact: return "Repay Exact"
+        case .collectOnly: return "debt_mode_collect_only".localized
+        case .repayExact: return "debt_mode_repay_exact".localized
         }
     }
 }

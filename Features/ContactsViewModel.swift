@@ -77,11 +77,11 @@ class ContactsViewModel: ObservableObject {
             contacts = response.data
 
             let newContactsCount = max(response.data.count - previousCount, 0)
-            let contactWord = newContactsCount == 1 ? "contact" : "contacts"
+            let contactWord = newContactsCount == 1 ? "contact_singular".localized : "contact_plural".localized
             if newContactsCount > 0 {
-                syncStatusMessage = "Synced \(phones.count) numbers. Found \(newContactsCount) new \(contactWord)."
+                syncStatusMessage = String(format: "sync_status_found".localized, phones.count, newContactsCount, contactWord)
             } else {
-                syncStatusMessage = "Synced \(phones.count) numbers. No new contacts found."
+                syncStatusMessage = String(format: "sync_status_no_new".localized, phones.count)
             }
 
             isLoading = false
@@ -104,7 +104,7 @@ class ContactsViewModel: ObservableObject {
             isLoading = false
             return true
         } catch {
-            errorMessage = "Failed to send invite"
+            errorMessage = "error_invite_failed".localized
             isLoading = false
             return false
         }
@@ -129,9 +129,9 @@ private enum ContactSyncService {
         var errorDescription: String? {
             switch self {
             case .accessDenied:
-                return "Contacts access is denied. Allow it in iOS Settings to sync contacts."
+                return "error_contacts_access".localized
             case .noPhoneNumbers:
-                return "No valid phone numbers were found in your contacts."
+                return "error_no_phones".localized
             }
         }
     }

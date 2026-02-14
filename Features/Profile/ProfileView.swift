@@ -8,31 +8,36 @@ struct ProfileView: View {
     @AppStorage("pref_privacy_mode") private var privacyMode = false
     @AppStorage("pref_face_id") private var faceID = true
 
-    private var appVersionText: String {
+    private var versionString: String {
         let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
-        if build.isEmpty || build == short {
-            return "Qarz-Qurs v\(short)"
+        if build.isEmpty {
+            return String(format: "app_version_format".localized, short, "")
+                .replacingOccurrences(of: " ()", with: "")
         }
-        return "Qarz-Qurs v\(short) (\(build))"
+        return String(format: "app_version_format".localized, short, build)
     }
 
     private var displayName: String {
+        let trimmed = appState.currentUser?.firstName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let name = appState.currentUser?.fullName ?? ""
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? "User" : trimmed
+        
+        if !trimmed.isEmpty { return trimmed }
+        
+        let trimmedFull = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmedFull.isEmpty ? "user_default_name".localized : trimmedFull
     }
-
-    private var displayPhone: String {
-        appState.currentUser?.phone ?? "No phone"
+    
+    private var phoneText: String {
+        appState.currentUser?.phone ?? "no_phone".localized
     }
-
+    
     private var roleText: String {
-        appState.currentUser?.role?.capitalized ?? "Member"
+        appState.currentUser?.role?.capitalized ?? "role_member".localized
     }
-
+    
     private var statusText: String {
-        appState.currentUser?.status?.title ?? "Active"
+        appState.currentUser?.status?.title ?? "status_active".localized
     }
 
     private var initials: String {
@@ -54,95 +59,146 @@ struct ProfileView: View {
                 }
             }
 
-            Section("Quick Actions") {
+            Section("section_quick_actions".localized) {
                 NavigationLink(destination: EditNameView()) {
-                    ProfileNavigationRow(
+                    ProfileRow(
                         icon: "person.text.rectangle",
-                        title: "Edit Name",
-                        subtitle: "Update display",
-                        tint: .primary
+                        title: "action_edit_name".localized,
+                        subtitle: "subtitle_update_display".localized,
+                        color: .blue
                     )
                 }
-
+                
                 NavigationLink(destination: ContactsView()) {
-                    ProfileNavigationRow(
+                    ProfileRow(
                         icon: "person.2.fill",
-                        title: "Contacts",
-                        subtitle: "Find friends",
-                        tint: .primary
+                        title: "action_contacts".localized,
+                        subtitle: "subtitle_find_friends".localized,
+                        color: .green
                     )
                 }
 
                 NavigationLink(destination: APIToolsView()) {
-                    ProfileNavigationRow(
+                    ProfileRow(
                         icon: "network",
-                        title: "API Tools",
-                        subtitle: "Endpoints check",
-                        tint: .primary
+                        title: "api_tools_title".localized,
+                        subtitle: "subtitle_endpoints_check".localized,
+                        color: .purple
                     )
                 }
             }
+            
 
-            Section("Appearance") {
-                appearanceRow
-            }
-
-            Section("Preferences") {
-                ProfileToggleRow(
-                    icon: "bell.fill",
-                    title: "Push Notifications",
-                    subtitle: "Important updates",
-                    tint: .primary,
-                    isOn: $pushNotifications
-                )
-
-                ProfileToggleRow(
-                    icon: "eye.slash.fill",
-                    title: "Privacy Mode",
-                    subtitle: "Hide balances",
-                    tint: .primary,
-                    isOn: $privacyMode
-                )
-            }
-
-            Section("Security") {
-                ProfileToggleRow(
-                    icon: "faceid",
-                    title: "Face ID",
-                    subtitle: "Quick unlock",
-                    tint: .primary,
-                    isOn: $faceID
-                )
-            }
-
-            Section {
-                Button {
-                    Task {
-                        await appState.logout()
+            
+            Section("section_appearance".localized) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("theme_title".localized)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                    
+                    Picker("theme_title".localized, selection: $appThemeRaw) {
+                        ForEach(AppTheme.allCases) { theme in
+                            Text(theme.title)
+                                .tag(theme.rawValue)
+                        }
                     }
-                } label: {
-                    Text("Logout")
-                        .foregroundStyle(.primary)
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
                 }
+                .padding(.vertical, 4)
 
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("language_title".localized)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                    
+                    Picker("language_title".localized, selection: Binding(
+                        get: { LocalizationManager.shared.language },
+                        set: { LocalizationManager.shared.language = $0 }
+                    )) {
+                        ForEach(LocalizationManager.Language.allCases, id: \.self) { language in
+                            Text(language.displayName)
+                                .tag(language)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                }
+                .padding(.vertical, 4)
+            }
+
+            Section("section_preferences".localized) {
+                Toggle(isOn: $pushNotifications) {
+                    ProfileRow(
+                        icon: "bell.fill",
+                        title: "pref_push".localized,
+                        subtitle: "subtitle_push".localized,
+                        color: .red
+                    )
+                }
+                .tint(.blue)
+                
+                Toggle(isOn: $privacyMode) {
+                    ProfileRow(
+                        icon: "eye.slash.fill",
+                        title: "pref_privacy".localized,
+                        subtitle: "subtitle_privacy".localized,
+                        color: .indigo
+                    )
+                }
+                .tint(.blue)
+            }
+            
+            Section("section_security".localized) {
+                Toggle(isOn: $faceID) {
+                    ProfileRow(
+                        icon: "faceid",
+                        title: "pref_face_id".localized,
+                        subtitle: "subtitle_face_id".localized,
+                        color: .green
+                    )
+                }
+                .tint(.blue)
+            }
+            
+            Section {
+                Button(action: {
+                    Task { await appState.logout() }
+                }) {
+                    HStack {
+                        Spacer()
+                        Text("logout".localized)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(.red)
+                        Spacer()
+                    }
+                }
+                
                 Button(role: .destructive) {
                     Task {
                         _ = await appState.deleteAccount()
                     }
                 } label: {
-                    Text("Delete Account")
+                    HStack {
+                        Spacer()
+                        Text("delete_account".localized)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(.red)
+                        Spacer()
+                    }
                 }
             }
 
-            Text(appVersionText)
+            Text(versionString)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .center)
                 .listRowBackground(Color.clear)
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("Profile")
+        .navigationTitle("profile_title".localized)
         .navigationBarTitleDisplayMode(.large)
+        .preferredColorScheme(AppTheme(rawValue: appThemeRaw)?.colorScheme)
     }
 
     private var profileHeaderRow: some View {
@@ -168,7 +224,7 @@ struct ProfileView: View {
                     .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(.primary)
 
-                Text(displayPhone)
+                Text(phoneText)
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(.secondary)
 
@@ -193,6 +249,27 @@ struct ProfileView: View {
                 ForEach(AppTheme.allCases) { theme in
                     Text(theme.title)
                         .tag(theme.rawValue)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.segmented)
+        }
+        .padding(.vertical, 4)
+    }
+
+    private var languageRow: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Language")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.secondary)
+            
+            Picker("Language", selection: Binding(
+                get: { LocalizationManager.shared.language },
+                set: { LocalizationManager.shared.language = $0 }
+            )) {
+                ForEach(LocalizationManager.Language.allCases, id: \.self) { language in
+                    Text(language.displayName)
+                        .tag(language)
                 }
             }
             .labelsHidden()
@@ -286,5 +363,34 @@ private struct ProfileToggleRow: View {
             }
             .padding(.vertical, 4)
         }
+    }
+}
+
+private struct ProfileRow: View {
+    let icon: String
+    let title: String
+    let subtitle: String
+    let color: Color
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ZStack {
+                Circle()
+                    .fill(color.opacity(0.18))
+                    .frame(width: 32, height: 32)
+                Image(systemName: icon)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(color)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.primary)
+                Text(subtitle)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 4)
     }
 }

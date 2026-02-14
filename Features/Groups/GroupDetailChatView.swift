@@ -687,7 +687,7 @@ struct GroupDetailChatView: View {
                       !lenderIds.isEmpty else {
                     await MainActor.run {
                         isSubmittingIntent = false
-                        intentError = "Select a lender to continue."
+                        intentError = "error_select_lender".localized
                     }
                     return
                 }
@@ -705,7 +705,7 @@ struct GroupDetailChatView: View {
                 guard let participants = expenseParticipants(from: intent), !participants.isEmpty else {
                     await MainActor.run {
                         isSubmittingIntent = false
-                        intentError = "Select participants to continue."
+                        intentError = "error_select_participants".localized
                     }
                     return
                 }
@@ -719,7 +719,7 @@ struct GroupDetailChatView: View {
                     showIntentSheet = false
                     refreshGroupDetails()
                 } else {
-                    intentError = debtsViewModel.errorMessage ?? expensesViewModel.errorMessage ?? "Something went wrong."
+                    intentError = debtsViewModel.errorMessage ?? expensesViewModel.errorMessage ?? "error_something_wrong".localized
                 }
             }
         }

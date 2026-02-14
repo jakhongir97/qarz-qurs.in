@@ -21,25 +21,22 @@ struct ContactsView: View {
 
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 16) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Find people from your phonebook who are already on Qarz-Qurs.")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(palette.textSecondary)
-
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("contacts_sync_desc".localized)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal)
+                        
                         Button {
-                            Task {
-                                await viewModel.syncDeviceContacts()
-                            }
+                            Task { await viewModel.syncDeviceContacts() }
                         } label: {
-                            HStack(spacing: 8) {
+                            HStack {
                                 Image(systemName: "arrow.triangle.2.circlepath")
-                                    .font(.system(size: 13, weight: .bold))
-                                Text(viewModel.isLoading ? "Syncing..." : "Sync Phone Contacts")
-                                    .font(.system(size: 15, weight: .bold))
+                                Text(viewModel.isLoading ? "status_syncing".localized : "button_sync_contacts".localized)
                             }
-                            .foregroundStyle(.white)
+                            .fontWeight(.semibold)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 44)
+                            .padding()
                             .background(
                                 LinearGradient(
                                     colors: [Color(hex: "3B82F6"), Color(hex: "2563EB")],
@@ -47,127 +44,135 @@ struct ContactsView: View {
                                     endPoint: .bottomTrailing
                                 )
                             )
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
                         }
                         .disabled(viewModel.isLoading)
+                        .padding(.horizontal)
                     }
-                    .padding(16)
-                    .chatCardStyle(cornerRadius: 20)
-
-                    if let syncStatusMessage = viewModel.syncStatusMessage, !syncStatusMessage.isEmpty {
-                        ContactsInfoCard(
-                            icon: "checkmark.seal.fill",
-                            text: syncStatusMessage,
-                            color: AppColors.success
-                        )
-                    }
-
+                    
                     if let errorMessage = viewModel.errorMessage, !errorMessage.isEmpty {
                         ContactsInfoCard(
                             icon: "exclamationmark.triangle.fill",
                             text: errorMessage,
                             color: AppColors.error
                         )
+                        .padding(.horizontal)
                     }
 
-                    ContactsSectionHeader(title: "Friends on Qarz-Qurs", subtitle: "Start a direct chat")
+                    // Friends Section
+                    VStack(spacing: 12) {
+                        ContactsSectionHeader(title: "section_friends".localized, subtitle: "subtitle_start_chat".localized)
+                            .padding(.horizontal)
 
-                    if viewModel.isLoading && viewModel.contacts.isEmpty {
-                        HStack(spacing: 10) {
-                            ProgressView()
-                                .tint(.primary)
-                            Text("Loading contacts...")
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(.primary)
-                        }
-                        .padding(16)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .chatCardStyle(cornerRadius: 20)
-                    } else if viewModel.contacts.isEmpty {
-                        VStack(spacing: 10) {
-                            Image(systemName: "person.2.slash")
-                                .font(.system(size: 24, weight: .bold))
-                                .foregroundStyle(palette.textSecondary)
-                            Text("No contacts found yet")
-                                .font(.system(size: 16, weight: .bold))
-                                .foregroundStyle(.primary)
-                            Text("Sync contacts or invite friends to start chatting.")
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(palette.textSecondary)
-                                .multilineTextAlignment(.center)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 24)
-                        .chatCardStyle(cornerRadius: 22)
-                    } else {
-                        LazyVStack(spacing: 10) {
-                            ForEach(viewModel.contacts) { contact in
-                                Button {
-                                    Task {
-                                        if let pair = await pairsViewModel.createPair(with: contact.id) {
-                                            selectedPairId = pair.id
-                                            showPairChat = true
-                                        }
-                                    }
-                                } label: {
-                                    ContactRow(contact: contact)
-                                }
-                                .buttonStyle(.plain)
-                                .disabled(pairsViewModel.isLoading)
+                        if viewModel.isLoading && viewModel.contacts.isEmpty {
+                            HStack(spacing: 10) {
+                                ProgressView()
+                                    .tint(.primary)
+                                Text("loading_contacts".localized)
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(.primary)
                             }
+                            .padding(16)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .chatCardStyle(cornerRadius: 20)
+                            .padding(.horizontal)
+                        } else if viewModel.contacts.isEmpty {
+                            VStack(spacing: 10) {
+                                Image(systemName: "person.2.slash")
+                                    .font(.system(size: 24, weight: .bold))
+                                    .foregroundStyle(palette.textSecondary)
+                                Text("no_contacts_title".localized)
+                                    .font(.system(size: 16, weight: .bold))
+                                    .foregroundStyle(.primary)
+                                Text("no_contacts_desc".localized)
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundStyle(palette.textSecondary)
+                                    .multilineTextAlignment(.center)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 24)
+                            .chatCardStyle(cornerRadius: 22)
+                            .padding(.horizontal)
+                        } else {
+                            LazyVStack(spacing: 10) {
+                                ForEach(viewModel.contacts) { contact in
+                                    Button {
+                                        Task {
+                                            if let pair = await pairsViewModel.createPair(with: contact.id) {
+                                                selectedPairId = pair.id
+                                                showPairChat = true
+                                            }
+                                        }
+                                    } label: {
+                                        ContactRow(contact: contact)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .disabled(pairsViewModel.isLoading)
+                                }
+                            }
+                            .padding(.horizontal)
                         }
                     }
 
-                    ContactsSectionHeader(title: "Invites", subtitle: "Bring new friends into chat")
-
-                    VStack(spacing: 10) {
-                        ContactsActionCard(
-                            title: "Invite a Friend",
-                            subtitle: "Generate an invite link by phone number",
-                            icon: "person.badge.plus"
-                        ) {
+                    // Invites Section
+                    VStack(spacing: 12) {
+                        ContactsSectionHeader(title: "section_invites".localized, subtitle: "subtitle_invites".localized)
+                            .padding(.horizontal)
+                        
+                        Button {
                             showInviteSheet = true
+                        } label: {
+                            ContactsActionCard(
+                                title: "action_invite_friend".localized,
+                                subtitle: "subtitle_invite_friend".localized,
+                                icon: "person.badge.plus"
+                            ) { }
                         }
+                        .buttonStyle(.plain)
+                        .padding(.horizontal)
 
-                        ContactsActionCard(
-                            title: "Accept Invite Token",
-                            subtitle: "Join with a shared token",
-                            icon: "link.badge.plus"
-                        ) {
+                        Button {
                             showAcceptInviteSheet = true
+                        } label: {
+                            ContactsActionCard(
+                                title: "action_accept_token".localized,
+                                subtitle: "subtitle_accept_token".localized,
+                                icon: "link.badge.plus"
+                            ) { }
                         }
-
-                        if let inviteStatusMessage, !inviteStatusMessage.isEmpty {
-                            ContactsInfoCard(
-                                icon: "checkmark.circle.fill",
-                                text: inviteStatusMessage,
-                                color: Color(hex: "3B82F6")
-                            )
-                        }
+                        .buttonStyle(.plain)
+                        .padding(.horizontal)
+                    }
+                    
+                    if let inviteStatusMessage, !inviteStatusMessage.isEmpty {
+                        ContactsInfoCard(
+                            icon: "checkmark.circle.fill",
+                            text: inviteStatusMessage,
+                            color: Color(hex: "3B82F6")
+                        )
+                        .padding(.horizontal)
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 14)
-                .padding(.bottom, 24)
+                .padding(.vertical)
             }
         }
-        .navigationTitle("Contacts")
+        .navigationTitle("action_contacts".localized)
         .task {
             await viewModel.fetchContacts()
         }
         .sheet(isPresented: $showInviteSheet) {
             NavigationStack {
                 Form {
-                    Section("Phone Number") {
-                        TextField("Phone", text: $invitePhone)
+                    Section("label_phone_number".localized) {
+                        TextField("placeholder_phone".localized, text: $invitePhone)
                             .keyboardType(.phonePad)
                     }
 
                     if let link = viewModel.inviteLink {
-                        Section("Invite Link") {
+                        Section("section_invite_link".localized) {
                             ShareLink(item: link) {
-                                Label("Share Link", systemImage: "square.and.arrow.up")
+                                Label("button_share_link".localized, systemImage: "square.and.arrow.up")
                             }
                             Text(link).font(.caption).foregroundStyle(.secondary)
                         }
@@ -175,14 +180,14 @@ struct ContactsView: View {
                 }
                 .scrollContentBackground(.hidden)
                 .background(ChatBackground())
-                .navigationTitle("Invite Friend")
+                .navigationTitle("title_invite_friend".localized)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Close") { showInviteSheet = false }
+                        Button("close".localized) { showInviteSheet = false }
                     }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Get Link") {
+                        Button("button_get_link".localized) {
                             Task {
                                 await viewModel.inviteContact(phone: invitePhone)
                             }
@@ -196,19 +201,19 @@ struct ContactsView: View {
         .sheet(isPresented: $showAcceptInviteSheet) {
             NavigationStack {
                 Form {
-                    Section("Invite Token") {
-                        TextField("Token", text: $inviteToken)
+                    Section("section_invite_token".localized) {
+                        TextField("placeholder_token".localized, text: $inviteToken)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                     }
                 }
                 .scrollContentBackground(.hidden)
                 .background(ChatBackground())
-                .navigationTitle("Accept Invite")
+                .navigationTitle("title_accept_invite".localized)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Close") { showAcceptInviteSheet = false }
+                        Button("close".localized) { showAcceptInviteSheet = false }
                     }
                     ToolbarItem(placement: .confirmationAction) {
                         Button {
@@ -217,7 +222,7 @@ struct ContactsView: View {
                             if isAcceptingInvite {
                                 ProgressView()
                             } else {
-                                Text("Accept")
+                                Text("button_accept".localized)
                             }
                         }
                         .disabled(inviteToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isAcceptingInvite)
@@ -253,12 +258,12 @@ struct ContactsView: View {
         isAcceptingInvite = false
 
         if success {
-            inviteStatusMessage = "Invite accepted successfully."
+            inviteStatusMessage = "msg_invite_accepted".localized
             inviteToken = ""
             showAcceptInviteSheet = false
             await viewModel.fetchContacts()
         } else {
-            inviteStatusMessage = "Failed to accept invite token."
+            inviteStatusMessage = "msg_invite_failed".localized
         }
     }
 }
@@ -381,7 +386,7 @@ private struct ContactRow: View {
 
     private var displayName: String {
         let name = [contact.firstName, contact.lastName].compactMap { $0 }.joined(separator: " ")
-        return name.isEmpty ? "Contact" : name
+        return name.isEmpty ? "contact_default_name".localized : name
     }
 
     private var initials: String {

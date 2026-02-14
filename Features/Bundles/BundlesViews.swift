@@ -18,8 +18,10 @@ struct BundlesListView: View {
             if viewModel.isLoading {
                 ProgressView()
             } else if viewModel.bundles.isEmpty {
-                Text("No bundles found")
-                    .foregroundColor(AppColors.textSecondary)
+                VStack(spacing: 12) {
+                    Text("no_bundles_found".localized)
+                        .foregroundStyle(Color(hex: "8E8E93"))
+                }
             } else {
                 ScrollView {
                     LazyVStack(spacing: 15) {

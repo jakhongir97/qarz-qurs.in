@@ -35,11 +35,11 @@ struct CreateGroupView: View {
                                 .foregroundStyle(Color(hex: "3B82F6"))
                         }
 
-                        Text("Create Group Chat")
+                        Text("title_create_group_chat".localized)
                             .font(.system(size: 24, weight: .bold))
                             .foregroundStyle(.primary)
 
-                        Text("Set the name and optional description. You can add members right after.")
+                        Text("subtitle_create_group".localized)
                             .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(palette.textSecondary)
                             .multilineTextAlignment(.center)
@@ -50,17 +50,17 @@ struct CreateGroupView: View {
 
                     VStack(alignment: .leading, spacing: 14) {
                         formField(
-                            title: "Group Name",
+                            title: "label_group_name".localized,
                             text: $title,
-                            placeholder: "Weekend Trip",
+                            placeholder: "placeholder_weekend_trip".localized,
                             axis: .horizontal
                         )
                         .focused($focusedField, equals: .title)
 
                         formField(
-                            title: "Description (Optional)",
+                            title: "label_description_optional".localized,
                             text: $description,
-                            placeholder: "Shared costs for flights, hotel, and food",
+                            placeholder: "placeholder_shared_costs".localized,
                             axis: .vertical
                         )
                         .focused($focusedField, equals: .description)
@@ -99,7 +99,7 @@ struct CreateGroupView: View {
                     } else {
                         Image(systemName: "person.3.fill")
                             .font(.system(size: 15, weight: .bold))
-                        Text("Create Group")
+                        Text("button_create_group".localized)
                             .font(.system(size: 16, weight: .bold))
                     }
                 }
@@ -121,7 +121,7 @@ struct CreateGroupView: View {
             .opacity(isFormValid ? 1 : 0.55)
             .background(.clear)
         }
-        .navigationTitle("New Group")
+        .navigationTitle("title_new_group".localized)
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
         .keyboardToolbar()

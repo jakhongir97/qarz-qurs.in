@@ -13,7 +13,7 @@ struct DebtPaymentView: View {
                 AppColors.background.ignoresSafeArea()
 
                 VStack(spacing: 24) {
-                    TextField("Amount", text: $amount)
+                    TextField("amount_placeholder".localized, text: $amount)
                         .font(.system(size: 17, weight: .medium))
                         .foregroundStyle(.white)
                         .padding(18)
@@ -28,24 +28,32 @@ struct DebtPaymentView: View {
                             }
                         }
                     } label: {
-                        Text("Submit")
-                            .font(.system(size: 17, weight: .bold))
-                            .foregroundStyle(.black)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 56)
-                            .background(.white)
-                            .clipShape(RoundedRectangle(cornerRadius: 16))
+                        if viewModel.isLoading {
+                            ProgressView()
+                                .tint(.black)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 56)
+                        } else {
+                            Text("submit".localized)
+                                .font(.system(size: 17, weight: .bold))
+                                .foregroundStyle(.black)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 56)
+                        }
                     }
+                    .background(.white)
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
 
                     Spacer()
                 }
                 .padding(24)
             }
-            .navigationTitle("Pay Debt")
+            .navigationTitle("pay_debt".localized)
             .navigationBarTitleDisplayMode(.inline)
+            .scrollDismissesKeyboard(.interactively)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("cancel".localized) { dismiss() }
                         .foregroundStyle(Color(hex: "8E8E93"))
                 }
             }
@@ -112,7 +120,7 @@ struct DebtDetailView: View {
                             let progress = total > 0 ? min(Double(paid) / Double(total), 1.0) : 0
 
                             VStack(alignment: .leading, spacing: 16) {
-                                Text("PAYMENT PROGRESS")
+                                Text("payment_progress".localized)
                                     .font(.system(size: 11, weight: .bold))
                                     .tracking(1.5)
                                     .foregroundStyle(Color(hex: "8E8E93"))
@@ -139,7 +147,7 @@ struct DebtDetailView: View {
 
                         if let participants = debt.participants, !participants.isEmpty {
                             VStack(alignment: .leading, spacing: 12) {
-                                Text("PARTICIPANTS")
+                                Text("participants_caps".localized)
                                     .font(.system(size: 11, weight: .bold))
                                     .tracking(1.5)
                                     .foregroundStyle(Color(hex: "8E8E93"))
@@ -175,7 +183,7 @@ struct DebtDetailView: View {
 
                         if let nextStep = debtNextStep(for: debt) {
                             MoneyNextStepCard(
-                                title: "Next Step",
+                                title: "next_step".localized,
                                 subtitle: nextStep.subtitle,
                                 buttonTitle: nextStep.buttonTitle,
                                 isLoading: viewModel.isLoading,
@@ -185,14 +193,14 @@ struct DebtDetailView: View {
                         }
 
                         if debt.status == .active && suggestedPayAmount == nil {
-                            Text("No open obligations for you on this debt right now.")
+                            Text("no_open_obligations_debt".localized)
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundStyle(.secondary)
                                 .padding(.horizontal, 24)
                         }
 
                         if debt.status == .settled || debt.status == .cancelled {
-                            Text("This debt is no longer active.")
+                            Text("debt_inactive".localized)
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundStyle(.secondary)
                                 .padding(.horizontal, 24)
@@ -202,11 +210,11 @@ struct DebtDetailView: View {
                     }
                 }
             } else {
-                Text("Debt not found")
+                Text("debt_not_found".localized)
                     .foregroundStyle(Color(hex: "8E8E93"))
             }
         }
-        .navigationTitle("Debt Details")
+        .navigationTitle("debt_details".localized)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             Task { await viewModel.fetchDebtDetails(debtId: debtId) }
@@ -245,7 +253,7 @@ struct DebtDetailView: View {
         return labels.enumerated().map { index, label in
             MoneyFlowStep(
                 id: label,
-                title: label,
+                title: label.localized,
                 isDone: index < stage || status == .settled || status == .cancelled,
                 isCurrent: (status == .draft || status == .active) && index == stage
             )
@@ -257,15 +265,15 @@ struct DebtDetailView: View {
         case .draft:
             guard debt.creatorId == appState.currentUser?.id else { return nil }
             return (
-                "Finalize to activate lender obligations and repayment tracking.",
-                "Finalize Debt",
+                "finalize_debt_desc".localized,
+                "finalize_debt".localized,
                 { Task { _ = await viewModel.finalizeDebt(debtId: debt.id) } }
             )
         case .active:
             guard suggestedPayAmount != nil else { return nil }
             return (
-                "Record repayments as they happen. Progress updates in this thread.",
-                "Make Payment",
+                "record_repayment_desc".localized,
+                "record_repayment".localized,
                 { showPaymentSheet = true }
             )
         case .settled, .cancelled:

@@ -9,10 +9,10 @@ enum Tab: String, CaseIterable {
     
     var title: String {
         switch self {
-        case .home: return "Home"
-        case .groups: return "Groups"
-        case .stats: return "Stats"
-        case .settings: return "Settings"
+        case .home: return "tab_home".localized
+        case .groups: return "tab_groups".localized
+        case .stats: return "tab_stats".localized
+        case .settings: return "tab_settings".localized
         }
     }
 }

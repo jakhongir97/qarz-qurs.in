@@ -20,7 +20,7 @@ struct DebtsListView: View {
             if viewModel.isLoading {
                 ProgressView()
             } else if viewModel.debts.isEmpty {
-                Text("No Debts")
+                Text("no_debts".localized)
                     .foregroundColor(AppColors.textSecondary)
             } else {
                 List {
@@ -88,10 +88,9 @@ struct DebtRow: View {
                         .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(statusColor)
                 } else if let perMember = debt.perMemberAmount {
-                    let text = MoneyCodec.minorUnits(fromMajorString: perMember)
-                        .map { "\(MoneyCodec.currencyString(fromMinorUnits: $0)) / person" }
-                        ?? "\(perMember) / person"
-                    Text(text)
+                    Text(MoneyCodec.minorUnits(fromMajorString: perMember)
+                        .map { String(format: "per_person_format".localized, MoneyCodec.currencyString(fromMinorUnits: $0)) }
+                        ?? String(format: "per_person_format".localized, perMember))
                         .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(statusColor)
                 }

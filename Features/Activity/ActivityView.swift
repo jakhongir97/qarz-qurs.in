@@ -34,8 +34,8 @@ struct ActivityView: View {
                 .padding(.bottom, 120)
             }
         }
-        .navigationTitle("Activity")
-        .navigationBarTitleDisplayMode(.large)
+        .navigationTitle("activity_title".localized)
+        .navigationBarTitleDisplayMode(.inline)
         .task {
             await viewModel.fetchObligations()
         }
@@ -49,14 +49,15 @@ struct ActivityView: View {
         let open = viewModel.obligations.filter { $0.status == .open }.count
 
         return VStack(alignment: .leading, spacing: 12) {
-            Text("Activity Overview")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(.primary)
+            Text("activity_overview".localized)
+                .font(.headline)
+                .padding(.horizontal)
 
             HStack(spacing: 12) {
-                ActivityStatPill(title: "Total", value: "\(total)")
-                ActivityStatPill(title: "Open", value: "\(open)")
-                ActivityStatPill(title: "Settled", value: "\(max(total - open, 0))")
+                ActivityStatPill(title: "total".localized, value: "\(total)")
+                ActivityStatPill(title: "open".localized, value: "\(open)")
+                ActivityStatPill(title: "settled".localized, value: "\(max(total - open, 0))")
+                Spacer()
             }
         }
         .padding(18)
@@ -99,15 +100,15 @@ struct ActivityView: View {
                     .foregroundStyle(.primary)
             }
 
-            Text("No activity yet")
-                .font(.system(size: 18, weight: .bold))
-                .foregroundStyle(.primary)
-
-            Text("Recent payments and obligations will appear here once the feed is enabled.")
-                .font(.system(size: 14, weight: .medium))
+            Text("no_activity".localized)
+                .font(.headline)
                 .foregroundStyle(.secondary)
+
+            Text("no_activity_desc".localized)
+                .font(.subheadline)
+                .foregroundStyle(.tertiary)
                 .multilineTextAlignment(.center)
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 40)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 36)
@@ -169,7 +170,7 @@ private struct ActivityRowCard: View {
                     .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(.primary)
 
-                Text(timeLabel(obligation.createdAt))
+                Text(formatHeaderDate(obligation.createdAt))
                     .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(.secondary)
             }
@@ -194,12 +195,15 @@ private struct ActivityRowCard: View {
         }
     }
 
-    private func timeLabel(_ isoString: String) -> String {
+    private func formatHeaderDate(_ isoString: String) -> String {
         let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         guard let date = formatter.date(from: isoString) else { return "—" }
+        
         let calendar = Calendar.current
-        if calendar.isDateInToday(date) { return "Today" }
-        if calendar.isDateInYesterday(date) { return "Yesterday" }
+        if calendar.isDateInToday(date) { return "today".localized }
+        if calendar.isDateInYesterday(date) { return "yesterday".localized }
+        
         let df = DateFormatter()
         df.dateFormat = "MMM d"
         return df.string(from: date)

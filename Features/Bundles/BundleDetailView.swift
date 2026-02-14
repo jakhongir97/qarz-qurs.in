@@ -5,6 +5,7 @@ struct BundleDetailView: View {
     let bundleId: Int
     @StateObject private var viewModel: BundlesViewModel
     @EnvironmentObject private var appState: AppState
+    @Environment(\.dismiss) private var dismiss
     @State private var showAddItems = false
     @State private var showPaySheet = false
 
@@ -48,55 +49,42 @@ struct BundleDetailView: View {
                         }
                         .padding(.top, 16)
 
-                        MoneyFlowTimeline(steps: bundleFlowSteps(for: bundle.status))
+                        MoneyFlowTimeline(steps: bundleStatusSteps(status: bundle.status))
                             .padding(.horizontal, 24)
 
-                        BundleDetailStatRow(
-                            title: "Created",
-                            value: formattedDate(bundle.createdAt)
-                        )
-
-                        BundleDetailStatRow(
-                            title: "Expenses",
-                            value: "\(bundle.summary?.expensesCount ?? bundle.expenses?.count ?? 0)"
-                        )
-
+                        HStack(spacing: 20) {
+                            BundleDetailStatRow(title: "label_created".localized, value: formattedDate(bundle.createdAt))
+                            BundleDetailStatRow(
+                                title: "label_expenses".localized,
+                                value: "\(bundle.summary?.expensesCount ?? bundle.expenses?.count ?? 0)"
+                            )
+                        }
+                        .padding(.horizontal, 24)
+                        
+                        Divider().background(Color(hex: "2C2C2E"))
+                        
+                        // Financial Stats
                         if let summary = bundle.summary {
-                            BundleDetailStatRow(title: "Planned", value: MoneyCodec.currencyString(fromMinorUnits: summary.totalPlannedAmount))
-                            BundleDetailStatRow(title: "Paid", value: MoneyCodec.currencyString(fromMinorUnits: summary.totalPaid))
+                            HStack(spacing: 20) {
+                                BundleDetailStatRow(title: "label_planned".localized, value: MoneyCodec.currencyString(fromMinorUnits: summary.totalPlannedAmount))
+                                BundleDetailStatRow(title: "label_paid".localized, value: MoneyCodec.currencyString(fromMinorUnits: summary.totalPaid))
+                            }
+                            .padding(.horizontal, 24)
                         }
 
+                        // Expenses List
                         if let expenses = bundle.expenses, !expenses.isEmpty {
                             VStack(alignment: .leading, spacing: 12) {
-                                Text("EXPENSES")
+                                Text("section_expenses".localized)
                                     .font(.system(size: 11, weight: .bold))
                                     .tracking(1.5)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Color(hex: "8E8E93"))
                                     .padding(.horizontal, 24)
-
+                                
                                 VStack(spacing: 12) {
                                     ForEach(expenses) { expense in
                                         NavigationLink(destination: ExpenseDetailView(scope: .group(groupId), expense: expense)) {
-                                            HStack {
-                                                VStack(alignment: .leading, spacing: 4) {
-                                                    Text(expense.title)
-                                                        .font(.system(size: 16, weight: .semibold))
-                                                        .foregroundStyle(.primary)
-
-                                                    Text(expense.status.title)
-                                                        .font(.system(size: 12, weight: .medium))
-                                                        .foregroundStyle(.secondary)
-                                                }
-
-                                                Spacer()
-
-                                                Text(MoneyCodec.currencyString(fromMinorUnits: expense.totalPaid))
-                                                    .font(.system(size: 14, weight: .bold))
-                                                    .foregroundStyle(.primary)
-                                            }
-                                            .padding(16)
-                                            .background(AppColors.surface)
-                                            .clipShape(RoundedRectangle(cornerRadius: 18))
+                                            ExpenseRow(expense: expense)
                                         }
                                         .buttonStyle(.plain)
                                     }
@@ -104,22 +92,24 @@ struct BundleDetailView: View {
                                 .padding(.horizontal, 20)
                             }
                         }
-
+                        
+                        // Obligations List (if finalized)
                         if !viewModel.bundleObligations.isEmpty {
                             VStack(alignment: .leading, spacing: 12) {
-                                Text("OBLIGATIONS")
+                                Text("section_obligations".localized)
                                     .font(.system(size: 11, weight: .bold))
                                     .tracking(1.5)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Color(hex: "8E8E93"))
                                     .padding(.horizontal, 24)
-
+                                
                                 VStack(spacing: 12) {
                                     ForEach(viewModel.bundleObligations) { obligation in
                                         HStack {
-                                            Text("From #\(obligation.fromUserId ?? 0) → #\(obligation.toUserId ?? 0)")
-                                                .font(.system(size: 14, weight: .semibold))
-                                                .foregroundStyle(.primary)
-
+                                            VStack(alignment: .leading) {
+                                                Text(String(format: "obligation_format".localized, String(obligation.fromUserId ?? 0), String(obligation.toUserId ?? 0)))
+                                                    .font(.subheadline)
+                                                    .foregroundStyle(.primary)
+                                            }
                                             Spacer()
 
                                             Text(MoneyCodec.currencyString(fromMinorUnits: obligation.remainingAmount ?? obligation.amount))
@@ -137,38 +127,37 @@ struct BundleDetailView: View {
 
                         if let nextStep = bundleNextStep(for: bundle) {
                             MoneyNextStepCard(
-                                title: "Next Step",
+                                title: "next_step".localized,
                                 subtitle: nextStep.subtitle,
                                 buttonTitle: nextStep.buttonTitle,
                                 isLoading: viewModel.isLoading,
                                 action: nextStep.action
                             )
                             .padding(.horizontal, 24)
-                        }
-
-                        if bundle.status == .draft, bundle.creatorId != appState.currentUser?.id {
-                            Text("Only the bundle creator can finalize this bundle.")
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(.secondary)
+                        } else if bundle.status == .draft && bundle.creatorId != appState.currentUser?.id {
+                            Text("bundle_creator_only_finalize".localized)
+                                .font(.caption)
+                                .foregroundStyle(Color(hex: "8E8E93"))
+                                .frame(maxWidth: .infinity, alignment: .center)
                                 .padding(.horizontal, 24)
-                        }
-
-                        if bundle.status == .draft,
-                           bundle.creatorId == appState.currentUser?.id,
-                           let expenses = bundle.expenses,
-                           !expenses.isEmpty,
-                           expenses.contains(where: { $0.status != .finalized }) {
-                            Text("Finalize every expense in this bundle before finalizing the bundle.")
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, 24)
-                        }
-
-                        if bundle.status == .finalized || bundle.status == .settled {
-                            Text(bundle.status == .settled ? "Bundle is fully settled." : "Bundle is finalized. Keep tracking payments in chat.")
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, 24)
+                        } else if bundle.status == .draft && !(bundle.expenses?.allSatisfy { $0.status == .finalized } ?? false) {
+                             Text("finalize_expenses_first".localized)
+                                 .font(.caption)
+                                 .foregroundStyle(Color(hex: "8E8E93"))
+                                 .frame(maxWidth: .infinity, alignment: .center)
+                                 .padding(.horizontal, 24)
+                        } else if bundle.status == .settled {
+                             Text("bundle_settled".localized)
+                                 .font(.caption)
+                                 .foregroundStyle(Color(hex: "8E8E93"))
+                                 .frame(maxWidth: .infinity, alignment: .center)
+                                 .padding(.horizontal, 24)
+                        } else if bundle.status == .finalized {
+                             Text("bundle_finalized".localized)
+                                 .font(.caption)
+                                 .foregroundStyle(Color(hex: "8E8E93"))
+                                 .frame(maxWidth: .infinity, alignment: .center)
+                                 .padding(.horizontal, 24)
                         }
 
                         Spacer(minLength: 16)
@@ -176,12 +165,18 @@ struct BundleDetailView: View {
                     .padding(.bottom, 40)
                 }
             } else {
-                Text("Bundle not found")
-                    .foregroundStyle(.secondary)
+                Text("bundle_not_found".localized)
+                    .foregroundStyle(Color(hex: "8E8E93"))
             }
         }
-        .navigationTitle("Bundle Details")
+        .navigationTitle("bundle_details_title".localized)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("close".localized) { dismiss() }
+                    .foregroundStyle(.primary)
+            }
+        }
         .sheet(isPresented: $showPaySheet, onDismiss: {
             Task {
                 await viewModel.fetchBundleDetails(bundleId: bundleId)
@@ -225,15 +220,15 @@ struct BundleDetailView: View {
         return display.string(from: date)
     }
 
-    private func bundleFlowSteps(for status: BundleStatus) -> [MoneyFlowStep] {
-        let stage: Int
+    private func bundleStatusSteps(status: BundleStatus) -> [MoneyFlowStep] {
+        let labels = ["status_drafted".localized, "status_finalized".localized, "status_settled".localized]
+        var stage = 0
         switch status {
         case .draft: stage = 0
         case .finalized: stage = 1
         case .settled: stage = 2
         }
-
-        let labels = ["Drafted", "Finalized", "Settled"]
+        
         return labels.enumerated().map { index, label in
             MoneyFlowStep(
                 id: label,
@@ -248,31 +243,28 @@ struct BundleDetailView: View {
         switch bundle.status {
         case .draft:
             guard bundle.creatorId == appState.currentUser?.id else { return nil }
-            let expenseCount = bundle.summary?.expensesCount ?? bundle.expenses?.count ?? 0
-            if expenseCount == 0 {
+            if (bundle.expenses?.isEmpty ?? true) {
                 return (
-                    "Add expense drafts before finalizing this bundle.",
-                    "Add Expenses",
+                    "bundle_step_add_expenses".localized,
+                    "add_expenses".localized,
                     { showAddItems = true }
                 )
+            } else if (bundle.expenses?.allSatisfy { $0.status == .finalized } ?? false) {
+                return (
+                    "bundle_step_finalize".localized,
+                    "finalize_bundle".localized,
+                    { Task { _ = await viewModel.finalizeBundle(bundleId: bundle.id) } }
+                )
             }
-            if let expenses = bundle.expenses,
-               !expenses.isEmpty,
-               expenses.contains(where: { $0.status != .finalized }) {
-                return nil
-            }
-            return (
-                "Items are ready. Finalize to create obligations.",
-                "Finalize Bundle",
-                { Task { _ = await viewModel.finalizeBundle(bundleId: bundle.id) } }
-            )
+            return nil
+            
         case .finalized:
             guard suggestedBundlePayAmount != nil else { return nil }
-            return (
-                "Your bundle obligations are open. Pay using targeted bundle payment.",
-                "Pay Bundle",
-                { showPaySheet = true }
-            )
+             return (
+                 "bundle_step_pay".localized,
+                 "pay_bundle".localized,
+                 { showPaySheet = true }
+             )
         case .settled:
             return nil
         }

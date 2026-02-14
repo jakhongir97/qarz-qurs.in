@@ -62,38 +62,37 @@ struct BalanceListView: View {
     }
 
     private var title: String {
-        type == .receive ? "Receive List" : "Pay List"
+        type == .receive ? "receive_list".localized : "pay_list".localized
     }
 
-    private var summaryAmount: Int {
-        type == .receive ? viewModel.totals.receive : viewModel.totals.pay
-    }
-
-    private var itemCountText: String {
-        let count = viewModel.items.count
-        return count == 1 ? "1 item" : "\(count) items"
+    private func itemCountText(_ count: Int) -> String {
+        return count == 1 ? "item_count_one".localized : String(format: "item_count_other".localized, count)
     }
 
     private var accentColor: Color {
         type == .receive ? AppColors.success : AppColors.warning
     }
 
-    private var summaryTitle: String {
-        type == .receive ? "You should receive" : "You should pay"
+    private var headerSubtitle: String {
+        type == .receive ? "should_receive".localized : "should_pay".localized
     }
 
-    private var summarySubtitle: String {
+    private var headerDescription: String {
         type == .receive
-            ? "Incoming balances from your open obligations"
-            : "Outstanding balances you need to settle"
+            ? "incoming_balances_desc".localized
+            : "outstanding_balances_desc".localized
     }
 
     private var sectionTitle: String {
-        type == .receive ? "Incoming Items" : "Outgoing Items"
+        type == .receive ? "incoming_items".localized : "outgoing_items".localized
     }
 
     private var sectionSubtitle: String {
-        type == .receive ? "Who owes you and from where" : "What you owe and where it comes from"
+        type == .receive ? "who_owes_you".localized : "what_you_owe".localized
+    }
+
+    private var summaryAmount: Int {
+        type == .receive ? viewModel.totals.receive : viewModel.totals.pay
     }
 
     var body: some View {
@@ -103,24 +102,26 @@ struct BalanceListView: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 16) {
                     BalanceOverviewCard(
-                        title: summaryTitle,
-                        subtitle: summarySubtitle,
+                        title: headerSubtitle,
+                        subtitle: headerDescription,
                         amount: MoneyCodec.currencyString(fromMinorUnits: summaryAmount),
-                        itemCountText: itemCountText,
+                        itemCountText: itemCountText(viewModel.items.count),
                         accentColor: accentColor,
                         icon: type == .receive ? "arrow.down.left.circle.fill" : "arrow.up.right.circle.fill"
                     )
 
                     if viewModel.isLoading && viewModel.items.isEmpty {
-                        BalanceLoadingCard(title: "Loading \(type == .receive ? "receive" : "pay") items...")
+                        BalanceLoadingCard(title: type == .receive ? "loading_receive".localized : "loading_pay".localized)
+                            .padding(.horizontal)
                     } else if viewModel.items.isEmpty {
                         BalanceEmptyStateCard(
                             icon: type == .receive ? "tray.fill" : "creditcard.fill",
-                            title: type == .receive ? "No receive items" : "No pay items",
+                            title: type == .receive ? "no_receive_items".localized : "no_pay_items".localized,
                             subtitle: type == .receive
-                                ? "When someone owes you, it will appear here."
-                                : "When you owe someone, it will appear here."
+                                ? "no_receive_desc".localized
+                                : "no_pay_desc".localized
                         )
+                        .padding(.horizontal)
                     } else {
                         BalanceSectionHeader(title: sectionTitle, subtitle: sectionSubtitle)
 
@@ -141,13 +142,13 @@ struct BalanceListView: View {
         .task { await viewModel.load() }
         .refreshable { await viewModel.load() }
         .alert(
-            "Error",
+            "error".localized,
             isPresented: Binding(
                 get: { viewModel.errorMessage != nil },
                 set: { if !$0 { viewModel.errorMessage = nil } }
             ),
             actions: {
-                Button("OK", role: .cancel) {}
+                Button("ok".localized, role: .cancel) {}
             },
             message: {
                 Text(viewModel.errorMessage ?? "Unknown error")
@@ -302,7 +303,7 @@ private struct BalanceListRow: View {
         if let sourceType = item.sourceType {
             return sourceType.title
         }
-        return "Balance item"
+        return "balance_item".localized
     }
 
     private var subtitle: String? {
@@ -333,7 +334,7 @@ private struct BalanceListRow: View {
     }
 
     private var directionText: String {
-        type == .receive ? "Incoming" : "Outgoing"
+        type == .receive ? "balance_incoming".localized : "balance_outgoing".localized
     }
 
     private var sourceBadge: String? {
@@ -361,7 +362,9 @@ private struct BalanceListRow: View {
 
     private var paymentProgressText: String? {
         guard let paymentProgress else { return nil }
-        return "Paid \(MoneyCodec.currencyString(fromMinorUnits: paymentProgress.paid)) of \(MoneyCodec.currencyString(fromMinorUnits: paymentProgress.total))"
+        let paidStr = MoneyCodec.currencyString(fromMinorUnits: paymentProgress.paid)
+        let totalStr = MoneyCodec.currencyString(fromMinorUnits: paymentProgress.total)
+        return String(format: "payment_progress_format".localized, paidStr, totalStr)
     }
 
     private var statusLabel: String? {

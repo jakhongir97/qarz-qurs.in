@@ -53,12 +53,12 @@ struct APIToolsView: View {
 
     var body: some View {
         List {
-            Section("Enums Endpoint") {
+            Section("section_enums_endpoint".localized) {
                 Button {
                     Task { await viewModel.fetchEnums() }
                 } label: {
                     HStack {
-                        Text("Fetch /api/enums")
+                        Text("button_fetch_enums".localized)
                         Spacer()
                         if viewModel.isLoadingEnums {
                             ProgressView()
@@ -68,29 +68,29 @@ struct APIToolsView: View {
                 .disabled(viewModel.isLoadingEnums)
 
                 if let enums = viewModel.enums {
-                    EnumGroupCard(title: "Shared", values: enums.shared)
-                    EnumGroupCard(title: "Debts", values: enums.debts)
-                    EnumGroupCard(title: "Expenses", values: enums.expenses)
-                    EnumGroupCard(title: "Groups", values: enums.groups)
-                    EnumSingleValueCard(title: "Scope Type", value: enums.scopeType)
-                    EnumGroupCard(title: "Expense Bundles", values: enums.expenseBundles)
-                    EnumGroupCard(title: "Payments", values: enums.payments)
-                    EnumGroupCard(title: "Users", values: enums.users)
+                    EnumGroupCard(title: "label_shared".localized, values: enums.shared)
+                    EnumGroupCard(title: "label_debts".localized, values: enums.debts)
+                    EnumGroupCard(title: "label_expenses".localized, values: enums.expenses)
+                    EnumGroupCard(title: "label_groups".localized, values: enums.groups)
+                    EnumSingleValueCard(title: "label_scope_type".localized, value: enums.scopeType)
+                    EnumGroupCard(title: "label_expense_bundles".localized, values: enums.expenseBundles)
+                    EnumGroupCard(title: "label_payments".localized, values: enums.payments)
+                    EnumGroupCard(title: "label_users".localized, values: enums.users)
                 }
             }
 
-            Section("App Enum Snapshot") {
+            Section("section_app_enum_snapshot".localized) {
                 ForEach(AppEnumSnapshot.rows, id: \.key) { row in
                     EnumSnapshotRow(path: row.key, values: row.value)
                 }
             }
 
-            Section("System Endpoint") {
+            Section("section_system_endpoint".localized) {
                 Button(role: .destructive) {
                     showDBResetConfirmation = true
                 } label: {
                     HStack {
-                        Text("Run /api/system/db-reset")
+                        Text("button_db_reset".localized)
                         Spacer()
                         if viewModel.isResettingDB {
                             ProgressView()
@@ -99,34 +99,34 @@ struct APIToolsView: View {
                 }
                 .disabled(viewModel.isResettingDB)
 
-                Text("Use only for test/dev environments.")
+                Text("subtitle_test_dev_only".localized)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
 
             if let infoMessage = viewModel.infoMessage {
-                Section("Status") {
+                Section("section_status".localized) {
                     Text(infoMessage)
                         .foregroundStyle(.secondary)
                 }
             }
 
             if let errorMessage = viewModel.errorMessage {
-                Section("Error") {
+                Section("error".localized) {
                     Text(errorMessage)
                         .foregroundStyle(.red)
                 }
             }
         }
-        .navigationTitle("API Tools")
+        .navigationTitle("title_api_tools".localized)
         .navigationBarTitleDisplayMode(.inline)
-        .alert("Reset Database?", isPresented: $showDBResetConfirmation) {
-            Button("Cancel", role: .cancel) {}
-            Button("Reset", role: .destructive) {
+        .alert("alert_reset_database".localized, isPresented: $showDBResetConfirmation) {
+            Button("button_cancel".localized, role: .cancel) {}
+            Button("button_reset".localized, role: .destructive) {
                 Task { await viewModel.resetDatabase() }
             }
         } message: {
-            Text("This calls /api/system/db-reset and may wipe backend test data.")
+            Text("alert_db_reset_message".localized)
         }
     }
 }
@@ -167,7 +167,7 @@ private struct EnumGroupCard: View {
                 .foregroundStyle(.primary)
 
             if sortedEntries.isEmpty {
-                Text("No values")
+                Text("label_no_values".localized)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.secondary)
             } else {
@@ -198,7 +198,7 @@ private struct EnumSingleValueCard: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.primary)
 
-            Text(value?.displayText ?? "No values")
+            Text(value?.displayText ?? "no_values".localized)
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.secondary)
         }

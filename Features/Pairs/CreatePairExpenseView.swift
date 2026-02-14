@@ -227,11 +227,11 @@ struct CreatePairExpenseView: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
             }
-            .navigationTitle("New Expense")
+            .navigationTitle("new_expense_title".localized)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("cancel".localized) { dismiss() }
                         .foregroundStyle(.secondary)
                 }
             }
@@ -256,9 +256,9 @@ struct CreatePairExpenseView: View {
     private func displayName(for userId: Int) -> String {
         if let user = pairUsers.first(where: { $0.id == userId }) {
             let trimmed = user.fullName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            return trimmed.isEmpty ? "User #\(user.id)" : trimmed
+            return trimmed.isEmpty ? String(format: "user_id_format".localized, user.id) : trimmed
         }
-        return "User #\(userId)"
+        return String(format: "user_id_format".localized, userId)
     }
 
     private func pairDraftField(

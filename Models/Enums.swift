@@ -67,10 +67,10 @@ enum UserStatus: Int, Codable {
     
     var title: String {
         switch self {
-        case .active: return "Active"
-        case .blocked: return "Blocked"
-        case .suspended: return "Suspended"
-        case .deleted: return "Deleted"
+        case .active: return "status_active".localized
+        case .blocked: return "status_blocked".localized
+        case .suspended: return "status_suspended".localized
+        case .deleted: return "status_deleted".localized
         }
     }
 }
@@ -105,8 +105,8 @@ enum GroupStatus: Int, Codable {
     
     var title: String {
         switch self {
-        case .active: return "Active"
-        case .archived: return "Archived"
+        case .active: return "status_active".localized
+        case .archived: return "status_archived".localized
         }
     }
 }
@@ -145,9 +145,9 @@ enum GroupRole: Int, Codable {
     
     var title: String {
         switch self {
-        case .owner: return "Owner"
-        case .admin: return "Admin"
-        case .member: return "Member"
+        case .owner: return "role_owner".localized
+        case .admin: return "role_admin".localized
+        case .member: return "role_member".localized
         }
     }
 }
@@ -219,8 +219,8 @@ enum ScopeType: Int, Codable {
 
     var title: String {
         switch self {
-        case .group: return "Group"
-        case .pair: return "Pair"
+        case .group: return "scope_group".localized
+        case .pair: return "scope_pair".localized
         }
     }
 }
@@ -255,8 +255,8 @@ enum SplitType: Int, Codable, CaseIterable {
     
     var title: String {
         switch self {
-        case .equal: return "Equal Split"
-        case .custom: return "Custom Split"
+        case .equal: return "split_equal".localized
+        case .custom: return "split_custom".localized
         }
     }
 }
@@ -299,10 +299,10 @@ enum ExpenseStatus: Int, Codable {
     
     var title: String {
         switch self {
-        case .draft: return "Draft"
-        case .finalized: return "Finalized"
-        case .settled: return "Settled"
-        case .closed: return "Closed"
+        case .draft: return "expense_draft".localized
+        case .finalized: return "expense_finalized".localized
+        case .settled: return "expense_settled".localized
+        case .closed: return "expense_closed".localized
         }
     }
 }
@@ -313,8 +313,8 @@ enum DebtFundingMode: Int, Codable, CaseIterable {
     
     var title: String {
         switch self {
-        case .perMember: return "Per Member"
-        case .totalTarget: return "Total Target"
+        case .perMember: return "funding_per_member".localized
+        case .totalTarget: return "funding_total_target".localized
         }
     }
 }
@@ -357,10 +357,10 @@ enum DebtStatus: Int, Codable {
     
     var title: String {
         switch self {
-        case .draft: return "Draft"
-        case .active: return "Active"
-        case .settled: return "Settled"
-        case .cancelled: return "Cancelled"
+        case .draft: return "debt_draft".localized
+        case .active: return "debt_active".localized
+        case .settled: return "debt_settled".localized
+        case .cancelled: return "debt_cancelled".localized
         }
     }
 }

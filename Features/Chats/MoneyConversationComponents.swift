@@ -732,9 +732,10 @@ struct MoneyChatComposer: View {
 
                 ZStack(alignment: .leading) {
                     if text.isEmpty {
-                        Text("Message")
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(palette.textSecondary)
+                        Text("message".localized)
+                            .font(.caption)
+                            .fontWeight(.bold)
+                            .foregroundStyle(Color.secondary)
                     }
 
                     TextField("", text: $text, axis: .vertical)

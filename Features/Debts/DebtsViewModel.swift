@@ -54,12 +54,12 @@ class DebtsViewModel: ObservableObject {
         note: String? = "Created from app"
     ) async -> Bool {
         guard !title.isEmpty, !amount.isEmpty, !lenderIds.isEmpty else {
-            errorMessage = "Title, Amount, and at least one lender are required"
+            errorMessage = "title_amount_lender_required".localized
             return false
         }
 
         guard case .group(let groupId) = scope else {
-            errorMessage = "Group debt creation is only available in groups"
+            errorMessage = "group_debt_only_in_groups".localized
             return false
         }
 
@@ -68,29 +68,29 @@ class DebtsViewModel: ObservableObject {
             let sanitizedAmount = MoneyCodec.minorUnits(fromMajorString: amount) ?? 0
             guard sanitizedAmount > 0 else {
                 isLoading = false
-                errorMessage = "Enter a valid amount"
+                errorMessage = "enter_valid_amount".localized
                 return false
             }
             let uniqueLenderIds = Array(Set(lenderIds.filter { $0 != borrowerId })).sorted()
             guard !uniqueLenderIds.isEmpty else {
                 isLoading = false
-                errorMessage = "Borrower cannot be a participant"
+                errorMessage = "borrower_cannot_be_participant".localized
                 return false
             }
             if splitType == .equal && sanitizedAmount < uniqueLenderIds.count {
                 isLoading = false
-                errorMessage = "Amount is too small for equal split"
+                errorMessage = "amount_too_small_equal".localized
                 return false
             }
             if splitType == .equal && sanitizedAmount % uniqueLenderIds.count != 0 {
                 isLoading = false
-                errorMessage = "For equal split, total amount must divide evenly across lenders"
+                errorMessage = "equal_split_divide_evenly".localized
                 return false
             }
             if splitType == .custom {
                 guard !customAmountsByLenderId.isEmpty else {
                     isLoading = false
-                    errorMessage = "Enter custom participant amounts"
+                    errorMessage = "enter_custom_amounts".localized
                     return false
                 }
 
@@ -100,7 +100,7 @@ class DebtsViewModel: ObservableObject {
                           let parsed = MoneyCodec.minorUnits(fromMajorString: raw),
                           parsed > 0 else {
                         isLoading = false
-                        errorMessage = "Each participant must have a valid custom amount"
+                        errorMessage = "custom_amount_invalid".localized
                         return false
                     }
                     customSum += parsed
@@ -108,7 +108,7 @@ class DebtsViewModel: ObservableObject {
 
                 guard customSum == sanitizedAmount else {
                     isLoading = false
-                    errorMessage = "Custom participant amounts must match total amount"
+                    errorMessage = "custom_amounts_total_mismatch".localized
                     return false
                 }
             }
@@ -149,12 +149,12 @@ class DebtsViewModel: ObservableObject {
 
     func createPairDebt(title: String, amount: String, mode: DebtMode = .repayExact, note: String? = nil) async -> Bool {
         guard !title.isEmpty, !amount.isEmpty else {
-            errorMessage = "Title and Amount are required"
+            errorMessage = "title_amount_required".localized
             return false
         }
 
         guard case .pair(let pairId) = scope else {
-            errorMessage = "Pair debt creation is only available in pairs"
+            errorMessage = "pair_debt_only_in_pairs".localized
             return false
         }
 
@@ -211,7 +211,7 @@ class DebtsViewModel: ObservableObject {
     func payDebt(debtId: Int, amount: String) async -> Bool {
         let sanitizedAmount = MoneyCodec.minorUnits(fromMajorString: amount) ?? 0
         guard sanitizedAmount > 0 else {
-            errorMessage = "Enter a valid amount"
+            errorMessage = "enter_valid_amount".localized
             return false
         }
 

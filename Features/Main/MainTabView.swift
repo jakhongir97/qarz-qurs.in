@@ -135,7 +135,7 @@ struct AssistantOrbButton: View {
             .scaleEffect(glowPulse ? 1.03 : 1.0)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("AI Assistant")
+        .accessibilityLabel("tab_ai_assistant".localized)
         .onAppear {
             withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true)) {
                 glowPulse = true
@@ -167,9 +167,9 @@ struct VIAssistantView: View {
                 .frame(width: 34, height: 34)
                 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("AI Assistant")
-                        .font(.headline)
-                    Text("Ask anything")
+                    Text("tab_ai_assistant".localized)
+                        .font(.body)
+                    Text("ai_ask_hint".localized)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }

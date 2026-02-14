@@ -17,7 +17,7 @@ class UsersViewModel: ObservableObject {
             users = response.data
             isLoading = false
         } catch {
-            errorMessage = "Failed to load users"
+            errorMessage = "error_load_users".localized
             isLoading = false
         }
     }

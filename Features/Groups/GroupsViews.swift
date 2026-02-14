@@ -16,11 +16,11 @@ struct GroupsListView: View {
             } else if viewModel.groups.isEmpty {
                 // Empty State
                 ContentUnavailableView {
-                    Label("No Groups Yet", systemImage: "person.3.fill")
+                    Label("no_groups_yet".localized, systemImage: "person.3.fill")
                 } description: {
-                    Text("Create a group to start splitting expenses")
+                    Text("create_group_start".localized)
                 } actions: {
-                    Button("Create Group") {
+                    Button("create_group".localized) {
                         showCreateSheet = true
                     }
                 }
@@ -45,7 +45,7 @@ struct GroupsListView: View {
                 .scrollContentBackground(.hidden)
             }
         }
-        .navigationTitle("Groups")
+        .navigationTitle("groups_title".localized)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
@@ -105,7 +105,7 @@ struct GroupRow: View {
                     .lineLimit(1)
                 
                 // Description
-                Text(group.description ?? "No description")
+                Text(group.description ?? "no_description".localized)
                     .font(.system(size: 14))
                     .foregroundStyle(Color(hex: "8E8E93"))
                     .lineLimit(1)

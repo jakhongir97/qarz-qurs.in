@@ -92,7 +92,7 @@ class ExpensesViewModel: ObservableObject {
     func payExpense(expenseId: Int, amount: String) async -> Bool {
         let sanitizedAmount = MoneyCodec.minorUnits(fromMajorString: amount) ?? 0
         guard sanitizedAmount > 0 else {
-            errorMessage = "Enter a valid amount"
+            errorMessage = "enter_valid_amount".localized
             return false
         }
 
@@ -129,8 +129,12 @@ class ExpensesViewModel: ObservableObject {
         bundleId: Int? = nil
     ) async -> Bool {
         let sanitizedAmount = MoneyCodec.minorUnits(fromMajorString: amount) ?? 0
-        guard !title.isEmpty, sanitizedAmount > 0 else {
-            errorMessage = "Title and Amount are required"
+        guard !title.isEmpty, !amount.isEmpty else {
+            errorMessage = "title_amount_required".localized
+            return false
+        }
+        guard !participants.isEmpty else {
+            errorMessage = "select_participant".localized
             return false
         }
 
@@ -144,14 +148,14 @@ class ExpensesViewModel: ObservableObject {
         var customSharesMinorByUserId: [Int: Int] = [:]
         if splitType == .custom {
             guard !customSharesByUserId.isEmpty else {
-                errorMessage = "Enter custom shares"
+                errorMessage = "enter_custom_shares".localized
                 return false
             }
             for participantId in uniqueParticipants {
                 guard let raw = customSharesByUserId[participantId],
                       let parsed = MoneyCodec.minorUnits(fromMajorString: raw),
                       parsed > 0 else {
-                    errorMessage = "Each participant must have a valid share"
+                    errorMessage = "custom_share_invalid".localized
                     return false
                 }
                 customSharesMinorByUserId[participantId] = parsed
@@ -159,7 +163,7 @@ class ExpensesViewModel: ObservableObject {
 
             let customTotal = customSharesMinorByUserId.values.reduce(0, +)
             guard customTotal == sanitizedAmount else {
-                errorMessage = "Custom shares must add up to the planned amount"
+                errorMessage = "error_custom_shares_total".localized
                 return false
             }
         }
@@ -321,45 +325,49 @@ class ExpensesViewModel: ObservableObject {
 
         let pairResponse: PairEnvelope = try await APIClient.shared.request(.pair(id: pairId))
         let userIds = Array(Set((pairResponse.pair.users ?? []).map(\.id))).sorted()
-        guard userIds.count == 2 else {
+        let pairUsers = (pairResponse.pair.users ?? []).reduce((PairUser?, PairUser?)(nil, nil)) { (acc, user) in
+            if acc.0 == nil { return (user, acc.1) }
+            if acc.1 == nil { return (acc.0, user) }
+            return acc
+        }
+        guard let u1 = pairUsers.0, let u2 = pairUsers.1 else {
             throw NSError(
                 domain: "ExpensesViewModel",
-                code: 1,
-                userInfo: [NSLocalizedDescriptionKey: "Could not resolve both pair users for custom split."]
+                code: 400,
+                userInfo: [NSLocalizedDescriptionKey: "pair_split_both".localized]
             )
         }
-
-        let providedIds = Set(participants)
-        guard providedIds.isEmpty || providedIds == Set(userIds) else {
-            throw NSError(
-                domain: "ExpensesViewModel",
-                code: 2,
-                userInfo: [NSLocalizedDescriptionKey: "Custom pair split must include both pair users."]
-            )
-        }
-
+        
         let shares: [Int: Int]
         if customSharesMinorByUserId.isEmpty {
             shares = distributeAmount(amount, across: userIds)
         } else {
-            var parsed: [Int: Int] = [:]
-            for userId in userIds {
-                guard let value = customSharesMinorByUserId[userId], value > 0 else {
-                    throw NSError(
-                        domain: "ExpensesViewModel",
-                        code: 3,
-                        userInfo: [NSLocalizedDescriptionKey: "Each pair participant must have a valid custom share."]
-                    )
-                }
-                parsed[userId] = value
-            }
-
-            let total = parsed.values.reduce(0, +)
-            guard total == amount else {
+            guard customSharesMinorByUserId.keys.contains(u1.id) && customSharesMinorByUserId.keys.contains(u2.id) else {
                 throw NSError(
                     domain: "ExpensesViewModel",
-                    code: 4,
-                    userInfo: [NSLocalizedDescriptionKey: "Custom shares must add up to the amount."]
+                    code: 400,
+                    userInfo: [NSLocalizedDescriptionKey: "pair_split_inclusive".localized]
+                )
+            }
+            
+            var parsed: [Int: Int] = [:]
+            var totalCustom = 0
+            for (uid, val) in customSharesMinorByUserId {
+                guard val > 0 else {
+                    throw NSError(
+                        domain: "ExpensesViewModel",
+                        code: 400,
+                        userInfo: [NSLocalizedDescriptionKey: "custom_share_invalid".localized]
+                    )
+                }
+                parsed[uid] = val
+                totalCustom += val
+            }
+            if totalCustom != amount {
+                throw NSError(
+                    domain: "ExpensesViewModel",
+                    code: 400,
+                    userInfo: [NSLocalizedDescriptionKey: "custom_share_sum_mismatch".localized]
                 )
             }
             shares = parsed

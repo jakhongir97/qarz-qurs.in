@@ -18,7 +18,7 @@ struct ExpensesListView: View {
             if viewModel.isLoading {
                 ProgressView()
             } else if viewModel.expenses.isEmpty {
-                Text("No Expenses")
+                Text("no_expenses".localized)
                     .foregroundColor(AppColors.textSecondary)
             } else {
                 List {

@@ -39,15 +39,15 @@ struct Step1PhoneView: View {
                 AuthHeroBadge(icon: "phone.fill", metrics: metrics)
 
                 AuthTitleBlock(
-                    title: "Enter your phone",
-                    subtitle: "We will send a secure 6-digit code to continue.",
+                    title: "enter_phone".localized,
+                    subtitle: "secure_code_message".localized,
                     metrics: metrics
                 )
 
                 AuthCard(metrics: metrics) {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 6) {
-                            AuthFieldLabel("REGION")
+                            AuthFieldLabel("region".localized)
                             Text("+998")
                                 .font(.system(size: 19, weight: .semibold, design: .rounded))
                                 .foregroundStyle(OnboardingColors.textPrimary)
@@ -61,7 +61,7 @@ struct Step1PhoneView: View {
                             .frame(maxHeight: .infinity)
 
                         VStack(alignment: .leading, spacing: 6) {
-                            AuthFieldLabel("PHONE NUMBER")
+                            AuthFieldLabel("phone_number".localized)
                             Text(viewModel.phone.isEmpty ? "00 000 00 00" : viewModel.formattedPhone)
                                 .font(.system(size: 20, weight: .semibold, design: .rounded))
                                 .foregroundStyle(viewModel.phone.isEmpty
@@ -87,7 +87,7 @@ struct Step1PhoneView: View {
                 )
 
                 AuthPrimaryButton(
-                    title: "Send Code",
+                    title: "send_code".localized,
                     isLoading: viewModel.isLoading,
                     isEnabled: viewModel.phone.count >= 9,
                     metrics: metrics
@@ -111,8 +111,8 @@ struct VerifyOTPView: View {
                 AuthHeroBadge(icon: "lock.shield.fill", metrics: metrics)
 
                 AuthTitleBlock(
-                    title: "Verify your phone",
-                    subtitle: "Enter the code sent to +998 \(viewModel.formattedPhone)",
+                    title: "verify_phone".localized,
+                    subtitle: String(format: "enter_code_sent_to".localized, "+998 \(viewModel.formattedPhone)"),
                     metrics: metrics
                 )
 
@@ -130,12 +130,12 @@ struct VerifyOTPView: View {
                 )
 
                 VStack(spacing: metrics.bottomSpacing) {
-                    AuthSecondaryButton(title: "Resend Code", metrics: metrics) {
+                    AuthSecondaryButton(title: "resend_code".localized, metrics: metrics) {
                         Task { await viewModel.requestOTP() }
                     }
 
                     AuthPrimaryButton(
-                        title: "Verify",
+                        title: "verify".localized,
                         isLoading: viewModel.isLoading,
                         isEnabled: viewModel.otpCode.count == 6,
                         metrics: metrics
@@ -161,19 +161,19 @@ struct ProfileSetupView: View {
                 AuthHeroBadge(icon: "person.crop.circle.badge.plus", metrics: metrics)
 
                 AuthTitleBlock(
-                    title: "Set your name",
-                    subtitle: "Your name will be visible to your contacts.",
+                    title: "set_name".localized,
+                    subtitle: "name_visible_message".localized,
                     metrics: metrics
                 )
 
                 AuthCard(metrics: metrics) {
                     VStack(alignment: .leading, spacing: 8) {
-                        AuthFieldLabel("FULL NAME")
+                        AuthFieldLabel("full_name".localized)
 
                         TextField(
                             "",
                             text: $viewModel.fullName,
-                            prompt: Text("Enter your full name").foregroundColor(OnboardingColors.textSecondary)
+                            prompt: Text("enter_full_name".localized).foregroundColor(OnboardingColors.textSecondary)
                         )
                         .font(.system(size: 19, weight: .semibold, design: .rounded))
                         .foregroundStyle(OnboardingColors.textPrimary)
@@ -192,7 +192,7 @@ struct ProfileSetupView: View {
         } bottom: { metrics in
             VStack(spacing: metrics.bottomSpacing) {
                 AuthPrimaryButton(
-                    title: "Continue",
+                    title: "continue".localized,
                     isLoading: viewModel.isLoading,
                     isEnabled: !viewModel.fullName.isEmpty,
                     metrics: metrics
@@ -200,7 +200,7 @@ struct ProfileSetupView: View {
                     Task { await viewModel.updateProfile(appState: appState) }
                 }
 
-                AuthSecondaryButton(title: "Skip for now", metrics: metrics) {
+                AuthSecondaryButton(title: "skip_for_now".localized, metrics: metrics) {
                     Task { await viewModel.skipProfileSetup(appState: appState) }
                 }
             }
@@ -223,27 +223,27 @@ struct Step4ContactsSyncView: View {
                 AuthHeroBadge(icon: "person.2.fill", metrics: metrics)
 
                 AuthTitleBlock(
-                    title: "Sync your contacts",
-                    subtitle: "Find friends already on Qarz-Qurs. You can continue without syncing.",
+                    title: "sync_contacts".localized,
+                    subtitle: "find_friends_message".localized,
                     metrics: metrics
                 )
 
                 AuthCard(metrics: metrics) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Contact sync only uploads normalized phone numbers for matching.")
+                        Text("contact_sync_info".localized)
                             .font(.system(size: 14, weight: .medium))
                             .foregroundStyle(OnboardingColors.textSecondary)
 
                         if !contactsViewModel.contacts.isEmpty {
                             let count = contactsViewModel.contacts.count
-                            let suffix = count == 1 ? "" : "s"
-                            Text("You already have \(count) synced contact\(suffix).")
+                            // let suffix = count == 1 ? "" : "s" // Logic handled by string format if needed, or simple count
+                            Text(String(format: "synced_contacts_count".localized, count))
                                 .font(.system(size: 14, weight: .semibold))
                                 .foregroundStyle(OnboardingColors.textPrimary)
                         }
 
                         if let message = contactsViewModel.syncStatusMessage {
-                            Text(message)
+                            Text(message) // Status messages might come from logic, ensure they are localized there too or here
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundStyle(OnboardingColors.textSecondary)
                         }
@@ -251,12 +251,12 @@ struct Step4ContactsSyncView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Synced contacts")
+                    Text("synced_contacts".localized)
                         .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(OnboardingColors.textPrimary)
 
                     if contactsViewModel.contacts.isEmpty && !contactsViewModel.isLoading {
-                        Text("No synced contacts yet.")
+                        Text("no_synced_contacts".localized)
                             .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(OnboardingColors.textSecondary)
                     } else {
@@ -283,7 +283,7 @@ struct Step4ContactsSyncView: View {
         } bottom: { metrics in
             VStack(spacing: metrics.bottomSpacing) {
                 AuthSecondaryButton(
-                    title: contactsViewModel.isLoading ? "Syncing..." : "Sync Contacts",
+                    title: contactsViewModel.isLoading ? "syncing".localized : "contacts_sync_button".localized,
                     metrics: metrics
                 ) {
                     Task { await contactsViewModel.syncDeviceContacts() }
@@ -291,7 +291,7 @@ struct Step4ContactsSyncView: View {
                 .disabled(contactsViewModel.isLoading || viewModel.isLoading)
 
                 AuthPrimaryButton(
-                    title: "Continue",
+                    title: "continue".localized,
                     isLoading: viewModel.isLoading,
                     isEnabled: true,
                     metrics: metrics

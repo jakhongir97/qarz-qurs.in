@@ -21,23 +21,23 @@ struct ChatsView: View {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 20) {
                     ChatsOverviewCard(
-                        title: "Money Chats",
+                        title: "money_chats_title".localized,
                         subtitle: totalChatCount == 0
-                            ? "Start with a direct chat or create a group."
-                            : "\(totalChatCount) active chats • \(unsettledChatCount) need attention",
-                        metric: unsettledChatCount == 0 ? "All Settled" : "\(unsettledChatCount) Open",
+                            ? "start_chat_hint".localized
+                            : String(format: "chats_status_format".localized, totalChatCount, unsettledChatCount),
+                        metric: unsettledChatCount == 0 ? "all_settled".localized : String(format: "open_chats_count".localized, unsettledChatCount),
                         metricColor: unsettledChatCount == 0 ? AppColors.success : AppColors.warning
                     )
 
-                    ChatsSectionHeader(title: "Direct Messages", subtitle: "One-on-one settlements")
+                    ChatsSectionHeader(title: "section_direct_messages".localized, subtitle: "direct_messages_subtitle".localized)
 
                     if pairsViewModel.isLoading && pairsViewModel.pairs.isEmpty {
-                        ChatsLoadingCard(title: "Loading direct chats...")
+                        ChatsLoadingCard(title: "loading_direct_chats".localized)
                     } else if pairsViewModel.pairs.isEmpty {
                         ChatsEmptyCard(
-                            title: "No direct chats yet",
-                            subtitle: "Start a money conversation with a contact.",
-                            buttonTitle: "Start Chat",
+                            title: "no_direct_chats".localized,
+                            subtitle: "start_chat_desc".localized,
+                            buttonTitle: "start_chat_button".localized,
                             action: { showContacts = true }
                         )
                     } else {
@@ -54,7 +54,7 @@ struct ChatsView: View {
                                         title: pairDisplayName(pair),
                                         subtitle: summary.text,
                                         subtitleColor: summary.color,
-                                        typeLabel: "PAIR",
+                                        typeLabel: "type_pair".localized,
                                         typeColor: Color(hex: "3B82F6")
                                     )
                                 }
@@ -63,15 +63,15 @@ struct ChatsView: View {
                         }
                     }
 
-                    ChatsSectionHeader(title: "Group Chats", subtitle: "Shared expenses and debts")
+                    ChatsSectionHeader(title: "section_group_chats".localized, subtitle: "group_chats_subtitle".localized)
 
                     if groupsViewModel.isLoading && groupsViewModel.groups.isEmpty {
-                        ChatsLoadingCard(title: "Loading group chats...")
+                        ChatsLoadingCard(title: "loading_group_chats".localized)
                     } else if groupsViewModel.groups.isEmpty {
                         ChatsEmptyCard(
-                            title: "No groups yet",
-                            subtitle: "Create a group to start money conversations.",
-                            buttonTitle: "Create Group",
+                            title: "no_groups_yet".localized,
+                            subtitle: "create_group_desc".localized,
+                            buttonTitle: "create_group_button".localized,
                             action: { showCreateGroup = true }
                         )
                     } else {
@@ -88,7 +88,7 @@ struct ChatsView: View {
                                         title: group.title,
                                         subtitle: summary.text,
                                         subtitleColor: summary.color,
-                                        typeLabel: "GROUP",
+                                        typeLabel: "type_group".localized,
                                         typeColor: Color(hex: "10B981")
                                     )
                                 }
@@ -102,20 +102,20 @@ struct ChatsView: View {
                 .padding(.bottom, 24)
             }
         }
-        .navigationTitle("Chats")
+        .navigationTitle("chats_title".localized)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button {
                         showContacts = true
                     } label: {
-                        Label("New Direct Chat", systemImage: "person.crop.circle.badge.plus")
+                        Label("new_direct_chat".localized, systemImage: "person.crop.circle.badge.plus")
                     }
 
                     Button {
                         showCreateGroup = true
                     } label: {
-                        Label("New Group Chat", systemImage: "person.3.fill")
+                        Label("new_group_chat".localized, systemImage: "person.3.fill")
                     }
                 } label: {
                     Image(systemName: "plus")
@@ -182,15 +182,15 @@ struct ChatsView: View {
 
         if let currentUserId = appState.currentUser?.id {
             if let otherId = [pair.userMinId, pair.userMaxId].compactMap({ $0 }).first(where: { $0 != currentUserId }) {
-                return "User #\(otherId)"
+                return String(format: "user_id_format".localized, otherId)
             }
         }
 
         if let knownId = pair.userMinId ?? pair.userMaxId {
-            return "User #\(knownId)"
+            return String(format: "user_id_format".localized, knownId)
         }
 
-        return "User"
+        return "user_default_name".localized
     }
 
     private func cleanedName(_ raw: String?) -> String? {
@@ -201,7 +201,7 @@ struct ChatsView: View {
 
     private func pairSummary(for pair: Pair) -> ChatListSummary {
         let fallback = ChatListSummary(
-            text: "Draft, finalize, and settle in chat",
+            text: "chat_default_description".localized,
             color: .secondary
         )
         guard let balance = pairBalance(for: pair) else { return fallback }
@@ -210,7 +210,7 @@ struct ChatsView: View {
 
     private func groupSummary(for group: AppGroup) -> ChatListSummary {
         let fallback = ChatListSummary(
-            text: group.description ?? "Draft, finalize, and settle in chat",
+            text: group.description ?? "chat_default_description".localized,
             color: .secondary
         )
         guard let balance = groupBalance(for: group) else { return fallback }
@@ -243,17 +243,17 @@ struct ChatsView: View {
         let net = balance.gets - balance.owes
         if net > 0 {
             return ChatListSummary(
-                text: "You get \(formatMinorCurrency(net))",
+                text: String(format: "you_get_format".localized, formatMinorCurrency(net)),
                 color: AppColors.success
             )
         }
         if net < 0 {
             return ChatListSummary(
-                text: "You owe \(formatMinorCurrency(-net))",
+                text: String(format: "you_owe".localized, formatMinorCurrency(-net)),
                 color: AppColors.error
             )
         }
-        return ChatListSummary(text: "Settled", color: .secondary)
+        return ChatListSummary(text: "settled".localized, color: .secondary)
     }
 
     private func formatMinorCurrency(_ minorAmount: Int) -> String {

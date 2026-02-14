@@ -14,7 +14,7 @@ struct ExpensePaymentView: View {
 
                 VStack(spacing: 24) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("AMOUNT (UZS)")
+                        Text("amount_uzs".localized)
                             .font(.system(size: 11, weight: .bold))
                             .tracking(1.5)
                             .foregroundStyle(Color(hex: "8E8E93"))
@@ -43,7 +43,7 @@ struct ExpensePaymentView: View {
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 56)
                         } else {
-                            Text("Confirm Payment")
+                            Text("confirm_payment".localized)
                                 .font(.system(size: 17, weight: .bold))
                                 .foregroundStyle(.black)
                                 .frame(maxWidth: .infinity)
@@ -57,12 +57,12 @@ struct ExpensePaymentView: View {
                 }
                 .padding(24)
             }
-            .navigationTitle("Pay Expense")
+            .navigationTitle("pay_expense".localized)
             .navigationBarTitleDisplayMode(.inline)
             .scrollDismissesKeyboard(.interactively)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("cancel".localized) { dismiss() }
                         .foregroundStyle(Color(hex: "8E8E93"))
                 }
             }
@@ -122,7 +122,7 @@ struct ExpenseDetailView: View {
 
                     VStack(alignment: .leading, spacing: 16) {
                         HStack {
-                            Text("Split Type:")
+                            Text("split_type".localized + ":")
                                 .font(.system(size: 13, weight: .bold))
                                 .foregroundStyle(Color(hex: "8E8E93"))
                             Spacer()
@@ -132,7 +132,7 @@ struct ExpenseDetailView: View {
                         }
 
                         HStack {
-                            Text("Planned Amount:")
+                            Text("planned_amount_label".localized + ":")
                                 .font(.system(size: 13, weight: .bold))
                                 .foregroundStyle(Color(hex: "8E8E93"))
                             Spacer()
@@ -143,7 +143,7 @@ struct ExpenseDetailView: View {
 
                         if let remaining = currentExpense.remainingAmount {
                             HStack {
-                                Text("Remaining:")
+                                Text("remaining".localized)
                                     .font(.system(size: 13, weight: .bold))
                                     .foregroundStyle(Color(hex: "8E8E93"))
                                 Spacer()
@@ -160,7 +160,7 @@ struct ExpenseDetailView: View {
 
                     if !viewModel.payments.isEmpty {
                         VStack(alignment: .leading, spacing: 12) {
-                            Text("PAYMENTS")
+                            Text("payments".localized)
                                 .font(.system(size: 11, weight: .bold))
                                 .tracking(1.5)
                                 .foregroundStyle(Color(hex: "8E8E93"))
@@ -177,7 +177,7 @@ struct ExpenseDetailView: View {
 
                     if let nextStep = expenseNextStep(for: currentExpense.status) {
                         MoneyNextStepCard(
-                            title: "Next Step",
+                            title: "next_step".localized,
                             subtitle: nextStep.subtitle,
                             buttonTitle: nextStep.buttonTitle,
                             isLoading: viewModel.isLoading,
@@ -187,14 +187,14 @@ struct ExpenseDetailView: View {
                     }
 
                     if currentExpense.status == .finalized && suggestedPayAmount == nil {
-                        Text("No open obligations for you on this expense right now.")
+                        Text("no_open_obligations".localized)
                             .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 24)
                     }
 
                     if currentExpense.status == .closed {
-                        Text("This expense is closed.")
+                        Text("expense_closed".localized)
                             .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 24)
@@ -204,7 +204,7 @@ struct ExpenseDetailView: View {
                 }
             }
         }
-        .navigationTitle("Expense Details")
+        .navigationTitle("expense_details".localized)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showPaymentSheet, onDismiss: {
             Task {
@@ -244,7 +244,7 @@ struct ExpenseDetailView: View {
         case .closed: stage = 3
         }
 
-        let labels = ["Drafted", "Finalized", "Settled", "Closed"]
+        let labels = ["status_drafted".localized, "status_finalized".localized, "status_settled".localized, "status_closed".localized]
         return labels.enumerated().map { index, label in
             MoneyFlowStep(
                 id: label,
@@ -260,22 +260,22 @@ struct ExpenseDetailView: View {
         case .draft:
             guard currentExpense.creatorId == currentUserId else { return nil }
             return (
-                "Finalize to create obligations and start payment tracking.",
-                "Finalize Expense",
+                "finalize_desc".localized,
+                "finalize_expense".localized,
                 { Task { _ = await viewModel.finalizeExpense(expenseId: currentExpense.id) } }
             )
         case .finalized:
             guard suggestedPayAmount != nil else { return nil }
             return (
-                "Submit payments as they happen. Progress updates automatically.",
-                "Make Payment",
+                "make_payment_desc".localized,
+                "make_payment".localized,
                 { showPaymentSheet = true }
             )
         case .settled:
             guard currentExpense.creatorId == currentUserId else { return nil }
             return (
-                "Everything is paid. Close the expense to complete the thread.",
-                "Close Expense",
+                "close_desc".localized,
+                "close_expense".localized,
                 { Task { _ = await viewModel.closeExpense(expenseId: currentExpense.id) } }
             )
         case .closed:
@@ -303,7 +303,7 @@ private struct ExpensePaymentRow: View {
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Payment")
+                Text("payment".localized)
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.white)
 

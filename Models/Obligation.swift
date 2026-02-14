@@ -59,9 +59,9 @@ enum ObligationSourceType: Int, Codable {
     
     var title: String {
         switch self {
-        case .debt: return "Debt"
-        case .expense: return "Expense"
-        case .expenseBundle: return "Expense Bundle"
+        case .debt: return "obligation_type_debt".localized
+        case .expense: return "obligation_type_expense".localized
+        case .expenseBundle: return "obligation_type_bundle".localized
         }
     }
 }
@@ -100,9 +100,9 @@ enum ObligationStatus: Int, Codable {
     
     var title: String {
         switch self {
-        case .open: return "Open"
-        case .settled: return "Settled"
-        case .closed: return "Closed"
+        case .open: return "obligation_status_open".localized
+        case .settled: return "settled".localized
+        case .closed: return "obligation_status_closed".localized
         }
     }
 }

@@ -78,11 +78,11 @@ struct CreateDebtView: View {
                                     .foregroundStyle(Color(hex: "F59E0B"))
                             }
 
-                            Text("New Debt Draft")
+                            Text("new_debt_draft".localized)
                                 .font(.system(size: 23, weight: .bold))
                                 .foregroundStyle(.primary)
 
-                            Text("Create a group debt and select lenders.")
+                            Text("create_debt_subtitle".localized)
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundStyle(palette.textSecondary)
                         }
@@ -92,17 +92,17 @@ struct CreateDebtView: View {
 
                         VStack(spacing: 14) {
                             debtField(
-                                title: "Title",
-                                placeholder: "Loan for trip",
+                                title: "title".localized,
+                                placeholder: "placeholder_loan".localized,
                                 text: $title
                             )
 
                             VStack(alignment: .leading, spacing: 8) {
-                                Text("Mode")
+                                Text("mode".localized)
                                     .font(.system(size: 12, weight: .semibold))
                                     .foregroundStyle(palette.textSecondary)
 
-                                Picker("Mode", selection: $mode) {
+                                Picker("mode".localized, selection: $mode) {
                                     ForEach(DebtMode.allCases, id: \.self) { option in
                                         Text(option.title).tag(option)
                                     }
@@ -114,11 +114,11 @@ struct CreateDebtView: View {
                             }
 
                             VStack(alignment: .leading, spacing: 8) {
-                                Text("Split Type")
+                                Text("split_type".localized)
                                     .font(.system(size: 12, weight: .semibold))
                                     .foregroundStyle(palette.textSecondary)
 
-                                Picker("Split Type", selection: $splitType) {
+                                Picker("split_type".localized, selection: $splitType) {
                                     ForEach(SplitType.allCases, id: \.self) { split in
                                         Text(split.title).tag(split)
                                     }
@@ -131,7 +131,7 @@ struct CreateDebtView: View {
 
                             if splitType == .equal {
                                 debtField(
-                                    title: "Per Member Amount (UZS)",
+                                    title: "per_member_amount".localized,
                                     placeholder: "0",
                                     text: $perMemberAmount,
                                     keyboard: .decimalPad
@@ -143,10 +143,10 @@ struct CreateDebtView: View {
                             } label: {
                                 HStack {
                                     VStack(alignment: .leading, spacing: 4) {
-                                        Text("Lenders")
+                                        Text("lenders".localized)
                                             .font(.system(size: 12, weight: .semibold))
                                             .foregroundStyle(palette.textSecondary)
-                                        Text(selectedMemberIds.isEmpty ? "Select lenders" : "\(selectedMemberIds.count) selected")
+                                        Text(selectedMemberIds.isEmpty ? "select_lenders".localized : String(format: "lenders_selected_count".localized, selectedMemberIds.count))
                                             .font(.system(size: 15, weight: .semibold))
                                             .foregroundStyle(.primary)
                                     }
@@ -172,7 +172,7 @@ struct CreateDebtView: View {
 
                         if splitType == .custom, !selectedMemberIds.isEmpty {
                             VStack(alignment: .leading, spacing: 10) {
-                                Text("Custom Amounts")
+                                Text("custom_amounts".localized)
                                     .font(.system(size: 14, weight: .bold))
                                     .foregroundStyle(.primary)
 
@@ -208,7 +208,7 @@ struct CreateDebtView: View {
 
                         if let totalAmountPreviewText {
                             HStack {
-                                Text("Total Amount")
+                                Text("total_amount".localized)
                                     .font(.system(size: 13, weight: .semibold))
                                     .foregroundStyle(palette.textSecondary)
                                 Spacer()
@@ -265,7 +265,7 @@ struct CreateDebtView: View {
                         } else {
                             Image(systemName: "checkmark.circle.fill")
                                 .font(.system(size: 15, weight: .bold))
-                            Text("Create Debt")
+                            Text("create_debt_button".localized)
                                 .font(.system(size: 16, weight: .bold))
                         }
                     }
@@ -286,7 +286,7 @@ struct CreateDebtView: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
             }
-            .navigationTitle("New Debt")
+            .navigationTitle("new_debt_title".localized)
             .navigationBarTitleDisplayMode(.inline)
             .scrollDismissesKeyboard(.interactively)
             .sheet(isPresented: $showMemberSelection) {
@@ -298,7 +298,7 @@ struct CreateDebtView: View {
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("cancel".localized) { dismiss() }
                         .foregroundStyle(.secondary)
                 }
             }
@@ -360,10 +360,10 @@ struct SelectLendersView: View {
                         Image(systemName: "person.2.slash")
                             .font(.system(size: 24, weight: .bold))
                             .foregroundStyle(palette.textSecondary)
-                        Text("No members available")
+                        Text("no_members_available_title".localized)
                             .font(.system(size: 16, weight: .bold))
                             .foregroundStyle(.primary)
-                        Text("Add members to the group first.")
+                        Text("add_members_first".localized)
                             .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(palette.textSecondary)
                     }
@@ -431,16 +431,16 @@ struct SelectLendersView: View {
                     }
                 }
             }
-            .navigationTitle("Select Lenders")
+            .navigationTitle("select_lenders_title".localized)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button("done".localized) { dismiss() }
                         .disabled(selectedMemberIds.isEmpty)
                 }
 
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("cancel".localized) { dismiss() }
                         .foregroundStyle(.secondary)
                 }
             }
@@ -449,7 +449,7 @@ struct SelectLendersView: View {
 
     private func displayName(for member: GroupMember) -> String {
         let trimmed = member.fullName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return trimmed.isEmpty ? "User #\(member.userId)" : trimmed
+        return trimmed.isEmpty ? String(format: "user_id_format".localized, member.userId) : trimmed
     }
 
     private func initials(for member: GroupMember) -> String {

@@ -163,7 +163,7 @@ class AuthViewModel: ObservableObject {
             }
         } catch {
             isLoading = false
-            errorMessage = "Failed to update profile"
+            errorMessage = "error_update_profile".localized
             print("Profile update error: \(error)")
         }
     }
@@ -183,7 +183,7 @@ class AuthViewModel: ObservableObject {
             }
         } catch {
             isLoading = false
-            errorMessage = "Failed to fetch user data"
+            errorMessage = "error_fetch_user".localized
             print("Skip profile error: \(error)")
         }
     }
@@ -213,7 +213,7 @@ class AuthViewModel: ObservableObject {
             appState.login(token: token, user: user)
         } catch {
             isLoading = false
-            errorMessage = "Failed to complete sign in"
+            errorMessage = "failed_complete_signin".localized
             print("Complete auth error: \(error)")
         }
     }

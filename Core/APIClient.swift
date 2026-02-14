@@ -11,15 +11,15 @@ enum APIError: Error, LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalidURL:
-            return "Invalid request URL."
+            return "invalid_url".localized
         case .noData:
-            return "No data received from server."
+            return "no_data".localized
         case .decodingError:
-            return "Failed to decode server response."
+            return "decoding_error".localized
         case .serverError(let message):
             return message
         case .unauthorized:
-            return "Session expired. Please log in again."
+            return "session_expired".localized
         }
     }
 }
@@ -138,7 +138,7 @@ class APIClient: ObservableObject {
                 return "Server error [\(code)]"
             }
         }
-        return "Request failed with status \(statusCode)."
+        return String(format: "request_failed".localized, statusCode)
     }
     func logJSON(_ data: Data?, label: String) {
         guard let data = data, !data.isEmpty else { return }

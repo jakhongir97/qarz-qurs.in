@@ -31,23 +31,26 @@ struct BundleAddItemsView: View {
                 } else {
                     ScrollView {
                         VStack(spacing: 16) {
-                            VStack(spacing: 8) {
-                                Text("Add Expenses")
-                                    .font(.system(size: 22, weight: .bold))
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("add_expenses".localized)
+                                    .font(.title2)
+                                    .fontWeight(.bold)
                                     .foregroundStyle(.white)
 
-                                Text("Select expenses to include")
-                                    .font(.system(size: 13, weight: .medium))
+                                Text("select_expenses_subtitle".localized)
+                                    .font(.subheadline)
                                     .foregroundStyle(Color(hex: "8E8E93"))
                             }
                             .padding(.top, 12)
 
                             if expensesViewModel.expenses.isEmpty {
-                                Text("No expenses available yet.")
+                                Spacer()
+                                Text("no_expenses_available".localized)
                                     .font(.system(size: 13, weight: .medium))
                                     .foregroundStyle(Color(hex: "8E8E93"))
                                     .frame(maxWidth: .infinity, alignment: .center)
                                     .padding(.vertical, 24)
+                                Spacer()
                             } else {
                                 VStack(spacing: 12) {
                                     ForEach(expensesViewModel.expenses) { expense in
@@ -77,8 +80,9 @@ struct BundleAddItemsView: View {
                                                     .foregroundStyle(.white)
 
                                                 if isAdded {
-                                                    Text("Added")
-                                                        .font(.system(size: 11, weight: .bold))
+                                                    Text("added".localized)
+                                                        .font(.caption)
+                                                        .fontWeight(.bold)
                                                         .foregroundStyle(.black)
                                                         .padding(.horizontal, 8)
                                                         .padding(.vertical, 4)
@@ -122,7 +126,7 @@ struct BundleAddItemsView: View {
                                     } else {
                                         Image(systemName: "plus.circle.fill")
                                             .font(.system(size: 18, weight: .bold))
-                                        Text("Add Selected")
+                                        Text("add_selected".localized)
                                             .font(.system(size: 16, weight: .bold))
                                     }
                                 }
@@ -144,7 +148,7 @@ struct BundleAddItemsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                    Button("close".localized) { dismiss() }
                         .foregroundStyle(Color(hex: "8E8E93"))
                 }
             }

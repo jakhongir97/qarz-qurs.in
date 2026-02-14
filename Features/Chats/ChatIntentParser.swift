@@ -309,12 +309,12 @@ struct ChatIntentParser {
         isBorrowerCurrentUser: Bool,
         fallbackName: String?
     ) -> String {
-        let name = counterpartyName ?? fallbackName ?? "Contact"
+        let name = counterpartyName ?? fallbackName ?? "chat_intent_contact_fallback".localized
         switch type {
         case .debt:
-            return isBorrowerCurrentUser ? "Loan from \(name)" : "Loan to \(name)"
+            return isBorrowerCurrentUser ? String(format: "chat_intent_loan_from".localized, name) : String(format: "chat_intent_loan_to".localized, name)
         case .expense:
-            return "Expense with \(name)"
+            return String(format: "chat_intent_expense_with".localized, name)
         }
     }
 }

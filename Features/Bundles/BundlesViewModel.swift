@@ -72,7 +72,7 @@ class BundlesViewModel: ObservableObject {
 
     func addBundleItems(bundleId: Int, expenseIds: [Int]) async -> Bool {
         guard !expenseIds.isEmpty else {
-            errorMessage = "Select at least one expense"
+            errorMessage = "select_one_expense".localized
             return false
         }
 

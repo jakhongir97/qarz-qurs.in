@@ -91,11 +91,11 @@ struct CreateExpenseView: View {
                                 .foregroundStyle(Color(hex: "10B981"))
                         }
 
-                        Text("New Expense Draft")
+                        Text("new_expense_draft".localized)
                             .font(.system(size: 23, weight: .bold))
                             .foregroundStyle(.primary)
 
-                        Text("Create an expense and assign participants.")
+                        Text("create_expense_subtitle".localized)
                             .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(palette.textSecondary)
                     }
@@ -105,24 +105,24 @@ struct CreateExpenseView: View {
 
                     VStack(spacing: 14) {
                         expenseField(
-                            title: "Title",
-                            placeholder: "Dinner",
+                            title: "title".localized,
+                            placeholder: "placeholder_dinner".localized,
                             text: $title
                         )
 
                         expenseField(
-                            title: "Planned Amount (UZS)",
+                            title: "planned_amount".localized,
                             placeholder: "0",
                             text: $amount,
                             keyboard: .decimalPad
                         )
 
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("Split Type")
+                            Text("split_type".localized)
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(palette.textSecondary)
 
-                            Picker("Split Type", selection: $splitType) {
+                            Picker("split_type".localized, selection: $splitType) {
                                 ForEach(SplitType.allCases, id: \.self) { type in
                                     Text(type.title).tag(type)
                                 }
@@ -137,14 +137,14 @@ struct CreateExpenseView: View {
                     .chatCardStyle(cornerRadius: 22)
 
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Participants")
+                        Text("participants".localized)
                             .font(.system(size: 14, weight: .bold))
                             .foregroundStyle(.primary)
 
                         DraftMemberToggleRow(
                             initials: "ME",
-                            name: "You",
-                            subtitle: "Always included",
+                            name: "you".localized,
+                            subtitle: "always_included".localized,
                             isSelected: true,
                             isLocked: true
                         )
@@ -153,13 +153,13 @@ struct CreateExpenseView: View {
                             HStack(spacing: 10) {
                                 ProgressView()
                                     .tint(.primary)
-                                Text("Loading members...")
+                                Text("loading_members".localized)
                                     .font(.system(size: 13, weight: .medium))
                                     .foregroundStyle(palette.textSecondary)
                             }
                             .padding(.vertical, 4)
                         } else if selectableMembers.isEmpty {
-                            Text("No other group members available.")
+                            Text("no_members_available".localized)
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundStyle(palette.textSecondary)
                                 .padding(.vertical, 4)
@@ -196,7 +196,7 @@ struct CreateExpenseView: View {
 
                     if splitType == .custom {
                         VStack(alignment: .leading, spacing: 10) {
-                            Text("Custom Shares")
+                            Text("custom_shares".localized)
                                 .font(.system(size: 14, weight: .bold))
                                 .foregroundStyle(.primary)
 
@@ -227,7 +227,7 @@ struct CreateExpenseView: View {
                             }
 
                             if !customShareTotalsMatch && !amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                Text("Custom shares must add up to the planned amount.")
+                                Text("error_custom_shares_total".localized)
                                     .font(.system(size: 12, weight: .medium))
                                     .foregroundStyle(.red)
                             }
@@ -275,7 +275,7 @@ struct CreateExpenseView: View {
                     } else {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.system(size: 15, weight: .bold))
-                        Text("Create Expense")
+                        Text("create_expense_button".localized)
                             .font(.system(size: 16, weight: .bold))
                     }
                 }
@@ -296,11 +296,11 @@ struct CreateExpenseView: View {
             .disabled(!isFormValid || viewModel.isLoading)
             .opacity(isFormValid ? 1 : 0.55)
         }
-        .navigationTitle("New Expense")
+        .navigationTitle("new_expense".localized)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("Cancel") { dismiss() }
+                Button("cancel".localized) { dismiss() }
                     .foregroundStyle(.secondary)
             }
         }
@@ -312,17 +312,17 @@ struct CreateExpenseView: View {
 
     private func participantName(for userId: Int) -> String {
         if let currentUserId, currentUserId == userId {
-            return "You"
+            return "you".localized
         }
         if let member = selectableMembers.first(where: { $0.userId == userId }) {
             return memberName(member)
         }
-        return "User \(userId)"
+        return String(format: "user_format".localized, "\(userId)")
     }
 
     private func memberName(_ member: GroupMember) -> String {
         let trimmed = member.fullName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return trimmed.isEmpty ? "User \(member.userId)" : trimmed
+        return trimmed.isEmpty ? String(format: "user_format".localized, "\(member.userId)") : trimmed
     }
 
     private func loadMembersIfNeeded() async {
@@ -337,7 +337,7 @@ struct CreateExpenseView: View {
             let response: GroupMemberListResponse = try await APIClient.shared.request(.groupMembers(groupId: groupId))
             loadedMembers = response.data
         } catch {
-            membersLoadError = "Could not load group members."
+            membersLoadError = "error_load_members".localized
         }
     }
 

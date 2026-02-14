@@ -110,10 +110,11 @@ class ActivityViewModel: ObservableObject {
     }
 
     private func sectionTitle(for date: Date) -> String {
-        if date == Date.distantPast { return "Unknown" }
+        if date == Date.distantPast { return "unknown_date".localized }
+        
         let calendar = Calendar.current
-        if calendar.isDateInToday(date) { return "Today" }
-        if calendar.isDateInYesterday(date) { return "Yesterday" }
+        if calendar.isDateInToday(date) { return "today".localized }
+        if calendar.isDateInYesterday(date) { return "yesterday".localized }
         let formatter = DateFormatter()
         formatter.dateFormat = "MMM d"
         return formatter.string(from: date)

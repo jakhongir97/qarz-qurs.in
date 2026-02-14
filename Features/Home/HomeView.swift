@@ -66,6 +66,8 @@ struct HomeView: View {
                     .opacity(appState.isLaunchHeroActive ? 0 : 1)
             }
 
+
+
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink(
                     destination: ProfileView()
@@ -92,7 +94,7 @@ struct HomeView: View {
 
     private var balanceCard: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("TOTAL BALANCE")
+            Text("total_balance".localized)
                 .font(.system(size: 11, weight: .bold))
                 .tracking(1.4)
                 .foregroundStyle(Color.secondary)
@@ -110,7 +112,7 @@ struct HomeView: View {
             HStack(spacing: 10) {
                 NavigationLink(destination: BalanceListView(type: .receive)) {
                     HomeBalanceShortcutCard(
-                        title: "Receive",
+                        title: "button_receive".localized,
                         value: MoneyCodec.currencyString(fromMinorUnits: viewModel.stats.totalReceive),
                         icon: "arrow.down.left",
                         accent: AppColors.success
@@ -121,7 +123,7 @@ struct HomeView: View {
 
                 NavigationLink(destination: BalanceListView(type: .pay)) {
                     HomeBalanceShortcutCard(
-                        title: "Pay",
+                        title: "button_pay".localized,
                         value: MoneyCodec.currencyString(fromMinorUnits: viewModel.stats.totalPay),
                         icon: "arrow.up.right",
                         accent: AppColors.warning
@@ -159,13 +161,12 @@ struct HomeView: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Welcome back")
-                .font(.system(size: 14, weight: .semibold))
+        VStack(alignment: .leading, spacing: 4) {
+            Text("welcome_back".localized)
+                .font(.subheadline)
                 .foregroundStyle(.secondary)
-
-            Text(appState.currentUser?.firstName ?? appState.currentUser?.fullName ?? "there")
-                .font(.system(size: 22, weight: .bold))
+            Text(appState.currentUser?.firstName ?? appState.currentUser?.fullName ?? "welcome_fallback_name".localized)
+                .font(.headline)
                 .foregroundStyle(.primary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -174,14 +175,19 @@ struct HomeView: View {
     private var recentActivity: some View {
         Group {
             if !viewModel.obligations.isEmpty {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(spacing: 16) {
                     HStack {
-                        SectionHeader(title: "Recent Activity", subtitle: "Latest obligations")
+                        SectionHeader(title: "recent_activity".localized, subtitle: "latest_obligations".localized)
                         Spacer()
                         NavigationLink(destination: ActivityView()) {
-                            Text("View all")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(.secondary)
+                            HStack(spacing: 4) {
+                                Text("view_all".localized)
+                                    .font(.subheadline)
+                                    .fontWeight(.medium)
+                                Image(systemName: "chevron.right")
+                                    .font(.caption)
+                            }
+                            .foregroundStyle(.blue)
                         }
                     }
 
@@ -391,7 +397,7 @@ private struct HomeActivityRow: View {
                     .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(.primary)
 
-                Text(timeLabel(obligation.createdAt))
+                Text(formatDate(obligation.createdAt))
                     .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(.secondary)
             }
@@ -416,12 +422,15 @@ private struct HomeActivityRow: View {
         }
     }
 
-    private func timeLabel(_ isoString: String) -> String {
+    private func formatDate(_ isoString: String) -> String {
         let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         guard let date = formatter.date(from: isoString) else { return "—" }
+        
         let calendar = Calendar.current
-        if calendar.isDateInToday(date) { return "Today" }
-        if calendar.isDateInYesterday(date) { return "Yesterday" }
+        if calendar.isDateInToday(date) { return "today".localized }
+        if calendar.isDateInYesterday(date) { return "yesterday".localized }
+        
         let df = DateFormatter()
         df.dateFormat = "MMM d"
         return df.string(from: date)
