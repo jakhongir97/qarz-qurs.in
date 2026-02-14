@@ -16,52 +16,57 @@ struct CreateBundleView: View {
                 ScrollView {
                     VStack(spacing: 32) {
                         // Header Icon
-                        HStack(spacing: 12) {
-                            Image(systemName: "square.stack.3d.up.fill")
-                                .font(.system(size: 24))
-                                .foregroundStyle(Color(hex: "F59E0B"))
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 24)
+                                .fill(.white.opacity(0.1))
+                                .frame(width: 80, height: 80)
                             
-                            VStack(alignment: .leading) {
-                                Text("create_bundle".localized)
-                                    .font(.title2)
-                                    .fontWeight(.bold)
-                                    .foregroundStyle(.primary)
-                                
-                                Text("create_bundle_subtitle".localized)
-                                    .font(.subheadline)
-                                    .foregroundStyle(Color(hex: "8E8E93"))
-                            }
+                            Image(systemName: "square.stack.3d.up.fill")
+                                .font(.system(size: 32, weight: .semibold))
+                                .foregroundStyle(.white)
                         }
                         .padding(.top, 40)
+                        
+                        VStack(spacing: 8) {
+                            Text("create_bundle".localized)
+                                .font(.system(size: 28, weight: .bold))
+                                .foregroundStyle(.white)
+                            
+                            Text("create_bundle_subtitle".localized)
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(Color(hex: "8E8E93"))
+                        }
                         
                         // Form Inputs
                         VStack(spacing: 20) {
                             // Title Input
                             VStack(alignment: .leading, spacing: 8) {
                                 Text("label_title".localized)
-                                    .font(.caption)
-                                    .fontWeight(.bold)
+                                    .font(.system(size: 11, weight: .bold))
+                                    .tracking(1.5)
                                     .foregroundStyle(Color(hex: "8E8E93"))
                                 
                                 TextField("", text: $title, prompt: Text("placeholder_bundle_title".localized).foregroundColor(.white.opacity(0.3)))
-                                    .padding()
-                                    .background(Color(hex: "1C1C1E"))
-                                    .cornerRadius(10)
+                                    .font(.system(size: 17, weight: .medium))
                                     .foregroundStyle(.white)
+                                    .padding(18)
+                                    .background(AppColors.surface)
+                                    .clipShape(RoundedRectangle(cornerRadius: 16))
                             }
                             
                             // Note Input
                             VStack(alignment: .leading, spacing: 8) {
                                 Text("label_note_optional".localized)
-                                    .font(.caption)
-                                    .fontWeight(.bold)
+                                    .font(.system(size: 11, weight: .bold))
+                                    .tracking(1.5)
                                     .foregroundStyle(Color(hex: "8E8E93"))
                                 
                                 TextField("", text: $note, prompt: Text("placeholder_note".localized).foregroundColor(.white.opacity(0.3)))
-                                    .padding()
-                                    .background(Color(hex: "1C1C1E"))
-                                    .cornerRadius(10)
+                                    .font(.system(size: 17, weight: .medium))
                                     .foregroundStyle(.white)
+                                    .padding(18)
+                                    .background(AppColors.surface)
+                                    .clipShape(RoundedRectangle(cornerRadius: 16))
                             }
                         }
                         .padding(.horizontal, 24)
@@ -80,10 +85,10 @@ struct CreateBundleView: View {
                                         .tint(.black)
                                 } else {
                                     Image(systemName: "checkmark.circle.fill")
-                                        .font(.system(size: 16, weight: .bold))
+                                        .font(.system(size: 20, weight: .bold))
                                     
                                     Text("create_bundle".localized)
-                                        .font(.system(size: 16, weight: .bold))
+                                        .font(.system(size: 17, weight: .bold))
                                 }
                             }
                             .foregroundStyle(.black)
