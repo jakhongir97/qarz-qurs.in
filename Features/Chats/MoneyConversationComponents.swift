@@ -552,14 +552,7 @@ struct MoneyChatBubble: View {
     private var bubbleBackground: some View {
         Group {
             if isOutgoing {
-                LinearGradient(
-                    colors: [
-                        bubbleAccent.opacity(colorScheme == .dark ? 0.95 : 0.9),
-                        bubbleAccent.opacity(colorScheme == .dark ? 0.75 : 0.72)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
+                bubbleAccent
             } else {
                 ChatPalette(colorScheme: colorScheme).surface
             }
