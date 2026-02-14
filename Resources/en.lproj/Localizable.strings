@@ -226,6 +226,9 @@
 "you_are_owed" = "You are owed %@";
 "you_owe" = "You owe %@";
 "open_items_count" = "%@ open items in this conversation";
+"chat_open_items_count" = "%d open item(s)";
+"chat_all_settled" = "Everything is settled";
+"direct_profile_balance_subtitle" = "Your balance with this person";
 "chat_uptodate" = "Everything is up to date in this chat";
 "you_are_settled" = "You are settled";
 "you_need_to_pay" = "You need to pay";

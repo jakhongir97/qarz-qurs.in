@@ -196,7 +196,7 @@ struct PairChatView: View {
 
     @ViewBuilder
     private var chatContent: some View {
-        if expensesViewModel.expenses.isEmpty && debtsViewModel.debts.isEmpty {
+        if chatItems.isEmpty {
             MoneyChatEmptyState(title: "chat_no_activity".localized, subtitle: "chat_no_activity_desc".localized)
         } else {
             LazyVStack(spacing: 14) {

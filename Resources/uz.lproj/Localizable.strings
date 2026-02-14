@@ -226,6 +226,9 @@
 "you_are_owed" = "Sizga %@ qarz";
 "you_owe" = "Siz %@ qarzsiz";
 "open_items_count" = "Bu suhbatda %@ ochiq element";
+"chat_open_items_count" = "%d ochiq element";
+"chat_all_settled" = "Hammasi hisoblashgan";
+"direct_profile_balance_subtitle" = "Ushbu odam bilan balans";
 "chat_uptodate" = "Bu chatda hammasi joyida";
 "you_are_settled" = "Siz hisob-kitob qildingiz";
 "you_need_to_pay" = "Siz to'lashingiz kerak";
