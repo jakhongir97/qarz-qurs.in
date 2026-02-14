@@ -246,7 +246,7 @@ struct PairChatView: View {
                                 detail: detail,
                                 meta: expenseMeta(for: expense),
                                 status: expense.status.title.uppercased(),
-                                badge: nil,
+                                badge: "EXPENSE",
                                 timestamp: timeLabel(expense.createdAt),
                                 isOutgoing: outgoing
                             )
@@ -296,7 +296,7 @@ struct PairChatView: View {
                                 detail: detail,
                                 meta: debtMeta(for: debt),
                                 status: debt.status.title.uppercased(),
-                                badge: nil,
+                                badge: "DEBT",
                                 timestamp: timeLabel(debt.createdAt),
                                 isOutgoing: outgoing
                             )
