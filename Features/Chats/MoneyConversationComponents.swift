@@ -483,8 +483,8 @@ struct MoneyChatBubble: View {
                                 .tracking(1.1)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 4)
-                                .foregroundStyle(isOutgoing ? Color.white : Color.primary)
-                                .background(isOutgoing ? Color.white.opacity(0.24) : palette.surfaceAlt)
+                                .foregroundStyle(Color.white)
+                                .background(Color.white.opacity(0.24))
                                 .clipShape(Capsule())
                         }
 
@@ -496,8 +496,8 @@ struct MoneyChatBubble: View {
                                 .tracking(1.05)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 4)
-                                .foregroundStyle(isOutgoing ? Color.white : statusColor(for: status))
-                                .background(isOutgoing ? Color.white.opacity(0.24) : statusColor(for: status).opacity(0.16))
+                                .foregroundStyle(Color.white)
+                                .background(Color.white.opacity(0.24))
                                 .clipShape(Capsule())
                         }
                     }
@@ -505,28 +505,28 @@ struct MoneyChatBubble: View {
 
                 Text(title)
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(isOutgoing ? Color.white : Color.primary)
+                    .foregroundStyle(Color.white)
 
                 Text(amount)
                     .font(.system(size: 20, weight: .black))
-                    .foregroundStyle(isOutgoing ? Color.white : Color.primary)
+                    .foregroundStyle(Color.white)
 
                 if let detail {
                     Text(detail.text)
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(isOutgoing ? Color.white.opacity(0.9) : detail.tone.color)
+                        .foregroundStyle(Color.white.opacity(0.9))
                 }
 
                 if let meta {
                     Text(meta)
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(isOutgoing ? Color.white.opacity(0.84) : palette.textSecondary)
+                        .foregroundStyle(Color.white.opacity(0.84))
                 }
 
                 if let timestamp {
                     Text(timestamp)
                         .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(isOutgoing ? Color.white.opacity(0.72) : palette.textSecondary)
+                        .foregroundStyle(Color.white.opacity(0.72))
                 }
             }
             .padding(.horizontal, 13)
@@ -550,17 +550,11 @@ struct MoneyChatBubble: View {
     }
 
     private var bubbleBackground: some View {
-        Group {
-            if isOutgoing {
-                bubbleAccent
-            } else {
-                ChatPalette(colorScheme: colorScheme).surface
-            }
-        }
+        bubbleAccent
     }
 
     private var bubbleMaxWidth: CGFloat {
-        min(UIScreen.main.bounds.width * CGFloat(0.8), CGFloat(360))
+        min(UIScreen.main.bounds.width * CGFloat(0.75), CGFloat(340))
     }
 
     private func statusColor(for status: String) -> Color {
@@ -568,7 +562,8 @@ struct MoneyChatBubble: View {
         case "DRAFT": return .orange
         case "FINALIZED", "ACTIVE": return .blue
         case "SETTLED": return .green
-        case "CLOSED", "CANCELLED": return .gray
+        case "CLOSED": return .gray
+        case "CANCELLED": return .red
         default: return .secondary
         }
     }
@@ -585,21 +580,17 @@ struct MoneyChatBubble: View {
         if let status {
             return statusColor(for: status)
         }
-        return isOutgoing ? .blue : .secondary
+        return .secondary
     }
 
     private var avatarView: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
         return Text(avatarLabel)
-            .font(.system(size: 11, weight: .bold))
+            .font(.system(size: 10, weight: .bold))
             .foregroundStyle(.primary)
             .frame(width: 28, height: 28)
-            .background(palette.surfaceAlt)
+            .background(Color(UIColor.secondarySystemBackground))
             .clipShape(Circle())
-            .overlay(
-                Circle()
-                    .stroke(palette.border, lineWidth: 1)
-            )
     }
 
     private var avatarLabel: String {
