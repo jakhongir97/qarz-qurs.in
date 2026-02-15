@@ -103,7 +103,7 @@ class ExpensesViewModel: ObservableObject {
                 amount: sanitizedAmount,
                 mode: .target,
                 target: PayTarget(sourceType: .expense, sourceId: expenseId),
-                payCurrencyCode: nil,
+                payCurrencyCode: preferredPayCurrencyCode(),
                 idempotencyKey: UUID().uuidString
             )
 
@@ -170,6 +170,8 @@ class ExpensesViewModel: ObservableObject {
             }
         }
 
+        let normalizedCurrencyCode = MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS"
+
         isLoading = true
         errorMessage = nil
 
@@ -183,7 +185,7 @@ class ExpensesViewModel: ObservableObject {
                     participants: uniqueParticipants,
                     customSharesMinorByUserId: customSharesMinorByUserId,
                     bundleId: bundleId,
-                    currencyCode: currencyCode
+                    currencyCode: normalizedCurrencyCode
                 )
                 try await APIClient.shared.requestVoid(.createExpense(groupId: groupId), method: "POST", body: request)
             case .pair(let pairId):
@@ -194,7 +196,7 @@ class ExpensesViewModel: ObservableObject {
                     splitType: splitType,
                     participants: uniqueParticipants,
                     customSharesMinorByUserId: customSharesMinorByUserId,
-                    currencyCode: currencyCode
+                    currencyCode: normalizedCurrencyCode
                 )
                 try await APIClient.shared.requestVoid(.createPairExpense(pairId: pairId), method: "POST", body: request)
             }
@@ -408,6 +410,15 @@ class ExpensesViewModel: ObservableObject {
             result[userId] = base + (index < remainder ? 1 : 0)
         }
         return result
+    }
+
+    private func preferredPayCurrencyCode() -> String? {
+        let raw = UserDefaults.standard.string(forKey: "preferred_pay_currency_code")
+        guard let normalized = MoneyCodec.normalizedCurrencyCode(raw),
+              normalized != "DEFAULT" else {
+            return nil
+        }
+        return normalized
     }
 }
 

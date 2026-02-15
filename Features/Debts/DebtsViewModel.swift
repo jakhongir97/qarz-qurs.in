@@ -114,6 +114,8 @@ class DebtsViewModel: ObservableObject {
                 }
             }
 
+            let normalizedCurrencyCode = MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS"
+
             let trimmedNote: String? = {
                 guard let note else { return nil }
                 let cleaned = note.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -129,7 +131,7 @@ class DebtsViewModel: ObservableObject {
                 targetAmount: sanitizedAmount,
                 lenderIds: uniqueLenderIds,
                 customAmountsByLenderId: customAmountsByLenderId,
-                currencyCode: currencyCode
+                currencyCode: normalizedCurrencyCode
             )
 
             let response: APIResponse<Debt> = try await APIClient.shared.request(
@@ -175,11 +177,12 @@ class DebtsViewModel: ObservableObject {
         isLoading = true
 
         do {
+            let normalizedCurrencyCode = MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS"
             let request = CreatePairDebtRequest(
                 title: title,
                 amount: MoneyCodec.decimalString(fromMinorUnits: sanitizedAmount),
                 note: note,
-                currencyCode: currencyCode,
+                currencyCode: normalizedCurrencyCode,
                 mode: mode.rawValue
             )
             let response: APIResponse<Debt> = try await APIClient.shared.request(
@@ -230,7 +233,7 @@ class DebtsViewModel: ObservableObject {
                 amount: sanitizedAmount,
                 mode: .target,
                 target: PayTarget(sourceType: .debt, sourceId: debtId),
-                payCurrencyCode: nil,
+                payCurrencyCode: preferredPayCurrencyCode(),
                 idempotencyKey: UUID().uuidString
             )
 
@@ -340,6 +343,15 @@ class DebtsViewModel: ObservableObject {
             result[userId] = base + (index < remainder ? 1 : 0)
         }
         return result
+    }
+
+    private func preferredPayCurrencyCode() -> String? {
+        let raw = UserDefaults.standard.string(forKey: "preferred_pay_currency_code")
+        guard let normalized = MoneyCodec.normalizedCurrencyCode(raw),
+              normalized != "DEFAULT" else {
+            return nil
+        }
+        return normalized
     }
 }
 

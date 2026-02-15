@@ -10,12 +10,25 @@ struct PayFlowView: View {
     @StateObject private var viewModel: PayViewModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
+    @AppStorage("preferred_pay_currency_code") private var preferredPayCurrencyCode = "DEFAULT"
+    @AppStorage("supported_currency_codes") private var supportedCurrencyCodesStorage = "UZS,USD"
 
     @State private var amountText: String = ""
     @State private var mode: PayMode
     @State private var targetType: ObligationSourceType = .expense
     @State private var selectedTargetOptionId: String?
     @State private var payCurrencySelection: String = "DEFAULT"
+
+    private var currencyOptions: [String] {
+        let parsed = supportedCurrencyCodesStorage
+            .split(separator: ",")
+            .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines).uppercased() }
+            .filter { !$0.isEmpty }
+        if parsed.isEmpty {
+            return ["UZS", "USD"]
+        }
+        return Array(Set(parsed)).sorted()
+    }
 
     init(
         scope: ScopeContext,
@@ -185,10 +198,11 @@ struct PayFlowView: View {
 
             Picker("label_pay_currency".localized, selection: $payCurrencySelection) {
                 Text("option_default_currency".localized).tag("DEFAULT")
-                Text("UZS").tag("UZS")
-                Text("USD").tag("USD")
+                ForEach(currencyOptions, id: \.self) { code in
+                    Text(code).tag(code)
+                }
             }
-            .pickerStyle(.segmented)
+            .pickerStyle(.menu)
             .padding(4)
             .background(palette.surfaceAlt)
             .clipShape(RoundedRectangle(cornerRadius: 14))
@@ -312,6 +326,12 @@ struct PayFlowView: View {
                 if let defaultAmount {
                     amountText = MoneyCodec.inputString(fromMinorUnits: defaultAmount)
                 }
+                let preferred = MoneyCodec.normalizedCurrencyCode(preferredPayCurrencyCode)
+                if preferredPayCurrencyCode == "DEFAULT" || preferred == nil {
+                    payCurrencySelection = "DEFAULT"
+                } else if let preferred {
+                    payCurrencySelection = currencyOptions.contains(preferred) ? preferred : "DEFAULT"
+                }
                 if fixedTarget != nil {
                     mode = .target
                 }
@@ -343,6 +363,7 @@ struct PayFlowView: View {
     private var previewSection: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
         if let preview = viewModel.preview {
+            let displayCurrencyCode = previewDisplayCurrencyCode(from: preview)
             VStack(alignment: .leading, spacing: 12) {
                 Text("title_preview".localized)
                     .font(.system(size: 11, weight: .bold))
@@ -358,7 +379,7 @@ struct PayFlowView: View {
 
                             Spacer()
 
-                            Text(MoneyCodec.currencyString(fromMinorUnits: allocation.allocateAmount))
+                            Text(formatCurrency(allocation.allocateAmount, code: displayCurrencyCode))
                                 .font(.system(size: 14, weight: .bold))
                                 .foregroundStyle(.primary)
                         }
@@ -377,7 +398,7 @@ struct PayFlowView: View {
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(palette.textSecondary)
                     Spacer()
-                    Text(MoneyCodec.currencyString(fromMinorUnits: preview.totalAllocated))
+                    Text(formatCurrency(preview.totalAllocated, code: displayCurrencyCode))
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(.primary)
                 }
@@ -387,7 +408,7 @@ struct PayFlowView: View {
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(palette.textSecondary)
                     Spacer()
-                    Text(MoneyCodec.currencyString(fromMinorUnits: preview.amountLeft))
+                    Text(formatCurrency(preview.amountLeft, code: displayCurrencyCode))
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(.primary)
                 }
@@ -398,7 +419,7 @@ struct PayFlowView: View {
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(palette.textSecondary)
                         Spacer()
-                        Text(source)
+                        Text(MoneyCodec.normalizedCurrencyCode(source) ?? source)
                             .font(.system(size: 12, weight: .bold))
                             .foregroundStyle(.primary)
                     }
@@ -410,7 +431,7 @@ struct PayFlowView: View {
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(palette.textSecondary)
                         Spacer()
-                        Text(pay)
+                        Text(MoneyCodec.normalizedCurrencyCode(pay) ?? pay)
                             .font(.system(size: 12, weight: .bold))
                             .foregroundStyle(.primary)
                     }
@@ -518,8 +539,15 @@ struct PayFlowView: View {
         // Unified /api/pay supports mode=all without amount.
         return nil
     }
-    private func formatCurrency(_ amount: Int) -> String {
-        MoneyCodec.currencyString(fromMinorUnits: amount)
+
+    private func previewDisplayCurrencyCode(from preview: PayPreviewResult) -> String {
+        MoneyCodec.normalizedCurrencyCode(preview.payCurrencyCode)
+            ?? MoneyCodec.normalizedCurrencyCode(preview.sourceCurrencyCode)
+            ?? "UZS"
+    }
+
+    private func formatCurrency(_ amount: Int, code: String = "UZS") -> String {
+        MoneyCodec.currencyString(fromMinorUnits: amount, code: code)
     }
 
     private func label(for allocation: PayAllocation) -> String {
@@ -527,6 +555,6 @@ struct PayFlowView: View {
     }
 
     private var selectedPayCurrencyCode: String? {
-        payCurrencySelection == "DEFAULT" ? nil : payCurrencySelection
+        payCurrencySelection == "DEFAULT" ? nil : MoneyCodec.normalizedCurrencyCode(payCurrencySelection)
     }
 }

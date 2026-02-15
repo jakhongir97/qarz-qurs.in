@@ -680,3 +680,7 @@
 "option_default_currency" = "Standart";
 "label_source_currency" = "Manba valyutasi";
 "label_fx_rate" = "FX kursi";
+"section_payment_currency" = "To'lov Valyutasi";
+"label_default_pay_currency" = "Standart To'lov Valyutasi";
+"option_backend_default_currency" = "Backend Standarti";
+"subtitle_payment_currency_backend" = "To'lov preview va execute so'rovlariga qo'llanadi.";

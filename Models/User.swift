@@ -394,6 +394,56 @@ enum APIEnumValue: Decodable, Hashable {
         }
     }
 
+    var rawStringValue: String? {
+        if case .string(let value) = self {
+            return value
+        }
+        return nil
+    }
+
+    func currencyCodeCandidates() -> [String] {
+        var result = Set<String>()
+        collectCurrencyCodeCandidates(into: &result)
+        return result.sorted()
+    }
+
+    private func collectCurrencyCodeCandidates(into result: inout Set<String>) {
+        switch self {
+        case .string(let value):
+            if let normalized = MoneyCodec.normalizedCurrencyCode(value),
+               APIEnumValue.isCurrencyCode(normalized) {
+                result.insert(normalized)
+            }
+        case .object(let values):
+            for (key, value) in values {
+                if let normalized = MoneyCodec.normalizedCurrencyCode(key),
+                   APIEnumValue.isCurrencyCode(normalized) {
+                    result.insert(normalized)
+                }
+                value.collectCurrencyCodeCandidates(into: &result)
+            }
+
+            let directFields = ["key", "code", "value", "label"]
+            for field in directFields {
+                if let stringValue = values[field]?.rawStringValue,
+                   let normalized = MoneyCodec.normalizedCurrencyCode(stringValue),
+                   APIEnumValue.isCurrencyCode(normalized) {
+                    result.insert(normalized)
+                }
+            }
+        case .array(let values):
+            for value in values {
+                value.collectCurrencyCodeCandidates(into: &result)
+            }
+        case .int, .double, .bool, .null:
+            break
+        }
+    }
+
+    private static func isCurrencyCode(_ value: String) -> Bool {
+        value.range(of: "^[A-Z]{3}$", options: .regularExpression) != nil
+    }
+
     private var isPrimitive: Bool {
         switch self {
         case .int, .double, .bool, .string, .null:
@@ -447,5 +497,20 @@ struct AppEnumsResponse: Decodable {
         case shared, debts, expenses, groups, payments, users
         case scopeType = "scope_type"
         case expenseBundles = "expense_bundles"
+    }
+}
+
+extension AppEnumsResponse {
+    var currencyCodes: [String] {
+        if let currencyNode = shared?["currency_code"] {
+            let directCodes = currencyNode.currencyCodeCandidates()
+            if !directCodes.isEmpty {
+                return directCodes
+            }
+        }
+
+        let fallbackCodes = (shared ?? [:]).values
+            .flatMap { $0.currencyCodeCandidates() }
+        return Array(Set(fallbackCodes)).sorted()
     }
 }

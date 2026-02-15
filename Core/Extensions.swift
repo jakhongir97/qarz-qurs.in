@@ -76,22 +76,19 @@ enum MoneyCodec {
         raiseOnDivideByZero: true
     )
 
+    static func normalizedCurrencyCode(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let normalized = raw.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        return normalized.isEmpty ? nil : normalized
+    }
+
     static func minorUnits(fromMajorString raw: String) -> Int? {
-        var sanitized = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !sanitized.isEmpty else { return nil }
-
-        sanitized = sanitized.replacingOccurrences(of: " ", with: "")
-
-        if sanitized.contains(",") && sanitized.contains(".") {
-            sanitized = sanitized.replacingOccurrences(of: ",", with: "")
-        } else if sanitized.contains(",") {
-            sanitized = sanitized.replacingOccurrences(of: ",", with: ".")
+        guard let sanitized = normalizedMajorDecimalString(raw) else {
+            return nil
         }
-
         guard let decimal = Decimal(string: sanitized, locale: parserLocale) else {
             return nil
         }
-
         return minorUnits(fromMajorDecimal: decimal)
     }
 
@@ -135,6 +132,34 @@ enum MoneyCodec {
             ? "\(sign)\(majorText)"
             : "\(sign)\(majorText).\(String(format: "%02d", fraction))"
         return "\(valueText) \(code)"
+    }
+
+    private static func normalizedMajorDecimalString(_ raw: String) -> String? {
+        var sanitized = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !sanitized.isEmpty else { return nil }
+
+        sanitized = sanitized.replacingOccurrences(of: " ", with: "")
+
+        if let lastComma = sanitized.lastIndex(of: ","),
+           let lastDot = sanitized.lastIndex(of: ".") {
+            if lastComma > lastDot {
+                // Locale variant like "1.234,56" -> "1234.56"
+                sanitized = sanitized.replacingOccurrences(of: ".", with: "")
+                sanitized = sanitized.replacingOccurrences(of: ",", with: ".")
+            } else {
+                // Locale variant like "1,234.56" -> "1234.56"
+                sanitized = sanitized.replacingOccurrences(of: ",", with: "")
+            }
+        } else if sanitized.contains(",") {
+            sanitized = sanitized.replacingOccurrences(of: ",", with: ".")
+        }
+
+        let decimalPattern = "^-?\\d+(?:\\.\\d{1,2})?$"
+        guard sanitized.range(of: decimalPattern, options: .regularExpression) != nil else {
+            return nil
+        }
+
+        return sanitized
     }
 }
 

@@ -3,10 +3,13 @@ import SwiftUI
 struct ProfileView: View {
     @EnvironmentObject private var appState: AppState
     @AppStorage("app_theme") private var appThemeRaw = AppTheme.dark.rawValue
+    @AppStorage("preferred_pay_currency_code") private var preferredPayCurrencyCode = "DEFAULT"
+    @AppStorage("supported_currency_codes") private var supportedCurrencyCodesStorage = "UZS,USD"
 
     @AppStorage("pref_push_notifications") private var pushNotifications = true
     @AppStorage("pref_privacy_mode") private var privacyMode = false
     @AppStorage("pref_face_id") private var faceID = true
+    @StateObject private var currencyViewModel = ProfileCurrencyViewModel()
 
     private var versionString: String {
         let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
@@ -49,6 +52,10 @@ struct ProfileView: View {
             return String(first).uppercased()
         }
         return "?"
+    }
+
+    private var currencyOptions: [String] {
+        currencyViewModel.currencyCodes
     }
 
     var body: some View {
@@ -129,6 +136,37 @@ struct ProfileView: View {
                 .padding(.vertical, 4)
             }
 
+            Section("section_payment_currency".localized) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("subtitle_payment_currency_backend".localized)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+
+                    Picker("label_default_pay_currency".localized, selection: $preferredPayCurrencyCode) {
+                        Text("option_backend_default_currency".localized).tag("DEFAULT")
+                        ForEach(currencyOptions, id: \.self) { code in
+                            Text(code).tag(code)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+
+                    if currencyViewModel.isLoading {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                            Text("loading".localized)
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(.secondary)
+                        }
+                    } else if let errorMessage = currencyViewModel.errorMessage {
+                        Text(errorMessage)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.red)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+
             Section("section_preferences".localized) {
                 Toggle(isOn: $pushNotifications) {
                     ProfileRow(
@@ -201,6 +239,15 @@ struct ProfileView: View {
         .navigationTitle("profile_title".localized)
         .navigationBarTitleDisplayMode(.large)
         .preferredColorScheme(AppTheme(rawValue: appThemeRaw)?.colorScheme)
+        .task {
+            currencyViewModel.applyStoredCurrencyCodes(from: supportedCurrencyCodesStorage)
+            await currencyViewModel.fetchCurrencyCodes()
+            supportedCurrencyCodesStorage = currencyViewModel.currencyCodes.joined(separator: ",")
+            if preferredPayCurrencyCode != "DEFAULT",
+               !currencyViewModel.currencyCodes.contains(preferredPayCurrencyCode) {
+                preferredPayCurrencyCode = "DEFAULT"
+            }
+        }
     }
 
     private var profileHeaderRow: some View {
@@ -278,6 +325,42 @@ struct ProfileView: View {
             .pickerStyle(.segmented)
         }
         .padding(.vertical, 4)
+    }
+}
+
+@MainActor
+private final class ProfileCurrencyViewModel: ObservableObject {
+    @Published var currencyCodes: [String] = ["UZS", "USD"]
+    @Published var isLoading = false
+    @Published var errorMessage: String?
+
+    func applyStoredCurrencyCodes(from storageValue: String) {
+        let parsed = storageValue
+            .split(separator: ",")
+            .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines).uppercased() }
+            .filter { !$0.isEmpty }
+
+        if !parsed.isEmpty {
+            currencyCodes = Array(Set(parsed)).sorted()
+        }
+    }
+
+    func fetchCurrencyCodes() async {
+        guard !isLoading else { return }
+        isLoading = true
+        errorMessage = nil
+
+        do {
+            let response: AppEnumsResponse = try await APIClient.shared.request(.enums)
+            let fetchedCodes = response.currencyCodes
+            if !fetchedCodes.isEmpty {
+                currencyCodes = fetchedCodes
+            }
+            isLoading = false
+        } catch {
+            isLoading = false
+            errorMessage = error.localizedDescription
+        }
     }
 }
 

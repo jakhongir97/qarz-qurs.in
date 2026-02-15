@@ -680,3 +680,7 @@
 "option_default_currency" = "Default";
 "label_source_currency" = "Source Currency";
 "label_fx_rate" = "FX Rate";
+"section_payment_currency" = "Payment Currency";
+"label_default_pay_currency" = "Default Pay Currency";
+"option_backend_default_currency" = "Backend Default";
+"subtitle_payment_currency_backend" = "Applies to pay preview and execute requests.";

@@ -234,15 +234,29 @@ struct PayPreviewResult: Codable, Hashable {
         key: CodingKeys
     ) -> String? {
         if let stringValue = try? container.decodeIfPresent(String.self, forKey: key) {
-            return stringValue
+            let normalized = stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            return normalized.isEmpty ? nil : normalized
+        }
+        if let decimalValue = try? container.decodeIfPresent(Decimal.self, forKey: key) {
+            return NSDecimalNumber(decimal: decimalValue).stringValue
         }
         if let intValue = try? container.decodeIfPresent(Int.self, forKey: key) {
             return String(intValue)
         }
         if let doubleValue = try? container.decodeIfPresent(Double.self, forKey: key) {
-            return String(doubleValue)
+            return formattedNumberString(from: doubleValue)
         }
         return nil
+    }
+
+    private static func formattedNumberString(from value: Double) -> String {
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.numberStyle = .decimal
+        formatter.usesGroupingSeparator = false
+        formatter.minimumFractionDigits = 0
+        formatter.maximumFractionDigits = 12
+        return formatter.string(from: NSNumber(value: value)) ?? String(value)
     }
 }
 
