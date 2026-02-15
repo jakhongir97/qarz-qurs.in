@@ -356,6 +356,9 @@ struct PayFlowView: View {
             .onChange(of: viewModel.targetOptions) {
                 syncSelectedTargetOption()
             }
+            .onChange(of: payCurrencySelection) { newValue in
+                preferredPayCurrencyCode = newValue
+            }
         }
     }
 

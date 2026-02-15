@@ -12,6 +12,12 @@ struct ChatIntentSheet: View {
     let isSubmitting: Bool
     let onConfirm: () -> Void
     let onCancel: () -> Void
+    @AppStorage("preferred_pay_currency_code") private var preferredPayCurrencyCode = "DEFAULT"
+    @AppStorage("supported_currency_codes") private var supportedCurrencyCodesStorage = "UZS,USD"
+
+    private var currencyOptions: [String] {
+        CurrencyPreferences.parseSupportedCodes(supportedCurrencyCodesStorage)
+    }
 
     var body: some View {
         NavigationStack {
@@ -29,8 +35,9 @@ struct ChatIntentSheet: View {
                     .pickerStyle(.menu)
 
                     Picker("label_currency".localized, selection: $intent.currency) {
-                        Text("UZS").tag("UZS")
-                        Text("USD").tag("USD")
+                        ForEach(currencyOptions, id: \.self) { code in
+                            Text(code).tag(code)
+                        }
                     }
                     .pickerStyle(.menu)
 
@@ -137,6 +144,15 @@ struct ChatIntentSheet: View {
             .onChange(of: intent.debtSplitType) { _ in ensureCustomDebtAmounts() }
             .onChange(of: intent.participantIds) { _ in ensureCustomDebtAmounts() }
             .onChange(of: intent.amount) { _ in ensureCustomDebtAmounts() }
+            .onChange(of: supportedCurrencyCodesStorage) { _ in
+                ensureCurrencySelection()
+            }
+            .onChange(of: intent.currency) { newValue in
+                preferredPayCurrencyCode = MoneyCodec.normalizedCurrencyCode(newValue) ?? "DEFAULT"
+            }
+            .onAppear {
+                ensureCurrencySelection()
+            }
         }
     }
 
@@ -176,6 +192,16 @@ struct ChatIntentSheet: View {
                 intent.amount = Int(digits) ?? 0
             }
         )
+    }
+
+    private func ensureCurrencySelection() {
+        let options = currencyOptions
+        if !options.contains(intent.currency) {
+            intent.currency = CurrencyPreferences.defaultSelection(
+                preferredRaw: preferredPayCurrencyCode,
+                supportedRaw: supportedCurrencyCodesStorage
+            )
+        }
     }
 
     private var borrowerLabel: String {

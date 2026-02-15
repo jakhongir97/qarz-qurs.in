@@ -8,11 +8,16 @@ struct CreateDebtView: View {
     @Environment(\.dismiss) var dismiss
     @EnvironmentObject var appState: AppState
     @Environment(\.colorScheme) private var colorScheme
+    @AppStorage("preferred_pay_currency_code") private var preferredPayCurrencyCode = "DEFAULT"
+    @AppStorage("supported_currency_codes") private var supportedCurrencyCodesStorage = "UZS,USD"
 
     @State private var title = ""
     @State private var mode: DebtMode = .repayExact
     @State private var splitType: SplitType = .equal
-    @State private var currencyCode = "UZS"
+    @State private var currencyCode: String = CurrencyPreferences.defaultSelection(
+        preferredRaw: UserDefaults.standard.string(forKey: "preferred_pay_currency_code"),
+        supportedRaw: UserDefaults.standard.string(forKey: "supported_currency_codes")
+    )
     @State private var perMemberAmount = ""
     @State private var selectedMemberIds: Set<Int> = []
     @State private var customAmountInputs: [Int: String] = [:]
@@ -33,7 +38,7 @@ struct CreateDebtView: View {
 
     private var totalAmountPreviewText: String? {
         guard let amountMinor = totalAmountForRequestMinor else { return nil }
-        return MoneyCodec.currencyString(fromMinorUnits: amountMinor)
+        return MoneyCodec.currencyString(fromMinorUnits: amountMinor, code: currencyCode)
     }
 
     private var totalAmountForRequestMinor: Int? {
@@ -60,6 +65,10 @@ struct CreateDebtView: View {
         guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
         guard !selectedMemberIds.isEmpty else { return false }
         return totalAmountForRequestMinor != nil
+    }
+
+    private var currencyOptions: [String] {
+        CurrencyPreferences.parseSupportedCodes(supportedCurrencyCodesStorage)
     }
 
     var body: some View {
@@ -135,14 +144,10 @@ struct CreateDebtView: View {
                                     .font(.system(size: 12, weight: .semibold))
                                     .foregroundStyle(palette.textSecondary)
 
-                                Picker("label_currency".localized, selection: $currencyCode) {
-                                    Text("UZS").tag("UZS")
-                                    Text("USD").tag("USD")
-                                }
-                                .pickerStyle(.segmented)
-                                .padding(4)
-                                .background(palette.surfaceAlt)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                currencyPicker
+                                    .padding(4)
+                                    .background(palette.surfaceAlt)
+                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                             }
 
                             if splitType == .equal {
@@ -150,7 +155,8 @@ struct CreateDebtView: View {
                                     title: "per_member_amount".localized,
                                     placeholder: "0",
                                     text: $perMemberAmount,
-                                    keyboard: .decimalPad
+                                    keyboard: .decimalPad,
+                                    showCurrency: true
                                 )
                             }
 
@@ -321,6 +327,18 @@ struct CreateDebtView: View {
             }
         }
         .keyboardToolbar()
+        .onChange(of: supportedCurrencyCodesStorage) { _ in
+            ensureValidCurrency()
+        }
+        .onChange(of: preferredPayCurrencyCode) { _ in
+            ensureValidCurrency()
+        }
+        .onChange(of: currencyCode) { newValue in
+            preferredPayCurrencyCode = MoneyCodec.normalizedCurrencyCode(newValue) ?? "DEFAULT"
+        }
+        .onAppear {
+            ensureValidCurrency()
+        }
     }
 
     private func displayName(for userId: Int) -> String {
@@ -335,12 +353,18 @@ struct CreateDebtView: View {
         title: String,
         placeholder: String,
         text: Binding<String>,
-        keyboard: UIKeyboardType = .default
+        keyboard: UIKeyboardType = .default,
+        showCurrency: Bool = false
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(palette.textSecondary)
+            HStack(spacing: 8) {
+                Text(title.replacingOccurrences(of: "UZS", with: currencyCode))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(palette.textSecondary)
+                if showCurrency {
+                    currencyBadge
+                }
+            }
 
             TextField("", text: text, prompt: Text(placeholder).foregroundStyle(palette.textSecondary))
                 .font(.system(size: 16, weight: .medium))
@@ -355,6 +379,44 @@ struct CreateDebtView: View {
                 )
                 .keyboardType(keyboard)
         }
+    }
+
+    @ViewBuilder
+    private var currencyPicker: some View {
+        if currencyOptions.count <= 3 {
+            Picker("label_currency".localized, selection: $currencyCode) {
+                ForEach(currencyOptions, id: \.self) { code in
+                    Text(code).tag(code)
+                }
+            }
+            .pickerStyle(.segmented)
+        } else {
+            Picker("label_currency".localized, selection: $currencyCode) {
+                ForEach(currencyOptions, id: \.self) { code in
+                    Text(code).tag(code)
+                }
+            }
+            .pickerStyle(.menu)
+        }
+    }
+
+    private func ensureValidCurrency() {
+        let options = currencyOptions
+        if !options.contains(currencyCode) {
+            currencyCode = CurrencyPreferences.defaultSelection(
+                preferredRaw: preferredPayCurrencyCode,
+                supportedRaw: supportedCurrencyCodesStorage
+            )
+        }
+    }
+
+    private var currencyBadge: some View {
+        Text(currencyCode)
+            .font(.system(size: 11, weight: .bold, design: .rounded))
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(palette.surfaceAlt)
+            .clipShape(Capsule())
     }
 }
 

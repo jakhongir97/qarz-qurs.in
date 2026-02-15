@@ -14,6 +14,8 @@ struct CreateGroupMoneyConversationView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var appState: AppState
     @Environment(\.colorScheme) private var colorScheme
+    @AppStorage("preferred_pay_currency_code") private var preferredPayCurrencyCode = "DEFAULT"
+    @AppStorage("supported_currency_codes") private var supportedCurrencyCodesStorage = "UZS,USD"
 
     @StateObject private var expensesViewModel: ExpensesViewModel
     @StateObject private var debtsViewModel: DebtsViewModel
@@ -22,7 +24,10 @@ struct CreateGroupMoneyConversationView: View {
     @State private var kind: GroupDraftKind
     @State private var title = ""
     @State private var amount = ""
-    @State private var currencyCode = "UZS"
+    @State private var currencyCode: String = CurrencyPreferences.defaultSelection(
+        preferredRaw: UserDefaults.standard.string(forKey: "preferred_pay_currency_code"),
+        supportedRaw: UserDefaults.standard.string(forKey: "supported_currency_codes")
+    )
     @State private var note = ""
     @State private var splitType: SplitType = .equal
     @State private var selectedParticipantIds: Set<Int> = []
@@ -80,6 +85,10 @@ struct CreateGroupMoneyConversationView: View {
         }
     }
 
+    private var currencyOptions: [String] {
+        CurrencyPreferences.parseSupportedCodes(supportedCurrencyCodesStorage)
+    }
+
     private var allExpenseParticipantIds: [Int] {
         var ids = selectedParticipantIds
         if let currentUserId {
@@ -135,6 +144,18 @@ struct CreateGroupMoneyConversationView: View {
                 showAdvanced = false
                 splitType = .equal
             }
+            .onChange(of: supportedCurrencyCodesStorage) { _ in
+                ensureValidCurrency()
+            }
+            .onChange(of: preferredPayCurrencyCode) { _ in
+                ensureValidCurrency()
+            }
+            .onChange(of: currencyCode) { newValue in
+                preferredPayCurrencyCode = MoneyCodec.normalizedCurrencyCode(newValue) ?? "DEFAULT"
+            }
+            .onAppear {
+                ensureValidCurrency()
+            }
         }
         .keyboardToolbar()
     }
@@ -160,7 +181,7 @@ struct CreateGroupMoneyConversationView: View {
             inputField(title: "label_title".localized, text: $title, placeholder: titlePlaceholder)
 
             if kind != .bundle {
-                inputField(title: "label_amount_uzs".localized, text: $amount, placeholder: "0", keyboard: .decimalPad)
+                inputField(title: "label_amount".localized, text: $amount, placeholder: "0", keyboard: .decimalPad, showCurrency: true)
 
                 VStack(alignment: .leading, spacing: 6) {
                     Text("label_currency".localized.uppercased())
@@ -168,18 +189,14 @@ struct CreateGroupMoneyConversationView: View {
                         .tracking(1.2)
                         .foregroundStyle(.secondary)
 
-                    Picker("label_currency".localized, selection: $currencyCode) {
-                        Text("UZS").tag("UZS")
-                        Text("USD").tag("USD")
-                    }
-                    .pickerStyle(.segmented)
-                    .padding(5)
-                    .background(palette.surfaceAlt)
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .stroke(palette.border, lineWidth: 1)
-                    )
+                    currencyPicker
+                        .padding(5)
+                        .background(palette.surfaceAlt)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .stroke(palette.border, lineWidth: 1)
+                        )
                 }
             } else {
                 inputField(title: "label_note_optional".localized, text: $note, placeholder: "placeholder_add_context".localized)
@@ -343,12 +360,55 @@ struct CreateGroupMoneyConversationView: View {
         }
     }
 
-    private func inputField(title: String, text: Binding<String>, placeholder: String, keyboard: UIKeyboardType = .default) -> some View {
+    @ViewBuilder
+    private var currencyPicker: some View {
+        if currencyOptions.count <= 3 {
+            Picker("label_currency".localized, selection: $currencyCode) {
+                ForEach(currencyOptions, id: \.self) { code in
+                    Text(code).tag(code)
+                }
+            }
+            .pickerStyle(.segmented)
+        } else {
+            Picker("label_currency".localized, selection: $currencyCode) {
+                ForEach(currencyOptions, id: \.self) { code in
+                    Text(code).tag(code)
+                }
+            }
+            .pickerStyle(.menu)
+        }
+    }
+
+    private func ensureValidCurrency() {
+        let options = currencyOptions
+        if !options.contains(currencyCode) {
+            currencyCode = CurrencyPreferences.defaultSelection(
+                preferredRaw: preferredPayCurrencyCode,
+                supportedRaw: supportedCurrencyCodesStorage
+            )
+        }
+    }
+
+    private var currencyBadge: some View {
+        Text(currencyCode)
+            .font(.system(size: 11, weight: .bold, design: .rounded))
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(palette.surfaceAlt)
+            .clipShape(Capsule())
+    }
+
+    private func inputField(title: String, text: Binding<String>, placeholder: String, keyboard: UIKeyboardType = .default, showCurrency: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title.uppercased())
-                .font(.system(size: 10, weight: .bold))
-                .tracking(1.2)
-                .foregroundStyle(.secondary)
+            HStack(spacing: 6) {
+                Text(title.uppercased().replacingOccurrences(of: "UZS", with: currencyCode))
+                    .font(.system(size: 10, weight: .bold))
+                    .tracking(1.2)
+                    .foregroundStyle(.secondary)
+                if showCurrency {
+                    currencyBadge
+                }
+            }
 
             TextField(placeholder, text: text)
                 .font(.system(size: 15, weight: .semibold))

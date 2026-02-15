@@ -118,20 +118,52 @@ enum MoneyCodec {
     }
 
     static func currencyString(fromMinorUnits minorUnits: Int, code: String = "UZS") -> String {
+        let normalizedCode = normalizedCurrencyCode(code) ?? "UZS"
         let sign = minorUnits < 0 ? "-" : ""
         let absolute = Swift.abs(minorUnits)
-        let major = absolute / 100
-        let fraction = absolute % 100
+        let majorDecimal = NSDecimalNumber(value: absolute)
+            .dividing(by: NSDecimalNumber(value: 100))
+        let hasFraction = absolute % 100 != 0
 
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
         formatter.groupingSeparator = " "
+        formatter.usesGroupingSeparator = true
+        formatter.minimumFractionDigits = hasFraction ? 2 : 0
+        formatter.maximumFractionDigits = hasFraction ? 2 : 0
 
-        let majorText = formatter.string(from: NSNumber(value: major)) ?? "\(major)"
-        let valueText = fraction == 0
-            ? "\(sign)\(majorText)"
-            : "\(sign)\(majorText).\(String(format: "%02d", fraction))"
-        return "\(valueText) \(code)"
+        let formattedNumber = formatter.string(from: majorDecimal) ?? "\(majorDecimal)"
+        let symbol = currencySymbol(for: normalizedCode)
+        let isPrefixSymbol = symbol.trimmingCharacters(in: .whitespaces).rangeOfCharacter(from: CharacterSet.letters.union(.decimalDigits)) == nil
+
+        if symbol.isEmpty {
+            return "\(sign)\(formattedNumber) \(normalizedCode)"
+        }
+
+        if isPrefixSymbol {
+            return "\(sign)\(symbol)\(formattedNumber)"
+        }
+
+        // Textual symbols (e.g., "UZS", "so'm") look better after the amount.
+        return "\(sign)\(formattedNumber) \(symbol)"
+    }
+
+    static func currencySymbol(for code: String) -> String {
+        let normalized = normalizedCurrencyCode(code) ?? "UZS"
+
+        if normalized == "UZS" {
+            return "so'm"
+        }
+
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .currency
+        formatter.currencyCode = normalized
+
+        // Use a neutral locale so we do not accidentally localize into something unexpected.
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        let symbol = formatter.currencySymbol ?? normalized
+
+        return symbol.isEmpty ? normalized : symbol
     }
 
     private static func normalizedMajorDecimalString(_ raw: String) -> String? {
@@ -160,6 +192,39 @@ enum MoneyCodec {
         }
 
         return sanitized
+    }
+}
+
+/// Centralized helpers for currency defaults and parsing so all flows stay consistent.
+enum CurrencyPreferences {
+    private static let fallbackStorage = "UZS,USD"
+
+    /// Turns a comma-separated list from storage into normalized currency codes.
+    static func parseSupportedCodes(_ storage: String?) -> [String] {
+        let raw = storage ?? fallbackStorage
+        let parsed = raw
+            .split(separator: ",")
+            .compactMap { MoneyCodec.normalizedCurrencyCode(String($0)) }
+        let unique = Array(Set(parsed)).sorted()
+        return unique.isEmpty ? ["UZS", "USD"] : unique
+    }
+
+    /// Returns preferred code if it is set and not "DEFAULT".
+    static func preferredCode(_ raw: String?) -> String? {
+        guard let normalized = MoneyCodec.normalizedCurrencyCode(raw),
+              normalized != "DEFAULT" else {
+            return nil
+        }
+        return normalized
+    }
+
+    /// Safe default selection used to seed pickers.
+    static func defaultSelection(preferredRaw: String?, supportedRaw: String?) -> String {
+        let options = parseSupportedCodes(supportedRaw)
+        if let preferred = preferredCode(preferredRaw), options.contains(preferred) {
+            return preferred
+        }
+        return options.first ?? "UZS"
     }
 }
 

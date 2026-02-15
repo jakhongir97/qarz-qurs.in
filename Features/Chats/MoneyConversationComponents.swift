@@ -234,16 +234,25 @@ struct MoneyChatContextCard: View {
         HStack(spacing: 12) {
             ZStack {
                 Circle()
-                    .fill(tone.accent.opacity(0.2))
-                    .frame(width: 42, height: 42)
+                    .fill(LinearGradient(
+                        colors: [tone.accent.opacity(0.35), tone.accent.opacity(0.18)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ))
+                    .frame(width: 44, height: 44)
+                    .overlay(
+                        Circle()
+                            .stroke(tone.accent.opacity(0.35), lineWidth: 1.2)
+                    )
                 Image(systemName: icon)
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(tone.accent)
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(.white)
+                    .shadow(radius: 6, y: 2)
             }
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 6) {
                 Text(title)
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.system(size: 15, weight: .bold, design: .rounded))
                     .foregroundStyle(.primary)
                 Text(subtitle)
                     .font(.system(size: 12, weight: .medium))
@@ -254,12 +263,30 @@ struct MoneyChatContextCard: View {
             Spacer(minLength: 10)
 
             Text(value)
-                .font(.system(size: 15, weight: .black))
+                .font(.system(size: 16, weight: .heavy, design: .rounded))
+                .monospacedDigit()
                 .foregroundStyle(tone.accent)
                 .multilineTextAlignment(.trailing)
         }
-        .padding(14)
-        .chatCardStyle(cornerRadius: 20)
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            tone.accent.opacity(colorScheme == .dark ? 0.18 : 0.14),
+                            palette.surface.opacity(colorScheme == .dark ? 0.9 : 0.96)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .stroke(palette.border.opacity(0.7), lineWidth: 1)
+                )
+        )
+        .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.25 : 0.12), radius: 12, x: 0, y: 8)
     }
 }
 
@@ -509,6 +536,7 @@ struct MoneyChatBubble: View {
 
                 Text(amount)
                     .font(.system(size: 20, weight: .black))
+                    .monospacedDigit()
                     .foregroundStyle(Color.white)
 
                 if let detail {

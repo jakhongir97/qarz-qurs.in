@@ -8,10 +8,15 @@ struct CreateExpenseView: View {
     @Environment(\.dismiss) var dismiss
     @EnvironmentObject var appState: AppState
     @Environment(\.colorScheme) private var colorScheme
+    @AppStorage("preferred_pay_currency_code") private var preferredPayCurrencyCode = "DEFAULT"
+    @AppStorage("supported_currency_codes") private var supportedCurrencyCodesStorage = "UZS,USD"
 
     @State private var title = ""
     @State private var amount = ""
-    @State private var currencyCode = "UZS"
+    @State private var currencyCode: String = CurrencyPreferences.defaultSelection(
+        preferredRaw: UserDefaults.standard.string(forKey: "preferred_pay_currency_code"),
+        supportedRaw: UserDefaults.standard.string(forKey: "supported_currency_codes")
+    )
     @State private var splitType: SplitType = .equal
     @State private var selectedMemberIds: Set<Int> = []
     @State private var customShareInputs: [Int: String] = [:]
@@ -76,6 +81,10 @@ struct CreateExpenseView: View {
         return plannedAmountMinor > 0
     }
 
+    private var currencyOptions: [String] {
+        CurrencyPreferences.parseSupportedCodes(supportedCurrencyCodesStorage)
+    }
+
     var body: some View {
         ZStack {
             ChatBackground()
@@ -115,7 +124,8 @@ struct CreateExpenseView: View {
                             title: "planned_amount".localized,
                             placeholder: "0",
                             text: $amount,
-                            keyboard: .decimalPad
+                            keyboard: .decimalPad,
+                            showCurrency: true
                         )
 
                         VStack(alignment: .leading, spacing: 8) {
@@ -123,14 +133,10 @@ struct CreateExpenseView: View {
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(palette.textSecondary)
 
-                            Picker("label_currency".localized, selection: $currencyCode) {
-                                Text("UZS").tag("UZS")
-                                Text("USD").tag("USD")
-                            }
-                            .pickerStyle(.segmented)
-                            .padding(4)
-                            .background(palette.surfaceAlt)
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            currencyPicker
+                                .padding(4)
+                                .background(palette.surfaceAlt)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         }
 
                         VStack(alignment: .leading, spacing: 8) {
@@ -321,10 +327,20 @@ struct CreateExpenseView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .task {
-            await loadMembersIfNeeded()
-        }
-        .keyboardToolbar()
+            .task {
+                await loadMembersIfNeeded()
+                ensureValidCurrency()
+            }
+            .keyboardToolbar()
+            .onChange(of: supportedCurrencyCodesStorage) { _ in
+                ensureValidCurrency()
+            }
+            .onChange(of: preferredPayCurrencyCode) { _ in
+                ensureValidCurrency()
+            }
+            .onChange(of: currencyCode) { newValue in
+                preferredPayCurrencyCode = MoneyCodec.normalizedCurrencyCode(newValue) ?? "DEFAULT"
+            }
     }
 
     private func participantName(for userId: Int) -> String {
@@ -362,12 +378,18 @@ struct CreateExpenseView: View {
         title: String,
         placeholder: String,
         text: Binding<String>,
-        keyboard: UIKeyboardType = .default
+        keyboard: UIKeyboardType = .default,
+        showCurrency: Bool = false
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(palette.textSecondary)
+            HStack(spacing: 8) {
+                Text(title.replacingOccurrences(of: "UZS", with: currencyCode))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(palette.textSecondary)
+                if showCurrency {
+                    currencyBadge
+                }
+            }
 
             TextField("", text: text, prompt: Text(placeholder).foregroundStyle(palette.textSecondary))
                 .font(.system(size: 16, weight: .medium))
@@ -382,6 +404,44 @@ struct CreateExpenseView: View {
                 )
                 .keyboardType(keyboard)
         }
+    }
+
+    @ViewBuilder
+    private var currencyPicker: some View {
+        if currencyOptions.count <= 3 {
+            Picker("label_currency".localized, selection: $currencyCode) {
+                ForEach(currencyOptions, id: \.self) { code in
+                    Text(code).tag(code)
+                }
+            }
+            .pickerStyle(.segmented)
+        } else {
+            Picker("label_currency".localized, selection: $currencyCode) {
+                ForEach(currencyOptions, id: \.self) { code in
+                    Text(code).tag(code)
+                }
+            }
+            .pickerStyle(.menu)
+        }
+    }
+
+    private func ensureValidCurrency() {
+        let options = currencyOptions
+        if !options.contains(currencyCode) {
+            currencyCode = CurrencyPreferences.defaultSelection(
+                preferredRaw: preferredPayCurrencyCode,
+                supportedRaw: supportedCurrencyCodesStorage
+            )
+        }
+    }
+
+    private var currencyBadge: some View {
+        Text(currencyCode)
+            .font(.system(size: 11, weight: .bold, design: .rounded))
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(palette.surfaceAlt)
+            .clipShape(Capsule())
     }
 }
 
