@@ -345,7 +345,7 @@ private struct AuthSyncedContactRow: View {
 
     private var displayName: String {
         let name = [contact.firstName, contact.lastName].compactMap { $0 }.joined(separator: " ")
-        return name.isEmpty ? "Contact" : name
+        return name.isEmpty ? "contact_default_name".localized : name
     }
 
     private var initials: String {

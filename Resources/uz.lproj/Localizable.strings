@@ -459,7 +459,7 @@
 "button_close" = "Yopish";
 "label_draft_kind" = "Qoralama turi";
 "label_title" = "Sarlavha";
-"label_amount_uzs" = "Miq dor (UZS)";
+"label_amount_uzs" = "Miqdor (UZS)";
 "label_note_optional" = "Izoh (Ixtiyoriy)";
 "placeholder_add_context" = "Kontekst qo'shing";
 "label_tag_people" = "Odamlarni belgilang";
@@ -525,7 +525,7 @@
 "button_create_debt" = "Qarz yaratish";
 "button_create_expense" = "Xarajat yaratish";
 "label_select_members" = "A'zolarni tanlang";
-"label_add_members_count" = "%d A'zoRobert%@ qo'shish";
+"label_add_members_count" = "%d ta a'zo qo'shish";
 "label_split" = "Bo'lish";
 
 // MARK: - GroupDetailView
@@ -592,7 +592,7 @@
 "label_group_settled" = "Guruh hisoblashtirilgan";
 "subtitle_open_items" = "Xarajatlar, qarzlar va to'plamlar bo'yicha %d ochiq element";
 "subtitle_no_pending" = "Hozirda kutilayotgan harakatlar yo'q";
-"alert_understand_error" = "Tushunibolmadik";
+"alert_understand_error" = "Tushunib bo'lmadi";
 "type_expense" = "Xarajat";
 "type_debt" = "Qarz";
 "type_bundle" = "To'plam";
@@ -656,3 +656,27 @@
 "chat_intent_loan_to" = "%@ ga qarz";
 "chat_intent_expense_with" = "%@ bilan xarajat";
 "chat_intent_contact_fallback" = "Kontakt";
+
+// MARK: - Missing Runtime Keys
+"button_add_members_count" = "%d ta a'zo qo'shish";
+"button_select_members" = "A'zolarni tanlang";
+"chat_intent_error_empty" = "Avval xabar yozing.";
+"chat_intent_error_missing_amount" = "Summani topa olmadim. Masalan: \"bir million so'm\" yoki \"1 000 000 so'm\".";
+"chat_intent_error_unknown_type" = "Bu qarzmi yoki xarajatmi aniqlay olmadim. \"qarz\", \"qarz ber\", yoki \"xarajat\" so'zlarini qo'shing.";
+"contact_default_name" = "Kontakt";
+"custom_share_sum_mismatch" = "Maxsus ulushlar jami summa bilan mos kelishi kerak.";
+"debt_inactive" = "Ushbu qarz faol emas.";
+"member" = "A'zo";
+"mode_i_borrow" = "Men qarz oldim";
+"mode_i_lend" = "Men qarz berdim";
+"pay_bundle" = "To'plamni to'lash";
+"save" = "Saqlash";
+"subtitle_pair_create_debt" = "Ushbu to'g'ridan-to'g'ri chatda qarz yarating.";
+"subtitle_pair_create_expense" = "Ushbu to'g'ridan-to'g'ri chatda umumiy to'lovni kuzating.";
+"unknown" = "Noma'lum";
+"unknown_date" = "Noma'lum sana";
+"view_all" = "Barchasini ko'rish";
+"label_pay_currency" = "To'lov valyutasi";
+"option_default_currency" = "Standart";
+"label_source_currency" = "Manba valyutasi";
+"label_fx_rate" = "FX kursi";

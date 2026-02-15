@@ -103,6 +103,7 @@ class ExpensesViewModel: ObservableObject {
                 amount: sanitizedAmount,
                 mode: .target,
                 target: PayTarget(sourceType: .expense, sourceId: expenseId),
+                payCurrencyCode: nil,
                 idempotencyKey: nil
             )
 
@@ -126,22 +127,23 @@ class ExpensesViewModel: ObservableObject {
         splitType: SplitType,
         participants: [Int],
         customSharesByUserId: [Int: String] = [:],
-        bundleId: Int? = nil
+        bundleId: Int? = nil,
+        currencyCode: String = "UZS"
     ) async -> Bool {
         let sanitizedAmount = MoneyCodec.minorUnits(fromMajorString: amount) ?? 0
         guard !title.isEmpty, !amount.isEmpty else {
             errorMessage = "title_amount_required".localized
             return false
         }
-        guard !participants.isEmpty else {
-            errorMessage = "select_participant".localized
+        guard sanitizedAmount > 0 else {
+            errorMessage = "enter_valid_amount".localized
             return false
         }
 
         let uniqueParticipants = Array(Set(participants)).sorted()
 
         if case .group = scope, uniqueParticipants.isEmpty {
-            errorMessage = "Select at least one participant"
+            errorMessage = "select_participant".localized
             return false
         }
 
@@ -180,7 +182,8 @@ class ExpensesViewModel: ObservableObject {
                     splitType: splitType,
                     participants: uniqueParticipants,
                     customSharesMinorByUserId: customSharesMinorByUserId,
-                    bundleId: bundleId
+                    bundleId: bundleId,
+                    currencyCode: currencyCode
                 )
                 try await APIClient.shared.requestVoid(.createExpense(groupId: groupId), method: "POST", body: request)
             case .pair(let pairId):
@@ -190,7 +193,8 @@ class ExpensesViewModel: ObservableObject {
                     amount: sanitizedAmount,
                     splitType: splitType,
                     participants: uniqueParticipants,
-                    customSharesMinorByUserId: customSharesMinorByUserId
+                    customSharesMinorByUserId: customSharesMinorByUserId,
+                    currencyCode: currencyCode
                 )
                 try await APIClient.shared.requestVoid(.createPairExpense(pairId: pairId), method: "POST", body: request)
             }
@@ -265,7 +269,8 @@ class ExpensesViewModel: ObservableObject {
         splitType: SplitType,
         participants: [Int],
         customSharesMinorByUserId: [Int: Int],
-        bundleId: Int?
+        bundleId: Int?,
+        currencyCode: String
     ) -> Encodable {
         if splitType == .custom {
             let shareParticipants: [ExpenseShareParticipant] = participants.sorted().compactMap { participantId in
@@ -279,6 +284,7 @@ class ExpensesViewModel: ObservableObject {
                 title: title,
                 note: nil,
                 plannedAmount: MoneyCodec.decimalString(fromMinorUnits: amount),
+                currencyCode: currencyCode,
                 splitType: splitType.rawValue,
                 participants: shareParticipants,
                 bundleId: bundleId
@@ -289,6 +295,7 @@ class ExpensesViewModel: ObservableObject {
             title: title,
             note: nil,
             plannedAmount: MoneyCodec.decimalString(fromMinorUnits: amount),
+            currencyCode: currencyCode,
             splitType: splitType.rawValue,
             participants: participants,
             bundleId: bundleId
@@ -312,13 +319,15 @@ class ExpensesViewModel: ObservableObject {
         amount: Int,
         splitType: SplitType,
         participants: [Int],
-        customSharesMinorByUserId: [Int: Int]
+        customSharesMinorByUserId: [Int: Int],
+        currencyCode: String
     ) async throws -> Encodable {
         if splitType == .equal {
             return CreatePairExpenseRequest(
                 title: title,
                 amount: MoneyCodec.decimalString(fromMinorUnits: amount),
                 note: nil,
+                currencyCode: currencyCode,
                 splitType: splitType.rawValue
             )
         }
@@ -384,6 +393,7 @@ class ExpensesViewModel: ObservableObject {
                 title: title,
                 amount: MoneyCodec.decimalString(fromMinorUnits: amount),
                 note: nil,
+                currencyCode: currencyCode,
                 splitType: splitType.rawValue,
                 participants: shareParticipants
             )
@@ -405,6 +415,7 @@ private struct CreateExpenseEqualRequest: Encodable {
     let title: String
     let note: String?
     let plannedAmount: String
+    let currencyCode: String
     let splitType: Int
     let participants: [Int]
     let bundleId: Int?
@@ -412,6 +423,7 @@ private struct CreateExpenseEqualRequest: Encodable {
     enum CodingKeys: String, CodingKey {
         case title, note, participants
         case plannedAmount = "planned_amount"
+        case currencyCode = "currency_code"
         case splitType = "split_type"
         case bundleId = "bundle_id"
     }
@@ -431,6 +443,7 @@ private struct CreateExpenseCustomRequest: Encodable {
     let title: String
     let note: String?
     let plannedAmount: String
+    let currencyCode: String
     let splitType: Int
     let participants: [ExpenseShareParticipant]
     let bundleId: Int?
@@ -438,6 +451,7 @@ private struct CreateExpenseCustomRequest: Encodable {
     enum CodingKeys: String, CodingKey {
         case title, note, participants
         case plannedAmount = "planned_amount"
+        case currencyCode = "currency_code"
         case splitType = "split_type"
         case bundleId = "bundle_id"
     }
@@ -447,10 +461,12 @@ private struct CreatePairExpenseRequest: Encodable {
     let title: String
     let amount: String
     let note: String?
+    let currencyCode: String
     let splitType: Int
 
     enum CodingKeys: String, CodingKey {
         case title, amount, note
+        case currencyCode = "currency_code"
         case splitType = "split_type"
     }
 }
@@ -459,11 +475,13 @@ private struct CreatePairExpenseCustomRequest: Encodable {
     let title: String
     let amount: String
     let note: String?
+    let currencyCode: String
     let splitType: Int
     let participants: [ExpenseShareParticipant]
 
     enum CodingKeys: String, CodingKey {
         case title, amount, note, participants
+        case currencyCode = "currency_code"
         case splitType = "split_type"
     }
 }

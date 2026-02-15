@@ -320,41 +320,41 @@ struct ChatItemSummarySheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Overview") {
-                    infoRow(title: "Type", value: summary.type)
-                    infoRow(title: "Title", value: summary.title)
-                    infoRow(title: "Amount", value: summary.amount)
+                Section("section_overview".localized) {
+                    infoRow(title: "row_type".localized, value: summary.type)
+                    infoRow(title: "row_title".localized, value: summary.title)
+                    infoRow(title: "row_amount".localized, value: summary.amount)
                     if !statusText.isEmpty {
-                        infoRow(title: "Status", value: statusText)
+                        infoRow(title: "row_status".localized, value: statusText)
                     }
                 }
 
                 if let detail = summary.detail {
-                    Section("Your Position") {
-                        infoRow(title: "Result", value: detail)
+                    Section("section_your_position".localized) {
+                        infoRow(title: "row_result".localized, value: detail)
                     }
                 }
 
                 if let meta = summary.meta {
-                    Section("Details") {
-                        infoRow(title: "Info", value: meta)
+                    Section("section_details".localized) {
+                        infoRow(title: "row_info".localized, value: meta)
                     }
                 }
 
                 if let sender = summary.sender {
-                    Section("Created By") {
-                        infoRow(title: "User", value: sender)
+                    Section("section_created_by".localized) {
+                        infoRow(title: "row_user".localized, value: sender)
                     }
                 }
 
                 if let timestamp = summary.timestamp {
-                    Section("Created") {
-                        infoRow(title: "When", value: timestamp)
+                    Section("section_created".localized) {
+                        infoRow(title: "row_when".localized, value: timestamp)
                     }
                 }
 
                 if canPay || (canFinalize && summary.finalizeTitle != nil && summary.onFinalize != nil) {
-                    Section("Actions") {
+                    Section("section_actions".localized) {
                         if canPay, let payTitle = summary.payTitle, let onPay = summary.onPay {
                             Button(payTitle) {
                                 pay(using: onPay)
@@ -382,17 +382,17 @@ struct ChatItemSummarySheet: View {
             }
             .scrollContentBackground(.hidden)
             .background(ChatBackground())
-            .navigationTitle("Review")
+            .navigationTitle("title_review".localized)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button("button_done".localized) { dismiss() }
                 }
             }
-            .alert("Couldn’t finalize", isPresented: Binding(
+            .alert("alert_finalize_error".localized, isPresented: Binding(
                 get: { errorMessage != nil },
                 set: { if !$0 { errorMessage = nil } }
             )) {
-                Button("OK", role: .cancel) {}
+                Button("button_ok".localized, role: .cancel) {}
             } message: {
                 Text(errorMessage ?? "")
             }
@@ -410,7 +410,7 @@ struct ChatItemSummarySheet: View {
             }
             canFinalize = false
         } else {
-            errorMessage = "Please try again."
+            errorMessage = "error_try_again".localized
         }
     }
 
@@ -722,10 +722,16 @@ struct MoneyChatComposer: View {
                             .foregroundStyle(Color.secondary)
                     }
 
-                    TextField("", text: $text, axis: .vertical)
-                        .lineLimit(1...4)
+                    TextField("", text: $text)
                         .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(.primary)
+                        .submitLabel(.send)
+                        .onSubmit {
+                            let current = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                            if !current.isEmpty {
+                                onSend()
+                            }
+                        }
                 }
 
                 Button(action: onSend) {

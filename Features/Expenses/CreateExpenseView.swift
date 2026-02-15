@@ -11,6 +11,7 @@ struct CreateExpenseView: View {
 
     @State private var title = ""
     @State private var amount = ""
+    @State private var currencyCode = "UZS"
     @State private var splitType: SplitType = .equal
     @State private var selectedMemberIds: Set<Int> = []
     @State private var customShareInputs: [Int: String] = [:]
@@ -116,6 +117,21 @@ struct CreateExpenseView: View {
                             text: $amount,
                             keyboard: .decimalPad
                         )
+
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("label_currency".localized)
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(palette.textSecondary)
+
+                            Picker("label_currency".localized, selection: $currencyCode) {
+                                Text("UZS").tag("UZS")
+                                Text("USD").tag("USD")
+                            }
+                            .pickerStyle(.segmented)
+                            .padding(4)
+                            .background(palette.surfaceAlt)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
 
                         VStack(alignment: .leading, spacing: 8) {
                             Text("split_type".localized)
@@ -262,7 +278,8 @@ struct CreateExpenseView: View {
                         amount: amount,
                         splitType: splitType,
                         participants: participantIds,
-                        customSharesByUserId: sharePayload
+                        customSharesByUserId: sharePayload,
+                        currencyCode: currencyCode
                     ) {
                         dismiss()
                     }

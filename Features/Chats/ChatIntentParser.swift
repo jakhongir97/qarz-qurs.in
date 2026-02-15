@@ -46,11 +46,11 @@ enum ChatIntentError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .empty:
-            return "Type a message first."
+            return "chat_intent_error_empty".localized
         case .missingAmount:
-            return "I couldn’t find an amount. Try: “one million sum” or “1 000 000 sum”."
+            return "chat_intent_error_missing_amount".localized
         case .unknownType:
-            return "I couldn’t tell if this is a debt or expense. Try adding “borrow”, “loan”, or “expense”."
+            return "chat_intent_error_unknown_type".localized
         }
     }
 }

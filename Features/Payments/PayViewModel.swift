@@ -13,7 +13,7 @@ class PayViewModel: ObservableObject {
         self.scope = scope
     }
 
-    func previewPay(amount: Int?, mode: PayMode, target: PayTarget?) async -> Bool {
+    func previewPay(amount: Int?, mode: PayMode, target: PayTarget?, payCurrencyCode: String?) async -> Bool {
         isLoading = true
         errorMessage = nil
         do {
@@ -22,7 +22,8 @@ class PayViewModel: ObservableObject {
                 let request = PayPreviewRequest(
                     amount: amount,
                     mode: mode,
-                    target: target
+                    target: target,
+                    payCurrencyCode: payCurrencyCode
                 )
                 response = try await APIClient.shared.request(scopedPreviewEndpoint(), method: "POST", body: request)
             } else {
@@ -31,7 +32,8 @@ class PayViewModel: ObservableObject {
                     scopeId: scope.id,
                     amount: nil,
                     mode: mode,
-                    target: target
+                    target: target,
+                    payCurrencyCode: payCurrencyCode
                 )
                 response = try await APIClient.shared.request(.unifiedPayPreview, method: "POST", body: request)
             }
@@ -45,7 +47,7 @@ class PayViewModel: ObservableObject {
         }
     }
 
-    func executePay(amount: Int?, mode: PayMode, target: PayTarget?) async -> Bool {
+    func executePay(amount: Int?, mode: PayMode, target: PayTarget?, payCurrencyCode: String?) async -> Bool {
         isLoading = true
         errorMessage = nil
         do {
@@ -55,6 +57,7 @@ class PayViewModel: ObservableObject {
                     amount: amount,
                     mode: mode,
                     target: target,
+                    payCurrencyCode: payCurrencyCode,
                     idempotencyKey: nil
                 )
                 response = try await APIClient.shared.request(scopedExecuteEndpoint(), method: "POST", body: request)
@@ -65,6 +68,7 @@ class PayViewModel: ObservableObject {
                     amount: nil,
                     mode: mode,
                     target: target,
+                    payCurrencyCode: payCurrencyCode,
                     idempotencyKey: nil
                 )
                 response = try await APIClient.shared.request(.unifiedPayExecute, method: "POST", body: request)

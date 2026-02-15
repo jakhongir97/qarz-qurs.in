@@ -459,7 +459,7 @@
 "button_close" = "Close";
 "label_draft_kind" = "Draft kind";
 "label_title" = "Title";
-"label_amount_uzs" = "Amount (UZS";
+"label_amount_uzs" = "Amount (UZS)";
 "label_note_optional" = "Note (Optional)";
 "placeholder_add_context" = "Add context";
 "label_tag_people" = "Tag People";
@@ -525,7 +525,7 @@
 "button_create_debt" = "Create Debt";
 "button_create_expense" = "Create Expense";
 "label_select_members" = "Select Members";
-"label_add_members_count" = "Add %d Member%@";
+"label_add_members_count" = "Add %d Members";
 "label_split" = "Split";
 
 // MARK: - GroupDetailView
@@ -656,3 +656,27 @@
 "chat_intent_loan_to" = "Loan to %@";
 "chat_intent_expense_with" = "Expense with %@";
 "chat_intent_contact_fallback" = "Contact";
+
+// MARK: - Missing Runtime Keys
+"button_add_members_count" = "Add %d Members";
+"button_select_members" = "Select Members";
+"chat_intent_error_empty" = "Type a message first.";
+"chat_intent_error_missing_amount" = "I couldn't find an amount. Try: \"one million sum\" or \"1 000 000 sum\".";
+"chat_intent_error_unknown_type" = "I couldn't tell if this is a debt or expense. Try adding \"borrow\", \"loan\", or \"expense\".";
+"contact_default_name" = "Contact";
+"custom_share_sum_mismatch" = "Custom shares must add up to the total amount.";
+"debt_inactive" = "This debt is inactive.";
+"member" = "Member";
+"mode_i_borrow" = "I Borrow";
+"mode_i_lend" = "I Lend";
+"pay_bundle" = "Pay Bundle";
+"save" = "Save";
+"subtitle_pair_create_debt" = "Create a debt in this direct chat.";
+"subtitle_pair_create_expense" = "Track a shared payment in this direct chat.";
+"unknown" = "Unknown";
+"unknown_date" = "Unknown date";
+"view_all" = "View All";
+"label_pay_currency" = "Pay Currency";
+"option_default_currency" = "Default";
+"label_source_currency" = "Source Currency";
+"label_fx_rate" = "FX Rate";

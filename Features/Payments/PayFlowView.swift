@@ -15,6 +15,7 @@ struct PayFlowView: View {
     @State private var mode: PayMode
     @State private var targetType: ObligationSourceType = .expense
     @State private var targetIdText: String = ""
+    @State private var payCurrencySelection: String = "DEFAULT"
 
     init(
         scope: ScopeContext,
@@ -107,6 +108,28 @@ struct PayFlowView: View {
         .chatCardStyle(cornerRadius: 18)
     }
 
+    private var payCurrencySection: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("label_pay_currency".localized)
+                .font(.system(size: 11, weight: .bold))
+                .tracking(1.5)
+                .foregroundStyle(palette.textSecondary)
+
+            Picker("label_pay_currency".localized, selection: $payCurrencySelection) {
+                Text("option_default_currency".localized).tag("DEFAULT")
+                Text("UZS").tag("UZS")
+                Text("USD").tag("USD")
+            }
+            .pickerStyle(.segmented)
+            .padding(4)
+            .background(palette.surfaceAlt)
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+        }
+        .padding(14)
+        .chatCardStyle(cornerRadius: 18)
+    }
+
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
         NavigationStack {
@@ -145,6 +168,8 @@ struct PayFlowView: View {
                         if allowTargetSelection && fixedTarget == nil && mode == .target {
                             targetSection
                         }
+
+                        payCurrencySection
 
                         previewSection
 
@@ -265,6 +290,42 @@ struct PayFlowView: View {
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(.primary)
                 }
+
+                if let source = preview.sourceCurrencyCode, !source.isEmpty {
+                    HStack {
+                        Text("label_source_currency".localized)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(palette.textSecondary)
+                        Spacer()
+                        Text(source)
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(.primary)
+                    }
+                }
+
+                if let pay = preview.payCurrencyCode, !pay.isEmpty {
+                    HStack {
+                        Text("label_pay_currency".localized)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(palette.textSecondary)
+                        Spacer()
+                        Text(pay)
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(.primary)
+                    }
+                }
+
+                if let fxRate = preview.fxRate, !fxRate.isEmpty {
+                    HStack {
+                        Text("label_fx_rate".localized)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(palette.textSecondary)
+                        Spacer()
+                        Text(fxRate)
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(.primary)
+                    }
+                }
             }
             .padding(14)
             .chatCardStyle(cornerRadius: 18)
@@ -284,13 +345,13 @@ struct PayFlowView: View {
     private func runPreview() async {
         let target = makeTargetIfNeeded()
         guard let requestAmount = requestAmountForCurrentMode(target: target) else { return }
-        _ = await viewModel.previewPay(amount: requestAmount, mode: mode, target: target)
+        _ = await viewModel.previewPay(amount: requestAmount, mode: mode, target: target, payCurrencyCode: selectedPayCurrencyCode)
     }
 
     private func runExecute() async {
         let target = makeTargetIfNeeded()
         guard let requestAmount = requestAmountForCurrentMode(target: target) else { return }
-        if await viewModel.executePay(amount: requestAmount, mode: mode, target: target) {
+        if await viewModel.executePay(amount: requestAmount, mode: mode, target: target, payCurrencyCode: selectedPayCurrencyCode) {
             dismiss()
         }
     }
@@ -314,7 +375,7 @@ struct PayFlowView: View {
                 return nil
             }
             guard let parsedAmount, parsedAmount > 0 else {
-                viewModel.errorMessage = "Enter a valid amount"
+                viewModel.errorMessage = "enter_valid_amount".localized
                 return nil
             }
             return parsedAmount
@@ -338,5 +399,8 @@ struct PayFlowView: View {
     private func label(for allocation: PayAllocation) -> String {
         targetDescription(for: allocation)
     }
-}
 
+    private var selectedPayCurrencyCode: String? {
+        payCurrencySelection == "DEFAULT" ? nil : payCurrencySelection
+    }
+}

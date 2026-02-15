@@ -45,7 +45,7 @@ struct AddMembersView: View {
                         TextField(
                             "",
                             text: $searchText,
-                            prompt: Text("Search members by name or phone").foregroundStyle(palette.textSecondary)
+                            prompt: Text("placeholder_search_members".localized).foregroundStyle(palette.textSecondary)
                         )
                         .font(.system(size: 16, weight: .medium))
                         .foregroundStyle(.primary)
@@ -70,13 +70,13 @@ struct AddMembersView: View {
                             .font(.system(size: 12, weight: .bold))
                             .foregroundStyle(Color(hex: "3B82F6"))
 
-                        Text("\(existingMemberIds.count) already in group")
+                        Text(String(format: "label_already_in_group".localized, existingMemberIds.count))
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(palette.textSecondary)
 
                         Spacer()
 
-                        Text("\(addableSelectedUserIds.count) selected")
+                        Text(String(format: "label_selected_count".localized, addableSelectedUserIds.count))
                             .font(.system(size: 11, weight: .bold))
                             .foregroundStyle(Color(hex: "3B82F6"))
                             .padding(.horizontal, 8)
@@ -103,10 +103,10 @@ struct AddMembersView: View {
                             Image(systemName: "person.2.slash")
                                 .font(.system(size: 22, weight: .bold))
                                 .foregroundStyle(palette.textSecondary)
-                            Text("No users found")
+                            Text("label_no_users_found".localized)
                                 .font(.system(size: 15, weight: .bold))
                                 .foregroundStyle(.primary)
-                            Text(searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "No available users to add." : "Try another search keyword.")
+                            Text(searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "subtitle_no_users".localized : "subtitle_try_search".localized)
                                 .font(.system(size: 12, weight: .medium))
                                 .foregroundStyle(palette.textSecondary)
                                 .multilineTextAlignment(.center)
@@ -120,12 +120,12 @@ struct AddMembersView: View {
                             ForEach(filteredUsers) { user in
                                 let isAlreadyMember = existingMemberIds.contains(user.id)
                                 let displayName = user.fullName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                    ? "User #\(user.id)"
+                                    ? String(format: "user_id_format".localized, user.id)
                                     : user.fullName
 
                                 MemberSelectRow(
                                     name: displayName,
-                                    handle: user.phone ?? "No phone",
+                                    handle: user.phone ?? "label_no_phone".localized,
                                     isSelected: selectedUserIds.contains(user.id),
                                     isAlreadyMember: isAlreadyMember
                                 )
@@ -159,7 +159,9 @@ struct AddMembersView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "person.badge.plus")
                         .font(.system(size: 14, weight: .bold))
-                    Text(addableSelectedUserIds.isEmpty ? "Select Members" : "Add \(addableSelectedUserIds.count) Member\(addableSelectedUserIds.count == 1 ? "" : "s")")
+                    Text(addableSelectedUserIds.isEmpty
+                         ? "button_select_members".localized
+                         : String(format: "button_add_members_count".localized, addableSelectedUserIds.count))
                         .font(.system(size: 15, weight: .bold))
                 }
                 .foregroundStyle(.white)
@@ -179,7 +181,7 @@ struct AddMembersView: View {
             .disabled(addableSelectedUserIds.isEmpty || groupViewModel.isLoading)
             .opacity(addableSelectedUserIds.isEmpty ? 0.55 : 1)
         }
-        .navigationTitle("Add Members")
+        .navigationTitle("title_add_members".localized)
         .navigationBarTitleDisplayMode(.inline)
         .task {
             await usersViewModel.fetchUsers()
@@ -230,7 +232,7 @@ struct MemberSelectRow: View {
 
             if isAlreadyMember {
                 HStack(spacing: 6) {
-                    Text("Included")
+                    Text("label_included".localized)
                         .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(palette.textSecondary)
                         .padding(.horizontal, 8)

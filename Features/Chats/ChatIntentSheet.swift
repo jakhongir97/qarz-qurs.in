@@ -20,11 +20,11 @@ struct ChatIntentSheet: View {
                     TextField("label_title".localized, text: $intent.title)
 
                     TextField("label_amount".localized, text: amountBinding)
-                        .keyboardType(.decimalPad)
+                        .keyboardType(.numberPad)
 
                     Picker("label_type".localized, selection: $intent.type) {
-                        Text("Expense").tag(ChatIntentType.expense)
-                        Text("Debt").tag(ChatIntentType.debt)
+                        Text("type_expense".localized).tag(ChatIntentType.expense)
+                        Text("type_debt".localized).tag(ChatIntentType.debt)
                     }
                     .pickerStyle(.menu)
 
@@ -35,28 +35,27 @@ struct ChatIntentSheet: View {
                     .pickerStyle(.menu)
 
                     if intent.type == .debt {
-                        Picker("label_mode".localized, selection: $intent.isBorrowerCurrentUser) {
-                            Text("I Borrow").tag(true)
-                            Text("I Lend").tag(false)
+                        Picker("label_borrower".localized, selection: $intent.isBorrowerCurrentUser) {
+                            Text("mode_i_borrow".localized).tag(true)
+                            Text("mode_i_lend".localized).tag(false)
                         }
                         .pickerStyle(.menu)
 
-                        // This block was originally for Split type, but the instruction moves it to an else branch
-                        // if !members.isEmpty {
-                        //     Picker("Split", selection: $intent.debtSplitType) {
-                        //         ForEach(SplitType.allCases, id: \.self) { split in
-                        //             Text(split.title).tag(split)
-                        //         }
-                        //     }
-                        //     .pickerStyle(.menu)
-                        // }
-                    } else { // This else branch is new for the Split picker
-                        Picker("label_split".localized, selection: $intent.debtSplitType) {
-                            ForEach(SplitType.allCases, id: \.self) { type in
-                                Text(type.title).tag(type)
+                        Picker("label_mode".localized, selection: $intent.debtMode) {
+                            ForEach(DebtMode.allCases, id: \.self) { mode in
+                                Text(mode.title).tag(mode)
                             }
                         }
                         .pickerStyle(.menu)
+
+                        if !members.isEmpty {
+                            Picker("label_split".localized, selection: $intent.debtSplitType) {
+                                ForEach(SplitType.allCases, id: \.self) { split in
+                                    Text(split.title).tag(split)
+                                }
+                            }
+                            .pickerStyle(.menu)
+                        }
                     }
                 }
 
@@ -65,59 +64,35 @@ struct ChatIntentSheet: View {
                         if intent.type == .expense {
                             ForEach(nonCurrentMembers) { member in
                                 Toggle(isOn: participantBinding(for: member.userId)) {
-                                    Text(member.fullName ?? "User \(member.userId)")
+                                    Text(member.fullName ?? String(format: "user_id_format".localized, member.userId))
                                 }
                             }
-                        } else { // This is the debt path
-                            // Group logic - assuming viewModel.group and viewModel are available in context
-                            // The original code had a Picker for counterparty here.
-                            // The instruction replaces it with a conditional block that checks for viewModel.group
-                            // and then has a Picker, or falls into "Pair logic".
-                            // Since viewModel is not defined in the original code, I'll adapt the instruction
-                            // to fit the existing structure as much as possible, assuming the intent is to
-                            // replace the existing Picker and infoRow calls.
-
-                            // Original: Picker("Counterparty", selection: selectionBinding)
-                            // Instruction implies a new structure for group/pair logic.
-                            // I will use the existing `selectionBinding` for the counterparty picker
-                            // and then apply the new infoRow logic.
-
+                        } else {
                             Picker("label_counterparty".localized, selection: selectionBinding) {
                                 Text("select_option".localized).tag(0)
-                                ForEach(nonCurrentMembers) { member in // Using nonCurrentMembers as per original context
+                                ForEach(nonCurrentMembers) { member in
                                     Text(member.fullName ?? String(format: "user_id_format".localized, member.userId)).tag(member.userId)
                                 }
                             }
 
-                            // The instruction's "Pair logic" seems to replace the original infoRow and ForEach for debt participants.
-                            // I will apply the new infoRow logic here.
                             infoRow(title: "label_borrower".localized, value: borrowerLabel)
-                            if intent.isBorrowerCurrentUser {
-                                infoRow(title: "label_lenders".localized, value: "none_available".localized)
-                            } else {
-                                infoRow(title: "label_lenders".localized, value: "you".localized)
-                            }
 
-                            // The original code had a ForEach for debtParticipantOptions here.
-                            // The instruction removes it, so I will remove it.
-                            // if !debtParticipantOptions.isEmpty {
-                            //     ForEach(debtParticipantOptions) { option in
-                            //         Toggle(isOn: participantBinding(for: option.id)) {
-                            //             Text(option.title)
-                            //         }
-                            //     }
-                            // } else {
-                            //     infoRow(title: "Lenders", value: "None available")
-                            // }
+                            if !debtParticipantOptions.isEmpty {
+                                ForEach(debtParticipantOptions) { option in
+                                    Toggle(isOn: participantBinding(for: option.id)) {
+                                        Text(option.title)
+                                    }
+                                }
+                            } else {
+                                infoRow(title: "label_lenders".localized, value: "none_available".localized)
+                            }
                         }
                     } else {
                         infoRow(title: "label_with".localized, value: counterpartyLabel)
                     }
                 }
 
-                // The condition for this section is changed and the title is localized.
-                // The instruction simplifies the condition and localizes the title.
-                if intent.debtSplitType == .custom {
+                if intent.type == .debt && intent.debtSplitType == .custom && !selectedDebtParticipantOptions.isEmpty {
                     Section("section_custom_amounts".localized) {
                         ForEach(selectedDebtParticipantOptions) { option in
                             HStack {
@@ -132,21 +107,21 @@ struct ChatIntentSheet: View {
                 }
 
                 Section("section_original_message".localized) {
-                    Text(intent.rawText) // Changed from intent.rawText to originalText in instruction, but originalText is not defined. Keeping intent.rawText.
+                    Text(intent.rawText)
                         .foregroundStyle(.secondary)
                 }
             }
             .scrollContentBackground(.hidden)
             .background(ChatBackground())
             .navigationTitle("review_draft_title".localized)
-            .navigationBarTitleDisplayMode(.inline) // Added from instruction
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("cancel".localized, action: onCancel)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(isSubmitting ? "status_creating".localized : "button_create".localized, action: onConfirm)
-                        .disabled(isSubmitting) // Condition changed from !canSubmit || isSubmitting
+                        .disabled(!canSubmit || isSubmitting)
                 }
             }
             .onAppear { ensureDefaultsForCurrentType() }
@@ -206,9 +181,8 @@ struct ChatIntentSheet: View {
     private var borrowerLabel: String {
         if intent.isBorrowerCurrentUser {
             return "you".localized
-        } else {
-            return intent.counterpartyName ?? "not_selected".localized
         }
+        return counterpartyLabel
     }
 
     private var counterpartyLabel: String {
@@ -299,35 +273,28 @@ struct ChatIntentSheet: View {
         Binding(
             get: {
                 guard let amount = intent.debtCustomAmounts[id], amount > 0 else { return "" }
-                return String(format: "%.0f", Double(amount) / 100.0) // Changed from String(amount)
+                return String(amount)
             },
             set: { newValue in
-                if let val = Double(newValue) { // Changed logic for setting amount
-                    intent.debtCustomAmounts[id] = Int(val * 100)
+                let digits = newValue.filter { $0.isNumber }
+                if let amount = Int(digits), amount > 0 {
+                    intent.debtCustomAmounts[id] = amount
                 } else {
-                    intent.debtCustomAmounts[id] = 0
+                    intent.debtCustomAmounts.removeValue(forKey: id)
                 }
             }
         )
     }
 
-    private var payerLabel: String { // New property from instruction
-        // Simplified
-        if !intent.isBorrowerCurrentUser {
-            return "you".localized
-        }
-        return String(format: "user_id_format".localized, intent.counterpartyId ?? 0)
-    }
-
     private func displayName(for userId: Int) -> String {
         if let currentUserId, currentUserId == userId {
-            return "You"
+            return "you".localized
         }
         if let name = members.first(where: { $0.userId == userId })?.fullName,
            !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return name
         }
-        return "User \(userId)"
+        return String(format: "user_id_format".localized, userId)
     }
 
     private func ensureDefaultsForCurrentType() {

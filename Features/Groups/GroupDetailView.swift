@@ -13,12 +13,12 @@ struct GroupDetailView: View {
     private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
 
     private var groupTitle: String {
-        viewModel.group?.title ?? "Group"
+        viewModel.group?.title ?? "label_group".localized
     }
 
     private var groupDescription: String {
         let value = viewModel.group?.description?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return (value?.isEmpty == false) ? value! : "No description"
+        return (value?.isEmpty == false) ? value! : "no_description".localized
     }
 
     private var groupInitials: String {
@@ -33,7 +33,7 @@ struct GroupDetailView: View {
     }
 
     private var statusText: String {
-        viewModel.group?.status.title ?? "Active"
+        viewModel.group?.status.title ?? "status_active".localized
     }
 
     private var statusColor: Color {
@@ -48,7 +48,7 @@ struct GroupDetailView: View {
     private var createdAtText: String {
         guard let isoString = viewModel.group?.createdAt,
               let date = ISO8601DateFormatter().date(from: isoString) else {
-            return "Unknown"
+            return "unknown".localized
         }
         let formatter = DateFormatter()
         formatter.dateFormat = "MMM d, yyyy"
@@ -90,22 +90,22 @@ struct GroupDetailView: View {
 
                         GroupProfileStatGrid(
                             items: [
-                                GroupProfileStatItem(title: "Members", value: "\(viewModel.members.count)"),
-                                GroupProfileStatItem(title: "Expenses", value: "\(viewModel.expenses.count)"),
-                                GroupProfileStatItem(title: "Open Debts", value: "\(openDebtsCount)"),
-                                GroupProfileStatItem(title: "Bundles", value: "\(viewModel.bundles.count)")
+                                GroupProfileStatItem(title: "label_members".localized, value: "\(viewModel.members.count)"),
+                                GroupProfileStatItem(title: "label_expenses".localized, value: "\(viewModel.expenses.count)"),
+                                GroupProfileStatItem(title: "label_open_debts".localized, value: "\(openDebtsCount)"),
+                                GroupProfileStatItem(title: "label_bundles".localized, value: "\(viewModel.bundles.count)")
                             ]
                         )
 
                         GroupProfileOverviewCard(
                             totalSpendText: MoneyCodec.currencyString(fromMinorUnits: totalSpend),
-                            netText: netAmount == 0 ? "Settled" : MoneyCodec.currencyString(fromMinorUnits: abs(netAmount)),
+                            netText: netAmount == 0 ? "label_settled".localized : MoneyCodec.currencyString(fromMinorUnits: abs(netAmount)),
                             netTone: netAmount > 0 ? .positive : (netAmount < 0 ? .caution : .neutral)
                         )
 
                         GroupProfileSectionHeader(
-                            title: "Members",
-                            subtitle: "\(viewModel.members.count) people in this group"
+                            title: "label_members".localized,
+                            subtitle: String(format: "subtitle_members_count".localized, viewModel.members.count)
                         )
 
                         if viewModel.members.isEmpty {
@@ -113,7 +113,7 @@ struct GroupDetailView: View {
                                 Image(systemName: "person.3")
                                     .font(.system(size: 22, weight: .bold))
                                     .foregroundStyle(palette.textSecondary)
-                                Text("No members available")
+                                Text("label_no_members".localized)
                                     .font(.system(size: 14, weight: .semibold))
                                     .foregroundStyle(.primary)
                             }
@@ -148,7 +148,7 @@ struct GroupDetailView: View {
                 }
             }
         }
-        .navigationTitle("Group Profile")
+        .navigationTitle("label_group_profile".localized)
         .navigationBarTitleDisplayMode(.inline)
         .task {
             await viewModel.fetchGroupDetails()
@@ -189,7 +189,7 @@ private struct GroupProfileHeaderCard: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(3)
 
-                Text("Created \(createdAt)")
+                Text(String(format: "label_created".localized, createdAt))
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.secondary)
             }
@@ -251,14 +251,14 @@ private struct GroupProfileOverviewCard: View {
 
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Overview")
+                Text("label_overview".localized)
                     .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(.primary)
                 Spacer()
             }
 
             HStack {
-                Text("Total Spent")
+                Text("label_total_spent".localized)
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(palette.textSecondary)
                 Spacer()
@@ -268,7 +268,7 @@ private struct GroupProfileOverviewCard: View {
             }
 
             HStack {
-                Text("Your Net Position")
+                Text("label_your_net_position".localized)
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(palette.textSecondary)
                 Spacer()
@@ -306,7 +306,7 @@ private struct GroupProfileMemberRow: View {
 
     private var displayName: String {
         let value = member.fullName?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return (value?.isEmpty == false) ? value! : "User #\(member.userId)"
+        return (value?.isEmpty == false) ? value! : String(format: "label_user_id".localized, member.userId)
     }
 
     private var initials: String {
@@ -323,13 +323,13 @@ private struct GroupProfileMemberRow: View {
     private var statusText: String {
         switch member.status {
         case .invited:
-            return "Invited"
+            return "status_invited".localized
         case .active:
-            return "Active"
+            return "status_active".localized
         case .left:
-            return "Left"
+            return "status_left".localized
         case .removed:
-            return "Removed"
+            return "status_removed".localized
         }
     }
 
@@ -350,7 +350,7 @@ private struct GroupProfileMemberRow: View {
                 Text(displayName)
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.primary)
-                Text("User #\(member.userId)")
+                Text(String(format: "label_user_id".localized, member.userId))
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(palette.textSecondary)
             }

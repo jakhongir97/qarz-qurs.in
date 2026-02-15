@@ -221,7 +221,7 @@ struct PairChatView: View {
                             } : nil
                             selectedSummary = ChatSummaryItem(
                                 id: "expense-\(expense.id)",
-                                type: "Expense",
+                                type: "type_expense".localized,
                                 title: expense.title,
                                 amount: formatCurrency(expenseDisplayAmount(expense)),
                                 status: expense.status.title.uppercased(),
@@ -246,7 +246,7 @@ struct PairChatView: View {
                                 detail: detail,
                                 meta: expenseMeta(for: expense),
                                 status: expense.status.title.uppercased(),
-                                badge: "EXPENSE",
+                                badge: "badge_expense".localized,
                                 timestamp: timeLabel(expense.createdAt),
                                 isOutgoing: outgoing
                             )
@@ -271,7 +271,7 @@ struct PairChatView: View {
                             } : nil
                             selectedSummary = ChatSummaryItem(
                                 id: "debt-\(debt.id)",
-                                type: "Debt",
+                                type: "type_debt".localized,
                                 title: debt.title,
                                 amount: formatCurrency(debtDisplayAmount(debt)),
                                 status: debt.status.title.uppercased(),
@@ -296,7 +296,7 @@ struct PairChatView: View {
                                 detail: detail,
                                 meta: debtMeta(for: debt),
                                 status: debt.status.title.uppercased(),
-                                badge: "DEBT",
+                                badge: "badge_debt".localized,
                                 timestamp: timeLabel(debt.createdAt),
                                 isOutgoing: outgoing
                             )
@@ -507,6 +507,7 @@ struct PairChatView: View {
     private func handleSend() {
         let text = draftMessage.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
+        dismissKeyboard()
         switch ChatIntentParser.parse(
             text,
             defaultCounterpartyName: titleText,
@@ -533,10 +534,17 @@ struct PairChatView: View {
                     title: intent.title,
                     amount: amountText,
                     mode: intent.debtMode,
-                    note: intent.rawText
+                    note: intent.rawText,
+                    currencyCode: intent.currency
                 )
             case .expense:
-                success = await expensesViewModel.createExpense(title: intent.title, amount: amountText, splitType: .equal, participants: [])
+                success = await expensesViewModel.createExpense(
+                    title: intent.title,
+                    amount: amountText,
+                    splitType: .equal,
+                    participants: [],
+                    currencyCode: intent.currency
+                )
             }
             await MainActor.run {
                 isSubmittingIntent = false

@@ -241,11 +241,11 @@ struct ProfileView: View {
 
     private var appearanceRow: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Theme")
+            Text("theme_title".localized)
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.secondary)
 
-            Picker("Theme", selection: $appThemeRaw) {
+            Picker("theme_title".localized, selection: $appThemeRaw) {
                 ForEach(AppTheme.allCases) { theme in
                     Text(theme.title)
                         .tag(theme.rawValue)
@@ -259,11 +259,11 @@ struct ProfileView: View {
 
     private var languageRow: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Language")
+            Text("language_title".localized)
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.secondary)
             
-            Picker("Language", selection: Binding(
+            Picker("language_title".localized, selection: Binding(
                 get: { LocalizationManager.shared.language },
                 set: { LocalizationManager.shared.language = $0 }
             )) {

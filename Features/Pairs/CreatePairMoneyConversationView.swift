@@ -18,6 +18,7 @@ struct CreatePairMoneyConversationView: View {
     @State private var kind: PairDraftKind
     @State private var title = ""
     @State private var amount = ""
+    @State private var currencyCode = "UZS"
     @State private var splitType: SplitType = .equal
     @State private var mode: DebtMode = .repayExact
     @State private var showAdvanced = false
@@ -79,11 +80,11 @@ struct CreatePairMoneyConversationView: View {
                 }
                 .padding(14)
             }
-            .navigationTitle("Quick Draft")
+            .navigationTitle("title_quick_draft".localized)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                    Button("button_close".localized) { dismiss() }
                         .foregroundStyle(.secondary)
                 }
             }
@@ -96,9 +97,9 @@ struct CreatePairMoneyConversationView: View {
     }
 
     private var pickerSection: some View {
-        Picker("Draft kind", selection: $kind) {
+        Picker("label_draft_kind".localized, selection: $kind) {
             ForEach(PairDraftKind.allCases, id: \.self) { type in
-                Text(type.rawValue).tag(type)
+                Text(kindTitle(for: type)).tag(type)
             }
         }
         .pickerStyle(.segmented)
@@ -113,8 +114,28 @@ struct CreatePairMoneyConversationView: View {
 
     private var formSection: some View {
         VStack(spacing: 10) {
-            inputField(title: "Title", text: $title, placeholder: titlePlaceholder)
-            inputField(title: "Amount (UZS)", text: $amount, placeholder: "0", keyboard: .decimalPad)
+            inputField(title: "label_title".localized, text: $title, placeholder: titlePlaceholder)
+            inputField(title: "label_amount_uzs".localized, text: $amount, placeholder: "0", keyboard: .decimalPad)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("label_currency".localized.uppercased())
+                    .font(.system(size: 10, weight: .bold))
+                    .tracking(1.2)
+                    .foregroundStyle(.secondary)
+
+                Picker("label_currency".localized, selection: $currencyCode) {
+                    Text("UZS").tag("UZS")
+                    Text("USD").tag("USD")
+                }
+                .pickerStyle(.segmented)
+                .padding(5)
+                .background(palette.surfaceAlt)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(palette.border, lineWidth: 1)
+                )
+            }
         }
         .padding(12)
         .background(palette.surface)
@@ -130,7 +151,7 @@ struct CreatePairMoneyConversationView: View {
             HStack(spacing: 8) {
                 Image(systemName: "slider.horizontal.3")
                     .font(.system(size: 12, weight: .semibold))
-                Text(showAdvanced ? "Hide Options" : "More Options")
+                Text(showAdvanced ? "label_hide_options".localized : "label_more_options".localized)
                     .font(.system(size: 12, weight: .semibold))
                 Spacer()
                 Image(systemName: showAdvanced ? "chevron.up" : "chevron.down")
@@ -147,18 +168,18 @@ struct CreatePairMoneyConversationView: View {
 
     private var advancedSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(kind == .expense ? "Split Type" : "Debt Mode")
+            Text(kind == .expense ? "label_split_type".localized : "label_mode".localized)
                 .font(.system(size: 11, weight: .bold))
                 .tracking(1.2)
                 .foregroundStyle(.secondary)
 
             Group {
                 if kind == .expense {
-                    Picker("Split Type", selection: $splitType) {
+                    Picker("label_split_type".localized, selection: $splitType) {
                         Text(SplitType.equal.title).tag(SplitType.equal)
                     }
                 } else {
-                    Picker("Debt Mode", selection: $mode) {
+                    Picker("label_mode".localized, selection: $mode) {
                         ForEach(DebtMode.allCases, id: \.self) { type in
                             Text(type.title).tag(type)
                         }
@@ -192,7 +213,7 @@ struct CreatePairMoneyConversationView: View {
                         .font(.system(size: 13, weight: .bold))
                 }
 
-                Text(kind == .expense ? "Create Expense Draft" : "Create Debt Draft")
+                Text(kind == .expense ? "button_create_expense_draft".localized : "button_create_debt_draft".localized)
                     .font(.system(size: 15, weight: .bold))
             }
             .foregroundStyle(.black)
@@ -207,8 +228,15 @@ struct CreatePairMoneyConversationView: View {
 
     private var titlePlaceholder: String {
         switch kind {
-        case .expense: return "Dinner, taxi, groceries"
-        case .debt: return "Borrowed for rent"
+        case .expense: return "placeholder_dinner_taxi".localized
+        case .debt: return "placeholder_borrowed_rent".localized
+        }
+    }
+
+    private func kindTitle(for kind: PairDraftKind) -> String {
+        switch kind {
+        case .expense: return "type_expense".localized
+        case .debt: return "type_debt".localized
         }
     }
 
@@ -237,7 +265,8 @@ struct CreatePairMoneyConversationView: View {
                 title: title,
                 amount: amount,
                 splitType: .equal,
-                participants: []
+                participants: [],
+                currencyCode: currencyCode
             ) {
                 dismiss()
             }
@@ -245,7 +274,8 @@ struct CreatePairMoneyConversationView: View {
             if await debtsViewModel.createPairDebt(
                 title: title,
                 amount: amount,
-                mode: mode
+                mode: mode,
+                currencyCode: currencyCode
             ) {
                 dismiss()
             }

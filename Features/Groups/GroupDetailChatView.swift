@@ -38,7 +38,7 @@ struct GroupDetailChatView: View {
     }
 
     private var groupTitle: String {
-        viewModel.group?.title ?? "Group"
+        viewModel.group?.title ?? "label_group".localized
     }
 
     private var currentUserId: Int? {
@@ -54,10 +54,8 @@ struct GroupDetailChatView: View {
     }
 
     private var chatSuggestion: String {
-        if let first = suggestionNames.first {
-            return "Try: \"\(first) give me 1 000 000 sum\""
-        }
-        return "Try: \"Give me 1 000 000 sum\""
+        let name = suggestionNames.first ?? "chat_intent_contact_fallback".localized
+        return String(format: "chat_placeholder_try".localized, name)
     }
 
     var body: some View {
@@ -108,11 +106,11 @@ struct GroupDetailChatView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     NavigationLink(destination: GroupDetailView(groupId: groupId)) {
-                        Label("Group Info", systemImage: "person.3")
+                        Label("label_group_info".localized, systemImage: "person.3")
                     }
 
                     NavigationLink(destination: AddMembersView(groupId: groupId, groupViewModel: viewModel)) {
-                        Label("Add Members", systemImage: "person.badge.plus")
+                        Label("menu_add_members".localized, systemImage: "person.badge.plus")
                     }
 
                     Button {
@@ -122,7 +120,7 @@ struct GroupDetailChatView: View {
                             }
                         }
                     } label: {
-                        Label("Archive Group", systemImage: "archivebox")
+                        Label("menu_archive_group".localized, systemImage: "archivebox")
                     }
 
                     Button(role: .destructive) {
@@ -132,7 +130,7 @@ struct GroupDetailChatView: View {
                             }
                         }
                     } label: {
-                        Label("Leave Group", systemImage: "rectangle.portrait.and.arrow.right")
+                        Label("menu_leave_group".localized, systemImage: "rectangle.portrait.and.arrow.right")
                     }
                 } label: {
                     Image(systemName: "ellipsis")
@@ -147,16 +145,16 @@ struct GroupDetailChatView: View {
             MoneyChatComposer(
                 text: $draftMessage,
                 menuActions: [
-                    MoneyChatComposerAction(id: "expense", title: "New Expense", systemImage: "cart.fill") {
+                    MoneyChatComposerAction(id: "expense", title: "menu_new_expense".localized, systemImage: "cart.fill") {
                         showCreateExpenseSheet = true
                     },
-                    MoneyChatComposerAction(id: "debt", title: "New Debt", systemImage: "banknote.fill") {
+                    MoneyChatComposerAction(id: "debt", title: "menu_new_debt".localized, systemImage: "banknote.fill") {
                         showCreateDebtSheet = true
                     },
-                    MoneyChatComposerAction(id: "bundle", title: "New Bundle", systemImage: "square.stack.3d.up.fill") {
+                    MoneyChatComposerAction(id: "bundle", title: "menu_new_bundle".localized, systemImage: "square.stack.3d.up.fill") {
                         showCreateBundleSheet = true
                     },
-                    MoneyChatComposerAction(id: "pay", title: "Pay", systemImage: "arrow.up.right.circle.fill") {
+                    MoneyChatComposerAction(id: "pay", title: "menu_pay".localized, systemImage: "arrow.up.right.circle.fill") {
                         showPaySheet = true
                     }
                 ],
@@ -230,11 +228,11 @@ struct GroupDetailChatView: View {
                 refreshGroupDetails()
             }
         }
-        .alert("Couldn’t understand that", isPresented: Binding(
+        .alert("alert_understand_error".localized, isPresented: Binding(
             get: { intentError != nil },
             set: { if !$0 { intentError = nil } }
         )) {
-            Button("OK", role: .cancel) {}
+            Button("button_ok".localized, role: .cancel) {}
         } message: {
             Text(intentError ?? "")
         }
@@ -243,7 +241,7 @@ struct GroupDetailChatView: View {
     @ViewBuilder
     private var chatContent: some View {
         if chatItems.isEmpty {
-            MoneyChatEmptyState(title: "No activity yet", subtitle: "Add an expense, debt, or bundle to get started.")
+            MoneyChatEmptyState(title: "label_no_activity".localized, subtitle: "subtitle_no_activity".localized)
         } else {
             LazyVStack(spacing: 14) {
                 ForEach(chatItems) { item in
@@ -267,16 +265,16 @@ struct GroupDetailChatView: View {
                             } : nil
                             selectedSummary = ChatSummaryItem(
                                 id: "expense-\(expense.id)",
-                                type: "Expense",
+                                type: "type_expense".localized,
                                 title: expense.title,
                                 amount: formatCurrency(expenseDisplayAmount(expense)),
                                 status: expense.status.title.uppercased(),
                                 canFinalize: canFinalize,
-                                finalizeTitle: "Finalize Expense",
+                                finalizeTitle: "title_finalize_expense".localized,
                                 finalizedStatusText: ExpenseStatus.finalized.title.uppercased(),
                                 onFinalize: finalizeAction,
                                 canPay: canPay,
-                                payTitle: "Pay This Expense",
+                                payTitle: "title_pay_expense".localized,
                                 onPay: payAction,
                                 detail: detail?.text,
                                 meta: expenseMeta(for: expense),
@@ -292,7 +290,7 @@ struct GroupDetailChatView: View {
                                 detail: detail,
                                 meta: expenseMeta(for: expense),
                                 status: expense.status.title.uppercased(),
-                                badge: "EXPENSE",
+                                badge: "badge_expense".localized,
                                 timestamp: timeLabel(expense.createdAt),
                                 isOutgoing: outgoing
                             )
@@ -317,16 +315,16 @@ struct GroupDetailChatView: View {
                             } : nil
                             selectedSummary = ChatSummaryItem(
                                 id: "debt-\(debt.id)",
-                                type: "Debt",
+                                type: "type_debt".localized,
                                 title: debt.title,
                                 amount: formatCurrency(debtDisplayAmount(debt)),
                                 status: debt.status.title.uppercased(),
                                 canFinalize: canFinalize,
-                                finalizeTitle: "Finalize Debt",
+                                finalizeTitle: "title_finalize_debt".localized,
                                 finalizedStatusText: DebtStatus.active.title.uppercased(),
                                 onFinalize: finalizeAction,
                                 canPay: canPay,
-                                payTitle: "Pay This Debt",
+                                payTitle: "title_pay_debt".localized,
                                 onPay: payAction,
                                 detail: detail?.text,
                                 meta: debtMeta(for: debt),
@@ -342,7 +340,7 @@ struct GroupDetailChatView: View {
                                 detail: detail,
                                 meta: debtMeta(for: debt),
                                 status: debt.status.title.uppercased(),
-                                badge: "DEBT",
+                                badge: "badge_debt".localized,
                                 timestamp: timeLabel(debt.createdAt),
                                 isOutgoing: outgoing
                             )
@@ -359,7 +357,7 @@ struct GroupDetailChatView: View {
                                 detail: nil,
                                 meta: bundleMeta(for: bundle),
                                 status: bundle.status.title.uppercased(),
-                                badge: "BUNDLE",
+                                badge: "badge_bundle".localized,
                                 timestamp: timeLabel(bundle.createdAt),
                                 isOutgoing: outgoing
                             )
@@ -420,32 +418,32 @@ struct GroupDetailChatView: View {
 
     private func senderLabel(for userId: Int) -> String {
         if let currentUserId, currentUserId == userId {
-            return "YOU"
+            return "label_you_caps".localized
         }
         if let member = viewModel.members.first(where: { $0.userId == userId }) {
             if let name = member.fullName, !name.isEmpty {
                 return name.uppercased()
             }
         }
-        return "MEMBER \(userId)"
+        return String(format: "label_member_caps".localized, userId)
     }
 
     private func displayName(for userId: Int) -> String {
         if let currentUserId, currentUserId == userId {
-            return "You"
+            return "label_you_lowercase".localized
         }
         if let member = viewModel.members.first(where: { $0.userId == userId }) {
             if let name = member.fullName, !name.isEmpty {
                 return name
             }
         }
-        return "Member \(userId)"
+        return String(format: "label_member_id".localized, userId)
     }
 
     private func avatarText(for userId: Int) -> String {
         if let currentUserId, currentUserId == userId {
             let currentName = appState.currentUser?.fullName
-            return initials(from: currentName?.isEmpty == false ? currentName! : "You")
+            return initials(from: currentName?.isEmpty == false ? currentName! : "label_you_lowercase".localized)
         }
         if let member = viewModel.members.first(where: { $0.userId == userId }) {
             if let name = member.fullName, !name.isEmpty {
@@ -486,7 +484,7 @@ struct GroupDetailChatView: View {
     private func expenseDetail(for expense: Expense) -> MoneyChatDetail? {
         guard let currentUserId else { return nil }
         if expense.status == .draft {
-            return MoneyChatDetail(text: "Finalize to calculate", tone: .neutral)
+            return MoneyChatDetail(text: "detail_finalize_calculate".localized, tone: .neutral)
         }
         guard let net = netAmount(for: expense, userId: currentUserId) else { return nil }
         return detailLine(for: net)
@@ -495,7 +493,7 @@ struct GroupDetailChatView: View {
     private func debtDetail(for debt: Debt) -> MoneyChatDetail? {
         guard let currentUserId else { return nil }
         if debt.status == .draft {
-            return MoneyChatDetail(text: "Finalize to calculate", tone: .neutral)
+            return MoneyChatDetail(text: "detail_finalize_calculate".localized, tone: .neutral)
         }
         guard let net = netAmount(for: debt, userId: currentUserId) else { return nil }
         return detailLine(for: net)
@@ -504,7 +502,7 @@ struct GroupDetailChatView: View {
     private func expenseMeta(for expense: Expense) -> String? {
         let participantCount = expense.participants?.count ?? viewModel.members.count
         let count = max(participantCount, 2)
-        return "\(expense.splitType.title) | \(count) people"
+        return String(format: "meta_people_count".localized, expense.splitType.title, count)
     }
 
     private func debtMeta(for debt: Debt) -> String? {
@@ -513,30 +511,30 @@ struct GroupDetailChatView: View {
 
     private func bundleAmountText(_ bundle: ExpenseBundle) -> String {
         let count = bundle.summary?.expensesCount ?? bundle.expenses?.count ?? 0
-        return "\(count) items"
+        return String(format: "meta_items_count".localized, count)
     }
 
     private func bundleMeta(for bundle: ExpenseBundle) -> String? {
         var parts: [String] = []
         if let summary = bundle.summary {
-            parts.append("Planned \(formatCurrency(summary.totalPlannedAmount))")
+            parts.append(String(format: "meta_planned".localized, formatCurrency(summary.totalPlannedAmount)))
         }
         if bundle.status == .draft, bundle.creatorId != currentUserId {
-            parts.append("Waiting for creator finalize")
+            parts.append("meta_waiting_finalize".localized)
         } else if bundle.status == .draft, !canFinalize(bundle: bundle) {
-            parts.append("Finalize all bundle expenses first")
+            parts.append("meta_finalize_expenses_first".localized)
         }
         return parts.isEmpty ? nil : parts.joined(separator: " | ")
     }
 
     private func detailLine(for net: Int) -> MoneyChatDetail {
         if net > 0 {
-            return MoneyChatDetail(text: "You are owed \(formatCurrency(net))", tone: .positive)
+            return MoneyChatDetail(text: String(format: "detail_you_owed".localized, formatCurrency(net)), tone: .positive)
         }
         if net < 0 {
-            return MoneyChatDetail(text: "You owe \(formatCurrency(-net))", tone: .negative)
+            return MoneyChatDetail(text: String(format: "detail_you_owe".localized, formatCurrency(-net)), tone: .negative)
         }
-        return MoneyChatDetail(text: "Settled", tone: .neutral)
+        return MoneyChatDetail(text: "label_settled".localized, tone: .neutral)
     }
 
     private func netAmount(for expense: Expense, userId: Int) -> Int? {
@@ -650,8 +648,8 @@ struct GroupDetailChatView: View {
     private func timeLabel(_ isoString: String?) -> String? {
         guard let date = parseDate(isoString) else { return nil }
         let calendar = Calendar.current
-        if calendar.isDateInToday(date) { return "Today" }
-        if calendar.isDateInYesterday(date) { return "Yesterday" }
+        if calendar.isDateInToday(date) { return "time_today".localized }
+        if calendar.isDateInYesterday(date) { return "time_yesterday".localized }
         let df = DateFormatter()
         df.dateFormat = "MMM d"
         return df.string(from: date)
@@ -660,6 +658,7 @@ struct GroupDetailChatView: View {
     private func handleSend() {
         let text = draftMessage.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
+        dismissKeyboard()
         switch ChatIntentParser.parse(
             text,
             defaultCounterpartyName: nil,
@@ -699,7 +698,8 @@ struct GroupDetailChatView: View {
                     mode: intent.debtMode,
                     splitType: intent.debtSplitType,
                     customAmountsByLenderId: intent.debtCustomAmounts.mapValues { String($0) },
-                    note: intent.rawText
+                    note: intent.rawText,
+                    currencyCode: intent.currency
                 )
             case .expense:
                 guard let participants = expenseParticipants(from: intent), !participants.isEmpty else {
@@ -709,7 +709,13 @@ struct GroupDetailChatView: View {
                     }
                     return
                 }
-                success = await expensesViewModel.createExpense(title: intent.title, amount: amountText, splitType: .equal, participants: participants)
+                success = await expensesViewModel.createExpense(
+                    title: intent.title,
+                    amount: amountText,
+                    splitType: .equal,
+                    participants: participants,
+                    currencyCode: intent.currency
+                )
             }
             await MainActor.run {
                 isSubmittingIntent = false
@@ -784,20 +790,20 @@ struct GroupDetailChatView: View {
     }
 
     private var groupContextTitle: String {
-        if groupNetAmount > 0 { return "Group owes you" }
-        if groupNetAmount < 0 { return "You owe in this group" }
-        return "Group is settled"
+        if groupNetAmount > 0 { return "label_group_owes_you".localized }
+        if groupNetAmount < 0 { return "label_you_owe_group".localized }
+        return "label_group_settled".localized
     }
 
     private var groupContextSubtitle: String {
         if groupOpenItemCount > 0 {
-            return "\(groupOpenItemCount) open items across expenses, debts, and bundles"
+            return String(format: "subtitle_open_items".localized, groupOpenItemCount)
         }
-        return "No pending actions right now"
+        return "subtitle_no_pending".localized
     }
 
     private var groupContextValue: String {
-        if groupNetAmount == 0 { return "Settled" }
+        if groupNetAmount == 0 { return "label_settled".localized }
         return MoneyCodec.currencyString(fromMinorUnits: abs(groupNetAmount))
     }
 

@@ -7,6 +7,7 @@ struct CreatePairExpenseView: View {
 
     @State private var title = ""
     @State private var amount = ""
+    @State private var currencyCode = "UZS"
     @State private var splitType: SplitType = .equal
     @State private var pairUsers: [PairUser] = []
     @State private var customShareInputs: [Int: String] = [:]
@@ -66,11 +67,11 @@ struct CreatePairExpenseView: View {
                                     .foregroundStyle(Color(hex: "10B981"))
                             }
 
-                            Text("New Expense Draft")
+                            Text("new_expense_draft".localized)
                                 .font(.system(size: 23, weight: .bold))
                                 .foregroundStyle(.primary)
 
-                            Text("Track a shared payment in this direct chat.")
+                            Text("subtitle_pair_create_expense".localized)
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundStyle(palette.textSecondary)
                         }
@@ -80,24 +81,39 @@ struct CreatePairExpenseView: View {
 
                         VStack(spacing: 14) {
                             pairDraftField(
-                                title: "Title",
-                                placeholder: "Coffee",
+                                title: "title".localized,
+                                placeholder: "placeholder_dinner".localized,
                                 text: $title
                             )
 
                             pairDraftField(
-                                title: "Amount (UZS)",
+                                title: "label_amount_uzs".localized,
                                 placeholder: "0",
                                 text: $amount,
                                 keyboard: .decimalPad
                             )
 
                             VStack(alignment: .leading, spacing: 8) {
-                                Text("Split Type")
+                                Text("label_currency".localized)
                                     .font(.system(size: 12, weight: .semibold))
                                     .foregroundStyle(palette.textSecondary)
 
-                                Picker("Split", selection: $splitType) {
+                                Picker("label_currency".localized, selection: $currencyCode) {
+                                    Text("UZS").tag("UZS")
+                                    Text("USD").tag("USD")
+                                }
+                                .pickerStyle(.segmented)
+                                .padding(4)
+                                .background(palette.surfaceAlt)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            }
+
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("split_type".localized)
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(palette.textSecondary)
+
+                                Picker("split_type".localized, selection: $splitType) {
                                     ForEach(SplitType.allCases, id: \.self) { type in
                                         Text(type.title).tag(type)
                                     }
@@ -113,7 +129,7 @@ struct CreatePairExpenseView: View {
 
                         if splitType == .custom {
                             VStack(alignment: .leading, spacing: 10) {
-                                Text("Custom Shares")
+                                Text("custom_shares".localized)
                                     .font(.system(size: 14, weight: .bold))
                                     .foregroundStyle(.primary)
 
@@ -121,12 +137,12 @@ struct CreatePairExpenseView: View {
                                     HStack(spacing: 10) {
                                         ProgressView()
                                             .tint(.primary)
-                                        Text("Loading pair participants...")
+                                        Text("loading_members".localized)
                                             .font(.system(size: 13, weight: .medium))
                                             .foregroundStyle(palette.textSecondary)
                                     }
                                 } else if participantIds.isEmpty {
-                                    Text("Could not load pair participants.")
+                                    Text("error_load_participants".localized)
                                         .font(.system(size: 13, weight: .medium))
                                         .foregroundStyle(.red)
                                 } else {
@@ -158,7 +174,7 @@ struct CreatePairExpenseView: View {
                                 }
 
                                 if !customSharesMatchAmount && !amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                    Text("Custom shares must add up to the total amount.")
+                                    Text("custom_shares_total_mismatch".localized)
                                         .font(.system(size: 12, weight: .medium))
                                         .foregroundStyle(.red)
                                 }
@@ -193,7 +209,8 @@ struct CreatePairExpenseView: View {
                             amount: amount,
                             splitType: splitType,
                             participants: participantIds,
-                            customSharesByUserId: customPayload
+                            customSharesByUserId: customPayload,
+                            currencyCode: currencyCode
                         ) {
                             dismiss()
                         }
@@ -206,7 +223,7 @@ struct CreatePairExpenseView: View {
                         } else {
                             Image(systemName: "checkmark.circle.fill")
                                 .font(.system(size: 15, weight: .bold))
-                            Text("Create Expense")
+                            Text("create_expense_button".localized)
                                 .font(.system(size: 16, weight: .bold))
                         }
                     }

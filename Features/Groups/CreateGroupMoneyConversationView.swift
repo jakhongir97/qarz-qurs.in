@@ -22,6 +22,7 @@ struct CreateGroupMoneyConversationView: View {
     @State private var kind: GroupDraftKind
     @State private var title = ""
     @State private var amount = ""
+    @State private var currencyCode = "UZS"
     @State private var note = ""
     @State private var splitType: SplitType = .equal
     @State private var selectedParticipantIds: Set<Int> = []
@@ -160,6 +161,26 @@ struct CreateGroupMoneyConversationView: View {
 
             if kind != .bundle {
                 inputField(title: "label_amount_uzs".localized, text: $amount, placeholder: "0", keyboard: .decimalPad)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("label_currency".localized.uppercased())
+                        .font(.system(size: 10, weight: .bold))
+                        .tracking(1.2)
+                        .foregroundStyle(.secondary)
+
+                    Picker("label_currency".localized, selection: $currencyCode) {
+                        Text("UZS").tag("UZS")
+                        Text("USD").tag("USD")
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(5)
+                    .background(palette.surfaceAlt)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(palette.border, lineWidth: 1)
+                    )
+                }
             } else {
                 inputField(title: "label_note_optional".localized, text: $note, placeholder: "placeholder_add_context".localized)
             }
@@ -376,7 +397,8 @@ struct CreateGroupMoneyConversationView: View {
                 title: title,
                 amount: amount,
                 splitType: .equal,
-                participants: allExpenseParticipantIds
+                participants: allExpenseParticipantIds,
+                currencyCode: currencyCode
             ) {
                 dismiss()
             }
@@ -388,7 +410,8 @@ struct CreateGroupMoneyConversationView: View {
                 borrowerId: borrowerId,
                 lenderIds: Array(selectedLenderIds),
                 mode: .repayExact,
-                splitType: .equal
+                splitType: .equal,
+                currencyCode: currencyCode
             ) {
                 dismiss()
             }

@@ -38,18 +38,27 @@ class LocalizationManager: ObservableObject {
 extension String {
     var localized: String {
         let language = LocalizationManager.shared.language.rawValue
-        
+
         guard let path = Bundle.main.path(forResource: language, ofType: "lproj"),
               let bundle = Bundle(path: path) else {
-            // Fallback to Base or English if specific language bundle is not found
-            if let path = Bundle.main.path(forResource: "Base", ofType: "lproj"),
-               let bundle = Bundle(path: path) {
-                return NSLocalizedString(self, tableName: nil, bundle: bundle, value: "", comment: "")
-            }
-             // Last resort fallback
-            return self
+            return englishFallback(forKey: self)
         }
-        
-        return NSLocalizedString(self, tableName: nil, bundle: bundle, value: "", comment: "")
+
+        let localizedValue = NSLocalizedString(self, tableName: nil, bundle: bundle, value: self, comment: "")
+        if localizedValue != self {
+            return localizedValue
+        }
+
+        return englishFallback(forKey: self)
+    }
+
+    private func englishFallback(forKey key: String) -> String {
+        guard let enPath = Bundle.main.path(forResource: "en", ofType: "lproj"),
+              let enBundle = Bundle(path: enPath) else {
+            return key
+        }
+
+        let englishValue = NSLocalizedString(key, tableName: nil, bundle: enBundle, value: key, comment: "")
+        return englishValue
     }
 }

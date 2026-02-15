@@ -51,7 +51,8 @@ class DebtsViewModel: ObservableObject {
         mode: DebtMode = .repayExact,
         splitType: SplitType = .custom,
         customAmountsByLenderId: [Int: String] = [:],
-        note: String? = "Created from app"
+        note: String? = "Created from app",
+        currencyCode: String = "UZS"
     ) async -> Bool {
         guard !title.isEmpty, !amount.isEmpty, !lenderIds.isEmpty else {
             errorMessage = "title_amount_lender_required".localized
@@ -127,7 +128,8 @@ class DebtsViewModel: ObservableObject {
                 splitType: splitType,
                 targetAmount: sanitizedAmount,
                 lenderIds: uniqueLenderIds,
-                customAmountsByLenderId: customAmountsByLenderId
+                customAmountsByLenderId: customAmountsByLenderId,
+                currencyCode: currencyCode
             )
 
             let response: APIResponse<Debt> = try await APIClient.shared.request(
@@ -147,7 +149,13 @@ class DebtsViewModel: ObservableObject {
         }
     }
 
-    func createPairDebt(title: String, amount: String, mode: DebtMode = .repayExact, note: String? = nil) async -> Bool {
+    func createPairDebt(
+        title: String,
+        amount: String,
+        mode: DebtMode = .repayExact,
+        note: String? = nil,
+        currencyCode: String = "UZS"
+    ) async -> Bool {
         guard !title.isEmpty, !amount.isEmpty else {
             errorMessage = "title_amount_required".localized
             return false
@@ -160,7 +168,7 @@ class DebtsViewModel: ObservableObject {
 
         let sanitizedAmount = MoneyCodec.minorUnits(fromMajorString: amount) ?? 0
         guard sanitizedAmount > 0 else {
-            errorMessage = "Enter a valid amount"
+            errorMessage = "enter_valid_amount".localized
             return false
         }
 
@@ -171,6 +179,7 @@ class DebtsViewModel: ObservableObject {
                 title: title,
                 amount: MoneyCodec.decimalString(fromMinorUnits: sanitizedAmount),
                 note: note,
+                currencyCode: currencyCode,
                 mode: mode.rawValue
             )
             let response: APIResponse<Debt> = try await APIClient.shared.request(
@@ -221,6 +230,7 @@ class DebtsViewModel: ObservableObject {
                 amount: sanitizedAmount,
                 mode: .target,
                 target: PayTarget(sourceType: .debt, sourceId: debtId),
+                payCurrencyCode: nil,
                 idempotencyKey: nil
             )
 
@@ -281,7 +291,8 @@ class DebtsViewModel: ObservableObject {
         splitType: SplitType,
         targetAmount: Int,
         lenderIds: [Int],
-        customAmountsByLenderId: [Int: String]
+        customAmountsByLenderId: [Int: String],
+        currencyCode: String
     ) -> Encodable {
         if splitType == .equal {
             let count = lenderIds.count
@@ -293,6 +304,7 @@ class DebtsViewModel: ObservableObject {
                 mode: mode.rawValue,
                 splitType: splitType.rawValue,
                 perMemberAmount: MoneyCodec.decimalString(fromMinorUnits: perMemberAmount),
+                currencyCode: currencyCode,
                 participants: lenderIds
             )
         }
@@ -314,6 +326,7 @@ class DebtsViewModel: ObservableObject {
             borrowerId: borrowerId,
             mode: mode.rawValue,
             splitType: splitType.rawValue,
+            currencyCode: currencyCode,
             participants: participants
         )
     }
@@ -337,6 +350,7 @@ private struct CreateDebtEqualRequest: Encodable {
     let mode: Int
     let splitType: Int
     let perMemberAmount: String
+    let currencyCode: String
     let participants: [Int]
 
     enum CodingKeys: String, CodingKey {
@@ -344,6 +358,7 @@ private struct CreateDebtEqualRequest: Encodable {
         case borrowerId = "borrower_id"
         case splitType = "split_type"
         case perMemberAmount = "per_member_amount"
+        case currencyCode = "currency_code"
     }
 }
 
@@ -363,12 +378,14 @@ private struct CreateDebtCustomRequest: Encodable {
     let borrowerId: Int
     let mode: Int
     let splitType: Int
+    let currencyCode: String
     let participants: [DebtPlannedParticipant]
 
     enum CodingKeys: String, CodingKey {
         case title, note, mode, participants
         case borrowerId = "borrower_id"
         case splitType = "split_type"
+        case currencyCode = "currency_code"
     }
 }
 
@@ -376,5 +393,11 @@ private struct CreatePairDebtRequest: Codable {
     let title: String
     let amount: String
     let note: String?
+    let currencyCode: String
     let mode: Int
+
+    enum CodingKeys: String, CodingKey {
+        case title, amount, note, mode
+        case currencyCode = "currency_code"
+    }
 }

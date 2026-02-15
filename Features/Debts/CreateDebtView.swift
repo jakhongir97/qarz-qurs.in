@@ -12,6 +12,7 @@ struct CreateDebtView: View {
     @State private var title = ""
     @State private var mode: DebtMode = .repayExact
     @State private var splitType: SplitType = .equal
+    @State private var currencyCode = "UZS"
     @State private var perMemberAmount = ""
     @State private var selectedMemberIds: Set<Int> = []
     @State private var customAmountInputs: [Int: String] = [:]
@@ -122,6 +123,21 @@ struct CreateDebtView: View {
                                     ForEach(SplitType.allCases, id: \.self) { split in
                                         Text(split.title).tag(split)
                                     }
+                                }
+                                .pickerStyle(.segmented)
+                                .padding(4)
+                                .background(palette.surfaceAlt)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            }
+
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("label_currency".localized)
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(palette.textSecondary)
+
+                                Picker("label_currency".localized, selection: $currencyCode) {
+                                    Text("UZS").tag("UZS")
+                                    Text("USD").tag("USD")
                                 }
                                 .pickerStyle(.segmented)
                                 .padding(4)
@@ -252,7 +268,8 @@ struct CreateDebtView: View {
                             lenderIds: Array(selectedMemberIds).sorted(),
                             mode: mode,
                             splitType: splitType,
-                            customAmountsByLenderId: customPayload
+                            customAmountsByLenderId: customPayload,
+                            currencyCode: currencyCode
                         ) {
                             dismiss()
                         }

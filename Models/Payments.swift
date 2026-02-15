@@ -75,9 +75,11 @@ struct PayPreviewRequest: Encodable {
     let amount: Int
     let mode: PayMode
     let target: PayTarget?
+    let payCurrencyCode: String?
 
     enum CodingKeys: String, CodingKey {
         case amount, mode, target
+        case payCurrencyCode = "pay_currency_code"
     }
 
     func encode(to encoder: Encoder) throws {
@@ -85,6 +87,7 @@ struct PayPreviewRequest: Encodable {
         try container.encodeMinorUnits(amount, forKey: .amount)
         try container.encode(mode, forKey: .mode)
         try container.encodeIfPresent(target, forKey: .target)
+        try container.encodeIfPresent(payCurrencyCode, forKey: .payCurrencyCode)
     }
 }
 
@@ -92,10 +95,12 @@ struct PayExecuteRequest: Encodable {
     let amount: Int
     let mode: PayMode
     let target: PayTarget?
+    let payCurrencyCode: String?
     let idempotencyKey: String?
 
     enum CodingKeys: String, CodingKey {
         case amount, mode, target
+        case payCurrencyCode = "pay_currency_code"
         case idempotencyKey = "idempotency_key"
     }
 
@@ -104,6 +109,7 @@ struct PayExecuteRequest: Encodable {
         try container.encodeMinorUnits(amount, forKey: .amount)
         try container.encode(mode, forKey: .mode)
         try container.encodeIfPresent(target, forKey: .target)
+        try container.encodeIfPresent(payCurrencyCode, forKey: .payCurrencyCode)
         try container.encodeIfPresent(idempotencyKey, forKey: .idempotencyKey)
     }
 }
@@ -114,11 +120,13 @@ struct UnifiedPayPreviewRequest: Encodable {
     let amount: Int?
     let mode: PayMode
     let target: PayTarget?
+    let payCurrencyCode: String?
 
     enum CodingKeys: String, CodingKey {
         case scopeType = "scope_type"
         case scopeId = "scope_id"
         case amount, mode, target
+        case payCurrencyCode = "pay_currency_code"
     }
 
     func encode(to encoder: Encoder) throws {
@@ -128,6 +136,7 @@ struct UnifiedPayPreviewRequest: Encodable {
         try container.encodeMinorUnitsIfPresent(amount, forKey: .amount)
         try container.encode(mode, forKey: .mode)
         try container.encodeIfPresent(target, forKey: .target)
+        try container.encodeIfPresent(payCurrencyCode, forKey: .payCurrencyCode)
     }
 }
 
@@ -137,12 +146,14 @@ struct UnifiedPayExecuteRequest: Encodable {
     let amount: Int?
     let mode: PayMode
     let target: PayTarget?
+    let payCurrencyCode: String?
     let idempotencyKey: String?
 
     enum CodingKeys: String, CodingKey {
         case scopeType = "scope_type"
         case scopeId = "scope_id"
         case amount, mode, target
+        case payCurrencyCode = "pay_currency_code"
         case idempotencyKey = "idempotency_key"
     }
 
@@ -153,6 +164,7 @@ struct UnifiedPayExecuteRequest: Encodable {
         try container.encodeMinorUnitsIfPresent(amount, forKey: .amount)
         try container.encode(mode, forKey: .mode)
         try container.encodeIfPresent(target, forKey: .target)
+        try container.encodeIfPresent(payCurrencyCode, forKey: .payCurrencyCode)
         try container.encodeIfPresent(idempotencyKey, forKey: .idempotencyKey)
     }
 }
@@ -194,11 +206,17 @@ struct PayPreviewResult: Codable, Hashable {
     let allocations: [PayAllocation]
     let totalAllocated: Int
     let amountLeft: Int
+    let sourceCurrencyCode: String?
+    let payCurrencyCode: String?
+    let fxRate: String?
 
     enum CodingKeys: String, CodingKey {
         case allocations
         case totalAllocated = "total_allocated"
         case amountLeft = "amount_left"
+        case sourceCurrencyCode = "source_currency_code"
+        case payCurrencyCode = "pay_currency_code"
+        case fxRate = "fx_rate"
     }
 
     init(from decoder: Decoder) throws {
@@ -206,6 +224,25 @@ struct PayPreviewResult: Codable, Hashable {
         allocations = try container.decodeIfPresent([PayAllocation].self, forKey: .allocations) ?? []
         totalAllocated = try container.decodeMinorUnits(forKey: .totalAllocated)
         amountLeft = try container.decodeMinorUnits(forKey: .amountLeft)
+        sourceCurrencyCode = Self.decodeStringOrNumber(container: container, key: .sourceCurrencyCode)
+        payCurrencyCode = Self.decodeStringOrNumber(container: container, key: .payCurrencyCode)
+        fxRate = Self.decodeStringOrNumber(container: container, key: .fxRate)
+    }
+
+    private static func decodeStringOrNumber(
+        container: KeyedDecodingContainer<CodingKeys>,
+        key: CodingKeys
+    ) -> String? {
+        if let stringValue = try? container.decodeIfPresent(String.self, forKey: key) {
+            return stringValue
+        }
+        if let intValue = try? container.decodeIfPresent(Int.self, forKey: key) {
+            return String(intValue)
+        }
+        if let doubleValue = try? container.decodeIfPresent(Double.self, forKey: key) {
+            return String(doubleValue)
+        }
+        return nil
     }
 }
 

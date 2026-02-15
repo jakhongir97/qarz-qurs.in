@@ -7,6 +7,7 @@ struct CreatePairDebtView: View {
 
     @State private var title = ""
     @State private var amount = ""
+    @State private var currencyCode = "UZS"
     @State private var mode: DebtMode = .repayExact
 
     private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
@@ -33,11 +34,11 @@ struct CreatePairDebtView: View {
                                     .foregroundStyle(Color(hex: "3B82F6"))
                             }
 
-                            Text("New Debt Draft")
+                            Text("new_debt_draft".localized)
                                 .font(.system(size: 23, weight: .bold))
                                 .foregroundStyle(.primary)
 
-                            Text("Create a debt in this direct chat.")
+                            Text("subtitle_pair_create_debt".localized)
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundStyle(palette.textSecondary)
                         }
@@ -47,24 +48,39 @@ struct CreatePairDebtView: View {
 
                         VStack(spacing: 14) {
                             pairDraftField(
-                                title: "Title",
-                                placeholder: "Borrowed for taxi",
+                                title: "title".localized,
+                                placeholder: "placeholder_borrowed_rent".localized,
                                 text: $title
                             )
 
                             pairDraftField(
-                                title: "Amount (UZS)",
+                                title: "label_amount_uzs".localized,
                                 placeholder: "0",
                                 text: $amount,
                                 keyboard: .decimalPad
                             )
 
                             VStack(alignment: .leading, spacing: 8) {
-                                Text("Mode")
+                                Text("label_currency".localized)
                                     .font(.system(size: 12, weight: .semibold))
                                     .foregroundStyle(palette.textSecondary)
 
-                                Picker("Mode", selection: $mode) {
+                                Picker("label_currency".localized, selection: $currencyCode) {
+                                    Text("UZS").tag("UZS")
+                                    Text("USD").tag("USD")
+                                }
+                                .pickerStyle(.segmented)
+                                .padding(4)
+                                .background(palette.surfaceAlt)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            }
+
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("mode".localized)
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(palette.textSecondary)
+
+                                Picker("mode".localized, selection: $mode) {
                                     ForEach(DebtMode.allCases, id: \.self) { option in
                                         Text(option.title).tag(option)
                                     }
@@ -98,7 +114,8 @@ struct CreatePairDebtView: View {
                         if await viewModel.createPairDebt(
                             title: title.trimmingCharacters(in: .whitespacesAndNewlines),
                             amount: amount,
-                            mode: mode
+                            mode: mode,
+                            currencyCode: currencyCode
                         ) {
                             dismiss()
                         }
@@ -111,7 +128,7 @@ struct CreatePairDebtView: View {
                         } else {
                             Image(systemName: "checkmark.circle.fill")
                                 .font(.system(size: 15, weight: .bold))
-                            Text("Create Debt")
+                            Text("create_debt_button".localized)
                                 .font(.system(size: 16, weight: .bold))
                         }
                     }
@@ -132,11 +149,11 @@ struct CreatePairDebtView: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
             }
-            .navigationTitle("New Debt")
+            .navigationTitle("new_debt_title".localized)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("cancel".localized) { dismiss() }
                         .foregroundStyle(.secondary)
                 }
             }
