@@ -1,4 +1,5 @@
 
+import Foundation
 import SwiftUI
 
 extension Color {
@@ -176,5 +177,109 @@ extension KeyedEncodingContainer {
     mutating func encodeMinorUnitsIfPresent(_ value: Int?, forKey key: Key) throws {
         guard let value else { return }
         try encodeMinorUnits(value, forKey: key)
+    }
+}
+
+enum DateParser {
+    private static let internetWithFractional: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+
+    private static let internet: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter
+    }()
+
+    private static let fullDateAndTime: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [
+            .withFullDate,
+            .withTime,
+            .withTimeZone,
+            .withDashSeparatorInDate,
+            .withColonSeparatorInTime
+        ]
+        return formatter
+    }()
+
+    private static let fullDateAndTimeWithoutTimezone: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [
+            .withFullDate,
+            .withTime,
+            .withDashSeparatorInDate,
+            .withColonSeparatorInTime
+        ]
+        return formatter
+    }()
+
+    private static let fullDateOnly: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withFullDate]
+        return formatter
+    }()
+
+    static func parse(_ rawValue: String?) -> Date? {
+        guard let rawValue else { return nil }
+        let value = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty else { return nil }
+
+        let parsers = [
+            internetWithFractional,
+            internet,
+            fullDateAndTime,
+            fullDateAndTimeWithoutTimezone,
+            fullDateOnly
+        ]
+        for parser in parsers {
+            if let date = parser.date(from: value) {
+                return date
+            }
+        }
+
+        if let epoch = Double(value) {
+            if epoch > 1_000_000_000_000 {
+                return Date(timeIntervalSince1970: epoch / 1000)
+            }
+            if epoch > 0 {
+                return Date(timeIntervalSince1970: epoch)
+            }
+        }
+
+        return nil
+    }
+
+    static func shortDateLabel(from rawValue: String?) -> String? {
+        guard let date = parse(rawValue) else { return nil }
+        return shortDateLabel(from: date)
+    }
+
+    static func shortDateLabel(from date: Date) -> String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) { return "today".localized }
+        if calendar.isDateInYesterday(date) { return "yesterday".localized }
+        let formatter = DateFormatter()
+        formatter.dateFormat = "MMM d"
+        return formatter.string(from: date)
+    }
+}
+
+enum Analytics {
+    static func track(_ event: String, properties: [String: String] = [:]) {
+#if DEBUG
+        let payload = properties
+            .sorted { $0.key < $1.key }
+            .map { "\($0.key)=\($0.value)" }
+            .joined(separator: ", ")
+
+        if payload.isEmpty {
+            print("[Analytics] \(event)")
+        } else {
+            print("[Analytics] \(event) { \(payload) }")
+        }
+#endif
     }
 }

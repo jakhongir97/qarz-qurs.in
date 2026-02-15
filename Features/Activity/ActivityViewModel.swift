@@ -15,10 +15,9 @@ class ActivityViewModel: ObservableObject {
 
     var sections: [ActivitySection] {
         let calendar = Calendar.current
-        let formatter = ISO8601DateFormatter()
 
         let grouped = Dictionary(grouping: obligations) { obligation -> Date in
-            if let date = formatter.date(from: obligation.createdAt) {
+            if let date = DateParser.parse(obligation.createdAt) {
                 return calendar.startOfDay(for: date)
             }
             return Date.distantPast
@@ -27,8 +26,8 @@ class ActivityViewModel: ObservableObject {
         return grouped.map { date, items in
             let title = sectionTitle(for: date)
             let sortedItems = items.sorted { lhs, rhs in
-                let leftDate = formatter.date(from: lhs.createdAt) ?? .distantPast
-                let rightDate = formatter.date(from: rhs.createdAt) ?? .distantPast
+                let leftDate = DateParser.parse(lhs.createdAt) ?? .distantPast
+                let rightDate = DateParser.parse(rhs.createdAt) ?? .distantPast
                 return leftDate > rightDate
             }
             return ActivitySection(
@@ -92,12 +91,11 @@ class ActivityViewModel: ObservableObject {
         let receiveObligations = receiveItems.enumerated().map { index, item in
             item.asObligation(direction: .receive, fallbackId: index + 100_000, fallbackDate: fallbackDate)
         }
-        let formatter = ISO8601DateFormatter()
 
         return (payObligations + receiveObligations)
             .sorted { lhs, rhs in
-                let leftDate = formatter.date(from: lhs.createdAt) ?? .distantPast
-                let rightDate = formatter.date(from: rhs.createdAt) ?? .distantPast
+                let leftDate = DateParser.parse(lhs.createdAt) ?? .distantPast
+                let rightDate = DateParser.parse(rhs.createdAt) ?? .distantPast
                 return leftDate > rightDate
             }
     }
@@ -111,12 +109,7 @@ class ActivityViewModel: ObservableObject {
 
     private func sectionTitle(for date: Date) -> String {
         if date == Date.distantPast { return "unknown_date".localized }
-        
-        let calendar = Calendar.current
-        if calendar.isDateInToday(date) { return "today".localized }
-        if calendar.isDateInYesterday(date) { return "yesterday".localized }
-        let formatter = DateFormatter()
-        formatter.dateFormat = "MMM d"
-        return formatter.string(from: date)
+
+        return DateParser.shortDateLabel(from: date)
     }
 }

@@ -21,12 +21,11 @@ final class BalanceListViewModel: ObservableObject {
         do {
             let response: APIResponse<MeBalancesData> = try await APIClient.shared.request(.meBalances(type: type))
             totals = response.data.totals
-            let formatter = ISO8601DateFormatter()
             items = response.data.items
                 .enumerated()
                 .sorted { lhs, rhs in
-                    let leftDate = lhs.element.createdAt.flatMap { formatter.date(from: $0) }
-                    let rightDate = rhs.element.createdAt.flatMap { formatter.date(from: $0) }
+                    let leftDate = DateParser.parse(lhs.element.createdAt)
+                    let rightDate = DateParser.parse(rhs.element.createdAt)
                     switch (leftDate, rightDate) {
                     case let (.some(left), .some(right)):
                         if left != right { return left > right }
@@ -384,15 +383,7 @@ private struct BalanceListRow: View {
     }
 
     private var createdAtLabel: String? {
-        guard let createdAt = item.createdAt else { return nil }
-        let formatter = ISO8601DateFormatter()
-        guard let date = formatter.date(from: createdAt) else { return nil }
-        let calendar = Calendar.current
-        if calendar.isDateInToday(date) { return "Today" }
-        if calendar.isDateInYesterday(date) { return "Yesterday" }
-        let df = DateFormatter()
-        df.dateFormat = "MMM d"
-        return df.string(from: date)
+        DateParser.shortDateLabel(from: item.createdAt)
     }
 
     var body: some View {

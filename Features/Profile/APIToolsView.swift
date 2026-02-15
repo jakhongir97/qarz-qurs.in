@@ -29,6 +29,18 @@ final class APIToolsViewModel: ObservableObject {
         infoMessage = nil
         errorMessage = nil
 
+#if !DEBUG
+        isResettingDB = false
+        errorMessage = "DB reset is unavailable in release builds."
+        return
+#endif
+
+        guard !APIEndpoints.isProduction else {
+            isResettingDB = false
+            errorMessage = "DB reset is blocked on production servers."
+            return
+        }
+
         do {
             try await APIClient.shared.requestVoid(.systemDBReset, method: "POST")
             infoMessage = "System DB reset endpoint executed."

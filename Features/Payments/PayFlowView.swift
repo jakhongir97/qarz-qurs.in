@@ -14,7 +14,7 @@ struct PayFlowView: View {
     @State private var amountText: String = ""
     @State private var mode: PayMode
     @State private var targetType: ObligationSourceType = .expense
-    @State private var targetIdText: String = ""
+    @State private var selectedTargetOptionId: String?
     @State private var payCurrencySelection: String = "DEFAULT"
 
     init(
@@ -33,7 +33,6 @@ struct PayFlowView: View {
         _mode = State(initialValue: fixedTarget == nil ? defaultMode : .target)
         if let fixedTarget {
             _targetType = State(initialValue: fixedTarget.sourceType)
-            _targetIdText = State(initialValue: String(fixedTarget.sourceId))
         }
     }
 
@@ -96,13 +95,81 @@ struct PayFlowView: View {
             .background(palette.surfaceAlt)
             .clipShape(RoundedRectangle(cornerRadius: 14))
 
-            TextField("placeholder_source_id".localized, text: $targetIdText)
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(.primary)
-                .padding(16)
+            if viewModel.isLoadingTargets {
+                HStack(spacing: 8) {
+                    ProgressView()
+                        .tint(.primary)
+                    Text("loading_pay".localized)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(palette.textSecondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
                 .background(palette.surface)
-                .clipShape(RoundedRectangle(cornerRadius: 16))
-                .keyboardType(.numberPad)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            } else if filteredTargetOptions.isEmpty {
+                Text("no_pay_items".localized)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(palette.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                    .background(palette.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            } else {
+                VStack(spacing: 10) {
+                    ForEach(filteredTargetOptions) { option in
+                        Button {
+                            selectedTargetOptionId = option.id
+                            viewModel.errorMessage = nil
+                        } label: {
+                            HStack(spacing: 10) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(option.title)
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(1)
+
+                                    if let subtitle = option.subtitle {
+                                        Text(subtitle)
+                                            .font(.system(size: 12, weight: .medium))
+                                            .foregroundStyle(palette.textSecondary)
+                                            .lineLimit(1)
+                                    }
+                                }
+
+                                Spacer(minLength: 8)
+
+                                VStack(alignment: .trailing, spacing: 4) {
+                                    Text(formatCurrency(option.remainingAmount))
+                                        .font(.system(size: 13, weight: .bold))
+                                        .foregroundStyle(.primary)
+
+                                    Image(systemName: option.id == selectedTargetOptionId ? "checkmark.circle.fill" : "circle")
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundStyle(option.id == selectedTargetOptionId ? Color(hex: "3B82F6") : palette.textSecondary)
+                                }
+                            }
+                            .padding(12)
+                            .background(palette.surface)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .stroke(
+                                        option.id == selectedTargetOptionId ? Color(hex: "3B82F6") : palette.border,
+                                        lineWidth: 1
+                                    )
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            if let targetLoadError = viewModel.targetLoadError, !targetLoadError.isEmpty {
+                Text(targetLoadError)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.red)
+            }
         }
         .padding(14)
         .chatCardStyle(cornerRadius: 18)
@@ -184,36 +251,50 @@ struct PayFlowView: View {
                             Button {
                                 Task { await runPreview() }
                             } label: {
-                                Text("button_preview".localized)
-                                    .font(.system(size: 16, weight: .bold))
-                                    .foregroundStyle(.primary)
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 52)
-                                    .background(palette.surface)
-                                    .clipShape(RoundedRectangle(cornerRadius: 16))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                            .stroke(palette.border, lineWidth: 1)
-                                    )
+                                HStack(spacing: 8) {
+                                    if viewModel.isLoading {
+                                        ProgressView()
+                                            .tint(.primary)
+                                    }
+                                    Text("button_preview".localized)
+                                        .font(.system(size: 16, weight: .bold))
+                                        .foregroundStyle(.primary)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 52)
+                                .background(palette.surface)
+                                .clipShape(RoundedRectangle(cornerRadius: 16))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                        .stroke(palette.border, lineWidth: 1)
+                                )
                             }
+                            .disabled(viewModel.isLoading)
 
                             Button {
                                 Task { await runExecute() }
                             } label: {
-                                Text("button_pay_now".localized)
-                                    .font(.system(size: 16, weight: .bold))
-                                    .foregroundStyle(.white)
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 52)
-                                    .background(
-                                        LinearGradient(
-                                            colors: [Color(hex: "3B82F6"), Color(hex: "2563EB")],
-                                            startPoint: .topLeading,
-                                            endPoint: .bottomTrailing
-                                        )
+                                HStack(spacing: 8) {
+                                    if viewModel.isLoading {
+                                        ProgressView()
+                                            .tint(.white)
+                                    }
+                                    Text("button_pay_now".localized)
+                                        .font(.system(size: 16, weight: .bold))
+                                        .foregroundStyle(.white)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 52)
+                                .background(
+                                    LinearGradient(
+                                        colors: [Color(hex: "3B82F6"), Color(hex: "2563EB")],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
                                     )
-                                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                                )
+                                .clipShape(RoundedRectangle(cornerRadius: 16))
                             }
+                            .disabled(viewModel.isLoading)
                         }
                     }
                     .padding(24)
@@ -234,6 +315,26 @@ struct PayFlowView: View {
                 if fixedTarget != nil {
                     mode = .target
                 }
+                if allowTargetSelection, fixedTarget == nil {
+                    Task {
+                        await viewModel.fetchTargetOptions()
+                        syncSelectedTargetOption()
+                    }
+                }
+            }
+            .onChange(of: targetType) {
+                syncSelectedTargetOption()
+            }
+            .onChange(of: mode) {
+                if mode == .target {
+                    if allowTargetSelection, fixedTarget == nil {
+                        Task { await viewModel.fetchTargetOptions(forceRefresh: viewModel.targetOptions.isEmpty) }
+                    }
+                    syncSelectedTargetOption()
+                }
+            }
+            .onChange(of: viewModel.targetOptions) {
+                syncSelectedTargetOption()
             }
         }
     }
@@ -340,15 +441,41 @@ struct PayFlowView: View {
         }
     }
 
+    private var filteredTargetOptions: [PayTargetOption] {
+        viewModel.targetOptions.filter { $0.sourceType == targetType }
+    }
+
+    private var selectedTargetOption: PayTargetOption? {
+        guard let selectedTargetOptionId else { return nil }
+        return viewModel.targetOptions.first { $0.id == selectedTargetOptionId }
+    }
+
+    private func syncSelectedTargetOption() {
+        let options = filteredTargetOptions
+        guard !options.isEmpty else {
+            selectedTargetOptionId = nil
+            return
+        }
+
+        if let selectedTargetOptionId,
+           options.contains(where: { $0.id == selectedTargetOptionId }) {
+            return
+        }
+
+        selectedTargetOptionId = options.first?.id
+    }
+
 
 
     private func runPreview() async {
+        guard !viewModel.isLoading else { return }
         let target = makeTargetIfNeeded()
         guard let requestAmount = requestAmountForCurrentMode(target: target) else { return }
         _ = await viewModel.previewPay(amount: requestAmount, mode: mode, target: target, payCurrencyCode: selectedPayCurrencyCode)
     }
 
     private func runExecute() async {
+        guard !viewModel.isLoading else { return }
         let target = makeTargetIfNeeded()
         guard let requestAmount = requestAmountForCurrentMode(target: target) else { return }
         if await viewModel.executePay(amount: requestAmount, mode: mode, target: target, payCurrencyCode: selectedPayCurrencyCode) {
@@ -361,9 +488,8 @@ struct PayFlowView: View {
             return fixedTarget
         }
         guard allowTargetSelection, mode == .target else { return nil }
-        let targetId = Int(targetIdText) ?? 0
-        guard targetId > 0 else { return nil }
-        return PayTarget(sourceType: targetType, sourceId: targetId)
+        guard let selectedTargetOption else { return nil }
+        return selectedTargetOption.target
     }
 
     private func requestAmountForCurrentMode(target: PayTarget?) -> Int? {

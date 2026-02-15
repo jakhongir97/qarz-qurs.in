@@ -61,17 +61,13 @@ class APIClient: ObservableObject {
         if let body = body {
             request.httpBody = try? JSONEncoder().encode(body)
         }
-        
-        print("🚀 [Request] \(method) \(url.absoluteString)")
-        if let headers = request.allHTTPHeaderFields { print("   Headers: \(headers)") }
 
-        logJSON(request.httpBody, label: "Request Body")
+        debugLogRequest(method: method, url: url, body: request.httpBody)
         
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let httpResponse = response as? HTTPURLResponse else { throw APIError.serverError("Unknown response") }
-        
-        print("📥 [Response] \(httpResponse.statusCode) \(url.absoluteString)")
-        logJSON(data, label: "Response Body")
+
+        debugLogResponse(statusCode: httpResponse.statusCode, url: url, data: data)
         
         if httpResponse.statusCode == 401 {
              DispatchQueue.main.async { TokenManager.shared.clearToken() }
@@ -85,7 +81,7 @@ class APIClient: ObservableObject {
         do {
             return try JSONDecoder().decode(T.self, from: data)
         } catch {
-             print("❌ Decoding Error: \(error)")
+             debugLogDecodingError(error, url: url)
              throw APIError.decodingError
         }
     }
@@ -103,17 +99,13 @@ class APIClient: ObservableObject {
         if let body = body {
             request.httpBody = try? JSONEncoder().encode(body)
         }
-        
-        print("🚀 [Request Void] \(method) \(url.absoluteString)")
-        if let headers = request.allHTTPHeaderFields { print("   Headers: \(headers)") }
 
-        logJSON(request.httpBody, label: "Request Body")
+        debugLogRequest(method: method, url: url, body: request.httpBody, isVoid: true)
         
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let httpResponse = response as? HTTPURLResponse else { throw APIError.serverError("Unknown response") }
-        
-        print("📥 [Response Void] \(httpResponse.statusCode) \(url.absoluteString)")
-        logJSON(data, label: "Response Body")
+
+        debugLogResponse(statusCode: httpResponse.statusCode, url: url, data: data, isVoid: true)
 
          if httpResponse.statusCode == 401 {
              DispatchQueue.main.async { TokenManager.shared.clearToken() }
@@ -140,22 +132,31 @@ class APIClient: ObservableObject {
         }
         return String(format: "request_failed".localized, statusCode)
     }
-    func logJSON(_ data: Data?, label: String) {
-        guard let data = data, !data.isEmpty else { return }
-        do {
-            let jsonObject = try JSONSerialization.jsonObject(with: data, options: [])
-            let prettyData = try JSONSerialization.data(withJSONObject: jsonObject, options: [.prettyPrinted])
-            if let prettyString = String(data: prettyData, encoding: .utf8) {
-                print("   \(label): \n\(prettyString)")
-                return
-            }
-        } catch {
-            // Not valid JSON, just print string
+
+    private func debugLogRequest(method: String, url: URL, body: Data?, isVoid: Bool = false) {
+#if DEBUG
+        let prefix = isVoid ? "🚀 [Request Void]" : "🚀 [Request]"
+        print("\(prefix) \(method) \(url.absoluteString)")
+        if let body {
+            print("   Payload bytes: \(body.count)")
         }
-        
-        if let string = String(data: data, encoding: .utf8) {
-            print("   \(label): \(string)")
+#endif
+    }
+
+    private func debugLogResponse(statusCode: Int, url: URL, data: Data?, isVoid: Bool = false) {
+#if DEBUG
+        let prefix = isVoid ? "📥 [Response Void]" : "📥 [Response]"
+        print("\(prefix) \(statusCode) \(url.absoluteString)")
+        if let data {
+            print("   Response bytes: \(data.count)")
         }
+#endif
+    }
+
+    private func debugLogDecodingError(_ error: Error, url: URL) {
+#if DEBUG
+        print("❌ Decoding Error for \(url.absoluteString): \(error)")
+#endif
     }
 }
 

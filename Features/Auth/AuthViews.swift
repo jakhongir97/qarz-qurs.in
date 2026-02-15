@@ -24,6 +24,12 @@ struct RequestOTPView: View {
             }
             .animation(.snappy(duration: 0.32, extraBounce: 0), value: viewModel.currentStep)
             .toolbar(.hidden, for: .navigationBar)
+            .onAppear {
+                viewModel.bootstrap(appState: appState)
+            }
+            .onChange(of: appState.isLoggedIn) {
+                viewModel.bootstrap(appState: appState)
+            }
         }
     }
 }
@@ -216,6 +222,7 @@ struct Step4ContactsSyncView: View {
     @EnvironmentObject var appState: AppState
     @StateObject private var contactsViewModel = ContactsViewModel()
     @State private var loadedExistingContacts = false
+    @State private var didSyncContacts = false
 
     var body: some View {
         AuthScaffold(step: 4, totalSteps: 4, showBackButton: true, onBack: { viewModel.goBack() }) { metrics in
@@ -278,6 +285,7 @@ struct Step4ContactsSyncView: View {
                 if !loadedExistingContacts {
                     loadedExistingContacts = true
                     await contactsViewModel.fetchContacts()
+                    didSyncContacts = !contactsViewModel.contacts.isEmpty
                 }
             }
         } bottom: { metrics in
@@ -286,7 +294,13 @@ struct Step4ContactsSyncView: View {
                     title: contactsViewModel.isLoading ? "syncing".localized : "contacts_sync_button".localized,
                     metrics: metrics
                 ) {
-                    Task { await contactsViewModel.syncDeviceContacts() }
+                    Task {
+                        let success = await contactsViewModel.syncDeviceContacts()
+                        if success {
+                            didSyncContacts = true
+                            Analytics.track("auth_contacts_synced")
+                        }
+                    }
                 }
                 .disabled(contactsViewModel.isLoading || viewModel.isLoading)
 
@@ -296,7 +310,7 @@ struct Step4ContactsSyncView: View {
                     isEnabled: true,
                     metrics: metrics
                 ) {
-                    Task { await viewModel.completeAuth(appState: appState) }
+                    Task { await viewModel.completeAuth(appState: appState, didSyncContacts: didSyncContacts) }
                 }
             }
         }

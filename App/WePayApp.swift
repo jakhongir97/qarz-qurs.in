@@ -1,13 +1,19 @@
 import SwiftUI
+#if DEBUG
 import DebugSwift
+#endif
 
 @main
 struct WePayApp: App {
+#if DEBUG
     private let debugSwift = DebugSwift()
+#endif
 
     init() {
+#if DEBUG
         debugSwift.setup()
         debugSwift.show()
+#endif
 
         if UserDefaults.standard.string(forKey: "app_theme") == nil {
             UserDefaults.standard.set(AppTheme.dark.rawValue, forKey: "app_theme")
@@ -30,7 +36,7 @@ private struct RootView: View {
     var body: some View {
         ZStack {
             Group {
-                if appState.isLoggedIn {
+                if appState.isLoggedIn && appState.isOnboardingComplete {
                     MainTabView()
                 } else {
                     RequestOTPView()
@@ -41,7 +47,7 @@ private struct RootView: View {
             if showLaunch {
                 LaunchAnimationView(
                     heroTargetFrame: $toolbarLogoFrame,
-                    heroEnabled: appState.isLoggedIn,
+                    heroEnabled: appState.isLoggedIn && appState.isOnboardingComplete,
                     onFinished: {
                         // remove overlay after it fades out
                         appState.isLaunchHeroActive = false
@@ -58,6 +64,7 @@ private struct RootView: View {
         }
         .onAppear {
             appState.isLaunchHeroActive = showLaunch
+            appState.refreshContactsSyncReminder()
         }
     }
 }

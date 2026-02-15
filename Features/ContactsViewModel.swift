@@ -143,6 +143,8 @@ private enum ContactSyncService {
         switch authorization {
         case .authorized:
             break
+        case .limited:
+            break
         case .notDetermined:
             let granted = try await requestAccess(store: store)
             guard granted else { throw SyncError.accessDenied }

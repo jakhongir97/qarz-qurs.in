@@ -8,6 +8,11 @@ enum BalanceType: String, Codable, Hashable {
 
 struct APIEndpoints {
     static let baseURL = "https://qarz-qurs.uz/api" // Production
+
+    static var isProduction: Bool {
+        guard let host = URL(string: baseURL)?.host?.lowercased() else { return false }
+        return host == "qarz-qurs.uz" || host.hasSuffix(".qarz-qurs.uz")
+    }
     
     enum Path {
         case requestOTP

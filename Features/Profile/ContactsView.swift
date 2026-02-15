@@ -21,6 +21,18 @@ struct ContactsView: View {
 
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 16) {
+                    if appState.shouldShowContactsSyncReminder {
+                        ContactsSyncReminderCard(
+                            onSyncNow: {
+                                Task { await syncContacts() }
+                            },
+                            onLater: {
+                                appState.snoozeContactsSyncReminder(days: 7)
+                            }
+                        )
+                        .padding(.horizontal)
+                    }
+
                     VStack(alignment: .leading, spacing: 8) {
                         Text("contacts_sync_desc".localized)
                             .font(.subheadline)
@@ -28,7 +40,7 @@ struct ContactsView: View {
                             .padding(.horizontal)
                         
                         Button {
-                            Task { await viewModel.syncDeviceContacts() }
+                            Task { await syncContacts() }
                         } label: {
                             HStack {
                                 Image(systemName: "arrow.triangle.2.circlepath")
@@ -159,7 +171,11 @@ struct ContactsView: View {
         }
         .navigationTitle("action_contacts".localized)
         .task {
+            appState.refreshContactsSyncReminder()
             await viewModel.fetchContacts()
+            if !viewModel.contacts.isEmpty {
+                appState.setContactsSyncStatus(synced: true)
+            }
         }
         .sheet(isPresented: $showInviteSheet) {
             NavigationStack {
@@ -266,6 +282,16 @@ struct ContactsView: View {
             inviteStatusMessage = "msg_invite_failed".localized
         }
     }
+
+    private func syncContacts() async {
+        let success = await viewModel.syncDeviceContacts()
+        if success {
+            appState.setContactsSyncStatus(synced: true)
+            Analytics.track("contacts_synced_from_profile")
+        } else {
+            Analytics.track("contacts_sync_failed")
+        }
+    }
 }
 
 private struct ContactsSectionHeader: View {
@@ -302,6 +328,62 @@ private struct ContactsInfoCard: View {
         }
         .padding(12)
         .chatCardStyle(cornerRadius: 16)
+    }
+}
+
+private struct ContactsSyncReminderCard: View {
+    let onSyncNow: () -> Void
+    let onLater: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        VStack(alignment: .leading, spacing: 10) {
+            Text("sync_contacts".localized)
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(.primary)
+
+            Text("find_friends_message".localized)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(palette.textSecondary)
+
+            HStack(spacing: 10) {
+                Button(action: onSyncNow) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "person.2.fill")
+                        Text("button_sync_contacts".localized)
+                            .font(.system(size: 13, weight: .semibold))
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(
+                        LinearGradient(
+                            colors: [Color(hex: "3B82F6"), Color(hex: "2563EB")],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+
+                Button(action: onLater) {
+                    Text("skip_for_now".localized)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(palette.surfaceAlt)
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .chatCardStyle(cornerRadius: 18)
     }
 }
 

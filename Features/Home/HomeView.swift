@@ -15,10 +15,13 @@ struct HomeView: View {
     @Binding var hideBottomButtons: Bool
     let onHomeVisibilityChanged: (Bool) -> Void
     @StateObject private var viewModel = HomeViewModel()
+    @StateObject private var groupsViewModel = GroupsViewModel()
     @EnvironmentObject private var appState: AppState
     @Environment(\.colorScheme) private var colorScheme
     @State private var cardDragOffset: CGSize = .zero
     @State private var isDraggingBalanceCard = false
+    @State private var showContacts = false
+    @State private var showCreateGroup = false
 
     private var backgroundGradient: LinearGradient {
         let top = colorScheme == .dark ? Color(hex: "0B0B0B") : Color(UIColor.systemGroupedBackground)
@@ -30,10 +33,9 @@ struct HomeView: View {
         ZStack {
             backgroundGradient.ignoresSafeArea()
 
-            VStack {
-                Spacer()
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 16) {
                 balanceCard
-                    .padding(.horizontal, 20)
                     .offset(cardDragOffset)
                     .rotationEffect(.degrees(Double(cardDragOffset.width) / 18))
                     .scaleEffect(isDraggingBalanceCard ? 1.03 : 1)
@@ -46,7 +48,16 @@ struct HomeView: View {
                     .animation(.spring(response: 0.42, dampingFraction: 0.76), value: cardDragOffset)
                     .animation(.spring(response: 0.24, dampingFraction: 0.82), value: isDraggingBalanceCard)
                     .simultaneousGesture(balanceCardDragGesture)
-                Spacer()
+
+                    quickActionsSection
+
+                    if appState.shouldShowContactsSyncReminder {
+                        contactsReminderCard
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+                .padding(.bottom, 120)
             }
         }
         .navigationBarTitleDisplayMode(.inline)
@@ -87,8 +98,18 @@ struct HomeView: View {
             hideBottomButtons = true
             onHomeVisibilityChanged(false)
         }
-        .onChange(of: appState.currentUser) { updatedUser in
-            viewModel.updateStats(currentUser: updatedUser)
+        .onChange(of: appState.currentUser) {
+            viewModel.updateStats(currentUser: appState.currentUser)
+        }
+        .navigationDestination(isPresented: $showCreateGroup) {
+            CreateGroupView(viewModel: groupsViewModel)
+                .onAppear { hideBottomButtons = true }
+                .onDisappear { hideBottomButtons = false }
+        }
+        .navigationDestination(isPresented: $showContacts) {
+            ContactsView()
+                .onAppear { hideBottomButtons = true }
+                .onDisappear { hideBottomButtons = false }
         }
     }
 
@@ -140,6 +161,85 @@ struct HomeView: View {
             RoundedRectangle(cornerRadius: 22)
                 .stroke(colorScheme == .dark ? Color.white.opacity(0.06) : Color.black.opacity(0.06), lineWidth: 1)
         )
+    }
+
+    private var quickActionsSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("section_quick_actions".localized.uppercased())
+                .font(.system(size: 11, weight: .bold))
+                .tracking(1.4)
+                .foregroundStyle(.secondary)
+
+            Button {
+                showContacts = true
+                Analytics.track("home_quick_action_contacts")
+            } label: {
+                ActionRow(
+                    title: "start_chat_button".localized,
+                    subtitle: "start_chat_hint".localized,
+                    icon: "person.crop.circle.badge.plus"
+                )
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                showCreateGroup = true
+                Analytics.track("home_quick_action_group")
+            } label: {
+                ActionRow(
+                    title: "create_group_button".localized,
+                    subtitle: "create_group_desc".localized,
+                    icon: "person.3.fill"
+                )
+            }
+            .buttonStyle(.plain)
+
+            NavigationLink(destination: ActivityView()) {
+                ActionRow(
+                    title: "recent_activity".localized,
+                    subtitle: "latest_obligations".localized,
+                    icon: "clock.arrow.circlepath"
+                )
+            }
+            .buttonStyle(.plain)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var contactsReminderCard: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("sync_contacts".localized)
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(.primary)
+
+            Text("find_friends_message".localized)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(palette.textSecondary)
+
+            Button {
+                showContacts = true
+                Analytics.track("home_contacts_reminder_opened")
+            } label: {
+                Text("button_sync_contacts".localized)
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(
+                        LinearGradient(
+                            colors: [Color(hex: "3B82F6"), Color(hex: "2563EB")],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .clipShape(Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .chatCardStyle(cornerRadius: 18)
     }
 
     private var balanceCardDragGesture: some Gesture {
@@ -423,17 +523,7 @@ private struct HomeActivityRow: View {
     }
 
     private func formatDate(_ isoString: String) -> String {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        guard let date = formatter.date(from: isoString) else { return "—" }
-        
-        let calendar = Calendar.current
-        if calendar.isDateInToday(date) { return "today".localized }
-        if calendar.isDateInYesterday(date) { return "yesterday".localized }
-        
-        let df = DateFormatter()
-        df.dateFormat = "MMM d"
-        return df.string(from: date)
+        DateParser.shortDateLabel(from: isoString) ?? "—"
     }
 
     private func formatAmountString(_ amount: String) -> String {

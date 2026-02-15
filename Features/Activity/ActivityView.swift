@@ -196,17 +196,7 @@ private struct ActivityRowCard: View {
     }
 
     private func formatHeaderDate(_ isoString: String) -> String {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        guard let date = formatter.date(from: isoString) else { return "—" }
-        
-        let calendar = Calendar.current
-        if calendar.isDateInToday(date) { return "today".localized }
-        if calendar.isDateInYesterday(date) { return "yesterday".localized }
-        
-        let df = DateFormatter()
-        df.dateFormat = "MMM d"
-        return df.string(from: date)
+        DateParser.shortDateLabel(from: isoString) ?? "—"
     }
 
     private func formatAmountString(_ amount: String) -> String {

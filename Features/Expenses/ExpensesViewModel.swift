@@ -104,7 +104,7 @@ class ExpensesViewModel: ObservableObject {
                 mode: .target,
                 target: PayTarget(sourceType: .expense, sourceId: expenseId),
                 payCurrencyCode: nil,
-                idempotencyKey: nil
+                idempotencyKey: UUID().uuidString
             )
 
             let response: APIResponse<PayExecutionResult> = try await APIClient.shared.request(payExecuteEndpoint(), method: "POST", body: request)

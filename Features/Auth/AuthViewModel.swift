@@ -4,6 +4,7 @@ import SwiftUI
 
 @MainActor
 class AuthViewModel: ObservableObject {
+    private let onboardingStepKey = "auth_onboarding_step"
     
     @Published var phone: String = ""
     @Published var otpCode: String = ""
@@ -14,13 +15,40 @@ class AuthViewModel: ObservableObject {
     @Published var currentStep: Int = 1
     @Published private(set) var navDirection: AuthNavDirection = .forward
 
+    init() {
+        let savedStep = UserDefaults.standard.integer(forKey: onboardingStepKey)
+        if (1...4).contains(savedStep), savedStep != 0 {
+            currentStep = savedStep
+        }
+    }
+
     func go(to step: Int) {
-        navDirection = (step >= currentStep) ? .forward : .back
-        currentStep = min(max(step, 1), 4)
+        let normalizedStep = min(max(step, 1), 4)
+        navDirection = (normalizedStep >= currentStep) ? .forward : .back
+        currentStep = normalizedStep
+        UserDefaults.standard.set(normalizedStep, forKey: onboardingStepKey)
     }
 
     func goNext() { go(to: currentStep + 1) }
     func goBack() { go(to: currentStep - 1) }
+
+    func bootstrap(appState: AppState) {
+        if appState.isLoggedIn && !appState.isOnboardingComplete {
+            let savedStep = UserDefaults.standard.integer(forKey: onboardingStepKey)
+            let resumeStep = (3...4).contains(savedStep) ? savedStep : 3
+            if currentStep != resumeStep {
+                go(to: resumeStep)
+            }
+        } else if !appState.isLoggedIn {
+            UserDefaults.standard.removeObject(forKey: onboardingStepKey)
+            navDirection = .back
+            currentStep = 1
+            phone = ""
+            otpCode = ""
+            fullName = ""
+            errorMessage = nil
+        }
+    }
     
     // Keypad Logic
     func appendDigit(_ digit: String) {
@@ -83,6 +111,7 @@ class AuthViewModel: ObservableObject {
             let _: OTPRequestResponse = try await APIClient.shared.request(.requestOTP, method: "POST", body: body)
             
             isLoading = false
+            Analytics.track("auth_otp_requested")
             
             // OTP Sent: Move to Step 2
             withAnimation {
@@ -110,10 +139,21 @@ class AuthViewModel: ObservableObject {
             TokenManager.shared.saveToken(response.token)
             await MainActor.run {
                 appState.currentUser = response.user
+                appState.markOnboardingIncomplete(resumeStep: 3)
             }
 
-            if response.user.firstName?.isEmpty == false {
+            let hasName = response.user.firstName?.isEmpty == false || response.user.lastName?.isEmpty == false
+            Analytics.track("auth_otp_verified", properties: ["has_name": hasName ? "true" : "false"])
+
+            if hasName {
                 fullName = response.user.fullName
+                await MainActor.run {
+                    appState.markOnboardingStep(4)
+                }
+                withAnimation {
+                    go(to: 4)
+                }
+                return
             }
 
             withAnimation {
@@ -157,7 +197,9 @@ class AuthViewModel: ObservableObject {
             isLoading = false
             await MainActor.run {
                 appState.currentUser = response.data
+                appState.markOnboardingStep(4)
             }
+            Analytics.track("auth_profile_updated")
             withAnimation {
                 go(to: 4)
             }
@@ -177,7 +219,9 @@ class AuthViewModel: ObservableObject {
             isLoading = false
             await MainActor.run {
                 appState.currentUser = user
+                appState.markOnboardingStep(4)
             }
+            Analytics.track("auth_profile_skipped")
             withAnimation {
                 go(to: 4)
             }
@@ -188,7 +232,7 @@ class AuthViewModel: ObservableObject {
         }
     }
 
-    func completeAuth(appState: AppState) async {
+    func completeAuth(appState: AppState, didSyncContacts: Bool = false) async {
         guard !isLoading else { return }
 
         isLoading = true
@@ -211,6 +255,8 @@ class AuthViewModel: ObservableObject {
 
             isLoading = false
             appState.login(token: token, user: user)
+            appState.setContactsSyncStatus(synced: didSyncContacts)
+            Analytics.track("auth_completed", properties: ["contacts_synced": didSyncContacts ? "true" : "false"])
         } catch {
             isLoading = false
             errorMessage = "failed_complete_signin".localized

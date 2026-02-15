@@ -78,6 +78,7 @@ struct ProfileView: View {
                     )
                 }
 
+#if DEBUG
                 NavigationLink(destination: APIToolsView()) {
                     ProfileRow(
                         icon: "network",
@@ -86,6 +87,7 @@ struct ProfileView: View {
                         color: .purple
                     )
                 }
+#endif
             }
             
 
