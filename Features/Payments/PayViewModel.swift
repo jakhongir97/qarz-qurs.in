@@ -19,13 +19,16 @@ struct PayTargetOption: Identifiable, Hashable {
 class PayViewModel: ObservableObject {
     @Published var preview: PayPreviewResult?
     @Published var execution: PayExecutionResult?
+    @Published var externalIntent: ExternalPaymentIntent?
     @Published var isLoading = false
+    @Published var isLoadingIntentStatus = false
     @Published var errorMessage: String?
     @Published var targetOptions: [PayTargetOption] = []
     @Published var isLoadingTargets = false
     @Published var targetLoadError: String?
 
     let scope: ScopeContext
+    private var lastExternalIntentMethod: ExternalPaymentMethod?
 
     init(scope: ScopeContext) {
         self.scope = scope
@@ -50,7 +53,13 @@ class PayViewModel: ObservableObject {
         }
     }
 
-    func previewPay(amount: Int?, mode: PayMode, target: PayTarget?, payCurrencyCode: String?) async -> Bool {
+    func previewPay(
+        amount: Int?,
+        mode: PayMode,
+        target: PayTarget?,
+        payCurrencyCode: String?,
+        sourceCurrencyCode: String?
+    ) async -> Bool {
         guard !isLoading else { return false }
         isLoading = true
         errorMessage = nil
@@ -61,7 +70,8 @@ class PayViewModel: ObservableObject {
                     amount: amount,
                     mode: mode,
                     target: target,
-                    payCurrencyCode: payCurrencyCode
+                    payCurrencyCode: payCurrencyCode,
+                    sourceCurrencyCode: sourceCurrencyCode
                 )
                 response = try await APIClient.shared.request(scopedPreviewEndpoint(), method: "POST", body: request)
             } else {
@@ -71,7 +81,8 @@ class PayViewModel: ObservableObject {
                     amount: nil,
                     mode: mode,
                     target: target,
-                    payCurrencyCode: payCurrencyCode
+                    payCurrencyCode: payCurrencyCode,
+                    sourceCurrencyCode: sourceCurrencyCode
                 )
                 response = try await APIClient.shared.request(.unifiedPayPreview, method: "POST", body: request)
             }
@@ -90,7 +101,13 @@ class PayViewModel: ObservableObject {
         }
     }
 
-    func executePay(amount: Int?, mode: PayMode, target: PayTarget?, payCurrencyCode: String?) async -> Bool {
+    func executePay(
+        amount: Int?,
+        mode: PayMode,
+        target: PayTarget?,
+        payCurrencyCode: String?,
+        sourceCurrencyCode: String?
+    ) async -> Bool {
         guard !isLoading else { return false }
         isLoading = true
         errorMessage = nil
@@ -103,6 +120,7 @@ class PayViewModel: ObservableObject {
                     mode: mode,
                     target: target,
                     payCurrencyCode: payCurrencyCode,
+                    sourceCurrencyCode: sourceCurrencyCode,
                     idempotencyKey: idempotencyKey
                 )
                 response = try await APIClient.shared.request(scopedExecuteEndpoint(), method: "POST", body: request)
@@ -114,6 +132,7 @@ class PayViewModel: ObservableObject {
                     mode: mode,
                     target: target,
                     payCurrencyCode: payCurrencyCode,
+                    sourceCurrencyCode: sourceCurrencyCode,
                     idempotencyKey: idempotencyKey
                 )
                 response = try await APIClient.shared.request(.unifiedPayExecute, method: "POST", body: request)
@@ -126,6 +145,89 @@ class PayViewModel: ObservableObject {
             isLoading = false
             errorMessage = error.localizedDescription
             Analytics.track("pay_execute_failed", properties: ["mode": mode.rawValue])
+            return false
+        }
+    }
+
+    func createExternalIntent(
+        amount: Int,
+        mode: PayMode,
+        target: PayTarget?,
+        payCurrencyCode: String?,
+        sourceCurrencyCode: String?,
+        method: ExternalPaymentMethod
+    ) async -> Bool {
+        guard !isLoading else { return false }
+        isLoading = true
+        errorMessage = nil
+
+        do {
+            let response: APIResponse<ExternalPaymentIntent>
+
+            switch method {
+            case .applePay:
+                let request = ApplePayIntentRequest(
+                    scopeType: PayScopeType(scope: scope),
+                    scopeId: scope.id,
+                    amount: amount,
+                    mode: mode,
+                    target: target,
+                    payCurrencyCode: payCurrencyCode,
+                    sourceCurrencyCode: sourceCurrencyCode
+                )
+                response = try await APIClient.shared.request(.createApplePayIntent, method: "POST", body: request)
+            case .localRedirect:
+                let request = PaymentIntentRequest(
+                    method: .localRedirect,
+                    scopeType: PayScopeType(scope: scope),
+                    scopeId: scope.id,
+                    amount: amount,
+                    mode: mode,
+                    target: target,
+                    payCurrencyCode: payCurrencyCode,
+                    sourceCurrencyCode: sourceCurrencyCode
+                )
+                response = try await APIClient.shared.request(.createPaymentIntent, method: "POST", body: request)
+            }
+
+            externalIntent = response.data
+            lastExternalIntentMethod = method
+            isLoading = false
+            Analytics.track("pay_external_intent_created", properties: ["method": method.rawValue])
+            return true
+        } catch {
+            isLoading = false
+            errorMessage = error.localizedDescription
+            Analytics.track("pay_external_intent_failed", properties: ["method": method.rawValue])
+            return false
+        }
+    }
+
+    func refreshExternalIntentStatus() async -> Bool {
+        guard !isLoadingIntentStatus else { return false }
+        guard let intent = externalIntent else { return false }
+
+        let method = intent.method ?? lastExternalIntentMethod
+        guard let method else {
+            errorMessage = "Missing payment method for status lookup."
+            return false
+        }
+
+        isLoadingIntentStatus = true
+        do {
+            let endpoint = externalIntentStatusEndpoint(method: method, paymentId: intent.id)
+            let response: APIResponse<ExternalPaymentIntent> = try await APIClient.shared.request(endpoint)
+            externalIntent = response.data
+            if let resolvedMethod = response.data.method {
+                lastExternalIntentMethod = resolvedMethod
+            }
+            isLoadingIntentStatus = false
+            Analytics.track("pay_external_intent_status_success", properties: ["method": method.rawValue])
+            return true
+        } catch {
+            isLoadingIntentStatus = false
+            errorMessage = error.localizedDescription
+            Analytics.track("pay_external_intent_status_failed", properties: ["method": method.rawValue])
             return false
         }
     }
@@ -242,6 +344,15 @@ class PayViewModel: ObservableObject {
             return .groupPayExecute(groupId: groupId)
         case .pair(let pairId):
             return .pairPayExecute(pairId: pairId)
+        }
+    }
+
+    private func externalIntentStatusEndpoint(method: ExternalPaymentMethod, paymentId: String) -> APIEndpoints.Path {
+        switch method {
+        case .applePay:
+            return .applePayIntent(paymentId: paymentId)
+        case .localRedirect:
+            return .paymentIntent(paymentId: paymentId)
         }
     }
 }

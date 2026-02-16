@@ -93,6 +93,7 @@ struct HomeView: View {
             hideBottomButtons = false
             onHomeVisibilityChanged(true)
             viewModel.updateStats(currentUser: appState.currentUser)
+            appState.fetchMe(force: true)
         }
         .onDisappear {
             hideBottomButtons = true
@@ -121,20 +122,34 @@ struct HomeView: View {
                 .foregroundStyle(Color.secondary)
 
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(formatAmount(viewModel.stats.totalBalance))
+                Text(formatAmount(viewModel.stats.totalBalanceDisplayMinorUnits))
                     .font(.system(size: 36, weight: .bold))
                     .foregroundStyle(.primary)
 
-                Text("UZS")
+                Text(viewModel.stats.totalBalanceCurrencyCode)
                     .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(Color.secondary)
+            }
+
+            if let netByCurrency = viewModel.stats.netByCurrencySummaryText {
+                Text(String(format: "home_balance_by_currency".localized, netByCurrency))
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+
+            if let overallByView = viewModel.stats.overallByViewSummaryText {
+                Text(String(format: "home_balance_overall_converted".localized, overallByView))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary.opacity(0.9))
+                    .lineLimit(2)
             }
 
             HStack(spacing: 10) {
                 NavigationLink(destination: BalanceListView(type: .receive)) {
                     HomeBalanceShortcutCard(
                         title: "button_receive".localized,
-                        value: MoneyCodec.currencyString(fromMinorUnits: viewModel.stats.totalReceive),
+                        value: viewModel.stats.receiveSummaryText,
                         icon: "arrow.down.left",
                         accent: AppColors.success
                     )
@@ -145,7 +160,7 @@ struct HomeView: View {
                 NavigationLink(destination: BalanceListView(type: .pay)) {
                     HomeBalanceShortcutCard(
                         title: "button_pay".localized,
-                        value: MoneyCodec.currencyString(fromMinorUnits: viewModel.stats.totalPay),
+                        value: viewModel.stats.paySummaryText,
                         icon: "arrow.up.right",
                         accent: AppColors.warning
                     )
@@ -365,8 +380,8 @@ private struct HomeBalanceShortcutCard: View {
             Text(value)
                 .font(.system(size: 15, weight: .bold))
                 .foregroundStyle(.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.82)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)

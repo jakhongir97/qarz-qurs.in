@@ -11,6 +11,7 @@ struct ChatsView: View {
     @StateObject private var pairsViewModel = PairsViewModel()
     @State private var showContacts = false
     @State private var showCreateGroup = false
+    @State private var hasLoadedChats = false
     @EnvironmentObject private var appState: AppState
     @Environment(\.scenePhase) private var scenePhase
 
@@ -134,6 +135,8 @@ struct ChatsView: View {
             )
         )
         .task {
+            guard !hasLoadedChats else { return }
+            hasLoadedChats = true
             await loadChats(forceRefresh: false)
         }
         .refreshable {
@@ -147,12 +150,9 @@ struct ChatsView: View {
         }
         .onAppear {
             hideBottomButtons = false
-            Task {
-                await loadChats(forceRefresh: true)
-            }
         }
         .onChange(of: scenePhase) { phase in
-            if phase == .active {
+            if phase == .active, hasLoadedChats {
                 Task { await loadChats(forceRefresh: true) }
             }
         }
@@ -200,6 +200,13 @@ struct ChatsView: View {
     }
 
     private func pairSummary(for pair: Pair) -> ChatListSummary {
+        if let summaryByCurrency = summaryByCurrency(
+            takes: pair.currentUserTakesByCurrency,
+            owes: pair.currentUserOwesByCurrency
+        ) {
+            return summaryByCurrency
+        }
+
         let fallback = ChatListSummary(
             text: "chat_default_description".localized,
             color: .secondary
@@ -209,6 +216,13 @@ struct ChatsView: View {
     }
 
     private func groupSummary(for group: AppGroup) -> ChatListSummary {
+        if let summaryByCurrency = summaryByCurrency(
+            takes: group.currentUserTakesByCurrency,
+            owes: group.currentUserOwesByCurrency
+        ) {
+            return summaryByCurrency
+        }
+
         let fallback = ChatListSummary(
             text: group.description ?? "chat_default_description".localized,
             color: .secondary
@@ -254,6 +268,97 @@ struct ChatsView: View {
             )
         }
         return ChatListSummary(text: "settled".localized, color: .secondary)
+    }
+
+    private func summaryByCurrency(
+        takes: [String: Int]?,
+        owes: [String: Int]?
+    ) -> ChatListSummary? {
+        let takes = takes ?? [:]
+        let owes = owes ?? [:]
+        guard !takes.isEmpty || !owes.isEmpty else { return nil }
+
+        var netByCurrency: [String: Int] = [:]
+
+        for (code, amount) in takes where amount != 0 {
+            netByCurrency[code, default: 0] += amount
+        }
+
+        for (code, amount) in owes where amount != 0 {
+            netByCurrency[code, default: 0] -= amount
+        }
+
+        netByCurrency = netByCurrency.filter { $0.value != 0 }
+        guard !netByCurrency.isEmpty else {
+            return ChatListSummary(text: "settled".localized, color: .secondary)
+        }
+
+        let positives = netByCurrency.filter { $0.value > 0 }
+        let negatives = netByCurrency.filter { $0.value < 0 }
+
+        if negatives.isEmpty {
+            return ChatListSummary(
+                text: String(format: "you_get_format".localized, unsignedCurrencySummary(from: positives)),
+                color: AppColors.success
+            )
+        }
+
+        if positives.isEmpty {
+            return ChatListSummary(
+                text: String(format: "you_owe".localized, unsignedCurrencySummary(from: negatives)),
+                color: AppColors.error
+            )
+        }
+
+        return ChatListSummary(
+            text: signedCurrencySummary(from: netByCurrency),
+            color: .secondary
+        )
+    }
+
+    private func unsignedCurrencySummary(from amountsByCurrency: [String: Int]) -> String {
+        amountsByCurrency
+            .sorted { lhs, rhs in
+                currencyCodeSort(lhs.key, rhs.key)
+            }
+            .map { code, amount in
+                MoneyCodec.currencyString(fromMinorUnits: Swift.abs(amount), code: code)
+            }
+            .joined(separator: " + ")
+    }
+
+    private func signedCurrencySummary(from amountsByCurrency: [String: Int]) -> String {
+        amountsByCurrency
+            .sorted { lhs, rhs in
+                currencyCodeSort(lhs.key, rhs.key)
+            }
+            .map { code, amount in
+                let sign = amount > 0 ? "+" : "-"
+                let text = MoneyCodec.currencyString(fromMinorUnits: Swift.abs(amount), code: code)
+                return "\(sign)\(text)"
+            }
+            .joined(separator: " • ")
+    }
+
+    private func currencyCodeSort(_ lhs: String, _ rhs: String) -> Bool {
+        func rank(_ code: String) -> Int {
+            switch code {
+            case "USD":
+                return 0
+            case "UZS":
+                return 1
+            default:
+                return 2
+            }
+        }
+
+        let lhsRank = rank(lhs)
+        let rhsRank = rank(rhs)
+        if lhsRank != rhsRank {
+            return lhsRank < rhsRank
+        }
+
+        return lhs.localizedCaseInsensitiveCompare(rhs) == .orderedAscending
     }
 
     private func formatMinorCurrency(_ minorAmount: Int) -> String {

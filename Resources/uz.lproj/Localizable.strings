@@ -201,6 +201,8 @@
 "outgoing" = "Chiquvchi";
 "paid_format" = "%@ dan %@ to'landi";
 "total_balance" = "UMUMIY BALANS";
+"home_balance_by_currency" = "Valyuta bo'yicha: %@";
+"home_balance_overall_converted" = "Umumiy (konvertatsiya): %@";
 "button_receive" = "Olish";
 "button_pay" = "To'lash";
 "welcome_back" = "Xush kelibsiz";
@@ -401,6 +403,8 @@
 "desc_target_payment" = "To'lov faqat tanlangan maqsadga qo'llaniladi.";
 "button_preview" = "Ko'rib chiqish";
 "button_pay_now" = "Hozir to'lash";
+"button_pay_all" = "Hammasini to'lash";
+"select_scope_to_pay_all" = "Hammasini to'lash uchun scope tanlang";
 "label_amount_optional" = "SUMMA (UZS, HAMMASI UCHUN IXTIYORIY)";
 "label_pay_mode" = "TO'LOV REJIMI";
 "mode_all" = "Hammasi";

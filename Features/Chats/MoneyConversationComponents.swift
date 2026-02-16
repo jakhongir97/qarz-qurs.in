@@ -93,7 +93,7 @@ struct MoneyConversationListRow: View {
                 Text(subtitle)
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(subtitleColor)
-                    .lineLimit(1)
+                    .lineLimit(2)
             }
 
             Spacer()
@@ -461,6 +461,65 @@ struct ChatItemSummarySheet: View {
     }
 }
 
+enum MoneyChatCardType {
+    case expense
+    case debt
+    case bundle
+}
+
+enum MoneyChatCardStatus {
+    case draft
+    case active
+    case finalized
+    case settled
+    case closed
+    case cancelled
+    case unknown
+
+    init(expenseStatus: ExpenseStatus) {
+        switch expenseStatus {
+        case .draft:
+            self = .draft
+        case .finalized:
+            self = .finalized
+        case .settled:
+            self = .settled
+        case .closed:
+            self = .closed
+        }
+    }
+
+    init(debtStatus: DebtStatus) {
+        switch debtStatus {
+        case .draft:
+            self = .draft
+        case .active:
+            self = .active
+        case .settled:
+            self = .settled
+        case .cancelled:
+            self = .cancelled
+        }
+    }
+
+    init(bundleStatus: BundleStatus) {
+        switch bundleStatus {
+        case .draft:
+            self = .draft
+        case .finalized:
+            self = .finalized
+        case .settled:
+            self = .settled
+        }
+    }
+}
+
+struct MoneyChatParticipantTag: Identifiable, Hashable {
+    let id: Int
+    let name: String
+    let isCurrentUser: Bool
+}
+
 struct MoneyChatBubble: View {
     let senderLabel: String?
     let avatarText: String?
@@ -470,9 +529,42 @@ struct MoneyChatBubble: View {
     let meta: String?
     let status: String?
     let badge: String?
+    let cardType: MoneyChatCardType?
+    let cardStatus: MoneyChatCardStatus?
+    let participantTags: [MoneyChatParticipantTag]
     let timestamp: String?
     let isOutgoing: Bool
     @Environment(\.colorScheme) private var colorScheme
+
+    init(
+        senderLabel: String?,
+        avatarText: String?,
+        title: String,
+        amount: String,
+        detail: MoneyChatDetail?,
+        meta: String?,
+        status: String?,
+        badge: String?,
+        cardType: MoneyChatCardType? = nil,
+        cardStatus: MoneyChatCardStatus? = nil,
+        participantTags: [MoneyChatParticipantTag] = [],
+        timestamp: String?,
+        isOutgoing: Bool
+    ) {
+        self.senderLabel = senderLabel
+        self.avatarText = avatarText
+        self.title = title
+        self.amount = amount
+        self.detail = detail
+        self.meta = meta
+        self.status = status
+        self.badge = badge
+        self.cardType = cardType
+        self.cardStatus = cardStatus
+        self.participantTags = participantTags
+        self.timestamp = timestamp
+        self.isOutgoing = isOutgoing
+    }
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 8) {
@@ -510,8 +602,12 @@ struct MoneyChatBubble: View {
                                 .tracking(1.1)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 4)
-                                .foregroundStyle(Color.white)
-                                .background(Color.white.opacity(0.24))
+                                .foregroundStyle(chipTextColor)
+                                .background(chipBackground(for: badgeTone))
+                                .overlay(
+                                    Capsule()
+                                        .stroke(chipStroke(for: badgeTone), lineWidth: 0.8)
+                                )
                                 .clipShape(Capsule())
                         }
 
@@ -523,8 +619,12 @@ struct MoneyChatBubble: View {
                                 .tracking(1.05)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 4)
-                                .foregroundStyle(Color.white)
-                                .background(Color.white.opacity(0.24))
+                                .foregroundStyle(chipTextColor)
+                                .background(chipBackground(for: statusTone))
+                                .overlay(
+                                    Capsule()
+                                        .stroke(chipStroke(for: statusTone), lineWidth: 0.8)
+                                )
                                 .clipShape(Capsule())
                         }
                     }
@@ -532,29 +632,33 @@ struct MoneyChatBubble: View {
 
                 Text(title)
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(contentPrimaryColor)
 
                 Text(amount)
                     .font(.system(size: 20, weight: .black))
                     .monospacedDigit()
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(amountColor)
 
                 if let detail {
                     Text(detail.text)
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Color.white.opacity(0.9))
+                        .foregroundStyle(contentSecondaryColor)
                 }
 
                 if let meta {
                     Text(meta)
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.84))
+                        .foregroundStyle(contentSecondaryColor)
+                }
+
+                if !participantTags.isEmpty {
+                    participantTagsView
                 }
 
                 if let timestamp {
                     Text(timestamp)
                         .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(Color.white.opacity(0.72))
+                        .foregroundStyle(contentTertiaryColor)
                 }
             }
             .padding(.horizontal, 13)
@@ -564,12 +668,12 @@ struct MoneyChatBubble: View {
             .overlay(
                 RoundedRectangle(cornerRadius: 22, style: .continuous)
                     .stroke(
-                        isOutgoing ? Color.white.opacity(0.16) : palette.border,
-                        lineWidth: 1
+                        bubbleBorderColor,
+                        lineWidth: bubbleBorderWidth
                     )
             )
             .shadow(
-                color: Color.black.opacity(colorScheme == .dark ? 0.34 : 0.07),
+                color: Color.black.opacity(colorScheme == .dark ? 0.24 : 0.05),
                 radius: colorScheme == .dark ? 12 : 8,
                 x: 0,
                 y: 4
@@ -578,47 +682,330 @@ struct MoneyChatBubble: View {
     }
 
     private var bubbleBackground: some View {
-        bubbleAccent
+        LinearGradient(
+            colors: [bubbleTopColor, bubbleBottomColor],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
     }
 
     private var bubbleMaxWidth: CGFloat {
         min(UIScreen.main.bounds.width * CGFloat(0.75), CGFloat(340))
     }
 
-    private func statusColor(for status: String) -> Color {
-        switch status.uppercased() {
-        case "DRAFT": return .orange
-        case "FINALIZED", "ACTIVE": return .blue
-        case "SETTLED": return .green
-        case "CLOSED": return .gray
-        case "CANCELLED": return .red
-        default: return .secondary
+    private var bubbleTopColor: Color {
+        let accent = dominantAccentColor
+        switch effectiveStatus {
+        case .draft:
+            return accent.opacity(colorScheme == .dark ? 0.06 : 0.10)
+        case .settled:
+            return accent.opacity(colorScheme == .dark ? 0.16 : 0.12)
+        case .closed:
+            return accent.opacity(colorScheme == .dark ? 0.11 : 0.08)
+        case .cancelled:
+            return accent.opacity(colorScheme == .dark ? 0.14 : 0.11)
+        case .active, .finalized:
+            return accent.opacity(colorScheme == .dark ? 0.18 : 0.12)
+        case .unknown:
+            return accent.opacity(colorScheme == .dark ? 0.10 : 0.07)
         }
     }
 
-    private var bubbleAccent: Color {
-        if let badge {
-            switch badge.uppercased() {
-            case "EXPENSE": return .orange
-            case "DEBT": return .blue
-            case "BUNDLE": return .mint
-            default: break
-            }
+    private var bubbleBottomColor: Color {
+        let palette = ChatPalette(colorScheme: colorScheme)
+        switch effectiveStatus {
+        case .draft:
+            return palette.surface.opacity(colorScheme == .dark ? 0.96 : 0.99)
+        case .cancelled:
+            return palette.surface.opacity(colorScheme == .dark ? 0.90 : 0.97)
+        default:
+            return palette.surface.opacity(colorScheme == .dark ? 0.86 : 0.98)
         }
-        if let status {
-            return statusColor(for: status)
+    }
+
+    private var bubbleBorderColor: Color {
+        switch effectiveStatus {
+        case .draft:
+            return Color(hex: "E2C76A").opacity(colorScheme == .dark ? 0.68 : 0.52)
+        case .settled:
+            return Color(hex: "63B881").opacity(colorScheme == .dark ? 0.52 : 0.40)
+        case .closed:
+            return Color(hex: "A1AFBD").opacity(colorScheme == .dark ? 0.46 : 0.36)
+        case .cancelled:
+            return Color(hex: "CE7E7E").opacity(colorScheme == .dark ? 0.54 : 0.42)
+        case .active, .finalized, .unknown:
+            return dominantAccentColor.opacity(colorScheme == .dark ? 0.46 : 0.34)
         }
-        return .secondary
+    }
+
+    private var bubbleBorderWidth: CGFloat {
+        effectiveStatus == .draft ? 1.2 : 1
     }
 
     private var avatarView: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
         return Text(avatarLabel)
             .font(.system(size: 10, weight: .bold))
-            .foregroundStyle(.primary)
+            .foregroundStyle(contentPrimaryColor)
             .frame(width: 28, height: 28)
-            .background(Color(UIColor.secondarySystemBackground))
-            .clipShape(Circle())
+            .background(
+                Circle()
+                    .fill(dominantAccentColor.opacity(colorScheme == .dark ? 0.17 : 0.10))
+                    .overlay(
+                        Circle()
+                            .stroke(dominantAccentColor.opacity(colorScheme == .dark ? 0.30 : 0.22), lineWidth: 1)
+                    )
+            )
+    }
+
+    private var participantTagsView: some View {
+        HStack(spacing: 6) {
+            ForEach(visibleParticipantTags) { participant in
+                participantChip(for: participant)
+            }
+            if hiddenParticipantCount > 0 {
+                Text("+\(hiddenParticipantCount)")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(contentPrimaryColor.opacity(0.85))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(
+                        Capsule()
+                            .fill(dominantAccentColor.opacity(colorScheme == .dark ? 0.12 : 0.07))
+                    )
+                    .overlay(
+                        Capsule()
+                            .stroke(dominantAccentColor.opacity(colorScheme == .dark ? 0.30 : 0.22), lineWidth: 0.9)
+                    )
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func participantChip(for participant: MoneyChatParticipantTag) -> some View {
+        HStack(spacing: 5) {
+            Text(initials(from: participant.name))
+                .font(.system(size: 8, weight: .bold))
+                .foregroundStyle(contentPrimaryColor)
+                .frame(width: 15, height: 15)
+                .background(
+                    Circle()
+                        .fill(dominantAccentColor.opacity(colorScheme == .dark ? 0.24 : 0.14))
+                )
+            Text(participantLabel(participant))
+                .font(.system(size: 10, weight: .semibold))
+                .lineLimit(1)
+                .foregroundStyle(contentPrimaryColor.opacity(0.88))
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(
+            Capsule()
+                .fill(dominantAccentColor.opacity(colorScheme == .dark ? 0.11 : 0.07))
+        )
+        .overlay(
+            Capsule()
+                .stroke(dominantAccentColor.opacity(colorScheme == .dark ? 0.30 : 0.22), lineWidth: 0.9)
+        )
+    }
+
+    private var visibleParticipantTags: [MoneyChatParticipantTag] {
+        Array(participantTags.prefix(3))
+    }
+
+    private var hiddenParticipantCount: Int {
+        max(participantTags.count - visibleParticipantTags.count, 0)
+    }
+
+    private func participantLabel(_ participant: MoneyChatParticipantTag) -> String {
+        if participant.isCurrentUser {
+            return "label_you_lowercase".localized
+        }
+        return participant.name
+    }
+
+    private var effectiveStatus: MoneyChatCardStatus {
+        resolvedCardStatus ?? .unknown
+    }
+
+    private var contentPrimaryColor: Color {
+        colorScheme == .dark ? Color.white.opacity(0.95) : Color.primary
+    }
+
+    private var contentSecondaryColor: Color {
+        colorScheme == .dark ? Color.white.opacity(0.84) : Color.primary.opacity(0.72)
+    }
+
+    private var contentTertiaryColor: Color {
+        colorScheme == .dark ? Color.white.opacity(0.72) : Color.secondary
+    }
+
+    private var amountColor: Color {
+        switch effectiveStatus {
+        case .draft, .settled, .cancelled:
+            return dominantAccentColor
+        case .active, .finalized, .closed, .unknown:
+            return contentPrimaryColor
+        }
+    }
+
+    private var chipTextColor: Color {
+        colorScheme == .dark ? Color.white.opacity(0.95) : Color.primary
+    }
+
+    private var dominantAccentColor: Color {
+        accentColor(for: dominantTone)
+    }
+
+    private var dominantTone: BubbleTone {
+        switch effectiveStatus {
+        case .draft:
+            return .draft
+        case .settled:
+            return .settled
+        case .closed:
+            return .closed
+        case .cancelled:
+            return .cancelled
+        case .active, .finalized:
+            if let typeTone = tone(for: resolvedCardType) {
+                return typeTone
+            }
+            return .debt
+        case .unknown:
+            if let typeTone = tone(for: resolvedCardType) {
+                return typeTone
+            }
+            return .neutral
+        }
+    }
+
+    private var badgeTone: BubbleTone {
+        tone(for: resolvedCardType) ?? dominantTone
+    }
+
+    private var statusTone: BubbleTone {
+        switch effectiveStatus {
+        case .draft:
+            return .draft
+        case .settled:
+            return .settled
+        case .closed:
+            return .closed
+        case .cancelled:
+            return .cancelled
+        case .active, .finalized:
+            return tone(for: resolvedCardType) ?? .debt
+        case .unknown:
+            return dominantTone
+        }
+    }
+
+    private var resolvedCardType: MoneyChatCardType? {
+        if let cardType {
+            return cardType
+        }
+        guard let normalizedBadge = badge?
+            .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+            .lowercased() else {
+            return nil
+        }
+        if normalizedBadge.contains("expense") || normalizedBadge.contains("xarajat") {
+            return .expense
+        }
+        if normalizedBadge.contains("debt") || normalizedBadge.contains("qarz") {
+            return .debt
+        }
+        if normalizedBadge.contains("bundle") {
+            return .bundle
+        }
+        return nil
+    }
+
+    private var resolvedCardStatus: MoneyChatCardStatus? {
+        if let cardStatus {
+            return cardStatus
+        }
+        guard let status else {
+            return nil
+        }
+        return parseStatus(status)
+    }
+
+    private func chipBackground(for tone: BubbleTone) -> Color {
+        accentColor(for: tone).opacity(colorScheme == .dark ? 0.18 : 0.09)
+    }
+
+    private func chipStroke(for tone: BubbleTone) -> Color {
+        accentColor(for: tone).opacity(colorScheme == .dark ? 0.38 : 0.24)
+    }
+
+    private func accentColor(for tone: BubbleTone) -> Color {
+        switch tone {
+        case .expense:
+            return Color(hex: "E0A656")
+        case .debt:
+            return Color(hex: "6D97CC")
+        case .bundle:
+            return Color(hex: "58AFA2")
+        case .draft:
+            return Color(hex: "E2C76A")
+        case .settled:
+            return Color(hex: "63B881")
+        case .closed:
+            return Color(hex: "A1AFBD")
+        case .cancelled:
+            return Color(hex: "CE7E7E")
+        case .neutral:
+            return Color(hex: "7C8898")
+        }
+    }
+
+    private func tone(for type: MoneyChatCardType?) -> BubbleTone? {
+        switch type {
+        case .expense:
+            return .expense
+        case .debt:
+            return .debt
+        case .bundle:
+            return .bundle
+        case .none:
+            return nil
+        }
+    }
+
+    private func parseStatus(_ rawStatus: String) -> MoneyChatCardStatus {
+        let normalized = rawStatus
+            .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+            .uppercased()
+            .replacingOccurrences(of: "[^A-Z0-9]", with: "", options: .regularExpression)
+
+        switch normalized {
+        case "DRAFT", "QORALAMA":
+            return .draft
+        case "ACTIVE", "FAOL":
+            return .active
+        case "FINALIZED", "YAKUNLANGAN":
+            return .finalized
+        case "SETTLED", "HISOBKITOBQILINGAN", "TOLANGAN":
+            return .settled
+        case "CLOSED", "YOPILGAN":
+            return .closed
+        case "CANCELLED", "CANCELED", "BEKORQILINGAN":
+            return .cancelled
+        default:
+            return .unknown
+        }
+    }
+
+    private enum BubbleTone {
+        case expense
+        case debt
+        case bundle
+        case draft
+        case settled
+        case closed
+        case cancelled
+        case neutral
     }
 
     private var avatarLabel: String {

@@ -28,6 +28,10 @@ struct GroupDetailChatView: View {
     @State private var showCreateExpenseSheet = false
     @State private var showCreateDebtSheet = false
     @State private var showCreateBundleSheet = false
+    @State private var isKeyboardVisible = false
+    @State private var keyboardScrollAnimation: Animation = .easeOut(duration: 0.25)
+
+    private let chatBottomAnchorId = "group-chat-bottom-anchor"
 
     init(groupId: Int) {
         self.groupId = groupId
@@ -66,21 +70,40 @@ struct GroupDetailChatView: View {
                 ProgressView()
                     .tint(.primary)
             } else {
-                ScrollView(showsIndicators: false) {
-                    VStack(spacing: 18) {
-                        MoneyChatContextCard(
-                            icon: groupContextIcon,
-                            title: groupContextTitle,
-                            subtitle: groupContextSubtitle,
-                            value: groupContextValue,
-                            tone: groupContextTone
-                        )
-                        .padding(.horizontal, 20)
-                        .padding(.top, 2)
-
-                        chatContent
+                ScrollViewReader { scrollProxy in
+                    ScrollView(showsIndicators: false) {
+                        VStack(spacing: 18) {
+                            MoneyChatContextCard(
+                                icon: groupContextIcon,
+                                title: groupContextTitle,
+                                subtitle: groupContextSubtitle,
+                                value: groupContextValue,
+                                tone: groupContextTone
+                            )
                             .padding(.horizontal, 20)
-                            .padding(.bottom, 20)
+                            .padding(.top, 2)
+
+                            chatContent
+                                .padding(.horizontal, 20)
+                                .padding(.bottom, 20)
+
+                            Color.clear
+                                .frame(height: 1)
+                                .id(chatBottomAnchorId)
+                        }
+                    }
+                    .scrollDismissesKeyboard(.interactively)
+                    .onAppear {
+                        scrollToBottom(using: scrollProxy, animated: false)
+                    }
+                    .onChange(of: chatItems.count) { _ in
+                        scrollToBottom(
+                            using: scrollProxy,
+                            animation: isKeyboardVisible ? keyboardScrollAnimation : .easeOut(duration: 0.2)
+                        )
+                    }
+                    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
+                        handleKeyboardFrameChange(notification, scrollProxy: scrollProxy)
                     }
                 }
             }
@@ -244,7 +267,7 @@ struct GroupDetailChatView: View {
             MoneyChatEmptyState(title: "label_no_activity".localized, subtitle: "subtitle_no_activity".localized)
         } else {
             LazyVStack(spacing: 14) {
-                ForEach(chatItems) { item in
+                ForEach(Array(chatItems.enumerated()), id: \.offset) { _, item in
                     switch item {
                     case .expense(let expense):
                         let outgoing = expense.creatorId == currentUserId
@@ -267,7 +290,7 @@ struct GroupDetailChatView: View {
                                 id: "expense-\(expense.id)",
                                 type: "type_expense".localized,
                                 title: expense.title,
-                                amount: formatCurrency(expenseDisplayAmount(expense)),
+                                amount: formatCurrency(expenseDisplayAmount(expense), currencyCode: expenseCurrencyCode(expense)),
                                 status: expense.status.title.uppercased(),
                                 canFinalize: canFinalize,
                                 finalizeTitle: "title_finalize_expense".localized,
@@ -286,11 +309,14 @@ struct GroupDetailChatView: View {
                                 senderLabel: senderLabel(for: expense.creatorId),
                                 avatarText: avatarText(for: expense.creatorId),
                                 title: expense.title,
-                                amount: formatCurrency(expenseDisplayAmount(expense)),
+                                amount: formatCurrency(expenseDisplayAmount(expense), currencyCode: expenseCurrencyCode(expense)),
                                 detail: detail,
                                 meta: expenseMeta(for: expense),
                                 status: expense.status.title.uppercased(),
                                 badge: "badge_expense".localized,
+                                cardType: .expense,
+                                cardStatus: MoneyChatCardStatus(expenseStatus: expense.status),
+                                participantTags: participantTags(for: expense),
                                 timestamp: timeLabel(expense.createdAt),
                                 isOutgoing: outgoing
                             )
@@ -317,7 +343,7 @@ struct GroupDetailChatView: View {
                                 id: "debt-\(debt.id)",
                                 type: "type_debt".localized,
                                 title: debt.title,
-                                amount: formatCurrency(debtDisplayAmount(debt)),
+                                amount: formatCurrency(debtDisplayAmount(debt), currencyCode: debtCurrencyCode(debt)),
                                 status: debt.status.title.uppercased(),
                                 canFinalize: canFinalize,
                                 finalizeTitle: "title_finalize_debt".localized,
@@ -336,11 +362,14 @@ struct GroupDetailChatView: View {
                                 senderLabel: senderLabel(for: debt.creatorId),
                                 avatarText: avatarText(for: debt.creatorId),
                                 title: debt.title,
-                                amount: formatCurrency(debtDisplayAmount(debt)),
+                                amount: formatCurrency(debtDisplayAmount(debt), currencyCode: debtCurrencyCode(debt)),
                                 detail: detail,
                                 meta: debtMeta(for: debt),
                                 status: debt.status.title.uppercased(),
                                 badge: "badge_debt".localized,
+                                cardType: .debt,
+                                cardStatus: MoneyChatCardStatus(debtStatus: debt.status),
+                                participantTags: participantTags(for: debt),
                                 timestamp: timeLabel(debt.createdAt),
                                 isOutgoing: outgoing
                             )
@@ -358,6 +387,9 @@ struct GroupDetailChatView: View {
                                 meta: bundleMeta(for: bundle),
                                 status: bundle.status.title.uppercased(),
                                 badge: "badge_bundle".localized,
+                                cardType: .bundle,
+                                cardStatus: MoneyChatCardStatus(bundleStatus: bundle.status),
+                                participantTags: participantTags(for: bundle),
                                 timestamp: timeLabel(bundle.createdAt),
                                 isOutgoing: outgoing
                             )
@@ -464,6 +496,93 @@ struct GroupDetailChatView: View {
         return "?"
     }
 
+    private func participantTags(for expense: Expense) -> [MoneyChatParticipantTag] {
+        var tags: [MoneyChatParticipantTag] = []
+
+        if let participants = expense.participants, !participants.isEmpty {
+            tags = participants.map { participantTag(userId: $0.userId, preferredName: $0.fullName) }
+        } else if let obligations = expense.obligations, !obligations.isEmpty {
+            let ids = obligations.flatMap { obligation -> [Int] in
+                var ids: [Int] = []
+                if let debtorId = obligation.debtorId ?? obligation.fromUserId {
+                    ids.append(debtorId)
+                }
+                if let creditorId = obligation.creditorId ?? obligation.toUserId {
+                    ids.append(creditorId)
+                }
+                return ids
+            }
+            tags = participantTags(fromUserIds: ids)
+        }
+
+        return creatorFilteredTags(tags, creatorId: expense.creatorId)
+    }
+
+    private func participantTags(for debt: Debt) -> [MoneyChatParticipantTag] {
+        var tags: [MoneyChatParticipantTag] = [participantTag(userId: debt.borrowerId, preferredName: nil)]
+
+        if let participants = debt.participants, !participants.isEmpty {
+            tags.append(contentsOf: participants.map { participantTag(userId: $0.userId, preferredName: $0.fullName) })
+        } else if let obligations = debt.obligations, !obligations.isEmpty {
+            let ids = obligations.flatMap { obligation -> [Int] in
+                var ids: [Int] = []
+                if let debtorId = obligation.debtorId ?? obligation.fromUserId {
+                    ids.append(debtorId)
+                }
+                if let creditorId = obligation.creditorId ?? obligation.toUserId {
+                    ids.append(creditorId)
+                }
+                return ids
+            }
+            tags.append(contentsOf: participantTags(fromUserIds: ids))
+        }
+
+        return creatorFilteredTags(tags, creatorId: debt.creatorId)
+    }
+
+    private func participantTags(for bundle: ExpenseBundle) -> [MoneyChatParticipantTag] {
+        guard let expenses = bundle.expenses, !expenses.isEmpty else { return [] }
+        var tags: [MoneyChatParticipantTag] = []
+
+        for expense in expenses {
+            if let participants = expense.participants, !participants.isEmpty {
+                tags.append(contentsOf: participants.map { participantTag(userId: $0.userId, preferredName: $0.fullName) })
+            }
+        }
+
+        return creatorFilteredTags(tags, creatorId: bundle.creatorId)
+    }
+
+    private func participantTags(fromUserIds ids: [Int]) -> [MoneyChatParticipantTag] {
+        deduplicatedParticipantTags(
+            ids.map { participantTag(userId: $0, preferredName: nil) }
+        )
+    }
+
+    private func participantTag(userId: Int, preferredName: String?) -> MoneyChatParticipantTag {
+        let fallbackName = displayName(for: userId)
+        let cleanedName = preferredName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedName = (cleanedName?.isEmpty == false) ? cleanedName! : fallbackName
+        return MoneyChatParticipantTag(
+            id: userId,
+            name: resolvedName,
+            isCurrentUser: currentUserId == userId
+        )
+    }
+
+    private func deduplicatedParticipantTags(_ tags: [MoneyChatParticipantTag]) -> [MoneyChatParticipantTag] {
+        var seen = Set<Int>()
+        return tags.filter { tag in
+            seen.insert(tag.id).inserted
+        }
+    }
+
+    private func creatorFilteredTags(_ tags: [MoneyChatParticipantTag], creatorId: Int) -> [MoneyChatParticipantTag] {
+        let unique = deduplicatedParticipantTags(tags)
+        let withoutCreator = unique.filter { $0.id != creatorId }
+        return withoutCreator.isEmpty ? unique : withoutCreator
+    }
+
     private func expenseDisplayAmount(_ expense: Expense) -> Int {
         if expense.totalPaid > 0 { return expense.totalPaid }
         if expense.plannedAmount > 0 { return expense.plannedAmount }
@@ -487,7 +606,7 @@ struct GroupDetailChatView: View {
             return MoneyChatDetail(text: "detail_finalize_calculate".localized, tone: .neutral)
         }
         guard let net = netAmount(for: expense, userId: currentUserId) else { return nil }
-        return detailLine(for: net)
+        return detailLine(for: net, currencyCode: expenseCurrencyCode(expense))
     }
 
     private func debtDetail(for debt: Debt) -> MoneyChatDetail? {
@@ -496,7 +615,7 @@ struct GroupDetailChatView: View {
             return MoneyChatDetail(text: "detail_finalize_calculate".localized, tone: .neutral)
         }
         guard let net = netAmount(for: debt, userId: currentUserId) else { return nil }
-        return detailLine(for: net)
+        return detailLine(for: net, currencyCode: debtCurrencyCode(debt))
     }
 
     private func expenseMeta(for expense: Expense) -> String? {
@@ -517,7 +636,12 @@ struct GroupDetailChatView: View {
     private func bundleMeta(for bundle: ExpenseBundle) -> String? {
         var parts: [String] = []
         if let summary = bundle.summary {
-            parts.append(String(format: "meta_planned".localized, formatCurrency(summary.totalPlannedAmount)))
+            parts.append(
+                String(
+                    format: "meta_planned".localized,
+                    formatCurrency(summary.totalPlannedAmount, currencyCode: bundleCurrencyCode(bundle))
+                )
+            )
         }
         if bundle.status == .draft, bundle.creatorId != currentUserId {
             parts.append("meta_waiting_finalize".localized)
@@ -527,12 +651,18 @@ struct GroupDetailChatView: View {
         return parts.isEmpty ? nil : parts.joined(separator: " | ")
     }
 
-    private func detailLine(for net: Int) -> MoneyChatDetail {
+    private func detailLine(for net: Int, currencyCode: String?) -> MoneyChatDetail {
         if net > 0 {
-            return MoneyChatDetail(text: String(format: "detail_you_owed".localized, formatCurrency(net)), tone: .positive)
+            return MoneyChatDetail(
+                text: String(format: "detail_you_owed".localized, formatCurrency(net, currencyCode: currencyCode)),
+                tone: .positive
+            )
         }
         if net < 0 {
-            return MoneyChatDetail(text: String(format: "detail_you_owe".localized, formatCurrency(-net)), tone: .negative)
+            return MoneyChatDetail(
+                text: String(format: "detail_you_owe".localized, formatCurrency(-net, currencyCode: currencyCode)),
+                tone: .negative
+            )
         }
         return MoneyChatDetail(text: "label_settled".localized, tone: .neutral)
     }
@@ -641,8 +771,30 @@ struct GroupDetailChatView: View {
         return expenses.allSatisfy { $0.status == .finalized }
     }
 
-    private func formatCurrency(_ amount: Int) -> String {
-        MoneyCodec.currencyString(fromMinorUnits: amount)
+    private func formatCurrency(_ amount: Int, currencyCode: String? = nil) -> String {
+        MoneyCodec.currencyString(fromMinorUnits: amount, code: currencyCode ?? "UZS")
+    }
+
+    private func expenseCurrencyCode(_ expense: Expense) -> String? {
+        expense.currencyCode ?? currencyCode(from: expense.obligations)
+    }
+
+    private func debtCurrencyCode(_ debt: Debt) -> String? {
+        debt.currencyCode ?? currencyCode(from: debt.obligations)
+    }
+
+    private func bundleCurrencyCode(_ bundle: ExpenseBundle) -> String? {
+        if let code = MoneyCodec.normalizedCurrencyCode(bundle.summary?.currencyCode) {
+            return code
+        }
+        let codes = Set(bundle.expenses?.compactMap { MoneyCodec.normalizedCurrencyCode($0.currencyCode) } ?? [])
+        return codes.count == 1 ? codes.first : nil
+    }
+
+    private func currencyCode(from obligations: [ObligationSnapshot]?) -> String? {
+        guard let obligations else { return nil }
+        let codes = Set(obligations.compactMap { MoneyCodec.normalizedCurrencyCode($0.currencyCode) })
+        return codes.count == 1 ? codes.first : nil
     }
 
     private func timeLabel(_ isoString: String?) -> String? {
@@ -776,10 +928,79 @@ struct GroupDetailChatView: View {
         }
     }
 
+    private func handleKeyboardFrameChange(_ notification: Notification, scrollProxy: ScrollViewProxy) {
+        keyboardScrollAnimation = keyboardAnimation(from: notification)
+        let keyboardVisible = isKeyboardVisibleFromFrame(notification)
+        isKeyboardVisible = keyboardVisible
+        scrollToBottom(
+            using: scrollProxy,
+            animation: keyboardVisible ? keyboardScrollAnimation : nil
+        )
+    }
+
+    private func keyboardAnimationDuration(from notification: Notification) -> Double {
+        let value = notification.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? NSNumber
+        return value?.doubleValue ?? 0.25
+    }
+
+    private func isKeyboardVisibleFromFrame(_ notification: Notification) -> Bool {
+        guard let keyboardFrame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else {
+            return false
+        }
+        return keyboardFrame.minY < UIScreen.main.bounds.height
+    }
+
+    private func keyboardAnimation(from notification: Notification) -> Animation {
+        let duration = keyboardAnimationDuration(from: notification)
+        guard let rawValue = (notification.userInfo?[UIResponder.keyboardAnimationCurveUserInfoKey] as? NSNumber)?.intValue,
+              let curve = UIView.AnimationCurve(rawValue: rawValue) else {
+            return .easeOut(duration: duration)
+        }
+
+        switch curve {
+        case .easeInOut:
+            return .easeInOut(duration: duration)
+        case .easeIn:
+            return .easeIn(duration: duration)
+        case .easeOut:
+            return .easeOut(duration: duration)
+        case .linear:
+            return .linear(duration: duration)
+        @unknown default:
+            return .easeOut(duration: duration)
+        }
+    }
+
+    private func scrollToBottom(using scrollProxy: ScrollViewProxy, animated: Bool) {
+        scrollToBottom(using: scrollProxy, animation: animated ? .easeOut(duration: 0.2) : nil)
+    }
+
+    private func scrollToBottom(using scrollProxy: ScrollViewProxy, animation: Animation?) {
+        let performScroll = {
+            scrollProxy.scrollTo(chatBottomAnchorId, anchor: .bottom)
+        }
+
+        if let animation {
+            withAnimation(animation) {
+                performScroll()
+            }
+        } else {
+            performScroll()
+        }
+    }
+
     private var groupNetAmount: Int {
         let gets = max(viewModel.group?.currentUserTakesSum ?? viewModel.group?.currentUserObligations?.takes ?? 0, 0)
         let owes = max(viewModel.group?.currentUserOwesSum ?? viewModel.group?.currentUserObligations?.owes ?? 0, 0)
         return gets - owes
+    }
+
+    private var groupSummaryCurrencyCode: String? {
+        let expenseCodes = viewModel.expenses.compactMap { expenseCurrencyCode($0) }
+        let debtCodes = viewModel.debts.compactMap { debtCurrencyCode($0) }
+        let bundleCodes = viewModel.bundles.compactMap { bundleCurrencyCode($0) }
+        let codes = Set(expenseCodes + debtCodes + bundleCodes)
+        return codes.count == 1 ? codes.first : nil
     }
 
     private var groupOpenItemCount: Int {
@@ -804,7 +1025,7 @@ struct GroupDetailChatView: View {
 
     private var groupContextValue: String {
         if groupNetAmount == 0 { return "label_settled".localized }
-        return MoneyCodec.currencyString(fromMinorUnits: abs(groupNetAmount))
+        return formatCurrency(abs(groupNetAmount), currencyCode: groupSummaryCurrencyCode)
     }
 
     private var groupContextTone: MoneyChatContextTone {

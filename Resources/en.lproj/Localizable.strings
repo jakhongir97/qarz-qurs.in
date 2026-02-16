@@ -201,6 +201,8 @@
 "outgoing" = "Outgoing";
 "paid_format" = "Paid %@ of %@";
 "total_balance" = "TOTAL BALANCE";
+"home_balance_by_currency" = "By currency: %@";
+"home_balance_overall_converted" = "Overall (converted): %@";
 "button_receive" = "Receive";
 "button_pay" = "Pay";
 "welcome_back" = "Welcome back";
@@ -401,6 +403,8 @@
 "desc_target_payment" = "Applies payment only to the selected target.";
 "button_preview" = "Preview";
 "button_pay_now" = "Pay Now";
+"button_pay_all" = "Pay All";
+"select_scope_to_pay_all" = "Select scope to pay all";
 "label_amount_optional" = "AMOUNT (UZS, OPTIONAL FOR ALL)";
 "label_pay_mode" = "PAY MODE";
 "mode_all" = "All";

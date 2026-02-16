@@ -14,6 +14,10 @@ class AppState: ObservableObject {
     private let onboardingStepKey = "auth_onboarding_step"
     private let contactsSyncSkippedKey = "contacts_sync_skipped"
     private let contactsSyncRemindAtKey = "contacts_sync_remind_at"
+    private let supportedCurrencyCodesKey = "supported_currency_codes"
+    private let meRefreshThrottleSeconds: TimeInterval = 6
+    private var isFetchingMe = false
+    private var lastMeRefreshAt: Date?
     
     init() {
         let defaults = UserDefaults.standard
@@ -27,12 +31,14 @@ class AppState: ObservableObject {
         refreshContactsSyncReminder()
 
         if isLoggedIn {
-            fetchMe()
+            fetchMe(force: true)
+            Task { await refreshSupportedCurrencyCodes() }
         }
     }
     
     func login(token: String, user: User) {
         TokenManager.shared.saveToken(token)
+        startRealtime(for: user, token: token)
         DispatchQueue.main.async {
             self.currentUser = user
             self.isLoggedIn = true
@@ -40,6 +46,7 @@ class AppState: ObservableObject {
             self.clearOnboardingProgress()
             self.refreshContactsSyncReminder()
         }
+        Task { await refreshSupportedCurrencyCodes() }
     }
 
     func markOnboardingIncomplete(resumeStep: Int) {
@@ -54,6 +61,8 @@ class AppState: ObservableObject {
     }
     
     func logout() async {
+        await stopRealtime()
+
         do {
             try await APIClient.shared.requestVoid(.logout, method: "POST")
         } catch {
@@ -67,6 +76,8 @@ class AppState: ObservableObject {
             self.setOnboardingComplete(false)
             self.clearOnboardingProgress()
             self.clearContactsSyncReminder()
+            self.isFetchingMe = false
+            self.lastMeRefreshAt = nil
         }
     }
     
@@ -87,6 +98,7 @@ class AppState: ObservableObject {
     func deleteAccount() async -> Bool {
         do {
             try await APIClient.shared.requestVoid(.deleteAccount, method: "DELETE")
+            await stopRealtime()
             TokenManager.shared.clearToken()
             await MainActor.run {
                 self.currentUser = nil
@@ -94,6 +106,8 @@ class AppState: ObservableObject {
                 self.setOnboardingComplete(false)
                 self.clearOnboardingProgress()
                 self.clearContactsSyncReminder()
+                self.isFetchingMe = false
+                self.lastMeRefreshAt = nil
             }
             return true
         } catch {
@@ -113,13 +127,28 @@ class AppState: ObservableObject {
         }
     }
     
-    func fetchMe() {
+    func fetchMe(force: Bool = false) {
+        if isFetchingMe {
+            return
+        }
+
+        if !force,
+           let lastRefresh = lastMeRefreshAt,
+           Date().timeIntervalSince(lastRefresh) < meRefreshThrottleSeconds {
+            return
+        }
+
+        isFetchingMe = true
         Task {
+            defer { self.isFetchingMe = false }
+
             do {
                 let user: User = try await APIClient.shared.request(.me)
                 await MainActor.run {
                     self.currentUser = user
+                    self.lastMeRefreshAt = Date()
                 }
+                startRealtime(for: user)
             } catch {
                 print("Failed to fetch user: \(error)")
                 // If unauthorized, token might be invalid
@@ -129,6 +158,18 @@ class AppState: ObservableObject {
                     }
                 }
             }
+        }
+    }
+
+    func refreshSupportedCurrencyCodes() async {
+        do {
+            let response: AppEnumsResponse = try await APIClient.shared.request(.enums)
+            let codes = response.currencyCodes
+            guard !codes.isEmpty else { return }
+            UserDefaults.standard.set(codes.joined(separator: ","), forKey: supportedCurrencyCodesKey)
+        } catch {
+            // Non-blocking bootstrap helper.
+            print("Failed to refresh currency codes: \(error)")
         }
     }
 
@@ -189,5 +230,23 @@ class AppState: ObservableObject {
 
     private func clearOnboardingProgress() {
         UserDefaults.standard.removeObject(forKey: onboardingStepKey)
+    }
+
+    private func startRealtime(for user: User, token explicitToken: String? = nil) {
+        let resolvedToken = (explicitToken ?? TokenManager.shared.getToken())?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let token = resolvedToken, !token.isEmpty else {
+            return
+        }
+
+        Task { @MainActor in
+            RealtimeService.shared.start(userId: user.id, token: token)
+        }
+    }
+
+    private func stopRealtime() async {
+        await MainActor.run {
+            RealtimeService.shared.stop()
+        }
     }
 }

@@ -28,11 +28,13 @@ struct BundleSummary: Codable, Hashable {
     let expensesCount: Int
     let totalPlannedAmount: Int
     let totalPaid: Int
+    let currencyCode: String?
 
     enum CodingKeys: String, CodingKey {
         case expensesCount = "expenses_count"
         case totalPlannedAmount = "total_planned_amount"
         case totalPaid = "total_paid"
+        case currencyCode = "currency_code"
     }
 
     init(from decoder: Decoder) throws {
@@ -40,6 +42,7 @@ struct BundleSummary: Codable, Hashable {
         expensesCount = try container.decodeIfPresent(Int.self, forKey: .expensesCount) ?? 0
         totalPlannedAmount = try container.decodeMinorUnits(forKey: .totalPlannedAmount)
         totalPaid = try container.decodeMinorUnits(forKey: .totalPaid)
+        currencyCode = MoneyCodec.normalizedCurrencyCode(try container.decodeIfPresent(String.self, forKey: .currencyCode))
     }
 }
 

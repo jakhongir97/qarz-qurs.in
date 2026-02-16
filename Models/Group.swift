@@ -11,6 +11,8 @@ struct AppGroup: Codable, Identifiable, Hashable {
     let ownerId: Int
     let currentUserOwesSum: Int?
     let currentUserTakesSum: Int?
+    let currentUserOwesByCurrency: [String: Int]?
+    let currentUserTakesByCurrency: [String: Int]?
     let currentUserObligations: GroupCurrentUserObligations?
     let createdAt: String?
     let members: [GroupMember]? // Optional summary
@@ -20,6 +22,8 @@ struct AppGroup: Codable, Identifiable, Hashable {
         case ownerId = "owner_id"
         case currentUserOwesSum = "current_user_owes_sum"
         case currentUserTakesSum = "current_user_takes_sum"
+        case currentUserOwesByCurrency = "current_user_owes_by_currency"
+        case currentUserTakesByCurrency = "current_user_takes_by_currency"
         case currentUserObligations = "current_user_obligations"
         case createdAt = "created_at"
     }
@@ -33,9 +37,68 @@ struct AppGroup: Codable, Identifiable, Hashable {
         ownerId = try container.decodeIfPresent(Int.self, forKey: .ownerId) ?? 0
         currentUserOwesSum = try container.decodeMinorUnitsIfPresent(forKey: .currentUserOwesSum)
         currentUserTakesSum = try container.decodeMinorUnitsIfPresent(forKey: .currentUserTakesSum)
+        currentUserOwesByCurrency = AppGroup.decodeMinorUnitsByCurrencyIfPresent(
+            container: container,
+            forKey: .currentUserOwesByCurrency
+        )
+        currentUserTakesByCurrency = AppGroup.decodeMinorUnitsByCurrencyIfPresent(
+            container: container,
+            forKey: .currentUserTakesByCurrency
+        )
         currentUserObligations = try container.decodeIfPresent(GroupCurrentUserObligations.self, forKey: .currentUserObligations)
         createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
         members = try container.decodeIfPresent([GroupMember].self, forKey: .members)
+    }
+
+    private static func decodeMinorUnitsByCurrencyIfPresent(
+        container: KeyedDecodingContainer<CodingKeys>,
+        forKey key: CodingKeys
+    ) -> [String: Int]? {
+        guard container.contains(key), (try? container.decodeNil(forKey: key)) == false else {
+            return nil
+        }
+
+        if let stringMap = try? container.decode([String: String].self, forKey: key) {
+            return normalizedMinorUnitsByCurrency(from: stringMap)
+        }
+        if let intMap = try? container.decode([String: Int].self, forKey: key) {
+            return normalizedMinorUnitsByCurrency(from: intMap)
+        }
+        if let doubleMap = try? container.decode([String: Double].self, forKey: key) {
+            return normalizedMinorUnitsByCurrency(from: doubleMap)
+        }
+
+        return nil
+    }
+
+    private static func normalizedMinorUnitsByCurrency(from values: [String: String]) -> [String: Int]? {
+        var normalized: [String: Int] = [:]
+        for (rawCode, rawAmount) in values {
+            guard let code = MoneyCodec.normalizedCurrencyCode(rawCode),
+                  let amount = MoneyCodec.minorUnits(fromMajorString: rawAmount) else {
+                continue
+            }
+            normalized[code] = amount
+        }
+        return normalized.isEmpty ? nil : normalized
+    }
+
+    private static func normalizedMinorUnitsByCurrency(from values: [String: Int]) -> [String: Int]? {
+        var normalized: [String: Int] = [:]
+        for (rawCode, amount) in values {
+            guard let code = MoneyCodec.normalizedCurrencyCode(rawCode) else { continue }
+            normalized[code] = amount
+        }
+        return normalized.isEmpty ? nil : normalized
+    }
+
+    private static func normalizedMinorUnitsByCurrency(from values: [String: Double]) -> [String: Int]? {
+        var normalized: [String: Int] = [:]
+        for (rawCode, rawAmount) in values {
+            guard let code = MoneyCodec.normalizedCurrencyCode(rawCode) else { continue }
+            normalized[code] = MoneyCodec.minorUnits(fromMajorDecimal: Decimal(rawAmount))
+        }
+        return normalized.isEmpty ? nil : normalized
     }
 }
 

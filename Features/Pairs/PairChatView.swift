@@ -26,6 +26,10 @@ struct PairChatView: View {
     @State private var targetedPayRequest: PairTargetedPayRequest?
     @State private var showCreateExpenseSheet = false
     @State private var showCreateDebtSheet = false
+    @State private var isKeyboardVisible = false
+    @State private var keyboardScrollAnimation: Animation = .easeOut(duration: 0.25)
+
+    private let chatBottomAnchorId = "pair-chat-bottom-anchor"
 
     init(pairId: Int) {
         self.pairId = pairId
@@ -61,21 +65,40 @@ struct PairChatView: View {
                 ProgressView()
                     .tint(.primary)
             } else {
-                ScrollView(showsIndicators: false) {
-                    VStack(spacing: 18) {
-                        MoneyChatContextCard(
-                            icon: pairContextIcon,
-                            title: pairContextTitle,
-                            subtitle: pairContextSubtitle,
-                            value: pairContextValue,
-                            tone: pairContextTone
-                        )
-                        .padding(.horizontal, 20)
-                        .padding(.top, 2)
-
-                        chatContent
+                ScrollViewReader { scrollProxy in
+                    ScrollView(showsIndicators: false) {
+                        VStack(spacing: 18) {
+                            MoneyChatContextCard(
+                                icon: pairContextIcon,
+                                title: pairContextTitle,
+                                subtitle: pairContextSubtitle,
+                                value: pairContextValue,
+                                tone: pairContextTone
+                            )
                             .padding(.horizontal, 20)
-                            .padding(.bottom, 20)
+                            .padding(.top, 2)
+
+                            chatContent
+                                .padding(.horizontal, 20)
+                                .padding(.bottom, 20)
+
+                            Color.clear
+                                .frame(height: 1)
+                                .id(chatBottomAnchorId)
+                        }
+                    }
+                    .scrollDismissesKeyboard(.interactively)
+                    .onAppear {
+                        scrollToBottom(using: scrollProxy, animated: false)
+                    }
+                    .onChange(of: chatItems.count) { _ in
+                        scrollToBottom(
+                            using: scrollProxy,
+                            animation: isKeyboardVisible ? keyboardScrollAnimation : .easeOut(duration: 0.2)
+                        )
+                    }
+                    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
+                        handleKeyboardFrameChange(notification, scrollProxy: scrollProxy)
                     }
                 }
             }
@@ -102,7 +125,8 @@ struct PairChatView: View {
                 NavigationLink(
                     destination: PairUserInfoView(
                         pair: viewModel.pair,
-                        currentUserId: currentUserId
+                        currentUserId: currentUserId,
+                        displayCurrencyCode: pairSummaryCurrencyCode
                     )
                 ) {
                     Image(systemName: "person.crop.circle")
@@ -200,7 +224,7 @@ struct PairChatView: View {
             MoneyChatEmptyState(title: "chat_no_activity".localized, subtitle: "chat_no_activity_desc".localized)
         } else {
             LazyVStack(spacing: 14) {
-                ForEach(chatItems) { item in
+                ForEach(Array(chatItems.enumerated()), id: \.offset) { _, item in
                     switch item {
                     case .expense(let expense):
                         let outgoing = expense.creatorId == currentUserId
@@ -223,7 +247,7 @@ struct PairChatView: View {
                                 id: "expense-\(expense.id)",
                                 type: "type_expense".localized,
                                 title: expense.title,
-                                amount: formatCurrency(expenseDisplayAmount(expense)),
+                                amount: formatCurrency(expenseDisplayAmount(expense), currencyCode: expenseCurrencyCode(expense)),
                                 status: expense.status.title.uppercased(),
                                 canFinalize: canFinalize,
                                 finalizeTitle: "finalize_expense".localized,
@@ -242,11 +266,13 @@ struct PairChatView: View {
                                 senderLabel: nil,
                                 avatarText: avatarText(isOutgoing: outgoing),
                                 title: expense.title,
-                                amount: formatCurrency(expenseDisplayAmount(expense)),
+                                amount: formatCurrency(expenseDisplayAmount(expense), currencyCode: expenseCurrencyCode(expense)),
                                 detail: detail,
                                 meta: expenseMeta(for: expense),
                                 status: expense.status.title.uppercased(),
                                 badge: "badge_expense".localized,
+                                cardType: .expense,
+                                cardStatus: MoneyChatCardStatus(expenseStatus: expense.status),
                                 timestamp: timeLabel(expense.createdAt),
                                 isOutgoing: outgoing
                             )
@@ -273,7 +299,7 @@ struct PairChatView: View {
                                 id: "debt-\(debt.id)",
                                 type: "type_debt".localized,
                                 title: debt.title,
-                                amount: formatCurrency(debtDisplayAmount(debt)),
+                                amount: formatCurrency(debtDisplayAmount(debt), currencyCode: debtCurrencyCode(debt)),
                                 status: debt.status.title.uppercased(),
                                 canFinalize: canFinalize,
                                 finalizeTitle: "finalize_debt".localized,
@@ -292,11 +318,13 @@ struct PairChatView: View {
                                 senderLabel: nil,
                                 avatarText: avatarText(isOutgoing: outgoing),
                                 title: debt.title,
-                                amount: formatCurrency(debtDisplayAmount(debt)),
+                                amount: formatCurrency(debtDisplayAmount(debt), currencyCode: debtCurrencyCode(debt)),
                                 detail: detail,
                                 meta: debtMeta(for: debt),
                                 status: debt.status.title.uppercased(),
                                 badge: "badge_debt".localized,
+                                cardType: .debt,
+                                cardStatus: MoneyChatCardStatus(debtStatus: debt.status),
                                 timestamp: timeLabel(debt.createdAt),
                                 isOutgoing: outgoing
                             )
@@ -366,7 +394,7 @@ struct PairChatView: View {
             return MoneyChatDetail(text: "finalize_to_calculate".localized, tone: .neutral)
         }
         guard let net = netAmount(for: expense, userId: currentUserId) else { return nil }
-        return detailLine(for: net)
+        return detailLine(for: net, currencyCode: expenseCurrencyCode(expense))
     }
 
     private func debtDetail(for debt: Debt) -> MoneyChatDetail? {
@@ -375,7 +403,7 @@ struct PairChatView: View {
             return MoneyChatDetail(text: "finalize_to_calculate".localized, tone: .neutral)
         }
         guard let net = netAmount(for: debt, userId: currentUserId) else { return nil }
-        return detailLine(for: net)
+        return detailLine(for: net, currencyCode: debtCurrencyCode(debt))
     }
 
     private func expenseMeta(for expense: Expense) -> String? {
@@ -387,12 +415,18 @@ struct PairChatView: View {
         return debt.mode.title
     }
 
-    private func detailLine(for net: Int) -> MoneyChatDetail {
+    private func detailLine(for net: Int, currencyCode: String?) -> MoneyChatDetail {
         if net > 0 {
-            return MoneyChatDetail(text: String(format: "you_are_owed".localized, formatCurrency(net)), tone: .positive)
+            return MoneyChatDetail(
+                text: String(format: "you_are_owed".localized, formatCurrency(net, currencyCode: currencyCode)),
+                tone: .positive
+            )
         }
         if net < 0 {
-            return MoneyChatDetail(text: String(format: "you_owe".localized, formatCurrency(-net)), tone: .negative)
+            return MoneyChatDetail(
+                text: String(format: "you_owe".localized, formatCurrency(-net, currencyCode: currencyCode)),
+                tone: .negative
+            )
         }
         return MoneyChatDetail(text: "settled".localized, tone: .neutral)
     }
@@ -488,8 +522,22 @@ struct PairChatView: View {
         )
     }
 
-    private func formatCurrency(_ amount: Int) -> String {
-        MoneyCodec.currencyString(fromMinorUnits: amount)
+    private func formatCurrency(_ amount: Int, currencyCode: String? = nil) -> String {
+        MoneyCodec.currencyString(fromMinorUnits: amount, code: currencyCode ?? "UZS")
+    }
+
+    private func expenseCurrencyCode(_ expense: Expense) -> String? {
+        expense.currencyCode ?? currencyCode(from: expense.obligations)
+    }
+
+    private func debtCurrencyCode(_ debt: Debt) -> String? {
+        debt.currencyCode ?? currencyCode(from: debt.obligations)
+    }
+
+    private func currencyCode(from obligations: [ObligationSnapshot]?) -> String? {
+        guard let obligations else { return nil }
+        let codes = Set(obligations.compactMap { MoneyCodec.normalizedCurrencyCode($0.currencyCode) })
+        return codes.count == 1 ? codes.first : nil
     }
 
     private func timeLabel(_ isoString: String?) -> String? {
@@ -588,10 +636,100 @@ struct PairChatView: View {
         }
     }
 
+    private func handleKeyboardFrameChange(_ notification: Notification, scrollProxy: ScrollViewProxy) {
+        keyboardScrollAnimation = keyboardAnimation(from: notification)
+        let keyboardVisible = isKeyboardVisibleFromFrame(notification)
+        isKeyboardVisible = keyboardVisible
+        scrollToBottom(
+            using: scrollProxy,
+            animation: keyboardVisible ? keyboardScrollAnimation : nil
+        )
+    }
+
+    private func keyboardAnimationDuration(from notification: Notification) -> Double {
+        let value = notification.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? NSNumber
+        return value?.doubleValue ?? 0.25
+    }
+
+    private func isKeyboardVisibleFromFrame(_ notification: Notification) -> Bool {
+        guard let keyboardFrame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else {
+            return false
+        }
+        return keyboardFrame.minY < UIScreen.main.bounds.height
+    }
+
+    private func keyboardAnimation(from notification: Notification) -> Animation {
+        let duration = keyboardAnimationDuration(from: notification)
+        guard let rawValue = (notification.userInfo?[UIResponder.keyboardAnimationCurveUserInfoKey] as? NSNumber)?.intValue,
+              let curve = UIView.AnimationCurve(rawValue: rawValue) else {
+            return .easeOut(duration: duration)
+        }
+
+        switch curve {
+        case .easeInOut:
+            return .easeInOut(duration: duration)
+        case .easeIn:
+            return .easeIn(duration: duration)
+        case .easeOut:
+            return .easeOut(duration: duration)
+        case .linear:
+            return .linear(duration: duration)
+        @unknown default:
+            return .easeOut(duration: duration)
+        }
+    }
+
+    private func scrollToBottom(using scrollProxy: ScrollViewProxy, animated: Bool) {
+        scrollToBottom(using: scrollProxy, animation: animated ? .easeOut(duration: 0.2) : nil)
+    }
+
+    private func scrollToBottom(using scrollProxy: ScrollViewProxy, animation: Animation?) {
+        let performScroll = {
+            scrollProxy.scrollTo(chatBottomAnchorId, anchor: .bottom)
+        }
+
+        if let animation {
+            withAnimation(animation) {
+                performScroll()
+            }
+        } else {
+            performScroll()
+        }
+    }
+
     private var pairNetAmount: Int {
         let gets = max(viewModel.pair?.currentUserTakesSum ?? 0, 0)
         let owes = max(viewModel.pair?.currentUserOwesSum ?? 0, 0)
         return gets - owes
+    }
+
+    private var pairNetByCurrency: [String: Int] {
+        guard let pair = viewModel.pair else { return [:] }
+
+        var net: [String: Int] = [:]
+        for (code, amount) in pair.currentUserTakesByCurrency ?? [:] where amount != 0 {
+            net[code, default: 0] += amount
+        }
+        for (code, amount) in pair.currentUserOwesByCurrency ?? [:] where amount != 0 {
+            net[code, default: 0] -= amount
+        }
+        return net.filter { $0.value != 0 }
+    }
+
+    private var pairSummaryCurrencyCode: String? {
+        if let pair = viewModel.pair {
+            let owesCodes = pair.currentUserOwesByCurrency.map { Array($0.keys) } ?? []
+            let takesCodes = pair.currentUserTakesByCurrency.map { Array($0.keys) } ?? []
+            let byCurrencyCodes = Set(owesCodes + takesCodes)
+            if byCurrencyCodes.count == 1 {
+                return byCurrencyCodes.first
+            }
+        }
+
+        let expenseCodes = viewModel.expenses.compactMap { expenseCurrencyCode($0) }
+        let debtCodes = viewModel.debts.compactMap { debtCurrencyCode($0) }
+        let codes = Set(expenseCodes + debtCodes)
+        return codes.count == 1 ? codes.first : nil
     }
 
     private var openItemCount: Int {
@@ -607,15 +745,27 @@ struct PairChatView: View {
     }
 
     private var pairContextSubtitle: String {
-        if openItemCount > 0 {
-            return String(format: "chat_open_items_count".localized, openItemCount)
+        let openItemsText: String? = openItemCount > 0
+            ? String(format: "chat_open_items_count".localized, openItemCount)
+            : nil
+
+        if let byCurrencySummary = pairNetByCurrencySummary {
+            if let openItemsText {
+                return "\(openItemsText)\n\(byCurrencySummary)"
+            }
+            return byCurrencySummary
         }
+
+        if let openItemsText {
+            return openItemsText
+        }
+
         return "chat_all_settled".localized
     }
 
     private var pairContextValue: String {
         if pairNetAmount == 0 { return "settled".localized }
-        return MoneyCodec.currencyString(fromMinorUnits: abs(pairNetAmount))
+        return formatCurrency(abs(pairNetAmount), currencyCode: pairSummaryCurrencyCode)
     }
 
     private var pairContextTone: MoneyChatContextTone {
@@ -629,11 +779,47 @@ struct PairChatView: View {
         if pairNetAmount < 0 { return "arrow.up.right.circle.fill" }
         return "checkmark.seal.fill"
     }
+
+    private var pairNetByCurrencySummary: String? {
+        let byCurrency = pairNetByCurrency
+        guard !byCurrency.isEmpty else { return nil }
+        return byCurrency
+            .sorted { lhs, rhs in
+                currencyCodeSort(lhs.key, rhs.key)
+            }
+            .map { code, amount in
+                let sign = amount > 0 ? "+" : "-"
+                let text = MoneyCodec.currencyString(fromMinorUnits: Swift.abs(amount), code: code)
+                return "\(sign)\(text)"
+            }
+            .joined(separator: " • ")
+    }
+
+    private func currencyCodeSort(_ lhs: String, _ rhs: String) -> Bool {
+        func rank(_ code: String) -> Int {
+            switch code {
+            case "USD":
+                return 0
+            case "UZS":
+                return 1
+            default:
+                return 2
+            }
+        }
+
+        let lhsRank = rank(lhs)
+        let rhsRank = rank(rhs)
+        if lhsRank != rhsRank {
+            return lhsRank < rhsRank
+        }
+        return lhs.localizedCaseInsensitiveCompare(rhs) == .orderedAscending
+    }
 }
 
 private struct PairUserInfoView: View {
     let pair: Pair?
     let currentUserId: Int?
+    let displayCurrencyCode: String?
     @StateObject private var usersViewModel = UsersViewModel()
     @Environment(\.colorScheme) private var colorScheme
 
@@ -748,6 +934,10 @@ private struct PairUserInfoView: View {
         return "you_are_settled".localized
     }
 
+    private func formattedCurrency(_ amount: Int) -> String {
+        MoneyCodec.currencyString(fromMinorUnits: amount, code: displayCurrencyCode ?? "UZS")
+    }
+
     var body: some View {
         ZStack {
             ChatBackground()
@@ -777,7 +967,7 @@ private struct PairUserInfoView: View {
                         icon: netIcon,
                         title: netTitle,
                         subtitle: "direct_profile_balance_subtitle".localized,
-                        value: netMinor == 0 ? "settled".localized : MoneyCodec.currencyString(fromMinorUnits: abs(netMinor)),
+                        value: netMinor == 0 ? "settled".localized : formattedCurrency(abs(netMinor)),
                         tone: netTone
                     )
 
@@ -807,17 +997,17 @@ private struct PairUserInfoView: View {
                     VStack(spacing: 10) {
                         PairInfoMetricRow(
                             title: "label_you_owe".localized,
-                            value: MoneyCodec.currencyString(fromMinorUnits: owesMinor),
+                            value: formattedCurrency(owesMinor),
                             color: AppColors.error
                         )
                         PairInfoMetricRow(
                             title: "label_you_get".localized,
-                            value: MoneyCodec.currencyString(fromMinorUnits: getsMinor),
+                            value: formattedCurrency(getsMinor),
                             color: AppColors.success
                         )
                         PairInfoMetricRow(
                             title: "label_net_position".localized,
-                            value: MoneyCodec.currencyString(fromMinorUnits: abs(netMinor)),
+                            value: formattedCurrency(abs(netMinor)),
                             color: netMinor >= 0 ? AppColors.success : AppColors.error,
                             suffix: netMinor >= 0 ? "suffix_receive".localized : "suffix_pay".localized
                         )

@@ -104,6 +104,7 @@ class ExpensesViewModel: ObservableObject {
                 mode: .target,
                 target: PayTarget(sourceType: .expense, sourceId: expenseId),
                 payCurrencyCode: preferredPayCurrencyCode(),
+                sourceCurrencyCode: nil,
                 idempotencyKey: UUID().uuidString
             )
 

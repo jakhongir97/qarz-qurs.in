@@ -1,6 +1,7 @@
 
 import Foundation
 import Swift
+import Combine
 
 @MainActor
 class GroupDetailViewModel: ObservableObject {
@@ -13,9 +14,11 @@ class GroupDetailViewModel: ObservableObject {
     @Published var errorMessage: String?
     
     let groupId: Int
+    private var realtimeScopeUpdatedCancellable: AnyCancellable?
     
     init(groupId: Int) {
         self.groupId = groupId
+        observeRealtimeScopeUpdates()
     }
     
     func addMembers(userIds: [Int]) async -> Bool {
@@ -114,5 +117,21 @@ class GroupDetailViewModel: ObservableObject {
         } catch {
             print("Failed to fetch bundles: \(error)")
         }
+    }
+
+    private func observeRealtimeScopeUpdates() {
+        let groupId = self.groupId
+
+        realtimeScopeUpdatedCancellable = NotificationCenter.default
+            .publisher(for: .realtimeScopeUpdated)
+            .compactMap { $0.object as? ScopeUpdatedEvent }
+            .filter { event in
+                event.scopeType == .group && event.scopeId == groupId
+            }
+            .sink { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    await self?.fetchGroupDetails()
+                }
+            }
     }
 }

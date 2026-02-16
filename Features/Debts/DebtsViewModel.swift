@@ -234,6 +234,7 @@ class DebtsViewModel: ObservableObject {
                 mode: .target,
                 target: PayTarget(sourceType: .debt, sourceId: debtId),
                 payCurrencyCode: preferredPayCurrencyCode(),
+                sourceCurrencyCode: nil,
                 idempotencyKey: UUID().uuidString
             )
 

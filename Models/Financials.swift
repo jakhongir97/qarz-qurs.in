@@ -49,6 +49,7 @@ struct Expense: Codable, Identifiable, Hashable {
     let bundleId: Int?
     let title: String
     let note: String?
+    let currencyCode: String?
     let status: ExpenseStatus
     let splitType: SplitType
     let plannedAmount: Int
@@ -69,6 +70,7 @@ struct Expense: Codable, Identifiable, Hashable {
         case groupId = "group_id"
         case creatorId = "creator_id"
         case bundleId = "bundle_id"
+        case currencyCode = "currency_code"
         case splitType = "split_type"
         case plannedAmount = "planned_amount"
         case totalPaid = "total_paid"
@@ -89,6 +91,7 @@ struct Expense: Codable, Identifiable, Hashable {
         bundleId = try container.decodeIfPresent(Int.self, forKey: .bundleId)
         title = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
         note = try container.decodeIfPresent(String.self, forKey: .note)
+        currencyCode = MoneyCodec.normalizedCurrencyCode(try container.decodeIfPresent(String.self, forKey: .currencyCode))
         status = try container.decodeIfPresent(ExpenseStatus.self, forKey: .status) ?? .draft
         splitType = try container.decodeIfPresent(SplitType.self, forKey: .splitType) ?? .equal
         plannedAmount = try container.decodeMinorUnitsIfPresent(forKey: .plannedAmount) ?? 0
@@ -110,6 +113,7 @@ struct Expense: Codable, Identifiable, Hashable {
         try container.encodeIfPresent(bundleId, forKey: .bundleId)
         try container.encode(title, forKey: .title)
         try container.encodeIfPresent(note, forKey: .note)
+        try container.encodeIfPresent(currencyCode, forKey: .currencyCode)
         try container.encode(status, forKey: .status)
         try container.encode(splitType, forKey: .splitType)
         try container.encodeMinorUnits(plannedAmount, forKey: .plannedAmount)
@@ -162,6 +166,7 @@ struct Debt: Codable, Identifiable, Hashable {
     let borrowerId: Int
     let title: String
     let note: String?
+    let currencyCode: String?
     let mode: DebtMode
     let splitType: SplitType?
     let perMemberAmount: String?
@@ -183,6 +188,7 @@ struct Debt: Codable, Identifiable, Hashable {
         case groupId = "group_id"
         case creatorId = "creator_id"
         case borrowerId = "borrower_id"
+        case currencyCode = "currency_code"
         case splitType = "split_type"
         case perMemberAmount = "per_member_amount"
         case targetAmount = "target_amount"
@@ -203,6 +209,7 @@ struct Debt: Codable, Identifiable, Hashable {
         borrowerId = try container.decodeIfPresent(Int.self, forKey: .borrowerId) ?? 0
         title = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
         note = try container.decodeIfPresent(String.self, forKey: .note)
+        currencyCode = MoneyCodec.normalizedCurrencyCode(try container.decodeIfPresent(String.self, forKey: .currencyCode))
         mode = try container.decodeIfPresent(DebtMode.self, forKey: .mode) ?? .collectOnly
         splitType = try container.decodeIfPresent(SplitType.self, forKey: .splitType)
         perMemberAmount = try container.decodeIfPresent(String.self, forKey: .perMemberAmount)
@@ -225,6 +232,7 @@ struct Debt: Codable, Identifiable, Hashable {
         try container.encode(borrowerId, forKey: .borrowerId)
         try container.encode(title, forKey: .title)
         try container.encodeIfPresent(note, forKey: .note)
+        try container.encodeIfPresent(currencyCode, forKey: .currencyCode)
         try container.encode(mode, forKey: .mode)
         try container.encodeIfPresent(splitType, forKey: .splitType)
         try container.encodeIfPresent(perMemberAmount, forKey: .perMemberAmount)
@@ -260,6 +268,7 @@ struct ObligationSnapshot: Codable, Identifiable, Hashable {
     let debtorId: Int?
     let fromUserId: Int?
     let toUserId: Int?
+    let currencyCode: String?
     let amount: Int
     let amountPaid: Int?
     let remainingAmount: Int?
@@ -273,6 +282,7 @@ struct ObligationSnapshot: Codable, Identifiable, Hashable {
         case debtorId = "debtor_id"
         case fromUserId = "from_user_id"
         case toUserId = "to_user_id"
+        case currencyCode = "currency_code"
         case amountPaid = "amount_paid"
         case remainingAmount = "remaining_amount"
         case settledAt = "settled_at"
@@ -286,6 +296,7 @@ struct ObligationSnapshot: Codable, Identifiable, Hashable {
         debtorId = try container.decodeIfPresent(Int.self, forKey: .debtorId)
         fromUserId = try container.decodeIfPresent(Int.self, forKey: .fromUserId)
         toUserId = try container.decodeIfPresent(Int.self, forKey: .toUserId)
+        currencyCode = MoneyCodec.normalizedCurrencyCode(try container.decodeIfPresent(String.self, forKey: .currencyCode))
         amount = try container.decodeMinorUnits(forKey: .amount)
         amountPaid = try container.decodeMinorUnitsIfPresent(forKey: .amountPaid)
         remainingAmount = try container.decodeMinorUnitsIfPresent(forKey: .remainingAmount)
