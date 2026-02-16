@@ -81,11 +81,11 @@ struct CreateDebtView: View {
                         VStack(spacing: 10) {
                             ZStack {
                                 Circle()
-                                    .fill(Color(hex: "F59E0B").opacity(0.2))
+                                    .fill(AppColors.warning.opacity(0.2))
                                     .frame(width: 64, height: 64)
                                 Image(systemName: "banknote.fill")
                                     .font(.system(size: 24, weight: .bold))
-                                    .foregroundStyle(Color(hex: "F59E0B"))
+                                    .foregroundStyle(AppColors.warning)
                             }
 
                             Text("new_debt_draft".localized)
@@ -297,7 +297,7 @@ struct CreateDebtView: View {
                     .frame(height: 50)
                     .background(
                         LinearGradient(
-                            colors: [Color(hex: "3B82F6"), Color(hex: "2563EB")],
+                            colors: [AppColors.info, AppColors.info],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )
@@ -490,7 +490,7 @@ struct SelectLendersView: View {
 
                                             if selectedMemberIds.contains(member.userId) {
                                                 Circle()
-                                                    .fill(Color(hex: "3B82F6"))
+                                                    .fill(AppColors.info)
                                                     .frame(width: 22, height: 22)
                                                 Image(systemName: "checkmark")
                                                     .font(.system(size: 11, weight: .bold))

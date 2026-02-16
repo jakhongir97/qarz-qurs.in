@@ -39,7 +39,7 @@ struct BundleAddItemsView: View {
 
                                 Text("select_expenses_subtitle".localized)
                                     .font(.subheadline)
-                                    .foregroundStyle(Color(hex: "8E8E93"))
+                                    .foregroundStyle(AppColors.muted)
                             }
                             .padding(.top, 12)
 
@@ -47,7 +47,7 @@ struct BundleAddItemsView: View {
                                 Spacer()
                                 Text("no_expenses_available".localized)
                                     .font(.system(size: 13, weight: .medium))
-                                    .foregroundStyle(Color(hex: "8E8E93"))
+                                    .foregroundStyle(AppColors.muted)
                                     .frame(maxWidth: .infinity, alignment: .center)
                                     .padding(.vertical, 24)
                                 Spacer()
@@ -70,7 +70,7 @@ struct BundleAddItemsView: View {
 
                                                     Text(expense.status.title)
                                                         .font(.system(size: 12, weight: .medium))
-                                                        .foregroundStyle(Color(hex: "8E8E93"))
+                                                        .foregroundStyle(AppColors.muted)
                                                 }
 
                                                 Spacer()
@@ -91,7 +91,7 @@ struct BundleAddItemsView: View {
                                                 } else {
                                                     Image(systemName: selectedExpenseIds.contains(expense.id) ? "checkmark.circle.fill" : "circle")
                                                         .font(.system(size: 20, weight: .semibold))
-                                                        .foregroundStyle(selectedExpenseIds.contains(expense.id) ? .white : Color(hex: "8E8E93"))
+                                                        .foregroundStyle(selectedExpenseIds.contains(expense.id) ? .white : AppColors.muted)
                                                 }
                                             }
                                             .padding(16)
@@ -149,7 +149,7 @@ struct BundleAddItemsView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("close".localized) { dismiss() }
-                        .foregroundStyle(Color(hex: "8E8E93"))
+                        .foregroundStyle(AppColors.muted)
                 }
             }
         }

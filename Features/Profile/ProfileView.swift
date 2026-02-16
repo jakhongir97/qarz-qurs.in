@@ -72,7 +72,7 @@ struct ProfileView: View {
                         icon: "person.text.rectangle",
                         title: "action_edit_name".localized,
                         subtitle: "subtitle_update_display".localized,
-                        color: .blue
+                        color: AppColors.info
                     )
                 }
                 
@@ -81,7 +81,7 @@ struct ProfileView: View {
                         icon: "person.2.fill",
                         title: "action_contacts".localized,
                         subtitle: "subtitle_find_friends".localized,
-                        color: .green
+                        color: AppColors.success
                     )
                 }
 
@@ -91,7 +91,7 @@ struct ProfileView: View {
                         icon: "network",
                         title: "api_tools_title".localized,
                         subtitle: "subtitle_endpoints_check".localized,
-                        color: .purple
+                        color: AppColors.info
                     )
                 }
 #endif
@@ -176,17 +176,17 @@ struct ProfileView: View {
                         color: .red
                     )
                 }
-                .tint(.blue)
+                .tint(AppColors.info)
                 
                 Toggle(isOn: $privacyMode) {
                     ProfileRow(
                         icon: "eye.slash.fill",
                         title: "pref_privacy".localized,
                         subtitle: "subtitle_privacy".localized,
-                        color: .indigo
+                        color: AppColors.info
                     )
                 }
-                .tint(.blue)
+                .tint(AppColors.info)
             }
             
             Section("section_security".localized) {
@@ -195,10 +195,10 @@ struct ProfileView: View {
                         icon: "faceid",
                         title: "pref_face_id".localized,
                         subtitle: "subtitle_face_id".localized,
-                        color: .green
+                        color: AppColors.success
                     )
                 }
-                .tint(.blue)
+                .tint(AppColors.info)
             }
             
             Section {

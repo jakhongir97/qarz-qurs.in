@@ -54,7 +54,7 @@ struct DebtPaymentView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("cancel".localized) { dismiss() }
-                        .foregroundStyle(Color(hex: "8E8E93"))
+                        .foregroundStyle(AppColors.muted)
                 }
             }
         }
@@ -123,7 +123,7 @@ struct DebtDetailView: View {
                                 Text("payment_progress".localized)
                                     .font(.system(size: 11, weight: .bold))
                                     .tracking(1.5)
-                                    .foregroundStyle(Color(hex: "8E8E93"))
+                                    .foregroundStyle(AppColors.muted)
 
                                 VStack(spacing: 8) {
                                     ProgressView(value: progress)
@@ -136,7 +136,7 @@ struct DebtDetailView: View {
                                         Text(MoneyCodec.currencyString(fromMinorUnits: total))
                                             .font(.system(size: 13, weight: .medium))
                                     }
-                                    .foregroundStyle(Color(hex: "8E8E93"))
+                                    .foregroundStyle(AppColors.muted)
                                 }
                             }
                             .padding(20)
@@ -150,7 +150,7 @@ struct DebtDetailView: View {
                                 Text("participants_caps".localized)
                                     .font(.system(size: 11, weight: .bold))
                                     .tracking(1.5)
-                                    .foregroundStyle(Color(hex: "8E8E93"))
+                                    .foregroundStyle(AppColors.muted)
                                     .padding(.horizontal, 24)
 
                                 VStack(spacing: 12) {
@@ -158,7 +158,7 @@ struct DebtDetailView: View {
                                         HStack {
                                             Image(systemName: "person.circle.fill")
                                                 .font(.system(size: 24))
-                                                .foregroundStyle(Color(hex: "8E8E93"))
+                                                .foregroundStyle(AppColors.muted)
 
                                             Text(participant.fullName?.isEmpty == false ? participant.fullName! : "User #\(participant.userId)")
                                                 .font(.system(size: 15, weight: .semibold))
@@ -211,7 +211,7 @@ struct DebtDetailView: View {
                 }
             } else {
                 Text("debt_not_found".localized)
-                    .foregroundStyle(Color(hex: "8E8E93"))
+                    .foregroundStyle(AppColors.muted)
             }
         }
         .navigationTitle("debt_details".localized)
@@ -234,9 +234,9 @@ struct DebtDetailView: View {
 
     private func statusColor(_ status: DebtStatus) -> Color {
         switch status {
-        case .draft: return .orange
-        case .active: return .blue
-        case .settled: return .green
+        case .draft: return AppColors.warning
+        case .active: return AppColors.info
+        case .settled: return AppColors.success
         case .cancelled: return .gray
         }
     }

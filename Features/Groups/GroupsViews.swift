@@ -107,7 +107,7 @@ struct GroupRow: View {
                 // Description
                 Text(group.description ?? "no_description".localized)
                     .font(.system(size: 14))
-                    .foregroundStyle(Color(hex: "8E8E93"))
+                    .foregroundStyle(AppColors.muted)
                     .lineLimit(1)
             }
             
@@ -116,7 +116,7 @@ struct GroupRow: View {
             // Navigation chevron
             Image(systemName: "chevron.right")
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(Color(hex: "8E8E93"))
+                .foregroundStyle(AppColors.muted)
         }
         .padding(16)
         .background(AppColors.surface)

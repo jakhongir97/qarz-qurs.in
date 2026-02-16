@@ -171,11 +171,11 @@ private struct GroupProfileHeaderCard: View {
         HStack(alignment: .top, spacing: 12) {
             ZStack {
                 Circle()
-                    .fill(Color(hex: "3B82F6").opacity(0.2))
+                    .fill(AppColors.info.opacity(0.2))
                     .frame(width: 56, height: 56)
                 Text(initials)
                     .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(Color(hex: "3B82F6"))
+                    .foregroundStyle(AppColors.info)
             }
 
             VStack(alignment: .leading, spacing: 5) {
@@ -361,10 +361,10 @@ private struct GroupProfileMemberRow: View {
                 Text(member.role.title.uppercased())
                     .font(.system(size: 9, weight: .bold))
                     .tracking(1)
-                    .foregroundStyle(Color(hex: "3B82F6"))
+                    .foregroundStyle(AppColors.info)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
-                    .background(Color(hex: "3B82F6").opacity(0.14))
+                    .background(AppColors.info.opacity(0.14))
                     .clipShape(Capsule())
 
                 Text(statusText)

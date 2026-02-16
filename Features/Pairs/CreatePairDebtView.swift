@@ -36,11 +36,11 @@ struct CreatePairDebtView: View {
                         VStack(spacing: 10) {
                             ZStack {
                                 Circle()
-                                    .fill(Color(hex: "3B82F6").opacity(0.2))
+                                    .fill(AppColors.info.opacity(0.2))
                                     .frame(width: 64, height: 64)
                                 Image(systemName: "banknote.fill")
                                     .font(.system(size: 24, weight: .bold))
-                                    .foregroundStyle(Color(hex: "3B82F6"))
+                                    .foregroundStyle(AppColors.info)
                             }
 
                             Text("new_debt_draft".localized)
@@ -143,7 +143,7 @@ struct CreatePairDebtView: View {
                     .frame(height: 50)
                     .background(
                         LinearGradient(
-                            colors: [Color(hex: "3B82F6"), Color(hex: "2563EB")],
+                            colors: [AppColors.info, AppColors.info],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )

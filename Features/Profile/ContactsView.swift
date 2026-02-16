@@ -51,7 +51,7 @@ struct ContactsView: View {
                             .padding()
                             .background(
                                 LinearGradient(
-                                    colors: [Color(hex: "3B82F6"), Color(hex: "2563EB")],
+                                    colors: [AppColors.info, AppColors.info],
                                     startPoint: .topLeading,
                                     endPoint: .bottomTrailing
                                 )
@@ -161,7 +161,7 @@ struct ContactsView: View {
                         ContactsInfoCard(
                             icon: "checkmark.circle.fill",
                             text: inviteStatusMessage,
-                            color: Color(hex: "3B82F6")
+                            color: AppColors.info
                         )
                         .padding(.horizontal)
                     }
@@ -360,7 +360,7 @@ private struct ContactsSyncReminderCard: View {
                     .padding(.vertical, 8)
                     .background(
                         LinearGradient(
-                            colors: [Color(hex: "3B82F6"), Color(hex: "2563EB")],
+                            colors: [AppColors.info, AppColors.info],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )
@@ -401,11 +401,11 @@ private struct ContactsActionCard: View {
             HStack(spacing: 12) {
                 ZStack {
                     Circle()
-                        .fill(Color(hex: "3B82F6").opacity(0.18))
+                        .fill(AppColors.info.opacity(0.18))
                         .frame(width: 38, height: 38)
                     Image(systemName: icon)
                         .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(Color(hex: "3B82F6"))
+                        .foregroundStyle(AppColors.info)
                 }
 
                 VStack(alignment: .leading, spacing: 3) {

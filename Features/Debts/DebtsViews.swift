@@ -105,6 +105,6 @@ struct DebtRow: View {
     }
 
     private var statusColor: Color {
-        debt.status == .active ? .blue : .secondary
+        debt.status == .active ? AppColors.info : .secondary
     }
 }

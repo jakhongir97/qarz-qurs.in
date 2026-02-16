@@ -20,7 +20,7 @@ struct BundlesListView: View {
             } else if viewModel.bundles.isEmpty {
                 VStack(spacing: 12) {
                     Text("no_bundles_found".localized)
-                        .foregroundStyle(Color(hex: "8E8E93"))
+                        .foregroundStyle(AppColors.muted)
                 }
             } else {
                 ScrollView {
@@ -68,11 +68,11 @@ struct BundleRow: View {
         HStack(spacing: 12) {
             ZStack {
                 RoundedRectangle(cornerRadius: 12)
-                    .fill(Color.mint.opacity(0.22))
+                    .fill(AppColors.success.opacity(0.22))
                     .frame(width: 42, height: 42)
                 Image(systemName: "square.stack.3d.up.fill")
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.mint)
+                    .foregroundStyle(AppColors.success)
             }
 
             VStack(alignment: .leading, spacing: 4) {
@@ -93,11 +93,11 @@ struct BundleRow: View {
                 .fontWeight(.bold)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
-                .background(Color.mint.opacity(0.16))
+                .background(AppColors.success.opacity(0.16))
                 .cornerRadius(8)
-                .foregroundStyle(.mint)
+                .foregroundStyle(AppColors.success)
         }
         .padding(14)
-        .liquidCardStyle(accent: .mint, cornerRadius: 18)
+        .liquidCardStyle(accent: AppColors.success, cornerRadius: 18)
     }
 }

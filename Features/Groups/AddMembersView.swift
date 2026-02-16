@@ -68,7 +68,7 @@ struct AddMembersView: View {
                     HStack(spacing: 8) {
                         Image(systemName: "person.3.fill")
                             .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(Color(hex: "3B82F6"))
+                            .foregroundStyle(AppColors.info)
 
                         Text(String(format: "label_already_in_group".localized, existingMemberIds.count))
                             .font(.system(size: 12, weight: .semibold))
@@ -78,10 +78,10 @@ struct AddMembersView: View {
 
                         Text(String(format: "label_selected_count".localized, addableSelectedUserIds.count))
                             .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(Color(hex: "3B82F6"))
+                            .foregroundStyle(AppColors.info)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
-                            .background(Color(hex: "3B82F6").opacity(0.14))
+                            .background(AppColors.info.opacity(0.14))
                             .clipShape(Capsule())
                     }
                     .padding(12)
@@ -169,7 +169,7 @@ struct AddMembersView: View {
                 .frame(height: 50)
                 .background(
                     LinearGradient(
-                        colors: [Color(hex: "3B82F6"), Color(hex: "2563EB")],
+                        colors: [AppColors.info, AppColors.info],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )
@@ -266,7 +266,7 @@ struct MemberSelectRow: View {
         .background(
             isAlreadyMember
                 ? palette.surfaceAlt.opacity(0.32)
-                : (isSelected ? Color(hex: "3B82F6").opacity(0.08) : Color.clear)
+                : (isSelected ? AppColors.info.opacity(0.08) : Color.clear)
         )
         .chatCardStyle(cornerRadius: 16)
     }

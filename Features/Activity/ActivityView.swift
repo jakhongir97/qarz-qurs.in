@@ -6,7 +6,7 @@ struct ActivityView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     private var backgroundGradient: LinearGradient {
-        let top = colorScheme == .dark ? Color(hex: "0B0B0B") : Color(UIColor.systemGroupedBackground)
+        let top = colorScheme == .dark ? AppColors.background : Color(UIColor.systemGroupedBackground)
         let bottom = colorScheme == .dark ? Color(UIColor.systemBackground) : Color(UIColor.systemBackground)
         return LinearGradient(colors: [top, bottom], startPoint: .topLeading, endPoint: .bottomTrailing)
     }
@@ -189,9 +189,9 @@ private struct ActivityRowCard: View {
 
     private var accentColor: Color {
         switch obligation.sourceType {
-        case .expense: return .orange
-        case .debt: return .blue
-        case .expenseBundle: return .mint
+        case .expense: return AppColors.warning
+        case .debt: return AppColors.info
+        case .expenseBundle: return AppColors.success
         }
     }
 

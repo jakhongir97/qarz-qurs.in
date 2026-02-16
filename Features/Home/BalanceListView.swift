@@ -638,17 +638,17 @@ private struct BalanceListRow: View {
     }
 
     private var directionAccentColor: Color {
-        type == .receive ? Color(hex: "63B881") : Color(hex: "E0A656")
+        type == .receive ? AppColors.success : AppColors.warning
     }
 
     private var sourceTypeAccentColor: Color {
         switch item.sourceType {
         case .expense:
-            return Color(hex: "E0A656")
+            return AppColors.warning
         case .debt:
-            return Color(hex: "6D97CC")
+            return AppColors.info
         case .expenseBundle:
-            return Color(hex: "58AFA2")
+            return AppColors.success
         case .none:
             return directionAccentColor
         }
@@ -677,13 +677,13 @@ private struct BalanceListRow: View {
     private var rowAccentColor: Color {
         switch cardState {
         case .draft:
-            return Color(hex: "E2C76A")
+            return AppColors.warning
         case .open:
             return sourceTypeAccentColor
         case .settled:
-            return Color(hex: "63B881")
+            return AppColors.success
         case .closed:
-            return Color(hex: "A1AFBD")
+            return AppColors.muted
         case .unknown:
             return sourceTypeAccentColor
         }
@@ -808,11 +808,11 @@ private struct BalanceListRow: View {
     private var borderColor: Color {
         switch cardState {
         case .draft:
-            return Color(hex: "E2C76A").opacity(colorScheme == .dark ? 0.66 : 0.50)
+            return AppColors.warning.opacity(colorScheme == .dark ? 0.66 : 0.50)
         case .settled:
-            return Color(hex: "63B881").opacity(colorScheme == .dark ? 0.48 : 0.38)
+            return AppColors.success.opacity(colorScheme == .dark ? 0.48 : 0.38)
         case .closed:
-            return Color(hex: "A1AFBD").opacity(colorScheme == .dark ? 0.44 : 0.34)
+            return AppColors.muted.opacity(colorScheme == .dark ? 0.44 : 0.34)
         case .open, .unknown:
             return rowAccentColor.opacity(colorScheme == .dark ? 0.44 : 0.32)
         }

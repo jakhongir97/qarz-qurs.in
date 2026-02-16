@@ -34,7 +34,7 @@ struct CreateBundleView: View {
                             
                             Text("create_bundle_subtitle".localized)
                                 .font(.system(size: 14, weight: .medium))
-                                .foregroundStyle(Color(hex: "8E8E93"))
+                                .foregroundStyle(AppColors.muted)
                         }
                         
                         // Form Inputs
@@ -44,7 +44,7 @@ struct CreateBundleView: View {
                                 Text("label_title".localized)
                                     .font(.system(size: 11, weight: .bold))
                                     .tracking(1.5)
-                                    .foregroundStyle(Color(hex: "8E8E93"))
+                                    .foregroundStyle(AppColors.muted)
                                 
                                 TextField("", text: $title, prompt: Text("placeholder_bundle_title".localized).foregroundColor(.white.opacity(0.3)))
                                     .font(.system(size: 17, weight: .medium))
@@ -59,7 +59,7 @@ struct CreateBundleView: View {
                                 Text("label_note_optional".localized)
                                     .font(.system(size: 11, weight: .bold))
                                     .tracking(1.5)
-                                    .foregroundStyle(Color(hex: "8E8E93"))
+                                    .foregroundStyle(AppColors.muted)
                                 
                                 TextField("", text: $note, prompt: Text("placeholder_note".localized).foregroundColor(.white.opacity(0.3)))
                                     .font(.system(size: 17, weight: .medium))

@@ -52,6 +52,16 @@ struct OnboardingColors {
     static let error = Color.red
 }
 
+struct AuthFlowPalette {
+    static let background = OnboardingColors.background
+    static let backgroundAlt = Color(hex: "070709")
+    static let card = OnboardingColors.card
+    static let cardFocus = OnboardingColors.cardFocus
+    static let textPrimary = OnboardingColors.textPrimary
+    static let textSecondary = OnboardingColors.textSecondary
+    static let textTertiary = OnboardingColors.textTertiary
+}
+
 struct AppColors {
     // Use system colors for automatic dark/light mode support
     static let background = Color(UIColor.systemBackground)
@@ -71,6 +81,7 @@ struct AppColors {
     static let error = Color.red
     static let success = Color.green
     static let warning = Color.orange
+    static let info = Color.blue
     
     // Theme-adaptive surfaces
     static let surface = Color(UIColor.secondarySystemBackground)
@@ -144,6 +155,32 @@ struct ChatBackground: View {
             startPoint: .top,
             endPoint: .bottom
         )
+        .ignoresSafeArea()
+    }
+}
+
+struct AuthFlowBackground: View {
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                colors: [AuthFlowPalette.background, AuthFlowPalette.backgroundAlt],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea()
+
+            Circle()
+                .fill(Color.white.opacity(0.07))
+                .frame(width: 280, height: 280)
+                .blur(radius: 90)
+                .offset(x: 120, y: -220)
+
+            Circle()
+                .fill(Color.white.opacity(0.04))
+                .frame(width: 240, height: 240)
+                .blur(radius: 86)
+                .offset(x: -120, y: 300)
+        }
         .ignoresSafeArea()
     }
 }
@@ -225,7 +262,35 @@ struct LiquidCardModifier: ViewModifier {
     }
 }
 
+struct AuthFlowCardModifier: ViewModifier {
+    let cornerRadius: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .background(AuthFlowPalette.card)
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .stroke(AuthFlowPalette.cardFocus, lineWidth: 1)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .shadow(
+                color: Color.black.opacity(0.35),
+                radius: 12,
+                x: 0,
+                y: 7
+            )
+    }
+}
+
 extension View {
+    func authFlowCardStyle(cornerRadius: CGFloat = 18) -> some View {
+        modifier(AuthFlowCardModifier(cornerRadius: cornerRadius))
+    }
+
+    func authFlowBackground() -> some View {
+        background(AuthFlowBackground())
+    }
+
     func liquidCardStyle(accent: Color = .accentColor, cornerRadius: CGFloat = 18) -> some View {
         modifier(LiquidCardModifier(accent: accent, cornerRadius: cornerRadius))
     }

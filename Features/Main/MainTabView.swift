@@ -70,24 +70,18 @@ struct GlassButton<Content: View>: View {
         Button(action: action) {
             ZStack {
                 Circle()
-                    .fill(.ultraThinMaterial)
-                    .opacity(0.9)
+                    .fill(OnboardingColors.card)
                 
-                // Glass shine effect
                 Circle()
                     .strokeBorder(
-                        LinearGradient(
-                            colors: [.white.opacity(0.5), .white.opacity(0.1), .clear],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
+                        OnboardingColors.cardFocus,
                         lineWidth: 1
                     )
                 
                 content
             }
             .frame(width: 50, height: 50)
-            .shadow(color: Color.black.opacity(0.15), radius: 10, x: 0, y: 5)
+            .shadow(color: Color.black.opacity(0.35), radius: 10, x: 0, y: 6)
         }
     }
 }
@@ -100,15 +94,15 @@ struct AssistantOrbButton: View {
         Button(action: action) {
             ZStack {
                 Circle()
-                    .fill(.ultraThinMaterial)
+                    .fill(OnboardingColors.card)
                     .overlay(
                         Circle()
                             .fill(
                                 LinearGradient(
                                     colors: [
-                                        Color.cyan.opacity(0.45),
-                                        Color.blue.opacity(0.4),
-                                        Color.pink.opacity(0.35)
+                                        AppColors.info.opacity(0.30),
+                                        AppColors.info.opacity(0.22),
+                                        Color.white.opacity(0.10)
                                     ],
                                     startPoint: .topLeading,
                                     endPoint: .bottomTrailing
@@ -118,20 +112,17 @@ struct AssistantOrbButton: View {
                 
                 Circle()
                     .strokeBorder(
-                        AngularGradient(
-                            colors: [.cyan, .blue, .indigo, .pink, .cyan],
-                            center: .center
-                        ),
-                        lineWidth: 2
+                        OnboardingColors.cardFocus,
+                        lineWidth: 1
                     )
                 
                 Image(systemName: "sparkles")
                     .font(.system(size: 20, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(AuthFlowPalette.textPrimary)
             }
             .frame(width: 54, height: 54)
-            .shadow(color: Color.cyan.opacity(glowPulse ? 0.6 : 0.28), radius: glowPulse ? 18 : 10, x: 0, y: 0)
-            .shadow(color: Color.blue.opacity(glowPulse ? 0.42 : 0.2), radius: glowPulse ? 24 : 12, x: 0, y: 6)
+            .shadow(color: AppColors.info.opacity(glowPulse ? 0.36 : 0.22), radius: glowPulse ? 18 : 10, x: 0, y: 0)
+            .shadow(color: Color.black.opacity(0.42), radius: glowPulse ? 22 : 12, x: 0, y: 7)
             .scaleEffect(glowPulse ? 1.03 : 1.0)
         }
         .buttonStyle(.plain)

@@ -206,7 +206,7 @@ struct PayFlowView: View {
 
                                     Image(systemName: option.id == selectedTargetOptionId ? "checkmark.circle.fill" : "circle")
                                         .font(.system(size: 14, weight: .semibold))
-                                        .foregroundStyle(option.id == selectedTargetOptionId ? Color(hex: "3B82F6") : palette.textSecondary)
+                                        .foregroundStyle(option.id == selectedTargetOptionId ? AppColors.info : palette.textSecondary)
                                 }
                             }
                             .padding(12)
@@ -215,7 +215,7 @@ struct PayFlowView: View {
                             .overlay(
                                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                                     .stroke(
-                                        option.id == selectedTargetOptionId ? Color(hex: "3B82F6") : palette.border,
+                                        option.id == selectedTargetOptionId ? AppColors.info : palette.border,
                                         lineWidth: 1
                                     )
                             )
@@ -396,7 +396,7 @@ struct PayFlowView: View {
                                 .frame(height: 52)
                                 .background(
                                     LinearGradient(
-                                        colors: [Color(hex: "3B82F6"), Color(hex: "2563EB")],
+                                        colors: [AppColors.info, AppColors.info],
                                         startPoint: .topLeading,
                                         endPoint: .bottomTrailing
                                     )
@@ -627,7 +627,7 @@ struct PayFlowView: View {
                     Link(destination: url) {
                         Text("Open payment link")
                             .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(Color(hex: "3B82F6"))
+                            .foregroundStyle(AppColors.info)
                     }
                 }
 

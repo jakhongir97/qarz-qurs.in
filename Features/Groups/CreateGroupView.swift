@@ -28,11 +28,11 @@ struct CreateGroupView: View {
                     VStack(spacing: 12) {
                         ZStack {
                             Circle()
-                                .fill(Color(hex: "3B82F6").opacity(0.2))
+                                .fill(AppColors.info.opacity(0.2))
                                 .frame(width: 68, height: 68)
                             Image(systemName: "person.3.fill")
                                 .font(.system(size: 26, weight: .bold))
-                                .foregroundStyle(Color(hex: "3B82F6"))
+                                .foregroundStyle(AppColors.info)
                         }
 
                         Text("title_create_group_chat".localized)
@@ -108,7 +108,7 @@ struct CreateGroupView: View {
                 .frame(height: 52)
                 .background(
                     LinearGradient(
-                        colors: [Color(hex: "3B82F6"), Color(hex: "2563EB")],
+                        colors: [AppColors.info, AppColors.info],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )

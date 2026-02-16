@@ -17,7 +17,7 @@ struct ExpensePaymentView: View {
                         Text("amount_uzs".localized)
                             .font(.system(size: 11, weight: .bold))
                             .tracking(1.5)
-                            .foregroundStyle(Color(hex: "8E8E93"))
+                            .foregroundStyle(AppColors.muted)
 
                         TextField("", text: $amount, prompt: Text("0").foregroundColor(.white.opacity(0.3)))
                             .font(.system(size: 17, weight: .medium))
@@ -63,7 +63,7 @@ struct ExpensePaymentView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("cancel".localized) { dismiss() }
-                        .foregroundStyle(Color(hex: "8E8E93"))
+                        .foregroundStyle(AppColors.muted)
                 }
             }
         }
@@ -124,7 +124,7 @@ struct ExpenseDetailView: View {
                         HStack {
                             Text("split_type".localized + ":")
                                 .font(.system(size: 13, weight: .bold))
-                                .foregroundStyle(Color(hex: "8E8E93"))
+                                .foregroundStyle(AppColors.muted)
                             Spacer()
                             Text(currentExpense.splitType.title)
                                 .font(.system(size: 15, weight: .semibold))
@@ -134,7 +134,7 @@ struct ExpenseDetailView: View {
                         HStack {
                             Text("planned_amount_label".localized + ":")
                                 .font(.system(size: 13, weight: .bold))
-                                .foregroundStyle(Color(hex: "8E8E93"))
+                                .foregroundStyle(AppColors.muted)
                             Spacer()
                             Text(MoneyCodec.currencyString(fromMinorUnits: currentExpense.plannedAmount))
                                 .font(.system(size: 15, weight: .semibold))
@@ -145,7 +145,7 @@ struct ExpenseDetailView: View {
                             HStack {
                                 Text("remaining".localized)
                                     .font(.system(size: 13, weight: .bold))
-                                    .foregroundStyle(Color(hex: "8E8E93"))
+                                    .foregroundStyle(AppColors.muted)
                                 Spacer()
                                 Text(MoneyCodec.currencyString(fromMinorUnits: remaining))
                                     .font(.system(size: 15, weight: .semibold))
@@ -163,7 +163,7 @@ struct ExpenseDetailView: View {
                             Text("payments".localized)
                                 .font(.system(size: 11, weight: .bold))
                                 .tracking(1.5)
-                                .foregroundStyle(Color(hex: "8E8E93"))
+                                .foregroundStyle(AppColors.muted)
                                 .padding(.horizontal, 24)
 
                             VStack(spacing: 12) {
@@ -228,9 +228,9 @@ struct ExpenseDetailView: View {
 
     private func statusColor(_ status: ExpenseStatus) -> Color {
         switch status {
-        case .draft: return .orange
-        case .finalized: return .blue
-        case .settled: return .green
+        case .draft: return AppColors.warning
+        case .finalized: return AppColors.info
+        case .settled: return AppColors.success
         case .closed: return .gray
         }
     }
@@ -310,7 +310,7 @@ private struct ExpensePaymentRow: View {
                 if let paidAt = payment.paidAt {
                     Text(paidAt)
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Color(hex: "8E8E93"))
+                        .foregroundStyle(AppColors.muted)
                 }
             }
 

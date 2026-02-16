@@ -64,11 +64,11 @@ struct GroupDetailChatView: View {
 
     var body: some View {
         ZStack {
-            ChatBackground()
+            AuthFlowBackground()
 
             if viewModel.isLoading && viewModel.group == nil {
                 ProgressView()
-                    .tint(.primary)
+                    .tint(AuthFlowPalette.textPrimary)
             } else {
                 ScrollViewReader { scrollProxy in
                     ScrollView(showsIndicators: false) {
@@ -110,12 +110,14 @@ struct GroupDetailChatView: View {
         }
         .navigationBarBackButtonHidden(true)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Button { dismiss() } label: {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(AuthFlowPalette.textPrimary)
                         .frame(width: 28, height: 28)
                 }
             }
@@ -123,7 +125,7 @@ struct GroupDetailChatView: View {
             ToolbarItem(placement: .principal) {
                 Text(groupTitle)
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(AuthFlowPalette.textPrimary)
             }
 
             ToolbarItem(placement: .topBarTrailing) {
@@ -158,7 +160,7 @@ struct GroupDetailChatView: View {
                 } label: {
                     Image(systemName: "ellipsis")
                         .font(.system(size: 19, weight: .semibold))
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(AuthFlowPalette.textPrimary)
                         .frame(width: 28, height: 28)
                 }
             }

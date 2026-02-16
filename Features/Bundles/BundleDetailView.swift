@@ -61,7 +61,7 @@ struct BundleDetailView: View {
                         }
                         .padding(.horizontal, 24)
                         
-                        Divider().background(Color(hex: "2C2C2E"))
+                        Divider().background(AppColors.surfaceHighlight)
                         
                         // Financial Stats
                         if let summary = bundle.summary {
@@ -78,7 +78,7 @@ struct BundleDetailView: View {
                                 Text("section_expenses".localized)
                                     .font(.system(size: 11, weight: .bold))
                                     .tracking(1.5)
-                                    .foregroundStyle(Color(hex: "8E8E93"))
+                                    .foregroundStyle(AppColors.muted)
                                     .padding(.horizontal, 24)
                                 
                                 VStack(spacing: 12) {
@@ -99,7 +99,7 @@ struct BundleDetailView: View {
                                 Text("section_obligations".localized)
                                     .font(.system(size: 11, weight: .bold))
                                     .tracking(1.5)
-                                    .foregroundStyle(Color(hex: "8E8E93"))
+                                    .foregroundStyle(AppColors.muted)
                                     .padding(.horizontal, 24)
                                 
                                 VStack(spacing: 12) {
@@ -137,25 +137,25 @@ struct BundleDetailView: View {
                         } else if bundle.status == .draft && bundle.creatorId != appState.currentUser?.id {
                             Text("bundle_creator_only_finalize".localized)
                                 .font(.caption)
-                                .foregroundStyle(Color(hex: "8E8E93"))
+                                .foregroundStyle(AppColors.muted)
                                 .frame(maxWidth: .infinity, alignment: .center)
                                 .padding(.horizontal, 24)
                         } else if bundle.status == .draft && !(bundle.expenses?.allSatisfy { $0.status == .finalized } ?? false) {
                              Text("finalize_expenses_first".localized)
                                  .font(.caption)
-                                 .foregroundStyle(Color(hex: "8E8E93"))
+                                 .foregroundStyle(AppColors.muted)
                                  .frame(maxWidth: .infinity, alignment: .center)
                                  .padding(.horizontal, 24)
                         } else if bundle.status == .settled {
                              Text("bundle_settled".localized)
                                  .font(.caption)
-                                 .foregroundStyle(Color(hex: "8E8E93"))
+                                 .foregroundStyle(AppColors.muted)
                                  .frame(maxWidth: .infinity, alignment: .center)
                                  .padding(.horizontal, 24)
                         } else if bundle.status == .finalized {
                              Text("bundle_finalized".localized)
                                  .font(.caption)
-                                 .foregroundStyle(Color(hex: "8E8E93"))
+                                 .foregroundStyle(AppColors.muted)
                                  .frame(maxWidth: .infinity, alignment: .center)
                                  .padding(.horizontal, 24)
                         }
@@ -166,7 +166,7 @@ struct BundleDetailView: View {
                 }
             } else {
                 Text("bundle_not_found".localized)
-                    .foregroundStyle(Color(hex: "8E8E93"))
+                    .foregroundStyle(AppColors.muted)
             }
         }
         .navigationTitle("bundle_details_title".localized)

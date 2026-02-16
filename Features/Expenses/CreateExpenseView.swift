@@ -94,11 +94,11 @@ struct CreateExpenseView: View {
                     VStack(spacing: 10) {
                         ZStack {
                             Circle()
-                                .fill(Color(hex: "10B981").opacity(0.18))
+                                .fill(AppColors.success.opacity(0.18))
                                 .frame(width: 64, height: 64)
                             Image(systemName: "cart.fill")
                                 .font(.system(size: 24, weight: .bold))
-                                .foregroundStyle(Color(hex: "10B981"))
+                                .foregroundStyle(AppColors.success)
                         }
 
                         Text("new_expense_draft".localized)
@@ -307,7 +307,7 @@ struct CreateExpenseView: View {
                 .frame(height: 50)
                 .background(
                     LinearGradient(
-                        colors: [Color(hex: "3B82F6"), Color(hex: "2563EB")],
+                        colors: [AppColors.info, AppColors.info],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )
@@ -488,7 +488,7 @@ private struct DraftMemberToggleRow: View {
                         .frame(width: 22, height: 22)
                     if isSelected {
                         Circle()
-                            .fill(Color(hex: "3B82F6"))
+                            .fill(AppColors.info)
                             .frame(width: 22, height: 22)
                         Image(systemName: "checkmark")
                             .font(.system(size: 11, weight: .bold))

@@ -23,7 +23,7 @@ struct EditNameView: View {
                         
                         Image(systemName: "person.fill")
                             .font(.system(size: 32))
-                            .foregroundStyle(.blue)
+                            .foregroundStyle(AppColors.info)
                     }
                     .padding(.top, 40)
                     
@@ -34,7 +34,7 @@ struct EditNameView: View {
                         
                         Text("edit_name_subtitle".localized)
                             .font(.subheadline)
-                            .foregroundStyle(Color(hex: "8E8E93"))
+                            .foregroundStyle(AppColors.muted)
                     }
                     
                     // Form Inputs
@@ -44,11 +44,11 @@ struct EditNameView: View {
                             Text("label_first_name".localized)
                                 .font(.caption)
                                 .fontWeight(.bold)
-                                .foregroundStyle(Color(hex: "8E8E93"))
+                                .foregroundStyle(AppColors.muted)
                             
                             TextField("", text: $firstName, prompt: Text("placeholder_first_name".localized).foregroundColor(.white.opacity(0.3)))
                                 .padding()
-                                .background(Color(hex: "1C1C1E"))
+                                .background(AppColors.surface)
                                 .cornerRadius(10)
                                 .foregroundStyle(.white)
                                 .textContentType(.givenName)
@@ -59,11 +59,11 @@ struct EditNameView: View {
                             Text("label_last_name".localized)
                                 .font(.caption)
                                 .fontWeight(.bold)
-                                .foregroundStyle(Color(hex: "8E8E93"))
+                                .foregroundStyle(AppColors.muted)
                             
                             TextField("", text: $lastName, prompt: Text("placeholder_last_name".localized).foregroundColor(.white.opacity(0.3)))
                                 .padding()
-                                .background(Color(hex: "1C1C1E"))
+                                .background(AppColors.surface)
                                 .cornerRadius(10)
                                 .foregroundStyle(.white)
                                 .textContentType(.familyName)

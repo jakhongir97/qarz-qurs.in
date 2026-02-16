@@ -17,21 +17,14 @@ struct HomeView: View {
     @StateObject private var viewModel = HomeViewModel()
     @StateObject private var groupsViewModel = GroupsViewModel()
     @EnvironmentObject private var appState: AppState
-    @Environment(\.colorScheme) private var colorScheme
     @State private var cardDragOffset: CGSize = .zero
     @State private var isDraggingBalanceCard = false
     @State private var showContacts = false
     @State private var showCreateGroup = false
 
-    private var backgroundGradient: LinearGradient {
-        let top = colorScheme == .dark ? Color(hex: "0B0B0B") : Color(UIColor.systemGroupedBackground)
-        let bottom = colorScheme == .dark ? Color(UIColor.systemBackground) : Color(UIColor.systemBackground)
-        return LinearGradient(colors: [top, bottom], startPoint: .topLeading, endPoint: .bottomTrailing)
-    }
-
     var body: some View {
         ZStack {
-            backgroundGradient.ignoresSafeArea()
+            AuthFlowBackground()
 
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 16) {
@@ -61,10 +54,12 @@ struct HomeView: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 QarzQursLogo(size: 28, variant: .icon, animateWordmark: false)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(AuthFlowPalette.textPrimary)
                     .background(
                         GeometryReader { proxy in
                             Color.clear
@@ -85,7 +80,7 @@ struct HomeView: View {
                         .onAppear { hideBottomButtons = true }
                 ) {
                     Image(systemName: "person.crop.circle")
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(AuthFlowPalette.textPrimary)
                 }
             }
         }
@@ -119,29 +114,29 @@ struct HomeView: View {
             Text("total_balance".localized)
                 .font(.system(size: 11, weight: .bold))
                 .tracking(1.4)
-                .foregroundStyle(Color.secondary)
+                .foregroundStyle(AuthFlowPalette.textSecondary)
 
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(formatAmount(viewModel.stats.totalBalanceDisplayMinorUnits))
                     .font(.system(size: 36, weight: .bold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(AuthFlowPalette.textPrimary)
 
                 Text(viewModel.stats.totalBalanceCurrencyCode)
                     .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(AuthFlowPalette.textSecondary)
             }
 
             if let netByCurrency = viewModel.stats.netByCurrencySummaryText {
                 Text(String(format: "home_balance_by_currency".localized, netByCurrency))
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AuthFlowPalette.textSecondary)
                     .lineLimit(2)
             }
 
             if let overallByView = viewModel.stats.overallByViewSummaryText {
                 Text(String(format: "home_balance_overall_converted".localized, overallByView))
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary.opacity(0.9))
+                    .foregroundStyle(AuthFlowPalette.textTertiary)
                     .lineLimit(2)
             }
 
@@ -170,12 +165,7 @@ struct HomeView: View {
             }
         }
         .padding(18)
-        .background(AppColors.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 22))
-        .overlay(
-            RoundedRectangle(cornerRadius: 22)
-                .stroke(colorScheme == .dark ? Color.white.opacity(0.06) : Color.black.opacity(0.06), lineWidth: 1)
-        )
+        .authFlowCardStyle(cornerRadius: 22)
     }
 
     private var quickActionsSection: some View {
@@ -183,7 +173,7 @@ struct HomeView: View {
             Text("section_quick_actions".localized.uppercased())
                 .font(.system(size: 11, weight: .bold))
                 .tracking(1.4)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(AuthFlowPalette.textTertiary)
 
             Button {
                 showContacts = true
@@ -222,15 +212,14 @@ struct HomeView: View {
     }
 
     private var contactsReminderCard: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-        return VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 10) {
             Text("sync_contacts".localized)
                 .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(.primary)
+                .foregroundStyle(AuthFlowPalette.textPrimary)
 
             Text("find_friends_message".localized)
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(palette.textSecondary)
+                .foregroundStyle(AuthFlowPalette.textSecondary)
 
             Button {
                 showContacts = true
@@ -243,7 +232,7 @@ struct HomeView: View {
                     .padding(.vertical, 8)
                     .background(
                         LinearGradient(
-                            colors: [Color(hex: "3B82F6"), Color(hex: "2563EB")],
+                            colors: [AppColors.info, AppColors.info],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )
@@ -254,7 +243,7 @@ struct HomeView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        .chatCardStyle(cornerRadius: 18)
+        .authFlowCardStyle(cornerRadius: 18)
     }
 
     private var balanceCardDragGesture: some Gesture {
@@ -355,11 +344,8 @@ private struct HomeBalanceShortcutCard: View {
     let value: String
     let icon: String
     let accent: Color
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Image(systemName: icon)
@@ -368,18 +354,18 @@ private struct HomeBalanceShortcutCard: View {
 
                 Text(title)
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(palette.textSecondary)
+                    .foregroundStyle(AuthFlowPalette.textSecondary)
 
                 Spacer(minLength: 6)
 
                 Image(systemName: "chevron.right")
                     .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(palette.textSecondary)
+                    .foregroundStyle(AuthFlowPalette.textSecondary)
             }
 
             Text(value)
                 .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(.primary)
+                .foregroundStyle(AuthFlowPalette.textPrimary)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
         }
@@ -388,8 +374,8 @@ private struct HomeBalanceShortcutCard: View {
         .background(
             LinearGradient(
                 colors: [
-                    accent.opacity(colorScheme == .dark ? 0.16 : 0.12),
-                    palette.surfaceAlt
+                    accent.opacity(0.18),
+                    OnboardingColors.cardFocus
                 ],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
@@ -398,7 +384,7 @@ private struct HomeBalanceShortcutCard: View {
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(accent.opacity(colorScheme == .dark ? 0.35 : 0.22), lineWidth: 1)
+                .stroke(accent.opacity(0.36), lineWidth: 1)
         )
     }
 }
@@ -412,23 +398,23 @@ private struct MiniStatRow: View {
         HStack(spacing: 12) {
             ZStack {
                 RoundedRectangle(cornerRadius: 12)
-                    .fill(AppColors.surfaceHighlight)
+                    .fill(OnboardingColors.cardFocus)
                     .frame(width: 40, height: 40)
                 Image(systemName: icon)
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(AuthFlowPalette.textPrimary)
             }
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AuthFlowPalette.textSecondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
 
                 Text(value)
                     .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(AuthFlowPalette.textPrimary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
             }
@@ -437,8 +423,7 @@ private struct MiniStatRow: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
-        .background(AppColors.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .authFlowCardStyle(cornerRadius: 18)
     }
 }
 
@@ -451,32 +436,31 @@ private struct ActionRow: View {
         HStack(spacing: 12) {
             ZStack {
                 RoundedRectangle(cornerRadius: 12)
-                    .fill(AppColors.surfaceHighlight)
+                    .fill(OnboardingColors.cardFocus)
                     .frame(width: 44, height: 44)
                 Image(systemName: icon)
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(AuthFlowPalette.textPrimary)
             }
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(AuthFlowPalette.textPrimary)
 
                 Text(subtitle)
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AuthFlowPalette.textSecondary)
             }
 
             Spacer()
 
             Image(systemName: "chevron.right")
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(AuthFlowPalette.textSecondary)
         }
         .padding(14)
-        .background(AppColors.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .authFlowCardStyle(cornerRadius: 18)
     }
 }
 

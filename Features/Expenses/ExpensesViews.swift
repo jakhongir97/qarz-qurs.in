@@ -61,11 +61,11 @@ struct ExpenseRow: View {
         HStack(spacing: 12) {
             ZStack {
                 RoundedRectangle(cornerRadius: 12)
-                    .fill(Color.orange.opacity(0.2))
+                    .fill(AppColors.warning.opacity(0.2))
                     .frame(width: 42, height: 42)
                 Image(systemName: "cart.fill")
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(AppColors.warning)
             }
 
             VStack(alignment: .leading, spacing: 4) {
@@ -85,7 +85,7 @@ struct ExpenseRow: View {
             VStack(alignment: .trailing, spacing: 2) {
                 Text(MoneyCodec.currencyString(fromMinorUnits: expense.totalPaid))
                     .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(AppColors.warning)
                 
                 Text(expense.splitType.title.capitalized)
                     .font(.caption2)
@@ -93,6 +93,6 @@ struct ExpenseRow: View {
             }
         }
         .padding(14)
-        .liquidCardStyle(accent: .orange, cornerRadius: 18)
+        .liquidCardStyle(accent: AppColors.warning, cornerRadius: 18)
     }
 }

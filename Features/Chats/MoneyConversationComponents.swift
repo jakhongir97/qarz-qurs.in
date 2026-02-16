@@ -66,10 +66,8 @@ struct MoneyConversationListRow: View {
     let subtitleColor: Color
     let typeLabel: String
     let typeColor: Color
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
         HStack(spacing: 12) {
             ZStack {
                 Circle()
@@ -87,7 +85,7 @@ struct MoneyConversationListRow: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text(title)
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(AuthFlowPalette.textPrimary)
                     .lineLimit(1)
 
                 Text(subtitle)
@@ -108,18 +106,7 @@ struct MoneyConversationListRow: View {
                 .clipShape(Capsule())
         }
         .padding(14)
-        .background(palette.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(palette.border, lineWidth: 1)
-        )
-        .shadow(
-            color: Color.black.opacity(colorScheme == .dark ? 0.32 : 0.06),
-            radius: colorScheme == .dark ? 12 : 8,
-            x: 0,
-            y: 5
-        )
+        .authFlowCardStyle(cornerRadius: 20)
     }
 }
 
@@ -211,7 +198,7 @@ enum MoneyChatContextTone {
     var accent: Color {
         switch self {
         case .neutral:
-            return Color(hex: "3B82F6")
+            return AppColors.info
         case .positive:
             return AppColors.success
         case .caution:
@@ -726,13 +713,13 @@ struct MoneyChatBubble: View {
     private var bubbleBorderColor: Color {
         switch effectiveStatus {
         case .draft:
-            return Color(hex: "E2C76A").opacity(colorScheme == .dark ? 0.68 : 0.52)
+            return AppColors.warning.opacity(colorScheme == .dark ? 0.68 : 0.52)
         case .settled:
-            return Color(hex: "63B881").opacity(colorScheme == .dark ? 0.52 : 0.40)
+            return AppColors.success.opacity(colorScheme == .dark ? 0.52 : 0.40)
         case .closed:
-            return Color(hex: "A1AFBD").opacity(colorScheme == .dark ? 0.46 : 0.36)
+            return AppColors.muted.opacity(colorScheme == .dark ? 0.46 : 0.36)
         case .cancelled:
-            return Color(hex: "CE7E7E").opacity(colorScheme == .dark ? 0.54 : 0.42)
+            return AppColors.error.opacity(colorScheme == .dark ? 0.54 : 0.42)
         case .active, .finalized, .unknown:
             return dominantAccentColor.opacity(colorScheme == .dark ? 0.46 : 0.34)
         }
@@ -942,21 +929,21 @@ struct MoneyChatBubble: View {
     private func accentColor(for tone: BubbleTone) -> Color {
         switch tone {
         case .expense:
-            return Color(hex: "E0A656")
+            return AppColors.warning
         case .debt:
-            return Color(hex: "6D97CC")
+            return AppColors.info
         case .bundle:
-            return Color(hex: "58AFA2")
+            return AppColors.success
         case .draft:
-            return Color(hex: "E2C76A")
+            return AppColors.warning
         case .settled:
-            return Color(hex: "63B881")
+            return AppColors.success
         case .closed:
-            return Color(hex: "A1AFBD")
+            return AppColors.muted
         case .cancelled:
-            return Color(hex: "CE7E7E")
+            return AppColors.error
         case .neutral:
-            return Color(hex: "7C8898")
+            return AppColors.muted
         }
     }
 
@@ -1156,7 +1143,7 @@ struct MoneyChatComposer: View {
                         .frame(width: 36, height: 36)
                         .background(
                             LinearGradient(
-                                colors: [Color(hex: "3B82F6"), Color(hex: "2563EB")],
+                                colors: [AppColors.info, AppColors.info],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             )

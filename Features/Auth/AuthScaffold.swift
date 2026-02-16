@@ -40,7 +40,7 @@ struct AuthMetrics {
 
     var bottomSpacing: CGFloat { isCompactHeight ? 10 : 14 }
     var bottomTopPadding: CGFloat { isCompactHeight ? 12 : 16 }
-    var bottomBottomPadding: CGFloat { max(safeAreaBottom, isCompactHeight ? 10 : 14) }
+    var bottomBottomPadding: CGFloat { isCompactHeight ? 10 : 14 }
 }
 
 struct AuthScaffold<Content: View, Bottom: View>: View {
@@ -198,16 +198,16 @@ private struct AuthBottomSurface<Content: View>: View {
                 .padding(.top, metrics.bottomTopPadding)
                 .padding(.bottom, metrics.bottomBottomPadding)
         }
-        .background(
+        .background(alignment: .bottom) {
             Rectangle()
                 .fill(OnboardingColors.background)
-                .overlay(
-                    Rectangle()
-                        .fill(OnboardingColors.cardFocus.opacity(0.55))
-                        .frame(height: 1),
-                    alignment: .top
-                )
-        )
+                .ignoresSafeArea(edges: .bottom)
+        }
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(OnboardingColors.cardFocus.opacity(0.55))
+                .frame(height: 1)
+        }
     }
 }
 

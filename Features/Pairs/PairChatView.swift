@@ -59,11 +59,11 @@ struct PairChatView: View {
 
     var body: some View {
         ZStack {
-            ChatBackground()
+            AuthFlowBackground()
 
             if viewModel.isLoading && viewModel.pair == nil {
                 ProgressView()
-                    .tint(.primary)
+                    .tint(AuthFlowPalette.textPrimary)
             } else {
                 ScrollViewReader { scrollProxy in
                     ScrollView(showsIndicators: false) {
@@ -105,12 +105,14 @@ struct PairChatView: View {
         }
         .navigationBarBackButtonHidden(true)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Button { dismiss() } label: {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(AuthFlowPalette.textPrimary)
                         .frame(width: 28, height: 28)
                 }
             }
@@ -118,7 +120,7 @@ struct PairChatView: View {
             ToolbarItem(placement: .principal) {
                 Text(titleText)
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(AuthFlowPalette.textPrimary)
             }
 
             ToolbarItem(placement: .topBarTrailing) {
@@ -131,7 +133,7 @@ struct PairChatView: View {
                 ) {
                     Image(systemName: "person.crop.circle")
                         .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(AuthFlowPalette.textPrimary)
                         .frame(width: 36, height: 36)
                 }
             }
