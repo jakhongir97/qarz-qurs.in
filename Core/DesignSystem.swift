@@ -150,12 +150,7 @@ struct ChatBackground: View {
 
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
-        LinearGradient(
-            colors: [palette.background, palette.backgroundAlt],
-            startPoint: .top,
-            endPoint: .bottom
-        )
-        .ignoresSafeArea()
+        palette.background.ignoresSafeArea()
     }
 }
 

@@ -501,7 +501,17 @@ extension MeBalanceItem {
         let resolvedSourceId = sourceId ?? fallbackId
         let rawAmount = remainingAmount ?? amount ?? 0
         let signedAmount = direction == .pay ? -abs(rawAmount) : abs(rawAmount)
-        let obligationIdBase = (resolvedType.rawValue * 1_000_000) + resolvedSourceId
+
+        let obligationIdBase: Int
+        if let backendObligationId = obligationId, backendObligationId > 0 {
+            obligationIdBase = backendObligationId
+        } else {
+            let normalizedSourceId = max(resolvedSourceId, 0)
+            let sourceBasedId = (resolvedType.rawValue * 1_000_000) + normalizedSourceId
+            let normalizedFallbackId = max(fallbackId, 1)
+            obligationIdBase = sourceBasedId + normalizedFallbackId
+        }
+
         let obligationId = direction == .pay ? obligationIdBase : obligationIdBase + 500_000_000
 
         return Obligation(

@@ -59,7 +59,7 @@ struct PairChatView: View {
 
     var body: some View {
         ZStack {
-            AuthFlowBackground()
+            AuthFlowPalette.background.ignoresSafeArea()
 
             if viewModel.isLoading && viewModel.pair == nil {
                 ProgressView()

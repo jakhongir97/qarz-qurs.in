@@ -1,33 +1,75 @@
 import SwiftUI
-import UIKit
 
 struct ActivityView: View {
     @StateObject private var viewModel = ActivityViewModel()
-    @Environment(\.colorScheme) private var colorScheme
+    @State private var selectedFilter: ActivityFilter = .all
 
-    private var backgroundGradient: LinearGradient {
-        let top = colorScheme == .dark ? AppColors.background : Color(UIColor.systemGroupedBackground)
-        let bottom = colorScheme == .dark ? Color(UIColor.systemBackground) : Color(UIColor.systemBackground)
-        return LinearGradient(colors: [top, bottom], startPoint: .topLeading, endPoint: .bottomTrailing)
+    private enum ActivityFilter: String, CaseIterable, Identifiable {
+        case all
+        case open
+        case settled
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .all: return "total".localized
+            case .open: return "open".localized
+            case .settled: return "settled".localized
+            }
+        }
+
+        func includes(_ obligation: Obligation) -> Bool {
+            switch self {
+            case .all:
+                return true
+            case .open:
+                return obligation.status == .open
+            case .settled:
+                return obligation.status == .settled || obligation.status == .closed
+            }
+        }
+    }
+
+    private var summaryCounts: ActivitySummaryCounts {
+        var counts = ActivitySummaryCounts()
+
+        for obligation in viewModel.obligations {
+            counts.total += 1
+            if obligation.status == .open {
+                counts.open += 1
+            }
+        }
+
+        counts.settled = max(counts.total - counts.open, 0)
+        return counts
+    }
+
+    private var filteredSections: [ActivityViewModel.ActivitySection] {
+        if selectedFilter == .all {
+            return viewModel.sections
+        }
+
+        return viewModel.sections.compactMap { section -> ActivityViewModel.ActivitySection? in
+            let items = section.items.filter { selectedFilter.includes($0) }
+            guard !items.isEmpty else { return nil }
+            return ActivityViewModel.ActivitySection(
+                id: section.id,
+                title: section.title,
+                date: section.date,
+                items: items
+            )
+        }
     }
 
     var body: some View {
         ZStack {
-            backgroundGradient.ignoresSafeArea()
+            AuthFlowPalette.background.ignoresSafeArea()
 
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 24) {
-                    summaryCard
-
-                    if viewModel.isLoading {
-                        ProgressView()
-                            .tint(.primary)
-                            .padding(.top, 20)
-                    } else if viewModel.obligations.isEmpty {
-                        emptyState
-                    } else {
-                        activityList
-                    }
+                VStack(spacing: 18) {
+                    headerSection
+                    activityContent
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 16)
@@ -36,49 +78,138 @@ struct ActivityView: View {
         }
         .navigationTitle("activity_title".localized)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .navigationBar)
         .task {
-            await viewModel.fetchObligations()
+            await viewModel.fetchObligations(forceRefresh: false)
         }
         .refreshable {
-            await viewModel.fetchObligations()
+            await viewModel.fetchObligations(forceRefresh: true)
         }
     }
 
-    private var summaryCard: some View {
-        let total = viewModel.obligations.count
-        let open = viewModel.obligations.filter { $0.status == .open }.count
-
-        return VStack(alignment: .leading, spacing: 12) {
-            Text("activity_overview".localized)
-                .font(.headline)
-                .padding(.horizontal)
-
+    private var headerSection: some View {
+        VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 12) {
-                ActivityStatPill(title: "total".localized, value: "\(total)")
-                ActivityStatPill(title: "open".localized, value: "\(open)")
-                ActivityStatPill(title: "settled".localized, value: "\(max(total - open, 0))")
-                Spacer()
+                ZStack {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(OnboardingColors.cardFocus)
+                        .frame(width: 46, height: 46)
+
+                    Image(systemName: "waveform.path.ecg")
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundStyle(AppColors.info)
+                }
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("activity_title".localized)
+                        .font(.system(size: 28, weight: .heavy, design: .rounded))
+                        .foregroundStyle(AuthFlowPalette.textPrimary)
+
+                    Text("activity_header_subtitle".localized)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(AuthFlowPalette.textSecondary)
+                        .lineLimit(2)
+                }
+                Spacer(minLength: 0)
+            }
+
+            HStack(spacing: 10) {
+                ActivityHeaderMetricCard(
+                    title: "total".localized,
+                    value: "\(summaryCounts.total)",
+                    icon: "tray.full.fill"
+                )
+                ActivityHeaderMetricCard(
+                    title: "open".localized,
+                    value: "\(summaryCounts.open)",
+                    icon: "clock.fill"
+                )
+                ActivityHeaderMetricCard(
+                    title: "settled".localized,
+                    value: "\(summaryCounts.settled)",
+                    icon: "checkmark.seal.fill"
+                )
+            }
+
+            filterBar
+
+            if let error = viewModel.errorMessage, !error.isEmpty {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                    Text(error)
+                        .font(.system(size: 12, weight: .semibold))
+                        .lineLimit(2)
+                }
+                .foregroundStyle(AppColors.error)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(OnboardingColors.cardFocus)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(18)
-        .background(AppColors.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 20))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20)
-                .stroke(colorScheme == .dark ? Color.white.opacity(0.06) : Color.black.opacity(0.06), lineWidth: 1)
-        )
+        .authFlowCardStyle(cornerRadius: 26)
+    }
+
+    private var filterBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(spacing: 8) {
+                ForEach(ActivityFilter.allCases) { filter in
+                    Button {
+                        selectedFilter = filter
+                    } label: {
+                        Text(filter.title.uppercased())
+                            .font(.system(size: 10, weight: .bold))
+                            .tracking(1.0)
+                            .foregroundStyle(
+                                selectedFilter == filter
+                                    ? AuthFlowPalette.background
+                                    : AuthFlowPalette.textSecondary
+                            )
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(
+                                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                    .fill(
+                                        selectedFilter == filter
+                                            ? AuthFlowPalette.textPrimary
+                                            : OnboardingColors.cardFocus
+                                    )
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var activityContent: some View {
+        if viewModel.isLoading {
+            ProgressView()
+                .tint(AuthFlowPalette.textPrimary)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 24)
+        } else if filteredSections.isEmpty {
+            emptyState
+        } else {
+            activityList
+        }
     }
 
     private var activityList: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            ForEach(viewModel.sections) { section in
-                VStack(alignment: .leading, spacing: 12) {
+        LazyVStack(alignment: .leading, spacing: 16) {
+            ForEach(filteredSections) { section in
+                VStack(alignment: .leading, spacing: 10) {
                     Text(section.title.uppercased())
                         .font(.system(size: 11, weight: .bold))
-                        .tracking(1.6)
-                        .foregroundStyle(.secondary)
+                        .tracking(1.4)
+                        .foregroundStyle(AuthFlowPalette.textTertiary)
 
-                    VStack(spacing: 10) {
+                    LazyVStack(spacing: 10) {
                         ForEach(section.items) { item in
                             ActivityRowCard(obligation: item)
                         }
@@ -89,52 +220,66 @@ struct ActivityView: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 14) {
             ZStack {
                 Circle()
-                    .fill(AppColors.surfaceHighlight)
+                    .fill(OnboardingColors.cardFocus)
                     .frame(width: 72, height: 72)
 
                 Image(systemName: "clock.fill")
                     .font(.system(size: 28, weight: .semibold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(AuthFlowPalette.textPrimary)
             }
 
             Text("no_activity".localized)
                 .font(.headline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(AuthFlowPalette.textSecondary)
 
             Text("no_activity_desc".localized)
                 .font(.subheadline)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(AuthFlowPalette.textTertiary)
                 .multilineTextAlignment(.center)
-                .padding(.horizontal, 40)
+                .padding(.horizontal, 32)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 36)
-        .background(AppColors.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 20))
+        .padding(.vertical, 30)
+        .authFlowCardStyle(cornerRadius: 22)
     }
 }
 
-private struct ActivityStatPill: View {
+private struct ActivitySummaryCounts {
+    var total = 0
+    var open = 0
+    var settled = 0
+}
+
+private struct ActivityHeaderMetricCard: View {
     let title: String
     let value: String
+    let icon: String
 
     var body: some View {
-        HStack(spacing: 6) {
-            Text(title)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(AuthFlowPalette.textSecondary)
+                Text(title.uppercased())
+                    .font(.system(size: 10, weight: .bold))
+                    .tracking(0.9)
+                    .foregroundStyle(AuthFlowPalette.textSecondary)
+            }
 
             Text(value)
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(.primary)
+                .font(.system(size: 20, weight: .heavy, design: .rounded))
+                .foregroundStyle(AuthFlowPalette.textPrimary)
+                .lineLimit(1)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(AppColors.surfaceHighlight)
-        .clipShape(Capsule())
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(OnboardingColors.cardFocus)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
 
@@ -145,43 +290,43 @@ private struct ActivityRowCard: View {
         HStack(spacing: 12) {
             ZStack {
                 RoundedRectangle(cornerRadius: 12)
-                    .fill(accentColor.opacity(0.2))
+                    .fill(OnboardingColors.cardFocus)
                     .frame(width: 44, height: 44)
 
                 Image(systemName: iconName)
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(accentColor)
             }
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(obligation.sourceType.title)
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(AuthFlowPalette.textPrimary)
 
                 Text(obligation.status.title)
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AuthFlowPalette.textSecondary)
             }
 
-            Spacer()
+            Spacer(minLength: 8)
 
             VStack(alignment: .trailing, spacing: 4) {
                 Text(formatAmountString(obligation.amount))
                     .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(AuthFlowPalette.textPrimary)
 
                 Text(formatHeaderDate(obligation.createdAt))
                     .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AuthFlowPalette.textSecondary)
             }
         }
         .padding(14)
-        .liquidCardStyle(accent: accentColor, cornerRadius: 18)
+        .authFlowCardStyle(cornerRadius: 18)
     }
 
     private var iconName: String {
         switch obligation.sourceType {
-        case .expense: return "cart.fill"
+        case .expense: return "bag.fill"
         case .debt: return "creditcard.fill"
         case .expenseBundle: return "square.stack.3d.up.fill"
         }
@@ -200,6 +345,10 @@ private struct ActivityRowCard: View {
     }
 
     private func formatAmountString(_ amount: String) -> String {
+        if let minorUnits = MoneyCodec.minorUnits(fromMajorString: amount) {
+            return MoneyCodec.currencyString(fromMinorUnits: minorUnits, code: "UZS")
+        }
+
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
         formatter.groupingSeparator = " "

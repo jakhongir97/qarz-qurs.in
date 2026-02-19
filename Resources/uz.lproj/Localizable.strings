@@ -167,6 +167,7 @@
 // MARK: - Activity
 "activity_title" = "Faoliyat";
 "activity_overview" = "Faoliyat Ko'rinishi";
+"activity_header_subtitle" = "Chatlaringiz bo'yicha to'lovlar va majburiyatlarni kuzating.";
 "total" = "Jami";
 "open" = "Ochiq";
 "settled" = "To'langan";
@@ -203,6 +204,8 @@
 "total_balance" = "UMUMIY BALANS";
 "home_balance_by_currency" = "Valyuta bo'yicha: %@";
 "home_balance_overall_converted" = "Umumiy (konvertatsiya): %@";
+"home_receive_count" = "Olish %d";
+"home_pay_count" = "To'lash %d";
 "button_receive" = "Olish";
 "button_pay" = "To'lash";
 "welcome_back" = "Xush kelibsiz";

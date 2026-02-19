@@ -1,9 +1,73 @@
 import Foundation
 import SwiftUI
 
+actor MeBalancesRepository {
+    static let shared = MeBalancesRepository()
+
+    private struct CacheEntry {
+        let data: MeBalancesData
+        let timestamp: Date
+    }
+
+    private var cache: [BalanceType: CacheEntry] = [:]
+    private var inFlight: [BalanceType: Task<Result<MeBalancesData, Error>, Never>] = [:]
+    private let cacheTTL: TimeInterval = 12
+    private var cachedToken: String?
+
+    func fetch(type: BalanceType, forceRefresh: Bool) async -> Result<MeBalancesData, Error> {
+        let currentToken = TokenManager.shared.getToken() ?? ""
+        if cachedToken != currentToken {
+            for task in inFlight.values {
+                task.cancel()
+            }
+            inFlight.removeAll()
+            cache.removeAll()
+            cachedToken = currentToken
+        }
+
+        let now = Date()
+
+        if !forceRefresh,
+           let cached = cache[type],
+           now.timeIntervalSince(cached.timestamp) < cacheTTL {
+            return .success(cached.data)
+        }
+
+        if let task = inFlight[type] {
+            return await task.value
+        }
+
+        let task = Task<Result<MeBalancesData, Error>, Never> {
+            do {
+                let response: APIResponse<MeBalancesData> = try await APIClient.shared.request(.meBalances(type: type))
+                return .success(response.data)
+            } catch {
+                return .failure(error)
+            }
+        }
+
+        inFlight[type] = task
+        let result = await task.value
+        inFlight[type] = nil
+
+        switch result {
+        case .success(let data):
+            cache[type] = CacheEntry(data: data, timestamp: Date())
+            return .success(data)
+        case .failure(let error):
+            if let stale = cache[type] {
+                return .success(stale.data)
+            }
+            return .failure(error)
+        }
+    }
+}
+
 @MainActor
 class HomeViewModel: ObservableObject {
     @Published var obligations: [Obligation] = []
+    @Published var isLoadingActivity = false
+    @Published var activityErrorMessage: String?
     @Published var stats: HomeStats = HomeStats()
 
     struct HomeStats {
@@ -112,7 +176,41 @@ class HomeViewModel: ObservableObject {
 
     func updateStats(currentUser: User?) {
         calculateStats(currentUser: currentUser)
-        obligations = []
+    }
+
+    func fetchRecentObligations(limit: Int = 6, forceRefresh: Bool = false) async {
+        isLoadingActivity = true
+        activityErrorMessage = nil
+
+        async let payBalancesResult = fetchBalancesResult(type: .pay, forceRefresh: forceRefresh)
+        async let receiveBalancesResult = fetchBalancesResult(type: .receive, forceRefresh: forceRefresh)
+
+        let payBalances = await payBalancesResult
+        let receiveBalances = await receiveBalancesResult
+        var collectedErrors: [String] = []
+
+        let payItems: [MeBalanceItem]
+        switch payBalances {
+        case .success(let data):
+            payItems = data.items
+        case .failure(let error):
+            payItems = []
+            collectedErrors.append(readableMessage(for: error))
+        }
+
+        let receiveItems: [MeBalanceItem]
+        switch receiveBalances {
+        case .success(let data):
+            receiveItems = data.items
+        case .failure(let error):
+            receiveItems = []
+            collectedErrors.append(readableMessage(for: error))
+        }
+
+        let merged = makeObligations(payItems: payItems, receiveItems: receiveItems)
+        obligations = Array(merged.prefix(max(limit, 0)))
+        activityErrorMessage = obligations.isEmpty ? collectedErrors.first : nil
+        isLoadingActivity = false
     }
 
     private func calculateStats(currentUser: User?) {
@@ -133,5 +231,39 @@ class HomeViewModel: ObservableObject {
             receiveByCurrency: receiveByCurrency,
             overallByViewCurrency: overallByViewCurrency
         )
+    }
+
+    private func fetchBalancesResult(type: BalanceType, forceRefresh: Bool) async -> Result<MeBalancesData, Error> {
+        await MeBalancesRepository.shared.fetch(type: type, forceRefresh: forceRefresh)
+    }
+
+    private func makeObligations(payItems: [MeBalanceItem], receiveItems: [MeBalanceItem]) -> [Obligation] {
+        let fallbackDate = ISO8601DateFormatter().string(from: Date())
+
+        let payObligations = payItems.enumerated().map { index, item in
+            item.asObligation(direction: .pay, fallbackId: index + 1, fallbackDate: fallbackDate)
+        }
+        let receiveObligations = receiveItems.enumerated().map { index, item in
+            item.asObligation(direction: .receive, fallbackId: index + 100_000, fallbackDate: fallbackDate)
+        }
+
+        let combined = payObligations + receiveObligations
+        let dated = combined.map { obligation in
+            (obligation, DateParser.parse(obligation.createdAt) ?? .distantPast)
+        }
+
+        let sorted = dated
+            .sorted { $0.1 > $1.1 }
+            .map(\.0)
+
+        var seenIds = Set<Int>()
+        return sorted.filter { seenIds.insert($0.id).inserted }
+    }
+
+    private func readableMessage(for error: Error) -> String {
+        if let apiError = error as? APIError, let message = apiError.errorDescription {
+            return message
+        }
+        return error.localizedDescription
     }
 }

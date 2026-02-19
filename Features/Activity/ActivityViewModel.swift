@@ -2,7 +2,12 @@ import Foundation
 
 @MainActor
 class ActivityViewModel: ObservableObject {
-    @Published var obligations: [Obligation] = []
+    @Published var obligations: [Obligation] = [] {
+        didSet {
+            sections = makeSections(from: obligations)
+        }
+    }
+    @Published private(set) var sections: [ActivitySection] = []
     @Published var isLoading = false
     @Published var errorMessage: String?
 
@@ -13,39 +18,12 @@ class ActivityViewModel: ObservableObject {
         let items: [Obligation]
     }
 
-    var sections: [ActivitySection] {
-        let calendar = Calendar.current
-
-        let grouped = Dictionary(grouping: obligations) { obligation -> Date in
-            if let date = DateParser.parse(obligation.createdAt) {
-                return calendar.startOfDay(for: date)
-            }
-            return Date.distantPast
-        }
-
-        return grouped.map { date, items in
-            let title = sectionTitle(for: date)
-            let sortedItems = items.sorted { lhs, rhs in
-                let leftDate = DateParser.parse(lhs.createdAt) ?? .distantPast
-                let rightDate = DateParser.parse(rhs.createdAt) ?? .distantPast
-                return leftDate > rightDate
-            }
-            return ActivitySection(
-                id: "\(date.timeIntervalSince1970)",
-                title: title,
-                date: date,
-                items: sortedItems
-            )
-        }
-        .sorted { $0.date > $1.date }
-    }
-
-    func fetchObligations() async {
+    func fetchObligations(forceRefresh: Bool = false) async {
         isLoading = true
         errorMessage = nil
 
-        async let payBalancesResult = fetchBalancesResult(type: .pay)
-        async let receiveBalancesResult = fetchBalancesResult(type: .receive)
+        async let payBalancesResult = fetchBalancesResult(type: .pay, forceRefresh: forceRefresh)
+        async let receiveBalancesResult = fetchBalancesResult(type: .receive, forceRefresh: forceRefresh)
 
         let payBalances = await payBalancesResult
         let receiveBalances = await receiveBalancesResult
@@ -70,17 +48,12 @@ class ActivityViewModel: ObservableObject {
         }
 
         obligations = makeObligations(payItems: payItems, receiveItems: receiveItems)
-        errorMessage = collectedErrors.first
+        errorMessage = obligations.isEmpty ? collectedErrors.first : nil
         isLoading = false
     }
 
-    private func fetchBalancesResult(type: BalanceType) async -> Result<MeBalancesData, Error> {
-        do {
-            let response: APIResponse<MeBalancesData> = try await APIClient.shared.request(.meBalances(type: type))
-            return .success(response.data)
-        } catch {
-            return .failure(error)
-        }
+    private func fetchBalancesResult(type: BalanceType, forceRefresh: Bool) async -> Result<MeBalancesData, Error> {
+        await MeBalancesRepository.shared.fetch(type: type, forceRefresh: forceRefresh)
     }
 
     private func makeObligations(payItems: [MeBalanceItem], receiveItems: [MeBalanceItem]) -> [Obligation] {
@@ -92,12 +65,42 @@ class ActivityViewModel: ObservableObject {
             item.asObligation(direction: .receive, fallbackId: index + 100_000, fallbackDate: fallbackDate)
         }
 
-        return (payObligations + receiveObligations)
-            .sorted { lhs, rhs in
-                let leftDate = DateParser.parse(lhs.createdAt) ?? .distantPast
-                let rightDate = DateParser.parse(rhs.createdAt) ?? .distantPast
-                return leftDate > rightDate
-            }
+        let combined = payObligations + receiveObligations
+        let dated = combined.map { obligation in
+            (obligation, DateParser.parse(obligation.createdAt) ?? .distantPast)
+        }
+
+        let sorted = dated
+            .sorted { $0.1 > $1.1 }
+            .map(\.0)
+
+        var seenIds = Set<Int>()
+        return sorted.filter { seenIds.insert($0.id).inserted }
+    }
+
+    private func makeSections(from obligations: [Obligation]) -> [ActivitySection] {
+        let calendar = Calendar.current
+        var grouped: [Date: [(obligation: Obligation, createdAt: Date)]] = [:]
+
+        for obligation in obligations {
+            let createdAt = DateParser.parse(obligation.createdAt) ?? .distantPast
+            let day = createdAt == .distantPast ? .distantPast : calendar.startOfDay(for: createdAt)
+            grouped[day, default: []].append((obligation: obligation, createdAt: createdAt))
+        }
+
+        return grouped.map { day, pairs in
+            let sortedItems = pairs
+                .sorted { $0.createdAt > $1.createdAt }
+                .map(\.obligation)
+
+            return ActivitySection(
+                id: "\(day.timeIntervalSince1970)",
+                title: sectionTitle(for: day),
+                date: day,
+                items: sortedItems
+            )
+        }
+        .sorted { $0.date > $1.date }
     }
 
     private func readableMessage(for error: Error) -> String {

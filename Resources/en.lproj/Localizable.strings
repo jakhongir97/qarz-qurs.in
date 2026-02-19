@@ -167,6 +167,7 @@
 // MARK: - Activity
 "activity_title" = "Activity";
 "activity_overview" = "Activity Overview";
+"activity_header_subtitle" = "Track payments and obligations across your chats.";
 "total" = "Total";
 "open" = "Open";
 "settled" = "Settled";
@@ -203,6 +204,8 @@
 "total_balance" = "TOTAL BALANCE";
 "home_balance_by_currency" = "By currency: %@";
 "home_balance_overall_converted" = "Overall (converted): %@";
+"home_receive_count" = "Receive %d";
+"home_pay_count" = "Pay %d";
 "button_receive" = "Receive";
 "button_pay" = "Pay";
 "welcome_back" = "Welcome back";

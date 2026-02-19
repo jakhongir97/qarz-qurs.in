@@ -17,7 +17,7 @@ struct ChatsView: View {
 
     var body: some View {
         ZStack {
-            AuthFlowBackground()
+            AuthFlowPalette.background.ignoresSafeArea()
 
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 20) {
@@ -473,16 +473,10 @@ private struct ChatsEmptyCard: View {
                     Text(buttonTitle)
                         .font(.system(size: 14, weight: .bold))
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(AuthFlowPalette.background)
                 .frame(height: 40)
                 .padding(.horizontal, 16)
-                .background(
-                    LinearGradient(
-                        colors: [AppColors.info, AppColors.info],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
+                .background(AuthFlowPalette.textPrimary)
                 .clipShape(Capsule())
             }
         }

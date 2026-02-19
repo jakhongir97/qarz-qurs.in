@@ -63,7 +63,7 @@ struct GroupDetailChatView: View {
 
     var body: some View {
         ZStack {
-            AuthFlowBackground()
+            AuthFlowPalette.background.ignoresSafeArea()
 
             if viewModel.isLoading && viewModel.group == nil {
                 ProgressView()

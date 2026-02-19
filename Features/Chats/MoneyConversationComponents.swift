@@ -221,11 +221,7 @@ struct MoneyChatContextCard: View {
         HStack(spacing: 12) {
             ZStack {
                 Circle()
-                    .fill(LinearGradient(
-                        colors: [tone.accent.opacity(0.35), tone.accent.opacity(0.18)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ))
+                    .fill(tone.accent.opacity(colorScheme == .dark ? 0.28 : 0.16))
                     .frame(width: 44, height: 44)
                     .overlay(
                         Circle()
@@ -258,19 +254,10 @@ struct MoneyChatContextCard: View {
         .padding(16)
         .background(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            tone.accent.opacity(colorScheme == .dark ? 0.18 : 0.14),
-                            palette.surface.opacity(colorScheme == .dark ? 0.9 : 0.96)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
+                .fill(palette.surface)
                 .overlay(
                     RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .stroke(palette.border.opacity(0.7), lineWidth: 1)
+                        .stroke(tone.accent.opacity(colorScheme == .dark ? 0.42 : 0.26), lineWidth: 1)
                 )
         )
         .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.25 : 0.12), radius: 12, x: 0, y: 8)
@@ -675,45 +662,30 @@ struct MoneyChatBubble: View {
         }
     }
 
-    private var bubbleBackground: some View {
-        LinearGradient(
-            colors: [bubbleTopColor, bubbleBottomColor],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
+    private var bubbleBackground: Color {
+        bubbleFillColor
     }
 
     private var bubbleMaxWidth: CGFloat {
         min(UIScreen.main.bounds.width * CGFloat(0.75), CGFloat(340))
     }
 
-    private var bubbleTopColor: Color {
+    private var bubbleFillColor: Color {
+        let palette = ChatPalette(colorScheme: colorScheme)
         let accent = dominantAccentColor
         switch effectiveStatus {
         case .draft:
-            return accent.opacity(colorScheme == .dark ? 0.06 : 0.10)
+            return accent.opacity(colorScheme == .dark ? 0.12 : 0.08)
         case .settled:
-            return accent.opacity(colorScheme == .dark ? 0.16 : 0.12)
+            return accent.opacity(colorScheme == .dark ? 0.20 : 0.12)
         case .closed:
-            return accent.opacity(colorScheme == .dark ? 0.11 : 0.08)
+            return palette.surfaceAlt
         case .cancelled:
-            return accent.opacity(colorScheme == .dark ? 0.14 : 0.11)
+            return accent.opacity(colorScheme == .dark ? 0.18 : 0.10)
         case .active, .finalized:
-            return accent.opacity(colorScheme == .dark ? 0.18 : 0.12)
-        case .unknown:
-            return accent.opacity(colorScheme == .dark ? 0.10 : 0.07)
-        }
-    }
-
-    private var bubbleBottomColor: Color {
-        let palette = ChatPalette(colorScheme: colorScheme)
-        switch effectiveStatus {
-        case .draft:
-            return palette.surface.opacity(colorScheme == .dark ? 0.96 : 0.99)
-        case .cancelled:
-            return palette.surface.opacity(colorScheme == .dark ? 0.90 : 0.97)
+            return accent.opacity(colorScheme == .dark ? 0.18 : 0.10)
         default:
-            return palette.surface.opacity(colorScheme == .dark ? 0.86 : 0.98)
+            return palette.surface
         }
     }
 
@@ -1205,13 +1177,7 @@ struct MoneyChatComposer: View {
                         .font(.system(size: 15, weight: .black))
                         .foregroundStyle(.white)
                         .frame(width: 36, height: 36)
-                        .background(
-                            LinearGradient(
-                                colors: [AppColors.info, AppColors.info],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
+                        .background(AppColors.info)
                         .clipShape(Circle())
                 }
                 .disabled(trimmed.isEmpty)
