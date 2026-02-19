@@ -688,3 +688,7 @@
 "label_default_pay_currency" = "Default Pay Currency";
 "option_backend_default_currency" = "Backend Default";
 "subtitle_payment_currency_backend" = "Applies to pay preview and execute requests.";
+"payment_channel" = "Payment Channel";
+"source_currency_optional" = "Source Currency (optional)";
+"payment_already_paid_title" = "Already Paid";
+"payment_already_paid_subtitle" = "Nothing left to pay for this item.";

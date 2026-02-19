@@ -519,6 +519,7 @@ struct MoneyChatBubble: View {
     let cardType: MoneyChatCardType?
     let cardStatus: MoneyChatCardStatus?
     let participantTags: [MoneyChatParticipantTag]
+    let compactParticipantTags: [MoneyChatParticipantTag]
     let timestamp: String?
     let isOutgoing: Bool
     @Environment(\.colorScheme) private var colorScheme
@@ -535,6 +536,7 @@ struct MoneyChatBubble: View {
         cardType: MoneyChatCardType? = nil,
         cardStatus: MoneyChatCardStatus? = nil,
         participantTags: [MoneyChatParticipantTag] = [],
+        compactParticipantTags: [MoneyChatParticipantTag] = [],
         timestamp: String?,
         isOutgoing: Bool
     ) {
@@ -549,6 +551,7 @@ struct MoneyChatBubble: View {
         self.cardType = cardType
         self.cardStatus = cardStatus
         self.participantTags = participantTags
+        self.compactParticipantTags = compactParticipantTags
         self.timestamp = timestamp
         self.isOutgoing = isOutgoing
     }
@@ -640,6 +643,10 @@ struct MoneyChatBubble: View {
 
                 if !participantTags.isEmpty {
                     participantTagsView
+                }
+
+                if !compactParticipantTags.isEmpty {
+                    compactParticipantsView
                 }
 
                 if let timestamp {
@@ -803,11 +810,68 @@ struct MoneyChatBubble: View {
         max(participantTags.count - visibleParticipantTags.count, 0)
     }
 
+    private var compactVisibleParticipantTags: [MoneyChatParticipantTag] {
+        Array(compactParticipantTags.prefix(6))
+    }
+
+    private var compactHiddenParticipantCount: Int {
+        max(compactParticipantTags.count - compactVisibleParticipantTags.count, 0)
+    }
+
     private func participantLabel(_ participant: MoneyChatParticipantTag) -> String {
         if participant.isCurrentUser {
             return "label_you_lowercase".localized
         }
         return participant.name
+    }
+
+    private var compactParticipantsView: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(compactVisibleParticipantTags.enumerated()), id: \.element.id) { index, participant in
+                compactParticipantCircle(for: participant)
+                    .offset(x: CGFloat(-index * 8))
+                    .zIndex(Double(compactVisibleParticipantTags.count - index))
+            }
+
+            if compactHiddenParticipantCount > 0 {
+                Text("+\(compactHiddenParticipantCount)")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(contentPrimaryColor.opacity(0.86))
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 4)
+                    .background(
+                        Capsule()
+                            .fill(dominantAccentColor.opacity(colorScheme == .dark ? 0.12 : 0.08))
+                    )
+                    .overlay(
+                        Capsule()
+                            .stroke(dominantAccentColor.opacity(colorScheme == .dark ? 0.32 : 0.24), lineWidth: 1)
+                    )
+                    .offset(x: CGFloat(-compactVisibleParticipantTags.count * 8))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 2)
+    }
+
+    private func compactParticipantCircle(for participant: MoneyChatParticipantTag) -> some View {
+        Text(initials(from: participant.name))
+            .font(.system(size: 10, weight: .bold))
+            .foregroundStyle(contentPrimaryColor)
+            .frame(width: 24, height: 24)
+            .background(
+                Circle()
+                    .fill(dominantAccentColor.opacity(colorScheme == .dark ? 0.30 : 0.18))
+            )
+            .overlay(
+                Circle()
+                    .stroke(
+                        participant.isCurrentUser
+                            ? AppColors.info.opacity(colorScheme == .dark ? 0.95 : 0.80)
+                            : Color.white.opacity(colorScheme == .dark ? 0.80 : 0.64),
+                        lineWidth: participant.isCurrentUser ? 1.4 : 1
+                    )
+            )
     }
 
     private var effectiveStatus: MoneyChatCardStatus {

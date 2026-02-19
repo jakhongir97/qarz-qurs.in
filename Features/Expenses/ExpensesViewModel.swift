@@ -9,8 +9,10 @@ class ExpensesViewModel: ObservableObject {
     @Published var lastPaymentResult: PayExecutionResult?
     @Published var isLoading: Bool = false
     @Published var errorMessage: String?
+    @Published private(set) var participantOverridesByExpenseId: [Int: [Int]] = [:]
 
     let scope: ScopeContext
+    private let iso8601Formatter = ISO8601DateFormatter()
 
     init(scope: ScopeContext) {
         self.scope = scope
@@ -23,6 +25,7 @@ class ExpensesViewModel: ObservableObject {
         do {
             let response: ExpenseListResponse = try await APIClient.shared.request(listEndpoint())
             self.expenses = response.data
+            pruneParticipantOverrides()
             isLoading = false
         } catch {
             isLoading = false
@@ -202,8 +205,15 @@ class ExpensesViewModel: ObservableObject {
                 try await APIClient.shared.requestVoid(.createPairExpense(pairId: pairId), method: "POST", body: request)
             }
 
-            isLoading = false
             await fetchExpenses()
+            registerParticipantOverrideIfNeeded(
+                requestedParticipants: uniqueParticipants,
+                title: title,
+                plannedAmount: sanitizedAmount,
+                splitType: splitType,
+                currencyCode: normalizedCurrencyCode
+            )
+            isLoading = false
             return true
         } catch {
             isLoading = false
@@ -290,6 +300,7 @@ class ExpensesViewModel: ObservableObject {
                 currencyCode: currencyCode,
                 splitType: splitType.rawValue,
                 participants: shareParticipants,
+                participantIds: participants,
                 bundleId: bundleId
             )
         }
@@ -301,8 +312,78 @@ class ExpensesViewModel: ObservableObject {
             currencyCode: currencyCode,
             splitType: splitType.rawValue,
             participants: participants,
+            participantIds: participants,
             bundleId: bundleId
         )
+    }
+
+    private func registerParticipantOverrideIfNeeded(
+        requestedParticipants: [Int],
+        title: String,
+        plannedAmount: Int,
+        splitType: SplitType,
+        currencyCode: String
+    ) {
+        guard case .group = scope else { return }
+
+        let normalizedRequested = Array(Set(requestedParticipants)).sorted()
+        guard !normalizedRequested.isEmpty else { return }
+
+        let normalizedTitle = title
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        let normalizedCurrency = MoneyCodec.normalizedCurrencyCode(currencyCode)
+
+        let candidate = expenses
+            .filter { expense in
+                guard expense.splitType == splitType else { return false }
+                guard expense.plannedAmount == plannedAmount else { return false }
+                guard expense.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == normalizedTitle else {
+                    return false
+                }
+                if let normalizedCurrency {
+                    return MoneyCodec.normalizedCurrencyCode(expense.currencyCode) == normalizedCurrency
+                }
+                return true
+            }
+            .sorted { lhs, rhs in
+                let lhsDate = isoDate(from: lhs.createdAt)
+                let rhsDate = isoDate(from: rhs.createdAt)
+                if let lhsDate, let rhsDate, lhsDate != rhsDate {
+                    return lhsDate > rhsDate
+                }
+                return lhs.id > rhs.id
+            }
+            .first
+
+        guard let candidate else { return }
+
+        let decodedIds = Set(candidate.participants?.map(\.userId) ?? [])
+        let requestedSet = Set(normalizedRequested)
+        if decodedIds.isSuperset(of: requestedSet) {
+            participantOverridesByExpenseId.removeValue(forKey: candidate.id)
+            return
+        }
+
+        participantOverridesByExpenseId[candidate.id] = normalizedRequested
+    }
+
+    private func pruneParticipantOverrides() {
+        guard !participantOverridesByExpenseId.isEmpty else { return }
+
+        let decodedParticipantsByExpenseId = Dictionary(uniqueKeysWithValues: expenses.map { expense in
+            (expense.id, Set(expense.participants?.map(\.userId) ?? []))
+        })
+
+        participantOverridesByExpenseId = participantOverridesByExpenseId.filter { expenseId, overrideIds in
+            guard let decodedIds = decodedParticipantsByExpenseId[expenseId] else { return false }
+            return decodedIds.isEmpty || !decodedIds.isSuperset(of: Set(overrideIds))
+        }
+    }
+
+    private func isoDate(from value: String?) -> Date? {
+        guard let value, !value.isEmpty else { return nil }
+        return iso8601Formatter.date(from: value)
     }
 
     func fetchPairParticipants() async -> [PairUser] {
@@ -430,10 +511,12 @@ private struct CreateExpenseEqualRequest: Encodable {
     let currencyCode: String
     let splitType: Int
     let participants: [Int]
+    let participantIds: [Int]?
     let bundleId: Int?
 
     enum CodingKeys: String, CodingKey {
         case title, note, participants
+        case participantIds = "participant_ids"
         case plannedAmount = "planned_amount"
         case currencyCode = "currency_code"
         case splitType = "split_type"
@@ -458,10 +541,12 @@ private struct CreateExpenseCustomRequest: Encodable {
     let currencyCode: String
     let splitType: Int
     let participants: [ExpenseShareParticipant]
+    let participantIds: [Int]?
     let bundleId: Int?
 
     enum CodingKeys: String, CodingKey {
         case title, note, participants
+        case participantIds = "participant_ids"
         case plannedAmount = "planned_amount"
         case currencyCode = "currency_code"
         case splitType = "split_type"

@@ -2,193 +2,53 @@
 import SwiftUI
 
 struct MainTabView: View {
-    @State private var showChats = false
-    @State private var showAI = false
-    @State private var hideBottomButtons = false
-    @State private var isHomeVisible = false
-    @EnvironmentObject var appState: AppState
-    
-    var body: some View {
-        NavigationStack {
-            HomeView(
-                hideBottomButtons: $hideBottomButtons,
-                onHomeVisibilityChanged: { isVisible in
-                    isHomeVisible = isVisible
-                }
-            )
-                .navigationDestination(isPresented: $showChats) {
-                    ChatsView(hideBottomButtons: $hideBottomButtons)
-                }
-        }
-        .overlay(alignment: .bottom) {
-            if isHomeVisible && !hideBottomButtons && !showChats && !showAI {
-                HStack {
-                    // Bottom Left: Chat
-                    GlassButton {
-                        Image(systemName: "bubble.left.and.bubble.right.fill")
-                            .font(.system(size: 20, weight: .medium))
-                            .foregroundStyle(.white)
-                    } action: {
-                        showChats = true
-                    }
-                    
-                    Spacer()
-                    
-                    // Bottom Right: AI Assistant
-                    AssistantOrbButton {
-                        showAI = true
-                    }
-                }
-                .padding(.horizontal, 24)
-                .padding(.bottom, 20)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-        }
-        .animation(.easeInOut(duration: 0.2), value: hideBottomButtons)
-        .sheet(isPresented: $showAI) {
-            VIAssistantView(isPresented: $showAI)
-                .presentationDetents([.height(165), .medium])
-                .presentationDragIndicator(.visible)
-                .presentationCornerRadius(28)
-                .presentationBackground(.thinMaterial)
-        }
+    private enum MainTab: Hashable {
+        case home
+        case chat
+        case activity
+        case profile
     }
-}
 
-// MARK: - Components
+    @State private var selectedTab: MainTab = .home
+    @State private var homeHideBottomButtons = false
+    @State private var chatHideBottomButtons = false
 
-struct GlassButton<Content: View>: View {
-    let content: Content
-    let action: () -> Void
-    
-    init(@ViewBuilder content: () -> Content, action: @escaping () -> Void) {
-        self.content = content()
-        self.action = action
-    }
-    
     var body: some View {
-        Button(action: action) {
-            ZStack {
-                Circle()
-                    .fill(OnboardingColors.card)
-                
-                Circle()
-                    .strokeBorder(
-                        OnboardingColors.cardFocus,
-                        lineWidth: 1
-                    )
-                
-                content
+        TabView(selection: $selectedTab) {
+            NavigationStack {
+                HomeView(
+                    hideBottomButtons: $homeHideBottomButtons,
+                    onHomeVisibilityChanged: { _ in }
+                )
             }
-            .frame(width: 50, height: 50)
-            .shadow(color: Color.black.opacity(0.35), radius: 10, x: 0, y: 6)
-        }
-    }
-}
+            .tabItem {
+                Label("tab_home".localized, systemImage: "house")
+            }
+            .tag(MainTab.home)
 
-struct AssistantOrbButton: View {
-    let action: () -> Void
-    @State private var glowPulse = false
-    
-    var body: some View {
-        Button(action: action) {
-            ZStack {
-                Circle()
-                    .fill(OnboardingColors.card)
-                    .overlay(
-                        Circle()
-                            .fill(
-                                LinearGradient(
-                                    colors: [
-                                        AppColors.info.opacity(0.30),
-                                        AppColors.info.opacity(0.22),
-                                        Color.white.opacity(0.10)
-                                    ],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
-                    )
-                
-                Circle()
-                    .strokeBorder(
-                        OnboardingColors.cardFocus,
-                        lineWidth: 1
-                    )
-                
-                Image(systemName: "sparkles")
-                    .font(.system(size: 20, weight: .bold))
-                    .foregroundStyle(AuthFlowPalette.textPrimary)
+            NavigationStack {
+                ChatsView(hideBottomButtons: $chatHideBottomButtons)
             }
-            .frame(width: 54, height: 54)
-            .shadow(color: AppColors.info.opacity(glowPulse ? 0.36 : 0.22), radius: glowPulse ? 18 : 10, x: 0, y: 0)
-            .shadow(color: Color.black.opacity(0.42), radius: glowPulse ? 22 : 12, x: 0, y: 7)
-            .scaleEffect(glowPulse ? 1.03 : 1.0)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("tab_ai_assistant".localized)
-        .onAppear {
-            withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true)) {
-                glowPulse = true
+            .tabItem {
+                Label("chats_title".localized, systemImage: "bubble.left.and.bubble.right")
             }
-        }
-    }
-}
+            .tag(MainTab.chat)
 
-struct VIAssistantView: View {
-    @Binding var isPresented: Bool
-    @State private var text: String = ""
-    
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                ZStack {
-                    Circle()
-                        .fill(
-                            LinearGradient(
-                                colors: [.cyan.opacity(0.8), .blue.opacity(0.8), .indigo.opacity(0.8)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(.white)
-                }
-                .frame(width: 34, height: 34)
-                
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("tab_ai_assistant".localized)
-                        .font(.body)
-                    Text("ai_ask_hint".localized)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
+            NavigationStack {
+                ActivityView()
             }
+            .tabItem {
+                Label("activity_title".localized, systemImage: "clock")
+            }
+            .tag(MainTab.activity)
 
-            HStack(spacing: 10) {
-                Image(systemName: "waveform")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                
-                TextField("Type or ask...", text: $text)
-                    .textInputAutocapitalization(.sentences)
+            NavigationStack {
+                ProfileView()
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color.white.opacity(0.12))
-            )
+            .tabItem {
+                Label("profile_title".localized, systemImage: "person")
+            }
+            .tag(MainTab.profile)
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(
-            LinearGradient(
-                colors: [Color.cyan.opacity(0.1), Color.blue.opacity(0.1), Color.clear],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        )
     }
 }

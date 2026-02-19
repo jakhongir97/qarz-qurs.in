@@ -351,7 +351,7 @@ struct ChatIntentParser {
         guard let members, !members.isEmpty else { return nil }
         let currentName = currentUserName.map { normalize($0) }
         for member in members {
-            guard let fullName = member.fullName, !fullName.isEmpty else { continue }
+            guard let fullName = member.resolvedFullName, !fullName.isEmpty else { continue }
             let normalizedName = normalize(fullName)
             if let currentName, normalizedName == currentName {
                 continue

@@ -409,8 +409,90 @@ struct PairChatView: View {
     }
 
     private func expenseMeta(for expense: Expense) -> String? {
-        let count = max(expense.participants?.count ?? 0, 2)
+        let count = max(splitParticipantTags(for: expense).count, 2)
         return String(format: "expense_meta_format".localized, expense.splitType.title, count)
+    }
+
+    private func splitParticipantTags(for expense: Expense) -> [MoneyChatParticipantTag] {
+        var tags: [MoneyChatParticipantTag] = []
+
+        if let participants = expense.participants, !participants.isEmpty {
+            tags = participants.map { participant in
+                participantTag(userId: participant.userId, preferredName: participant.fullName)
+            }
+        } else if let obligations = expense.obligations, !obligations.isEmpty {
+            let ids = obligations.flatMap { obligation -> [Int] in
+                var ids: [Int] = []
+                if let debtorId = obligation.debtorId ?? obligation.fromUserId {
+                    ids.append(debtorId)
+                }
+                if let creditorId = obligation.creditorId ?? obligation.toUserId {
+                    ids.append(creditorId)
+                }
+                return ids
+            }
+            tags = ids.map { participantTag(userId: $0, preferredName: nil) }
+        } else {
+            var fallbackIds: [Int] = [expense.creatorId]
+            if let currentUserId {
+                fallbackIds.append(currentUserId)
+            }
+            tags = fallbackIds.map { participantTag(userId: $0, preferredName: nil) }
+        }
+
+        return deduplicatedParticipantTags(tags)
+    }
+
+    private func participantTag(userId: Int, preferredName: String?) -> MoneyChatParticipantTag {
+        let cleanedPreferred = preferredName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedName = (cleanedPreferred?.isEmpty == false)
+            ? cleanedPreferred!
+            : participantDisplayName(for: userId)
+        return MoneyChatParticipantTag(
+            id: userId,
+            name: resolvedName,
+            isCurrentUser: currentUserId == userId
+        )
+    }
+
+    private func participantDisplayName(for userId: Int) -> String {
+        if let currentUserId, currentUserId == userId {
+            return "label_you_lowercase".localized
+        }
+
+        if let pair = viewModel.pair {
+            if let other = pair.other,
+               other.id == userId,
+               let otherName = cleanedName(other.fullName) {
+                return otherName
+            }
+
+            if let userName = pair.users?
+                .first(where: { $0.id == userId })?
+                .fullName
+                .flatMap(cleanedName) {
+                return userName
+            }
+        }
+
+        if let currentUserId, userId != currentUserId {
+            return titleText
+        }
+
+        return String(format: "user_id_format".localized, userId)
+    }
+
+    private func deduplicatedParticipantTags(_ tags: [MoneyChatParticipantTag]) -> [MoneyChatParticipantTag] {
+        var seen = Set<Int>()
+        return tags.filter { tag in
+            seen.insert(tag.id).inserted
+        }
+    }
+
+    private func cleanedName(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return value.isEmpty ? nil : value
     }
 
     private func debtMeta(for debt: Debt) -> String? {
@@ -718,6 +800,14 @@ struct PairChatView: View {
         return net.filter { $0.value != 0 }
     }
 
+    private var pairDisplayNetMinor: Int {
+        let byCurrency = pairNetByCurrency
+        if byCurrency.count == 1, let single = byCurrency.values.first {
+            return single
+        }
+        return pairNetAmount
+    }
+
     private var pairSummaryCurrencyCode: String? {
         if let pair = viewModel.pair {
             let owesCodes = pair.currentUserOwesByCurrency.map { Array($0.keys) } ?? []
@@ -741,8 +831,8 @@ struct PairChatView: View {
     }
 
     private var pairContextTitle: String {
-        if pairNetAmount > 0 { return "you_are_owed".localized.replacingOccurrences(of: "%@", with: "") }
-        if pairNetAmount < 0 { return "you_need_to_pay".localized }
+        if pairDisplayNetMinor > 0 { return "you_are_owed".localized.replacingOccurrences(of: "%@", with: "") }
+        if pairDisplayNetMinor < 0 { return "you_need_to_pay".localized }
         return "you_are_settled".localized
     }
 
@@ -766,19 +856,19 @@ struct PairChatView: View {
     }
 
     private var pairContextValue: String {
-        if pairNetAmount == 0 { return "settled".localized }
-        return formatCurrency(abs(pairNetAmount), currencyCode: pairSummaryCurrencyCode)
+        if pairDisplayNetMinor == 0 { return "settled".localized }
+        return formatCurrency(abs(pairDisplayNetMinor), currencyCode: pairSummaryCurrencyCode)
     }
 
     private var pairContextTone: MoneyChatContextTone {
-        if pairNetAmount > 0 { return .positive }
-        if pairNetAmount < 0 { return .caution }
+        if pairDisplayNetMinor > 0 { return .positive }
+        if pairDisplayNetMinor < 0 { return .caution }
         return .neutral
     }
 
     private var pairContextIcon: String {
-        if pairNetAmount > 0 { return "arrow.down.right.circle.fill" }
-        if pairNetAmount < 0 { return "arrow.up.right.circle.fill" }
+        if pairDisplayNetMinor > 0 { return "arrow.down.right.circle.fill" }
+        if pairDisplayNetMinor < 0 { return "arrow.up.right.circle.fill" }
         return "checkmark.seal.fill"
     }
 
@@ -918,21 +1008,41 @@ private struct PairUserInfoView: View {
         getsMinor - owesMinor
     }
 
+    private var netByCurrency: [String: Int] {
+        guard let pair else { return [:] }
+
+        var net: [String: Int] = [:]
+        for (code, amount) in pair.currentUserTakesByCurrency ?? [:] where amount != 0 {
+            net[code, default: 0] += amount
+        }
+        for (code, amount) in pair.currentUserOwesByCurrency ?? [:] where amount != 0 {
+            net[code, default: 0] -= amount
+        }
+        return net.filter { $0.value != 0 }
+    }
+
+    private var displayNetMinor: Int {
+        if netByCurrency.count == 1, let single = netByCurrency.values.first {
+            return single
+        }
+        return netMinor
+    }
+
     private var netTone: MoneyChatContextTone {
-        if netMinor > 0 { return .positive }
-        if netMinor < 0 { return .caution }
+        if displayNetMinor > 0 { return .positive }
+        if displayNetMinor < 0 { return .caution }
         return .neutral
     }
 
     private var netIcon: String {
-        if netMinor > 0 { return "arrow.down.right.circle.fill" }
-        if netMinor < 0 { return "arrow.up.right.circle.fill" }
+        if displayNetMinor > 0 { return "arrow.down.right.circle.fill" }
+        if displayNetMinor < 0 { return "arrow.up.right.circle.fill" }
         return "checkmark.seal.fill"
     }
 
     private var netTitle: String {
-        if netMinor > 0 { return "you_are_owed".localized.replacingOccurrences(of: "%@", with: "") }
-        if netMinor < 0 { return "you_need_to_pay".localized }
+        if displayNetMinor > 0 { return "you_are_owed".localized.replacingOccurrences(of: "%@", with: "") }
+        if displayNetMinor < 0 { return "you_need_to_pay".localized }
         return "you_are_settled".localized
     }
 
@@ -969,7 +1079,7 @@ private struct PairUserInfoView: View {
                         icon: netIcon,
                         title: netTitle,
                         subtitle: "direct_profile_balance_subtitle".localized,
-                        value: netMinor == 0 ? "settled".localized : formattedCurrency(abs(netMinor)),
+                        value: displayNetMinor == 0 ? "settled".localized : formattedCurrency(abs(displayNetMinor)),
                         tone: netTone
                     )
 

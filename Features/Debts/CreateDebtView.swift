@@ -343,8 +343,10 @@ struct CreateDebtView: View {
 
     private func displayName(for userId: Int) -> String {
         if let member = availableLenders.first(where: { $0.userId == userId }) {
-            let trimmed = member.fullName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            return trimmed.isEmpty ? "User #\(member.userId)" : trimmed
+            if let resolved = member.resolvedFullName {
+                return resolved
+            }
+            return "User #\(member.userId)"
         }
         return "User #\(userId)"
     }
@@ -527,8 +529,10 @@ struct SelectLendersView: View {
     }
 
     private func displayName(for member: GroupMember) -> String {
-        let trimmed = member.fullName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return trimmed.isEmpty ? String(format: "user_id_format".localized, member.userId) : trimmed
+        if let resolved = member.resolvedFullName {
+            return resolved
+        }
+        return String(format: "user_id_format".localized, member.userId)
     }
 
     private func initials(for member: GroupMember) -> String {

@@ -65,6 +65,7 @@ struct Expense: Codable, Identifiable, Hashable {
     
     enum CodingKeys: String, CodingKey {
         case id, title, note, status, participants, obligations
+        case participantIds = "participant_ids"
         case scopeType = "scope_type"
         case scopeId = "scope_id"
         case groupId = "group_id"
@@ -100,7 +101,7 @@ struct Expense: Codable, Identifiable, Hashable {
         finalizedAt = try container.decodeIfPresent(String.self, forKey: .finalizedAt)
         settledAt = try container.decodeIfPresent(String.self, forKey: .settledAt)
         createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
-        participants = try container.decodeIfPresent([ExpenseParticipant].self, forKey: .participants)
+        participants = Self.decodeParticipants(from: container)
         obligations = try container.decodeIfPresent([ObligationSnapshot].self, forKey: .obligations)
     }
 
@@ -125,6 +126,77 @@ struct Expense: Codable, Identifiable, Hashable {
         try container.encodeIfPresent(participants, forKey: .participants)
         try container.encodeIfPresent(obligations, forKey: .obligations)
     }
+
+    private static func decodeParticipants(
+        from container: KeyedDecodingContainer<CodingKeys>
+    ) -> [ExpenseParticipant]? {
+        if let objectParticipants = try? container.decode([ExpenseParticipant].self, forKey: .participants) {
+            return objectParticipants
+        }
+
+        if let rawIds = try? container.decode([Int].self, forKey: .participants) {
+            let unique = Array(Set(rawIds)).sorted()
+            return unique.map { ExpenseParticipant(userId: $0, fullName: nil, shareAmount: nil) }
+        }
+
+        if let rawIds = try? container.decode([String].self, forKey: .participants) {
+            let parsed = rawIds.compactMap(parseParticipantId)
+            if !parsed.isEmpty {
+                return participants(from: parsed)
+            }
+        }
+
+        if let participantIds = try? container.decode([Int].self, forKey: .participantIds) {
+            return participants(from: participantIds)
+        }
+
+        if let participantIds = try? container.decode([String].self, forKey: .participantIds) {
+            let parsed = participantIds.compactMap(parseParticipantId)
+            if !parsed.isEmpty {
+                return participants(from: parsed)
+            }
+        }
+
+        if let raw = try? container.decode(String.self, forKey: .participants) {
+            let parsed = parseParticipantIds(from: raw)
+            if !parsed.isEmpty {
+                return participants(from: parsed)
+            }
+        }
+
+        if let raw = try? container.decode(String.self, forKey: .participantIds) {
+            let parsed = parseParticipantIds(from: raw)
+            if !parsed.isEmpty {
+                return participants(from: parsed)
+            }
+        }
+
+        if let singleParticipantId = try? container.decode(Int.self, forKey: .participantIds) {
+            return participants(from: [singleParticipantId])
+        }
+
+        if let singleParticipantRaw = try? container.decode(String.self, forKey: .participantIds),
+           let singleParticipantId = parseParticipantId(singleParticipantRaw) {
+            return participants(from: [singleParticipantId])
+        }
+
+        return nil
+    }
+
+    private static func participants(from userIds: [Int]) -> [ExpenseParticipant] {
+        let unique = Array(Set(userIds)).sorted()
+        return unique.map { ExpenseParticipant(userId: $0, fullName: nil, shareAmount: nil) }
+    }
+
+    private static func parseParticipantId(_ raw: String) -> Int? {
+        Int(raw.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    private static func parseParticipantIds(from raw: String) -> [Int] {
+        raw
+            .split(whereSeparator: { !$0.isNumber })
+            .compactMap { Int($0) }
+    }
 }
 
 struct ExpenseParticipant: Codable, Identifiable, Hashable {
@@ -136,15 +208,96 @@ struct ExpenseParticipant: Codable, Identifiable, Hashable {
 
     enum CodingKeys: String, CodingKey {
         case userId = "user_id"
+        case id
         case fullName = "full_name"
+        case firstName = "first_name"
+        case lastName = "last_name"
+        case name
         case shareAmount = "share_amount"
+        case user
+    }
+
+    private enum UserKeys: String, CodingKey {
+        case id
+        case fullName = "full_name"
+        case firstName = "first_name"
+        case lastName = "last_name"
     }
 
     init(from decoder: Decoder) throws {
+        if let singleContainer = try? decoder.singleValueContainer() {
+            if let rawInt = try? singleContainer.decode(Int.self) {
+                userId = rawInt
+                fullName = nil
+                shareAmount = nil
+                return
+            }
+
+            if let rawString = try? singleContainer.decode(String.self),
+               let parsed = Int(rawString.trimmingCharacters(in: .whitespacesAndNewlines)) {
+                userId = parsed
+                fullName = nil
+                shareAmount = nil
+                return
+            }
+        }
+
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        userId = try container.decode(Int.self, forKey: .userId)
-        fullName = try container.decodeIfPresent(String.self, forKey: .fullName)
+        let userContainer = try? container.nestedContainer(keyedBy: UserKeys.self, forKey: .user)
+
+        userId =
+            (try? container.decode(Int.self, forKey: .userId)) ??
+            (try? container.decode(Int.self, forKey: .id)) ??
+            (try? userContainer?.decode(Int.self, forKey: .id)) ??
+            0
+
+        let directFullName = try container.decodeIfPresent(String.self, forKey: .fullName)
+        let nestedFullName = try userContainer?.decodeIfPresent(String.self, forKey: .fullName)
+        let directFirstName = try container.decodeIfPresent(String.self, forKey: .firstName)
+        let directLastName = try container.decodeIfPresent(String.self, forKey: .lastName)
+        let nestedFirstName = try userContainer?.decodeIfPresent(String.self, forKey: .firstName)
+        let nestedLastName = try userContainer?.decodeIfPresent(String.self, forKey: .lastName)
+        let plainName = try container.decodeIfPresent(String.self, forKey: .name)
+
+        fullName = Self.composeFullName(
+            preferredFullName: directFullName ?? nestedFullName ?? plainName,
+            firstName: directFirstName ?? nestedFirstName,
+            lastName: directLastName ?? nestedLastName
+        )
         shareAmount = try container.decodeMinorUnitsIfPresent(forKey: .shareAmount)
+    }
+
+    init(userId: Int, fullName: String?, shareAmount: Int?) {
+        self.userId = userId
+        self.fullName = fullName
+        self.shareAmount = shareAmount
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(userId, forKey: .userId)
+        try container.encodeIfPresent(fullName, forKey: .fullName)
+        try container.encodeMinorUnitsIfPresent(shareAmount, forKey: .shareAmount)
+    }
+
+    private static func composeFullName(
+        preferredFullName: String?,
+        firstName: String?,
+        lastName: String?
+    ) -> String? {
+        if let preferred = cleanName(preferredFullName) {
+            return preferred
+        }
+
+        let parts = [firstName, lastName].compactMap { cleanName($0) }
+        guard !parts.isEmpty else { return nil }
+        return parts.joined(separator: " ")
+    }
+
+    private static func cleanName(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
     }
 }
 

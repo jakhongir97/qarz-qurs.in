@@ -62,6 +62,35 @@ struct PayFlowView: View {
     @State private var sourceCurrencySelection: String = "AUTO"
     @State private var executionChannel: PayExecutionChannel = .direct
 
+    private var isNothingToPayState: Bool {
+        if let preview = viewModel.preview, preview.amountLeft <= 0 {
+            return true
+        }
+
+        guard let error = viewModel.errorMessage?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased() else {
+            return false
+        }
+
+        return error.contains("nothing to pay")
+            || error.contains("nothing left to pay")
+            || error.contains("nothing_to_pay")
+            || error.contains("payment.nothing_to_pay")
+    }
+
+    private var visibleErrorMessage: String? {
+        if isNothingToPayState {
+            return nil
+        }
+        guard let error = viewModel.errorMessage?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+            !error.isEmpty else {
+            return nil
+        }
+        return error
+    }
+
     private var currencyOptions: [String] {
         let parsed = supportedCurrencyCodesStorage
             .split(separator: ",")
@@ -105,12 +134,128 @@ struct PayFlowView: View {
                 .foregroundStyle(palette.textSecondary)
 
             TextField("0", text: $amountText)
-                .font(.system(size: 20, weight: .semibold))
+                .font(.system(size: 30, weight: .bold, design: .rounded))
+                .monospacedDigit()
                 .foregroundStyle(.primary)
                 .padding(16)
                 .background(palette.surface)
                 .clipShape(RoundedRectangle(cornerRadius: 16))
                 .keyboardType(.decimalPad)
+        }
+        .padding(14)
+        .chatCardStyle(cornerRadius: 18)
+    }
+
+    private var paymentHeroSection: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+        let accent = isNothingToPayState ? AppColors.success : AppColors.info
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                ZStack {
+                    Circle()
+                        .fill(accent.opacity(0.18))
+                        .frame(width: 42, height: 42)
+                    Image(systemName: isNothingToPayState ? "checkmark.seal.fill" : "arrow.up.right.circle.fill")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(accent)
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("title_send_payment".localized)
+                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .foregroundStyle(.primary)
+                    Text(fixedTarget == nil
+                         ? "desc_pay_mode_all".localized
+                         : "desc_pay_mode_target".localized)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(palette.textSecondary)
+                }
+            }
+
+            if isNothingToPayState {
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(AppColors.success)
+                    Text("payment_already_paid_subtitle".localized)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(palette.textSecondary)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            accent.opacity(colorScheme == .dark ? 0.16 : 0.10),
+                            palette.surface
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .stroke(accent.opacity(colorScheme == .dark ? 0.30 : 0.22), lineWidth: 1)
+                )
+        )
+    }
+
+    private var paymentPreferencesSection: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+        return VStack(alignment: .leading, spacing: 12) {
+            Text("section_preferences".localized.uppercased())
+                .font(.system(size: 11, weight: .bold))
+                .tracking(1.5)
+                .foregroundStyle(palette.textSecondary)
+
+            HStack {
+                Text("payment_channel".localized)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.primary)
+                Spacer()
+                Picker("payment_channel".localized, selection: $executionChannel) {
+                    ForEach(PayExecutionChannel.allCases) { channel in
+                        Text(channel.title).tag(channel)
+                    }
+                }
+                .pickerStyle(.menu)
+            }
+
+            Divider().overlay(palette.border)
+
+            HStack {
+                Text("label_pay_currency".localized)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.primary)
+                Spacer()
+                Picker("label_pay_currency".localized, selection: $payCurrencySelection) {
+                    Text("option_default_currency".localized).tag("DEFAULT")
+                    ForEach(currencyOptions, id: \.self) { code in
+                        Text(code).tag(code)
+                    }
+                }
+                .pickerStyle(.menu)
+            }
+
+            Divider().overlay(palette.border)
+
+            HStack {
+                Text("source_currency_optional".localized)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.primary)
+                Spacer()
+                Picker("source_currency_optional".localized, selection: $sourceCurrencySelection) {
+                    Text("Auto").tag("AUTO")
+                    ForEach(currencyOptions, id: \.self) { code in
+                        Text(code).tag(code)
+                    }
+                }
+                .pickerStyle(.menu)
+            }
         }
         .padding(14)
         .chatCardStyle(cornerRadius: 18)
@@ -311,20 +456,10 @@ struct PayFlowView: View {
 
                 ScrollView {
                     VStack(spacing: 20) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("title_send_payment".localized)
-                                .font(.system(size: 22, weight: .bold))
-                                .foregroundStyle(.primary)
-                            Text(fixedTarget == nil
-                                 ? "desc_pay_mode_all".localized
-                                 : "desc_pay_mode_target".localized)
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(palette.textSecondary)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        paymentHeroSection
 
                         amountSection
-                        
+
                         Text(fixedTarget == nil
                              ? "desc_auto_allocate".localized
                              : "desc_target_payment".localized)
@@ -342,75 +477,100 @@ struct PayFlowView: View {
                             targetSection
                         }
 
-                        executionChannelSection
-                        payCurrencySection
-                        sourceCurrencySection
+                        paymentPreferencesSection
+
+                        if isNothingToPayState {
+                            HStack(spacing: 10) {
+                                Image(systemName: "checkmark.seal.fill")
+                                    .font(.system(size: 16, weight: .bold))
+                                    .foregroundStyle(AppColors.success)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("payment_already_paid_title".localized)
+                                        .font(.system(size: 14, weight: .bold))
+                                        .foregroundStyle(.primary)
+                                    Text("payment_already_paid_subtitle".localized)
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundStyle(palette.textSecondary)
+                                }
+                                Spacer(minLength: 8)
+                            }
+                            .padding(14)
+                            .chatCardStyle(cornerRadius: 16)
+                        }
 
                         previewSection
                         externalIntentSection
 
-                        if let error = viewModel.errorMessage {
+                        if let error = visibleErrorMessage {
                             Text(error)
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundStyle(.red)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
-
-                        HStack(spacing: 12) {
-                            Button {
-                                Task { await runPreview() }
-                            } label: {
-                                HStack(spacing: 8) {
-                                    if viewModel.isLoading {
-                                        ProgressView()
-                                            .tint(.primary)
-                                    }
-                                    Text("button_preview".localized)
-                                        .font(.system(size: 16, weight: .bold))
-                                        .foregroundStyle(.primary)
-                                }
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 52)
-                                .background(palette.surface)
-                                .clipShape(RoundedRectangle(cornerRadius: 16))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                        .stroke(palette.border, lineWidth: 1)
-                                )
-                            }
-                            .disabled(viewModel.isLoading)
-
-                            Button {
-                                Task { await runExecute() }
-                            } label: {
-                                HStack(spacing: 8) {
-                                    if viewModel.isLoading {
-                                        ProgressView()
-                                            .tint(.white)
-                                    }
-                                    Text(executionChannel.actionTitle)
-                                        .font(.system(size: 16, weight: .bold))
-                                        .foregroundStyle(.white)
-                                }
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 52)
-                                .background(
-                                    LinearGradient(
-                                        colors: [AppColors.info, AppColors.info],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
-                                )
-                                .clipShape(RoundedRectangle(cornerRadius: 16))
-                            }
-                            .disabled(viewModel.isLoading)
-                        }
                     }
                     .padding(24)
+                    .padding(.bottom, 110)
                 }
             }
             .navigationTitle("title_send_payment".localized)
             .navigationBarTitleDisplayMode(.inline)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                HStack(spacing: 12) {
+                    Button {
+                        Task { await runPreview() }
+                    } label: {
+                        HStack(spacing: 8) {
+                            if viewModel.isLoading {
+                                ProgressView()
+                                    .tint(.primary)
+                            }
+                            Text("button_preview".localized)
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundStyle(.primary)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 52)
+                        .background(palette.surface)
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .stroke(palette.border, lineWidth: 1)
+                        )
+                    }
+                    .disabled(viewModel.isLoading)
+
+                    Button {
+                        Task { await runExecute() }
+                    } label: {
+                        HStack(spacing: 8) {
+                            if viewModel.isLoading {
+                                ProgressView()
+                                    .tint(.white)
+                            }
+                            Text(isNothingToPayState ? "all_settled".localized : executionChannel.actionTitle)
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundStyle(.white)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 52)
+                        .background(
+                            LinearGradient(
+                                colors: isNothingToPayState
+                                    ? [AppColors.success.opacity(0.45), AppColors.success.opacity(0.45)]
+                                    : [AppColors.info, AppColors.info],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                    }
+                    .disabled(viewModel.isLoading || isNothingToPayState)
+                    .opacity(isNothingToPayState ? 0.75 : 1)
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 10)
+                .background(.ultraThinMaterial)
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("close".localized) { dismiss() }
@@ -710,7 +870,16 @@ struct PayFlowView: View {
 
     private func runExecute() async {
         guard !viewModel.isLoading else { return }
+        if isNothingToPayState { return }
         let target = makeTargetIfNeeded()
+
+        if mode == .target,
+           let selectedTargetOption,
+           selectedTargetOption.remainingAmount <= 0 {
+            viewModel.errorMessage = "payment_already_paid_subtitle".localized
+            return
+        }
+
         let amountResolution = requestAmountForCurrentMode(
             target: target,
             requiresAmountForAllMode: executionChannel.requiresAmountForAllMode

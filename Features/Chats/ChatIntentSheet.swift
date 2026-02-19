@@ -64,6 +64,15 @@ struct ChatIntentSheet: View {
                             .pickerStyle(.menu)
                         }
                     }
+
+                    if intent.type == .expense && !members.isEmpty {
+                        Picker("label_split".localized, selection: $intent.debtSplitType) {
+                            ForEach(SplitType.allCases, id: \.self) { split in
+                                Text(split.title).tag(split)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                    }
                 }
 
                 Section("section_people".localized) {
@@ -71,14 +80,14 @@ struct ChatIntentSheet: View {
                         if intent.type == .expense {
                             ForEach(nonCurrentMembers) { member in
                                 Toggle(isOn: participantBinding(for: member.userId)) {
-                                    Text(member.fullName ?? String(format: "user_id_format".localized, member.userId))
+                                    Text(member.resolvedFullName ?? String(format: "user_id_format".localized, member.userId))
                                 }
                             }
                         } else {
                             Picker("label_counterparty".localized, selection: selectionBinding) {
                                 Text("select_option".localized).tag(0)
                                 ForEach(nonCurrentMembers) { member in
-                                    Text(member.fullName ?? String(format: "user_id_format".localized, member.userId)).tag(member.userId)
+                                    Text(member.resolvedFullName ?? String(format: "user_id_format".localized, member.userId)).tag(member.userId)
                                 }
                             }
 
@@ -99,9 +108,9 @@ struct ChatIntentSheet: View {
                     }
                 }
 
-                if intent.type == .debt && intent.debtSplitType == .custom && !selectedDebtParticipantOptions.isEmpty {
+                if intent.debtSplitType == .custom && !customAmountParticipantOptions.isEmpty {
                     Section("section_custom_amounts".localized) {
-                        ForEach(selectedDebtParticipantOptions) { option in
+                        ForEach(customAmountParticipantOptions) { option in
                             HStack {
                                 Text(option.title)
                                 Spacer()
@@ -109,6 +118,11 @@ struct ChatIntentSheet: View {
                                     .keyboardType(.numberPad)
                                     .multilineTextAlignment(.trailing)
                             }
+                        }
+
+                        if intent.type == .expense && !expenseCustomShareTotalMatches {
+                            Text("error_custom_shares_total".localized)
+                                .foregroundStyle(.red)
                         }
                     }
                 }
@@ -141,9 +155,9 @@ struct ChatIntentSheet: View {
                 sanitizeDebtParticipantsForBorrower()
                 ensureDefaultsForCurrentType()
             }
-            .onChange(of: intent.debtSplitType) { _ in ensureCustomDebtAmounts() }
-            .onChange(of: intent.participantIds) { _ in ensureCustomDebtAmounts() }
-            .onChange(of: intent.amount) { _ in ensureCustomDebtAmounts() }
+            .onChange(of: intent.debtSplitType) { _ in ensureCustomAmounts() }
+            .onChange(of: intent.participantIds) { _ in ensureCustomAmounts() }
+            .onChange(of: intent.amount) { _ in ensureCustomAmounts() }
             .onChange(of: supportedCurrencyCodesStorage) { _ in
                 ensureCurrencySelection()
             }
@@ -169,7 +183,7 @@ struct ChatIntentSheet: View {
             set: { newValue in
                 intent.counterpartyId = newValue == 0 ? nil : newValue
                 if let match = members.first(where: { $0.userId == newValue }) {
-                    intent.counterpartyName = match.fullName
+                    intent.counterpartyName = match.resolvedFullName
                 } else if newValue == 0 {
                     intent.counterpartyName = nil
                 }
@@ -241,6 +255,20 @@ struct ChatIntentSheet: View {
         return intent.participantIds.intersection(allowedIds)
     }
 
+    private var expenseCustomParticipantIds: [Int] {
+        var ids = selectedExpenseParticipantIds
+        if let currentUserId {
+            ids.insert(currentUserId)
+        }
+        return Array(ids).sorted()
+    }
+
+    private var expenseCustomParticipantOptions: [DebtParticipantOption] {
+        expenseCustomParticipantIds.map { participantId in
+            DebtParticipantOption(id: participantId, title: displayName(for: participantId))
+        }
+    }
+
     private var selectedDebtParticipantIds: Set<Int> {
         let allowedIds = Set(debtParticipantCandidateIds)
         return intent.participantIds.intersection(allowedIds)
@@ -250,13 +278,35 @@ struct ChatIntentSheet: View {
         debtParticipantOptions.filter { selectedDebtParticipantIds.contains($0.id) }
     }
 
+    private var customAmountParticipantOptions: [DebtParticipantOption] {
+        if intent.type == .expense {
+            return expenseCustomParticipantOptions
+        }
+        return selectedDebtParticipantOptions
+    }
+
+    private var expenseCustomShareTotalMatches: Bool {
+        guard intent.type == .expense, intent.debtSplitType == .custom else { return true }
+        guard intent.amount > 0 else { return false }
+        guard !expenseCustomParticipantIds.isEmpty else { return false }
+
+        let customAmounts = expenseCustomParticipantIds.compactMap { intent.debtCustomAmounts[$0] }
+        guard customAmounts.count == expenseCustomParticipantIds.count else { return false }
+        return customAmounts.reduce(0, +) == intent.amount
+    }
+
     private var canSubmit: Bool {
         if members.isEmpty {
             return true
         }
 
         if intent.type == .expense {
-            return nonCurrentMembers.isEmpty || !selectedExpenseParticipantIds.isEmpty
+            guard nonCurrentMembers.isEmpty || !selectedExpenseParticipantIds.isEmpty else { return false }
+            if intent.debtSplitType == .custom {
+                let allPositive = expenseCustomParticipantIds.allSatisfy { (intent.debtCustomAmounts[$0] ?? 0) > 0 }
+                return allPositive && expenseCustomShareTotalMatches
+            }
+            return true
         }
 
         let borrowerResolved = intent.isBorrowerCurrentUser ? currentUserId != nil : intent.counterpartyId != nil
@@ -316,7 +366,7 @@ struct ChatIntentSheet: View {
         if let currentUserId, currentUserId == userId {
             return "you".localized
         }
-        if let name = members.first(where: { $0.userId == userId })?.fullName,
+        if let name = members.first(where: { $0.userId == userId })?.resolvedFullName,
            !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return name
         }
@@ -332,10 +382,19 @@ struct ChatIntentSheet: View {
     }
 
     private func ensureDefaultExpenseParticipants() {
-        guard !nonCurrentMembers.isEmpty else { return }
+        let allowed = Set(nonCurrentMembers.map(\.userId))
+        intent.participantIds = intent.participantIds.intersection(allowed)
+
+        guard !nonCurrentMembers.isEmpty else {
+            ensureCustomAmounts()
+            return
+        }
+
         if selectedExpenseParticipantIds.isEmpty {
             intent.participantIds = Set(nonCurrentMembers.map(\.userId))
         }
+
+        ensureCustomAmounts()
     }
 
     private func ensureDefaultDebtParticipants() {
@@ -343,7 +402,7 @@ struct ChatIntentSheet: View {
 
         if intent.counterpartyId == nil, let first = nonCurrentMembers.first {
             intent.counterpartyId = first.userId
-            intent.counterpartyName = first.fullName
+            intent.counterpartyName = first.resolvedFullName
         }
 
         sanitizeDebtParticipantsForBorrower()
@@ -364,7 +423,7 @@ struct ChatIntentSheet: View {
             }
         }
 
-        ensureCustomDebtAmounts()
+        ensureCustomAmounts()
     }
 
     private func sanitizeDebtParticipantsForBorrower() {
@@ -374,8 +433,39 @@ struct ChatIntentSheet: View {
         intent.debtCustomAmounts = intent.debtCustomAmounts.filter { allowed.contains($0.key) }
     }
 
+    private func ensureCustomAmounts() {
+        if intent.type == .expense {
+            ensureCustomExpenseAmounts()
+        } else {
+            ensureCustomDebtAmounts()
+        }
+    }
+
+    private func ensureCustomExpenseAmounts() {
+        let selectedIds = expenseCustomParticipantIds
+
+        guard intent.debtSplitType == .custom else {
+            intent.debtCustomAmounts = intent.debtCustomAmounts.filter { selectedIds.contains($0.key) }
+            return
+        }
+
+        guard !selectedIds.isEmpty else {
+            intent.debtCustomAmounts = [:]
+            return
+        }
+
+        let defaults = distributeAmount(max(intent.amount, selectedIds.count), across: selectedIds)
+        var next = intent.debtCustomAmounts.filter { selectedIds.contains($0.key) && $0.value > 0 }
+
+        for id in selectedIds where (next[id] ?? 0) <= 0 {
+            next[id] = defaults[id] ?? 1
+        }
+
+        intent.debtCustomAmounts = next
+    }
+
     private func ensureCustomDebtAmounts() {
-        guard intent.type == .debt, intent.debtSplitType == .custom else {
+        guard intent.debtSplitType == .custom else {
             intent.debtCustomAmounts = intent.debtCustomAmounts.filter { intent.participantIds.contains($0.key) }
             return
         }

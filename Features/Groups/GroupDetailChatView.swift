@@ -52,8 +52,7 @@ struct GroupDetailChatView: View {
     private var suggestionNames: [String] {
         let names = viewModel.members
             .filter { $0.userId != currentUserId }
-            .compactMap { $0.fullName?.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
+            .compactMap(\.resolvedFullName)
         return Array(names.prefix(2))
     }
 
@@ -274,6 +273,8 @@ struct GroupDetailChatView: View {
                     case .expense(let expense):
                         let outgoing = expense.creatorId == currentUserId
                         let detail = expenseDetail(for: expense)
+                        let participantTags = participantTags(for: expense)
+                        let splitParticipants = splitParticipantTags(for: expense)
                         Button {
                             let canFinalize = expense.status == .draft && expense.creatorId == currentUserId
                             let canPay = expense.status == .finalized && payableAmount(for: expense) != nil
@@ -318,7 +319,8 @@ struct GroupDetailChatView: View {
                                 badge: "badge_expense".localized,
                                 cardType: .expense,
                                 cardStatus: MoneyChatCardStatus(expenseStatus: expense.status),
-                                participantTags: participantTags(for: expense),
+                                participantTags: participantTags,
+                                compactParticipantTags: splitParticipants,
                                 timestamp: timeLabel(expense.createdAt),
                                 isOutgoing: outgoing
                             )
@@ -455,7 +457,7 @@ struct GroupDetailChatView: View {
             return "label_you_caps".localized
         }
         if let member = viewModel.members.first(where: { $0.userId == userId }) {
-            if let name = member.fullName, !name.isEmpty {
+            if let name = member.resolvedFullName {
                 return name.uppercased()
             }
         }
@@ -467,7 +469,7 @@ struct GroupDetailChatView: View {
             return "label_you_lowercase".localized
         }
         if let member = viewModel.members.first(where: { $0.userId == userId }) {
-            if let name = member.fullName, !name.isEmpty {
+            if let name = member.resolvedFullName {
                 return name
             }
         }
@@ -480,7 +482,7 @@ struct GroupDetailChatView: View {
             return initials(from: currentName?.isEmpty == false ? currentName! : "label_you_lowercase".localized)
         }
         if let member = viewModel.members.first(where: { $0.userId == userId }) {
-            if let name = member.fullName, !name.isEmpty {
+            if let name = member.resolvedFullName {
                 return initials(from: name)
             }
         }
@@ -518,6 +520,53 @@ struct GroupDetailChatView: View {
         }
 
         return creatorFilteredTags(tags, creatorId: expense.creatorId)
+    }
+
+    private func splitParticipantTags(for expense: Expense) -> [MoneyChatParticipantTag] {
+        let participantNameById = Dictionary(
+            expense.participants?.map { ($0.userId, $0.fullName) } ?? [],
+            uniquingKeysWith: { first, second in
+                (first?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false) ? first : second
+            }
+        )
+
+        return deduplicatedParticipantTags(
+            splitParticipantUserIds(for: expense).map { userId in
+                participantTag(userId: userId, preferredName: participantNameById[userId] ?? nil)
+            }
+        )
+    }
+
+    private func splitParticipantUserIds(for expense: Expense) -> [Int] {
+        var ids: [Int] = []
+
+        if let participants = expense.participants, !participants.isEmpty {
+            ids.append(contentsOf: participants.map(\.userId))
+        }
+
+        if ids.isEmpty, let obligations = expense.obligations, !obligations.isEmpty {
+            ids.append(contentsOf: obligations.flatMap { obligation -> [Int] in
+                var values: [Int] = []
+                if let debtorId = obligation.debtorId ?? obligation.fromUserId {
+                    values.append(debtorId)
+                }
+                if let creditorId = obligation.creditorId ?? obligation.toUserId {
+                    values.append(creditorId)
+                }
+                return values
+            })
+        }
+
+        if let overrideIds = expensesViewModel.participantOverridesByExpenseId[expense.id], !overrideIds.isEmpty {
+            ids.append(contentsOf: overrideIds)
+        }
+
+        if expense.creatorId > 0 {
+            ids.append(expense.creatorId)
+        }
+
+        var seen = Set<Int>()
+        return ids.filter { seen.insert($0).inserted }
     }
 
     private func participantTags(for debt: Debt) -> [MoneyChatParticipantTag] {
@@ -621,7 +670,7 @@ struct GroupDetailChatView: View {
     }
 
     private func expenseMeta(for expense: Expense) -> String? {
-        let participantCount = expense.participants?.count ?? viewModel.members.count
+        let participantCount = expenseParticipantCount(expense) ?? 2
         let count = max(participantCount, 2)
         return String(format: "meta_people_count".localized, expense.splitType.title, count)
     }
@@ -698,14 +747,30 @@ struct GroupDetailChatView: View {
     private func expenseShareAmount(_ expense: Expense, userId: Int) -> Int? {
         let total = expenseDisplayAmount(expense)
         guard total > 0 else { return nil }
+
+        let participantIds = splitParticipantUserIds(for: expense)
+        let uniqueParticipantIds = Set(participantIds)
+
         if let participants = expense.participants, !participants.isEmpty {
             if let match = participants.first(where: { $0.userId == userId }), let share = match.shareAmount {
                 return share
             }
-            return total / participants.count
+
+            if uniqueParticipantIds.contains(userId) {
+                let participantCount = max(uniqueParticipantIds.count, 2)
+                return total / participantCount
+            }
+            return nil
         }
-        let fallbackCount = max(viewModel.members.count, 2)
+
+        guard uniqueParticipantIds.contains(userId) || expense.creatorId == userId else { return nil }
+        let fallbackCount = max(uniqueParticipantIds.count, 2)
         return total / fallbackCount
+    }
+
+    private func expenseParticipantCount(_ expense: Expense) -> Int? {
+        let ids = splitParticipantUserIds(for: expense)
+        return ids.isEmpty ? nil : ids.count
     }
 
     private func netAmount(from obligations: [ObligationSnapshot], userId: Int) -> Int? {
@@ -863,11 +928,14 @@ struct GroupDetailChatView: View {
                     }
                     return
                 }
+                let splitType = intent.debtSplitType
+                let customSharePayload = expenseCustomShares(from: intent, participants: participants)
                 success = await expensesViewModel.createExpense(
                     title: intent.title,
                     amount: amountText,
-                    splitType: .equal,
+                    splitType: splitType,
                     participants: participants,
+                    customSharesByUserId: customSharePayload,
                     currencyCode: intent.currency
                 )
             }
@@ -917,11 +985,21 @@ struct GroupDetailChatView: View {
     private func expenseParticipants(from intent: ChatIntent) -> [Int]? {
         let validMemberIds = Set(viewModel.members.map(\.userId))
         var participants = intent.participantIds.intersection(validMemberIds)
-        if let currentUserId, validMemberIds.contains(currentUserId) {
+        if let currentUserId {
             participants.insert(currentUserId)
         }
         let resolvedParticipants = Array(participants).sorted()
-        return resolvedParticipants.isEmpty ? nil : resolvedParticipants
+        guard let currentUserId else { return resolvedParticipants.isEmpty ? nil : resolvedParticipants }
+        let hasOtherParticipant = resolvedParticipants.contains { $0 != currentUserId }
+        return hasOtherParticipant ? resolvedParticipants : nil
+    }
+
+    private func expenseCustomShares(from intent: ChatIntent, participants: [Int]) -> [Int: String] {
+        guard intent.debtSplitType == .custom else { return [:] }
+        return Dictionary(uniqueKeysWithValues: participants.compactMap { userId in
+            guard let amount = intent.debtCustomAmounts[userId], amount > 0 else { return nil }
+            return (userId, String(amount))
+        })
     }
 
     private func refreshGroupDetails() {
@@ -997,7 +1075,37 @@ struct GroupDetailChatView: View {
         return gets - owes
     }
 
+    private var groupNetByCurrency: [String: Int] {
+        guard let group = viewModel.group else { return [:] }
+
+        var net: [String: Int] = [:]
+        for (code, amount) in group.currentUserTakesByCurrency ?? [:] where amount != 0 {
+            net[code, default: 0] += amount
+        }
+        for (code, amount) in group.currentUserOwesByCurrency ?? [:] where amount != 0 {
+            net[code, default: 0] -= amount
+        }
+        return net.filter { $0.value != 0 }
+    }
+
+    private var groupDisplayNetMinor: Int {
+        let byCurrency = groupNetByCurrency
+        if byCurrency.count == 1, let single = byCurrency.values.first {
+            return single
+        }
+        return groupNetAmount
+    }
+
     private var groupSummaryCurrencyCode: String? {
+        if let group = viewModel.group {
+            let owesCodes = group.currentUserOwesByCurrency.map { Array($0.keys) } ?? []
+            let takesCodes = group.currentUserTakesByCurrency.map { Array($0.keys) } ?? []
+            let byCurrencyCodes = Set(owesCodes + takesCodes)
+            if byCurrencyCodes.count == 1 {
+                return byCurrencyCodes.first
+            }
+        }
+
         let expenseCodes = viewModel.expenses.compactMap { expenseCurrencyCode($0) }
         let debtCodes = viewModel.debts.compactMap { debtCurrencyCode($0) }
         let bundleCodes = viewModel.bundles.compactMap { bundleCurrencyCode($0) }
@@ -1013,8 +1121,8 @@ struct GroupDetailChatView: View {
     }
 
     private var groupContextTitle: String {
-        if groupNetAmount > 0 { return "label_group_owes_you".localized }
-        if groupNetAmount < 0 { return "label_you_owe_group".localized }
+        if groupDisplayNetMinor > 0 { return "label_group_owes_you".localized }
+        if groupDisplayNetMinor < 0 { return "label_you_owe_group".localized }
         return "label_group_settled".localized
     }
 
@@ -1026,19 +1134,19 @@ struct GroupDetailChatView: View {
     }
 
     private var groupContextValue: String {
-        if groupNetAmount == 0 { return "label_settled".localized }
-        return formatCurrency(abs(groupNetAmount), currencyCode: groupSummaryCurrencyCode)
+        if groupDisplayNetMinor == 0 { return "label_settled".localized }
+        return formatCurrency(abs(groupDisplayNetMinor), currencyCode: groupSummaryCurrencyCode)
     }
 
     private var groupContextTone: MoneyChatContextTone {
-        if groupNetAmount > 0 { return .positive }
-        if groupNetAmount < 0 { return .caution }
+        if groupDisplayNetMinor > 0 { return .positive }
+        if groupDisplayNetMinor < 0 { return .caution }
         return .neutral
     }
 
     private var groupContextIcon: String {
-        if groupNetAmount > 0 { return "arrow.down.right.circle.fill" }
-        if groupNetAmount < 0 { return "arrow.up.right.circle.fill" }
+        if groupDisplayNetMinor > 0 { return "arrow.down.right.circle.fill" }
+        if groupDisplayNetMinor < 0 { return "arrow.up.right.circle.fill" }
         return "checkmark.seal.fill"
     }
 }

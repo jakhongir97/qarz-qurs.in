@@ -444,7 +444,7 @@ struct CreateGroupMoneyConversationView: View {
     }
 
     private func memberDisplayName(_ member: GroupMember) -> String {
-        if let name = member.fullName, !name.isEmpty {
+        if let name = member.resolvedFullName {
             return name
         }
         return "User #\(member.userId)"

@@ -354,8 +354,10 @@ struct CreateExpenseView: View {
     }
 
     private func memberName(_ member: GroupMember) -> String {
-        let trimmed = member.fullName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return trimmed.isEmpty ? String(format: "user_format".localized, "\(member.userId)") : trimmed
+        if let resolved = member.resolvedFullName {
+            return resolved
+        }
+        return String(format: "user_format".localized, "\(member.userId)")
     }
 
     private func loadMembersIfNeeded() async {

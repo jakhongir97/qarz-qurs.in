@@ -688,3 +688,7 @@
 "label_default_pay_currency" = "Standart To'lov Valyutasi";
 "option_backend_default_currency" = "Backend Standarti";
 "subtitle_payment_currency_backend" = "To'lov preview va execute so'rovlariga qo'llanadi.";
+"payment_channel" = "To'lov kanali";
+"source_currency_optional" = "Manba valyutasi (ixtiyoriy)";
+"payment_already_paid_title" = "Allaqachon to'langan";
+"payment_already_paid_subtitle" = "Ushbu element uchun to'lov qolmagan.";

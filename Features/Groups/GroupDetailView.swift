@@ -305,8 +305,10 @@ private struct GroupProfileMemberRow: View {
     @Environment(\.colorScheme) private var colorScheme
 
     private var displayName: String {
-        let value = member.fullName?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return (value?.isEmpty == false) ? value! : String(format: "label_user_id".localized, member.userId)
+        if let resolved = member.resolvedFullName {
+            return resolved
+        }
+        return String(format: "label_user_id".localized, member.userId)
     }
 
     private var initials: String {

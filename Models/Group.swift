@@ -132,6 +132,8 @@ struct GroupResponse: Codable {
 struct GroupMember: Codable, Identifiable, Hashable {
     let userId: Int
     let fullName: String?
+    let firstName: String?
+    let lastName: String?
     let role: GroupRole
     let status: MemberStatus
     let joinedAt: String?
@@ -146,7 +148,101 @@ struct GroupMember: Codable, Identifiable, Hashable {
         case role, status
         case userId = "user_id"
         case fullName = "full_name"
+        case firstName = "first_name"
+        case lastName = "last_name"
         case joinedAt = "joined_at"
+        case user
+    }
+
+    enum UserKeys: String, CodingKey {
+        case id
+        case fullName = "full_name"
+        case firstName = "first_name"
+        case lastName = "last_name"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let userContainer = try? container.nestedContainer(keyedBy: UserKeys.self, forKey: .user)
+
+        let directUserId = Self.decodeIntIfPresent(from: container, forKey: .userId)
+        let nestedUserId = userContainer.flatMap { Self.decodeIntIfPresent(from: $0, forKey: .id) }
+        userId = directUserId ?? nestedUserId ?? 0
+
+        let directFullName = try container.decodeIfPresent(String.self, forKey: .fullName)
+        let nestedFullName = try userContainer?.decodeIfPresent(String.self, forKey: .fullName)
+
+        let directFirstName = try container.decodeIfPresent(String.self, forKey: .firstName)
+        let directLastName = try container.decodeIfPresent(String.self, forKey: .lastName)
+        let nestedFirstName = try userContainer?.decodeIfPresent(String.self, forKey: .firstName)
+        let nestedLastName = try userContainer?.decodeIfPresent(String.self, forKey: .lastName)
+
+        firstName = Self.cleanNamePart(directFirstName) ?? Self.cleanNamePart(nestedFirstName)
+        lastName = Self.cleanNamePart(directLastName) ?? Self.cleanNamePart(nestedLastName)
+        fullName = Self.composeFullName(
+            preferredFullName: directFullName ?? nestedFullName,
+            firstName: firstName,
+            lastName: lastName
+        )
+
+        role = (try? container.decode(GroupRole.self, forKey: .role)) ?? .member
+        status = (try? container.decode(MemberStatus.self, forKey: .status)) ?? .active
+        joinedAt = try container.decodeIfPresent(String.self, forKey: .joinedAt)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(userId, forKey: .userId)
+        try container.encodeIfPresent(fullName, forKey: .fullName)
+        try container.encodeIfPresent(firstName, forKey: .firstName)
+        try container.encodeIfPresent(lastName, forKey: .lastName)
+        try container.encode(role, forKey: .role)
+        try container.encode(status, forKey: .status)
+        try container.encodeIfPresent(joinedAt, forKey: .joinedAt)
+    }
+
+    var resolvedFullName: String? {
+        Self.composeFullName(
+            preferredFullName: fullName,
+            firstName: firstName,
+            lastName: lastName
+        )
+    }
+
+    private static func cleanNamePart(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    private static func composeFullName(
+        preferredFullName: String?,
+        firstName: String?,
+        lastName: String?
+    ) -> String? {
+        if let preferred = cleanNamePart(preferredFullName) {
+            return preferred
+        }
+
+        let parts = [firstName, lastName].compactMap { cleanNamePart($0) }
+        guard !parts.isEmpty else { return nil }
+        return parts.joined(separator: " ")
+    }
+
+    private static func decodeIntIfPresent<K: CodingKey>(
+        from container: KeyedDecodingContainer<K>,
+        forKey key: K
+    ) -> Int? {
+        if let value = try? container.decodeIfPresent(Int.self, forKey: key) {
+            return value
+        }
+        if let stringValue = try? container.decodeIfPresent(String.self, forKey: key) {
+            return Int(stringValue.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        if let doubleValue = try? container.decodeIfPresent(Double.self, forKey: key) {
+            return Int(doubleValue)
+        }
+        return nil
     }
 }
 
