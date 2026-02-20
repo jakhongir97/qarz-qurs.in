@@ -66,6 +66,9 @@ struct PayFlowView: View {
         if let preview = viewModel.preview, preview.amountLeft <= 0 {
             return true
         }
+        if let preview = viewModel.preview, preview.totalAllocated <= 0 {
+            return true
+        }
 
         guard let error = viewModel.errorMessage?
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -894,6 +897,10 @@ struct PayFlowView: View {
             sourceCurrencyCode: selectedSourceCurrencyCode
         )
         guard previewSucceeded else { return }
+        if let preview = viewModel.preview, preview.totalAllocated <= 0 {
+            viewModel.errorMessage = "payment_already_paid_subtitle".localized
+            return
+        }
 
         switch executionChannel {
         case .direct:

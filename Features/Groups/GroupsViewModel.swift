@@ -35,7 +35,7 @@ class GroupsViewModel: ObservableObject {
         errorMessage = nil
         
         do {
-            let response: GroupListResponse = try await APIClient.shared.request(.groups)
+            let response: GroupListResponse = try await APIClient.shared.request(.groups())
             let enriched = await enrichGroups(response.data)
             self.groups = enriched.groups
             self.balanceByGroupId = enriched.balances
@@ -59,7 +59,7 @@ class GroupsViewModel: ObservableObject {
                 "title": title,
                 "description": description ?? ""
             ]
-            let response: GroupResponse = try await APIClient.shared.request(.groups, method: "POST", body: body)
+            let response: GroupResponse = try await APIClient.shared.request(.groups(), method: "POST", body: body)
             self.groups.insert(response.data, at: 0)
             if let balance = makeBalance(owes: owes(for: response.data), gets: gets(for: response.data)) {
                 balanceByGroupId[response.data.id] = balance

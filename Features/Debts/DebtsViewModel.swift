@@ -11,6 +11,8 @@ class DebtsViewModel: ObservableObject {
     @Published private var draftAmountFallbackByDebtId: [Int: Int] = [:]
 
     let scope: ScopeContext
+    private let pageSize = 40
+    private let maxPages = 20
 
     init(scope: ScopeContext) {
         self.scope = scope
@@ -20,15 +22,68 @@ class DebtsViewModel: ObservableObject {
         isLoading = true
         errorMessage = nil
         do {
-            let response: DebtListResponse = try await APIClient.shared.request(listEndpoint())
-            self.debts = response.data
-            let debtIds = Set(response.data.map(\.id))
+            let fetchedDebts = try await fetchAllDebts()
+            self.debts = fetchedDebts
+            let debtIds = Set(fetchedDebts.map(\.id))
             draftAmountFallbackByDebtId = draftAmountFallbackByDebtId.filter { debtIds.contains($0.key) }
             isLoading = false
         } catch {
             isLoading = false
             errorMessage = error.localizedDescription
         }
+    }
+
+    private func fetchAllDebts() async throws -> [Debt] {
+        var merged: [Debt] = []
+        var seenIDs = Set<Int>()
+        var page = 1
+
+        while page <= maxPages {
+            let response: DebtListResponse = try await APIClient.shared.request(
+                listEndpoint(page: page, perPage: pageSize)
+            )
+            let appendedCount = appendUnique(response.data, to: &merged, seenIDs: &seenIDs)
+            let hasMore = resolveHasMore(
+                pagination: response.pagination,
+                fetchedCount: response.data.count,
+                appendedCount: appendedCount,
+                page: page
+            )
+            if !hasMore {
+                break
+            }
+            page += 1
+        }
+
+        return merged
+    }
+
+    private func appendUnique(
+        _ incoming: [Debt],
+        to target: inout [Debt],
+        seenIDs: inout Set<Int>
+    ) -> Int {
+        var appended = 0
+        for debt in incoming where seenIDs.insert(debt.id).inserted {
+            target.append(debt)
+            appended += 1
+        }
+        return appended
+    }
+
+    private func resolveHasMore(
+        pagination: APIPagination?,
+        fetchedCount: Int,
+        appendedCount: Int,
+        page: Int
+    ) -> Bool {
+        if let pagination {
+            return pagination.hasMorePages
+        }
+        if page > 1, appendedCount == 0 {
+            return false
+        }
+        return fetchedCount >= pageSize && fetchedCount > 0
     }
 
     func fetchDebtDetails(debtId: Int) async {
@@ -251,12 +306,12 @@ class DebtsViewModel: ObservableObject {
         }
     }
 
-    private func listEndpoint() -> APIEndpoints.Path {
+    private func listEndpoint(page: Int? = nil, perPage: Int? = nil) -> APIEndpoints.Path {
         switch scope {
         case .group(let groupId):
-            return .listDebts(groupId: groupId)
+            return .listDebts(groupId: groupId, page: page, perPage: perPage)
         case .pair(let pairId):
-            return .listPairDebts(pairId: pairId)
+            return .listPairDebts(pairId: pairId, page: page, perPage: perPage)
         }
     }
 

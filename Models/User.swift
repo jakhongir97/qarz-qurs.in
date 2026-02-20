@@ -230,20 +230,46 @@ struct APIPagination: Decodable, Hashable {
         case hasMorePages = "has_more_pages"
     }
 
+    init(
+        currentPage: Int,
+        perPage: Int,
+        lastPage: Int,
+        total: Int?,
+        from: Int?,
+        to: Int?,
+        hasMorePages: Bool? = nil
+    ) {
+        let normalizedCurrentPage = max(currentPage, 1)
+        let normalizedLastPage = max(lastPage, normalizedCurrentPage)
+
+        self.currentPage = normalizedCurrentPage
+        self.perPage = max(perPage, 0)
+        self.lastPage = normalizedLastPage
+        self.total = total
+        self.from = from
+        self.to = to
+        self.hasMorePages = hasMorePages ?? (normalizedCurrentPage < normalizedLastPage)
+    }
+
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        currentPage = Self.decodeIntIfPresent(from: container, forKey: .currentPage) ?? 1
-        perPage = Self.decodeIntIfPresent(from: container, forKey: .perPage) ?? 0
-        lastPage = Self.decodeIntIfPresent(from: container, forKey: .lastPage) ?? 1
+        currentPage = max(Self.decodeIntIfPresent(from: container, forKey: .currentPage) ?? 1, 1)
+        perPage = max(Self.decodeIntIfPresent(from: container, forKey: .perPage) ?? 0, 0)
+        let decodedLastPage = Self.decodeIntIfPresent(from: container, forKey: .lastPage)
         total = Self.decodeIntIfPresent(from: container, forKey: .total)
         from = Self.decodeIntIfPresent(from: container, forKey: .from)
         to = Self.decodeIntIfPresent(from: container, forKey: .to)
-
-        if let explicitHasMore = try? container.decodeIfPresent(Bool.self, forKey: .hasMorePages) {
-            hasMorePages = explicitHasMore ?? (currentPage < lastPage)
+        if let decodedLastPage, decodedLastPage > 0 {
+            lastPage = max(decodedLastPage, currentPage)
+        } else if let total, perPage > 0 {
+            let computedLastPage = Int(ceil(Double(total) / Double(perPage)))
+            lastPage = max(computedLastPage, currentPage)
         } else {
-            hasMorePages = currentPage < lastPage
+            lastPage = currentPage
         }
+
+        let explicitHasMore = Self.decodeBoolIfPresent(from: container, forKey: .hasMorePages)
+        hasMorePages = explicitHasMore ?? (currentPage < lastPage)
     }
 
     private static func decodeIntIfPresent<K: CodingKey>(
@@ -258,6 +284,29 @@ struct APIPagination: Decodable, Hashable {
         }
         if let doubleValue = try? container.decodeIfPresent(Double.self, forKey: key) {
             return Int(doubleValue)
+        }
+        return nil
+    }
+
+    private static func decodeBoolIfPresent<K: CodingKey>(
+        from container: KeyedDecodingContainer<K>,
+        forKey key: K
+    ) -> Bool? {
+        if let boolValue = try? container.decodeIfPresent(Bool.self, forKey: key) {
+            return boolValue
+        }
+        if let intValue = try? container.decodeIfPresent(Int.self, forKey: key) {
+            return intValue != 0
+        }
+        if let stringValue = try? container.decodeIfPresent(String.self, forKey: key) {
+            switch stringValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+            case "1", "true", "yes":
+                return true
+            case "0", "false", "no":
+                return false
+            default:
+                return nil
+            }
         }
         return nil
     }

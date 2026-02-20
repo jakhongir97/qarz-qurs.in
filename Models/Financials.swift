@@ -305,8 +305,15 @@ struct ExpenseParticipant: Codable, Identifiable, Hashable {
     }
 }
 
-struct ExpenseListResponse: Codable {
+struct ExpenseListResponse: Decodable {
     let data: [Expense]
+    let pagination: APIPagination?
+
+    init(from decoder: Decoder) throws {
+        let payload = try FlexibleListPayload<Expense>(from: decoder)
+        data = payload.items
+        pagination = payload.pagination
+    }
 }
 
 struct ExpenseResponse: Codable {
@@ -500,10 +507,182 @@ enum ParticipantStatus: Int, Codable {
     }
 }
 
-struct DebtListResponse: Codable {
+struct DebtListResponse: Decodable {
     let data: [Debt]
+    let pagination: APIPagination?
+
+    init(from decoder: Decoder) throws {
+        let payload = try FlexibleListPayload<Debt>(from: decoder)
+        data = payload.items
+        pagination = payload.pagination
+    }
 }
 
 struct DebtResponse: Codable {
     let data: Debt
+}
+
+private struct FlexibleListPayload<Element: Decodable>: Decodable {
+    let items: [Element]
+    let pagination: APIPagination?
+
+    private enum CodingKeys: String, CodingKey {
+        case data
+        case items
+        case pagination
+        case currentPage = "current_page"
+        case perPage = "per_page"
+        case lastPage = "last_page"
+        case total
+        case from
+        case to
+        case hasMorePages = "has_more_pages"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+
+        if let directData = try? container.decode([Element].self, forKey: .data) {
+            items = directData
+            pagination = Self.decodePagination(from: container)
+            return
+        }
+
+        if let nestedData = try? container.decode(NestedCollection<Element>.self, forKey: .data) {
+            items = nestedData.items
+            pagination = nestedData.pagination ?? Self.decodePagination(from: container)
+            return
+        }
+
+        if let directItems = try? container.decode([Element].self, forKey: .items) {
+            items = directItems
+            pagination = Self.decodePagination(from: container)
+            return
+        }
+
+        let fallback = try NestedCollection<Element>(from: decoder)
+        items = fallback.items
+        pagination = fallback.pagination
+    }
+
+    private static func decodePagination(
+        from container: KeyedDecodingContainer<CodingKeys>
+    ) -> APIPagination? {
+        if let pagination = try? container.decodeIfPresent(APIPagination.self, forKey: .pagination) {
+            return pagination
+        }
+
+        let currentPage = decodeIntIfPresent(from: container, forKey: .currentPage)
+        let perPage = decodeIntIfPresent(from: container, forKey: .perPage)
+        let lastPage = decodeIntIfPresent(from: container, forKey: .lastPage)
+        let total = decodeIntIfPresent(from: container, forKey: .total)
+        let from = decodeIntIfPresent(from: container, forKey: .from)
+        let to = decodeIntIfPresent(from: container, forKey: .to)
+        let hasMorePages = decodeBoolIfPresent(from: container, forKey: .hasMorePages)
+
+        guard currentPage != nil || perPage != nil || lastPage != nil || total != nil || hasMorePages != nil else {
+            return nil
+        }
+
+        return APIPagination(
+            currentPage: currentPage ?? 1,
+            perPage: perPage ?? 0,
+            lastPage: lastPage ?? (currentPage ?? 1),
+            total: total,
+            from: from,
+            to: to,
+            hasMorePages: hasMorePages
+        )
+    }
+
+    fileprivate static func decodeIntIfPresent<K: CodingKey>(
+        from container: KeyedDecodingContainer<K>,
+        forKey key: K
+    ) -> Int? {
+        if let intValue = try? container.decodeIfPresent(Int.self, forKey: key) {
+            return intValue
+        }
+        if let stringValue = try? container.decodeIfPresent(String.self, forKey: key) {
+            return Int(stringValue.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        if let doubleValue = try? container.decodeIfPresent(Double.self, forKey: key) {
+            return Int(doubleValue)
+        }
+        return nil
+    }
+
+    fileprivate static func decodeBoolIfPresent<K: CodingKey>(
+        from container: KeyedDecodingContainer<K>,
+        forKey key: K
+    ) -> Bool? {
+        if let boolValue = try? container.decodeIfPresent(Bool.self, forKey: key) {
+            return boolValue
+        }
+        if let intValue = try? container.decodeIfPresent(Int.self, forKey: key) {
+            return intValue != 0
+        }
+        if let stringValue = try? container.decodeIfPresent(String.self, forKey: key) {
+            switch stringValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+            case "1", "true", "yes":
+                return true
+            case "0", "false", "no":
+                return false
+            default:
+                return nil
+            }
+        }
+        return nil
+    }
+}
+
+private struct NestedCollection<Element: Decodable>: Decodable {
+    let items: [Element]
+    let pagination: APIPagination?
+
+    private enum CodingKeys: String, CodingKey {
+        case data
+        case items
+        case pagination
+        case currentPage = "current_page"
+        case perPage = "per_page"
+        case lastPage = "last_page"
+        case total
+        case from
+        case to
+        case hasMorePages = "has_more_pages"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        items = (try? container.decode([Element].self, forKey: .items))
+            ?? (try? container.decode([Element].self, forKey: .data))
+            ?? []
+
+        if let nestedPagination = try? container.decodeIfPresent(APIPagination.self, forKey: .pagination) {
+            pagination = nestedPagination
+            return
+        }
+
+        let currentPage = FlexibleListPayload<Element>.decodeIntIfPresent(from: container, forKey: .currentPage)
+        let perPage = FlexibleListPayload<Element>.decodeIntIfPresent(from: container, forKey: .perPage)
+        let lastPage = FlexibleListPayload<Element>.decodeIntIfPresent(from: container, forKey: .lastPage)
+        let total = FlexibleListPayload<Element>.decodeIntIfPresent(from: container, forKey: .total)
+        let from = FlexibleListPayload<Element>.decodeIntIfPresent(from: container, forKey: .from)
+        let to = FlexibleListPayload<Element>.decodeIntIfPresent(from: container, forKey: .to)
+        let hasMorePages = FlexibleListPayload<Element>.decodeBoolIfPresent(from: container, forKey: .hasMorePages)
+
+        if currentPage != nil || perPage != nil || lastPage != nil || total != nil || hasMorePages != nil {
+            pagination = APIPagination(
+                currentPage: currentPage ?? 1,
+                perPage: perPage ?? 0,
+                lastPage: lastPage ?? (currentPage ?? 1),
+                total: total,
+                from: from,
+                to: to,
+                hasMorePages: hasMorePages
+            )
+        } else {
+            pagination = nil
+        }
+    }
 }

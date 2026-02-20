@@ -5,6 +5,8 @@ private struct PairTargetedPayRequest: Identifiable {
     let id = UUID()
     let target: PayTarget
     let defaultAmount: Int?
+    let defaultPayCurrencyCode: String?
+    let defaultSourceCurrencyCode: String?
 }
 
 struct PairChatView: View {
@@ -12,6 +14,7 @@ struct PairChatView: View {
     @StateObject private var viewModel: PairDetailViewModel
     @StateObject private var debtsViewModel: DebtsViewModel
     @StateObject private var expensesViewModel: ExpensesViewModel
+    @StateObject private var payViewModel: PayViewModel
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var appState: AppState
     @Environment(\.scenePhase) private var scenePhase
@@ -23,6 +26,7 @@ struct PairChatView: View {
     @State private var intentError: String?
     @State private var isSubmittingIntent = false
     @State private var selectedSummary: ChatSummaryItem?
+    @State private var pendingTargetedPayRequest: PairTargetedPayRequest?
     @State private var targetedPayRequest: PairTargetedPayRequest?
     @State private var showCreateExpenseSheet = false
     @State private var showCreateDebtSheet = false
@@ -36,6 +40,7 @@ struct PairChatView: View {
         _viewModel = StateObject(wrappedValue: PairDetailViewModel(pairId: pairId))
         _debtsViewModel = StateObject(wrappedValue: DebtsViewModel(scope: .pair(pairId)))
         _expensesViewModel = StateObject(wrappedValue: ExpensesViewModel(scope: .pair(pairId)))
+        _payViewModel = StateObject(wrappedValue: PayViewModel(scope: .pair(pairId)))
     }
 
     private var titleText: String {
@@ -157,7 +162,9 @@ struct PairChatView: View {
                 onSend: handleSend
             )
         }
-        .sheet(item: $selectedSummary) { summary in
+        .sheet(item: $selectedSummary, onDismiss: {
+            presentPendingTargetedPayIfNeeded()
+        }) { summary in
             ChatItemSummarySheet(summary: summary)
         }
         .sheet(item: $targetedPayRequest, onDismiss: {
@@ -168,7 +175,9 @@ struct PairChatView: View {
                 allowTargetSelection: false,
                 defaultAmount: request.defaultAmount,
                 defaultMode: .target,
-                fixedTarget: request.target
+                fixedTarget: request.target,
+                defaultPayCurrencyCode: request.defaultPayCurrencyCode,
+                defaultSourceCurrencyCode: request.defaultSourceCurrencyCode
             )
         }
         .sheet(isPresented: $showIntentSheet) {
@@ -201,7 +210,7 @@ struct PairChatView: View {
         }) {
             CreatePairDebtView(viewModel: debtsViewModel)
         }
-        .refreshable { await viewModel.fetchPairDetails() }
+        .refreshable { await refreshPairDetailsNow() }
         .onAppear {
             refreshPairDetails()
         }
@@ -237,13 +246,13 @@ struct PairChatView: View {
                             let finalizeAction: (() async -> Bool)? = canFinalize ? {
                                 let success = await expensesViewModel.finalizeExpense(expenseId: expense.id)
                                 if success {
-                                    await viewModel.fetchPairDetails()
+                                    await refreshPairDetailsNow()
                                 }
                                 return success
                             } : nil
                             let payAction: (() -> Void)? = canPay ? {
+                                pendingTargetedPayRequest = makeTargetedPayRequest(for: expense)
                                 selectedSummary = nil
-                                targetedPayRequest = makeTargetedPayRequest(for: expense)
                             } : nil
                             selectedSummary = ChatSummaryItem(
                                 id: "expense-\(expense.id)",
@@ -289,13 +298,13 @@ struct PairChatView: View {
                             let finalizeAction: (() async -> Bool)? = canFinalize ? {
                                 let success = await debtsViewModel.finalizeDebt(debtId: debt.id)
                                 if success {
-                                    await viewModel.fetchPairDetails()
+                                    await refreshPairDetailsNow()
                                 }
                                 return success
                             } : nil
                             let payAction: (() -> Void)? = canPay ? {
+                                pendingTargetedPayRequest = makeTargetedPayRequest(for: debt)
                                 selectedSummary = nil
-                                targetedPayRequest = makeTargetedPayRequest(for: debt)
                             } : nil
                             selectedSummary = ChatSummaryItem(
                                 id: "debt-\(debt.id)",
@@ -575,6 +584,9 @@ struct PairChatView: View {
     }
 
     private func payableAmount(for expense: Expense) -> Int? {
+        if let remaining = targetRemainingAmount(sourceType: .expense, sourceId: expense.id) {
+            return remaining
+        }
         guard let currentUserId,
               let net = netAmount(for: expense, userId: currentUserId),
               net < 0 else { return nil }
@@ -582,6 +594,9 @@ struct PairChatView: View {
     }
 
     private func payableAmount(for debt: Debt) -> Int? {
+        if let remaining = targetRemainingAmount(sourceType: .debt, sourceId: debt.id) {
+            return remaining
+        }
         guard let currentUserId,
               let net = netAmount(for: debt, userId: currentUserId) else { return nil }
         if net < 0 { return -net }
@@ -593,16 +608,22 @@ struct PairChatView: View {
     }
 
     private func makeTargetedPayRequest(for expense: Expense) -> PairTargetedPayRequest {
-        PairTargetedPayRequest(
+        let currencyCode = expenseCurrencyCode(expense)
+        return PairTargetedPayRequest(
             target: PayTarget(sourceType: .expense, sourceId: expense.id),
-            defaultAmount: payableAmount(for: expense)
+            defaultAmount: payableAmount(for: expense),
+            defaultPayCurrencyCode: currencyCode,
+            defaultSourceCurrencyCode: currencyCode
         )
     }
 
     private func makeTargetedPayRequest(for debt: Debt) -> PairTargetedPayRequest {
-        PairTargetedPayRequest(
+        let currencyCode = debtCurrencyCode(debt)
+        return PairTargetedPayRequest(
             target: PayTarget(sourceType: .debt, sourceId: debt.id),
-            defaultAmount: payableAmount(for: debt)
+            defaultAmount: payableAmount(for: debt),
+            defaultPayCurrencyCode: currencyCode,
+            defaultSourceCurrencyCode: currencyCode
         )
     }
 
@@ -716,8 +737,33 @@ struct PairChatView: View {
 
     private func refreshPairDetails() {
         Task {
-            await viewModel.fetchPairDetails()
+            await refreshPairDetailsNow()
         }
+    }
+
+    private func refreshPairDetailsNow() async {
+        async let pairDetails: Void = viewModel.fetchPairDetails()
+        async let payTargets: Void = payViewModel.fetchTargetOptions(forceRefresh: true)
+        _ = await (pairDetails, payTargets)
+    }
+
+    private func targetRemainingAmount(sourceType: ObligationSourceType, sourceId: Int) -> Int? {
+        guard let option = payViewModel.targetOptions.first(where: { option in
+            option.sourceType == sourceType && option.sourceId == sourceId
+        }) else {
+            return nil
+        }
+        let remaining = max(option.remainingAmount, 0)
+        return remaining > 0 ? remaining : nil
+    }
+
+    private func presentPendingTargetedPayIfNeeded() {
+        guard let pending = pendingTargetedPayRequest else { return }
+        guard targetedPayRequest == nil else { return }
+        guard !showPaySheet, !showIntentSheet, !showCreateExpenseSheet, !showCreateDebtSheet else { return }
+
+        pendingTargetedPayRequest = nil
+        targetedPayRequest = pending
     }
 
     private func handleKeyboardFrameChange(_ notification: Notification, scrollProxy: ScrollViewProxy) {

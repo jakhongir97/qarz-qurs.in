@@ -13,6 +13,8 @@ class ExpensesViewModel: ObservableObject {
 
     let scope: ScopeContext
     private let iso8601Formatter = ISO8601DateFormatter()
+    private let pageSize = 40
+    private let maxPages = 20
 
     init(scope: ScopeContext) {
         self.scope = scope
@@ -23,14 +25,66 @@ class ExpensesViewModel: ObservableObject {
         errorMessage = nil
 
         do {
-            let response: ExpenseListResponse = try await APIClient.shared.request(listEndpoint())
-            self.expenses = response.data
+            self.expenses = try await fetchAllExpenses()
             pruneParticipantOverrides()
             isLoading = false
         } catch {
             isLoading = false
             errorMessage = error.localizedDescription
         }
+    }
+
+    private func fetchAllExpenses() async throws -> [Expense] {
+        var merged: [Expense] = []
+        var seenIDs = Set<Int>()
+        var page = 1
+
+        while page <= maxPages {
+            let response: ExpenseListResponse = try await APIClient.shared.request(
+                listEndpoint(page: page, perPage: pageSize)
+            )
+            let appendedCount = appendUnique(response.data, to: &merged, seenIDs: &seenIDs)
+            let hasMore = resolveHasMore(
+                pagination: response.pagination,
+                fetchedCount: response.data.count,
+                appendedCount: appendedCount,
+                page: page
+            )
+            if !hasMore {
+                break
+            }
+            page += 1
+        }
+
+        return merged
+    }
+
+    private func appendUnique(
+        _ incoming: [Expense],
+        to target: inout [Expense],
+        seenIDs: inout Set<Int>
+    ) -> Int {
+        var appended = 0
+        for expense in incoming where seenIDs.insert(expense.id).inserted {
+            target.append(expense)
+            appended += 1
+        }
+        return appended
+    }
+
+    private func resolveHasMore(
+        pagination: APIPagination?,
+        fetchedCount: Int,
+        appendedCount: Int,
+        page: Int
+    ) -> Bool {
+        if let pagination {
+            return pagination.hasMorePages
+        }
+        if page > 1, appendedCount == 0 {
+            return false
+        }
+        return fetchedCount >= pageSize && fetchedCount > 0
     }
 
     func fetchExpenseDetails(expenseId: Int) async {
@@ -245,12 +299,12 @@ class ExpensesViewModel: ObservableObject {
         }
     }
 
-    private func listEndpoint() -> APIEndpoints.Path {
+    private func listEndpoint(page: Int? = nil, perPage: Int? = nil) -> APIEndpoints.Path {
         switch scope {
         case .group(let groupId):
-            return .listExpenses(groupId: groupId)
+            return .listExpenses(groupId: groupId, page: page, perPage: perPage)
         case .pair(let pairId):
-            return .listPairExpenses(pairId: pairId)
+            return .listPairExpenses(pairId: pairId, page: page, perPage: perPage)
         }
     }
 

@@ -310,6 +310,7 @@ struct ChatItemSummarySheet: View {
     @State private var canPay: Bool
     @State private var isSubmitting = false
     @State private var errorMessage: String?
+    @State private var hasTriggeredPay = false
 
     init(summary: ChatSummaryItem) {
         self.summary = summary
@@ -416,9 +417,11 @@ struct ChatItemSummarySheet: View {
     }
 
     private func pay(using action: @escaping () -> Void) {
+        guard !hasTriggeredPay else { return }
+        hasTriggeredPay = true
         canPay = false
         dismiss()
-        DispatchQueue.main.async {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
             action()
         }
     }

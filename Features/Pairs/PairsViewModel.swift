@@ -12,6 +12,8 @@ class PairsViewModel: ObservableObject {
     private static var cachedBalanceByPairId: [Int: (owes: Int, gets: Int)] = [:]
     private static var cacheTimestamp: Date?
     private static let cacheTTL: TimeInterval = 45
+    private let pageSize = 40
+    private let maxPages = 20
 
     init() {
         if !Self.cachedPairs.isEmpty {
@@ -32,8 +34,8 @@ class PairsViewModel: ObservableObject {
         isLoading = pairs.isEmpty
         errorMessage = nil
         do {
-            let response: PairListResponse = try await APIClient.shared.request(.pairs)
-            let enriched = await enrichPairs(response.data)
+            let allPairs = try await fetchAllPairs()
+            let enriched = await enrichPairs(allPairs)
             pairs = enriched.pairs
             balanceByPairId = enriched.balances
             hasLoaded = true
@@ -101,6 +103,59 @@ class PairsViewModel: ObservableObject {
         }
 
         return (enrichedPairs, balances)
+    }
+
+    private func fetchAllPairs() async throws -> [Pair] {
+        var merged: [Pair] = []
+        var seenIDs = Set<Int>()
+        var page = 1
+
+        while page <= maxPages {
+            let response: PairListResponse = try await APIClient.shared.request(
+                .pairs(page: page, perPage: pageSize)
+            )
+            let appendedCount = appendUnique(response.data, to: &merged, seenIDs: &seenIDs)
+            let hasMore = resolveHasMore(
+                pagination: response.pagination,
+                fetchedCount: response.data.count,
+                appendedCount: appendedCount,
+                page: page
+            )
+            if !hasMore {
+                break
+            }
+            page += 1
+        }
+
+        return merged
+    }
+
+    private func appendUnique(
+        _ incoming: [Pair],
+        to target: inout [Pair],
+        seenIDs: inout Set<Int>
+    ) -> Int {
+        var appended = 0
+        for pair in incoming where seenIDs.insert(pair.id).inserted {
+            target.append(pair)
+            appended += 1
+        }
+        return appended
+    }
+
+    private func resolveHasMore(
+        pagination: APIPagination?,
+        fetchedCount: Int,
+        appendedCount: Int,
+        page: Int
+    ) -> Bool {
+        if let pagination {
+            return pagination.hasMorePages
+        }
+        if page > 1, appendedCount == 0 {
+            return false
+        }
+        return fetchedCount >= pageSize && fetchedCount > 0
     }
 
     private func makeBalance(owes: Int?, gets: Int?) -> (owes: Int, gets: Int)? {

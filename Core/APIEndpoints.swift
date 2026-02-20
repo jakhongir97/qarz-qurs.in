@@ -35,23 +35,23 @@ struct APIEndpoints {
         case syncContacts
         case inviteContact
         case acceptInvite
-        case groups
+        case groups(page: Int? = nil, perPage: Int? = nil)
         case group(id: Int)
         case groupMembers(groupId: Int)
         case addGroupMembers(groupId: Int)
         case leaveGroup(groupId: Int)
         case archiveGroup(groupId: Int)
-        case listExpenses(groupId: Int)
+        case listExpenses(groupId: Int, page: Int? = nil, perPage: Int? = nil)
         case createExpense(groupId: Int)
         case expense(groupId: Int, expenseId: Int)
         case finalizeExpense(groupId: Int, expenseId: Int)
         case expensePayments(groupId: Int, expenseId: Int)
         case closeExpense(groupId: Int, expenseId: Int)
-        case listDebts(groupId: Int)
+        case listDebts(groupId: Int, page: Int? = nil, perPage: Int? = nil)
         case createDebt(groupId: Int)
         case debtDetails(groupId: Int, debtId: Int)
         case finalizeDebt(groupId: Int, debtId: Int)
-        case listBundles(groupId: Int)
+        case listBundles(groupId: Int, page: Int? = nil, perPage: Int? = nil)
         case createBundle(groupId: Int)
         case bundle(groupId: Int, bundleId: Int)
         case finalizeBundle(groupId: Int, bundleId: Int)
@@ -59,17 +59,17 @@ struct APIEndpoints {
         case bundleObligations(groupId: Int, bundleId: Int)
         case groupPayPreview(groupId: Int)
         case groupPayExecute(groupId: Int)
-        case pairs
+        case pairs(page: Int? = nil, perPage: Int? = nil)
         case pair(id: Int)
         case pairWith(userId: Int)
         case pairDue(pairId: Int)
-        case listPairExpenses(pairId: Int)
+        case listPairExpenses(pairId: Int, page: Int? = nil, perPage: Int? = nil)
         case createPairExpense(pairId: Int)
         case pairExpense(pairId: Int, expenseId: Int)
         case finalizePairExpense(pairId: Int, expenseId: Int)
         case pairExpensePayments(pairId: Int, expenseId: Int)
         case closePairExpense(pairId: Int, expenseId: Int)
-        case listPairDebts(pairId: Int)
+        case listPairDebts(pairId: Int, page: Int? = nil, perPage: Int? = nil)
         case createPairDebt(pairId: Int)
         case pairDebt(pairId: Int, debtId: Int)
         case finalizePairDebt(pairId: Int, debtId: Int)
@@ -98,23 +98,23 @@ struct APIEndpoints {
             case .syncContacts: return "/contacts/sync"
             case .inviteContact: return "/contacts/invite"
             case .acceptInvite: return "/invites/accept"
-            case .groups: return "/groups"
+            case .groups(_, _): return "/groups"
             case .group(let id): return "/groups/\(id)"
             case .groupMembers(let groupId): return "/groups/\(groupId)/members"
             case .addGroupMembers(let groupId): return "/groups/\(groupId)/members"
             case .leaveGroup(let groupId): return "/groups/\(groupId)/leave"
             case .archiveGroup(let groupId): return "/groups/\(groupId)/archive"
-            case .listExpenses(let groupId): return "/groups/\(groupId)/expenses"
+            case .listExpenses(let groupId, _, _): return "/groups/\(groupId)/expenses"
             case .createExpense(let groupId): return "/groups/\(groupId)/expenses"
             case .expense(let groupId, let expenseId): return "/groups/\(groupId)/expenses/\(expenseId)"
             case .finalizeExpense(let groupId, let expenseId): return "/groups/\(groupId)/expenses/\(expenseId)/finalize"
             case .expensePayments(let groupId, let expenseId): return "/groups/\(groupId)/expenses/\(expenseId)/payments"
             case .closeExpense(let groupId, let expenseId): return "/groups/\(groupId)/expenses/\(expenseId)/close"
-            case .listDebts(let groupId): return "/groups/\(groupId)/debts"
+            case .listDebts(let groupId, _, _): return "/groups/\(groupId)/debts"
             case .createDebt(let groupId): return "/groups/\(groupId)/debts"
             case .debtDetails(let groupId, let debtId): return "/groups/\(groupId)/debts/\(debtId)"
             case .finalizeDebt(let groupId, let debtId): return "/groups/\(groupId)/debts/\(debtId)/finalize"
-            case .listBundles(let groupId): return "/groups/\(groupId)/expense-bundles"
+            case .listBundles(let groupId, _, _): return "/groups/\(groupId)/expense-bundles"
             case .createBundle(let groupId): return "/groups/\(groupId)/expense-bundles"
             case .bundle(let groupId, let bundleId): return "/groups/\(groupId)/expense-bundles/\(bundleId)"
             case .finalizeBundle(let groupId, let bundleId): return "/groups/\(groupId)/expense-bundles/\(bundleId)/finalize"
@@ -122,17 +122,17 @@ struct APIEndpoints {
             case .bundleObligations(let groupId, let bundleId): return "/groups/\(groupId)/expense-bundles/\(bundleId)/obligations"
             case .groupPayPreview(let groupId): return "/groups/\(groupId)/pay/preview"
             case .groupPayExecute(let groupId): return "/groups/\(groupId)/pay"
-            case .pairs: return "/pairs"
+            case .pairs(_, _): return "/pairs"
             case .pair(let id): return "/pairs/\(id)"
             case .pairWith(let userId): return "/pairs/with/\(userId)"
             case .pairDue(let pairId): return "/pairs/\(pairId)/due"
-            case .listPairExpenses(let pairId): return "/pairs/\(pairId)/expenses"
+            case .listPairExpenses(let pairId, _, _): return "/pairs/\(pairId)/expenses"
             case .createPairExpense(let pairId): return "/pairs/\(pairId)/expenses"
             case .pairExpense(let pairId, let expenseId): return "/pairs/\(pairId)/expenses/\(expenseId)"
             case .finalizePairExpense(let pairId, let expenseId): return "/pairs/\(pairId)/expenses/\(expenseId)/finalize"
             case .pairExpensePayments(let pairId, let expenseId): return "/pairs/\(pairId)/expenses/\(expenseId)/payments"
             case .closePairExpense(let pairId, let expenseId): return "/pairs/\(pairId)/expenses/\(expenseId)/close"
-            case .listPairDebts(let pairId): return "/pairs/\(pairId)/debts"
+            case .listPairDebts(let pairId, _, _): return "/pairs/\(pairId)/debts"
             case .createPairDebt(let pairId): return "/pairs/\(pairId)/debts"
             case .pairDebt(let pairId, let debtId): return "/pairs/\(pairId)/debts/\(debtId)"
             case .finalizePairDebt(let pairId, let debtId): return "/pairs/\(pairId)/debts/\(debtId)/finalize"
@@ -148,6 +148,17 @@ struct APIEndpoints {
         }
 
         private var queryItems: [URLQueryItem] {
+            func paginationQueryItems(page: Int?, perPage: Int?) -> [URLQueryItem] {
+                var items: [URLQueryItem] = []
+                if let page, page > 0 {
+                    items.append(URLQueryItem(name: "page", value: "\(page)"))
+                }
+                if let perPage, perPage > 0 {
+                    items.append(URLQueryItem(name: "per_page", value: "\(perPage)"))
+                }
+                return items
+            }
+
             switch self {
             case .meBalances(let type, let sourceType, let sourceId, let page, let perPage):
                 var items = [URLQueryItem(name: "type", value: type.rawValue)]
@@ -164,6 +175,20 @@ struct APIEndpoints {
                     items.append(URLQueryItem(name: "per_page", value: "\(perPage)"))
                 }
                 return items
+            case .groups(let page, let perPage):
+                return paginationQueryItems(page: page, perPage: perPage)
+            case .listExpenses(_, let page, let perPage):
+                return paginationQueryItems(page: page, perPage: perPage)
+            case .listDebts(_, let page, let perPage):
+                return paginationQueryItems(page: page, perPage: perPage)
+            case .listBundles(_, let page, let perPage):
+                return paginationQueryItems(page: page, perPage: perPage)
+            case .pairs(let page, let perPage):
+                return paginationQueryItems(page: page, perPage: perPage)
+            case .listPairExpenses(_, let page, let perPage):
+                return paginationQueryItems(page: page, perPage: perPage)
+            case .listPairDebts(_, let page, let perPage):
+                return paginationQueryItems(page: page, perPage: perPage)
             default:
                 return []
             }
