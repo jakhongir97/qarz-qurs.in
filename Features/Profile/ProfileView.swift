@@ -150,19 +150,6 @@ struct ProfileView: View {
                     }
                     .labelsHidden()
                     .pickerStyle(.menu)
-
-                    if currencyViewModel.isLoading {
-                        HStack(spacing: 8) {
-                            ProgressView()
-                            Text("loading".localized)
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(.secondary)
-                        }
-                    } else if let errorMessage = currencyViewModel.errorMessage {
-                        Text(errorMessage)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(.red)
-                    }
                 }
                 .padding(.vertical, 4)
             }
@@ -241,8 +228,6 @@ struct ProfileView: View {
         .preferredColorScheme(AppTheme(rawValue: appThemeRaw)?.colorScheme)
         .task {
             currencyViewModel.applyStoredCurrencyCodes(from: supportedCurrencyCodesStorage)
-            await currencyViewModel.fetchCurrencyCodes()
-            supportedCurrencyCodesStorage = currencyViewModel.currencyCodes.joined(separator: ",")
             if preferredPayCurrencyCode != "DEFAULT",
                !currencyViewModel.currencyCodes.contains(preferredPayCurrencyCode) {
                 preferredPayCurrencyCode = "DEFAULT"
@@ -331,8 +316,6 @@ struct ProfileView: View {
 @MainActor
 private final class ProfileCurrencyViewModel: ObservableObject {
     @Published var currencyCodes: [String] = ["UZS", "USD"]
-    @Published var isLoading = false
-    @Published var errorMessage: String?
 
     func applyStoredCurrencyCodes(from storageValue: String) {
         let parsed = storageValue
@@ -342,24 +325,6 @@ private final class ProfileCurrencyViewModel: ObservableObject {
 
         if !parsed.isEmpty {
             currencyCodes = Array(Set(parsed)).sorted()
-        }
-    }
-
-    func fetchCurrencyCodes() async {
-        guard !isLoading else { return }
-        isLoading = true
-        errorMessage = nil
-
-        do {
-            let response: AppEnumsResponse = try await APIClient.shared.request(.enums)
-            let fetchedCodes = response.currencyCodes
-            if !fetchedCodes.isEmpty {
-                currencyCodes = fetchedCodes
-            }
-            isLoading = false
-        } catch {
-            isLoading = false
-            errorMessage = error.localizedDescription
         }
     }
 }

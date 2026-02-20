@@ -274,7 +274,6 @@ struct GroupDetailChatView: View {
                         let outgoing = expense.creatorId == currentUserId
                         let detail = expenseDetail(for: expense)
                         let participantTags = participantTags(for: expense)
-                        let splitParticipants = splitParticipantTags(for: expense)
                         Button {
                             let canFinalize = expense.status == .draft && expense.creatorId == currentUserId
                             let canPay = expense.status == .finalized && payableAmount(for: expense) != nil
@@ -320,7 +319,6 @@ struct GroupDetailChatView: View {
                                 cardType: .expense,
                                 cardStatus: MoneyChatCardStatus(expenseStatus: expense.status),
                                 participantTags: participantTags,
-                                compactParticipantTags: splitParticipants,
                                 timestamp: timeLabel(expense.createdAt),
                                 isOutgoing: outgoing
                             )
@@ -520,21 +518,6 @@ struct GroupDetailChatView: View {
         }
 
         return creatorFilteredTags(tags, creatorId: expense.creatorId)
-    }
-
-    private func splitParticipantTags(for expense: Expense) -> [MoneyChatParticipantTag] {
-        let participantNameById = Dictionary(
-            expense.participants?.map { ($0.userId, $0.fullName) } ?? [],
-            uniquingKeysWith: { first, second in
-                (first?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false) ? first : second
-            }
-        )
-
-        return deduplicatedParticipantTags(
-            splitParticipantUserIds(for: expense).map { userId in
-                participantTag(userId: userId, preferredName: participantNameById[userId] ?? nil)
-            }
-        )
     }
 
     private func splitParticipantUserIds(for expense: Expense) -> [Int] {
@@ -1078,11 +1061,14 @@ struct GroupDetailChatView: View {
     private var groupNetByCurrency: [String: Int] {
         guard let group = viewModel.group else { return [:] }
 
+        let takesByCurrency = group.currentUserTakesByCurrency ?? group.currentUserObligations?.takesByCurrency ?? [:]
+        let owesByCurrency = group.currentUserOwesByCurrency ?? group.currentUserObligations?.owesByCurrency ?? [:]
+
         var net: [String: Int] = [:]
-        for (code, amount) in group.currentUserTakesByCurrency ?? [:] where amount != 0 {
+        for (code, amount) in takesByCurrency where amount != 0 {
             net[code, default: 0] += amount
         }
-        for (code, amount) in group.currentUserOwesByCurrency ?? [:] where amount != 0 {
+        for (code, amount) in owesByCurrency where amount != 0 {
             net[code, default: 0] -= amount
         }
         return net.filter { $0.value != 0 }
@@ -1098,19 +1084,17 @@ struct GroupDetailChatView: View {
 
     private var groupSummaryCurrencyCode: String? {
         if let group = viewModel.group {
-            let owesCodes = group.currentUserOwesByCurrency.map { Array($0.keys) } ?? []
-            let takesCodes = group.currentUserTakesByCurrency.map { Array($0.keys) } ?? []
+            let owesCodes = Array((group.currentUserOwesByCurrency ?? group.currentUserObligations?.owesByCurrency ?? [:]).keys)
+            let takesCodes = Array((group.currentUserTakesByCurrency ?? group.currentUserObligations?.takesByCurrency ?? [:]).keys)
             let byCurrencyCodes = Set(owesCodes + takesCodes)
             if byCurrencyCodes.count == 1 {
                 return byCurrencyCodes.first
             }
+            if byCurrencyCodes.isEmpty {
+                return MoneyCodec.normalizedCurrencyCode(group.currentUserObligations?.currencyCode)
+            }
         }
-
-        let expenseCodes = viewModel.expenses.compactMap { expenseCurrencyCode($0) }
-        let debtCodes = viewModel.debts.compactMap { debtCurrencyCode($0) }
-        let bundleCodes = viewModel.bundles.compactMap { bundleCurrencyCode($0) }
-        let codes = Set(expenseCodes + debtCodes + bundleCodes)
-        return codes.count == 1 ? codes.first : nil
+        return nil
     }
 
     private var groupOpenItemCount: Int {

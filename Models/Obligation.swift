@@ -11,6 +11,7 @@ struct Obligation: Codable, Identifiable, Hashable {
     let payerId: Int?
     let recipientId: Int?
     let amount: String
+    let currencyCode: String?
     let status: ObligationStatus
     let createdAt: String
     
@@ -21,6 +22,7 @@ struct Obligation: Codable, Identifiable, Hashable {
         case scopeId = "scope_id"
         case payerId = "payer_id"
         case recipientId = "recipient_id"
+        case currencyCode = "currency_code"
         case createdAt = "created_at"
     }
 }

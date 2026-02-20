@@ -13,15 +13,10 @@ final class APIToolsViewModel: ObservableObject {
         infoMessage = nil
         errorMessage = nil
 
-        do {
-            let response: AppEnumsResponse = try await APIClient.shared.request(.enums)
-            enums = response
-            infoMessage = "Enums synced from server."
-            isLoadingEnums = false
-        } catch {
-            isLoadingEnums = false
-            errorMessage = readableMessage(for: error)
-        }
+        // Enums endpoint calls are disabled in-app.
+        enums = nil
+        infoMessage = "Enums endpoint call is disabled."
+        isLoadingEnums = false
     }
 
     func resetDatabase() async {

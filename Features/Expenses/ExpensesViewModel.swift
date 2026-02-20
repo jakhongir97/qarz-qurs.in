@@ -37,7 +37,7 @@ class ExpensesViewModel: ObservableObject {
         isLoading = true
 
         do {
-            let response: APIResponse<Expense> = try await APIClient.shared.request(detailEndpoint(expenseId: expenseId))
+            let response: ExpensePayloadResponse = try await APIClient.shared.request(detailEndpoint(expenseId: expenseId))
             self.selectedExpense = response.data
             isLoading = false
         } catch {
@@ -50,7 +50,16 @@ class ExpensesViewModel: ObservableObject {
         isLoading = true
 
         do {
-            try await APIClient.shared.requestVoid(finalizeEndpoint(expenseId: expenseId), method: "POST")
+            let response: ExpensePayloadResponse = try await APIClient.shared.request(
+                finalizeEndpoint(expenseId: expenseId),
+                method: "POST"
+            )
+            let finalizedParticipantIds = Array(
+                Set(response.data.participants?.map(\.userId) ?? [])
+            ).sorted()
+            if !finalizedParticipantIds.isEmpty {
+                participantOverridesByExpenseId[expenseId] = finalizedParticipantIds
+            }
             await fetchExpenseDetails(expenseId: expenseId)
             await fetchExpenses()
             isLoading = false
@@ -180,6 +189,7 @@ class ExpensesViewModel: ObservableObject {
         errorMessage = nil
 
         do {
+            var createdExpenseId: Int?
             switch scope {
             case .group(let groupId):
                 let request = buildGroupExpenseRequest(
@@ -191,7 +201,12 @@ class ExpensesViewModel: ObservableObject {
                     bundleId: bundleId,
                     currencyCode: normalizedCurrencyCode
                 )
-                try await APIClient.shared.requestVoid(.createExpense(groupId: groupId), method: "POST", body: request)
+                let response: ExpensePayloadResponse = try await APIClient.shared.request(
+                    .createExpense(groupId: groupId),
+                    method: "POST",
+                    body: request
+                )
+                createdExpenseId = response.data.id
             case .pair(let pairId):
                 let request = try await buildPairExpenseRequest(
                     pairId: pairId,
@@ -205,14 +220,22 @@ class ExpensesViewModel: ObservableObject {
                 try await APIClient.shared.requestVoid(.createPairExpense(pairId: pairId), method: "POST", body: request)
             }
 
+            if case .group = scope,
+               let createdExpenseId {
+                participantOverridesByExpenseId[createdExpenseId] = uniqueParticipants
+            }
+
             await fetchExpenses()
-            registerParticipantOverrideIfNeeded(
-                requestedParticipants: uniqueParticipants,
-                title: title,
-                plannedAmount: sanitizedAmount,
-                splitType: splitType,
-                currencyCode: normalizedCurrencyCode
-            )
+            if case .group = scope,
+               createdExpenseId == nil {
+                registerParticipantOverrideIfNeeded(
+                    requestedParticipants: uniqueParticipants,
+                    title: title,
+                    plannedAmount: sanitizedAmount,
+                    splitType: splitType,
+                    currencyCode: normalizedCurrencyCode
+                )
+            }
             isLoading = false
             return true
         } catch {
@@ -501,6 +524,23 @@ class ExpensesViewModel: ObservableObject {
             return nil
         }
         return normalized
+    }
+}
+
+private struct ExpensePayloadResponse: Decodable {
+    let data: Expense
+
+    private enum CodingKeys: String, CodingKey {
+        case data
+    }
+
+    init(from decoder: Decoder) throws {
+        if let container = try? decoder.container(keyedBy: CodingKeys.self),
+           container.contains(.data) {
+            data = try container.decode(Expense.self, forKey: .data)
+        } else {
+            data = try Expense(from: decoder)
+        }
     }
 }
 

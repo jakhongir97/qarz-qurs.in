@@ -6,9 +6,13 @@ final class BalanceListViewModel: ObservableObject {
     @Published var items: [MeBalanceItem] = []
     @Published var totals: MeBalanceTotals = .init(pay: 0, receive: 0)
     @Published var isLoading = false
+    @Published var isLoadingMore = false
     @Published var errorMessage: String?
 
     private let type: BalanceType
+    private let pageSize = 20
+    private var nextPage = 1
+    private var hasMorePages = true
 
     init(type: BalanceType) {
         self.type = type
@@ -36,33 +40,22 @@ final class BalanceListViewModel: ObservableObject {
             .lowercased() == "cancelled"
     }
 
-    func load() async {
+    func load(forceRefresh: Bool = false) async {
         if isLoading { return }
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
 
         do {
-            let response: APIResponse<MeBalancesData> = try await APIClient.shared.request(.meBalances(type: type))
-            totals = response.data.totals
-            items = response.data.items
-                .enumerated()
-                .sorted { lhs, rhs in
-                    let leftDate = DateParser.parse(lhs.element.createdAt)
-                    let rightDate = DateParser.parse(rhs.element.createdAt)
-                    switch (leftDate, rightDate) {
-                    case let (.some(left), .some(right)):
-                        if left != right { return left > right }
-                    case (.some, .none):
-                        return true
-                    case (.none, .some):
-                        return false
-                    case (.none, .none):
-                        break
-                    }
-                    return lhs.offset < rhs.offset
-                }
-                .map(\.element)
+            if forceRefresh || items.isEmpty {
+                resetPagination()
+            }
+
+            let data = try await fetchPage(page: 1, forceRefresh: forceRefresh)
+            totals = data.totals
+            items = sortedItems(data.items)
+            hasMorePages = resolveHasMore(data: data, loadedCount: items.count, fetchedCount: data.items.count)
+            nextPage = 2
         } catch {
             if isTransientCancellation(error) {
                 // Pull-to-refresh and view lifecycle can cancel in-flight tasks; don't surface as an error.
@@ -75,6 +68,113 @@ final class BalanceListViewModel: ObservableObject {
                 errorMessage = error.localizedDescription
             }
         }
+    }
+
+    func loadMoreIfNeeded(currentItemID: String, lastVisibleItemID: String?) async {
+        guard let lastVisibleItemID, currentItemID == lastVisibleItemID else { return }
+        await loadMore()
+    }
+
+    private func loadMore() async {
+        guard !isLoading, !isLoadingMore, hasMorePages else { return }
+        isLoadingMore = true
+        defer { isLoadingMore = false }
+
+        do {
+            let page = nextPage
+            let data = try await fetchPage(page: page, forceRefresh: false)
+            totals = data.totals
+
+            let previousCount = items.count
+            var merged = items
+            appendUnique(data.items, to: &merged)
+            items = sortedItems(merged)
+            let appendedCount = max(items.count - previousCount, 0)
+
+            var resolvedHasMore = resolveHasMore(
+                data: data,
+                loadedCount: items.count,
+                fetchedCount: data.items.count
+            )
+            if page > 1, appendedCount == 0 {
+                resolvedHasMore = false
+            }
+            hasMorePages = resolvedHasMore
+            nextPage = page + 1
+        } catch {
+            if isTransientCancellation(error) { return }
+            if let apiError = error as? APIError, let description = apiError.errorDescription {
+                errorMessage = description
+            } else {
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private func resetPagination() {
+        items = []
+        nextPage = 1
+        hasMorePages = true
+    }
+
+    private func fetchPage(page: Int, forceRefresh: Bool) async throws -> MeBalancesData {
+        if page == 1 {
+            let result = await MeBalancesRepository.shared.fetch(
+                type: type,
+                forceRefresh: forceRefresh,
+                page: 1,
+                perPage: pageSize
+            )
+            switch result {
+            case .success(let data):
+                return data
+            case .failure(let error):
+                throw error
+            }
+        }
+
+        let response: APIResponse<MeBalancesData> = try await APIClient.shared.request(
+            .meBalances(type: type, page: page, perPage: pageSize)
+        )
+        return response.data
+    }
+
+    private func resolveHasMore(data: MeBalancesData, loadedCount: Int, fetchedCount: Int) -> Bool {
+        if let pagination = data.pagination {
+            return pagination.hasMorePages
+        }
+        if let totalCount = data.itemsCount, totalCount >= 0 {
+            return loadedCount < totalCount
+        }
+        return fetchedCount >= pageSize && fetchedCount > 0
+    }
+
+    private func appendUnique(_ incoming: [MeBalanceItem], to target: inout [MeBalanceItem]) {
+        var seen = Set(target.map(\.id))
+        for item in incoming where seen.insert(item.id).inserted {
+            target.append(item)
+        }
+    }
+
+    private func sortedItems(_ source: [MeBalanceItem]) -> [MeBalanceItem] {
+        source
+            .enumerated()
+            .sorted { lhs, rhs in
+                let leftDate = DateParser.parse(lhs.element.createdAt)
+                let rightDate = DateParser.parse(rhs.element.createdAt)
+                switch (leftDate, rightDate) {
+                case let (.some(left), .some(right)):
+                    if left != right { return left > right }
+                case (.some, .none):
+                    return true
+                case (.none, .some):
+                    return false
+                case (.none, .none):
+                    break
+                }
+                return lhs.offset < rhs.offset
+            }
+            .map(\.element)
     }
 }
 
@@ -248,6 +348,26 @@ struct BalanceListView: View {
                                         quickPay(from: item)
                                     } : nil
                                 )
+                                .onAppear {
+                                    Task {
+                                        await viewModel.loadMoreIfNeeded(
+                                            currentItemID: item.id,
+                                            lastVisibleItemID: viewModel.items.last?.id
+                                        )
+                                    }
+                                }
+                            }
+
+                            if viewModel.isLoadingMore {
+                                HStack(spacing: 10) {
+                                    ProgressView()
+                                        .tint(AuthFlowPalette.textPrimary)
+                                    Text("loading".localized)
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundStyle(AuthFlowPalette.textSecondary)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 6)
                             }
                         }
                     }
@@ -259,10 +379,10 @@ struct BalanceListView: View {
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
-        .task { await viewModel.load() }
-        .refreshable { await viewModel.load() }
+        .task { await viewModel.load(forceRefresh: false) }
+        .refreshable { await viewModel.load(forceRefresh: true) }
         .sheet(item: $quickPayRequest, onDismiss: {
-            Task { await viewModel.load() }
+            Task { await viewModel.load(forceRefresh: true) }
         }) { request in
             PayFlowView(
                 scope: request.scope,

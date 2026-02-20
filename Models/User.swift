@@ -37,6 +37,7 @@ struct User: Codable, Identifiable, Hashable {
         case currentPayByCurrency = "current_pay_by_currency"
         case currentReceiveByCurrency = "current_receive_by_currency"
         case overallByViewCurrency = "overall_by_view_currency"
+        case totalsByCurrency = "totals_by_currency"
     }
 
     init(from decoder: Decoder) throws {
@@ -57,10 +58,30 @@ struct User: Codable, Identifiable, Hashable {
             container: container,
             key: .currentReceiveByCurrency
         )
-        overallByViewCurrency = Self.decodeMinorUnitsByCurrencyIfPresent(
+        let directOverallByViewCurrency = Self.decodeMinorUnitsByCurrencyIfPresent(
             container: container,
             key: .overallByViewCurrency
         )
+        let overallByTotalsByCurrency = Self.decodeOverallByTotalsByCurrencyIfPresent(
+            container: container,
+            key: .totalsByCurrency
+        )
+        overallByViewCurrency = directOverallByViewCurrency ?? overallByTotalsByCurrency
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encodeIfPresent(phone, forKey: .phone)
+        try container.encodeIfPresent(firstName, forKey: .firstName)
+        try container.encodeIfPresent(lastName, forKey: .lastName)
+        try container.encodeIfPresent(role, forKey: .role)
+        try container.encodeIfPresent(status, forKey: .status)
+        try container.encodeMinorUnitsIfPresent(currentPay, forKey: .currentPay)
+        try container.encodeMinorUnitsIfPresent(currentReceive, forKey: .currentReceive)
+        try container.encodeIfPresent(currentPayByCurrency, forKey: .currentPayByCurrency)
+        try container.encodeIfPresent(currentReceiveByCurrency, forKey: .currentReceiveByCurrency)
+        try container.encodeIfPresent(overallByViewCurrency, forKey: .overallByViewCurrency)
     }
 
     private static func decodeMinorUnitsByCurrencyIfPresent(
@@ -82,6 +103,30 @@ struct User: Codable, Identifiable, Hashable {
         }
 
         return nil
+    }
+
+    private static func decodeOverallByTotalsByCurrencyIfPresent(
+        container: KeyedDecodingContainer<CodingKeys>,
+        key: CodingKeys
+    ) -> [String: Int]? {
+        guard container.contains(key), (try? container.decodeNil(forKey: key)) == false else {
+            return nil
+        }
+
+        guard let totalsByCurrency = try? container.decode([String: TotalsByCurrencyEntry].self, forKey: key),
+              !totalsByCurrency.isEmpty else {
+            return nil
+        }
+
+        var overall: [String: Int] = [:]
+        for (rawCode, entry) in totalsByCurrency {
+            guard let code = MoneyCodec.normalizedCurrencyCode(rawCode) else { continue }
+            let net = entry.receive - entry.pay
+            if net != 0 {
+                overall[code] = net
+            }
+        }
+        return overall.isEmpty ? nil : overall
     }
 
     private static func normalizedMinorUnitsByCurrency(from values: [String: String]) -> [String: Int]? {
@@ -112,6 +157,21 @@ struct User: Codable, Identifiable, Hashable {
             normalized[code] = MoneyCodec.minorUnits(fromMajorDecimal: Decimal(rawAmount))
         }
         return normalized.isEmpty ? nil : normalized
+    }
+
+    private struct TotalsByCurrencyEntry: Decodable {
+        let pay: Int
+        let receive: Int
+
+        enum CodingKeys: String, CodingKey {
+            case pay, receive
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            pay = try container.decodeMinorUnitsIfPresent(forKey: .pay) ?? 0
+            receive = try container.decodeMinorUnitsIfPresent(forKey: .receive) ?? 0
+        }
     }
     
     var fullName: String {
@@ -151,15 +211,70 @@ struct UserListResponse: Codable {
     let total: Int
 }
 
+struct APIPagination: Decodable, Hashable {
+    let currentPage: Int
+    let perPage: Int
+    let lastPage: Int
+    let total: Int?
+    let from: Int?
+    let to: Int?
+    let hasMorePages: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case currentPage = "current_page"
+        case perPage = "per_page"
+        case lastPage = "last_page"
+        case total
+        case from
+        case to
+        case hasMorePages = "has_more_pages"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        currentPage = Self.decodeIntIfPresent(from: container, forKey: .currentPage) ?? 1
+        perPage = Self.decodeIntIfPresent(from: container, forKey: .perPage) ?? 0
+        lastPage = Self.decodeIntIfPresent(from: container, forKey: .lastPage) ?? 1
+        total = Self.decodeIntIfPresent(from: container, forKey: .total)
+        from = Self.decodeIntIfPresent(from: container, forKey: .from)
+        to = Self.decodeIntIfPresent(from: container, forKey: .to)
+
+        if let explicitHasMore = try? container.decodeIfPresent(Bool.self, forKey: .hasMorePages) {
+            hasMorePages = explicitHasMore ?? (currentPage < lastPage)
+        } else {
+            hasMorePages = currentPage < lastPage
+        }
+    }
+
+    private static func decodeIntIfPresent<K: CodingKey>(
+        from container: KeyedDecodingContainer<K>,
+        forKey key: K
+    ) -> Int? {
+        if let intValue = try? container.decodeIfPresent(Int.self, forKey: key) {
+            return intValue
+        }
+        if let stringValue = try? container.decodeIfPresent(String.self, forKey: key) {
+            return Int(stringValue.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        if let doubleValue = try? container.decodeIfPresent(Double.self, forKey: key) {
+            return Int(doubleValue)
+        }
+        return nil
+    }
+}
+
 // MARK: - Me Balances
 
 struct MeBalancesData: Decodable, Hashable {
     let type: BalanceType
     let totals: MeBalanceTotals
     let items: [MeBalanceItem]
+    let itemsCount: Int?
+    let pagination: APIPagination?
 
     enum CodingKeys: String, CodingKey {
-        case type, totals, items
+        case type, totals, items, pagination
+        case itemsCount = "items_count"
     }
 
     init(from decoder: Decoder) throws {
@@ -167,6 +282,24 @@ struct MeBalancesData: Decodable, Hashable {
         type = try container.decode(BalanceType.self, forKey: .type)
         totals = try container.decodeIfPresent(MeBalanceTotals.self, forKey: .totals) ?? MeBalanceTotals(pay: 0, receive: 0)
         items = try container.decodeIfPresent([MeBalanceItem].self, forKey: .items) ?? []
+        itemsCount = Self.decodeIntIfPresent(from: container, forKey: .itemsCount)
+        pagination = try container.decodeIfPresent(APIPagination.self, forKey: .pagination)
+    }
+
+    private static func decodeIntIfPresent<K: CodingKey>(
+        from container: KeyedDecodingContainer<K>,
+        forKey key: K
+    ) -> Int? {
+        if let intValue = try? container.decodeIfPresent(Int.self, forKey: key) {
+            return intValue
+        }
+        if let stringValue = try? container.decodeIfPresent(String.self, forKey: key) {
+            return Int(stringValue.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        if let doubleValue = try? container.decodeIfPresent(Double.self, forKey: key) {
+            return Int(doubleValue)
+        }
+        return nil
     }
 }
 
@@ -489,8 +622,8 @@ struct MeBalanceItem: Decodable, Hashable, Identifiable {
 
 extension MeBalanceItem {
     var displayCurrencyCode: String? {
-        MoneyCodec.normalizedCurrencyCode(sourceCurrencyCode)
-            ?? MoneyCodec.normalizedCurrencyCode(currencyCode)
+        MoneyCodec.normalizedCurrencyCode(currencyCode)
+            ?? MoneyCodec.normalizedCurrencyCode(sourceCurrencyCode)
             ?? MoneyCodec.normalizedCurrencyCode(payCurrencyCode)
     }
 }
@@ -522,6 +655,7 @@ extension MeBalanceItem {
             payerId: nil,
             recipientId: nil,
             amount: MoneyCodec.decimalString(fromMinorUnits: signedAmount),
+            currencyCode: displayCurrencyCode,
             status: status ?? .open,
             createdAt: createdAt ?? fallbackDate
         )

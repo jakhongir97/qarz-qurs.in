@@ -1,7 +1,7 @@
 
 import Foundation
 
-enum BalanceType: String, Codable, Hashable {
+enum BalanceType: String, Codable, Hashable, CaseIterable {
     case pay
     case receive
 }
@@ -21,7 +21,13 @@ struct APIEndpoints {
         case systemDBReset
         case logout
         case me
-        case meBalances(type: BalanceType, sourceType: ObligationSourceType? = nil, sourceId: Int? = nil)
+        case meBalances(
+            type: BalanceType,
+            sourceType: ObligationSourceType? = nil,
+            sourceId: Int? = nil,
+            page: Int? = nil,
+            perPage: Int? = nil
+        )
         case updateName
         case deleteAccount
         case users
@@ -143,13 +149,19 @@ struct APIEndpoints {
 
         private var queryItems: [URLQueryItem] {
             switch self {
-            case .meBalances(let type, let sourceType, let sourceId):
+            case .meBalances(let type, let sourceType, let sourceId, let page, let perPage):
                 var items = [URLQueryItem(name: "type", value: type.rawValue)]
                 if let sourceType {
                     items.append(URLQueryItem(name: "source_type", value: "\(sourceType.rawValue)"))
                 }
                 if let sourceId {
                     items.append(URLQueryItem(name: "source_id", value: "\(sourceId)"))
+                }
+                if let page, page > 0 {
+                    items.append(URLQueryItem(name: "page", value: "\(page)"))
+                }
+                if let perPage, perPage > 0 {
+                    items.append(URLQueryItem(name: "per_page", value: "\(perPage)"))
                 }
                 return items
             default:

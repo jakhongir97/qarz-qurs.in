@@ -14,7 +14,6 @@ class AppState: ObservableObject {
     private let onboardingStepKey = "auth_onboarding_step"
     private let contactsSyncSkippedKey = "contacts_sync_skipped"
     private let contactsSyncRemindAtKey = "contacts_sync_remind_at"
-    private let supportedCurrencyCodesKey = "supported_currency_codes"
     private let meRefreshThrottleSeconds: TimeInterval = 6
     private var isFetchingMe = false
     private var lastMeRefreshAt: Date?
@@ -32,7 +31,6 @@ class AppState: ObservableObject {
 
         if isLoggedIn {
             fetchMe(force: true)
-            Task { await refreshSupportedCurrencyCodes() }
         }
     }
     
@@ -46,7 +44,6 @@ class AppState: ObservableObject {
             self.clearOnboardingProgress()
             self.refreshContactsSyncReminder()
         }
-        Task { await refreshSupportedCurrencyCodes() }
     }
 
     func markOnboardingIncomplete(resumeStep: Int) {
@@ -158,18 +155,6 @@ class AppState: ObservableObject {
                     }
                 }
             }
-        }
-    }
-
-    func refreshSupportedCurrencyCodes() async {
-        do {
-            let response: AppEnumsResponse = try await APIClient.shared.request(.enums)
-            let codes = response.currencyCodes
-            guard !codes.isEmpty else { return }
-            UserDefaults.standard.set(codes.joined(separator: ","), forKey: supportedCurrencyCodesKey)
-        } catch {
-            // Non-blocking bootstrap helper.
-            print("Failed to refresh currency codes: \(error)")
         }
     }
 

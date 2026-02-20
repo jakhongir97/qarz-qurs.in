@@ -139,6 +139,10 @@ class APIClient: ObservableObject {
         print("\(prefix) \(method) \(url.absoluteString)")
         if let body {
             print("   Payload bytes: \(body.count)")
+            if let prettyBody = debugFormattedBody(body) {
+                print("   Payload body:")
+                print(debugIndent(prettyBody, prefix: "      "))
+            }
         }
 #endif
     }
@@ -149,6 +153,10 @@ class APIClient: ObservableObject {
         print("\(prefix) \(statusCode) \(url.absoluteString)")
         if let data {
             print("   Response bytes: \(data.count)")
+            if let prettyBody = debugFormattedBody(data) {
+                print("   Response body:")
+                print(debugIndent(prettyBody, prefix: "      "))
+            }
         }
 #endif
     }
@@ -157,6 +165,37 @@ class APIClient: ObservableObject {
 #if DEBUG
         print("❌ Decoding Error for \(url.absoluteString): \(error)")
 #endif
+    }
+
+    private func debugFormattedBody(_ data: Data) -> String? {
+        guard !data.isEmpty else { return nil }
+        if let object = try? JSONSerialization.jsonObject(with: data),
+           JSONSerialization.isValidJSONObject(object),
+           let prettyData = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]),
+           let prettyString = String(data: prettyData, encoding: .utf8) {
+            return debugTruncated(prettyString)
+        }
+
+        if let rawString = String(data: data, encoding: .utf8)?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+           !rawString.isEmpty {
+            return debugTruncated(rawString)
+        }
+
+        return nil
+    }
+
+    private func debugTruncated(_ text: String, maxLength: Int = 4000) -> String {
+        guard text.count > maxLength else { return text }
+        let endIndex = text.index(text.startIndex, offsetBy: maxLength)
+        return "\(text[..<endIndex])\n... [truncated \(text.count - maxLength) chars]"
+    }
+
+    private func debugIndent(_ text: String, prefix: String) -> String {
+        text
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .map { prefix + $0 }
+            .joined(separator: "\n")
     }
 }
 

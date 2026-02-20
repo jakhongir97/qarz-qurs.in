@@ -32,6 +32,10 @@ struct HomeView: View {
         )
     }
 
+    private var totalBalanceSecondaryText: String? {
+        viewModel.stats.overallByViewSummaryText
+    }
+
     private var activityMetrics: HomeActivityMetrics {
         viewModel.obligations.reduce(into: HomeActivityMetrics()) { partialResult, obligation in
             let units = minorUnits(from: obligation)
@@ -132,6 +136,14 @@ struct HomeView: View {
                 .foregroundStyle(AuthFlowPalette.textPrimary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
+
+            if let totalBalanceSecondaryText, !totalBalanceSecondaryText.isEmpty {
+                Text(totalBalanceSecondaryText)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(AuthFlowPalette.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
 
             HStack(spacing: 8) {
                 HomeBalanceChip(
@@ -484,7 +496,7 @@ private struct HomeRecentActivityRow: View {
 
     private func formatAmountString(_ amount: String) -> String {
         if let minorUnits = MoneyCodec.minorUnits(fromMajorString: amount) {
-            return MoneyCodec.currencyString(fromMinorUnits: minorUnits, code: "UZS")
+            return MoneyCodec.currencyString(fromMinorUnits: minorUnits, code: obligation.currencyCode ?? "UZS")
         }
 
         let formatter = NumberFormatter()
@@ -492,6 +504,6 @@ private struct HomeRecentActivityRow: View {
         formatter.groupingSeparator = " "
         let value = Double(amount) ?? 0
         let text = formatter.string(from: NSNumber(value: value)) ?? amount
-        return "\(text) UZS"
+        return "\(text) \(obligation.currencyCode ?? "UZS")"
     }
 }

@@ -4,17 +4,28 @@ import SwiftUI
 actor MeBalancesRepository {
     static let shared = MeBalancesRepository()
 
+    private struct RequestKey: Hashable {
+        let type: BalanceType
+        let page: Int
+        let perPage: Int?
+    }
+
     private struct CacheEntry {
         let data: MeBalancesData
         let timestamp: Date
     }
 
-    private var cache: [BalanceType: CacheEntry] = [:]
-    private var inFlight: [BalanceType: Task<Result<MeBalancesData, Error>, Never>] = [:]
+    private var cache: [RequestKey: CacheEntry] = [:]
+    private var inFlight: [RequestKey: Task<Result<MeBalancesData, Error>, Never>] = [:]
     private let cacheTTL: TimeInterval = 12
     private var cachedToken: String?
 
-    func fetch(type: BalanceType, forceRefresh: Bool) async -> Result<MeBalancesData, Error> {
+    func fetch(
+        type: BalanceType,
+        forceRefresh: Bool,
+        page: Int = 1,
+        perPage: Int? = nil
+    ) async -> Result<MeBalancesData, Error> {
         let currentToken = TokenManager.shared.getToken() ?? ""
         if cachedToken != currentToken {
             for task in inFlight.values {
@@ -25,37 +36,42 @@ actor MeBalancesRepository {
             cachedToken = currentToken
         }
 
+        let normalizedPage = max(page, 1)
+        let normalizedPerPage = (perPage ?? 0) > 0 ? perPage : nil
+        let key = RequestKey(type: type, page: normalizedPage, perPage: normalizedPerPage)
         let now = Date()
 
         if !forceRefresh,
-           let cached = cache[type],
+           let cached = cache[key],
            now.timeIntervalSince(cached.timestamp) < cacheTTL {
             return .success(cached.data)
         }
 
-        if let task = inFlight[type] {
+        if let task = inFlight[key] {
             return await task.value
         }
 
         let task = Task<Result<MeBalancesData, Error>, Never> {
             do {
-                let response: APIResponse<MeBalancesData> = try await APIClient.shared.request(.meBalances(type: type))
+                let response: APIResponse<MeBalancesData> = try await APIClient.shared.request(
+                    .meBalances(type: type, page: normalizedPage, perPage: normalizedPerPage)
+                )
                 return .success(response.data)
             } catch {
                 return .failure(error)
             }
         }
 
-        inFlight[type] = task
+        inFlight[key] = task
         let result = await task.value
-        inFlight[type] = nil
+        inFlight[key] = nil
 
         switch result {
         case .success(let data):
-            cache[type] = CacheEntry(data: data, timestamp: Date())
+            cache[key] = CacheEntry(data: data, timestamp: Date())
             return .success(data)
         case .failure(let error):
-            if let stale = cache[type] {
+            if let stale = cache[key] {
                 return .success(stale.data)
             }
             return .failure(error)
@@ -79,6 +95,10 @@ class HomeViewModel: ObservableObject {
         var overallByViewCurrency: [String: Int] = [:]
 
         var totalBalanceCurrencyCode: String {
+            let net = Self.netByCurrency(receive: receiveByCurrency, pay: payByCurrency)
+            if let firstNetCode = net.keys.sorted(by: Self.currencyCodeSort).first {
+                return firstNetCode
+            }
             if overallByViewCurrency["UZS"] != nil {
                 return "UZS"
             }
@@ -86,7 +106,11 @@ class HomeViewModel: ObservableObject {
         }
 
         var totalBalanceDisplayMinorUnits: Int {
-            overallByViewCurrency[totalBalanceCurrencyCode] ?? totalBalance
+            let net = Self.netByCurrency(receive: receiveByCurrency, pay: payByCurrency)
+            if let netAmount = net[totalBalanceCurrencyCode] {
+                return netAmount
+            }
+            return overallByViewCurrency[totalBalanceCurrencyCode] ?? totalBalance
         }
 
         var receiveSummaryText: String {

@@ -86,261 +86,270 @@ struct CreateExpenseView: View {
     }
 
     var body: some View {
-        ZStack {
-            ChatBackground()
+        NavigationStack {
+            ZStack {
+                ChatBackground()
 
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 16) {
-                    VStack(spacing: 10) {
-                        ZStack {
-                            Circle()
-                                .fill(AppColors.success.opacity(0.18))
-                                .frame(width: 64, height: 64)
-                            Image(systemName: "cart.fill")
-                                .font(.system(size: 24, weight: .bold))
-                                .foregroundStyle(AppColors.success)
-                        }
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 16) {
+                        VStack(spacing: 10) {
+                            ZStack {
+                                Circle()
+                                    .fill(AppColors.success.opacity(0.18))
+                                    .frame(width: 64, height: 64)
+                                Image(systemName: "cart.fill")
+                                    .font(.system(size: 24, weight: .bold))
+                                    .foregroundStyle(AppColors.success)
+                            }
 
-                        Text("new_expense_draft".localized)
-                            .font(.system(size: 23, weight: .bold))
-                            .foregroundStyle(.primary)
+                            Text("new_expense_draft".localized)
+                                .font(.system(size: 23, weight: .bold))
+                                .foregroundStyle(.primary)
 
-                        Text("create_expense_subtitle".localized)
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(palette.textSecondary)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(20)
-                    .chatCardStyle(cornerRadius: 22)
-
-                    VStack(spacing: 14) {
-                        expenseField(
-                            title: "title".localized,
-                            placeholder: "placeholder_dinner".localized,
-                            text: $title
-                        )
-
-                        expenseField(
-                            title: "planned_amount".localized,
-                            placeholder: "0",
-                            text: $amount,
-                            keyboard: .decimalPad,
-                            showCurrency: true
-                        )
-
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("label_currency".localized)
-                                .font(.system(size: 12, weight: .semibold))
+                            Text("create_expense_subtitle".localized)
+                                .font(.system(size: 13, weight: .medium))
                                 .foregroundStyle(palette.textSecondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(20)
+                        .chatCardStyle(cornerRadius: 22)
 
-                            currencyPicker
+                        VStack(spacing: 14) {
+                            expenseField(
+                                title: "title".localized,
+                                placeholder: "placeholder_dinner".localized,
+                                text: $title
+                            )
+
+                            expenseField(
+                                title: "planned_amount".localized,
+                                placeholder: "0",
+                                text: $amount,
+                                keyboard: .decimalPad,
+                                showCurrency: true
+                            )
+
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("label_currency".localized)
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(palette.textSecondary)
+
+                                currencyPicker
+                                    .padding(4)
+                                    .background(palette.surfaceAlt)
+                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            }
+
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("split_type".localized)
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(palette.textSecondary)
+
+                                Picker("split_type".localized, selection: $splitType) {
+                                    ForEach(SplitType.allCases, id: \.self) { type in
+                                        Text(type.title).tag(type)
+                                    }
+                                }
+                                .pickerStyle(.segmented)
                                 .padding(4)
                                 .background(palette.surfaceAlt)
                                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        }
-
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("split_type".localized)
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(palette.textSecondary)
-
-                            Picker("split_type".localized, selection: $splitType) {
-                                ForEach(SplitType.allCases, id: \.self) { type in
-                                    Text(type.title).tag(type)
-                                }
-                            }
-                            .pickerStyle(.segmented)
-                            .padding(4)
-                            .background(palette.surfaceAlt)
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        }
-                    }
-                    .padding(16)
-                    .chatCardStyle(cornerRadius: 22)
-
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("participants".localized)
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundStyle(.primary)
-
-                        DraftMemberToggleRow(
-                            initials: "ME",
-                            name: "you".localized,
-                            subtitle: "always_included".localized,
-                            isSelected: true,
-                            isLocked: true
-                        )
-
-                        if isLoadingMembers && selectableMembers.isEmpty {
-                            HStack(spacing: 10) {
-                                ProgressView()
-                                    .tint(.primary)
-                                Text("loading_members".localized)
-                                    .font(.system(size: 13, weight: .medium))
-                                    .foregroundStyle(palette.textSecondary)
-                            }
-                            .padding(.vertical, 4)
-                        } else if selectableMembers.isEmpty {
-                            Text("no_members_available".localized)
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(palette.textSecondary)
-                                .padding(.vertical, 4)
-                        } else {
-                            ForEach(selectableMembers) { member in
-                                let displayName = memberName(member)
-
-                                DraftMemberToggleRow(
-                                    initials: initials(from: displayName),
-                                    name: displayName,
-                                    subtitle: member.role.title,
-                                    isSelected: selectedMemberIds.contains(member.userId),
-                                    isLocked: false
-                                )
-                                .onTapGesture {
-                                    if selectedMemberIds.contains(member.userId) {
-                                        selectedMemberIds.remove(member.userId)
-                                        customShareInputs.removeValue(forKey: member.userId)
-                                    } else {
-                                        selectedMemberIds.insert(member.userId)
-                                    }
-                                }
                             }
                         }
+                        .padding(16)
+                        .chatCardStyle(cornerRadius: 22)
 
-                        if let membersLoadError {
-                            Text(membersLoadError)
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(.red)
-                        }
-                    }
-                    .padding(16)
-                    .chatCardStyle(cornerRadius: 20)
-
-                    if splitType == .custom {
                         VStack(alignment: .leading, spacing: 10) {
-                            Text("custom_shares".localized)
+                            Text("participants".localized)
                                 .font(.system(size: 14, weight: .bold))
                                 .foregroundStyle(.primary)
 
-                            ForEach(participantIds, id: \.self) { participantId in
-                                HStack(spacing: 8) {
-                                    Text(participantName(for: participantId))
-                                        .font(.system(size: 14, weight: .semibold))
-                                        .foregroundStyle(.primary)
-                                    Spacer()
-                                    TextField("0", text: Binding(
-                                        get: { customShareInputs[participantId] ?? "" },
-                                        set: { customShareInputs[participantId] = $0 }
-                                    ))
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(.primary)
-                                    .multilineTextAlignment(.trailing)
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 8)
-                                    .background(palette.surfaceAlt)
-                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                            .stroke(palette.border, lineWidth: 1)
+                            DraftMemberToggleRow(
+                                initials: "ME",
+                                name: "you".localized,
+                                subtitle: "always_included".localized,
+                                isSelected: true,
+                                isLocked: true
+                            )
+
+                            if isLoadingMembers && selectableMembers.isEmpty {
+                                HStack(spacing: 10) {
+                                    ProgressView()
+                                        .tint(.primary)
+                                    Text("loading_members".localized)
+                                        .font(.system(size: 13, weight: .medium))
+                                        .foregroundStyle(palette.textSecondary)
+                                }
+                                .padding(.vertical, 4)
+                            } else if selectableMembers.isEmpty {
+                                Text("no_members_available".localized)
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundStyle(palette.textSecondary)
+                                    .padding(.vertical, 4)
+                            } else {
+                                ForEach(selectableMembers) { member in
+                                    let displayName = memberName(member)
+
+                                    DraftMemberToggleRow(
+                                        initials: initials(from: displayName),
+                                        name: displayName,
+                                        subtitle: member.role.title,
+                                        isSelected: selectedMemberIds.contains(member.userId),
+                                        isLocked: false
                                     )
-                                    .keyboardType(.decimalPad)
-                                    .frame(width: 124)
+                                    .onTapGesture {
+                                        if selectedMemberIds.contains(member.userId) {
+                                            selectedMemberIds.remove(member.userId)
+                                            customShareInputs.removeValue(forKey: member.userId)
+                                        } else {
+                                            selectedMemberIds.insert(member.userId)
+                                        }
+                                    }
                                 }
                             }
 
-                            if !customShareTotalsMatch && !amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                Text("error_custom_shares_total".localized)
+                            if let membersLoadError {
+                                Text(membersLoadError)
                                     .font(.system(size: 12, weight: .medium))
                                     .foregroundStyle(.red)
                             }
                         }
                         .padding(16)
                         .chatCardStyle(cornerRadius: 20)
-                    }
 
-                    if let error = viewModel.errorMessage, !error.isEmpty {
-                        Text(error)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(.red)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(14)
-                            .chatCardStyle(cornerRadius: 16)
+                        if splitType == .custom {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text("custom_shares".localized)
+                                    .font(.system(size: 14, weight: .bold))
+                                    .foregroundStyle(.primary)
+
+                                ForEach(participantIds, id: \.self) { participantId in
+                                    HStack(spacing: 8) {
+                                        Text(participantName(for: participantId))
+                                            .font(.system(size: 14, weight: .semibold))
+                                            .foregroundStyle(.primary)
+                                        Spacer()
+                                        TextField("0", text: Binding(
+                                            get: { customShareInputs[participantId] ?? "" },
+                                            set: { customShareInputs[participantId] = $0 }
+                                        ))
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundStyle(.primary)
+                                        .multilineTextAlignment(.trailing)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 8)
+                                        .background(palette.surfaceAlt)
+                                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                .stroke(palette.border, lineWidth: 1)
+                                        )
+                                        .keyboardType(.decimalPad)
+                                        .frame(width: 124)
+                                    }
+                                }
+
+                                if !customShareTotalsMatch && !amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                    Text("error_custom_shares_total".localized)
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundStyle(.red)
+                                }
+                            }
+                            .padding(16)
+                            .chatCardStyle(cornerRadius: 20)
+                        }
+
+                        if let error = viewModel.errorMessage, !error.isEmpty {
+                            Text(error)
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(.red)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(14)
+                                .chatCardStyle(cornerRadius: 16)
+                        }
                     }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 14)
+                    .padding(.bottom, 100)
+                }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Button {
+                    Task {
+                        let sharePayload: [Int: String] = splitType == .custom
+                            ? customShareInputs.filter { participantIds.contains($0.key) }
+                            : [:]
+
+                        if await viewModel.createExpense(
+                            title: title.trimmingCharacters(in: .whitespacesAndNewlines),
+                            amount: amount,
+                            splitType: splitType,
+                            participants: participantIds,
+                            customSharesByUserId: sharePayload,
+                            currencyCode: currencyCode
+                        ) {
+                            dismiss()
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        if viewModel.isLoading {
+                            ProgressView()
+                                .tint(.white)
+                        } else {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.system(size: 15, weight: .bold))
+                            Text("create_expense_button".localized)
+                                .font(.system(size: 16, weight: .bold))
+                        }
+                    }
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 50)
+                    .background(
+                        LinearGradient(
+                            colors: [AppColors.info, AppColors.info],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
                 .padding(.horizontal, 16)
-                .padding(.top, 14)
-                .padding(.bottom, 100)
+                .padding(.vertical, 10)
+                .disabled(!isFormValid || viewModel.isLoading)
+                .opacity(isFormValid ? 1 : 0.55)
             }
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            Button {
-                Task {
-                    let sharePayload: [Int: String] = splitType == .custom
-                        ? customShareInputs.filter { participantIds.contains($0.key) }
-                        : [:]
-
-                    if await viewModel.createExpense(
-                        title: title.trimmingCharacters(in: .whitespacesAndNewlines),
-                        amount: amount,
-                        splitType: splitType,
-                        participants: participantIds,
-                        customSharesByUserId: sharePayload,
-                        currencyCode: currencyCode
-                    ) {
+            .navigationTitle("new_expense".localized)
+            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarBackButtonHidden(true)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
                         dismiss()
+                    } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(.primary)
                     }
+                    .accessibilityLabel("cancel".localized)
                 }
-            } label: {
-                HStack(spacing: 8) {
-                    if viewModel.isLoading {
-                        ProgressView()
-                            .tint(.white)
-                    } else {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 15, weight: .bold))
-                        Text("create_expense_button".localized)
-                            .font(.system(size: 16, weight: .bold))
-                    }
-                }
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity)
-                .frame(height: 50)
-                .background(
-                    LinearGradient(
-                        colors: [AppColors.info, AppColors.info],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .disabled(!isFormValid || viewModel.isLoading)
-            .opacity(isFormValid ? 1 : 0.55)
-        }
-        .navigationTitle("new_expense".localized)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("cancel".localized) { dismiss() }
-                    .foregroundStyle(.secondary)
-            }
-        }
             .task {
                 await loadMembersIfNeeded()
                 ensureValidCurrency()
             }
-            .keyboardToolbar()
-            .onChange(of: supportedCurrencyCodesStorage) { _ in
-                ensureValidCurrency()
-            }
-            .onChange(of: preferredPayCurrencyCode) { _ in
-                ensureValidCurrency()
-            }
-            .onChange(of: currencyCode) { newValue in
-                preferredPayCurrencyCode = MoneyCodec.normalizedCurrencyCode(newValue) ?? "DEFAULT"
-            }
+        }
+        .keyboardToolbar()
+        .onChange(of: supportedCurrencyCodesStorage) { _ in
+            ensureValidCurrency()
+        }
+        .onChange(of: preferredPayCurrencyCode) { _ in
+            ensureValidCurrency()
+        }
+        .onChange(of: currencyCode) { newValue in
+            preferredPayCurrencyCode = MoneyCodec.normalizedCurrencyCode(newValue) ?? "DEFAULT"
+        }
     }
 
     private func participantName(for userId: Int) -> String {

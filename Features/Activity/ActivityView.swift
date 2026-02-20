@@ -62,6 +62,10 @@ struct ActivityView: View {
         }
     }
 
+    private var lastVisibleItemID: Int? {
+        filteredSections.last?.items.last?.id
+    }
+
     var body: some View {
         ZStack {
             AuthFlowPalette.background.ignoresSafeArea()
@@ -212,9 +216,29 @@ struct ActivityView: View {
                     LazyVStack(spacing: 10) {
                         ForEach(section.items) { item in
                             ActivityRowCard(obligation: item)
+                                .onAppear {
+                                    Task {
+                                        await viewModel.loadMoreIfNeeded(
+                                            currentItemID: item.id,
+                                            lastVisibleItemID: lastVisibleItemID
+                                        )
+                                    }
+                                }
                         }
                     }
                 }
+            }
+
+            if viewModel.isLoadingMore {
+                HStack(spacing: 10) {
+                    ProgressView()
+                        .tint(AuthFlowPalette.textPrimary)
+                    Text("loading".localized)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(AuthFlowPalette.textSecondary)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
             }
         }
     }
@@ -346,7 +370,7 @@ private struct ActivityRowCard: View {
 
     private func formatAmountString(_ amount: String) -> String {
         if let minorUnits = MoneyCodec.minorUnits(fromMajorString: amount) {
-            return MoneyCodec.currencyString(fromMinorUnits: minorUnits, code: "UZS")
+            return MoneyCodec.currencyString(fromMinorUnits: minorUnits, code: obligation.currencyCode ?? "UZS")
         }
 
         let formatter = NumberFormatter()
@@ -354,6 +378,6 @@ private struct ActivityRowCard: View {
         formatter.groupingSeparator = " "
         let value = Double(amount) ?? 0
         let text = formatter.string(from: NSNumber(value: value)) ?? amount
-        return "\(text) UZS"
+        return "\(text) \(obligation.currencyCode ?? "UZS")"
     }
 }

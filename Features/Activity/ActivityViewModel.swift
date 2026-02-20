@@ -9,7 +9,18 @@ class ActivityViewModel: ObservableObject {
     }
     @Published private(set) var sections: [ActivitySection] = []
     @Published var isLoading = false
+    @Published var isLoadingMore = false
     @Published var errorMessage: String?
+
+    private let pageSize = 20
+    private var payItems: [MeBalanceItem] = []
+    private var receiveItems: [MeBalanceItem] = []
+    private var nextPageByType: [BalanceType: Int] = Dictionary(
+        uniqueKeysWithValues: BalanceType.allCases.map { ($0, 1) }
+    )
+    private var hasMoreByType: [BalanceType: Bool] = Dictionary(
+        uniqueKeysWithValues: BalanceType.allCases.map { ($0, true) }
+    )
 
     struct ActivitySection: Identifiable {
         let id: String
@@ -19,41 +30,154 @@ class ActivityViewModel: ObservableObject {
     }
 
     func fetchObligations(forceRefresh: Bool = false) async {
+        guard !isLoading else { return }
         isLoading = true
         errorMessage = nil
+        defer { isLoading = false }
 
-        async let payBalancesResult = fetchBalancesResult(type: .pay, forceRefresh: forceRefresh)
-        async let receiveBalancesResult = fetchBalancesResult(type: .receive, forceRefresh: forceRefresh)
+        resetPagination()
+        let collectedErrors = await fetchNextPages(forceRefresh: forceRefresh)
+        errorMessage = obligations.isEmpty ? collectedErrors.first : nil
+    }
 
-        let payBalances = await payBalancesResult
-        let receiveBalances = await receiveBalancesResult
+    func loadMoreIfNeeded(currentItemID: Int, lastVisibleItemID: Int?) async {
+        guard let lastVisibleItemID, currentItemID == lastVisibleItemID else { return }
+        await loadMore()
+    }
+
+    private func loadMore() async {
+        guard !isLoading, !isLoadingMore else { return }
+        guard hasMoreByType.values.contains(true) else { return }
+
+        isLoadingMore = true
+        defer { isLoadingMore = false }
+
+        let previousCount = obligations.count
+        let collectedErrors = await fetchNextPages(forceRefresh: false)
+        if obligations.count == previousCount, let firstError = collectedErrors.first {
+            errorMessage = firstError
+        }
+    }
+
+    private func fetchNextPages(forceRefresh: Bool) async -> [String] {
         var collectedErrors: [String] = []
 
-        let payItems: [MeBalanceItem]
-        switch payBalances {
-        case .success(let data):
-            payItems = data.items
-        case .failure(let error):
-            payItems = []
-            collectedErrors.append(readableMessage(for: error))
-        }
+        for type in BalanceType.allCases {
+            guard hasMoreByType[type] == true else { continue }
 
-        let receiveItems: [MeBalanceItem]
-        switch receiveBalances {
-        case .success(let data):
-            receiveItems = data.items
-        case .failure(let error):
-            receiveItems = []
-            collectedErrors.append(readableMessage(for: error))
+            let page = max(nextPageByType[type] ?? 1, 1)
+            let result = await fetchBalancesPageResult(
+                type: type,
+                page: page,
+                perPage: pageSize,
+                forceRefresh: forceRefresh && page == 1
+            )
+
+            switch result {
+            case .success(let data):
+                applyPage(data, for: type, requestedPage: page)
+            case .failure(let error):
+                collectedErrors.append(readableMessage(for: error))
+            }
         }
 
         obligations = makeObligations(payItems: payItems, receiveItems: receiveItems)
-        errorMessage = obligations.isEmpty ? collectedErrors.first : nil
-        isLoading = false
+        return collectedErrors
     }
 
-    private func fetchBalancesResult(type: BalanceType, forceRefresh: Bool) async -> Result<MeBalancesData, Error> {
-        await MeBalancesRepository.shared.fetch(type: type, forceRefresh: forceRefresh)
+    private func applyPage(_ data: MeBalancesData, for type: BalanceType, requestedPage: Int) {
+        let incomingItems = data.items
+        let previousCount: Int
+
+        switch type {
+        case .pay:
+            previousCount = payItems.count
+            if requestedPage == 1 {
+                payItems = incomingItems
+            } else {
+                appendUnique(incomingItems, to: &payItems)
+            }
+        case .receive:
+            previousCount = receiveItems.count
+            if requestedPage == 1 {
+                receiveItems = incomingItems
+            } else {
+                appendUnique(incomingItems, to: &receiveItems)
+            }
+        }
+
+        let loadedCount: Int
+        switch type {
+        case .pay:
+            loadedCount = payItems.count
+        case .receive:
+            loadedCount = receiveItems.count
+        }
+
+        let appendedCount = max(loadedCount - previousCount, 0)
+        var hasMore = resolveHasMore(
+            data: data,
+            loadedCount: loadedCount,
+            fetchedCount: incomingItems.count
+        )
+        if requestedPage > 1, appendedCount == 0 {
+            hasMore = false
+        }
+
+        hasMoreByType[type] = hasMore
+        nextPageByType[type] = requestedPage + 1
+    }
+
+    private func appendUnique(_ incoming: [MeBalanceItem], to target: inout [MeBalanceItem]) {
+        var seen = Set(target.map(\.id))
+        for item in incoming where seen.insert(item.id).inserted {
+            target.append(item)
+        }
+    }
+
+    private func resolveHasMore(data: MeBalancesData, loadedCount: Int, fetchedCount: Int) -> Bool {
+        if let pagination = data.pagination {
+            return pagination.hasMorePages
+        }
+
+        if let totalCount = data.itemsCount, totalCount >= 0 {
+            return loadedCount < totalCount
+        }
+
+        return fetchedCount >= pageSize && fetchedCount > 0
+    }
+
+    private func resetPagination() {
+        payItems = []
+        receiveItems = []
+        for type in BalanceType.allCases {
+            nextPageByType[type] = 1
+            hasMoreByType[type] = true
+        }
+    }
+
+    private func fetchBalancesPageResult(
+        type: BalanceType,
+        page: Int,
+        perPage: Int,
+        forceRefresh: Bool
+    ) async -> Result<MeBalancesData, Error> {
+        do {
+            let response: APIResponse<MeBalancesData> = try await APIClient.shared.request(
+                .meBalances(type: type, page: page, perPage: perPage)
+            )
+            return .success(response.data)
+        } catch {
+            if !forceRefresh, page == 1 {
+                return await MeBalancesRepository.shared.fetch(
+                    type: type,
+                    forceRefresh: false,
+                    page: page,
+                    perPage: perPage
+                )
+            }
+            return .failure(error)
+        }
     }
 
     private func makeObligations(payItems: [MeBalanceItem], receiveItems: [MeBalanceItem]) -> [Obligation] {

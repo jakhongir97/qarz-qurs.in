@@ -65,6 +65,7 @@ struct Expense: Codable, Identifiable, Hashable {
     
     enum CodingKeys: String, CodingKey {
         case id, title, note, status, participants, obligations
+        case shares
         case participantIds = "participant_ids"
         case scopeType = "scope_type"
         case scopeId = "scope_id"
@@ -132,6 +133,9 @@ struct Expense: Codable, Identifiable, Hashable {
     ) -> [ExpenseParticipant]? {
         if let objectParticipants = try? container.decode([ExpenseParticipant].self, forKey: .participants) {
             return objectParticipants
+        }
+        if let shareParticipants = try? container.decode([ExpenseParticipant].self, forKey: .shares) {
+            return shareParticipants
         }
 
         if let rawIds = try? container.decode([Int].self, forKey: .participants) {

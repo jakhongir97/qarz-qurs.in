@@ -35,17 +35,21 @@ struct AppGroup: Codable, Identifiable, Hashable {
         description = try container.decodeIfPresent(String.self, forKey: .description)
         status = try container.decodeIfPresent(GroupStatus.self, forKey: .status) ?? .active
         ownerId = try container.decodeIfPresent(Int.self, forKey: .ownerId) ?? 0
+        currentUserObligations = try container.decodeIfPresent(GroupCurrentUserObligations.self, forKey: .currentUserObligations)
         currentUserOwesSum = try container.decodeMinorUnitsIfPresent(forKey: .currentUserOwesSum)
+            ?? currentUserObligations?.owes
         currentUserTakesSum = try container.decodeMinorUnitsIfPresent(forKey: .currentUserTakesSum)
-        currentUserOwesByCurrency = AppGroup.decodeMinorUnitsByCurrencyIfPresent(
+            ?? currentUserObligations?.takes
+        let topLevelOwesByCurrency = AppGroup.decodeMinorUnitsByCurrencyIfPresent(
             container: container,
             forKey: .currentUserOwesByCurrency
         )
-        currentUserTakesByCurrency = AppGroup.decodeMinorUnitsByCurrencyIfPresent(
+        let topLevelTakesByCurrency = AppGroup.decodeMinorUnitsByCurrencyIfPresent(
             container: container,
             forKey: .currentUserTakesByCurrency
         )
-        currentUserObligations = try container.decodeIfPresent(GroupCurrentUserObligations.self, forKey: .currentUserObligations)
+        currentUserOwesByCurrency = topLevelOwesByCurrency ?? currentUserObligations?.owesByCurrency
+        currentUserTakesByCurrency = topLevelTakesByCurrency ?? currentUserObligations?.takesByCurrency
         createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
         members = try container.decodeIfPresent([GroupMember].self, forKey: .members)
     }
@@ -105,15 +109,83 @@ struct AppGroup: Codable, Identifiable, Hashable {
 struct GroupCurrentUserObligations: Codable, Hashable {
     let takes: Int?
     let owes: Int?
+    let currencyCode: String?
+    let takesByCurrency: [String: Int]?
+    let owesByCurrency: [String: Int]?
 
     private enum CodingKeys: String, CodingKey {
         case takes, owes
+        case currencyCode = "currency_code"
+        case takesByCurrency = "takes_by_currency"
+        case owesByCurrency = "owes_by_currency"
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         takes = try container.decodeMinorUnitsIfPresent(forKey: .takes)
         owes = try container.decodeMinorUnitsIfPresent(forKey: .owes)
+        currencyCode = MoneyCodec.normalizedCurrencyCode(
+            try container.decodeIfPresent(String.self, forKey: .currencyCode)
+        )
+        takesByCurrency = Self.decodeMinorUnitsByCurrencyIfPresent(
+            container: container,
+            forKey: .takesByCurrency
+        )
+        owesByCurrency = Self.decodeMinorUnitsByCurrencyIfPresent(
+            container: container,
+            forKey: .owesByCurrency
+        )
+    }
+
+    private static func decodeMinorUnitsByCurrencyIfPresent(
+        container: KeyedDecodingContainer<CodingKeys>,
+        forKey key: CodingKeys
+    ) -> [String: Int]? {
+        guard container.contains(key), (try? container.decodeNil(forKey: key)) == false else {
+            return nil
+        }
+
+        if let stringMap = try? container.decode([String: String].self, forKey: key) {
+            return normalizedMinorUnitsByCurrency(from: stringMap)
+        }
+        if let intMap = try? container.decode([String: Int].self, forKey: key) {
+            return normalizedMinorUnitsByCurrency(from: intMap)
+        }
+        if let doubleMap = try? container.decode([String: Double].self, forKey: key) {
+            return normalizedMinorUnitsByCurrency(from: doubleMap)
+        }
+
+        return nil
+    }
+
+    private static func normalizedMinorUnitsByCurrency(from values: [String: String]) -> [String: Int]? {
+        var normalized: [String: Int] = [:]
+        for (rawCode, rawAmount) in values {
+            guard let code = MoneyCodec.normalizedCurrencyCode(rawCode),
+                  let amount = MoneyCodec.minorUnits(fromMajorString: rawAmount) else {
+                continue
+            }
+            normalized[code] = amount
+        }
+        return normalized.isEmpty ? nil : normalized
+    }
+
+    private static func normalizedMinorUnitsByCurrency(from values: [String: Int]) -> [String: Int]? {
+        var normalized: [String: Int] = [:]
+        for (rawCode, amount) in values {
+            guard let code = MoneyCodec.normalizedCurrencyCode(rawCode) else { continue }
+            normalized[code] = amount
+        }
+        return normalized.isEmpty ? nil : normalized
+    }
+
+    private static func normalizedMinorUnitsByCurrency(from values: [String: Double]) -> [String: Int]? {
+        var normalized: [String: Int] = [:]
+        for (rawCode, rawAmount) in values {
+            guard let code = MoneyCodec.normalizedCurrencyCode(rawCode) else { continue }
+            normalized[code] = MoneyCodec.minorUnits(fromMajorDecimal: Decimal(rawAmount))
+        }
+        return normalized.isEmpty ? nil : normalized
     }
 }
 
@@ -220,13 +292,24 @@ struct GroupMember: Codable, Identifiable, Hashable {
         firstName: String?,
         lastName: String?
     ) -> String? {
-        if let preferred = cleanNamePart(preferredFullName) {
+        let preferred = cleanNamePart(preferredFullName)
+        let parts = [firstName, lastName].compactMap { cleanNamePart($0) }
+        let combined = parts.isEmpty ? nil : parts.joined(separator: " ")
+
+        if let preferred, let combined {
+            // Some payloads provide a one-word full_name (often surname only)
+            // while first_name/last_name are both available.
+            if preferredWordCount(preferred) < preferredWordCount(combined) {
+                return combined
+            }
             return preferred
         }
 
-        let parts = [firstName, lastName].compactMap { cleanNamePart($0) }
-        guard !parts.isEmpty else { return nil }
-        return parts.joined(separator: " ")
+        return preferred ?? combined
+    }
+
+    private static func preferredWordCount(_ value: String) -> Int {
+        value.split(whereSeparator: \.isWhitespace).count
     }
 
     private static func decodeIntIfPresent<K: CodingKey>(
