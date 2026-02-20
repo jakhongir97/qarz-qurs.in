@@ -115,7 +115,7 @@ struct HomeView: View {
             hideBottomButtons = true
             onHomeVisibilityChanged(false)
         }
-        .onChange(of: appState.currentUser, initial: false) { _, currentUser in
+        .onChange(of: appState.currentUser) { currentUser in
             viewModel.updateStats(currentUser: currentUser)
         }
     }

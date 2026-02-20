@@ -27,7 +27,7 @@ struct RequestOTPView: View {
             .onAppear {
                 viewModel.bootstrap(appState: appState)
             }
-            .onChange(of: appState.isLoggedIn) {
+            .onChange(of: appState.isLoggedIn) { _ in
                 viewModel.bootstrap(appState: appState)
             }
         }

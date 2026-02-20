@@ -611,10 +611,10 @@ struct PayFlowView: View {
                     }
                 }
             }
-            .onChange(of: targetType) {
+            .onChange(of: targetType) { _ in
                 syncSelectedTargetOption()
             }
-            .onChange(of: mode) {
+            .onChange(of: mode) { _ in
                 if mode == .target {
                     if allowTargetSelection, fixedTarget == nil {
                         Task { await viewModel.fetchTargetOptions(forceRefresh: viewModel.targetOptions.isEmpty) }
@@ -622,7 +622,7 @@ struct PayFlowView: View {
                     syncSelectedTargetOption()
                 }
             }
-            .onChange(of: viewModel.targetOptions) {
+            .onChange(of: viewModel.targetOptions) { _ in
                 syncSelectedTargetOption()
             }
             .onChange(of: payCurrencySelection) { newValue in

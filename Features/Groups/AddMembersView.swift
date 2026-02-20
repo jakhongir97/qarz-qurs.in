@@ -45,7 +45,7 @@ struct AddMembersView: View {
                         TextField(
                             "",
                             text: $searchText,
-                            prompt: Text("placeholder_search_members".localized).foregroundStyle(palette.textSecondary)
+                            prompt: Text("placeholder_search_members".localized).foregroundColor(palette.textSecondary)
                         )
                         .font(.system(size: 16, weight: .medium))
                         .foregroundStyle(.primary)

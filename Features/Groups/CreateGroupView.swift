@@ -141,7 +141,7 @@ struct CreateGroupView: View {
             TextField(
                 "",
                 text: text,
-                prompt: Text(placeholder).foregroundStyle(palette.textSecondary),
+                prompt: Text(placeholder).foregroundColor(palette.textSecondary),
                 axis: axis
             )
             .font(.system(size: 16, weight: .medium))

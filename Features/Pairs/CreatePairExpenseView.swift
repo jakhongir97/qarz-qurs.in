@@ -351,7 +351,7 @@ struct CreatePairExpenseView: View {
                 }
             }
 
-            TextField("", text: text, prompt: Text(placeholder).foregroundStyle(palette.textSecondary))
+            TextField("", text: text, prompt: Text(placeholder).foregroundColor(palette.textSecondary))
                 .font(.system(size: 16, weight: .medium))
                 .foregroundStyle(.primary)
                 .padding(.horizontal, 12)

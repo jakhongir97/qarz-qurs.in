@@ -14,17 +14,38 @@ struct GroupsListView: View {
                 ProgressView()
                     .tint(.white)
             } else if viewModel.groups.isEmpty {
-                // Empty State
-                ContentUnavailableView {
-                    Label("no_groups_yet".localized, systemImage: "person.3.fill")
-                } description: {
-                    Text("create_group_start".localized)
-                } actions: {
-                    Button("create_group".localized) {
-                        showCreateSheet = true
+                if #available(iOS 17.0, *) {
+                    ContentUnavailableView {
+                        Label("no_groups_yet".localized, systemImage: "person.3.fill")
+                    } description: {
+                        Text("create_group_start".localized)
+                    } actions: {
+                        Button("create_group".localized) {
+                            showCreateSheet = true
+                        }
                     }
+                    .foregroundStyle(.white)
+                } else {
+                    VStack(spacing: 14) {
+                        Image(systemName: "person.3.fill")
+                            .font(.system(size: 36, weight: .semibold))
+                            .foregroundStyle(.white)
+                        Text("no_groups_yet".localized)
+                            .font(.headline)
+                            .foregroundStyle(.white)
+                        Text("create_group_start".localized)
+                            .font(.subheadline)
+                            .foregroundStyle(AppColors.muted)
+                            .multilineTextAlignment(.center)
+                        Button("create_group".localized) {
+                            showCreateSheet = true
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.white)
+                        .foregroundStyle(.black)
+                    }
+                    .padding(24)
                 }
-                .foregroundStyle(.white)
             } else {
                 List {
                     ForEach(viewModel.groups) { group in
