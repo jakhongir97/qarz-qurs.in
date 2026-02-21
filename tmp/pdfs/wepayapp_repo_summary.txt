@@ -1,0 +1,42 @@
+WePay / Qarz-Qurs App Summary (Repo-Based)
+What It Is
+Qarz-Qurs (project name: WePay) is a SwiftUI iOS app for tracking and settling money obligations across direct pairs
+and groups. It combines OTP sign-in, balance visibility, obligation management, and payment flows against a REST
+backend.
+
+Who It Is For
+- Primary persona (explicit): Not found in repo. Inferred from code: people managing shared debts/expenses with
+friends or groups, with Uzbekistan-centric defaults (+998 phone onboarding and UZS currency handling).
+
+What It Does (Key Features)
+- Authenticates users via OTP flow, profile setup, and onboarding state management.
+- Shows a home balance dashboard with pay/receive totals and multi-currency summaries.
+- Supports group workflows: create groups, add members, and manage group expenses, debts, and expense
+bundles.
+- Supports direct pair workflows for one-to-one obligations, including pair debts, expenses, and due summaries.
+- Provides settlement flows with preview/execute and external payment intents (including Apple Pay intents).
+- Syncs device contacts, fetches app contacts, and generates invite links to onboard others.
+- Refreshes pair/group detail screens in real time via websocket events (Pusher/Reverb).
+
+How It Works (Architecture from Repo Evidence)
+- UI and state: SwiftUI entry in App/WePayApp.swift and global session state in App/AppState.swift.
+- Feature modules: Auth, Home, Groups, Pairs, Debts, Expenses, Bundles, Payments, Chats, Activity, Profile
+under Features/.
+- Core services: APIClient + APIEndpoints for REST calls, TokenManager for Keychain auth token storage, and
+RealtimeService for private websocket channels.
+- Data flow: user action in View -> ViewModel async request -> APIClient/URLSession -> decoded Models ->
+@Published state updates UI; realtime scope.updated events trigger NotificationCenter and refresh affected
+pair/group view models.
+- Backend internals, database design, and API server deployment details: Not found in repo.
+
+How To Run (Minimal)
+-
+
+Open /Users/jakhongirnematov/Desktop/WePayApp/WePay.xcodeproj in Xcode.
+Select an iOS simulator (deployment target is iOS 17.0 per project.yml).
+Build and run with Cmd+R.
+If project regeneration is needed, run scripts/xcodegen.sh (requires xcodegen).
+
+Evidence sources include README.md, App/, Core/, Features/, Models/, and project.yml
+
+
