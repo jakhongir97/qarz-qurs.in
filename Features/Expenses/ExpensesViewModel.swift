@@ -5,8 +5,6 @@ import Swift
 class ExpensesViewModel: ObservableObject {
     @Published var expenses: [Expense] = []
     @Published var selectedExpense: Expense?
-    @Published var payments: [ExpensePayment] = []
-    @Published var lastPaymentResult: PayExecutionResult?
     @Published var isLoading: Bool = false
     @Published var errorMessage: String?
     @Published private(set) var participantOverridesByExpenseId: [Int: [Int]] = [:]
@@ -131,53 +129,6 @@ class ExpensesViewModel: ObservableObject {
         do {
             try await APIClient.shared.requestVoid(closeEndpoint(expenseId: expenseId), method: "POST")
             await fetchExpenseDetails(expenseId: expenseId)
-            await fetchExpenses()
-            isLoading = false
-            return true
-        } catch {
-            isLoading = false
-            errorMessage = error.localizedDescription
-            return false
-        }
-    }
-
-    func fetchExpensePayments(expenseId: Int) async {
-        isLoading = true
-        errorMessage = nil
-
-        do {
-            let response: APIResponse<[ExpensePayment]> = try await APIClient.shared.request(paymentsEndpoint(expenseId: expenseId))
-            self.payments = response.data
-            isLoading = false
-        } catch {
-            isLoading = false
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    func payExpense(expenseId: Int, amount: String) async -> Bool {
-        let sanitizedAmount = MoneyCodec.minorUnits(fromMajorString: amount) ?? 0
-        guard sanitizedAmount > 0 else {
-            errorMessage = "enter_valid_amount".localized
-            return false
-        }
-
-        isLoading = true
-
-        do {
-            let request = PayExecuteRequest(
-                amount: sanitizedAmount,
-                mode: .target,
-                target: PayTarget(sourceType: .expense, sourceId: expenseId),
-                payCurrencyCode: preferredPayCurrencyCode(),
-                sourceCurrencyCode: nil,
-                idempotencyKey: UUID().uuidString
-            )
-
-            let response: APIResponse<PayExecutionResult> = try await APIClient.shared.request(payExecuteEndpoint(), method: "POST", body: request)
-            lastPaymentResult = response.data
-            await fetchExpenseDetails(expenseId: expenseId)
-            await fetchExpensePayments(expenseId: expenseId)
             await fetchExpenses()
             isLoading = false
             return true
@@ -335,24 +286,6 @@ class ExpensesViewModel: ObservableObject {
         }
     }
 
-    private func paymentsEndpoint(expenseId: Int) -> APIEndpoints.Path {
-        switch scope {
-        case .group(let groupId):
-            return .expensePayments(groupId: groupId, expenseId: expenseId)
-        case .pair(let pairId):
-            return .pairExpensePayments(pairId: pairId, expenseId: expenseId)
-        }
-    }
-
-    private func payExecuteEndpoint() -> APIEndpoints.Path {
-        switch scope {
-        case .group(let groupId):
-            return .groupPayExecute(groupId: groupId)
-        case .pair(let pairId):
-            return .pairPayExecute(pairId: pairId)
-        }
-    }
-
     private func buildGroupExpenseRequest(
         title: String,
         amount: Int,
@@ -377,7 +310,6 @@ class ExpensesViewModel: ObservableObject {
                 currencyCode: currencyCode,
                 splitType: splitType.rawValue,
                 participants: shareParticipants,
-                participantIds: participants,
                 bundleId: bundleId
             )
         }
@@ -389,7 +321,6 @@ class ExpensesViewModel: ObservableObject {
             currencyCode: currencyCode,
             splitType: splitType.rawValue,
             participants: participants,
-            participantIds: participants,
             bundleId: bundleId
         )
     }
@@ -571,14 +502,6 @@ class ExpensesViewModel: ObservableObject {
         return result
     }
 
-    private func preferredPayCurrencyCode() -> String? {
-        let raw = UserDefaults.standard.string(forKey: "preferred_pay_currency_code")
-        guard let normalized = MoneyCodec.normalizedCurrencyCode(raw),
-              normalized != "DEFAULT" else {
-            return nil
-        }
-        return normalized
-    }
 }
 
 private struct ExpensePayloadResponse: Decodable {
@@ -605,12 +528,10 @@ private struct CreateExpenseEqualRequest: Encodable {
     let currencyCode: String
     let splitType: Int
     let participants: [Int]
-    let participantIds: [Int]?
     let bundleId: Int?
 
     enum CodingKeys: String, CodingKey {
         case title, note, participants
-        case participantIds = "participant_ids"
         case plannedAmount = "planned_amount"
         case currencyCode = "currency_code"
         case splitType = "split_type"
@@ -635,12 +556,10 @@ private struct CreateExpenseCustomRequest: Encodable {
     let currencyCode: String
     let splitType: Int
     let participants: [ExpenseShareParticipant]
-    let participantIds: [Int]?
     let bundleId: Int?
 
     enum CodingKeys: String, CodingKey {
         case title, note, participants
-        case participantIds = "participant_ids"
         case plannedAmount = "planned_amount"
         case currencyCode = "currency_code"
         case splitType = "split_type"

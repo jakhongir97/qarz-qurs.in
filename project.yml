@@ -36,5 +36,11 @@ targets:
         CURRENT_PROJECT_VERSION: 19
         ASSETCATALOG_COMPILER_APPICON_NAME: Icon
         GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_API_BASE_URL: "https://qarz-qurs.uz/api"
         ENABLE_PREVIEWS: YES
         IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+      configs:
+        Debug:
+          INFOPLIST_KEY_API_BASE_URL: "http://localhost:8000/api"
+        Release:
+          INFOPLIST_KEY_API_BASE_URL: "https://qarz-qurs.uz/api"

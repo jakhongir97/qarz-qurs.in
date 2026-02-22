@@ -1,75 +1,5 @@
 import SwiftUI
 
-struct ExpensePaymentView: View {
-    let expenseId: Int
-    @ObservedObject var viewModel: ExpensesViewModel
-    @Environment(\.dismiss) var dismiss
-
-    @State private var amount: String = ""
-
-    var body: some View {
-        NavigationStack {
-            ZStack {
-                AppColors.background.ignoresSafeArea()
-
-                VStack(spacing: 24) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("amount_uzs".localized)
-                            .font(.system(size: 11, weight: .bold))
-                            .tracking(1.5)
-                            .foregroundStyle(AppColors.muted)
-
-                        TextField("", text: $amount, prompt: Text("0").foregroundColor(.white.opacity(0.3)))
-                            .font(.system(size: 17, weight: .medium))
-                            .foregroundStyle(.white)
-                            .padding(18)
-                            .background(AppColors.surface)
-                            .clipShape(RoundedRectangle(cornerRadius: 16))
-                            .keyboardType(.decimalPad)
-                    }
-
-                    Spacer()
-
-                    Button {
-                        Task {
-                            if await viewModel.payExpense(expenseId: expenseId, amount: amount) {
-                                dismiss()
-                            }
-                        }
-                    } label: {
-                        if viewModel.isLoading {
-                            ProgressView()
-                                .tint(.black)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 56)
-                        } else {
-                            Text("confirm_payment".localized)
-                                .font(.system(size: 17, weight: .bold))
-                                .foregroundStyle(.black)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 56)
-                        }
-                    }
-                    .background(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
-                    .disabled(amount.isEmpty || viewModel.isLoading)
-                    .opacity(amount.isEmpty ? 0.5 : 1.0)
-                }
-                .padding(24)
-            }
-            .navigationTitle("pay_expense".localized)
-            .navigationBarTitleDisplayMode(.inline)
-            .scrollDismissesKeyboard(.interactively)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("cancel".localized) { dismiss() }
-                        .foregroundStyle(AppColors.muted)
-                }
-            }
-        }
-    }
-}
-
 struct ExpenseDetailView: View {
     let scope: ScopeContext
     let expense: Expense
@@ -158,23 +88,6 @@ struct ExpenseDetailView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 24))
                     .padding(.horizontal, 24)
 
-                    if !viewModel.payments.isEmpty {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("payments".localized)
-                                .font(.system(size: 11, weight: .bold))
-                                .tracking(1.5)
-                                .foregroundStyle(AppColors.muted)
-                                .padding(.horizontal, 24)
-
-                            VStack(spacing: 12) {
-                                ForEach(viewModel.payments) { payment in
-                                    ExpensePaymentRow(payment: payment)
-                                }
-                            }
-                            .padding(.horizontal, 24)
-                        }
-                    }
-
                     if let nextStep = expenseNextStep(for: currentExpense.status) {
                         MoneyNextStepCard(
                             title: "next_step".localized,
@@ -209,7 +122,6 @@ struct ExpenseDetailView: View {
         .sheet(isPresented: $showPaymentSheet, onDismiss: {
             Task {
                 await viewModel.fetchExpenseDetails(expenseId: expense.id)
-                await viewModel.fetchExpensePayments(expenseId: expense.id)
             }
         }) {
             PayFlowView(
@@ -222,7 +134,6 @@ struct ExpenseDetailView: View {
         }
         .task {
             await viewModel.fetchExpenseDetails(expenseId: expense.id)
-            await viewModel.fetchExpensePayments(expenseId: expense.id)
         }
     }
 
@@ -294,34 +205,5 @@ struct ExpenseDetailView: View {
             return partial + max(outstanding, 0)
         }
         return remaining > 0 ? remaining : nil
-    }
-}
-
-private struct ExpensePaymentRow: View {
-    let payment: ExpensePayment
-
-    var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("payment".localized)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.white)
-
-                if let paidAt = payment.paidAt {
-                    Text(paidAt)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(AppColors.muted)
-                }
-            }
-
-            Spacer()
-
-            Text(MoneyCodec.currencyString(fromMinorUnits: payment.amount))
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(.white)
-        }
-        .padding(16)
-        .background(AppColors.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
     }
 }

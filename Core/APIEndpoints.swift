@@ -7,11 +7,28 @@ enum BalanceType: String, Codable, Hashable, CaseIterable {
 }
 
 struct APIEndpoints {
-    static let baseURL = "https://qarz-qurs.uz/api" // Production
+    private static let productionBaseURL = "https://qarz-qurs.uz/api"
+
+    static var baseURL: String {
+        if let configured = Bundle.main.object(forInfoDictionaryKey: "API_BASE_URL") as? String,
+           let normalized = normalizedBaseURL(configured) {
+            return normalized
+        }
+        return productionBaseURL
+    }
 
     static var isProduction: Bool {
         guard let host = URL(string: baseURL)?.host?.lowercased() else { return false }
         return host == "qarz-qurs.uz" || host.hasSuffix(".qarz-qurs.uz")
+    }
+
+    private static func normalizedBaseURL(_ value: String) -> String? {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        if trimmed.hasSuffix("/") {
+            return String(trimmed.dropLast())
+        }
+        return trimmed
     }
     
     enum Path {
@@ -45,7 +62,6 @@ struct APIEndpoints {
         case createExpense(groupId: Int)
         case expense(groupId: Int, expenseId: Int)
         case finalizeExpense(groupId: Int, expenseId: Int)
-        case expensePayments(groupId: Int, expenseId: Int)
         case closeExpense(groupId: Int, expenseId: Int)
         case listDebts(groupId: Int, page: Int? = nil, perPage: Int? = nil)
         case createDebt(groupId: Int)
@@ -67,7 +83,6 @@ struct APIEndpoints {
         case createPairExpense(pairId: Int)
         case pairExpense(pairId: Int, expenseId: Int)
         case finalizePairExpense(pairId: Int, expenseId: Int)
-        case pairExpensePayments(pairId: Int, expenseId: Int)
         case closePairExpense(pairId: Int, expenseId: Int)
         case listPairDebts(pairId: Int, page: Int? = nil, perPage: Int? = nil)
         case createPairDebt(pairId: Int)
@@ -80,7 +95,6 @@ struct APIEndpoints {
         case createPaymentIntent
         case paymentIntent(paymentId: String)
         case createApplePayIntent
-        case applePayIntent(paymentId: String)
         
         var string: String {
             switch self {
@@ -108,7 +122,6 @@ struct APIEndpoints {
             case .createExpense(let groupId): return "/groups/\(groupId)/expenses"
             case .expense(let groupId, let expenseId): return "/groups/\(groupId)/expenses/\(expenseId)"
             case .finalizeExpense(let groupId, let expenseId): return "/groups/\(groupId)/expenses/\(expenseId)/finalize"
-            case .expensePayments(let groupId, let expenseId): return "/groups/\(groupId)/expenses/\(expenseId)/payments"
             case .closeExpense(let groupId, let expenseId): return "/groups/\(groupId)/expenses/\(expenseId)/close"
             case .listDebts(let groupId, _, _): return "/groups/\(groupId)/debts"
             case .createDebt(let groupId): return "/groups/\(groupId)/debts"
@@ -130,7 +143,6 @@ struct APIEndpoints {
             case .createPairExpense(let pairId): return "/pairs/\(pairId)/expenses"
             case .pairExpense(let pairId, let expenseId): return "/pairs/\(pairId)/expenses/\(expenseId)"
             case .finalizePairExpense(let pairId, let expenseId): return "/pairs/\(pairId)/expenses/\(expenseId)/finalize"
-            case .pairExpensePayments(let pairId, let expenseId): return "/pairs/\(pairId)/expenses/\(expenseId)/payments"
             case .closePairExpense(let pairId, let expenseId): return "/pairs/\(pairId)/expenses/\(expenseId)/close"
             case .listPairDebts(let pairId, _, _): return "/pairs/\(pairId)/debts"
             case .createPairDebt(let pairId): return "/pairs/\(pairId)/debts"
@@ -143,7 +155,6 @@ struct APIEndpoints {
             case .createPaymentIntent: return "/payments/intents"
             case .paymentIntent(let paymentId): return "/payments/intents/\(paymentId)"
             case .createApplePayIntent: return "/apple-pay/intents"
-            case .applePayIntent(let paymentId): return "/apple-pay/intents/\(paymentId)"
             }
         }
 

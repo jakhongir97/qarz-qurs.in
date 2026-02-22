@@ -208,26 +208,24 @@ class PayViewModel: ObservableObject {
         guard let intent = externalIntent else { return false }
 
         let method = intent.method ?? lastExternalIntentMethod
-        guard let method else {
-            errorMessage = "Missing payment method for status lookup."
-            return false
-        }
+        let methodValue = method?.rawValue ?? "unknown"
 
         isLoadingIntentStatus = true
         do {
-            let endpoint = externalIntentStatusEndpoint(method: method, paymentId: intent.id)
+            let endpoint = externalIntentStatusEndpoint(paymentId: intent.id)
             let response: APIResponse<ExternalPaymentIntent> = try await APIClient.shared.request(endpoint)
             externalIntent = response.data
             if let resolvedMethod = response.data.method {
                 lastExternalIntentMethod = resolvedMethod
             }
             isLoadingIntentStatus = false
-            Analytics.track("pay_external_intent_status_success", properties: ["method": method.rawValue])
+            let resolvedMethodValue = response.data.method?.rawValue ?? methodValue
+            Analytics.track("pay_external_intent_status_success", properties: ["method": resolvedMethodValue])
             return true
         } catch {
             isLoadingIntentStatus = false
             errorMessage = error.localizedDescription
-            Analytics.track("pay_external_intent_status_failed", properties: ["method": method.rawValue])
+            Analytics.track("pay_external_intent_status_failed", properties: ["method": methodValue])
             return false
         }
     }
@@ -347,12 +345,7 @@ class PayViewModel: ObservableObject {
         }
     }
 
-    private func externalIntentStatusEndpoint(method: ExternalPaymentMethod, paymentId: String) -> APIEndpoints.Path {
-        switch method {
-        case .applePay:
-            return .applePayIntent(paymentId: paymentId)
-        case .localRedirect:
-            return .paymentIntent(paymentId: paymentId)
-        }
+    private func externalIntentStatusEndpoint(paymentId: String) -> APIEndpoints.Path {
+        .paymentIntent(paymentId: paymentId)
     }
 }
