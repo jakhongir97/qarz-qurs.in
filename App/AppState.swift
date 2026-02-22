@@ -37,6 +37,7 @@ class AppState: ObservableObject {
     func login(token: String, user: User) {
         TokenManager.shared.saveToken(token)
         startRealtime(for: user, token: token)
+        PushNotificationManager.shared.handleSessionActivated()
         Task { @MainActor in
             self.resetSessionScopedCaches()
             self.currentUser = user
@@ -59,6 +60,7 @@ class AppState: ObservableObject {
     }
     
     func logout() async {
+        await PushNotificationManager.shared.handleSessionWillEnd()
         await stopRealtime()
 
         do {
@@ -96,6 +98,7 @@ class AppState: ObservableObject {
     
     func deleteAccount() async -> Bool {
         do {
+            await PushNotificationManager.shared.handleSessionWillEnd()
             try await APIClient.shared.requestVoid(.deleteAccount, method: "DELETE")
             await stopRealtime()
             TokenManager.shared.clearToken()
@@ -149,6 +152,7 @@ class AppState: ObservableObject {
                     self.lastMeRefreshAt = Date()
                 }
                 startRealtime(for: user)
+                PushNotificationManager.shared.handleSessionActivated()
             } catch {
                 print("Failed to fetch user: \(error)")
                 // If unauthorized, token might be invalid

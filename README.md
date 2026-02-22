@@ -21,6 +21,10 @@ I have generated the Xcode project file for you. You do not need to create a pro
 *   **Realtime**: Configurable via Info build settings in `project.yml`:
     `REALTIME_HOST`, `REALTIME_PORT`, `REALTIME_USE_TLS`, `REALTIME_APP_KEY`,
     `REALTIME_BROADCAST_AUTH_URL`, `REALTIME_PRIVATE_CHANNEL_TEMPLATE`, `REALTIME_EVENT_NAME`.
+*   **Push Tokens Endpoint**: `PUSH_TOKENS_PATH` defaults to `/me/push-tokens` in `project.yml`.
+    The app sends:
+    * `POST {PUSH_TOKENS_PATH}` with body `{ token, platform: "ios", provider: "apns", environment, topic }`
+    * `DELETE {PUSH_TOKENS_PATH}` with the same body to unregister on logout/disable.
 
 ## API Contract Check
 

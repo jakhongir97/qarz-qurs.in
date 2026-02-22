@@ -13,6 +13,10 @@ targets:
     type: application
     platform: iOS
     deploymentTarget: "16.0"
+    entitlements:
+      path: WePay.entitlements
+      properties:
+        aps-environment: development
     sources:
       - App
       - Core
@@ -33,7 +37,7 @@ targets:
         INFOPLIST_KEY_UILaunchStoryboardName: LaunchScreen
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         MARKETING_VERSION: "1.0.0"
-        CURRENT_PROJECT_VERSION: 19
+        CURRENT_PROJECT_VERSION: 22
         ASSETCATALOG_COMPILER_APPICON_NAME: Icon
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_API_BASE_URL: "https://qarz-qurs.uz/api"
@@ -44,6 +48,7 @@ targets:
         INFOPLIST_KEY_REALTIME_PORT: 443
         INFOPLIST_KEY_REALTIME_PRIVATE_CHANNEL_TEMPLATE: "private-App.Models.User.%d"
         INFOPLIST_KEY_REALTIME_USE_TLS: YES
+        INFOPLIST_KEY_PUSH_TOKENS_PATH: "/me/push-tokens"
         INFOPLIST_KEY_USE_LEGACY_APPLE_PAY_INTENT_ENDPOINT: NO
         ENABLE_PREVIEWS: YES
         IPHONEOS_DEPLOYMENT_TARGET: "16.0"

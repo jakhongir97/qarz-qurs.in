@@ -1,10 +1,12 @@
 import SwiftUI
+import UIKit
 #if DEBUG
 import DebugSwift
 #endif
 
 @main
 struct WePayApp: App {
+    @UIApplicationDelegateAdaptor(WePayAppDelegate.self) private var appDelegate
 #if DEBUG
     private let debugSwift = DebugSwift()
 #endif
@@ -27,6 +29,31 @@ struct WePayApp: App {
         WindowGroup {
             RootView()
         }
+    }
+}
+
+final class WePayAppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        PushNotificationManager.shared.configure()
+        return true
+    }
+
+    func application(_ application: UIApplication,
+                     didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        PushNotificationManager.shared.didRegisterForRemoteNotifications(deviceToken: deviceToken)
+    }
+
+    func application(_ application: UIApplication,
+                     didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        PushNotificationManager.shared.didFailToRegisterForRemoteNotifications(error: error)
+    }
+
+    func application(_ application: UIApplication,
+                     didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+                     fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
+        PushNotificationManager.shared.didReceiveRemoteNotification(userInfo: userInfo)
+        completionHandler(.newData)
     }
 }
 

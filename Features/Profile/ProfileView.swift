@@ -6,10 +6,10 @@ struct ProfileView: View {
     @AppStorage("preferred_pay_currency_code") private var preferredPayCurrencyCode = "DEFAULT"
     @AppStorage("supported_currency_codes") private var supportedCurrencyCodesStorage = "UZS,USD"
 
-    @AppStorage("pref_push_notifications") private var pushNotifications = true
     @AppStorage("pref_privacy_mode") private var privacyMode = false
     @AppStorage("pref_face_id") private var faceID = true
     @StateObject private var currencyViewModel = ProfileCurrencyViewModel()
+    @StateObject private var pushNotificationManager = PushNotificationManager.shared
 
     private var versionString: String {
         let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
@@ -155,7 +155,10 @@ struct ProfileView: View {
             }
 
             Section("section_preferences".localized) {
-                Toggle(isOn: $pushNotifications) {
+                Toggle(isOn: Binding(
+                    get: { pushNotificationManager.isPushPreferenceEnabled },
+                    set: { pushNotificationManager.setPushPreference($0, userInitiated: true) }
+                )) {
                     ProfileRow(
                         icon: "bell.fill",
                         title: "pref_push".localized,
@@ -228,6 +231,7 @@ struct ProfileView: View {
         .preferredColorScheme(AppTheme(rawValue: appThemeRaw)?.colorScheme)
         .task {
             currencyViewModel.applyStoredCurrencyCodes(from: supportedCurrencyCodesStorage)
+            pushNotificationManager.refreshAuthorizationStatus()
             if preferredPayCurrencyCode != "DEFAULT",
                !currencyViewModel.currencyCodes.contains(preferredPayCurrencyCode) {
                 preferredPayCurrencyCode = "DEFAULT"

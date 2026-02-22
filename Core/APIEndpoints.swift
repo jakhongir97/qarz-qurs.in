@@ -38,6 +38,14 @@ struct APIEndpoints {
         return false
     }
 
+    static var pushTokensPath: String {
+        if let configured = Bundle.main.object(forInfoDictionaryKey: "PUSH_TOKENS_PATH") as? String,
+           let normalized = normalizedEndpointPath(configured) {
+            return normalized
+        }
+        return "/me/push-tokens"
+    }
+
     private static func normalizedBaseURL(_ value: String) -> String? {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
@@ -45,6 +53,20 @@ struct APIEndpoints {
             return String(trimmed.dropLast())
         }
         return trimmed
+    }
+
+    private static func normalizedEndpointPath(_ value: String) -> String? {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+
+        var normalized = trimmed
+        if !normalized.hasPrefix("/") {
+            normalized = "/" + normalized
+        }
+        if normalized.count > 1, normalized.hasSuffix("/") {
+            normalized.removeLast()
+        }
+        return normalized
     }
     
     enum Path {
@@ -67,6 +89,7 @@ struct APIEndpoints {
         case contacts
         case syncContacts
         case inviteContact
+        case pushTokens
         case acceptInvite
         case groups(page: Int? = nil, perPage: Int? = nil)
         case group(id: Int)
@@ -128,6 +151,7 @@ struct APIEndpoints {
             case .contacts: return "/contacts"
             case .syncContacts: return "/contacts/sync"
             case .inviteContact: return "/contacts/invite"
+            case .pushTokens: return APIEndpoints.pushTokensPath
             case .acceptInvite: return "/invites/accept"
             case .groups(_, _): return "/groups"
             case .group(let id): return "/groups/\(id)"
