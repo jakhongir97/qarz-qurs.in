@@ -3,6 +3,7 @@ import SwiftUI
 struct ActivityView: View {
     @StateObject private var viewModel = ActivityViewModel()
     @State private var selectedFilter: ActivityFilter = .all
+    @State private var quickPayRequest: ActivityQuickPayRequest?
 
     private enum ActivityFilter: String, CaseIterable, Identifiable {
         case all
@@ -89,6 +90,19 @@ struct ActivityView: View {
         }
         .refreshable {
             await viewModel.fetchObligations(forceRefresh: true)
+        }
+        .sheet(item: $quickPayRequest, onDismiss: {
+            Task { await viewModel.fetchObligations(forceRefresh: true) }
+        }) { request in
+            PayFlowView(
+                scope: request.scope,
+                allowTargetSelection: false,
+                defaultAmount: request.defaultAmount,
+                defaultMode: .target,
+                fixedTarget: request.target,
+                defaultPayCurrencyCode: request.defaultPayCurrencyCode,
+                defaultSourceCurrencyCode: request.defaultSourceCurrencyCode
+            )
         }
     }
 
@@ -215,7 +229,17 @@ struct ActivityView: View {
 
                     LazyVStack(spacing: 10) {
                         ForEach(section.items) { item in
+                            let payRequest = makePayRequest(for: item)
                             ActivityRowCard(obligation: item)
+                                .contextMenu {
+                                    if let payRequest {
+                                        Button {
+                                            quickPayRequest = payRequest
+                                        } label: {
+                                            Label("button_pay_now".localized, systemImage: "creditcard.fill")
+                                        }
+                                    }
+                                }
                                 .onAppear {
                                     Task {
                                         await viewModel.loadMoreIfNeeded(
@@ -269,12 +293,87 @@ struct ActivityView: View {
         .padding(.vertical, 30)
         .authFlowCardStyle(cornerRadius: 22)
     }
+
+    private func makePayRequest(for obligation: Obligation) -> ActivityQuickPayRequest? {
+        guard obligation.status == .open,
+              let item = viewModel.item(for: obligation.id),
+              isPayDirection(item: item, obligation: obligation),
+              let scope = scopeContext(from: item) else {
+            return nil
+        }
+
+        let targetSourceType = item.quickPayResolvedSourceType ?? obligation.sourceType
+        guard isPayableSourceType(targetSourceType) else { return nil }
+        guard let targetSourceId = item.sourceId ?? (obligation.sourceId > 0 ? obligation.sourceId : nil) else {
+            return nil
+        }
+
+        let target = PayTarget(sourceType: targetSourceType, sourceId: targetSourceId)
+        let defaultAmount = max(
+            item.remainingAmount
+                ?? item.amount
+                ?? item.totalAmount
+                ?? abs(minorUnits(from: obligation)),
+            0
+        )
+        let currencyCode = item.displayCurrencyCode ?? MoneyCodec.normalizedCurrencyCode(obligation.currencyCode)
+
+        return ActivityQuickPayRequest(
+            scope: scope,
+            target: target,
+            defaultAmount: defaultAmount > 0 ? defaultAmount : nil,
+            defaultPayCurrencyCode: currencyCode,
+            defaultSourceCurrencyCode: currencyCode
+        )
+    }
+
+    private func scopeContext(from item: MeBalanceItem) -> ScopeContext? {
+        guard let scopeType = item.scopeType,
+              let scopeId = item.scopeId else {
+            return nil
+        }
+
+        switch scopeType {
+        case .group:
+            return .group(scopeId)
+        case .pair:
+            return .pair(scopeId)
+        }
+    }
+
+    private func isPayDirection(item: MeBalanceItem, obligation: Obligation) -> Bool {
+        if let balanceType = item.balanceType {
+            return balanceType == .pay
+        }
+        return minorUnits(from: obligation) < 0
+    }
+
+    private func isPayableSourceType(_ sourceType: ObligationSourceType) -> Bool {
+        sourceType == .expense || sourceType == .debt
+    }
+
+    private func minorUnits(from obligation: Obligation) -> Int {
+        if let minor = MoneyCodec.minorUnits(fromMajorString: obligation.amount) {
+            return minor
+        }
+        let doubleValue = Double(obligation.amount) ?? 0
+        return MoneyCodec.minorUnits(fromMajorDecimal: Decimal(doubleValue))
+    }
 }
 
 private struct ActivitySummaryCounts {
     var total = 0
     var open = 0
     var settled = 0
+}
+
+private struct ActivityQuickPayRequest: Identifiable {
+    let id = UUID()
+    let scope: ScopeContext
+    let target: PayTarget
+    let defaultAmount: Int?
+    let defaultPayCurrencyCode: String?
+    let defaultSourceCurrencyCode: String?
 }
 
 private struct ActivityHeaderMetricCard: View {

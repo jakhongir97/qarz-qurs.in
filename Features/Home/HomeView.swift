@@ -16,6 +16,7 @@ struct HomeView: View {
 
     @StateObject private var viewModel = HomeViewModel()
     @StateObject private var pairsViewModel = PairsViewModel()
+    @State private var quickPayRequest: HomeQuickPayRequest?
     @EnvironmentObject private var appState: AppState
 
     private let pairBubbleColors: [Color] = [
@@ -121,6 +122,22 @@ struct HomeView: View {
         }
         .onChange(of: appState.currentUser) { currentUser in
             viewModel.updateStats(currentUser: currentUser)
+        }
+        .sheet(item: $quickPayRequest, onDismiss: {
+            Task {
+                appState.fetchMe(force: true)
+                await viewModel.fetchRecentObligations(limit: 8, forceRefresh: true)
+            }
+        }) { request in
+            PayFlowView(
+                scope: request.scope,
+                allowTargetSelection: false,
+                defaultAmount: request.defaultAmount,
+                defaultMode: .target,
+                fixedTarget: request.target,
+                defaultPayCurrencyCode: request.defaultPayCurrencyCode,
+                defaultSourceCurrencyCode: request.defaultSourceCurrencyCode
+            )
         }
     }
 
@@ -274,7 +291,17 @@ struct HomeView: View {
             } else {
                 LazyVStack(spacing: 10) {
                     ForEach(Array(viewModel.obligations.prefix(6).enumerated()), id: \.offset) { _, obligation in
+                        let payRequest = makePayRequest(for: obligation)
                         HomeRecentActivityRow(obligation: obligation)
+                            .contextMenu {
+                                if let payRequest {
+                                    Button {
+                                        quickPayRequest = payRequest
+                                    } label: {
+                                        Label("button_pay_now".localized, systemImage: "creditcard.fill")
+                                    }
+                                }
+                            }
                     }
                 }
             }
@@ -343,11 +370,78 @@ struct HomeView: View {
         let doubleValue = Double(obligation.amount) ?? 0
         return MoneyCodec.minorUnits(fromMajorDecimal: Decimal(doubleValue))
     }
+
+    private func makePayRequest(for obligation: Obligation) -> HomeQuickPayRequest? {
+        guard obligation.status == .open,
+              let item = viewModel.balanceItem(for: obligation.id),
+              isPayDirection(item: item, obligation: obligation),
+              let scope = scopeContext(from: item) else {
+            return nil
+        }
+
+        let targetSourceType = item.quickPayResolvedSourceType ?? obligation.sourceType
+        guard isPayableSourceType(targetSourceType) else { return nil }
+        guard let targetSourceId = item.sourceId ?? (obligation.sourceId > 0 ? obligation.sourceId : nil) else {
+            return nil
+        }
+
+        let target = PayTarget(sourceType: targetSourceType, sourceId: targetSourceId)
+        let defaultAmount = max(
+            item.remainingAmount
+                ?? item.amount
+                ?? item.totalAmount
+                ?? abs(minorUnits(from: obligation)),
+            0
+        )
+        let currencyCode = item.displayCurrencyCode ?? MoneyCodec.normalizedCurrencyCode(obligation.currencyCode)
+
+        return HomeQuickPayRequest(
+            scope: scope,
+            target: target,
+            defaultAmount: defaultAmount > 0 ? defaultAmount : nil,
+            defaultPayCurrencyCode: currencyCode,
+            defaultSourceCurrencyCode: currencyCode
+        )
+    }
+
+    private func scopeContext(from item: MeBalanceItem) -> ScopeContext? {
+        guard let scopeType = item.scopeType,
+              let scopeId = item.scopeId else {
+            return nil
+        }
+
+        switch scopeType {
+        case .group:
+            return .group(scopeId)
+        case .pair:
+            return .pair(scopeId)
+        }
+    }
+
+    private func isPayDirection(item: MeBalanceItem, obligation: Obligation) -> Bool {
+        if let balanceType = item.balanceType {
+            return balanceType == .pay
+        }
+        return minorUnits(from: obligation) < 0
+    }
+
+    private func isPayableSourceType(_ sourceType: ObligationSourceType) -> Bool {
+        sourceType == .expense || sourceType == .debt
+    }
 }
 
 private struct HomeActivityMetrics {
     var oweMeCount = 0
     var iOweCount = 0
+}
+
+private struct HomeQuickPayRequest: Identifiable {
+    let id = UUID()
+    let scope: ScopeContext
+    let target: PayTarget
+    let defaultAmount: Int?
+    let defaultPayCurrencyCode: String?
+    let defaultSourceCurrencyCode: String?
 }
 
 private struct HomeSectionLabel: View {

@@ -373,6 +373,7 @@ struct BalanceListView: View {
 
                         LazyVStack(spacing: 12) {
                             ForEach(viewModel.items) { item in
+                                let payRequest = type == .pay ? makeQuickPayRequest(from: item) : nil
                                 BalanceListRow(
                                     item: item,
                                     type: type,
@@ -380,6 +381,15 @@ struct BalanceListView: View {
                                         quickPay(from: item)
                                     } : nil
                                 )
+                                .contextMenu {
+                                    if let payRequest {
+                                        Button {
+                                            quickPayRequest = payRequest
+                                        } label: {
+                                            Label("button_pay_now".localized, systemImage: "creditcard.fill")
+                                        }
+                                    }
+                                }
                                 .onAppear {
                                     Task {
                                         await viewModel.loadMoreIfNeeded(
@@ -488,7 +498,7 @@ struct BalanceListView: View {
     private func makeQuickPayRequest(from item: MeBalanceItem) -> BalanceQuickPayRequest? {
         guard let scopeType = item.scopeType,
               let scopeId = item.scopeId,
-              let sourceType = item.sourceType,
+              let sourceType = item.quickPayResolvedSourceType,
               let sourceId = item.sourceId else {
             return nil
         }
@@ -794,7 +804,7 @@ private struct BalanceListRow: View {
     }
 
     private var sourceTypeAccentColor: Color {
-        switch item.sourceType {
+        switch item.quickPayResolvedSourceType {
         case .expense:
             return AppColors.warning
         case .debt:
@@ -855,7 +865,7 @@ private struct BalanceListRow: View {
     }
 
     private var sourceBadge: String? {
-        item.sourceType?.title
+        item.quickPayResolvedSourceType?.title
     }
 
     private var scopeBadge: String? {
@@ -940,7 +950,7 @@ private struct BalanceListRow: View {
     private var hasRequiredPayTargetData: Bool {
         item.scopeType != nil &&
         item.scopeId != nil &&
-        item.sourceType != nil &&
+        item.quickPayResolvedSourceType != nil &&
         item.sourceId != nil
     }
 

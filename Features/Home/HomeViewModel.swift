@@ -82,6 +82,7 @@ actor MeBalancesRepository {
 @MainActor
 class HomeViewModel: ObservableObject {
     @Published var obligations: [Obligation] = []
+    @Published private(set) var balanceItemByObligationID: [Int: MeBalanceItem] = [:]
     @Published var isLoadingActivity = false
     @Published var activityErrorMessage: String?
     @Published var stats: HomeStats = HomeStats()
@@ -249,7 +250,8 @@ class HomeViewModel: ObservableObject {
         updateStatsFromGlobalBalanceTotals(payData: payBalancesData, receiveData: receiveBalancesData)
 
         let merged = makeObligations(payItems: payItems, receiveItems: receiveItems)
-        obligations = Array(merged.prefix(max(limit, 0)))
+        balanceItemByObligationID = merged.itemLookup
+        obligations = Array(merged.obligations.prefix(max(limit, 0)))
         activityErrorMessage = obligations.isEmpty ? collectedErrors.first : nil
         isLoadingActivity = false
     }
@@ -380,27 +382,46 @@ class HomeViewModel: ObservableObject {
         await MeBalancesRepository.shared.fetch(type: type, forceRefresh: forceRefresh)
     }
 
-    private func makeObligations(payItems: [MeBalanceItem], receiveItems: [MeBalanceItem]) -> [Obligation] {
+    func balanceItem(for obligationID: Int) -> MeBalanceItem? {
+        balanceItemByObligationID[obligationID]
+    }
+
+    private func makeObligations(
+        payItems: [MeBalanceItem],
+        receiveItems: [MeBalanceItem]
+    ) -> (obligations: [Obligation], itemLookup: [Int: MeBalanceItem]) {
         let fallbackDate = ISO8601DateFormatter().string(from: Date())
 
-        let payObligations = payItems.enumerated().map { index, item in
-            item.asObligation(direction: .pay, fallbackId: index + 1, fallbackDate: fallbackDate)
+        let payProjections = payItems.enumerated().map { index, item in
+            let obligation = item.asObligation(direction: .pay, fallbackId: index + 1, fallbackDate: fallbackDate)
+            return (obligation: obligation, item: item)
         }
-        let receiveObligations = receiveItems.enumerated().map { index, item in
-            item.asObligation(direction: .receive, fallbackId: index + 100_000, fallbackDate: fallbackDate)
+        let receiveProjections = receiveItems.enumerated().map { index, item in
+            let obligation = item.asObligation(direction: .receive, fallbackId: index + 100_000, fallbackDate: fallbackDate)
+            return (obligation: obligation, item: item)
         }
 
-        let combined = payObligations + receiveObligations
-        let dated = combined.map { obligation in
-            (obligation, DateParser.parse(obligation.createdAt) ?? .distantPast)
+        let combined = payProjections + receiveProjections
+        let dated = combined.map { projection in
+            (
+                obligation: projection.obligation,
+                item: projection.item,
+                createdAt: DateParser.parse(projection.obligation.createdAt) ?? .distantPast
+            )
         }
 
         let sorted = dated
-            .sorted { $0.1 > $1.1 }
-            .map(\.0)
+            .sorted { $0.createdAt > $1.createdAt }
 
         var seenIds = Set<Int>()
-        return sorted.filter { seenIds.insert($0.id).inserted }
+        var obligations: [Obligation] = []
+        var itemLookup: [Int: MeBalanceItem] = [:]
+        for entry in sorted where seenIds.insert(entry.obligation.id).inserted {
+            obligations.append(entry.obligation)
+            itemLookup[entry.obligation.id] = entry.item
+        }
+
+        return (obligations: obligations, itemLookup: itemLookup)
     }
 
     private func readableMessage(for error: Error) -> String {

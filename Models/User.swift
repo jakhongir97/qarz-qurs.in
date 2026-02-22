@@ -1083,6 +1083,36 @@ extension MeBalanceItem {
             ?? MoneyCodec.normalizedCurrencyCode(sourceCurrencyCode)
             ?? MoneyCodec.normalizedCurrencyCode(payCurrencyCode)
     }
+
+    var quickPayResolvedSourceType: ObligationSourceType? {
+        if let sourceType {
+            return sourceType
+        }
+
+        let normalizedParts = [sourceTitle, title]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .map {
+                $0.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+                    .lowercased()
+            }
+
+        guard !normalizedParts.isEmpty else {
+            return nil
+        }
+
+        let haystack = normalizedParts.joined(separator: " ")
+        if haystack.contains("debt") || haystack.contains("loan") || haystack.contains("qarz") {
+            return .debt
+        }
+        if haystack.contains("bundle") || haystack.contains("expense_bundle") {
+            return .expenseBundle
+        }
+        if haystack.contains("expense") || haystack.contains("xarajat") {
+            return .expense
+        }
+        return nil
+    }
 }
 
 extension MeBalanceItem {
