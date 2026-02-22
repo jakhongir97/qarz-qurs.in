@@ -132,24 +132,6 @@ struct ActivityView: View {
                 Spacer(minLength: 0)
             }
 
-            HStack(spacing: 10) {
-                ActivityHeaderMetricCard(
-                    title: "total".localized,
-                    value: "\(summaryCounts.total)",
-                    icon: "tray.full.fill"
-                )
-                ActivityHeaderMetricCard(
-                    title: "open".localized,
-                    value: "\(summaryCounts.open)",
-                    icon: "clock.fill"
-                )
-                ActivityHeaderMetricCard(
-                    title: "settled".localized,
-                    value: "\(summaryCounts.settled)",
-                    icon: "checkmark.seal.fill"
-                )
-            }
-
             filterBar
 
             if let error = viewModel.errorMessage, !error.isEmpty {
@@ -176,31 +158,53 @@ struct ActivityView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(spacing: 8) {
                 ForEach(ActivityFilter.allCases) { filter in
+                    let isSelected = selectedFilter == filter
+                    let count = count(for: filter)
                     Button {
                         selectedFilter = filter
                     } label: {
-                        Text(filter.title.uppercased())
-                            .font(.system(size: 10, weight: .bold))
-                            .tracking(1.0)
-                            .foregroundStyle(
-                                selectedFilter == filter
-                                    ? AuthFlowPalette.background
-                                    : AuthFlowPalette.textSecondary
-                            )
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .background(
-                                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                    .fill(
-                                        selectedFilter == filter
-                                            ? AuthFlowPalette.textPrimary
-                                            : OnboardingColors.cardFocus
-                                    )
-                            )
+                        HStack(spacing: 6) {
+                            Text(filter.title.uppercased())
+                                .font(.system(size: 10, weight: .bold))
+                                .tracking(1.0)
+                                .foregroundStyle(isSelected ? AuthFlowPalette.background : AuthFlowPalette.textSecondary)
+
+                            Text("\(count)")
+                                .font(.system(size: 10, weight: .heavy, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(isSelected ? AuthFlowPalette.background : AuthFlowPalette.textPrimary)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(
+                                    Capsule()
+                                        .fill(
+                                            isSelected
+                                                ? AuthFlowPalette.background.opacity(0.12)
+                                                : AuthFlowPalette.textPrimary.opacity(0.14)
+                                        )
+                                )
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(
+                            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                .fill(isSelected ? AuthFlowPalette.textPrimary : OnboardingColors.cardFocus)
+                        )
                     }
                     .buttonStyle(.plain)
                 }
             }
+        }
+    }
+
+    private func count(for filter: ActivityFilter) -> Int {
+        switch filter {
+        case .all:
+            return summaryCounts.total
+        case .open:
+            return summaryCounts.open
+        case .settled:
+            return summaryCounts.settled
         }
     }
 
@@ -374,36 +378,6 @@ private struct ActivityQuickPayRequest: Identifiable {
     let defaultAmount: Int?
     let defaultPayCurrencyCode: String?
     let defaultSourceCurrencyCode: String?
-}
-
-private struct ActivityHeaderMetricCard: View {
-    let title: String
-    let value: String
-    let icon: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Image(systemName: icon)
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(AuthFlowPalette.textSecondary)
-                Text(title.uppercased())
-                    .font(.system(size: 10, weight: .bold))
-                    .tracking(0.9)
-                    .foregroundStyle(AuthFlowPalette.textSecondary)
-            }
-
-            Text(value)
-                .font(.system(size: 20, weight: .heavy, design: .rounded))
-                .foregroundStyle(AuthFlowPalette.textPrimary)
-                .lineLimit(1)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(OnboardingColors.cardFocus)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-    }
 }
 
 private struct ActivityRowCard: View {
