@@ -247,7 +247,15 @@ struct BalanceListView: View {
         type == .receive ? viewModel.totals.receiveByCurrency : viewModel.totals.payByCurrency
     }
 
+    private var summaryCurrencyCode: String {
+        MoneyCodec.normalizedCurrencyCode(viewModel.totals.selectedCurrencyCode) ?? "UZS"
+    }
+
     private var summaryAmountText: String {
+        if summaryAmount > 0 {
+            return MoneyCodec.currencyString(fromMinorUnits: summaryAmount, code: summaryCurrencyCode)
+        }
+
         let nonZeroByCurrency = summaryByCurrency
             .filter { $0.value > 0 }
 
@@ -263,7 +271,7 @@ struct BalanceListView: View {
             return parts.joined(separator: " + ")
         }
 
-        return MoneyCodec.currencyString(fromMinorUnits: summaryAmount)
+        return MoneyCodec.currencyString(fromMinorUnits: summaryAmount, code: summaryCurrencyCode)
     }
 
     private var payAllScopeOptions: [BalancePayAllScopeOption] {

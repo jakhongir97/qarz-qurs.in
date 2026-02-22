@@ -287,7 +287,9 @@ class DebtsViewModel: ObservableObject {
         isLoading = true
         do {
             let idempotencyKey = resolveIdempotencyKeyForDebtPayment(debtId: debtId, amount: sanitizedAmount)
-            let request = PayExecuteRequest(
+            let request = UnifiedPayExecuteRequest(
+                scopeType: scopePayType(),
+                scopeId: scope.id,
                 amount: sanitizedAmount,
                 mode: .target,
                 target: PayTarget(sourceType: .debt, sourceId: debtId),
@@ -296,7 +298,11 @@ class DebtsViewModel: ObservableObject {
                 idempotencyKey: idempotencyKey
             )
 
-            let response: APIResponse<PayExecutionResult> = try await APIClient.shared.request(payExecuteEndpoint(), method: "POST", body: request)
+            let response: APIResponse<PayExecutionResult> = try await APIClient.shared.request(
+                .unifiedPayExecute,
+                method: "POST",
+                body: request
+            )
             lastPaymentResult = response.data
             clearIdempotencyKeyForDebtPayment(debtId: debtId, amount: sanitizedAmount)
             await fetchDebtDetails(debtId: debtId)
@@ -337,12 +343,12 @@ class DebtsViewModel: ObservableObject {
         }
     }
 
-    private func payExecuteEndpoint() -> APIEndpoints.Path {
+    private func scopePayType() -> PayScopeType {
         switch scope {
-        case .group(let groupId):
-            return .groupPayExecute(groupId: groupId)
-        case .pair(let pairId):
-            return .pairPayExecute(pairId: pairId)
+        case .group:
+            return .group
+        case .pair:
+            return .pair
         }
     }
 

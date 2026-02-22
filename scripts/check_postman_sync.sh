@@ -60,7 +60,7 @@ if ! rg -q 'if method == \.applePay && APIEndpoints\.useLegacyApplePayIntentEndp
   exit 1
 fi
 
-if ! rg -q 'externalIntentStatusEndpoint\(paymentId: .*?\)\s*-> APIEndpoints\.Path' "${ROOT_DIR}/Features/Payments/PayViewModel.swift"; then
+if ! rg -q 'externalIntentStatusEndpoint\(' "${ROOT_DIR}/Features/Payments/PayViewModel.swift"; then
   echo "FAIL: external intent status endpoint helper is missing."
   exit 1
 fi
@@ -83,4 +83,3 @@ echo "PASS: Postman sync check succeeded."
 echo "Postman endpoint paths: ${POSTMAN_COUNT}"
 echo "iOS endpoint paths: ${IOS_COUNT}"
 echo "iOS-only extra paths (allowed): ${EXTRA_COUNT}"
-

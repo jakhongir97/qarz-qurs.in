@@ -111,6 +111,7 @@ struct APIEndpoints {
         case createPaymentIntent
         case paymentIntent(paymentId: String)
         case createApplePayIntent
+        case applePayIntent(paymentId: String)
         
         var string: String {
             switch self {
@@ -171,6 +172,7 @@ struct APIEndpoints {
             case .createPaymentIntent: return "/payments/intents"
             case .paymentIntent(let paymentId): return "/payments/intents/\(paymentId)"
             case .createApplePayIntent: return "/apple-pay/intents"
+            case .applePayIntent(let paymentId): return "/apple-pay/intents/\(paymentId)"
             }
         }
 

@@ -93,24 +93,35 @@ class HomeViewModel: ObservableObject {
         var payByCurrency: [String: Int] = [:]
         var receiveByCurrency: [String: Int] = [:]
         var overallByViewCurrency: [String: Int] = [:]
+        var selectedCurrencyCode: String = "UZS"
 
         var totalBalanceCurrencyCode: String {
-            let net = Self.netByCurrency(receive: receiveByCurrency, pay: payByCurrency)
-            if let firstNetCode = net.keys.sorted(by: Self.currencyCodeSort).first {
-                return firstNetCode
+            let normalizedSelected = MoneyCodec.normalizedCurrencyCode(selectedCurrencyCode) ?? "UZS"
+            if overallByViewCurrency[normalizedSelected] != nil {
+                return normalizedSelected
             }
             if overallByViewCurrency["UZS"] != nil {
                 return "UZS"
             }
-            return overallByViewCurrency.keys.sorted(by: Self.currencyCodeSort).first ?? "UZS"
+            if let firstOverallCode = overallByViewCurrency.keys.sorted(by: Self.currencyCodeSort).first {
+                return firstOverallCode
+            }
+            let net = Self.netByCurrency(receive: receiveByCurrency, pay: payByCurrency)
+            if let firstNetCode = net.keys.sorted(by: Self.currencyCodeSort).first {
+                return firstNetCode
+            }
+            return normalizedSelected
         }
 
         var totalBalanceDisplayMinorUnits: Int {
+            if let selectedOverall = overallByViewCurrency[totalBalanceCurrencyCode] {
+                return selectedOverall
+            }
             let net = Self.netByCurrency(receive: receiveByCurrency, pay: payByCurrency)
             if let netAmount = net[totalBalanceCurrencyCode] {
                 return netAmount
             }
-            return overallByViewCurrency[totalBalanceCurrencyCode] ?? totalBalance
+            return totalBalance
         }
 
         var receiveSummaryText: String {
@@ -246,6 +257,7 @@ class HomeViewModel: ObservableObject {
         let receiveByCurrency = (currentUser?.currentReceiveByCurrency ?? [:])
             .filter { $0.value > 0 }
         let overallByViewCurrency = currentUser?.overallByViewCurrency ?? [:]
+        let selectedCurrencyCode = MoneyCodec.normalizedCurrencyCode(currentUser?.selectedCurrencyCode) ?? "UZS"
 
         stats = HomeStats(
             totalBalance: totalReceive - totalPay,
@@ -253,7 +265,8 @@ class HomeViewModel: ObservableObject {
             totalReceive: totalReceive,
             payByCurrency: payByCurrency,
             receiveByCurrency: receiveByCurrency,
-            overallByViewCurrency: overallByViewCurrency
+            overallByViewCurrency: overallByViewCurrency,
+            selectedCurrencyCode: selectedCurrencyCode
         )
     }
 
