@@ -15,6 +15,14 @@ jobs:
       - name: Select Xcode
         run: sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
 
+      - name: Install XcodeGen
+        run: |
+          set -euo pipefail
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+
       - name: Generate Xcode project
         run: ./scripts/xcodegen.sh
 
@@ -22,31 +30,15 @@ jobs:
         run: |
           set -euo pipefail
 
-          DESTINATION_ID="$(xcodebuild -project WePay.xcodeproj -scheme WePay -showdestinations | awk -F '[,}]' '
-            /platform:iOS Simulator/ {
-              id = ""
-              isPlaceholder = 0
-              for (i = 1; i <= NF; i++) {
-                field = $i
-                gsub(/^[[:space:]]+|[[:space:]]+$/, "", field)
-                if (field ~ /^id:/) {
-                  id = field
-                  sub(/^id:[[:space:]]*/, "", id)
-                }
-                if (field ~ /dvtdevice-DVTiOSDeviceSimulatorPlaceholder/) {
-                  isPlaceholder = 1
-                }
-              }
-              if (id != "" && isPlaceholder == 0) {
-                print id
-                exit
-              }
-            }
-          ')"
+          DESTINATION_ID="$(xcodebuild -project WePay.xcodeproj -scheme WePay -showdestinations \
+            | grep -Eo 'id:[A-Fa-f0-9-]{36}' \
+            | head -n1 \
+            | cut -d: -f2)"
 
           if [ -z "${DESTINATION_ID}" ]; then
             echo "No usable iOS Simulator destination found."
             xcodebuild -project WePay.xcodeproj -scheme WePay -showdestinations
+            xcrun simctl list devices available
             exit 1
           fi
 
