@@ -1,6 +1,8 @@
 import Testing
+@testable import WePay
 
 @Suite("ExpensesViewModel - Validation and Creation")
+@MainActor
 struct ExpensesViewModelTests {
     @Test("Rejects empty title and amount")
     func testEmptyTitleAndAmount() async {

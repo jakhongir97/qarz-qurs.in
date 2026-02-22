@@ -1,4 +1,5 @@
 import Testing
+@testable import WePay
 import Foundation
 
 @Suite("Financials Expense and Debt Model Decoding")

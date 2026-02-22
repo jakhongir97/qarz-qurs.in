@@ -454,8 +454,8 @@ struct PairChatView: View {
 
     private func participantTag(userId: Int, preferredName: String?) -> MoneyChatParticipantTag {
         let cleanedPreferred = preferredName?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let resolvedName = (cleanedPreferred?.isEmpty == false)
-            ? cleanedPreferred!
+        let resolvedName = cleanedPreferred?.isEmpty == false
+            ? (cleanedPreferred ?? participantDisplayName(for: userId))
             : participantDisplayName(for: userId)
         return MoneyChatParticipantTag(
             id: userId,

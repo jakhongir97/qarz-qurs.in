@@ -181,12 +181,13 @@ class AuthViewModel: ObservableObject {
     }
     
     func updateProfile(appState: AppState) async {
-        guard !fullName.isEmpty else { return }
+        let normalizedFullName = fullName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalizedFullName.isEmpty else { return }
         
         isLoading = true
         errorMessage = nil
         
-        let components = fullName.split(separator: " ", maxSplits: 1)
+        let components = normalizedFullName.split(maxSplits: 1, whereSeparator: \.isWhitespace)
         let firstName = String(components.first ?? "")
         let lastName = components.count > 1 ? String(components[1]) : ""
         

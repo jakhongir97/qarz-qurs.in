@@ -226,33 +226,47 @@ struct AnyEncodable: Encodable {
     }
 
     func encode(to encoder: Encoder) throws {
-        var container = encoder.singleValueContainer()
-        if let intVal = value as? Int { try container.encode(intVal) }
-        else if let doubleVal = value as? Double { try container.encode(doubleVal) }
-        else if let strVal = value as? String { try container.encode(strVal) }
-        else if let boolVal = value as? Bool { try container.encode(boolVal) }
-        else if let arrayVal = value as? [Any] {
-            var unkeyedContainer = encoder.unkeyedContainer()
-            for item in arrayVal {
-                // TODO: Add recursive encoding for complex array items as needed
-                if let i = item as? Int { try unkeyedContainer.encode(i) }
-                else if let s = item as? String { try unkeyedContainer.encode(s) }
-                else if let d = item as? Double { try unkeyedContainer.encode(d) }
-                else if let b = item as? Bool { try unkeyedContainer.encode(b) }
-            }
-        } else if let dictVal = value as? [String: Any] {
-            var keyedContainer = encoder.container(keyedBy: DynamicKey.self)
-            for (key, val) in dictVal {
-                let dynamicKey = DynamicKey(stringValue: key)!
-                // Simplified encoding logic for flat dictionaries
-                if let i = val as? Int { try keyedContainer.encode(i, forKey: dynamicKey) }
-                else if let s = val as? String { try keyedContainer.encode(s, forKey: dynamicKey) }
-                else if let d = val as? Double { try keyedContainer.encode(d, forKey: dynamicKey) }
-                else if let b = val as? Bool { try keyedContainer.encode(b, forKey: dynamicKey) }
-                else if let arr = val as? [Int] { try keyedContainer.encode(arr, forKey: dynamicKey) }
-                // TODO: Support nested dictionaries or complex types if needed
-            }
+        try Self.encode(value, to: encoder)
+    }
+
+    private static func encode(_ value: Any, to encoder: Encoder) throws {
+        if value is NSNull {
+            var container = encoder.singleValueContainer()
+            try container.encodeNil()
+            return
         }
+
+        if let dictionary = value as? [String: Any] {
+            var keyedContainer = encoder.container(keyedBy: DynamicKey.self)
+            for (key, nestedValue) in dictionary {
+                guard let dynamicKey = DynamicKey(stringValue: key) else {
+                    continue
+                }
+                try keyedContainer.encode(AnyEncodable(nestedValue), forKey: dynamicKey)
+            }
+            return
+        }
+
+        if let array = value as? [Any] {
+            var unkeyedContainer = encoder.unkeyedContainer()
+            for nestedValue in array {
+                try unkeyedContainer.encode(AnyEncodable(nestedValue))
+            }
+            return
+        }
+
+        if let encodable = value as? any Encodable {
+            try encodable.encode(to: encoder)
+            return
+        }
+
+        throw EncodingError.invalidValue(
+            value,
+            EncodingError.Context(
+                codingPath: encoder.codingPath,
+                debugDescription: "Unsupported JSON value type: \(String(describing: type(of: value)))"
+            )
+        )
     }
 }
 
@@ -289,4 +303,3 @@ enum APIError: Error, LocalizedError {
         }
     }
 }
-

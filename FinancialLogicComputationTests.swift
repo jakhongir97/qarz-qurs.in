@@ -1,4 +1,5 @@
 import Testing
+@testable import WePay
 
 private struct Obligation {
     let creditorId: Int?

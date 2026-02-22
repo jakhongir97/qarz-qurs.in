@@ -148,8 +148,10 @@ class ExpensesViewModel: ObservableObject {
         bundleId: Int? = nil,
         currencyCode: String = "UZS"
     ) async -> Bool {
-        let sanitizedAmount = MoneyCodec.minorUnits(fromMajorString: amount) ?? 0
-        guard !title.isEmpty, !amount.isEmpty else {
+        let normalizedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalizedAmountInput = amount.trimmingCharacters(in: .whitespacesAndNewlines)
+        let sanitizedAmount = MoneyCodec.minorUnits(fromMajorString: normalizedAmountInput) ?? 0
+        guard !normalizedTitle.isEmpty, !normalizedAmountInput.isEmpty else {
             errorMessage = "title_amount_required".localized
             return false
         }
@@ -198,7 +200,7 @@ class ExpensesViewModel: ObservableObject {
             switch scope {
             case .group(let groupId):
                 let request = buildGroupExpenseRequest(
-                    title: title,
+                    title: normalizedTitle,
                     amount: sanitizedAmount,
                     splitType: splitType,
                     participants: uniqueParticipants,
@@ -215,7 +217,7 @@ class ExpensesViewModel: ObservableObject {
             case .pair(let pairId):
                 let request = try await buildPairExpenseRequest(
                     pairId: pairId,
-                    title: title,
+                    title: normalizedTitle,
                     amount: sanitizedAmount,
                     splitType: splitType,
                     participants: uniqueParticipants,
@@ -235,7 +237,7 @@ class ExpensesViewModel: ObservableObject {
                createdExpenseId == nil {
                 registerParticipantOverrideIfNeeded(
                     requestedParticipants: uniqueParticipants,
-                    title: title,
+                    title: normalizedTitle,
                     plannedAmount: sanitizedAmount,
                     splitType: splitType,
                     currencyCode: normalizedCurrencyCode

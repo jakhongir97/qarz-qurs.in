@@ -111,7 +111,9 @@ class DebtsViewModel: ObservableObject {
         note: String? = "Created from app",
         currencyCode: String = "UZS"
     ) async -> Bool {
-        guard !title.isEmpty, !amount.isEmpty, !lenderIds.isEmpty else {
+        let normalizedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalizedAmountInput = amount.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalizedTitle.isEmpty, !normalizedAmountInput.isEmpty, !lenderIds.isEmpty else {
             errorMessage = "title_amount_lender_required".localized
             return false
         }
@@ -123,7 +125,7 @@ class DebtsViewModel: ObservableObject {
 
         isLoading = true
         do {
-            let sanitizedAmount = MoneyCodec.minorUnits(fromMajorString: amount) ?? 0
+            let sanitizedAmount = MoneyCodec.minorUnits(fromMajorString: normalizedAmountInput) ?? 0
             guard sanitizedAmount > 0 else {
                 isLoading = false
                 errorMessage = "enter_valid_amount".localized
@@ -180,7 +182,7 @@ class DebtsViewModel: ObservableObject {
             }()
 
             let request = buildGroupDebtRequest(
-                title: title,
+                title: normalizedTitle,
                 note: trimmedNote,
                 borrowerId: borrowerId,
                 mode: mode,
@@ -215,7 +217,9 @@ class DebtsViewModel: ObservableObject {
         note: String? = nil,
         currencyCode: String = "UZS"
     ) async -> Bool {
-        guard !title.isEmpty, !amount.isEmpty else {
+        let normalizedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalizedAmountInput = amount.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalizedTitle.isEmpty, !normalizedAmountInput.isEmpty else {
             errorMessage = "title_amount_required".localized
             return false
         }
@@ -225,7 +229,7 @@ class DebtsViewModel: ObservableObject {
             return false
         }
 
-        let sanitizedAmount = MoneyCodec.minorUnits(fromMajorString: amount) ?? 0
+        let sanitizedAmount = MoneyCodec.minorUnits(fromMajorString: normalizedAmountInput) ?? 0
         guard sanitizedAmount > 0 else {
             errorMessage = "enter_valid_amount".localized
             return false
@@ -235,10 +239,15 @@ class DebtsViewModel: ObservableObject {
 
         do {
             let normalizedCurrencyCode = MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS"
+            let trimmedNote: String? = {
+                guard let note else { return nil }
+                let cleaned = note.trimmingCharacters(in: .whitespacesAndNewlines)
+                return cleaned.isEmpty ? nil : cleaned
+            }()
             let request = CreatePairDebtRequest(
-                title: title,
+                title: normalizedTitle,
                 amount: MoneyCodec.decimalString(fromMinorUnits: sanitizedAmount),
-                note: note,
+                note: trimmedNote,
                 currencyCode: normalizedCurrencyCode,
                 mode: mode.rawValue
             )

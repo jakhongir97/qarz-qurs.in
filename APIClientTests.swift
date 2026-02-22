@@ -1,11 +1,10 @@
-import Testing
 import Foundation
+import Testing
+@testable import WePay
 
-private let samplePayload: Data = """
-{"message":"Token expired","code":"401"}
-""".data(using: .utf8)!
+private final class NotEncodableObject {}
 
-@Suite("APIClient Error Mapping and Server Message")
+@Suite("APIClient Error Mapping and JSON Body Encoding")
 struct APIClientTests {
     @Test("APIError errorDescription matches cases")
     func testAPIErrorDescriptions() {
@@ -16,82 +15,45 @@ struct APIClientTests {
         #expect(APIError.serverError("foo").errorDescription == "foo")
     }
 
-    @Test("ServerErrorPayload decodes message and code")
-    func testServerErrorPayloadDecoding() throws {
-        let payload = try JSONDecoder().decode(ServerErrorPayload.self, from: samplePayload)
-        #expect(payload.message == "Token expired")
-        #expect(payload.code == "401")
+    @Test("AnyEncodable recursively encodes nested dictionaries, arrays, and null")
+    func testAnyEncodableNestedEncoding() throws {
+        let payload: [String: Any] = [
+            "title": "Lunch",
+            "amount": 12.5,
+            "meta": [
+                "flags": [true, false],
+                "participants": [
+                    ["id": 1, "share": 60],
+                    ["id": 2, "share": 40]
+                ],
+                "note": NSNull()
+            ]
+        ]
+
+        let data = try JSONEncoder().encode(AnyEncodable(payload))
+        let root = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let meta = try #require(root["meta"] as? [String: Any])
+        let flags = try #require(meta["flags"] as? [Bool])
+        let participants = try #require(meta["participants"] as? [[String: Any]])
+        let secondParticipant = try #require(participants.dropFirst().first)
+
+        #expect(root["title"] as? String == "Lunch")
+        #expect(root["amount"] as? Double == 12.5)
+        #expect(flags == [true, false])
+        #expect(participants.count == 2)
+        #expect(secondParticipant["share"] as? Int == 40)
+        #expect(meta["note"] is NSNull)
     }
 
-    @Test("APIClient serverErrorMessage builds composite message")
-    func testServerErrorMessageComposite() {
-        let message = APIClient.shared.serverErrorMessage(statusCode: 401, data: samplePayload)
-        #expect(message.contains("Token expired"))
-        #expect(message.contains("401"))
-    }
+    @Test("AnyEncodable fails fast for unsupported values")
+    func testAnyEncodableUnsupportedValue() {
+        let payload: [String: Any] = [
+            "unsupported": NotEncodableObject()
+        ]
 
-    @Test("APIClient serverErrorMessage fallback")
-    func testServerErrorMessageFallback() {
-        let message = APIClient.shared.serverErrorMessage(statusCode: 500, data: Data())
-        #expect(message.contains("500"))
+        do {
+            _ = try JSONEncoder().encode(AnyEncodable(payload))
+            Issue.record("Expected AnyEncodable to throw for unsupported payload values.")
+        } catch {}
     }
 }
-import XCTest
-
-final class APIClientAsyncTests: XCTestCase {
-    override func setUp() async throws {
-        // Optionally reset tokens, clear data, etc. before each test
-    }
-
-    // Mock objects and helpers
-    class MockTokenManager: TokenManager {
-        var token: String? = "mocktoken"
-        var cleared = false
-        override func getToken() -> String? { token }
-        override func clearToken() { cleared = true }
-    }
-    
-    class MockSession: URLSession {
-        var handler: ((URLRequest) throws -> (Data, HTTPURLResponse))?
-        override func data(for request: URLRequest) async throws -> (Data, URLResponse) {
-            let (data, response) = try handler?(request) ?? (Data(), HTTPURLResponse(url: request.url!, statusCode: 500, httpVersion: nil, headerFields: nil)!)
-            return (data, response)
-        }
-    }
-
-    func testRequestUnauthorizedClearsTokenAndThrows() async throws {
-        let client = APIClient.shared
-        let tokenManager = MockTokenManager()
-        let url = URL(string: "https://mock.invalid")!
-        let mockSession = MockSession()
-        mockSession.handler = { req in
-            (Data(), HTTPURLResponse(url: url, statusCode: 401, httpVersion: nil, headerFields: nil)!)
-        }
-        // Inject mocks (in real code, APIClient might need DI)
-        // Here, this is just illustrative; in practice, this would require support for dependency injection in APIClient.
-        // ...
-        // Confirm that unauthorized throws and clears token
-        // Expectation: throws APIError.unauthorized, tokenManager.cleared == true
-    }
-
-    func testRequestInvalidURLThrows() async {
-        // Attempt to call APIClient with an endpoint that has no url
-        // Expectation: throws APIError.invalidURL
-    }
-
-    func testRequestDecodingErrorThrows() async throws {
-        // Return a successful HTTP response but with invalid JSON for the Decodable target
-        // Expectation: throws APIError.decodingError
-    }
-
-    func testRequestServerErrorThrowsWithMessage() async throws {
-        // Return a non-2xx HTTP response with an error payload
-        // Expectation: throws APIError.serverError with extracted message
-    }
-
-    func testRequestSuccessDecodes() async throws {
-        // Return a 200 HTTP response with valid payload
-        // Expectation: correct value is returned
-    }
-}
-

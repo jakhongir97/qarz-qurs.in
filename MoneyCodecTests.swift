@@ -1,4 +1,5 @@
 import Testing
+@testable import WePay
 
 @Suite("MoneyCodec Parsing and Formatting")
 struct MoneyCodecTests {
@@ -28,7 +29,9 @@ struct MoneyCodecTests {
 
     @Test("Currency string formatting")
     func testCurrencyStringFormatting() {
-        #expect(MoneyCodec.currencyString(fromMinorUnits: 123456, code: "USD").contains("1234"))
+        let usd = MoneyCodec.currencyString(fromMinorUnits: 123456, code: "USD")
+        let usdDigits = String(usd.filter(\.isNumber))
+        #expect(usdDigits.hasPrefix("1234"))
         #expect(MoneyCodec.currencyString(fromMinorUnits: 0, code: "UZS").contains("0"))
         #expect(MoneyCodec.currencyString(fromMinorUnits: -500, code: "UZS").contains("-"))
     }

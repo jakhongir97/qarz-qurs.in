@@ -59,3 +59,21 @@ targets:
         Release:
           INFOPLIST_KEY_API_BASE_URL: "https://qarz-qurs.uz/api"
           INFOPLIST_KEY_REALTIME_BROADCAST_AUTH_URL: "https://qarz-qurs.uz/api/broadcasting/auth"
+  WePayTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: .
+        includes:
+          - "*Tests.swift"
+    dependencies:
+      - target: WePay
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "uz.qarz-qrus.in.tests"
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/WePay.app/WePay"
+        BUNDLE_LOADER: "$(TEST_HOST)"
