@@ -223,10 +223,13 @@ class HomeViewModel: ObservableObject {
         let payBalances = await payBalancesResult
         let receiveBalances = await receiveBalancesResult
         var collectedErrors: [String] = []
+        var payBalancesData: MeBalancesData?
+        var receiveBalancesData: MeBalancesData?
 
         let payItems: [MeBalanceItem]
         switch payBalances {
         case .success(let data):
+            payBalancesData = data
             payItems = data.items
         case .failure(let error):
             payItems = []
@@ -236,11 +239,14 @@ class HomeViewModel: ObservableObject {
         let receiveItems: [MeBalanceItem]
         switch receiveBalances {
         case .success(let data):
+            receiveBalancesData = data
             receiveItems = data.items
         case .failure(let error):
             receiveItems = []
             collectedErrors.append(readableMessage(for: error))
         }
+
+        updateStatsFromGlobalBalanceTotals(payData: payBalancesData, receiveData: receiveBalancesData)
 
         let merged = makeObligations(payItems: payItems, receiveItems: receiveItems)
         obligations = Array(merged.prefix(max(limit, 0)))
@@ -257,7 +263,13 @@ class HomeViewModel: ObservableObject {
         let receiveByCurrency = (currentUser?.currentReceiveByCurrency ?? [:])
             .filter { $0.value > 0 }
         let overallByViewCurrency = currentUser?.overallByViewCurrency ?? [:]
-        let selectedCurrencyCode = MoneyCodec.normalizedCurrencyCode(currentUser?.selectedCurrencyCode) ?? "UZS"
+        let selectedCurrencyCode = resolveDisplayCurrencyCode(
+            preferredCode: preferredHomeCurrencyCode(),
+            backendCode: currentUser?.selectedCurrencyCode,
+            overallByViewCurrency: overallByViewCurrency,
+            payByCurrency: payByCurrency,
+            receiveByCurrency: receiveByCurrency
+        )
 
         stats = HomeStats(
             totalBalance: totalReceive - totalPay,
@@ -268,6 +280,100 @@ class HomeViewModel: ObservableObject {
             overallByViewCurrency: overallByViewCurrency,
             selectedCurrencyCode: selectedCurrencyCode
         )
+    }
+
+    private func updateStatsFromGlobalBalanceTotals(payData: MeBalancesData?, receiveData: MeBalancesData?) {
+        let totalsCandidates = [payData?.totals, receiveData?.totals].compactMap { $0 }
+        guard let totals = totalsCandidates.first(where: { candidate in
+            !candidate.globalTotalsByViewCurrency.isEmpty ||
+            !candidate.totalsByViewCurrency.isEmpty ||
+            !candidate.globalBalancesByCurrency.isEmpty ||
+            !candidate.balancesByCurrency.isEmpty
+        }) else {
+            return
+        }
+
+        let globalViewTotals = totals.globalTotalsByViewCurrency.isEmpty
+            ? totals.totalsByViewCurrency
+            : totals.globalTotalsByViewCurrency
+
+        var overallByViewCurrency: [String: Int] = [:]
+        for (code, values) in globalViewTotals {
+            if values.balance != 0 {
+                overallByViewCurrency[code] = values.balance
+            }
+        }
+
+        let globalRows = totals.globalBalancesByCurrency.isEmpty
+            ? totals.balancesByCurrency
+            : totals.globalBalancesByCurrency
+
+        var payByCurrency: [String: Int] = [:]
+        var receiveByCurrency: [String: Int] = [:]
+        for row in globalRows {
+            guard let code = row.currencyCode else { continue }
+            if row.pay > 0 {
+                payByCurrency[code] = row.pay
+            }
+            if row.receive > 0 {
+                receiveByCurrency[code] = row.receive
+            }
+        }
+
+        let resolvedPayByCurrency = payByCurrency.isEmpty ? stats.payByCurrency : payByCurrency
+        let resolvedReceiveByCurrency = receiveByCurrency.isEmpty ? stats.receiveByCurrency : receiveByCurrency
+        let resolvedOverallByViewCurrency = overallByViewCurrency.isEmpty ? stats.overallByViewCurrency : overallByViewCurrency
+        let selectedCurrencyCode = resolveDisplayCurrencyCode(
+            preferredCode: preferredHomeCurrencyCode(),
+            backendCode: totals.selectedCurrencyCode ?? stats.selectedCurrencyCode,
+            overallByViewCurrency: resolvedOverallByViewCurrency,
+            payByCurrency: resolvedPayByCurrency,
+            receiveByCurrency: resolvedReceiveByCurrency
+        )
+
+        let totalPay = resolvedPayByCurrency.values.reduce(0, +)
+        let totalReceive = resolvedReceiveByCurrency.values.reduce(0, +)
+
+        stats = HomeStats(
+            totalBalance: totalReceive - totalPay,
+            totalPay: totalPay,
+            totalReceive: totalReceive,
+            payByCurrency: resolvedPayByCurrency,
+            receiveByCurrency: resolvedReceiveByCurrency,
+            overallByViewCurrency: resolvedOverallByViewCurrency,
+            selectedCurrencyCode: selectedCurrencyCode
+        )
+    }
+
+    private func preferredHomeCurrencyCode() -> String? {
+        let raw = UserDefaults.standard.string(forKey: "preferred_pay_currency_code")
+        guard let normalized = MoneyCodec.normalizedCurrencyCode(raw),
+              normalized != "DEFAULT" else {
+            return nil
+        }
+        return normalized
+    }
+
+    private func resolveDisplayCurrencyCode(
+        preferredCode: String?,
+        backendCode: String?,
+        overallByViewCurrency: [String: Int],
+        payByCurrency: [String: Int],
+        receiveByCurrency: [String: Int]
+    ) -> String {
+        let availableCodes = Set(overallByViewCurrency.keys)
+            .union(payByCurrency.keys)
+            .union(receiveByCurrency.keys)
+
+        if let preferredCode,
+           availableCodes.contains(preferredCode) || overallByViewCurrency.isEmpty {
+            return preferredCode
+        }
+
+        if let backend = MoneyCodec.normalizedCurrencyCode(backendCode) {
+            return backend
+        }
+        return "UZS"
     }
 
     private func fetchBalancesResult(type: BalanceType, forceRefresh: Bool) async -> Result<MeBalancesData, Error> {

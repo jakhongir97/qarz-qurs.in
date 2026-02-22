@@ -18,6 +18,9 @@ struct WePayApp: App {
         if UserDefaults.standard.string(forKey: "app_theme") == nil {
             UserDefaults.standard.set(AppTheme.dark.rawValue, forKey: "app_theme")
         }
+        if UserDefaults.standard.string(forKey: "preferred_pay_currency_code") == nil {
+            UserDefaults.standard.set("USD", forKey: "preferred_pay_currency_code")
+        }
     }
 
     var body: some Scene {
