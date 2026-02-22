@@ -29,6 +29,8 @@ class PayViewModel: ObservableObject {
 
     let scope: ScopeContext
     private var lastExternalIntentMethod: ExternalPaymentMethod?
+    private var pendingExecuteRequestFingerprint: ExecuteRequestFingerprint?
+    private var pendingExecuteIdempotencyKey: String?
 
     init(scope: ScopeContext) {
         self.scope = scope
@@ -111,7 +113,15 @@ class PayViewModel: ObservableObject {
         guard !isLoading else { return false }
         isLoading = true
         errorMessage = nil
-        let idempotencyKey = UUID().uuidString
+        let requestFingerprint = ExecuteRequestFingerprint(
+            scope: scope,
+            amount: amount,
+            mode: mode,
+            target: target,
+            payCurrencyCode: payCurrencyCode,
+            sourceCurrencyCode: sourceCurrencyCode
+        )
+        let idempotencyKey = resolveExecuteIdempotencyKey(for: requestFingerprint)
         do {
             let response: APIResponse<PayExecutionResult>
             if let amount {
@@ -138,6 +148,7 @@ class PayViewModel: ObservableObject {
                 response = try await APIClient.shared.request(.unifiedPayExecute, method: "POST", body: request)
             }
             execution = response.data
+            clearPendingExecuteIdempotencyKey()
             isLoading = false
             Analytics.track("pay_execute_success", properties: ["mode": mode.rawValue])
             return true
@@ -163,30 +174,28 @@ class PayViewModel: ObservableObject {
 
         do {
             let response: APIResponse<ExternalPaymentIntent>
-
-            switch method {
-            case .applePay:
-                let request = ApplePayIntentRequest(
-                    scopeType: PayScopeType(scope: scope),
-                    scopeId: scope.id,
-                    amount: amount,
-                    mode: mode,
-                    target: target,
-                    payCurrencyCode: payCurrencyCode,
-                    sourceCurrencyCode: sourceCurrencyCode
+            let request = PaymentIntentRequest(
+                method: method,
+                scopeType: PayScopeType(scope: scope),
+                scopeId: scope.id,
+                amount: amount,
+                mode: mode,
+                target: target,
+                payCurrencyCode: payCurrencyCode,
+                sourceCurrencyCode: sourceCurrencyCode
+            )
+            if method == .applePay && APIEndpoints.useLegacyApplePayIntentEndpoint {
+                let legacyRequest = ApplePayIntentRequest(
+                    scopeType: request.scopeType,
+                    scopeId: request.scopeId,
+                    amount: request.amount,
+                    mode: request.mode,
+                    target: request.target,
+                    payCurrencyCode: request.payCurrencyCode,
+                    sourceCurrencyCode: request.sourceCurrencyCode
                 )
-                response = try await APIClient.shared.request(.createApplePayIntent, method: "POST", body: request)
-            case .localRedirect:
-                let request = PaymentIntentRequest(
-                    method: .localRedirect,
-                    scopeType: PayScopeType(scope: scope),
-                    scopeId: scope.id,
-                    amount: amount,
-                    mode: mode,
-                    target: target,
-                    payCurrencyCode: payCurrencyCode,
-                    sourceCurrencyCode: sourceCurrencyCode
-                )
+                response = try await APIClient.shared.request(.createApplePayIntent, method: "POST", body: legacyRequest)
+            } else {
                 response = try await APIClient.shared.request(.createPaymentIntent, method: "POST", body: request)
             }
 
@@ -348,4 +357,30 @@ class PayViewModel: ObservableObject {
     private func externalIntentStatusEndpoint(paymentId: String) -> APIEndpoints.Path {
         .paymentIntent(paymentId: paymentId)
     }
+
+    private func resolveExecuteIdempotencyKey(for fingerprint: ExecuteRequestFingerprint) -> String {
+        if pendingExecuteRequestFingerprint == fingerprint,
+           let existing = pendingExecuteIdempotencyKey {
+            return existing
+        }
+
+        let generated = UUID().uuidString
+        pendingExecuteRequestFingerprint = fingerprint
+        pendingExecuteIdempotencyKey = generated
+        return generated
+    }
+
+    private func clearPendingExecuteIdempotencyKey() {
+        pendingExecuteRequestFingerprint = nil
+        pendingExecuteIdempotencyKey = nil
+    }
+}
+
+private struct ExecuteRequestFingerprint: Hashable {
+    let scope: ScopeContext
+    let amount: Int?
+    let mode: PayMode
+    let target: PayTarget?
+    let payCurrencyCode: String?
+    let sourceCurrencyCode: String?
 }

@@ -22,6 +22,22 @@ struct APIEndpoints {
         return host == "qarz-qurs.uz" || host.hasSuffix(".qarz-qurs.uz")
     }
 
+    static var useLegacyApplePayIntentEndpoint: Bool {
+        guard let raw = Bundle.main.object(forInfoDictionaryKey: "USE_LEGACY_APPLE_PAY_INTENT_ENDPOINT") else {
+            return false
+        }
+        if let boolValue = raw as? Bool {
+            return boolValue
+        }
+        if let stringValue = raw as? String {
+            return NSString(string: stringValue).boolValue
+        }
+        if let numberValue = raw as? NSNumber {
+            return numberValue.boolValue
+        }
+        return false
+    }
+
     private static func normalizedBaseURL(_ value: String) -> String? {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }

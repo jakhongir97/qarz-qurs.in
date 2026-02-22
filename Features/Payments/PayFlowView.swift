@@ -61,6 +61,20 @@ struct PayFlowView: View {
     @State private var payCurrencySelection: String = "DEFAULT"
     @State private var sourceCurrencySelection: String = "AUTO"
     @State private var executionChannel: PayExecutionChannel = .direct
+    @State private var intentStatusPollingTask: Task<Void, Never>?
+    @State private var isIntentStatusAutoRefreshing = false
+
+    private var isAmountRequiredForCurrentSelection: Bool {
+        mode == .target || executionChannel.requiresAmountForAllMode
+    }
+
+    private var amountGuidance: String? {
+        guard mode == .all else { return nil }
+        if executionChannel.requiresAmountForAllMode {
+            return "pay_amount_required_external_hint".localized
+        }
+        return "pay_amount_optional_all_hint".localized
+    }
 
     private var isNothingToPayState: Bool {
         if let preview = viewModel.preview, preview.amountLeft <= 0 {
@@ -131,7 +145,7 @@ struct PayFlowView: View {
     private var amountSection: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
         return VStack(alignment: .leading, spacing: 8) {
-            Text(mode == .all ? "label_amount_optional".localized : "label_amount".localized)
+            Text(isAmountRequiredForCurrentSelection ? "label_amount".localized : "label_amount_optional".localized)
                 .font(.system(size: 11, weight: .bold))
                 .tracking(1.5)
                 .foregroundStyle(palette.textSecondary)
@@ -144,6 +158,12 @@ struct PayFlowView: View {
                 .background(palette.surface)
                 .clipShape(RoundedRectangle(cornerRadius: 16))
                 .keyboardType(.decimalPad)
+
+            if let amountGuidance {
+                Text(amountGuidance)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(palette.textSecondary)
+            }
         }
         .padding(14)
         .chatCardStyle(cornerRadius: 18)
@@ -631,6 +651,15 @@ struct PayFlowView: View {
             .onChange(of: payCurrencySelection) { newValue in
                 preferredPayCurrencyCode = newValue
             }
+            .onChange(of: viewModel.externalIntent?.id) { _ in
+                restartExternalIntentStatusPollingIfNeeded()
+            }
+            .onChange(of: viewModel.externalIntent?.status) { _ in
+                restartExternalIntentStatusPollingIfNeeded()
+            }
+            .onDisappear {
+                stopExternalIntentStatusPolling()
+            }
         }
     }
 
@@ -792,6 +821,12 @@ struct PayFlowView: View {
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(AppColors.info)
                     }
+                }
+
+                if isIntentStatusAutoRefreshing && !viewModel.isLoadingIntentStatus {
+                    Text("pay_external_intent_autorefreshing".localized)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(palette.textSecondary)
                 }
 
                 Button {
@@ -1008,5 +1043,71 @@ struct PayFlowView: View {
 
     private var selectedSourceCurrencyCode: String? {
         sourceCurrencySelection == "AUTO" ? nil : MoneyCodec.normalizedCurrencyCode(sourceCurrencySelection)
+    }
+
+    private func restartExternalIntentStatusPollingIfNeeded() {
+        intentStatusPollingTask?.cancel()
+
+        guard viewModel.externalIntent != nil,
+              !isTerminalExternalIntentStatus(viewModel.externalIntent?.status) else {
+            isIntentStatusAutoRefreshing = false
+            intentStatusPollingTask = nil
+            return
+        }
+
+        intentStatusPollingTask = Task { @MainActor in
+            isIntentStatusAutoRefreshing = true
+            defer {
+                isIntentStatusAutoRefreshing = false
+                intentStatusPollingTask = nil
+            }
+
+            let pollDelaysInSeconds: [UInt64] = [1, 2, 3, 5, 8]
+            let secondsToNanoseconds: UInt64 = 1_000_000_000
+
+            for delay in pollDelaysInSeconds {
+                do {
+                    try await Task.sleep(nanoseconds: delay * secondsToNanoseconds)
+                } catch {
+                    return
+                }
+
+                if Task.isCancelled {
+                    return
+                }
+
+                let refreshed = await viewModel.refreshExternalIntentStatus()
+                if !refreshed || isTerminalExternalIntentStatus(viewModel.externalIntent?.status) {
+                    return
+                }
+            }
+        }
+    }
+
+    private func stopExternalIntentStatusPolling() {
+        intentStatusPollingTask?.cancel()
+        intentStatusPollingTask = nil
+        isIntentStatusAutoRefreshing = false
+    }
+
+    private func isTerminalExternalIntentStatus(_ rawStatus: String?) -> Bool {
+        guard let rawStatus else { return false }
+        let normalized = rawStatus
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        guard !normalized.isEmpty else { return false }
+
+        let terminalStatuses: Set<String> = [
+            "succeeded",
+            "success",
+            "completed",
+            "paid",
+            "settled",
+            "failed",
+            "canceled",
+            "cancelled",
+            "expired"
+        ]
+        return terminalStatuses.contains(normalized)
     }
 }

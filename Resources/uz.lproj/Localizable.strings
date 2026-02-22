@@ -695,3 +695,6 @@
 "source_currency_optional" = "Manba valyutasi (ixtiyoriy)";
 "payment_already_paid_title" = "Allaqachon to'langan";
 "payment_already_paid_subtitle" = "Ushbu element uchun to'lov qolmagan.";
+"pay_amount_required_external_hint" = "Tashqi intent kanallari uchun summa majburiy.";
+"pay_amount_optional_all_hint" = "Barcha qarzdorlikni to'lash uchun summani bo'sh qoldiring.";
+"pay_external_intent_autorefreshing" = "Status avtomatik yangilanmoqda...";

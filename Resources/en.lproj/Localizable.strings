@@ -695,3 +695,6 @@
 "source_currency_optional" = "Source Currency (optional)";
 "payment_already_paid_title" = "Already Paid";
 "payment_already_paid_subtitle" = "Nothing left to pay for this item.";
+"pay_amount_required_external_hint" = "Amount is required for external intent channels.";
+"pay_amount_optional_all_hint" = "Leave amount empty to pay all outstanding items.";
+"pay_external_intent_autorefreshing" = "Auto-refreshing status...";

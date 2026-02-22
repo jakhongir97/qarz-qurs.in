@@ -16,8 +16,16 @@ I have generated the Xcode project file for you. You do not need to create a pro
 
 ## Configuration
 
-*   **API URL**: The app is configured to connect to the live backend at `https://qarz-qurs.uz/api`.
-*   You can change this in `Core/APIEndpoints.swift`.
+*   **API URL**: Configured through build settings (`API_BASE_URL`) in `project.yml`.
+*   **Legacy Apple Pay Endpoint Flag**: `USE_LEGACY_APPLE_PAY_INTENT_ENDPOINT` defaults to `NO` in `project.yml`.
+
+## API Contract Check
+
+Run this to verify the iOS endpoint surface is in sync with the latest Postman collection and that key pay-intent routing rules remain correct:
+
+```bash
+./scripts/check_postman_sync.sh /Users/jakhongirnematov/Downloads/WePay_All_Flows.postman_collection-2.json
+```
 
 ## Project Structure
 

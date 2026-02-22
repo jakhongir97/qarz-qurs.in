@@ -9,6 +9,7 @@ class DebtsViewModel: ObservableObject {
     @Published var isLoading: Bool = false
     @Published var errorMessage: String?
     @Published private var draftAmountFallbackByDebtId: [Int: Int] = [:]
+    private var pendingPayIdempotencyKeyByDebtId: [Int: [Int: String]] = [:]
 
     let scope: ScopeContext
     private let pageSize = 40
@@ -26,6 +27,7 @@ class DebtsViewModel: ObservableObject {
             self.debts = fetchedDebts
             let debtIds = Set(fetchedDebts.map(\.id))
             draftAmountFallbackByDebtId = draftAmountFallbackByDebtId.filter { debtIds.contains($0.key) }
+            pendingPayIdempotencyKeyByDebtId = pendingPayIdempotencyKeyByDebtId.filter { debtIds.contains($0.key) }
             isLoading = false
         } catch {
             isLoading = false
@@ -284,17 +286,19 @@ class DebtsViewModel: ObservableObject {
 
         isLoading = true
         do {
+            let idempotencyKey = resolveIdempotencyKeyForDebtPayment(debtId: debtId, amount: sanitizedAmount)
             let request = PayExecuteRequest(
                 amount: sanitizedAmount,
                 mode: .target,
                 target: PayTarget(sourceType: .debt, sourceId: debtId),
                 payCurrencyCode: preferredPayCurrencyCode(),
                 sourceCurrencyCode: nil,
-                idempotencyKey: UUID().uuidString
+                idempotencyKey: idempotencyKey
             )
 
             let response: APIResponse<PayExecutionResult> = try await APIClient.shared.request(payExecuteEndpoint(), method: "POST", body: request)
             lastPaymentResult = response.data
+            clearIdempotencyKeyForDebtPayment(debtId: debtId, amount: sanitizedAmount)
             await fetchDebtDetails(debtId: debtId)
             await fetchDebts()
             isLoading = false
@@ -408,6 +412,27 @@ class DebtsViewModel: ObservableObject {
             return nil
         }
         return normalized
+    }
+
+    private func resolveIdempotencyKeyForDebtPayment(debtId: Int, amount: Int) -> String {
+        var keysByAmount = pendingPayIdempotencyKeyByDebtId[debtId] ?? [:]
+        if let cached = keysByAmount[amount] {
+            return cached
+        }
+        let generated = UUID().uuidString
+        keysByAmount[amount] = generated
+        pendingPayIdempotencyKeyByDebtId[debtId] = keysByAmount
+        return generated
+    }
+
+    private func clearIdempotencyKeyForDebtPayment(debtId: Int, amount: Int) {
+        guard var keysByAmount = pendingPayIdempotencyKeyByDebtId[debtId] else { return }
+        keysByAmount[amount] = nil
+        if keysByAmount.isEmpty {
+            pendingPayIdempotencyKeyByDebtId[debtId] = nil
+        } else {
+            pendingPayIdempotencyKeyByDebtId[debtId] = keysByAmount
+        }
     }
 }
 
