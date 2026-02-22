@@ -129,13 +129,9 @@ struct ChatsView: View {
         .navigationDestination(isPresented: $showCreateGroup) {
             CreateGroupView(viewModel: groupsViewModel)
         }
-        .background(
-            NavigationLink(
-                destination: ContactsView(),
-                isActive: $showContacts,
-                label: { EmptyView() }
-            )
-        )
+        .navigationDestination(isPresented: $showContacts) {
+            ContactsView()
+        }
         .task {
             guard !hasLoadedChats else { return }
             hasLoadedChats = true

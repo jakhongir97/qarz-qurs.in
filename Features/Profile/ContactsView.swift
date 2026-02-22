@@ -247,13 +247,9 @@ struct ContactsView: View {
                 .dismissKeyboardOnTap()
             }
         }
-        .background(
-            NavigationLink(
-                destination: destinationPairChatView,
-                isActive: $showPairChat,
-                label: { EmptyView() }
-            )
-        )
+        .navigationDestination(isPresented: $showPairChat) {
+            destinationPairChatView
+        }
     }
 
     @ViewBuilder

@@ -85,12 +85,6 @@ final class PushNotificationManager: NSObject, ObservableObject {
 #endif
     }
 
-    func didReceiveRemoteNotification(userInfo: [AnyHashable: Any]) {
-#if DEBUG
-        print("Received remote notification payload: \(userInfo)")
-#endif
-    }
-
     private func refreshAuthorizationStatusFromSystem() async {
         let settings = await notificationSettings()
         await updateAuthorizationStatus(settings.authorizationStatus)

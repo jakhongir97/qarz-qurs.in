@@ -49,12 +49,6 @@ final class WePayAppDelegate: NSObject, UIApplicationDelegate {
         PushNotificationManager.shared.didFailToRegisterForRemoteNotifications(error: error)
     }
 
-    func application(_ application: UIApplication,
-                     didReceiveRemoteNotification userInfo: [AnyHashable: Any],
-                     fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
-        PushNotificationManager.shared.didReceiveRemoteNotification(userInfo: userInfo)
-        completionHandler(.newData)
-    }
 }
 
 private struct RootView: View {
