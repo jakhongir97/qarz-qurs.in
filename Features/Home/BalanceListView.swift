@@ -247,25 +247,49 @@ struct BalanceListView: View {
         type == .receive ? viewModel.totals.receiveByCurrency : viewModel.totals.payByCurrency
     }
 
+    private var summaryByCurrencyFromItems: [String: Int] {
+        var aggregated: [String: Int] = [:]
+
+        for item in viewModel.items {
+            guard let currencyCode = MoneyCodec.normalizedCurrencyCode(item.displayCurrencyCode) else {
+                continue
+            }
+            let amount = max(item.remainingAmount ?? item.amount ?? item.totalAmount ?? 0, 0)
+            guard amount > 0 else { continue }
+            aggregated[currencyCode, default: 0] += amount
+        }
+
+        return aggregated
+    }
+
+    private var resolvedSummaryByCurrency: [String: Int] {
+        let fromTotals = summaryByCurrency.filter { $0.value > 0 }
+        if !fromTotals.isEmpty {
+            return fromTotals
+        }
+        return summaryByCurrencyFromItems.filter { $0.value > 0 }
+    }
+
     private var summaryCurrencyCode: String {
         MoneyCodec.normalizedCurrencyCode(viewModel.totals.selectedCurrencyCode) ?? "UZS"
     }
 
     private var summaryAmountText: String {
-        if summaryAmount > 0 {
-            return MoneyCodec.currencyString(fromMinorUnits: summaryAmount, code: summaryCurrencyCode)
-        }
-
-        let nonZeroByCurrency = summaryByCurrency
-            .filter { $0.value > 0 }
+        let nonZeroByCurrency = resolvedSummaryByCurrency
 
         if !nonZeroByCurrency.isEmpty {
-            let parts = nonZeroByCurrency
+            let sortedAmounts = nonZeroByCurrency
                 .sorted { lhs, rhs in
                     if lhs.key == "USD" && rhs.key != "USD" { return true }
                     if lhs.key != "USD" && rhs.key == "USD" { return false }
                     return lhs.key < rhs.key
                 }
+            if sortedAmounts.count == 1,
+               let single = sortedAmounts.first {
+                return MoneyCodec.currencyString(fromMinorUnits: single.value, code: single.key)
+            }
+
+            let parts = sortedAmounts
                 .map { MoneyCodec.currencyString(fromMinorUnits: $0.value, code: $0.key) }
 
             return parts.joined(separator: " + ")

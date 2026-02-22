@@ -37,7 +37,8 @@ class AppState: ObservableObject {
     func login(token: String, user: User) {
         TokenManager.shared.saveToken(token)
         startRealtime(for: user, token: token)
-        DispatchQueue.main.async {
+        Task { @MainActor in
+            self.resetSessionScopedCaches()
             self.currentUser = user
             self.isLoggedIn = true
             self.setOnboardingComplete(true)
@@ -68,6 +69,7 @@ class AppState: ObservableObject {
         
         TokenManager.shared.clearToken()
         await MainActor.run {
+            self.resetSessionScopedCaches()
             self.currentUser = nil
             self.isLoggedIn = false
             self.setOnboardingComplete(false)
@@ -98,6 +100,7 @@ class AppState: ObservableObject {
             await stopRealtime()
             TokenManager.shared.clearToken()
             await MainActor.run {
+                self.resetSessionScopedCaches()
                 self.currentUser = nil
                 self.isLoggedIn = false
                 self.setOnboardingComplete(false)
@@ -206,6 +209,12 @@ class AppState: ObservableObject {
         defaults.set(false, forKey: contactsSyncSkippedKey)
         defaults.removeObject(forKey: contactsSyncRemindAtKey)
         shouldShowContactsSyncReminder = false
+    }
+
+    @MainActor
+    private func resetSessionScopedCaches() {
+        GroupsViewModel.clearCache()
+        PairsViewModel.clearCache()
     }
 
     private func setOnboardingComplete(_ value: Bool) {

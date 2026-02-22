@@ -321,11 +321,9 @@ class PayViewModel: ObservableObject {
 
     private func externalIntentStatusEndpoint(
         paymentId: String,
-        method: ExternalPaymentMethod?
+        method _: ExternalPaymentMethod?
     ) -> APIEndpoints.Path {
-        if APIEndpoints.useLegacyApplePayIntentEndpoint, method == .applePay {
-            return .applePayIntent(paymentId: paymentId)
-        }
+        // External intent status is canonicalized on /payments/intents/{id} for every method.
         return .paymentIntent(paymentId: paymentId)
     }
 

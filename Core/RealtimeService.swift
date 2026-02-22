@@ -4,13 +4,55 @@ import PusherSwift
 import NWWebSocket
 
 private enum RealtimeConfig {
-    static let host = "ws-a11764e5-b16b-42e9-8ca2-716c97bd7556-reverb.laravel.cloud"
-    static let port = 443
-    static let useTLS = true
-    static let appKey = "miJ2um4aaHMpH5ENRaqq"
-    static let broadcastAuthURL = "https://qarz-qurs.uz/api/broadcasting/auth"
-    static let privateChannelTemplate = "private-App.Models.User.%d"
-    static let eventName = "scope.updated"
+    private static let defaultHost = "ws-a11764e5-b16b-42e9-8ca2-716c97bd7556-reverb.laravel.cloud"
+    private static let defaultPort = 443
+    private static let defaultUseTLS = true
+    private static let defaultAppKey = "miJ2um4aaHMpH5ENRaqq"
+    private static let defaultBroadcastAuthURL = "https://qarz-qurs.uz/api/broadcasting/auth"
+    private static let defaultPrivateChannelTemplate = "private-App.Models.User.%d"
+    private static let defaultEventName = "scope.updated"
+
+    static var host: String {
+        if let configured = infoString("REALTIME_HOST"),
+           let normalized = normalizedHost(configured) {
+            return normalized
+        }
+        return defaultHost
+    }
+
+    static var port: Int {
+        guard let configured = infoInt("REALTIME_PORT"), (1...65535).contains(configured) else {
+            return defaultPort
+        }
+        return configured
+    }
+
+    static var useTLS: Bool {
+        infoBool("REALTIME_USE_TLS") ?? defaultUseTLS
+    }
+
+    static var appKey: String {
+        infoString("REALTIME_APP_KEY") ?? defaultAppKey
+    }
+
+    static var broadcastAuthURL: String {
+        if let configured = infoString("REALTIME_BROADCAST_AUTH_URL"),
+           let normalized = normalizedURL(configured) {
+            return normalized
+        }
+        if let derived = normalizedURL("\(APIEndpoints.baseURL)/broadcasting/auth") {
+            return derived
+        }
+        return defaultBroadcastAuthURL
+    }
+
+    static var privateChannelTemplate: String {
+        infoString("REALTIME_PRIVATE_CHANNEL_TEMPLATE") ?? defaultPrivateChannelTemplate
+    }
+
+    static var eventName: String {
+        infoString("REALTIME_EVENT_NAME") ?? defaultEventName
+    }
 
     static func privateChannelName(userId: Int) -> String {
         String(format: privateChannelTemplate, userId)
@@ -29,6 +71,108 @@ private enum RealtimeConfig {
         }
 
         return "\(scheme)://\(host)"
+    }
+
+    private static func infoValue(_ key: String) -> Any? {
+        Bundle.main.object(forInfoDictionaryKey: key)
+    }
+
+    private static func infoString(_ key: String) -> String? {
+        guard let raw = infoValue(key) else {
+            return nil
+        }
+
+        if let stringValue = raw as? String {
+            let trimmed = stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed
+        }
+        if let numberValue = raw as? NSNumber {
+            return numberValue.stringValue
+        }
+        return nil
+    }
+
+    private static func infoInt(_ key: String) -> Int? {
+        guard let raw = infoValue(key) else {
+            return nil
+        }
+
+        if let intValue = raw as? Int {
+            return intValue
+        }
+        if let numberValue = raw as? NSNumber {
+            return numberValue.intValue
+        }
+        if let stringValue = raw as? String {
+            let trimmed = stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            return Int(trimmed)
+        }
+        return nil
+    }
+
+    private static func infoBool(_ key: String) -> Bool? {
+        guard let raw = infoValue(key) else {
+            return nil
+        }
+
+        if let boolValue = raw as? Bool {
+            return boolValue
+        }
+        if let numberValue = raw as? NSNumber {
+            return numberValue.boolValue
+        }
+        if let stringValue = raw as? String {
+            let normalized = stringValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            switch normalized {
+            case "1", "true", "yes":
+                return true
+            case "0", "false", "no":
+                return false
+            default:
+                return nil
+            }
+        }
+        return nil
+    }
+
+    private static func normalizedHost(_ value: String) -> String? {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            return nil
+        }
+
+        if let url = URL(string: trimmed),
+           let host = url.host,
+           !host.isEmpty {
+            return host
+        }
+
+        let stripped = trimmed
+            .replacingOccurrences(of: "ws://", with: "")
+            .replacingOccurrences(of: "wss://", with: "")
+        if let components = URLComponents(string: "https://\(stripped)"),
+           let host = components.host,
+           !host.isEmpty {
+            return host
+        }
+
+        return stripped.isEmpty ? nil : stripped
+    }
+
+    private static func normalizedURL(_ value: String) -> String? {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let url = URL(string: trimmed),
+              let scheme = url.scheme?.lowercased(),
+              (scheme == "http" || scheme == "https"),
+              url.host != nil else {
+            return nil
+        }
+
+        if trimmed.hasSuffix("/") {
+            return String(trimmed.dropLast())
+        }
+        return trimmed
     }
 }
 

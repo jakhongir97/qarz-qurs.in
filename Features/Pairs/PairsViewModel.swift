@@ -15,6 +15,12 @@ class PairsViewModel: ObservableObject {
     private let pageSize = 40
     private let maxPages = 20
 
+    static func clearCache() {
+        cachedPairs = []
+        cachedBalanceByPairId = [:]
+        cacheTimestamp = nil
+    }
+
     init() {
         if !Self.cachedPairs.isEmpty {
             pairs = Self.cachedPairs

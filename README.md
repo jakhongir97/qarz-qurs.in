@@ -18,6 +18,9 @@ I have generated the Xcode project file for you. You do not need to create a pro
 
 *   **API URL**: Configured through build settings (`API_BASE_URL`) in `project.yml`.
 *   **Legacy Apple Pay Endpoint Flag**: `USE_LEGACY_APPLE_PAY_INTENT_ENDPOINT` defaults to `NO` in `project.yml`.
+*   **Realtime**: Configurable via Info build settings in `project.yml`:
+    `REALTIME_HOST`, `REALTIME_PORT`, `REALTIME_USE_TLS`, `REALTIME_APP_KEY`,
+    `REALTIME_BROADCAST_AUTH_URL`, `REALTIME_PRIVATE_CHANNEL_TEMPLATE`, `REALTIME_EVENT_NAME`.
 
 ## API Contract Check
 

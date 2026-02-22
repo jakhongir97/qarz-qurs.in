@@ -70,6 +70,11 @@ if ! rg -q '\.paymentIntent\(paymentId: paymentId\)' "${ROOT_DIR}/Features/Payme
   exit 1
 fi
 
+if rg -q '\.applePayIntent\(paymentId: paymentId\)' "${ROOT_DIR}/Features/Payments/PayViewModel.swift"; then
+  echo "FAIL: external intent status must not route to legacy /apple-pay/intents/{id}."
+  exit 1
+fi
+
 if ! rg -q 'INFOPLIST_KEY_USE_LEGACY_APPLE_PAY_INTENT_ENDPOINT: NO' "${ROOT_DIR}/project.yml"; then
   echo "FAIL: legacy Apple Pay flag default is not NO in project.yml."
   exit 1

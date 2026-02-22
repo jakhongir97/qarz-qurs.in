@@ -15,6 +15,12 @@ class GroupsViewModel: ObservableObject {
     private static var cacheTimestamp: Date?
     private static let cacheTTL: TimeInterval = 45
 
+    static func clearCache() {
+        cachedGroups = []
+        cachedBalanceByGroupId = [:]
+        cacheTimestamp = nil
+    }
+
     init() {
         if !Self.cachedGroups.isEmpty {
             groups = Self.cachedGroups
