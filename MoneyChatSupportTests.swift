@@ -223,6 +223,108 @@ struct MoneyChatSupportTests {
         #expect(deduplicated[1].id == 2)
     }
 
+    @Test("participant helper resolves names, deduplicates, and filters creator")
+    func testParticipantSupportHelpers() {
+        let resolved = MoneyChatParticipantSupport.participantTag(
+            userId: 5,
+            preferredName: "  Nodira  ",
+            currentUserId: 8,
+            fallbackName: { "User \($0)" }
+        )
+        #expect(resolved.name == "Nodira")
+        #expect(resolved.isCurrentUser == false)
+
+        let tags = MoneyChatParticipantSupport.participantTags(
+            fromUserIds: [8, 8, 9],
+            currentUserId: 8,
+            fallbackName: { "User \($0)" }
+        )
+        #expect(tags.map(\.id) == [8, 9])
+        #expect(tags.first?.isCurrentUser == true)
+
+        let filtered = MoneyChatParticipantSupport.creatorFilteredTags(tags, creatorId: 8)
+        #expect(filtered.map(\.id) == [9])
+    }
+
+    @Test("draft parse helper skips empty messages and parses non-empty input")
+    func testDraftParseHelper() {
+        let emptyResult = MoneyChatIntentSupport.parseDraftIntent(
+            draftMessage: "   ",
+            defaultCounterpartyName: nil,
+            members: nil,
+            currentUserName: nil
+        )
+        #expect(emptyResult == nil)
+
+        let parsedResult = MoneyChatIntentSupport.parseDraftIntent(
+            draftMessage: "qarz 1000",
+            defaultCounterpartyName: "Ali",
+            members: nil,
+            currentUserName: "Me"
+        )
+        switch parsedResult {
+        case .success(let intent)?:
+            #expect(intent.type == .debt)
+            #expect(intent.counterpartyName == "Ali")
+        default:
+            #expect(false)
+        }
+    }
+
+    @Test("submission outcome helper applies success and failure state changes")
+    func testSubmissionOutcomeHelper() {
+        var draft = "hello"
+        var pendingIntent: ChatIntent? = .empty
+        var showIntentSheet = true
+        var intentError: String?
+
+        let success = MoneyChatIntentSupport.applySubmissionOutcome(
+            .success,
+            draftMessage: &draft,
+            pendingIntent: &pendingIntent,
+            showIntentSheet: &showIntentSheet,
+            intentError: &intentError
+        )
+        #expect(success == true)
+        #expect(draft.isEmpty)
+        #expect(pendingIntent == nil)
+        #expect(showIntentSheet == false)
+        #expect(intentError == nil)
+
+        pendingIntent = .empty
+        showIntentSheet = true
+        draft = "next"
+        let failure = MoneyChatIntentSupport.applySubmissionOutcome(
+            .failure("failed"),
+            draftMessage: &draft,
+            pendingIntent: &pendingIntent,
+            showIntentSheet: &showIntentSheet,
+            intentError: &intentError
+        )
+        #expect(failure == false)
+        #expect(draft == "next")
+        #expect(pendingIntent != nil)
+        #expect(showIntentSheet == true)
+        #expect(intentError == "failed")
+    }
+
+    @Test("refresh helper runs content and target refresh closures")
+    func testRefreshContentAndPayTargets() async {
+        actor Probe {
+            var values: [String] = []
+            func append(_ value: String) { values.append(value) }
+            func snapshot() -> [String] { values }
+        }
+
+        let probe = Probe()
+        await MoneyChatPresentationSupport.refreshContentAndPayTargets(
+            fetchContent: { await probe.append("content") },
+            fetchTargetOptions: { await probe.append("targets") }
+        )
+        let snapshot = await probe.snapshot().sorted()
+        #expect(snapshot == ["content", "targets"])
+    }
+
     @Test("time label maps current date to localized today key")
     func testTimeLabelToday() {
         let now = ISO8601DateFormatter().string(from: Date())

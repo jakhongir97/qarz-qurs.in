@@ -94,16 +94,28 @@ struct PairChatView: View {
                     }
                     .scrollDismissesKeyboard(.interactively)
                     .onAppear {
-                        scrollToBottom(using: scrollProxy, animated: false)
+                        MoneyChatPresentationSupport.scrollToBottom(
+                            anchorId: chatBottomAnchorId,
+                            using: scrollProxy,
+                            animated: false
+                        )
                     }
                     .onChange(of: chatItems.count) { _ in
-                        scrollToBottom(
+                        MoneyChatPresentationSupport.scrollToBottom(
+                            anchorId: chatBottomAnchorId,
                             using: scrollProxy,
                             animation: isKeyboardVisible ? keyboardScrollAnimation : .easeOut(duration: 0.2)
                         )
                     }
                     .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
-                        handleKeyboardFrameChange(notification, scrollProxy: scrollProxy)
+                        keyboardScrollAnimation = MoneyChatPresentationSupport.keyboardAnimation(from: notification)
+                        let keyboardVisible = MoneyChatPresentationSupport.isKeyboardVisibleFromFrame(notification)
+                        isKeyboardVisible = keyboardVisible
+                        MoneyChatPresentationSupport.scrollToBottom(
+                            anchorId: chatBottomAnchorId,
+                            using: scrollProxy,
+                            animation: keyboardVisible ? keyboardScrollAnimation : nil
+                        )
                     }
                 }
             }
@@ -419,33 +431,35 @@ struct PairChatView: View {
     }
 
     private func splitParticipantTags(for expense: Expense) -> [MoneyChatParticipantTag] {
-        var tags: [MoneyChatParticipantTag] = []
-
         if let participants = expense.participants, !participants.isEmpty {
-            tags = participants.map { participant in
-                participantTag(userId: participant.userId, preferredName: participant.fullName)
-            }
-        } else if let obligations = expense.obligations, !obligations.isEmpty {
-            let ids = MoneyChatPaymentSupport.participantUserIds(from: obligations)
-            tags = ids.map { participantTag(userId: $0, preferredName: nil) }
-        } else {
-            var fallbackIds: [Int] = [expense.creatorId]
-            if let currentUserId {
-                fallbackIds.append(currentUserId)
-            }
-            tags = fallbackIds.map { participantTag(userId: $0, preferredName: nil) }
+            return MoneyChatParticipantSupport.deduplicatedParticipantTags(
+                participants.map { participant in
+                    MoneyChatParticipantSupport.participantTag(
+                        userId: participant.userId,
+                        preferredName: participant.fullName,
+                        currentUserId: currentUserId,
+                        fallbackName: participantDisplayName(for:)
+                    )
+                }
+            )
         }
 
-        return deduplicatedParticipantTags(tags)
-    }
+        if let obligations = expense.obligations, !obligations.isEmpty {
+            return MoneyChatParticipantSupport.participantTags(
+                fromUserIds: MoneyChatPaymentSupport.participantUserIds(from: obligations),
+                currentUserId: currentUserId,
+                fallbackName: participantDisplayName(for:)
+            )
+        }
 
-    private func participantTag(userId: Int, preferredName: String?) -> MoneyChatParticipantTag {
-        let cleanedPreferred = MoneyChatFormatSupport.cleanedName(preferredName)
-        let resolvedName = cleanedPreferred ?? participantDisplayName(for: userId)
-        return MoneyChatParticipantTag(
-            id: userId,
-            name: resolvedName,
-            isCurrentUser: currentUserId == userId
+        var fallbackIds: [Int] = [expense.creatorId]
+        if let currentUserId {
+            fallbackIds.append(currentUserId)
+        }
+        return MoneyChatParticipantSupport.participantTags(
+            fromUserIds: fallbackIds,
+            currentUserId: currentUserId,
+            fallbackName: participantDisplayName(for:)
         )
     }
 
@@ -457,14 +471,14 @@ struct PairChatView: View {
         if let pair = viewModel.pair {
             if let other = pair.other,
                other.id == userId,
-               let otherName = cleanedName(other.fullName) {
+               let otherName = MoneyChatFormatSupport.cleanedName(other.fullName) {
                 return otherName
             }
 
             if let userName = pair.users?
                 .first(where: { $0.id == userId })?
                 .fullName
-                .flatMap(cleanedName) {
+                .flatMap(MoneyChatFormatSupport.cleanedName) {
                 return userName
             }
         }
@@ -474,14 +488,6 @@ struct PairChatView: View {
         }
 
         return String(format: "user_id_format".localized, userId)
-    }
-
-    private func deduplicatedParticipantTags(_ tags: [MoneyChatParticipantTag]) -> [MoneyChatParticipantTag] {
-        MoneyChatFormatSupport.deduplicatedParticipantTags(tags)
-    }
-
-    private func cleanedName(_ raw: String?) -> String? {
-        MoneyChatFormatSupport.cleanedName(raw)
     }
 
     private func debtMeta(for debt: Debt) -> String? {
@@ -572,15 +578,16 @@ struct PairChatView: View {
     }
 
     private func handleSend() {
-        let text = draftMessage.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
-        dismissKeyboard()
-        switch ChatIntentParser.parse(
-            text,
+        guard let parseResult = MoneyChatIntentSupport.parseDraftIntent(
+            draftMessage: draftMessage,
             defaultCounterpartyName: titleText,
             members: nil,
             currentUserName: appState.currentUser?.fullName
-        ) {
+        ) else {
+            return
+        }
+        dismissKeyboard()
+        switch parseResult {
         case .success(let intent):
             pendingIntent = intent
             showIntentSheet = true
@@ -626,15 +633,15 @@ struct PairChatView: View {
 
             await MainActor.run {
                 isSubmittingIntent = false
-                if submissionOutcome == .success {
-                    draftMessage = ""
-                    pendingIntent = nil
-                    showIntentSheet = false
+                let shouldRefresh = MoneyChatIntentSupport.applySubmissionOutcome(
+                    submissionOutcome,
+                    draftMessage: &draftMessage,
+                    pendingIntent: &pendingIntent,
+                    showIntentSheet: &showIntentSheet,
+                    intentError: &intentError
+                )
+                if shouldRefresh {
                     refreshPairDetails()
-                } else {
-                    if case .failure(let message) = submissionOutcome {
-                        intentError = message
-                    }
                 }
             }
         }
@@ -648,11 +655,7 @@ struct PairChatView: View {
         } else {
             name = titleText
         }
-        return initials(from: name)
-    }
-
-    private func initials(from name: String) -> String {
-        MoneyChatFormatSupport.initials(from: name)
+        return MoneyChatFormatSupport.initials(from: name)
     }
 
     private func refreshPairDetails() {
@@ -662,9 +665,10 @@ struct PairChatView: View {
     }
 
     private func refreshPairDetailsNow() async {
-        async let pairDetails: Void = viewModel.fetchPairDetails()
-        async let payTargets: Void = payViewModel.fetchTargetOptions(forceRefresh: true)
-        _ = await (pairDetails, payTargets)
+        await MoneyChatPresentationSupport.refreshContentAndPayTargets(
+            fetchContent: { await viewModel.fetchPairDetails() },
+            fetchTargetOptions: { await payViewModel.fetchTargetOptions(forceRefresh: true) }
+        )
     }
 
     private func presentPendingTargetedPayIfNeeded() {
@@ -672,32 +676,6 @@ struct PairChatView: View {
             pendingRequest: &pendingTargetedPayRequest,
             activeRequest: &targetedPayRequest,
             blockers: [showPaySheet, showIntentSheet, showCreateExpenseSheet, showCreateDebtSheet]
-        )
-    }
-
-    private func handleKeyboardFrameChange(_ notification: Notification, scrollProxy: ScrollViewProxy) {
-        keyboardScrollAnimation = MoneyChatPresentationSupport.keyboardAnimation(from: notification)
-        let keyboardVisible = MoneyChatPresentationSupport.isKeyboardVisibleFromFrame(notification)
-        isKeyboardVisible = keyboardVisible
-        scrollToBottom(
-            using: scrollProxy,
-            animation: keyboardVisible ? keyboardScrollAnimation : nil
-        )
-    }
-
-    private func scrollToBottom(using scrollProxy: ScrollViewProxy, animated: Bool) {
-        MoneyChatPresentationSupport.scrollToBottom(
-            anchorId: chatBottomAnchorId,
-            using: scrollProxy,
-            animated: animated
-        )
-    }
-
-    private func scrollToBottom(using scrollProxy: ScrollViewProxy, animation: Animation?) {
-        MoneyChatPresentationSupport.scrollToBottom(
-            anchorId: chatBottomAnchorId,
-            using: scrollProxy,
-            animation: animation
         )
     }
 
