@@ -859,7 +859,7 @@ struct PairChatView: View {
         guard !byCurrency.isEmpty else { return nil }
         return byCurrency
             .sorted { lhs, rhs in
-                currencyCodeSort(lhs.key, rhs.key)
+                CurrencyDisplaySupport.codeSort(lhs.key, rhs.key)
             }
             .map { code, amount in
                 let sign = amount > 0 ? "+" : "-"
@@ -867,26 +867,6 @@ struct PairChatView: View {
                 return "\(sign)\(text)"
             }
             .joined(separator: " • ")
-    }
-
-    private func currencyCodeSort(_ lhs: String, _ rhs: String) -> Bool {
-        func rank(_ code: String) -> Int {
-            switch code {
-            case "USD":
-                return 0
-            case "UZS":
-                return 1
-            default:
-                return 2
-            }
-        }
-
-        let lhsRank = rank(lhs)
-        let rhsRank = rank(rhs)
-        if lhsRank != rhsRank {
-            return lhsRank < rhsRank
-        }
-        return lhs.localizedCaseInsensitiveCompare(rhs) == .orderedAscending
     }
 }
 

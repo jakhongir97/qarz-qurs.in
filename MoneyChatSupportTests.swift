@@ -12,6 +12,47 @@ struct MoneyChatSupportTests {
         #expect(MoneyChatFormatSupport.initials(from: "Ali") == "A")
     }
 
+    @Test("pair display name resolves other participant and cached other payload")
+    func testPairDisplayNameResolution() throws {
+        let pairWithOther = try decodePair(
+            [
+                "id": 1,
+                "other": [
+                    "id": 11,
+                    "full_name": "  Nodira Saidova  "
+                ]
+            ]
+        )
+        #expect(
+            MoneyChatFormatSupport.pairDisplayName(pairWithOther, currentUserId: 99) == "Nodira Saidova"
+        )
+
+        let pairWithUsers = try decodePair(
+            [
+                "id": 2,
+                "users": [
+                    [
+                        "id": 10,
+                        "full_name": "Ali Valiyev"
+                    ],
+                    [
+                        "id": 12,
+                        "full_name": "Madina Ismoilova"
+                    ]
+                ]
+            ]
+        )
+        #expect(
+            MoneyChatFormatSupport.pairDisplayName(pairWithUsers, currentUserId: 10) == "Madina Ismoilova"
+        )
+    }
+
+    @Test("currency display sort prioritizes USD then UZS")
+    func testCurrencyDisplaySort() {
+        let sorted = ["EUR", "UZS", "USD", "AED"].sorted(by: CurrencyDisplaySupport.codeSort)
+        #expect(sorted == ["USD", "UZS", "AED", "EUR"])
+    }
+
     @Test("deduplicated tags keep first occurrence per user id")
     func testDeduplicatedParticipantTags() {
         let tags = [
@@ -141,6 +182,11 @@ struct MoneyChatSupportTests {
     private func decodeDebt(_ payload: [String: Any]) throws -> Debt {
         let data = try JSONSerialization.data(withJSONObject: payload)
         return try JSONDecoder().decode(Debt.self, from: data)
+    }
+
+    private func decodePair(_ payload: [String: Any]) throws -> Pair {
+        let data = try JSONSerialization.data(withJSONObject: payload)
+        return try JSONDecoder().decode(Pair.self, from: data)
     }
 
     private func decodeObligations(_ payload: [[String: Any]]) throws -> [ObligationSnapshot] {

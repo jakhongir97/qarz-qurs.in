@@ -121,11 +121,11 @@ class HomeViewModel: ObservableObject {
             if overallByViewCurrency["UZS"] != nil {
                 return "UZS"
             }
-            if let firstOverallCode = overallByViewCurrency.keys.sorted(by: Self.currencyCodeSort).first {
+            if let firstOverallCode = overallByViewCurrency.keys.sorted(by: CurrencyDisplaySupport.codeSort).first {
                 return firstOverallCode
             }
             let net = Self.netByCurrency(receive: receiveByCurrency, pay: payByCurrency)
-            if let firstNetCode = net.keys.sorted(by: Self.currencyCodeSort).first {
+            if let firstNetCode = net.keys.sorted(by: CurrencyDisplaySupport.codeSort).first {
                 return firstNetCode
             }
             return normalizedSelected
@@ -155,7 +155,7 @@ class HomeViewModel: ObservableObject {
             guard !merged.isEmpty else { return nil }
 
             let parts = merged
-                .sorted { lhs, rhs in Self.currencyCodeSort(lhs.key, rhs.key) }
+                .sorted { lhs, rhs in CurrencyDisplaySupport.codeSort(lhs.key, rhs.key) }
                 .map { code, amount -> String in
                     let sign = amount > 0 ? "+" : "-"
                     let absoluteAmount = Swift.abs(amount)
@@ -175,7 +175,7 @@ class HomeViewModel: ObservableObject {
             guard !extras.isEmpty else { return nil }
 
             let parts = extras
-                .sorted { lhs, rhs in Self.currencyCodeSort(lhs.key, rhs.key) }
+                .sorted { lhs, rhs in CurrencyDisplaySupport.codeSort(lhs.key, rhs.key) }
                 .map { code, amount in
                     "≈ \(MoneyCodec.currencyString(fromMinorUnits: amount, code: code))"
                 }
@@ -188,7 +188,7 @@ class HomeViewModel: ObservableObject {
 
             if !positive.isEmpty {
                 return positive
-                    .sorted { lhs, rhs in currencyCodeSort(lhs.key, rhs.key) }
+                    .sorted { lhs, rhs in CurrencyDisplaySupport.codeSort(lhs.key, rhs.key) }
                     .map { MoneyCodec.currencyString(fromMinorUnits: $0.value, code: $0.key) }
                     .joined(separator: " + ")
             }
@@ -209,22 +209,6 @@ class HomeViewModel: ObservableObject {
             return net.filter { $0.value != 0 }
         }
 
-        private static func currencyCodeSort(_ lhs: String, _ rhs: String) -> Bool {
-            func rank(_ code: String) -> Int {
-                switch code {
-                case "USD": return 0
-                case "UZS": return 1
-                default: return 2
-                }
-            }
-
-            let lhsRank = rank(lhs)
-            let rhsRank = rank(rhs)
-            if lhsRank != rhsRank {
-                return lhsRank < rhsRank
-            }
-            return lhs < rhs
-        }
     }
 
     func updateStats(currentUser: User?) {

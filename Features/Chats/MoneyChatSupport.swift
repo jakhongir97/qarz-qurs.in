@@ -19,6 +19,42 @@ enum MoneyChatFormatSupport {
         return "?"
     }
 
+    static func pairDisplayName(_ pair: Pair, currentUserId: Int?) -> String {
+        if let name = cleanedName(pair.other?.fullName) {
+            return name
+        }
+
+        if let users = pair.users {
+            if let currentUserId,
+               let otherName = users
+                .first(where: { $0.id != currentUserId })?
+                .fullName
+                .flatMap(cleanedName) {
+                return otherName
+            }
+
+            if let firstNamed = users
+                .compactMap({ cleanedName($0.fullName) })
+                .first {
+                return firstNamed
+            }
+        }
+
+        if let currentUserId {
+            if let otherId = [pair.userMinId, pair.userMaxId]
+                .compactMap({ $0 })
+                .first(where: { $0 != currentUserId }) {
+                return String(format: "user_id_format".localized, otherId)
+            }
+        }
+
+        if let knownId = pair.userMinId ?? pair.userMaxId {
+            return String(format: "user_id_format".localized, knownId)
+        }
+
+        return "user_default_name".localized
+    }
+
     static func deduplicatedParticipantTags(_ tags: [MoneyChatParticipantTag]) -> [MoneyChatParticipantTag] {
         var seen = Set<Int>()
         return tags.filter { tag in

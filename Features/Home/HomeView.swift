@@ -309,38 +309,10 @@ struct HomeView: View {
     }
 
     private func pairDisplayName(_ pair: Pair) -> String {
-        if let name = cleanedName(pair.other?.fullName) {
-            return name
-        }
-
-        if let users = pair.users {
-            if let currentUserId = appState.currentUser?.id,
-               let otherName = users.first(where: { $0.id != currentUserId }).flatMap({ cleanedName($0.fullName) }) {
-                return otherName
-            }
-
-            if let firstNamed = users.compactMap({ cleanedName($0.fullName) }).first {
-                return firstNamed
-            }
-        }
-
-        if let currentUserId = appState.currentUser?.id {
-            if let otherId = [pair.userMinId, pair.userMaxId].compactMap({ $0 }).first(where: { $0 != currentUserId }) {
-                return String(format: "user_id_format".localized, otherId)
-            }
-        }
-
-        if let knownId = pair.userMinId ?? pair.userMaxId {
-            return String(format: "user_id_format".localized, knownId)
-        }
-
-        return "user_default_name".localized
-    }
-
-    private func cleanedName(_ raw: String?) -> String? {
-        guard let raw else { return nil }
-        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        return value.isEmpty ? nil : value
+        MoneyChatFormatSupport.pairDisplayName(
+            pair,
+            currentUserId: appState.currentUser?.id
+        )
     }
 
     private func initials(for name: String) -> String {

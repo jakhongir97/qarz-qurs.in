@@ -51,7 +51,7 @@ struct ChatsView: View {
                                         .onDisappear { hideBottomButtons = false }
                                 ) {
                                     MoneyConversationListRow(
-                                        avatar: initials(from: pairDisplayName(pair)),
+                                        avatar: MoneyChatFormatSupport.initials(from: pairDisplayName(pair)),
                                         title: pairDisplayName(pair),
                                         subtitle: summary.text,
                                         subtitleColor: summary.color,
@@ -85,7 +85,7 @@ struct ChatsView: View {
                                         .onDisappear { hideBottomButtons = false }
                                 ) {
                                     MoneyConversationListRow(
-                                        avatar: initials(from: group.title),
+                                        avatar: MoneyChatFormatSupport.initials(from: group.title),
                                         title: group.title,
                                         subtitle: summary.text,
                                         subtitleColor: summary.color,
@@ -163,38 +163,10 @@ struct ChatsView: View {
     }
 
     private func pairDisplayName(_ pair: Pair) -> String {
-        if let name = cleanedName(pair.other?.fullName) {
-            return name
-        }
-
-        if let users = pair.users {
-            if let currentUserId = appState.currentUser?.id,
-               let otherName = users.first(where: { $0.id != currentUserId }).flatMap({ cleanedName($0.fullName) }) {
-                return otherName
-            }
-
-            if let firstNamed = users.compactMap({ cleanedName($0.fullName) }).first {
-                return firstNamed
-            }
-        }
-
-        if let currentUserId = appState.currentUser?.id {
-            if let otherId = [pair.userMinId, pair.userMaxId].compactMap({ $0 }).first(where: { $0 != currentUserId }) {
-                return String(format: "user_id_format".localized, otherId)
-            }
-        }
-
-        if let knownId = pair.userMinId ?? pair.userMaxId {
-            return String(format: "user_id_format".localized, knownId)
-        }
-
-        return "user_default_name".localized
-    }
-
-    private func cleanedName(_ raw: String?) -> String? {
-        guard let raw else { return nil }
-        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        return value.isEmpty ? nil : value
+        MoneyChatFormatSupport.pairDisplayName(
+            pair,
+            currentUserId: appState.currentUser?.id
+        )
     }
 
     private func pairSummary(for pair: Pair) -> ChatListSummary {
@@ -317,7 +289,7 @@ struct ChatsView: View {
     private func unsignedCurrencySummary(from amountsByCurrency: [String: Int]) -> String {
         amountsByCurrency
             .sorted { lhs, rhs in
-                currencyCodeSort(lhs.key, rhs.key)
+                CurrencyDisplaySupport.codeSort(lhs.key, rhs.key)
             }
             .map { code, amount in
                 MoneyCodec.currencyString(fromMinorUnits: Swift.abs(amount), code: code)
@@ -328,7 +300,7 @@ struct ChatsView: View {
     private func signedCurrencySummary(from amountsByCurrency: [String: Int]) -> String {
         amountsByCurrency
             .sorted { lhs, rhs in
-                currencyCodeSort(lhs.key, rhs.key)
+                CurrencyDisplaySupport.codeSort(lhs.key, rhs.key)
             }
             .map { code, amount in
                 let sign = amount > 0 ? "+" : "-"
@@ -336,27 +308,6 @@ struct ChatsView: View {
                 return "\(sign)\(text)"
             }
             .joined(separator: " • ")
-    }
-
-    private func currencyCodeSort(_ lhs: String, _ rhs: String) -> Bool {
-        func rank(_ code: String) -> Int {
-            switch code {
-            case "USD":
-                return 0
-            case "UZS":
-                return 1
-            default:
-                return 2
-            }
-        }
-
-        let lhsRank = rank(lhs)
-        let rhsRank = rank(rhs)
-        if lhsRank != rhsRank {
-            return lhsRank < rhsRank
-        }
-
-        return lhs.localizedCaseInsensitiveCompare(rhs) == .orderedAscending
     }
 
     private func formatMinorCurrency(_ minorAmount: Int) -> String {
@@ -498,15 +449,4 @@ private struct ChatsLoadingCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .authFlowCardStyle(cornerRadius: 20)
     }
-}
-
-private func initials(from name: String) -> String {
-    let words = name.split(separator: " ")
-    if let first = words.first?.first {
-        if words.count > 1, let second = words.last?.first {
-            return "\(first)\(second)".uppercased()
-        }
-        return String(first).uppercased()
-    }
-    return "?"
 }
