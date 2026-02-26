@@ -197,7 +197,7 @@ enum MoneyCodec {
 
 /// Centralized helpers for currency defaults and parsing so all flows stay consistent.
 enum CurrencyPreferences {
-    private static let fallbackStorage = "UZS,USD"
+    private static let fallbackStorage = AppPreferenceDefaults.supportedCurrencyCodes
 
     /// Turns a comma-separated list from storage into normalized currency codes.
     static func parseSupportedCodes(_ storage: String?) -> [String] {
@@ -225,6 +225,17 @@ enum CurrencyPreferences {
             return preferred
         }
         return options.first ?? "UZS"
+    }
+
+    static func defaultSelectionFromDefaults(_ defaults: UserDefaults = .standard) -> String {
+        defaultSelection(
+            preferredRaw: defaults.string(forKey: AppPreferenceKey.preferredPayCurrencyCode),
+            supportedRaw: defaults.string(forKey: AppPreferenceKey.supportedCurrencyCodes)
+        )
+    }
+
+    static func preferredPayCurrencyCodeFromDefaults(_ defaults: UserDefaults = .standard) -> String? {
+        preferredCode(defaults.string(forKey: AppPreferenceKey.preferredPayCurrencyCode))
     }
 }
 

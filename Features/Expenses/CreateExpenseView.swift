@@ -9,15 +9,14 @@ struct CreateExpenseView: View {
     @Environment(\.dismiss) var dismiss
     @EnvironmentObject var appState: AppState
     @Environment(\.colorScheme) private var colorScheme
-    @AppStorage("preferred_pay_currency_code") private var preferredPayCurrencyCode = "DEFAULT"
-    @AppStorage("supported_currency_codes") private var supportedCurrencyCodesStorage = "UZS,USD"
+    @AppStorage(AppPreferenceKey.preferredPayCurrencyCode)
+    private var preferredPayCurrencyCode = AppPreferenceDefaults.preferredPayCurrencyCodeFallback
+    @AppStorage(AppPreferenceKey.supportedCurrencyCodes)
+    private var supportedCurrencyCodesStorage = AppPreferenceDefaults.supportedCurrencyCodes
 
     @State private var title = ""
     @State private var amount = ""
-    @State private var currencyCode: String = CurrencyPreferences.defaultSelection(
-        preferredRaw: UserDefaults.standard.string(forKey: "preferred_pay_currency_code"),
-        supportedRaw: UserDefaults.standard.string(forKey: "supported_currency_codes")
-    )
+    @State private var currencyCode: String = CurrencyPreferences.defaultSelectionFromDefaults()
     @State private var splitType: SplitType = .equal
     @State private var selectedMemberIds: Set<Int> = []
     @State private var customShareInputs: [Int: String] = [:]

@@ -1,7 +1,6 @@
 
 import Foundation
 import Swift
-import Combine
 
 @MainActor
 class GroupDetailViewModel: ObservableObject {
@@ -14,8 +13,7 @@ class GroupDetailViewModel: ObservableObject {
     @Published var errorMessage: String?
     
     let groupId: Int
-    private var realtimeScopeUpdatedCancellable: AnyCancellable?
-    private var realtimeRefreshTask: Task<Void, Never>?
+    private var realtimeObserver: RealtimeScopeObserver?
     private var isFetchingDetails = false
     private var hasQueuedDetailsRefresh = false
     let realtimeRefreshDebounceNanoseconds: UInt64
@@ -32,11 +30,17 @@ class GroupDetailViewModel: ObservableObject {
         self.groupId = groupId
         self.apiClient = apiClient
         self.realtimeRefreshDebounceNanoseconds = realtimeRefreshDebounceNanoseconds
-        observeRealtimeScopeUpdates()
+        self.realtimeObserver = RealtimeScopeObserver(
+            scopeType: .group,
+            scopeId: groupId,
+            debounceNanoseconds: realtimeRefreshDebounceNanoseconds
+        ) { [weak self] event in
+            await self?.handleRealtimeEvent(event)
+        }
     }
 
     deinit {
-        realtimeRefreshTask?.cancel()
+        realtimeObserver = nil
     }
     
     func addMembers(userIds: [Int]) async -> Bool {
@@ -134,36 +138,12 @@ class GroupDetailViewModel: ObservableObject {
         }
     }
 
-    private func observeRealtimeScopeUpdates() {
-        let groupId = self.groupId
-
-        realtimeScopeUpdatedCancellable = NotificationCenter.default
-            .publisher(for: .realtimeScopeUpdated)
-            .compactMap { $0.object as? ScopeUpdatedEvent }
-            .filter { event in
-                event.scopeType == .group && event.scopeId == groupId
-            }
-            .sink { [weak self] event in
-                self?.scheduleRealtimeRefresh(for: event)
-            }
-    }
-
-    private func scheduleRealtimeRefresh(for event: ScopeUpdatedEvent) {
-        realtimeRefreshTask?.cancel()
-        realtimeRefreshTask = Task { @MainActor [weak self] in
-            guard let self else { return }
-            do {
-                try await Task.sleep(nanoseconds: realtimeRefreshDebounceNanoseconds)
-            } catch {
-                return
-            }
-            if Task.isCancelled { return }
-            if let onRealtimeRefreshOverride {
-                await onRealtimeRefreshOverride(event)
-                return
-            }
-            await refreshForRealtimeEvent(event)
+    private func handleRealtimeEvent(_ event: ScopeUpdatedEvent) async {
+        if let onRealtimeRefreshOverride {
+            await onRealtimeRefreshOverride(event)
+            return
         }
+        await refreshForRealtimeEvent(event)
     }
 
     private func refreshForRealtimeEvent(_ event: ScopeUpdatedEvent) async {

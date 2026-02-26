@@ -10,7 +10,7 @@ final class AppLockManager: ObservableObject {
     @Published private(set) var isAuthenticating = false
     @Published private(set) var errorMessage: String?
 
-    private let faceIDPreferenceKey = "pref_face_id"
+    private let faceIDPreferenceKey = AppPreferenceKey.faceIDEnabled
     private var didPrepareAtLaunch = false
 
     private init() {}

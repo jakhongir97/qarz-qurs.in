@@ -2,12 +2,14 @@ import SwiftUI
 
 struct ProfileView: View {
     @EnvironmentObject private var appState: AppState
-    @AppStorage("app_theme") private var appThemeRaw = AppTheme.dark.rawValue
-    @AppStorage("preferred_pay_currency_code") private var preferredPayCurrencyCode = "DEFAULT"
-    @AppStorage("supported_currency_codes") private var supportedCurrencyCodesStorage = "UZS,USD"
+    @AppStorage(AppPreferenceKey.appTheme) private var appThemeRaw = AppPreferenceDefaults.appTheme
+    @AppStorage(AppPreferenceKey.preferredPayCurrencyCode)
+    private var preferredPayCurrencyCode = AppPreferenceDefaults.preferredPayCurrencyCodeFallback
+    @AppStorage(AppPreferenceKey.supportedCurrencyCodes)
+    private var supportedCurrencyCodesStorage = AppPreferenceDefaults.supportedCurrencyCodes
 
     @AppStorage("pref_privacy_mode") private var privacyMode = false
-    @AppStorage("pref_face_id") private var faceID = true
+    @AppStorage(AppPreferenceKey.faceIDEnabled) private var faceID = true
     @StateObject private var currencyViewModel = ProfileCurrencyViewModel()
     @StateObject private var pushNotificationManager = PushNotificationManager.shared
 

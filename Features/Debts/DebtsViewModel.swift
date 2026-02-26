@@ -382,12 +382,7 @@ class DebtsViewModel: ObservableObject {
     }
 
     private func preferredPayCurrencyCode() -> String? {
-        let raw = UserDefaults.standard.string(forKey: "preferred_pay_currency_code")
-        guard let normalized = MoneyCodec.normalizedCurrencyCode(raw),
-              normalized != "DEFAULT" else {
-            return nil
-        }
-        return normalized
+        CurrencyPreferences.preferredPayCurrencyCodeFromDefaults()
     }
 
     private func resolveIdempotencyKeyForDebtPayment(debtId: Int, amount: Int) -> String {

@@ -368,12 +368,7 @@ class HomeViewModel: ObservableObject {
     }
 
     private func preferredHomeCurrencyCode() -> String? {
-        let raw = UserDefaults.standard.string(forKey: "preferred_pay_currency_code")
-        guard let normalized = MoneyCodec.normalizedCurrencyCode(raw),
-              normalized != "DEFAULT" else {
-            return nil
-        }
-        return normalized
+        CurrencyPreferences.preferredPayCurrencyCodeFromDefaults()
     }
 
     private func resolveDisplayCurrencyCode(

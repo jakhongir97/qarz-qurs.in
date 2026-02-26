@@ -12,8 +12,10 @@ struct ChatIntentSheet: View {
     let isSubmitting: Bool
     let onConfirm: () -> Void
     let onCancel: () -> Void
-    @AppStorage("preferred_pay_currency_code") private var preferredPayCurrencyCode = "DEFAULT"
-    @AppStorage("supported_currency_codes") private var supportedCurrencyCodesStorage = "UZS,USD"
+    @AppStorage(AppPreferenceKey.preferredPayCurrencyCode)
+    private var preferredPayCurrencyCode = AppPreferenceDefaults.preferredPayCurrencyCodeFallback
+    @AppStorage(AppPreferenceKey.supportedCurrencyCodes)
+    private var supportedCurrencyCodesStorage = AppPreferenceDefaults.supportedCurrencyCodes
 
     private var currencyOptions: [String] {
         CurrencyPreferences.parseSupportedCodes(supportedCurrencyCodesStorage)

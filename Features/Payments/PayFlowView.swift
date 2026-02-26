@@ -51,8 +51,10 @@ struct PayFlowView: View {
     @StateObject private var viewModel: PayViewModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
-    @AppStorage("preferred_pay_currency_code") private var preferredPayCurrencyCode = "DEFAULT"
-    @AppStorage("supported_currency_codes") private var supportedCurrencyCodesStorage = "UZS,USD"
+    @AppStorage(AppPreferenceKey.preferredPayCurrencyCode)
+    private var preferredPayCurrencyCode = AppPreferenceDefaults.preferredPayCurrencyCodeFallback
+    @AppStorage(AppPreferenceKey.supportedCurrencyCodes)
+    private var supportedCurrencyCodesStorage = AppPreferenceDefaults.supportedCurrencyCodes
 
     @State private var amountText: String = ""
     @State private var mode: PayMode

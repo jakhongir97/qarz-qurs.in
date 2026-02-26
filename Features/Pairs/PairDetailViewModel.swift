@@ -1,5 +1,4 @@
 import Foundation
-import Combine
 
 @MainActor
 class PairDetailViewModel: ObservableObject {
@@ -11,8 +10,7 @@ class PairDetailViewModel: ObservableObject {
     @Published var errorMessage: String?
 
     let pairId: Int
-    private var realtimeScopeUpdatedCancellable: AnyCancellable?
-    private var realtimeRefreshTask: Task<Void, Never>?
+    private var realtimeObserver: RealtimeScopeObserver?
     private var isFetchingDetails = false
     private var hasQueuedDetailsRefresh = false
     let realtimeRefreshDebounceNanoseconds: UInt64
@@ -29,11 +27,17 @@ class PairDetailViewModel: ObservableObject {
         self.pairId = pairId
         self.apiClient = apiClient
         self.realtimeRefreshDebounceNanoseconds = realtimeRefreshDebounceNanoseconds
-        observeRealtimeScopeUpdates()
+        self.realtimeObserver = RealtimeScopeObserver(
+            scopeType: .pair,
+            scopeId: pairId,
+            debounceNanoseconds: realtimeRefreshDebounceNanoseconds
+        ) { [weak self] event in
+            await self?.handleRealtimeEvent(event)
+        }
     }
 
     deinit {
-        realtimeRefreshTask?.cancel()
+        realtimeObserver = nil
     }
 
     func fetchPairDetails() async {
@@ -97,36 +101,12 @@ class PairDetailViewModel: ObservableObject {
         } while hasQueuedDetailsRefresh
     }
 
-    private func observeRealtimeScopeUpdates() {
-        let pairId = self.pairId
-
-        realtimeScopeUpdatedCancellable = NotificationCenter.default
-            .publisher(for: .realtimeScopeUpdated)
-            .compactMap { $0.object as? ScopeUpdatedEvent }
-            .filter { event in
-                event.scopeType == .pair && event.scopeId == pairId
-            }
-            .sink { [weak self] event in
-                self?.scheduleRealtimeRefresh(for: event)
-            }
-    }
-
-    private func scheduleRealtimeRefresh(for event: ScopeUpdatedEvent) {
-        realtimeRefreshTask?.cancel()
-        realtimeRefreshTask = Task { @MainActor [weak self] in
-            guard let self else { return }
-            do {
-                try await Task.sleep(nanoseconds: realtimeRefreshDebounceNanoseconds)
-            } catch {
-                return
-            }
-            if Task.isCancelled { return }
-            if let onRealtimeRefreshOverride {
-                await onRealtimeRefreshOverride(event)
-                return
-            }
-            await refreshForRealtimeEvent(event)
+    private func handleRealtimeEvent(_ event: ScopeUpdatedEvent) async {
+        if let onRealtimeRefreshOverride {
+            await onRealtimeRefreshOverride(event)
+            return
         }
+        await refreshForRealtimeEvent(event)
     }
 
     private func refreshForRealtimeEvent(_ event: ScopeUpdatedEvent) async {

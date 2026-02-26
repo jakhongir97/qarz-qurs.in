@@ -16,13 +16,7 @@ struct WePayApp: App {
         debugSwift.setup()
         debugSwift.show()
 #endif
-
-        if UserDefaults.standard.string(forKey: "app_theme") == nil {
-            UserDefaults.standard.set(AppTheme.dark.rawValue, forKey: "app_theme")
-        }
-        if UserDefaults.standard.string(forKey: "preferred_pay_currency_code") == nil {
-            UserDefaults.standard.set("USD", forKey: "preferred_pay_currency_code")
-        }
+        AppPreferences.bootstrap()
     }
 
     var body: some Scene {
@@ -52,8 +46,8 @@ final class WePayAppDelegate: NSObject, UIApplicationDelegate {
 }
 
 private struct RootView: View {
-    @AppStorage("app_theme") private var appThemeRaw = AppTheme.dark.rawValue
-    @AppStorage("pref_face_id") private var isFaceIDEnabled = true
+    @AppStorage(AppPreferenceKey.appTheme) private var appThemeRaw = AppPreferenceDefaults.appTheme
+    @AppStorage(AppPreferenceKey.faceIDEnabled) private var isFaceIDEnabled = true
     @StateObject private var appState = AppState()
     @StateObject private var appLockManager = AppLockManager.shared
     @Environment(\.scenePhase) private var scenePhase

@@ -7,12 +7,12 @@ class LocalizationManager: ObservableObject {
     
     @Published var language: Language {
         didSet {
-            UserDefaults.standard.set(language.rawValue, forKey: "app_language")
+            UserDefaults.standard.set(language.rawValue, forKey: AppPreferenceKey.appLanguage)
         }
     }
     
     init() {
-        if let savedLanguage = UserDefaults.standard.string(forKey: "app_language"),
+        if let savedLanguage = UserDefaults.standard.string(forKey: AppPreferenceKey.appLanguage),
            let lang = Language(rawValue: savedLanguage) {
             self.language = lang
         } else {
