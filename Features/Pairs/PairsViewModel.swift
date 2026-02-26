@@ -15,6 +15,7 @@ class PairsViewModel: ObservableObject {
     private static let cacheTTL: TimeInterval = 45
     private let pageSize = 40
     private let maxPages = 20
+    private let apiClient: APIClient
 
     static func clearCache() {
         cachedPairs = []
@@ -34,7 +35,8 @@ class PairsViewModel: ObservableObject {
         cacheSessionSignature == activeSessionSignature()
     }
 
-    init() {
+    init(apiClient: APIClient = .shared) {
+        self.apiClient = apiClient
         if Self.cacheBelongsToActiveSession(), !Self.cachedPairs.isEmpty {
             pairs = Self.cachedPairs
             balanceByPairId = Self.cachedBalanceByPairId
@@ -74,7 +76,7 @@ class PairsViewModel: ObservableObject {
         isLoading = true
         errorMessage = nil
         do {
-            let response: PairEnvelope = try await APIClient.shared.request(.pairWith(userId: userId), method: "POST")
+            let response: PairEnvelope = try await apiClient.request(.pairWith(userId: userId), method: "POST")
             if let existingIndex = pairs.firstIndex(where: { $0.id == response.pair.id }) {
                 pairs[existingIndex] = response.pair
             } else {
@@ -107,7 +109,7 @@ class PairsViewModel: ObservableObject {
 
     private func fetchAllPairs() async throws -> [Pair] {
         try await PaginationSupport.collectAllPages(pageSize: pageSize, maxPages: maxPages) { page, perPage in
-            let response: PairListResponse = try await APIClient.shared.request(
+            let response: PairListResponse = try await apiClient.request(
                 .pairs(page: page, perPage: perPage)
             )
             return PaginationSupport.Page(

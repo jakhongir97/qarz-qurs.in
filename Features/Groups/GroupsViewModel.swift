@@ -17,6 +17,7 @@ class GroupsViewModel: ObservableObject {
     private static let cacheTTL: TimeInterval = 45
     private let pageSize = 40
     private let maxPages = 20
+    private let apiClient: APIClient
 
     static func clearCache() {
         cachedGroups = []
@@ -36,7 +37,8 @@ class GroupsViewModel: ObservableObject {
         cacheSessionSignature == activeSessionSignature()
     }
 
-    init() {
+    init(apiClient: APIClient = .shared) {
+        self.apiClient = apiClient
         if Self.cacheBelongsToActiveSession(), !Self.cachedGroups.isEmpty {
             groups = Self.cachedGroups
             balanceByGroupId = Self.cachedBalanceByGroupId
@@ -82,7 +84,7 @@ class GroupsViewModel: ObservableObject {
                 "title": title,
                 "description": description ?? ""
             ]
-            let response: GroupResponse = try await APIClient.shared.request(.groups(), method: "POST", body: body)
+            let response: GroupResponse = try await apiClient.request(.groups(), method: "POST", body: body)
             self.groups.insert(response.data, at: 0)
             if let balance = makeBalance(owes: owes(for: response.data), gets: gets(for: response.data)) {
                 balanceByGroupId[response.data.id] = balance
@@ -103,7 +105,7 @@ class GroupsViewModel: ObservableObject {
 
     private func fetchAllGroups() async throws -> [AppGroup] {
         try await PaginationSupport.collectAllPages(pageSize: pageSize, maxPages: maxPages) { page, perPage in
-            let response: GroupListResponse = try await APIClient.shared.request(
+            let response: GroupListResponse = try await apiClient.request(
                 .groups(page: page, perPage: perPage)
             )
             return PaginationSupport.Page(

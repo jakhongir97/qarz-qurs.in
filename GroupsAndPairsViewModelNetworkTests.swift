@@ -1,0 +1,190 @@
+import Foundation
+import Testing
+@testable import WePay
+
+@Suite("Groups and Pairs ViewModel Network Behavior")
+@MainActor
+struct GroupsAndPairsViewModelNetworkTests {
+    @Test("fetchGroups paginates and deduplicates by group id")
+    func testFetchGroupsPaginationAndDeduplication() async throws {
+        GroupsViewModel.clearCache()
+
+        let stub = ListViewModelHTTPStub()
+        await stub.enqueue(
+            statusCode: 200,
+            jsonObject: [
+                "data": [
+                    ["id": 1, "title": "Trip", "current_user_owes_sum": 1_000],
+                    ["id": 2, "title": "Rent", "current_user_takes_sum": 2_000]
+                ],
+                "total": 3
+            ]
+        )
+        await stub.enqueue(
+            statusCode: 200,
+            jsonObject: [
+                "data": [
+                    ["id": 2, "title": "Rent Duplicate", "current_user_takes_sum": 2_100],
+                    ["id": 3, "title": "Food", "current_user_owes_sum": 500]
+                ],
+                "total": 3
+            ]
+        )
+
+        let apiClient = APIClient { request in
+            try await stub.respond(to: request)
+        }
+        let viewModel = GroupsViewModel(apiClient: apiClient)
+
+        await viewModel.fetchGroups(forceRefresh: true)
+
+        #expect(viewModel.groups.map(\.id) == [1, 2, 3])
+        #expect(viewModel.balanceByGroupId[1]?.owes == 1_000)
+        #expect(viewModel.balanceByGroupId[2]?.gets == 2_000)
+        #expect(viewModel.balanceByGroupId[3]?.owes == 500)
+
+        let requests = await stub.capturedRequests()
+        #expect(requests.count == 2)
+        let firstQuery = queryItems(from: try #require(requests.first?.url))
+        let secondQuery = queryItems(from: try #require(requests.last?.url))
+        #expect(queryValue("page", in: firstQuery) == "1")
+        #expect(queryValue("page", in: secondQuery) == "2")
+        #expect(queryValue("per_page", in: firstQuery) == "40")
+        #expect(queryValue("per_page", in: secondQuery) == "40")
+    }
+
+    @Test("fetchPairs paginates with API pagination metadata and deduplicates")
+    func testFetchPairsPaginationAndDeduplication() async throws {
+        PairsViewModel.clearCache()
+
+        let stub = ListViewModelHTTPStub()
+        await stub.enqueue(
+            statusCode: 200,
+            jsonObject: [
+                "data": [
+                    ["id": 10, "current_user_owes_sum": 500]
+                ],
+                "pagination": [
+                    "current_page": 1,
+                    "per_page": 40,
+                    "last_page": 2,
+                    "has_more_pages": true
+                ]
+            ]
+        )
+        await stub.enqueue(
+            statusCode: 200,
+            jsonObject: [
+                "data": [
+                    ["id": 10, "current_user_owes_sum": 900],
+                    ["id": 11, "current_user_takes_sum": 700]
+                ],
+                "pagination": [
+                    "current_page": 2,
+                    "per_page": 40,
+                    "last_page": 2,
+                    "has_more_pages": false
+                ]
+            ]
+        )
+
+        let apiClient = APIClient { request in
+            try await stub.respond(to: request)
+        }
+        let viewModel = PairsViewModel(apiClient: apiClient)
+
+        await viewModel.fetchPairs(forceRefresh: true)
+
+        #expect(viewModel.pairs.map(\.id) == [10, 11])
+        #expect(viewModel.balanceByPairId[10]?.owes == 500)
+        #expect(viewModel.balanceByPairId[11]?.gets == 700)
+
+        let requests = await stub.capturedRequests()
+        #expect(requests.count == 2)
+        let firstQuery = queryItems(from: try #require(requests.first?.url))
+        let secondQuery = queryItems(from: try #require(requests.last?.url))
+        #expect(queryValue("page", in: firstQuery) == "1")
+        #expect(queryValue("page", in: secondQuery) == "2")
+        #expect(queryValue("per_page", in: firstQuery) == "40")
+        #expect(queryValue("per_page", in: secondQuery) == "40")
+    }
+
+    @Test("createPair uses injected API client and pair-with endpoint")
+    func testCreatePairUsesInjectedAPIClient() async throws {
+        PairsViewModel.clearCache()
+
+        let stub = ListViewModelHTTPStub()
+        await stub.enqueue(
+            statusCode: 200,
+            jsonObject: [
+                "pair": [
+                    "id": 99,
+                    "user_min_id": 10,
+                    "user_max_id": 44
+                ]
+            ]
+        )
+
+        let apiClient = APIClient { request in
+            try await stub.respond(to: request)
+        }
+        let viewModel = PairsViewModel(apiClient: apiClient)
+
+        let created = await viewModel.createPair(with: 44)
+
+        #expect(created?.id == 99)
+        #expect(viewModel.pairs.first?.id == 99)
+        #expect(viewModel.errorMessage == nil)
+
+        let request = try #require(await stub.capturedRequests().first)
+        #expect(request.httpMethod == "POST")
+        #expect(request.url?.path == "/api/pairs/with/44")
+    }
+
+    private func queryItems(from url: URL) -> [URLQueryItem] {
+        URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+    }
+
+    private func queryValue(_ name: String, in items: [URLQueryItem]) -> String? {
+        items.first(where: { $0.name == name })?.value
+    }
+}
+
+private actor ListViewModelHTTPStub {
+    private struct StubbedResponse {
+        let statusCode: Int
+        let jsonObject: Any
+    }
+
+    private var queue: [StubbedResponse] = []
+    private var requests: [URLRequest] = []
+
+    func enqueue(statusCode: Int, jsonObject: Any) {
+        queue.append(StubbedResponse(statusCode: statusCode, jsonObject: jsonObject))
+    }
+
+    func respond(to request: URLRequest) throws -> (Data, URLResponse) {
+        requests.append(request)
+
+        let response = queue.isEmpty
+            ? StubbedResponse(statusCode: 500, jsonObject: ["message": "missing_stub_response"])
+            : queue.removeFirst()
+
+        let payload = try JSONSerialization.data(withJSONObject: response.jsonObject)
+        let url = request.url ?? URL(string: "http://localhost:8000/api/fallback")!
+        let urlResponse = try #require(
+            HTTPURLResponse(
+                url: url,
+                statusCode: response.statusCode,
+                httpVersion: nil,
+                headerFields: ["Content-Type": "application/json"]
+            )
+        )
+
+        return (payload, urlResponse)
+    }
+
+    func capturedRequests() -> [URLRequest] {
+        requests
+    }
+}
