@@ -258,7 +258,7 @@ struct PairChatView: View {
                                 id: "expense-\(expense.id)",
                                 type: "type_expense".localized,
                                 title: expense.title,
-                                amount: formatCurrency(expenseDisplayAmount(expense), currencyCode: expenseCurrencyCode(expense)),
+                                amount: MoneyCodec.currencyString(fromMinorUnits: expenseDisplayAmount(expense), code: MoneyChatPaymentSupport.expenseCurrencyCode(expense) ?? "UZS"),
                                 status: expense.status.title.uppercased(),
                                 canFinalize: canFinalize,
                                 finalizeTitle: "finalize_expense".localized,
@@ -270,21 +270,21 @@ struct PairChatView: View {
                                 detail: detail?.text,
                                 meta: expenseMeta(for: expense),
                                 sender: outgoing ? "you".localized : titleText,
-                                timestamp: timeLabel(expense.createdAt)
+                                timestamp: MoneyChatFormatSupport.timeLabel(expense.createdAt, todayLocalizationKey: "today", yesterdayLocalizationKey: "yesterday")
                             )
                         } label: {
                             MoneyChatBubble(
                                 senderLabel: nil,
                                 avatarText: avatarText(isOutgoing: outgoing),
                                 title: expense.title,
-                                amount: formatCurrency(expenseDisplayAmount(expense), currencyCode: expenseCurrencyCode(expense)),
+                                amount: MoneyCodec.currencyString(fromMinorUnits: expenseDisplayAmount(expense), code: MoneyChatPaymentSupport.expenseCurrencyCode(expense) ?? "UZS"),
                                 detail: detail,
                                 meta: expenseMeta(for: expense),
                                 status: expense.status.title.uppercased(),
                                 badge: "badge_expense".localized,
                                 cardType: .expense,
                                 cardStatus: MoneyChatCardStatus(expenseStatus: expense.status),
-                                timestamp: timeLabel(expense.createdAt),
+                                timestamp: MoneyChatFormatSupport.timeLabel(expense.createdAt, todayLocalizationKey: "today", yesterdayLocalizationKey: "yesterday"),
                                 isOutgoing: outgoing
                             )
                         }
@@ -310,7 +310,7 @@ struct PairChatView: View {
                                 id: "debt-\(debt.id)",
                                 type: "type_debt".localized,
                                 title: debt.title,
-                                amount: formatCurrency(debtDisplayAmount(debt), currencyCode: debtCurrencyCode(debt)),
+                                amount: MoneyCodec.currencyString(fromMinorUnits: debtDisplayAmount(debt), code: MoneyChatPaymentSupport.debtCurrencyCode(debt) ?? "UZS"),
                                 status: debt.status.title.uppercased(),
                                 canFinalize: canFinalize,
                                 finalizeTitle: "finalize_debt".localized,
@@ -322,21 +322,21 @@ struct PairChatView: View {
                                 detail: detail?.text,
                                 meta: debtMeta(for: debt),
                                 sender: outgoing ? "you".localized : titleText,
-                                timestamp: timeLabel(debt.createdAt)
+                                timestamp: MoneyChatFormatSupport.timeLabel(debt.createdAt, todayLocalizationKey: "today", yesterdayLocalizationKey: "yesterday")
                             )
                         } label: {
                             MoneyChatBubble(
                                 senderLabel: nil,
                                 avatarText: avatarText(isOutgoing: outgoing),
                                 title: debt.title,
-                                amount: formatCurrency(debtDisplayAmount(debt), currencyCode: debtCurrencyCode(debt)),
+                                amount: MoneyCodec.currencyString(fromMinorUnits: debtDisplayAmount(debt), code: MoneyChatPaymentSupport.debtCurrencyCode(debt) ?? "UZS"),
                                 detail: detail,
                                 meta: debtMeta(for: debt),
                                 status: debt.status.title.uppercased(),
                                 badge: "badge_debt".localized,
                                 cardType: .debt,
                                 cardStatus: MoneyChatCardStatus(debtStatus: debt.status),
-                                timestamp: timeLabel(debt.createdAt),
+                                timestamp: MoneyChatFormatSupport.timeLabel(debt.createdAt, todayLocalizationKey: "today", yesterdayLocalizationKey: "yesterday"),
                                 isOutgoing: outgoing
                             )
                         }
@@ -391,7 +391,7 @@ struct PairChatView: View {
         guard let net = netAmount(for: expense, userId: currentUserId) else { return nil }
         return MoneyChatDetailSupport.detailLine(
             for: net,
-            currencyCode: expenseCurrencyCode(expense),
+            currencyCode: MoneyChatPaymentSupport.expenseCurrencyCode(expense),
             textConfig: MoneyChatDetailTextConfig(
                 positiveFormatKey: "you_are_owed",
                 negativeFormatKey: "you_owe",
@@ -408,7 +408,7 @@ struct PairChatView: View {
         guard let net = netAmount(for: debt, userId: currentUserId) else { return nil }
         return MoneyChatDetailSupport.detailLine(
             for: net,
-            currencyCode: debtCurrencyCode(debt),
+            currencyCode: MoneyChatPaymentSupport.debtCurrencyCode(debt),
             textConfig: MoneyChatDetailTextConfig(
                 positiveFormatKey: "you_are_owed",
                 negativeFormatKey: "you_owe",
@@ -567,7 +567,7 @@ struct PairChatView: View {
             sourceType: .expense,
             sourceId: expense.id,
             defaultAmount: payableAmount(for: expense),
-            currencyCode: expenseCurrencyCode(expense)
+            currencyCode: MoneyChatPaymentSupport.expenseCurrencyCode(expense)
         )
         return PairTargetedPayRequest(
             target: defaults.target,
@@ -582,33 +582,13 @@ struct PairChatView: View {
             sourceType: .debt,
             sourceId: debt.id,
             defaultAmount: payableAmount(for: debt),
-            currencyCode: debtCurrencyCode(debt)
+            currencyCode: MoneyChatPaymentSupport.debtCurrencyCode(debt)
         )
         return PairTargetedPayRequest(
             target: defaults.target,
             defaultAmount: defaults.defaultAmount,
             defaultPayCurrencyCode: defaults.defaultPayCurrencyCode,
             defaultSourceCurrencyCode: defaults.defaultSourceCurrencyCode
-        )
-    }
-
-    private func formatCurrency(_ amount: Int, currencyCode: String? = nil) -> String {
-        MoneyCodec.currencyString(fromMinorUnits: amount, code: currencyCode ?? "UZS")
-    }
-
-    private func expenseCurrencyCode(_ expense: Expense) -> String? {
-        MoneyChatPaymentSupport.expenseCurrencyCode(expense)
-    }
-
-    private func debtCurrencyCode(_ debt: Debt) -> String? {
-        MoneyChatPaymentSupport.debtCurrencyCode(debt)
-    }
-
-    private func timeLabel(_ isoString: String?) -> String? {
-        MoneyChatFormatSupport.timeLabel(
-            isoString,
-            todayLocalizationKey: "today",
-            yesterdayLocalizationKey: "yesterday"
         )
     }
 
@@ -773,8 +753,8 @@ struct PairChatView: View {
             }
         }
 
-        let expenseCodes = viewModel.expenses.compactMap { expenseCurrencyCode($0) }
-        let debtCodes = viewModel.debts.compactMap { debtCurrencyCode($0) }
+        let expenseCodes = viewModel.expenses.compactMap { MoneyChatPaymentSupport.expenseCurrencyCode($0) }
+        let debtCodes = viewModel.debts.compactMap { MoneyChatPaymentSupport.debtCurrencyCode($0) }
         return MoneyChatBalanceSupport.uniqueCurrencyCode(from: expenseCodes + debtCodes)
     }
 
@@ -811,7 +791,7 @@ struct PairChatView: View {
 
     private var pairContextValue: String {
         if pairDisplayNetMinor == 0 { return "settled".localized }
-        return formatCurrency(abs(pairDisplayNetMinor), currencyCode: pairSummaryCurrencyCode)
+        return MoneyCodec.currencyString(fromMinorUnits: abs(pairDisplayNetMinor), code: pairSummaryCurrencyCode ?? "UZS")
     }
 
     private var pairContextTone: MoneyChatContextTone {
