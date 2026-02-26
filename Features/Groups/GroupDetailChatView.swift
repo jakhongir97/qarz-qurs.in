@@ -416,15 +416,7 @@ struct GroupDetailChatView: View {
         let items = viewModel.expenses.map(GroupChatItem.expense)
             + viewModel.debts.map(GroupChatItem.debt)
             + viewModel.bundles.map(GroupChatItem.bundle)
-        return items.sorted { chatItemDate($0) < chatItemDate($1) }
-    }
-
-    private func chatItemDate(_ item: GroupChatItem) -> Date {
-        parseDate(item.createdAt) ?? .distantPast
-    }
-
-    private func parseDate(_ isoString: String?) -> Date? {
-        MoneyChatFormatSupport.parseDate(isoString)
+        return MoneyChatFormatSupport.sortedByCreatedAtAscending(items) { $0.createdAt }
     }
 
     private enum GroupChatItem: Identifiable {
@@ -938,25 +930,13 @@ struct GroupDetailChatView: View {
     }
 
     private func handleKeyboardFrameChange(_ notification: Notification, scrollProxy: ScrollViewProxy) {
-        keyboardScrollAnimation = keyboardAnimation(from: notification)
-        let keyboardVisible = isKeyboardVisibleFromFrame(notification)
+        keyboardScrollAnimation = MoneyChatPresentationSupport.keyboardAnimation(from: notification)
+        let keyboardVisible = MoneyChatPresentationSupport.isKeyboardVisibleFromFrame(notification)
         isKeyboardVisible = keyboardVisible
         scrollToBottom(
             using: scrollProxy,
             animation: keyboardVisible ? keyboardScrollAnimation : nil
         )
-    }
-
-    private func keyboardAnimationDuration(from notification: Notification) -> Double {
-        MoneyChatPresentationSupport.keyboardAnimationDuration(from: notification)
-    }
-
-    private func isKeyboardVisibleFromFrame(_ notification: Notification) -> Bool {
-        MoneyChatPresentationSupport.isKeyboardVisibleFromFrame(notification)
-    }
-
-    private func keyboardAnimation(from notification: Notification) -> Animation {
-        MoneyChatPresentationSupport.keyboardAnimation(from: notification)
     }
 
     private func scrollToBottom(using scrollProxy: ScrollViewProxy, animated: Bool) {
@@ -986,34 +966,29 @@ struct GroupDetailChatView: View {
 
         let takesByCurrency = group.currentUserTakesByCurrency ?? group.currentUserObligations?.takesByCurrency ?? [:]
         let owesByCurrency = group.currentUserOwesByCurrency ?? group.currentUserObligations?.owesByCurrency ?? [:]
-
-        var net: [String: Int] = [:]
-        for (code, amount) in takesByCurrency where amount != 0 {
-            net[code, default: 0] += amount
-        }
-        for (code, amount) in owesByCurrency where amount != 0 {
-            net[code, default: 0] -= amount
-        }
-        return net.filter { $0.value != 0 }
+        return MoneyChatBalanceSupport.netByCurrency(
+            takesByCurrency: takesByCurrency,
+            owesByCurrency: owesByCurrency
+        )
     }
 
     private var groupDisplayNetMinor: Int {
-        let byCurrency = groupNetByCurrency
-        if byCurrency.count == 1, let single = byCurrency.values.first {
-            return single
-        }
-        return groupNetAmount
+        MoneyChatBalanceSupport.displayNetMinor(
+            netAmount: groupNetAmount,
+            netByCurrency: groupNetByCurrency
+        )
     }
 
     private var groupSummaryCurrencyCode: String? {
         if let group = viewModel.group {
             let owesCodes = Array((group.currentUserOwesByCurrency ?? group.currentUserObligations?.owesByCurrency ?? [:]).keys)
             let takesCodes = Array((group.currentUserTakesByCurrency ?? group.currentUserObligations?.takesByCurrency ?? [:]).keys)
-            let byCurrencyCodes = Set(owesCodes + takesCodes)
-            if byCurrencyCodes.count == 1 {
-                return byCurrencyCodes.first
+            let allCodes = owesCodes + takesCodes
+            let byCurrencyCode = MoneyChatBalanceSupport.uniqueCurrencyCode(from: allCodes.map(Optional.some))
+            if let byCurrencyCode {
+                return byCurrencyCode
             }
-            if byCurrencyCodes.isEmpty {
+            if allCodes.isEmpty {
                 return MoneyCodec.normalizedCurrencyCode(group.currentUserObligations?.currencyCode)
             }
         }
@@ -1046,14 +1021,10 @@ struct GroupDetailChatView: View {
     }
 
     private var groupContextTone: MoneyChatContextTone {
-        if groupDisplayNetMinor > 0 { return .positive }
-        if groupDisplayNetMinor < 0 { return .caution }
-        return .neutral
+        MoneyChatContextSupport.tone(for: groupDisplayNetMinor)
     }
 
     private var groupContextIcon: String {
-        if groupDisplayNetMinor > 0 { return "arrow.down.right.circle.fill" }
-        if groupDisplayNetMinor < 0 { return "arrow.up.right.circle.fill" }
-        return "checkmark.seal.fill"
+        MoneyChatContextSupport.iconName(for: groupDisplayNetMinor)
     }
 }

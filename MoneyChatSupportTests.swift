@@ -53,6 +53,62 @@ struct MoneyChatSupportTests {
         #expect(sorted == ["USD", "UZS", "AED", "EUR"])
     }
 
+    @Test("chat item sorter uses createdAt and keeps nil dates at start")
+    func testSortedByCreatedAtAscending() {
+        struct Item {
+            let id: String
+            let createdAt: String?
+        }
+
+        let items: [Item] = [
+            Item(id: "b", createdAt: "2025-01-02T12:00:00Z"),
+            Item(id: "a", createdAt: nil),
+            Item(id: "c", createdAt: "2025-01-01T12:00:00Z")
+        ]
+        let sorted = MoneyChatFormatSupport.sortedByCreatedAtAscending(items) { $0.createdAt }
+        #expect(sorted.map(\.id) == ["a", "c", "b"])
+    }
+
+    @Test("balance helpers compute net display and summary text")
+    func testBalanceHelpers() {
+        let net = MoneyChatBalanceSupport.netByCurrency(
+            takesByCurrency: ["USD": 1_500, "UZS": 0],
+            owesByCurrency: ["USD": 500, "EUR": 200]
+        )
+        #expect(net == ["USD": 1_000, "EUR": -200])
+
+        #expect(MoneyChatBalanceSupport.displayNetMinor(netAmount: 9_999, netByCurrency: net) == 9_999)
+        #expect(
+            MoneyChatBalanceSupport.displayNetMinor(
+                netAmount: 9_999,
+                netByCurrency: ["USD": 1_000]
+            ) == 1_000
+        )
+
+        let summary = MoneyChatBalanceSupport.byCurrencySummaryText(netByCurrency: net)
+        let usd = MoneyCodec.currencyString(fromMinorUnits: 1_000, code: "USD")
+        let eur = MoneyCodec.currencyString(fromMinorUnits: 200, code: "EUR")
+        #expect(summary == "+\(usd) • -\(eur)")
+    }
+
+    @Test("currency resolution and context helpers normalize values")
+    func testCurrencyResolutionAndContextHelpers() {
+        #expect(
+            MoneyChatBalanceSupport.uniqueCurrencyCode(from: ["usd", nil, "USD"]) == "USD"
+        )
+        #expect(
+            MoneyChatBalanceSupport.uniqueCurrencyCode(from: ["USD", "EUR"]) == nil
+        )
+
+        #expect(MoneyChatContextSupport.tone(for: 10) == .positive)
+        #expect(MoneyChatContextSupport.tone(for: -10) == .caution)
+        #expect(MoneyChatContextSupport.tone(for: 0) == .neutral)
+
+        #expect(MoneyChatContextSupport.iconName(for: 10) == "arrow.down.right.circle.fill")
+        #expect(MoneyChatContextSupport.iconName(for: -10) == "arrow.up.right.circle.fill")
+        #expect(MoneyChatContextSupport.iconName(for: 0) == "checkmark.seal.fill")
+    }
+
     @Test("debt net amount fallback policy respects participant membership")
     func testDebtNetAmountFallbackPolicy() throws {
         let debt = try decodeDebt(

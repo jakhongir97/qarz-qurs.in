@@ -350,15 +350,7 @@ struct PairChatView: View {
     private var chatItems: [PairChatItem] {
         let items = viewModel.expenses.map(PairChatItem.expense)
             + viewModel.debts.map(PairChatItem.debt)
-        return items.sorted { chatItemDate($0) < chatItemDate($1) }
-    }
-
-    private func chatItemDate(_ item: PairChatItem) -> Date {
-        parseDate(item.createdAt) ?? .distantPast
-    }
-
-    private func parseDate(_ isoString: String?) -> Date? {
-        MoneyChatFormatSupport.parseDate(isoString)
+        return MoneyChatFormatSupport.sortedByCreatedAtAscending(items) { $0.createdAt }
     }
 
     private enum PairChatItem: Identifiable {
@@ -725,25 +717,13 @@ struct PairChatView: View {
     }
 
     private func handleKeyboardFrameChange(_ notification: Notification, scrollProxy: ScrollViewProxy) {
-        keyboardScrollAnimation = keyboardAnimation(from: notification)
-        let keyboardVisible = isKeyboardVisibleFromFrame(notification)
+        keyboardScrollAnimation = MoneyChatPresentationSupport.keyboardAnimation(from: notification)
+        let keyboardVisible = MoneyChatPresentationSupport.isKeyboardVisibleFromFrame(notification)
         isKeyboardVisible = keyboardVisible
         scrollToBottom(
             using: scrollProxy,
             animation: keyboardVisible ? keyboardScrollAnimation : nil
         )
-    }
-
-    private func keyboardAnimationDuration(from notification: Notification) -> Double {
-        MoneyChatPresentationSupport.keyboardAnimationDuration(from: notification)
-    }
-
-    private func isKeyboardVisibleFromFrame(_ notification: Notification) -> Bool {
-        MoneyChatPresentationSupport.isKeyboardVisibleFromFrame(notification)
-    }
-
-    private func keyboardAnimation(from notification: Notification) -> Animation {
-        MoneyChatPresentationSupport.keyboardAnimation(from: notification)
     }
 
     private func scrollToBottom(using scrollProxy: ScrollViewProxy, animated: Bool) {
@@ -770,39 +750,32 @@ struct PairChatView: View {
 
     private var pairNetByCurrency: [String: Int] {
         guard let pair = viewModel.pair else { return [:] }
-
-        var net: [String: Int] = [:]
-        for (code, amount) in pair.currentUserTakesByCurrency ?? [:] where amount != 0 {
-            net[code, default: 0] += amount
-        }
-        for (code, amount) in pair.currentUserOwesByCurrency ?? [:] where amount != 0 {
-            net[code, default: 0] -= amount
-        }
-        return net.filter { $0.value != 0 }
+        return MoneyChatBalanceSupport.netByCurrency(
+            takesByCurrency: pair.currentUserTakesByCurrency ?? [:],
+            owesByCurrency: pair.currentUserOwesByCurrency ?? [:]
+        )
     }
 
     private var pairDisplayNetMinor: Int {
-        let byCurrency = pairNetByCurrency
-        if byCurrency.count == 1, let single = byCurrency.values.first {
-            return single
-        }
-        return pairNetAmount
+        MoneyChatBalanceSupport.displayNetMinor(
+            netAmount: pairNetAmount,
+            netByCurrency: pairNetByCurrency
+        )
     }
 
     private var pairSummaryCurrencyCode: String? {
         if let pair = viewModel.pair {
             let owesCodes = pair.currentUserOwesByCurrency.map { Array($0.keys) } ?? []
             let takesCodes = pair.currentUserTakesByCurrency.map { Array($0.keys) } ?? []
-            let byCurrencyCodes = Set(owesCodes + takesCodes)
-            if byCurrencyCodes.count == 1 {
-                return byCurrencyCodes.first
+            let byCurrencyCode = MoneyChatBalanceSupport.uniqueCurrencyCode(from: (owesCodes + takesCodes).map(Optional.some))
+            if let byCurrencyCode {
+                return byCurrencyCode
             }
         }
 
         let expenseCodes = viewModel.expenses.compactMap { expenseCurrencyCode($0) }
         let debtCodes = viewModel.debts.compactMap { debtCurrencyCode($0) }
-        let codes = Set(expenseCodes + debtCodes)
-        return codes.count == 1 ? codes.first : nil
+        return MoneyChatBalanceSupport.uniqueCurrencyCode(from: expenseCodes + debtCodes)
     }
 
     private var openItemCount: Int {
@@ -842,29 +815,14 @@ struct PairChatView: View {
     }
 
     private var pairContextTone: MoneyChatContextTone {
-        if pairDisplayNetMinor > 0 { return .positive }
-        if pairDisplayNetMinor < 0 { return .caution }
-        return .neutral
+        MoneyChatContextSupport.tone(for: pairDisplayNetMinor)
     }
 
     private var pairContextIcon: String {
-        if pairDisplayNetMinor > 0 { return "arrow.down.right.circle.fill" }
-        if pairDisplayNetMinor < 0 { return "arrow.up.right.circle.fill" }
-        return "checkmark.seal.fill"
+        MoneyChatContextSupport.iconName(for: pairDisplayNetMinor)
     }
 
     private var pairNetByCurrencySummary: String? {
-        let byCurrency = pairNetByCurrency
-        guard !byCurrency.isEmpty else { return nil }
-        return byCurrency
-            .sorted { lhs, rhs in
-                CurrencyDisplaySupport.codeSort(lhs.key, rhs.key)
-            }
-            .map { code, amount in
-                let sign = amount > 0 ? "+" : "-"
-                let text = MoneyCodec.currencyString(fromMinorUnits: Swift.abs(amount), code: code)
-                return "\(sign)\(text)"
-            }
-            .joined(separator: " • ")
+        MoneyChatBalanceSupport.byCurrencySummaryText(netByCurrency: pairNetByCurrency)
     }
 }
