@@ -13,6 +13,8 @@ class ActivityViewModel: ObservableObject {
     @Published var isLoadingMore = false
     @Published var errorMessage: String?
 
+    private let apiClient: APIClient
+    private let balancesRepository: MeBalancesRepository
     private let pageSize = 20
     private var payItems: [MeBalanceItem] = []
     private var receiveItems: [MeBalanceItem] = []
@@ -28,6 +30,14 @@ class ActivityViewModel: ObservableObject {
         let title: String
         let date: Date
         let items: [Obligation]
+    }
+
+    init(
+        apiClient: APIClient = .shared,
+        balancesRepository: MeBalancesRepository = .shared
+    ) {
+        self.apiClient = apiClient
+        self.balancesRepository = balancesRepository
     }
 
     func fetchObligations(forceRefresh: Bool = false) async {
@@ -152,13 +162,13 @@ class ActivityViewModel: ObservableObject {
         forceRefresh: Bool
     ) async -> Result<MeBalancesData, Error> {
         do {
-            let response: APIResponse<MeBalancesData> = try await APIClient.shared.request(
+            let response: APIResponse<MeBalancesData> = try await apiClient.request(
                 .meBalances(type: type, page: page, perPage: perPage)
             )
             return .success(response.data)
         } catch {
             if !forceRefresh, page == 1 {
-                return await MeBalancesRepository.shared.fetch(
+                return await balancesRepository.fetch(
                     type: type,
                     forceRefresh: false,
                     page: page,

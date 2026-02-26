@@ -10,12 +10,20 @@ final class BalanceListViewModel: ObservableObject {
     @Published var errorMessage: String?
 
     private let type: BalanceType
+    private let apiClient: APIClient
+    private let balancesRepository: MeBalancesRepository
     private let pageSize = 20
     private var nextPage = 1
     private var hasMorePages = true
 
-    init(type: BalanceType) {
+    init(
+        type: BalanceType,
+        apiClient: APIClient = .shared,
+        balancesRepository: MeBalancesRepository = .shared
+    ) {
         self.type = type
+        self.apiClient = apiClient
+        self.balancesRepository = balancesRepository
     }
 
     private func isTransientCancellation(_ error: Error) -> Bool {
@@ -126,7 +134,7 @@ final class BalanceListViewModel: ObservableObject {
 
     private func fetchPage(page: Int, forceRefresh: Bool) async throws -> MeBalancesData {
         if page == 1 {
-            let result = await MeBalancesRepository.shared.fetch(
+            let result = await balancesRepository.fetch(
                 type: type,
                 forceRefresh: forceRefresh,
                 page: 1,
@@ -140,7 +148,7 @@ final class BalanceListViewModel: ObservableObject {
             }
         }
 
-        let response: APIResponse<MeBalancesData> = try await APIClient.shared.request(
+        let response: APIResponse<MeBalancesData> = try await apiClient.request(
             .meBalances(type: type, page: page, perPage: pageSize)
         )
         return response.data

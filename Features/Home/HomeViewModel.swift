@@ -17,8 +17,17 @@ actor MeBalancesRepository {
 
     private var cache: [RequestKey: CacheEntry] = [:]
     private var inFlight: [RequestKey: Task<Result<MeBalancesData, Error>, Never>] = [:]
-    private let cacheTTL: TimeInterval = 12
+    private let apiClient: APIClient
+    private let cacheTTL: TimeInterval
     private var cachedToken: String?
+
+    init(
+        apiClient: APIClient = .shared,
+        cacheTTL: TimeInterval = 12
+    ) {
+        self.apiClient = apiClient
+        self.cacheTTL = cacheTTL
+    }
 
     func fetch(
         type: BalanceType,
@@ -53,7 +62,7 @@ actor MeBalancesRepository {
 
         let task = Task<Result<MeBalancesData, Error>, Never> {
             do {
-                let response: APIResponse<MeBalancesData> = try await APIClient.shared.request(
+                let response: APIResponse<MeBalancesData> = try await self.apiClient.request(
                     .meBalances(type: type, page: normalizedPage, perPage: normalizedPerPage)
                 )
                 return .success(response.data)
@@ -86,6 +95,11 @@ class HomeViewModel: ObservableObject {
     @Published var isLoadingActivity = false
     @Published var activityErrorMessage: String?
     @Published var stats: HomeStats = HomeStats()
+    private let balancesRepository: MeBalancesRepository
+
+    init(balancesRepository: MeBalancesRepository = .shared) {
+        self.balancesRepository = balancesRepository
+    }
 
     struct HomeStats {
         var totalBalance: Int = 0
@@ -382,7 +396,7 @@ class HomeViewModel: ObservableObject {
     }
 
     private func fetchBalancesResult(type: BalanceType, forceRefresh: Bool) async -> Result<MeBalancesData, Error> {
-        await MeBalancesRepository.shared.fetch(type: type, forceRefresh: forceRefresh)
+        await balancesRepository.fetch(type: type, forceRefresh: forceRefresh)
     }
 
     func balanceItem(for obligationID: Int) -> MeBalanceItem? {
