@@ -129,8 +129,101 @@ struct PaginationSupportTests {
         )
         #expect(!done)
     }
+
+    @Test("collectAllPages iterates until API pagination says no more pages")
+    func testCollectAllPagesWithPaginationMetadata() async throws {
+        let pages: [Int: PaginationSupport.Page<DummyItem>] = [
+            1: PaginationSupport.Page(
+                items: [DummyItem(id: 1), DummyItem(id: 2)],
+                pagination: pagination(current: 1, last: 3, hasMore: true)
+            ),
+            2: PaginationSupport.Page(
+                items: [DummyItem(id: 3)],
+                pagination: pagination(current: 2, last: 3, hasMore: false)
+            )
+        ]
+        var requestedPages: [Int] = []
+
+        let merged = try await PaginationSupport.collectAllPages(pageSize: 20, maxPages: 10) { page, _ in
+            requestedPages.append(page)
+            guard let payload = pages[page] else {
+                throw DummyPageError.missingPage
+            }
+            return payload
+        }
+
+        #expect(requestedPages == [1, 2])
+        #expect(merged.map(\.id) == [1, 2, 3])
+    }
+
+    @Test("collectAllPages honors total count metadata and deduplicates items")
+    func testCollectAllPagesWithTotalCount() async throws {
+        let pages: [Int: PaginationSupport.Page<DummyItem>] = [
+            1: PaginationSupport.Page(
+                items: [DummyItem(id: 11), DummyItem(id: 12)],
+                totalCount: 3
+            ),
+            2: PaginationSupport.Page(
+                items: [DummyItem(id: 12), DummyItem(id: 13)],
+                totalCount: 3
+            ),
+            3: PaginationSupport.Page(
+                items: [DummyItem(id: 14)],
+                totalCount: 3
+            )
+        ]
+        var requestedPages: [Int] = []
+
+        let merged = try await PaginationSupport.collectAllPages(pageSize: 2, maxPages: 10) { page, _ in
+            requestedPages.append(page)
+            guard let payload = pages[page] else {
+                throw DummyPageError.missingPage
+            }
+            return payload
+        }
+
+        #expect(requestedPages == [1, 2])
+        #expect(merged.map(\.id) == [11, 12, 13])
+    }
+
+    @Test("collectAllPages stops on duplicate-only page without metadata")
+    func testCollectAllPagesStopsOnDuplicateOnlyPage() async throws {
+        let pages: [Int: PaginationSupport.Page<DummyItem>] = [
+            1: PaginationSupport.Page(items: [DummyItem(id: 21), DummyItem(id: 22)]),
+            2: PaginationSupport.Page(items: [DummyItem(id: 21), DummyItem(id: 22)]),
+            3: PaginationSupport.Page(items: [DummyItem(id: 23), DummyItem(id: 24)])
+        ]
+        var requestedPages: [Int] = []
+
+        let merged = try await PaginationSupport.collectAllPages(pageSize: 2, maxPages: 10) { page, _ in
+            requestedPages.append(page)
+            guard let payload = pages[page] else {
+                throw DummyPageError.missingPage
+            }
+            return payload
+        }
+
+        #expect(requestedPages == [1, 2])
+        #expect(merged.map(\.id) == [21, 22])
+    }
 }
 
 private struct DummyItem: Identifiable {
     let id: Int
+}
+
+private enum DummyPageError: Error {
+    case missingPage
+}
+
+private func pagination(current: Int, last: Int, hasMore: Bool) -> APIPagination {
+    APIPagination(
+        currentPage: current,
+        perPage: 20,
+        lastPage: last,
+        total: nil,
+        from: nil,
+        to: nil,
+        hasMorePages: hasMore
+    )
 }

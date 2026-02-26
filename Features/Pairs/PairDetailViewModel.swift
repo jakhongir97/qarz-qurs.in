@@ -233,55 +233,27 @@ class PairDetailViewModel: ObservableObject {
     }
 
     private func fetchAllPairExpenses() async throws -> [Expense] {
-        var merged: [Expense] = []
-        var seenIDs = Set<Int>()
-        var page = 1
-
-        while page <= maxPages {
+        try await PaginationSupport.collectAllPages(pageSize: pageSize, maxPages: maxPages) { page, perPage in
             let response: ExpenseListResponse = try await APIClient.shared.request(
-                .listPairExpenses(pairId: pairId, page: page, perPage: pageSize)
+                .listPairExpenses(pairId: pairId, page: page, perPage: perPage)
             )
-            let appendedCount = PaginationSupport.appendUnique(response.data, to: &merged, seenIDs: &seenIDs)
-            let hasMore = PaginationSupport.resolveHasMore(
-                pagination: response.pagination,
-                fetchedCount: response.data.count,
-                appendedCount: appendedCount,
-                page: page,
-                pageSize: pageSize
+            return PaginationSupport.Page(
+                items: response.data,
+                pagination: response.pagination
             )
-            if !hasMore {
-                break
-            }
-            page += 1
         }
-
-        return merged
     }
 
     private func fetchAllPairDebts() async throws -> [Debt] {
-        var merged: [Debt] = []
-        var seenIDs = Set<Int>()
-        var page = 1
-
-        while page <= maxPages {
+        try await PaginationSupport.collectAllPages(pageSize: pageSize, maxPages: maxPages) { page, perPage in
             let response: DebtListResponse = try await APIClient.shared.request(
-                .listPairDebts(pairId: pairId, page: page, perPage: pageSize)
+                .listPairDebts(pairId: pairId, page: page, perPage: perPage)
             )
-            let appendedCount = PaginationSupport.appendUnique(response.data, to: &merged, seenIDs: &seenIDs)
-            let hasMore = PaginationSupport.resolveHasMore(
-                pagination: response.pagination,
-                fetchedCount: response.data.count,
-                appendedCount: appendedCount,
-                page: page,
-                pageSize: pageSize
+            return PaginationSupport.Page(
+                items: response.data,
+                pagination: response.pagination
             )
-            if !hasMore {
-                break
-            }
-            page += 1
         }
-
-        return merged
     }
 
 }

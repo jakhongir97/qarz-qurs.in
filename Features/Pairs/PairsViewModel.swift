@@ -106,29 +106,15 @@ class PairsViewModel: ObservableObject {
     }
 
     private func fetchAllPairs() async throws -> [Pair] {
-        var merged: [Pair] = []
-        var seenIDs = Set<Int>()
-        var page = 1
-
-        while page <= maxPages {
+        try await PaginationSupport.collectAllPages(pageSize: pageSize, maxPages: maxPages) { page, perPage in
             let response: PairListResponse = try await APIClient.shared.request(
-                .pairs(page: page, perPage: pageSize)
+                .pairs(page: page, perPage: perPage)
             )
-            let appendedCount = PaginationSupport.appendUnique(response.data, to: &merged, seenIDs: &seenIDs)
-            let hasMore = PaginationSupport.resolveHasMore(
-                pagination: response.pagination,
-                fetchedCount: response.data.count,
-                appendedCount: appendedCount,
-                page: page,
-                pageSize: pageSize
+            return PaginationSupport.Page(
+                items: response.data,
+                pagination: response.pagination
             )
-            if !hasMore {
-                break
-            }
-            page += 1
         }
-
-        return merged
     }
 
     private func makeBalance(owes: Int?, gets: Int?) -> (owes: Int, gets: Int)? {

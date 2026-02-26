@@ -38,29 +38,15 @@ class DebtsViewModel: ObservableObject {
     }
 
     private func fetchAllDebts() async throws -> [Debt] {
-        var merged: [Debt] = []
-        var seenIDs = Set<Int>()
-        var page = 1
-
-        while page <= maxPages {
+        try await PaginationSupport.collectAllPages(pageSize: pageSize, maxPages: maxPages) { page, perPage in
             let response: DebtListResponse = try await apiClient.request(
-                listEndpoint(page: page, perPage: pageSize)
+                listEndpoint(page: page, perPage: perPage)
             )
-            let appendedCount = PaginationSupport.appendUnique(response.data, to: &merged, seenIDs: &seenIDs)
-            let hasMore = PaginationSupport.resolveHasMore(
-                pagination: response.pagination,
-                fetchedCount: response.data.count,
-                appendedCount: appendedCount,
-                page: page,
-                pageSize: pageSize
+            return PaginationSupport.Page(
+                items: response.data,
+                pagination: response.pagination
             )
-            if !hasMore {
-                break
-            }
-            page += 1
         }
-
-        return merged
     }
 
     func fetchDebtDetails(debtId: Int) async {

@@ -286,81 +286,36 @@ class GroupDetailViewModel: ObservableObject {
     }
 
     private func fetchAllGroupExpenses() async throws -> [Expense] {
-        var merged: [Expense] = []
-        var seenIDs = Set<Int>()
-        var page = 1
-
-        while page <= maxPages {
+        try await PaginationSupport.collectAllPages(pageSize: pageSize, maxPages: maxPages) { page, perPage in
             let response: ExpenseListResponse = try await apiClient.request(
-                .listExpenses(groupId: groupId, page: page, perPage: pageSize)
+                .listExpenses(groupId: groupId, page: page, perPage: perPage)
             )
-            let appendedCount = PaginationSupport.appendUnique(response.data, to: &merged, seenIDs: &seenIDs)
-            let hasMore = PaginationSupport.resolveHasMore(
-                pagination: response.pagination,
-                fetchedCount: response.data.count,
-                appendedCount: appendedCount,
-                page: page,
-                pageSize: pageSize
+            return PaginationSupport.Page(
+                items: response.data,
+                pagination: response.pagination
             )
-            if !hasMore {
-                break
-            }
-            page += 1
         }
-
-        return merged
     }
 
     private func fetchAllGroupDebts() async throws -> [Debt] {
-        var merged: [Debt] = []
-        var seenIDs = Set<Int>()
-        var page = 1
-
-        while page <= maxPages {
+        try await PaginationSupport.collectAllPages(pageSize: pageSize, maxPages: maxPages) { page, perPage in
             let response: DebtListResponse = try await apiClient.request(
-                .listDebts(groupId: groupId, page: page, perPage: pageSize)
+                .listDebts(groupId: groupId, page: page, perPage: perPage)
             )
-            let appendedCount = PaginationSupport.appendUnique(response.data, to: &merged, seenIDs: &seenIDs)
-            let hasMore = PaginationSupport.resolveHasMore(
-                pagination: response.pagination,
-                fetchedCount: response.data.count,
-                appendedCount: appendedCount,
-                page: page,
-                pageSize: pageSize
+            return PaginationSupport.Page(
+                items: response.data,
+                pagination: response.pagination
             )
-            if !hasMore {
-                break
-            }
-            page += 1
         }
-
-        return merged
     }
 
     private func fetchAllGroupBundles() async throws -> [ExpenseBundle] {
-        var merged: [ExpenseBundle] = []
-        var seenIDs = Set<Int>()
-        var page = 1
-
-        while page <= maxPages {
+        try await PaginationSupport.collectAllPages(pageSize: pageSize, maxPages: maxPages) { page, perPage in
             let response: BundleListResponse = try await apiClient.request(
-                .listBundles(groupId: groupId, page: page, perPage: pageSize)
+                .listBundles(groupId: groupId, page: page, perPage: perPage)
             )
-            let appendedCount = PaginationSupport.appendUnique(response.data, to: &merged, seenIDs: &seenIDs)
-            let hasMore = PaginationSupport.resolveHasMore(
-                pagination: nil,
-                fetchedCount: response.data.count,
-                appendedCount: appendedCount,
-                page: page,
-                pageSize: pageSize
-            )
-            if !hasMore {
-                break
-            }
-            page += 1
+            return PaginationSupport.Page(items: response.data)
         }
-
-        return merged
     }
 
     private func needsExpenseDetails(_ expense: Expense) -> Bool {
