@@ -14,8 +14,7 @@ class GroupDetailViewModel: ObservableObject {
     
     let groupId: Int
     private var realtimeObserver: RealtimeScopeObserver?
-    private var isFetchingDetails = false
-    private var hasQueuedDetailsRefresh = false
+    private let refreshGate = RealtimeRefreshGate()
     let realtimeRefreshDebounceNanoseconds: UInt64
     var onRealtimeRefreshOverride: ((ScopeUpdatedEvent) async -> Void)?
     private let apiClient: APIClient
@@ -86,17 +85,15 @@ class GroupDetailViewModel: ObservableObject {
     
     
     func fetchGroupDetails() async {
-        if isFetchingDetails {
-            hasQueuedDetailsRefresh = true
-            return
-        }
-
-        repeat {
-            hasQueuedDetailsRefresh = false
-            isFetchingDetails = true
-            isLoading = true
-            errorMessage = nil
-
+        await refreshGate.run(
+            onStart: {
+                isLoading = true
+                errorMessage = nil
+            },
+            onFinish: {
+                isLoading = false
+            }
+        ) {
             do {
                 let snapshot = try await fetchGroupSnapshot()
                 await fetchMembers(fallbackMembers: snapshot.members ?? [])
@@ -107,10 +104,7 @@ class GroupDetailViewModel: ObservableObject {
             } catch {
                 errorMessage = error.localizedDescription
             }
-
-            isLoading = false
-            isFetchingDetails = false
-        } while hasQueuedDetailsRefresh
+        }
     }
     
     func fetchExpenses() async {
@@ -205,26 +199,20 @@ class GroupDetailViewModel: ObservableObject {
     }
 
     static func refreshPlan(for rawEntityType: String?) -> RealtimeRefreshPlan {
-        guard let rawEntityType else { return .fullReload }
-        let normalized = rawEntityType
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
+        guard let normalized = RealtimeRefreshSupport.normalizedEntityType(rawEntityType) else {
+            return .fullReload
+        }
 
-        guard !normalized.isEmpty else { return .fullReload }
-
-        if normalized.contains("expense_bundle") || normalized.contains("bundle") {
+        if RealtimeRefreshSupport.containsAnyKeyword(normalized, keywords: ["expense_bundle", "bundle"]) {
             return .groupAndBundles
         }
-        if normalized.contains("expense") {
+        if RealtimeRefreshSupport.containsAnyKeyword(normalized, keywords: ["expense"]) {
             return .groupAndExpenses
         }
-        if normalized.contains("debt") {
+        if RealtimeRefreshSupport.containsAnyKeyword(normalized, keywords: ["debt"]) {
             return .groupAndDebts
         }
-        if normalized.contains("member") || normalized.contains("user") {
-            return .groupAndMembers
-        }
-        if normalized.contains("group") {
+        if RealtimeRefreshSupport.containsAnyKeyword(normalized, keywords: ["member", "user", "group"]) {
             return .groupAndMembers
         }
         return .fullReload

@@ -62,3 +62,44 @@ final class RealtimeScopeObserver {
         }
     }
 }
+
+@MainActor
+final class RealtimeRefreshGate {
+    private var isFetching = false
+    private var hasQueuedRefresh = false
+
+    func run(
+        onStart: () -> Void,
+        onFinish: () -> Void,
+        operation: () async -> Void
+    ) async {
+        if isFetching {
+            hasQueuedRefresh = true
+            return
+        }
+
+        repeat {
+            hasQueuedRefresh = false
+            isFetching = true
+            onStart()
+            await operation()
+            onFinish()
+            isFetching = false
+        } while hasQueuedRefresh
+    }
+}
+
+@MainActor
+enum RealtimeRefreshSupport {
+    static func normalizedEntityType(_ rawEntityType: String?) -> String? {
+        guard let rawEntityType else { return nil }
+        let normalized = rawEntityType
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        return normalized.isEmpty ? nil : normalized
+    }
+
+    static func containsAnyKeyword(_ normalizedEntityType: String, keywords: [String]) -> Bool {
+        keywords.contains { normalizedEntityType.contains($0) }
+    }
+}

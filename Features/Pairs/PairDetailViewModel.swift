@@ -11,8 +11,7 @@ class PairDetailViewModel: ObservableObject {
 
     let pairId: Int
     private var realtimeObserver: RealtimeScopeObserver?
-    private var isFetchingDetails = false
-    private var hasQueuedDetailsRefresh = false
+    private let refreshGate = RealtimeRefreshGate()
     let realtimeRefreshDebounceNanoseconds: UInt64
     var onRealtimeRefreshOverride: ((ScopeUpdatedEvent) async -> Void)?
     private let apiClient: APIClient
@@ -41,17 +40,15 @@ class PairDetailViewModel: ObservableObject {
     }
 
     func fetchPairDetails() async {
-        if isFetchingDetails {
-            hasQueuedDetailsRefresh = true
-            return
-        }
-
-        repeat {
-            hasQueuedDetailsRefresh = false
-            isFetchingDetails = true
-            isLoading = true
-            errorMessage = nil
-
+        await refreshGate.run(
+            onStart: {
+                isLoading = true
+                errorMessage = nil
+            },
+            onFinish: {
+                isLoading = false
+            }
+        ) {
             async let pairResult: Result<PairEnvelope, Error> = requestResult {
                 try await self.apiClient.request(.pair(id: self.pairId))
             }
@@ -96,9 +93,7 @@ class PairDetailViewModel: ObservableObject {
             }
 
             errorMessage = collectedErrors.first
-            isLoading = false
-            isFetchingDetails = false
-        } while hasQueuedDetailsRefresh
+        }
     }
 
     private func handleRealtimeEvent(_ event: ScopeUpdatedEvent) async {
@@ -180,26 +175,20 @@ class PairDetailViewModel: ObservableObject {
     }
 
     static func refreshPlan(for rawEntityType: String?) -> RealtimeRefreshPlan {
-        guard let rawEntityType else { return .fullReload }
-        let normalized = rawEntityType
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
+        guard let normalized = RealtimeRefreshSupport.normalizedEntityType(rawEntityType) else {
+            return .fullReload
+        }
 
-        guard !normalized.isEmpty else { return .fullReload }
-
-        if normalized.contains("expense") {
+        if RealtimeRefreshSupport.containsAnyKeyword(normalized, keywords: ["expense"]) {
             return .pairExpensesDue
         }
-        if normalized.contains("debt") {
+        if RealtimeRefreshSupport.containsAnyKeyword(normalized, keywords: ["debt"]) {
             return .pairDebtsDue
         }
-        if normalized.contains("payment")
-            || normalized.contains("pay")
-            || normalized.contains("obligation")
-            || normalized.contains("settlement") {
-            return .pairAndDue
-        }
-        if normalized.contains("pair") {
+        if RealtimeRefreshSupport.containsAnyKeyword(
+            normalized,
+            keywords: ["payment", "pay", "obligation", "settlement", "pair"]
+        ) {
             return .pairAndDue
         }
         return .fullReload
