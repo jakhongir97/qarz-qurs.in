@@ -78,7 +78,7 @@ class ActivityViewModel: ObservableObject {
             case .success(let data):
                 applyPage(data, for: type, requestedPage: page)
             case .failure(let error):
-                collectedErrors.append(readableMessage(for: error))
+                collectedErrors.append(ErrorMessageResolver.readableMessage(for: error))
             }
         }
 
@@ -90,22 +90,22 @@ class ActivityViewModel: ObservableObject {
 
     private func applyPage(_ data: MeBalancesData, for type: BalanceType, requestedPage: Int) {
         let incomingItems = data.items
-        let previousCount: Int
+        let appendedCount: Int
 
         switch type {
         case .pay:
-            previousCount = payItems.count
             if requestedPage == 1 {
                 payItems = incomingItems
+                appendedCount = incomingItems.count
             } else {
-                appendUnique(incomingItems, to: &payItems)
+                appendedCount = PaginationSupport.appendUnique(incomingItems, to: &payItems)
             }
         case .receive:
-            previousCount = receiveItems.count
             if requestedPage == 1 {
                 receiveItems = incomingItems
+                appendedCount = incomingItems.count
             } else {
-                appendUnique(incomingItems, to: &receiveItems)
+                appendedCount = PaginationSupport.appendUnique(incomingItems, to: &receiveItems)
             }
         }
 
@@ -117,11 +117,12 @@ class ActivityViewModel: ObservableObject {
             loadedCount = receiveItems.count
         }
 
-        let appendedCount = max(loadedCount - previousCount, 0)
-        var hasMore = resolveHasMore(
-            data: data,
+        var hasMore = PaginationSupport.resolveHasMoreForBalances(
+            pagination: data.pagination,
+            totalCount: data.itemsCount,
+            fetchedCount: incomingItems.count,
             loadedCount: loadedCount,
-            fetchedCount: incomingItems.count
+            pageSize: pageSize
         )
         if requestedPage > 1, appendedCount == 0 {
             hasMore = false
@@ -129,25 +130,6 @@ class ActivityViewModel: ObservableObject {
 
         hasMoreByType[type] = hasMore
         nextPageByType[type] = requestedPage + 1
-    }
-
-    private func appendUnique(_ incoming: [MeBalanceItem], to target: inout [MeBalanceItem]) {
-        var seen = Set(target.map(\.id))
-        for item in incoming where seen.insert(item.id).inserted {
-            target.append(item)
-        }
-    }
-
-    private func resolveHasMore(data: MeBalancesData, loadedCount: Int, fetchedCount: Int) -> Bool {
-        if let pagination = data.pagination {
-            return pagination.hasMorePages
-        }
-
-        if let totalCount = data.itemsCount, totalCount >= 0 {
-            return loadedCount < totalCount
-        }
-
-        return fetchedCount >= pageSize && fetchedCount > 0
     }
 
     private func resetPagination() {
@@ -248,13 +230,6 @@ class ActivityViewModel: ObservableObject {
             )
         }
         .sorted { $0.date > $1.date }
-    }
-
-    private func readableMessage(for error: Error) -> String {
-        if let apiError = error as? APIError, let message = apiError.errorDescription {
-            return message
-        }
-        return error.localizedDescription
     }
 
     private func sectionTitle(for date: Date) -> String {

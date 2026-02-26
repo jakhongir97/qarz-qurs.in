@@ -234,7 +234,7 @@ class HomeViewModel: ObservableObject {
             payItems = data.items
         case .failure(let error):
             payItems = []
-            collectedErrors.append(readableMessage(for: error))
+            collectedErrors.append(ErrorMessageResolver.readableMessage(for: error))
         }
 
         let receiveItems: [MeBalanceItem]
@@ -244,7 +244,7 @@ class HomeViewModel: ObservableObject {
             receiveItems = data.items
         case .failure(let error):
             receiveItems = []
-            collectedErrors.append(readableMessage(for: error))
+            collectedErrors.append(ErrorMessageResolver.readableMessage(for: error))
         }
 
         updateStatsFromGlobalBalanceTotals(payData: payBalancesData, receiveData: receiveBalancesData)
@@ -424,10 +424,4 @@ class HomeViewModel: ObservableObject {
         return (obligations: obligations, itemLookup: itemLookup)
     }
 
-    private func readableMessage(for error: Error) -> String {
-        if let apiError = error as? APIError, let message = apiError.errorDescription {
-            return message
-        }
-        return error.localizedDescription
-    }
 }

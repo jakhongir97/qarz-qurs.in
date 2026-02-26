@@ -698,3 +698,13 @@
 "pay_amount_required_external_hint" = "Tashqi intent kanallari uchun summa majburiy.";
 "pay_amount_optional_all_hint" = "Barcha qarzdorlikni to'lash uchun summani bo'sh qoldiring.";
 "pay_external_intent_autorefreshing" = "Status avtomatik yangilanmoqda...";
+"unlock_title" = "Ilova qulflandi";
+"unlock_subtitle" = "Davom etish uchun Face ID yoki qurilma parolidan foydalaning.";
+"unlock_now" = "Ochish";
+"unlocking" = "Ochilmoqda...";
+"unlock_required_reason" = "Qarz-Qurs'ni ochish uchun tasdiqlang.";
+"unlock_use_passcode" = "Parol bilan ochish";
+"unlock_unavailable" = "Ushbu qurilmada Face ID yoki qurilma paroli mavjud emas. Himoya o'chirildi.";
+"unlock_failed" = "Tasdiqlash muvaffaqiyatsiz. Qayta urinib ko'ring.";
+"unlock_cancelled" = "Tasdiqlash bekor qilindi.";
+"unlock_biometry_locked" = "Biometrik tasdiqlash bloklangan. Qurilma parolidan foydalaning.";

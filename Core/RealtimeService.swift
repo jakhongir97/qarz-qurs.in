@@ -144,7 +144,12 @@ private enum RealtimeConfig {
         if let url = URL(string: trimmed),
            let host = url.host,
            !host.isEmpty {
-            return host
+            let normalized = host.lowercased()
+            if !APIEndpoints.allowsInsecureNetworking,
+               APIEndpoints.isInsecureHostForProduction(normalized) {
+                return nil
+            }
+            return normalized
         }
 
         let stripped = trimmed
@@ -153,10 +158,23 @@ private enum RealtimeConfig {
         if let components = URLComponents(string: "https://\(stripped)"),
            let host = components.host,
            !host.isEmpty {
-            return host
+            let normalized = host.lowercased()
+            if !APIEndpoints.allowsInsecureNetworking,
+               APIEndpoints.isInsecureHostForProduction(normalized) {
+                return nil
+            }
+            return normalized
         }
 
-        return stripped.isEmpty ? nil : stripped
+        let fallback = stripped.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !fallback.isEmpty else { return nil }
+
+        if !APIEndpoints.allowsInsecureNetworking,
+           APIEndpoints.isInsecureHostForProduction(fallback) {
+            return nil
+        }
+
+        return fallback
     }
 
     private static func normalizedURL(_ value: String) -> String? {
@@ -165,8 +183,13 @@ private enum RealtimeConfig {
               let url = URL(string: trimmed),
               let scheme = url.scheme?.lowercased(),
               (scheme == "http" || scheme == "https"),
-              url.host != nil else {
+              let host = url.host?.lowercased() else {
             return nil
+        }
+
+        if !APIEndpoints.allowsInsecureNetworking {
+            guard scheme == "https" else { return nil }
+            guard !APIEndpoints.isInsecureHostForProduction(host) else { return nil }
         }
 
         if trimmed.hasSuffix("/") {
@@ -221,6 +244,24 @@ struct ScopeUpdatedEvent: Decodable, Hashable {
             return Int(stringValue)
         }
         return nil
+    }
+
+    init(
+        type: String = "scope.updated",
+        scopeType: ScopeType? = nil,
+        scopeId: Int? = nil,
+        actorId: Int? = nil,
+        entityType: String? = nil,
+        entityId: Int? = nil,
+        payload: [String: APIEnumValue]? = nil
+    ) {
+        self.type = type
+        self.scopeType = scopeType
+        self.scopeId = scopeId
+        self.actorId = actorId
+        self.entityType = entityType
+        self.entityId = entityId
+        self.payload = payload
     }
 }
 

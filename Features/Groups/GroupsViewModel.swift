@@ -13,16 +13,29 @@ class GroupsViewModel: ObservableObject {
     private static var cachedGroups: [AppGroup] = []
     private static var cachedBalanceByGroupId: [Int: (owes: Int, gets: Int)] = [:]
     private static var cacheTimestamp: Date?
+    private static var cacheSessionSignature: String?
     private static let cacheTTL: TimeInterval = 45
 
     static func clearCache() {
         cachedGroups = []
         cachedBalanceByGroupId = [:]
         cacheTimestamp = nil
+        cacheSessionSignature = nil
+    }
+
+    private static func activeSessionSignature() -> String {
+        let token = TokenManager.shared.getToken()?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !token.isEmpty else { return "__no_token__" }
+        return String(token.hashValue)
+    }
+
+    private static func cacheBelongsToActiveSession() -> Bool {
+        cacheSessionSignature == activeSessionSignature()
     }
 
     init() {
-        if !Self.cachedGroups.isEmpty {
+        if Self.cacheBelongsToActiveSession(), !Self.cachedGroups.isEmpty {
             groups = Self.cachedGroups
             balanceByGroupId = Self.cachedBalanceByGroupId
             hasLoaded = true
@@ -32,6 +45,7 @@ class GroupsViewModel: ObservableObject {
     func fetchGroups(forceRefresh: Bool = false) async {
         if !forceRefresh,
            hasLoaded,
+           Self.cacheBelongsToActiveSession(),
            let cacheTimestamp = Self.cacheTimestamp,
            Date().timeIntervalSince(cacheTimestamp) < Self.cacheTTL {
             return
@@ -42,13 +56,15 @@ class GroupsViewModel: ObservableObject {
         
         do {
             let response: GroupListResponse = try await APIClient.shared.request(.groups())
-            let enriched = await enrichGroups(response.data)
-            self.groups = enriched.groups
-            self.balanceByGroupId = enriched.balances
+            let fetchedGroups = response.data
+            let balances = buildBalances(from: fetchedGroups)
+            self.groups = fetchedGroups
+            self.balanceByGroupId = balances
             self.hasLoaded = true
-            Self.cachedGroups = enriched.groups
-            Self.cachedBalanceByGroupId = enriched.balances
+            Self.cachedGroups = fetchedGroups
+            Self.cachedBalanceByGroupId = balances
             Self.cacheTimestamp = Date()
+            Self.cacheSessionSignature = Self.activeSessionSignature()
             isLoading = false
         } catch {
             isLoading = false
@@ -74,6 +90,7 @@ class GroupsViewModel: ObservableObject {
             Self.cachedGroups = self.groups
             Self.cachedBalanceByGroupId = balanceByGroupId
             Self.cacheTimestamp = Date()
+            Self.cacheSessionSignature = Self.activeSessionSignature()
             isLoading = false
             return true
         } catch {
@@ -83,27 +100,14 @@ class GroupsViewModel: ObservableObject {
         }
     }
 
-    private func enrichGroups(_ groups: [AppGroup]) async -> (groups: [AppGroup], balances: [Int: (owes: Int, gets: Int)]) {
-        var enrichedGroups: [AppGroup] = []
+    private func buildBalances(from groups: [AppGroup]) -> [Int: (owes: Int, gets: Int)] {
         var balances: [Int: (owes: Int, gets: Int)] = [:]
-
         for group in groups {
-            do {
-                let response: GroupResponse = try await APIClient.shared.request(.group(id: group.id))
-                let detailed = response.data
-                enrichedGroups.append(detailed)
-                if let balance = makeBalance(owes: owes(for: detailed), gets: gets(for: detailed)) {
-                    balances[detailed.id] = balance
-                }
-            } catch {
-                enrichedGroups.append(group)
-                if let balance = makeBalance(owes: owes(for: group), gets: gets(for: group)) {
-                    balances[group.id] = balance
-                }
+            if let balance = makeBalance(owes: owes(for: group), gets: gets(for: group)) {
+                balances[group.id] = balance
             }
         }
-
-        return (enrichedGroups, balances)
+        return balances
     }
 
     private func makeBalance(owes: Int?, gets: Int?) -> (owes: Int, gets: Int)? {

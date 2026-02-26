@@ -28,12 +28,14 @@ class PayViewModel: ObservableObject {
     @Published var targetLoadError: String?
 
     let scope: ScopeContext
+    private let apiClient: APIClient
     private var lastExternalIntentMethod: ExternalPaymentMethod?
     private var pendingExecuteRequestFingerprint: ExecuteRequestFingerprint?
     private var pendingExecuteIdempotencyKey: String?
 
-    init(scope: ScopeContext) {
+    init(scope: ScopeContext, apiClient: APIClient = .shared) {
         self.scope = scope
+        self.apiClient = apiClient
     }
 
     func fetchTargetOptions(forceRefresh: Bool = false) async {
@@ -44,13 +46,13 @@ class PayViewModel: ObservableObject {
         targetLoadError = nil
 
         do {
-            let response: APIResponse<MeBalancesData> = try await APIClient.shared.request(.meBalances(type: .pay))
+            let response: APIResponse<MeBalancesData> = try await apiClient.request(.meBalances(type: .pay))
             targetOptions = buildTargetOptions(from: response.data.items)
             isLoadingTargets = false
             Analytics.track("pay_targets_loaded", properties: ["count": "\(targetOptions.count)"])
         } catch {
             isLoadingTargets = false
-            targetLoadError = readableMessage(for: error)
+            targetLoadError = ErrorMessageResolver.readableMessage(for: error)
             Analytics.track("pay_targets_load_failed")
         }
     }
@@ -75,7 +77,7 @@ class PayViewModel: ObservableObject {
                 payCurrencyCode: payCurrencyCode,
                 sourceCurrencyCode: sourceCurrencyCode
             )
-            let response: APIResponse<PayPreviewResult> = try await APIClient.shared.request(
+            let response: APIResponse<PayPreviewResult> = try await apiClient.request(
                 .unifiedPayPreview,
                 method: "POST",
                 body: request
@@ -125,7 +127,7 @@ class PayViewModel: ObservableObject {
                 sourceCurrencyCode: sourceCurrencyCode,
                 idempotencyKey: idempotencyKey
             )
-            let response: APIResponse<PayExecutionResult> = try await APIClient.shared.request(
+            let response: APIResponse<PayExecutionResult> = try await apiClient.request(
                 .unifiedPayExecute,
                 method: "POST",
                 body: request
@@ -177,9 +179,9 @@ class PayViewModel: ObservableObject {
                     payCurrencyCode: request.payCurrencyCode,
                     sourceCurrencyCode: request.sourceCurrencyCode
                 )
-                response = try await APIClient.shared.request(.createApplePayIntent, method: "POST", body: legacyRequest)
+                response = try await apiClient.request(.createApplePayIntent, method: "POST", body: legacyRequest)
             } else {
-                response = try await APIClient.shared.request(.createPaymentIntent, method: "POST", body: request)
+                response = try await apiClient.request(.createPaymentIntent, method: "POST", body: request)
             }
 
             externalIntent = response.data
@@ -205,7 +207,7 @@ class PayViewModel: ObservableObject {
         isLoadingIntentStatus = true
         do {
             let endpoint = externalIntentStatusEndpoint(paymentId: intent.id, method: method)
-            let response: APIResponse<ExternalPaymentIntent> = try await APIClient.shared.request(endpoint)
+            let response: APIResponse<ExternalPaymentIntent> = try await apiClient.request(endpoint)
             externalIntent = response.data
             if let resolvedMethod = response.data.method {
                 lastExternalIntentMethod = resolvedMethod
@@ -312,13 +314,6 @@ class PayViewModel: ObservableObject {
         }
     }
 
-    private func readableMessage(for error: Error) -> String {
-        if let apiError = error as? APIError, let description = apiError.errorDescription {
-            return description
-        }
-        return error.localizedDescription
-    }
-
     private func externalIntentStatusEndpoint(
         paymentId: String,
         method _: ExternalPaymentMethod?
@@ -344,6 +339,32 @@ class PayViewModel: ObservableObject {
         pendingExecuteIdempotencyKey = nil
     }
 }
+
+#if DEBUG
+extension PayViewModel {
+    func debugResolveExecuteIdempotencyKey(
+        amount: Int?,
+        mode: PayMode,
+        target: PayTarget?,
+        payCurrencyCode: String?,
+        sourceCurrencyCode: String?
+    ) -> String {
+        let fingerprint = ExecuteRequestFingerprint(
+            scope: scope,
+            amount: amount,
+            mode: mode,
+            target: target,
+            payCurrencyCode: payCurrencyCode,
+            sourceCurrencyCode: sourceCurrencyCode
+        )
+        return resolveExecuteIdempotencyKey(for: fingerprint)
+    }
+
+    func debugClearExecuteIdempotencyKey() {
+        clearPendingExecuteIdempotencyKey()
+    }
+}
+#endif
 
 private struct ExecuteRequestFingerprint: Hashable {
     let scope: ScopeContext

@@ -11,6 +11,7 @@ class PairsViewModel: ObservableObject {
     private static var cachedPairs: [Pair] = []
     private static var cachedBalanceByPairId: [Int: (owes: Int, gets: Int)] = [:]
     private static var cacheTimestamp: Date?
+    private static var cacheSessionSignature: String?
     private static let cacheTTL: TimeInterval = 45
     private let pageSize = 40
     private let maxPages = 20
@@ -19,10 +20,22 @@ class PairsViewModel: ObservableObject {
         cachedPairs = []
         cachedBalanceByPairId = [:]
         cacheTimestamp = nil
+        cacheSessionSignature = nil
+    }
+
+    private static func activeSessionSignature() -> String {
+        let token = TokenManager.shared.getToken()?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !token.isEmpty else { return "__no_token__" }
+        return String(token.hashValue)
+    }
+
+    private static func cacheBelongsToActiveSession() -> Bool {
+        cacheSessionSignature == activeSessionSignature()
     }
 
     init() {
-        if !Self.cachedPairs.isEmpty {
+        if Self.cacheBelongsToActiveSession(), !Self.cachedPairs.isEmpty {
             pairs = Self.cachedPairs
             balanceByPairId = Self.cachedBalanceByPairId
             hasLoaded = true
@@ -32,6 +45,7 @@ class PairsViewModel: ObservableObject {
     func fetchPairs(forceRefresh: Bool = false) async {
         if !forceRefresh,
            hasLoaded,
+           Self.cacheBelongsToActiveSession(),
            let cacheTimestamp = Self.cacheTimestamp,
            Date().timeIntervalSince(cacheTimestamp) < Self.cacheTTL {
             return
@@ -41,13 +55,14 @@ class PairsViewModel: ObservableObject {
         errorMessage = nil
         do {
             let allPairs = try await fetchAllPairs()
-            let enriched = await enrichPairs(allPairs)
-            pairs = enriched.pairs
-            balanceByPairId = enriched.balances
+            let balances = buildBalances(from: allPairs)
+            pairs = allPairs
+            balanceByPairId = balances
             hasLoaded = true
-            Self.cachedPairs = enriched.pairs
-            Self.cachedBalanceByPairId = enriched.balances
+            Self.cachedPairs = allPairs
+            Self.cachedBalanceByPairId = balances
             Self.cacheTimestamp = Date()
+            Self.cacheSessionSignature = Self.activeSessionSignature()
             isLoading = false
         } catch {
             isLoading = false
@@ -60,16 +75,17 @@ class PairsViewModel: ObservableObject {
         errorMessage = nil
         do {
             let response: PairEnvelope = try await APIClient.shared.request(.pairWith(userId: userId), method: "POST")
-            if !pairs.contains(where: { $0.id == response.pair.id }) {
+            if let existingIndex = pairs.firstIndex(where: { $0.id == response.pair.id }) {
+                pairs[existingIndex] = response.pair
+            } else {
                 pairs.insert(response.pair, at: 0)
             }
-            let enriched = await enrichPairs(pairs)
-            pairs = enriched.pairs
-            balanceByPairId = enriched.balances
+            balanceByPairId = buildBalances(from: pairs)
             hasLoaded = true
             Self.cachedPairs = pairs
             Self.cachedBalanceByPairId = balanceByPairId
             Self.cacheTimestamp = Date()
+            Self.cacheSessionSignature = Self.activeSessionSignature()
             isLoading = false
             return pairs.first(where: { $0.id == response.pair.id })
         } catch {
@@ -79,36 +95,14 @@ class PairsViewModel: ObservableObject {
         }
     }
 
-    private func enrichPairs(_ pairs: [Pair]) async -> (pairs: [Pair], balances: [Int: (owes: Int, gets: Int)]) {
-        var enrichedPairs: [Pair] = []
+    private func buildBalances(from pairs: [Pair]) -> [Int: (owes: Int, gets: Int)] {
         var balances: [Int: (owes: Int, gets: Int)] = [:]
-
         for pair in pairs {
-            var detailedPair = pair
-            do {
-                let response: PairEnvelope = try await APIClient.shared.request(.pair(id: pair.id))
-                detailedPair = response.pair
-            } catch {
-                detailedPair = pair
-            }
-
-            enrichedPairs.append(detailedPair)
-
-            if let balance = makeBalance(owes: detailedPair.currentUserOwesSum, gets: detailedPair.currentUserTakesSum) {
-                balances[detailedPair.id] = balance
-                continue
-            }
-
-            do {
-                let dueResponse: APIResponse<PairDueSummary> = try await APIClient.shared.request(.pairDue(pairId: detailedPair.id))
-                let due = max(dueResponse.data.totalDue, 0)
-                balances[detailedPair.id] = (owes: due, gets: 0)
-            } catch {
-                continue
+            if let balance = makeBalance(owes: pair.currentUserOwesSum, gets: pair.currentUserTakesSum) {
+                balances[pair.id] = balance
             }
         }
-
-        return (enrichedPairs, balances)
+        return balances
     }
 
     private func fetchAllPairs() async throws -> [Pair] {
@@ -120,12 +114,13 @@ class PairsViewModel: ObservableObject {
             let response: PairListResponse = try await APIClient.shared.request(
                 .pairs(page: page, perPage: pageSize)
             )
-            let appendedCount = appendUnique(response.data, to: &merged, seenIDs: &seenIDs)
-            let hasMore = resolveHasMore(
+            let appendedCount = PaginationSupport.appendUnique(response.data, to: &merged, seenIDs: &seenIDs)
+            let hasMore = PaginationSupport.resolveHasMore(
                 pagination: response.pagination,
                 fetchedCount: response.data.count,
                 appendedCount: appendedCount,
-                page: page
+                page: page,
+                pageSize: pageSize
             )
             if !hasMore {
                 break
@@ -134,34 +129,6 @@ class PairsViewModel: ObservableObject {
         }
 
         return merged
-    }
-
-    private func appendUnique(
-        _ incoming: [Pair],
-        to target: inout [Pair],
-        seenIDs: inout Set<Int>
-    ) -> Int {
-        var appended = 0
-        for pair in incoming where seenIDs.insert(pair.id).inserted {
-            target.append(pair)
-            appended += 1
-        }
-        return appended
-    }
-
-    private func resolveHasMore(
-        pagination: APIPagination?,
-        fetchedCount: Int,
-        appendedCount: Int,
-        page: Int
-    ) -> Bool {
-        if let pagination {
-            return pagination.hasMorePages
-        }
-        if page > 1, appendedCount == 0 {
-            return false
-        }
-        return fetchedCount >= pageSize && fetchedCount > 0
     }
 
     private func makeBalance(owes: Int?, gets: Int?) -> (owes: Int, gets: Int)? {

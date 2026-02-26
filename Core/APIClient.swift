@@ -2,13 +2,18 @@ import Foundation
 
 /// APIClient is a singleton class responsible for making HTTP network requests to the API.
 /// It supports asynchronous requests using Swift concurrency (async/await).
-/// All public request methods are main actor isolated to ensure thread safety
-/// when managing UI-related state or token handling.
-@MainActor
+/// Request/response and JSON decoding run off the main actor.
 class APIClient: ObservableObject {
     static let shared = APIClient()
+    private let dataLoader: (URLRequest) async throws -> (Data, URLResponse)
     
-    private init() {}
+    init(
+        dataLoader: @escaping (URLRequest) async throws -> (Data, URLResponse) = { request in
+            try await URLSession.shared.data(for: request)
+        }
+    ) {
+        self.dataLoader = dataLoader
+    }
     
     /// Performs a request to the specified endpoint expecting a Decodable response.
     /// - Parameters:
@@ -82,7 +87,7 @@ class APIClient: ObservableObject {
         
         debugLogRequest(method: method, url: request.url!, body: request.httpBody)
         
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await dataLoader(request)
         guard let httpResponse = response as? HTTPURLResponse else {
             throw APIError.serverError("Unknown response")
         }
@@ -90,7 +95,7 @@ class APIClient: ObservableObject {
         debugLogResponse(statusCode: httpResponse.statusCode, url: request.url!, data: data)
         
         if httpResponse.statusCode == 401 {
-            await clearTokenOnMainActor()
+            clearToken()
             throw APIError.unauthorized
         }
 
@@ -111,7 +116,7 @@ class APIClient: ObservableObject {
 
         debugLogRequest(method: method, url: request.url!, body: request.httpBody, isVoid: true)
         
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await dataLoader(request)
         guard let httpResponse = response as? HTTPURLResponse else {
             throw APIError.serverError("Unknown response")
         }
@@ -119,7 +124,7 @@ class APIClient: ObservableObject {
         debugLogResponse(statusCode: httpResponse.statusCode, url: request.url!, data: data, isVoid: true)
 
         if httpResponse.statusCode == 401 {
-            await clearTokenOnMainActor()
+            clearToken()
             throw APIError.unauthorized
         }
         guard (200...299).contains(httpResponse.statusCode) else {
@@ -127,8 +132,7 @@ class APIClient: ObservableObject {
         }
     }
     
-    @MainActor
-    private func clearTokenOnMainActor() {
+    private func clearToken() {
         TokenManager.shared.clearToken()
     }
 

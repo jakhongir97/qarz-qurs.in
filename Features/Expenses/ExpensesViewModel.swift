@@ -10,12 +10,14 @@ class ExpensesViewModel: ObservableObject {
     @Published private(set) var participantOverridesByExpenseId: [Int: [Int]] = [:]
 
     let scope: ScopeContext
+    private let apiClient: APIClient
     private let iso8601Formatter = ISO8601DateFormatter()
     private let pageSize = 40
     private let maxPages = 20
 
-    init(scope: ScopeContext) {
+    init(scope: ScopeContext, apiClient: APIClient = .shared) {
         self.scope = scope
+        self.apiClient = apiClient
     }
 
     func fetchExpenses() async {
@@ -38,15 +40,16 @@ class ExpensesViewModel: ObservableObject {
         var page = 1
 
         while page <= maxPages {
-            let response: ExpenseListResponse = try await APIClient.shared.request(
+            let response: ExpenseListResponse = try await apiClient.request(
                 listEndpoint(page: page, perPage: pageSize)
             )
-            let appendedCount = appendUnique(response.data, to: &merged, seenIDs: &seenIDs)
-            let hasMore = resolveHasMore(
+            let appendedCount = PaginationSupport.appendUnique(response.data, to: &merged, seenIDs: &seenIDs)
+            let hasMore = PaginationSupport.resolveHasMore(
                 pagination: response.pagination,
                 fetchedCount: response.data.count,
                 appendedCount: appendedCount,
-                page: page
+                page: page,
+                pageSize: pageSize
             )
             if !hasMore {
                 break
@@ -57,39 +60,11 @@ class ExpensesViewModel: ObservableObject {
         return merged
     }
 
-    private func appendUnique(
-        _ incoming: [Expense],
-        to target: inout [Expense],
-        seenIDs: inout Set<Int>
-    ) -> Int {
-        var appended = 0
-        for expense in incoming where seenIDs.insert(expense.id).inserted {
-            target.append(expense)
-            appended += 1
-        }
-        return appended
-    }
-
-    private func resolveHasMore(
-        pagination: APIPagination?,
-        fetchedCount: Int,
-        appendedCount: Int,
-        page: Int
-    ) -> Bool {
-        if let pagination {
-            return pagination.hasMorePages
-        }
-        if page > 1, appendedCount == 0 {
-            return false
-        }
-        return fetchedCount >= pageSize && fetchedCount > 0
-    }
-
     func fetchExpenseDetails(expenseId: Int) async {
         isLoading = true
 
         do {
-            let response: ExpensePayloadResponse = try await APIClient.shared.request(detailEndpoint(expenseId: expenseId))
+            let response: ExpensePayloadResponse = try await apiClient.request(detailEndpoint(expenseId: expenseId))
             self.selectedExpense = response.data
             isLoading = false
         } catch {
@@ -102,7 +77,7 @@ class ExpensesViewModel: ObservableObject {
         isLoading = true
 
         do {
-            let response: ExpensePayloadResponse = try await APIClient.shared.request(
+            let response: ExpensePayloadResponse = try await apiClient.request(
                 finalizeEndpoint(expenseId: expenseId),
                 method: "POST"
             )
@@ -127,7 +102,7 @@ class ExpensesViewModel: ObservableObject {
         isLoading = true
 
         do {
-            try await APIClient.shared.requestVoid(closeEndpoint(expenseId: expenseId), method: "POST")
+            try await apiClient.requestVoid(closeEndpoint(expenseId: expenseId), method: "POST")
             await fetchExpenseDetails(expenseId: expenseId)
             await fetchExpenses()
             isLoading = false
@@ -208,7 +183,7 @@ class ExpensesViewModel: ObservableObject {
                     bundleId: bundleId,
                     currencyCode: normalizedCurrencyCode
                 )
-                let response: ExpensePayloadResponse = try await APIClient.shared.request(
+                let response: ExpensePayloadResponse = try await apiClient.request(
                     .createExpense(groupId: groupId),
                     method: "POST",
                     body: request
@@ -224,7 +199,7 @@ class ExpensesViewModel: ObservableObject {
                     customSharesMinorByUserId: customSharesMinorByUserId,
                     currencyCode: normalizedCurrencyCode
                 )
-                try await APIClient.shared.requestVoid(.createPairExpense(pairId: pairId), method: "POST", body: request)
+                try await apiClient.requestVoid(.createPairExpense(pairId: pairId), method: "POST", body: request)
             }
 
             if case .group = scope,
@@ -399,7 +374,7 @@ class ExpensesViewModel: ObservableObject {
     func fetchPairParticipants() async -> [PairUser] {
         guard case .pair(let pairId) = scope else { return [] }
         do {
-            let pairResponse: PairEnvelope = try await APIClient.shared.request(.pair(id: pairId))
+            let pairResponse: PairEnvelope = try await apiClient.request(.pair(id: pairId))
             return pairResponse.pair.users ?? []
         } catch {
             errorMessage = error.localizedDescription
@@ -426,7 +401,7 @@ class ExpensesViewModel: ObservableObject {
             )
         }
 
-        let pairResponse: PairEnvelope = try await APIClient.shared.request(.pair(id: pairId))
+        let pairResponse: PairEnvelope = try await apiClient.request(.pair(id: pairId))
         let userIds = Array(Set((pairResponse.pair.users ?? []).map(\.id))).sorted()
         let pairUsers = (pairResponse.pair.users ?? []).reduce((PairUser?, PairUser?)(nil, nil)) { (acc, user) in
             if acc.0 == nil { return (user, acc.1) }

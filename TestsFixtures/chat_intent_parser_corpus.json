@@ -1,0 +1,133 @@
+{
+  "current_user_name": "Jakhongir",
+  "members": [
+    {
+      "id": 1,
+      "name": "Jakhongir"
+    },
+    {
+      "id": 2,
+      "name": "Ali Valiyev"
+    },
+    {
+      "id": 3,
+      "name": "Madina"
+    }
+  ],
+  "positive": [
+    {
+      "text": "Ali bilan 120 ming harajat qildim",
+      "expected": {
+        "type": "expense",
+        "amount": 120000,
+        "currency": "UZS",
+        "borrower_is_current_user": true,
+        "counterparty_id": 2
+      }
+    },
+    {
+      "text": "split bill with Ali 45k",
+      "expected": {
+        "type": "expense",
+        "amount": 45000,
+        "currency": "UZS",
+        "borrower_is_current_user": true,
+        "counterparty_id": 2
+      }
+    },
+    {
+      "text": "menga 2 mln karz ber",
+      "expected": {
+        "type": "debt",
+        "amount": 2000000,
+        "currency": "UZS",
+        "borrower_is_current_user": true,
+        "counterparty_id": null
+      }
+    },
+    {
+      "text": "senga karz berdim 300 usd",
+      "expected": {
+        "type": "debt",
+        "amount": 300,
+        "currency": "USD",
+        "borrower_is_current_user": false,
+        "counterparty_id": null
+      }
+    },
+    {
+      "text": "you owe me 75 usd",
+      "expected": {
+        "type": "debt",
+        "amount": 75,
+        "currency": "USD",
+        "borrower_is_current_user": false,
+        "counterparty_id": null
+      }
+    },
+    {
+      "text": "Ali bilan bitta mln to'lov qildik",
+      "expected": {
+        "type": "expense",
+        "amount": 1000000,
+        "currency": "UZS",
+        "borrower_is_current_user": true,
+        "counterparty_id": 2
+      }
+    },
+    {
+      "text": "IOU Ali 20",
+      "expected": {
+        "type": "debt",
+        "amount": 20,
+        "currency": "UZS",
+        "borrower_is_current_user": true,
+        "counterparty_id": 2
+      }
+    },
+    {
+      "text": "debt payment 50",
+      "expected": {
+        "type": "expense",
+        "amount": 50,
+        "currency": "UZS",
+        "borrower_is_current_user": true,
+        "counterparty_id": null
+      }
+    },
+    {
+      "text": "qarz oldim from Ali 15k",
+      "expected": {
+        "type": "debt",
+        "amount": 15000,
+        "currency": "UZS",
+        "borrower_is_current_user": true,
+        "counterparty_id": 2
+      }
+    },
+    {
+      "text": "Need loan 1,250,000 sum",
+      "expected": {
+        "type": "debt",
+        "amount": 1250000,
+        "currency": "UZS",
+        "borrower_is_current_user": true,
+        "counterparty_id": null
+      }
+    }
+  ],
+  "negative": [
+    {
+      "text": "   ",
+      "expected_error": "empty"
+    },
+    {
+      "text": "123456",
+      "expected_error": "unknown_type"
+    },
+    {
+      "text": "Ali bilan xarajat qildim",
+      "expected_error": "missing_amount"
+    }
+  ]
+}

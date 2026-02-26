@@ -9,9 +9,20 @@ enum BalanceType: String, Codable, Hashable, CaseIterable {
 struct APIEndpoints {
     private static let productionBaseURL = "https://qarz-qurs.uz/api"
 
+    static var allowsInsecureNetworking: Bool {
+#if DEBUG
+        true
+#else
+        false
+#endif
+    }
+
     static var baseURL: String {
         if let configured = Bundle.main.object(forInfoDictionaryKey: "API_BASE_URL") as? String,
-           let normalized = normalizedBaseURL(configured) {
+           let normalized = validatedBaseURL(
+               configured,
+               allowInsecureNetworking: allowsInsecureNetworking
+           ) {
             return normalized
         }
         return productionBaseURL
@@ -46,13 +57,45 @@ struct APIEndpoints {
         return "/me/push-tokens"
     }
 
-    private static func normalizedBaseURL(_ value: String) -> String? {
+    static func validatedBaseURL(
+        _ value: String,
+        allowInsecureNetworking: Bool
+    ) -> String? {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
-        if trimmed.hasSuffix("/") {
-            return String(trimmed.dropLast())
+
+        let normalized = trimmed.hasSuffix("/") ? String(trimmed.dropLast()) : trimmed
+
+        guard let url = URL(string: normalized),
+              let scheme = url.scheme?.lowercased(),
+              (scheme == "http" || scheme == "https"),
+              let host = url.host?.lowercased() else {
+            return nil
         }
-        return trimmed
+
+        if !allowInsecureNetworking {
+            guard scheme == "https" else { return nil }
+            guard !isInsecureHostForProduction(host) else { return nil }
+        }
+
+        return normalized
+    }
+
+    static func isInsecureHostForProduction(_ rawHost: String) -> Bool {
+        let host = rawHost
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+
+        guard !host.isEmpty else { return true }
+
+        if host == "localhost" || host == "::1" || host == "0.0.0.0" {
+            return true
+        }
+        if host.hasPrefix("127.") || host.hasSuffix(".local") {
+            return true
+        }
+
+        return false
     }
 
     private static func normalizedEndpointPath(_ value: String) -> String? {

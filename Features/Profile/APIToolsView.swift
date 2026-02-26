@@ -42,15 +42,8 @@ final class APIToolsViewModel: ObservableObject {
             isResettingDB = false
         } catch {
             isResettingDB = false
-            errorMessage = readableMessage(for: error)
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
         }
-    }
-
-    private func readableMessage(for error: Error) -> String {
-        if let apiError = error as? APIError, let description = apiError.errorDescription {
-            return description
-        }
-        return error.localizedDescription
     }
 }
 

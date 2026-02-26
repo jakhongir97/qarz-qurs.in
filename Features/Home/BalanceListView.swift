@@ -54,7 +54,13 @@ final class BalanceListViewModel: ObservableObject {
             let data = try await fetchPage(page: 1, forceRefresh: forceRefresh)
             totals = data.totals
             items = sortedItems(data.items)
-            hasMorePages = resolveHasMore(data: data, loadedCount: items.count, fetchedCount: data.items.count)
+            hasMorePages = PaginationSupport.resolveHasMoreForBalances(
+                pagination: data.pagination,
+                totalCount: data.itemsCount,
+                fetchedCount: data.items.count,
+                loadedCount: items.count,
+                pageSize: pageSize
+            )
             nextPage = 2
         } catch {
             if isTransientCancellation(error) {
@@ -85,18 +91,19 @@ final class BalanceListViewModel: ObservableObject {
             let data = try await fetchPage(page: page, forceRefresh: false)
             totals = data.totals
 
-            let previousCount = items.count
             var merged = items
-            appendUnique(data.items, to: &merged)
+            let appendedCount = PaginationSupport.appendUnique(data.items, to: &merged)
             items = sortedItems(merged)
-            let appendedCount = max(items.count - previousCount, 0)
+            let resolvedAppendedCount = appendedCount
 
-            var resolvedHasMore = resolveHasMore(
-                data: data,
+            var resolvedHasMore = PaginationSupport.resolveHasMoreForBalances(
+                pagination: data.pagination,
+                totalCount: data.itemsCount,
+                fetchedCount: data.items.count,
                 loadedCount: items.count,
-                fetchedCount: data.items.count
+                pageSize: pageSize
             )
-            if page > 1, appendedCount == 0 {
+            if page > 1, resolvedAppendedCount == 0 {
                 resolvedHasMore = false
             }
             hasMorePages = resolvedHasMore
@@ -137,23 +144,6 @@ final class BalanceListViewModel: ObservableObject {
             .meBalances(type: type, page: page, perPage: pageSize)
         )
         return response.data
-    }
-
-    private func resolveHasMore(data: MeBalancesData, loadedCount: Int, fetchedCount: Int) -> Bool {
-        if let pagination = data.pagination {
-            return pagination.hasMorePages
-        }
-        if let totalCount = data.itemsCount, totalCount >= 0 {
-            return loadedCount < totalCount
-        }
-        return fetchedCount >= pageSize && fetchedCount > 0
-    }
-
-    private func appendUnique(_ incoming: [MeBalanceItem], to target: inout [MeBalanceItem]) {
-        var seen = Set(target.map(\.id))
-        for item in incoming where seen.insert(item.id).inserted {
-            target.append(item)
-        }
     }
 
     private func sortedItems(_ source: [MeBalanceItem]) -> [MeBalanceItem] {

@@ -698,3 +698,13 @@
 "pay_amount_required_external_hint" = "Amount is required for external intent channels.";
 "pay_amount_optional_all_hint" = "Leave amount empty to pay all outstanding items.";
 "pay_external_intent_autorefreshing" = "Auto-refreshing status...";
+"unlock_title" = "App Locked";
+"unlock_subtitle" = "Use Face ID or your device passcode to continue.";
+"unlock_now" = "Unlock";
+"unlocking" = "Unlocking...";
+"unlock_required_reason" = "Authenticate to unlock Qarz-Qurs.";
+"unlock_use_passcode" = "Use Passcode";
+"unlock_unavailable" = "Face ID or device passcode is unavailable on this device. App lock has been turned off.";
+"unlock_failed" = "Authentication failed. Try again.";
+"unlock_cancelled" = "Authentication was cancelled.";
+"unlock_biometry_locked" = "Biometric authentication is locked. Use your device passcode.";

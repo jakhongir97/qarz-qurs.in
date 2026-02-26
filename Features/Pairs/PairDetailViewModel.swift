@@ -12,64 +12,86 @@ class PairDetailViewModel: ObservableObject {
 
     let pairId: Int
     private var realtimeScopeUpdatedCancellable: AnyCancellable?
+    private var realtimeRefreshTask: Task<Void, Never>?
+    private var isFetchingDetails = false
+    private var hasQueuedDetailsRefresh = false
+    let realtimeRefreshDebounceNanoseconds: UInt64
+    var onRealtimeRefreshOverride: ((ScopeUpdatedEvent) async -> Void)?
     private let pageSize = 40
     private let maxPages = 20
 
-    init(pairId: Int) {
+    init(
+        pairId: Int,
+        realtimeRefreshDebounceNanoseconds: UInt64 = 300_000_000
+    ) {
         self.pairId = pairId
+        self.realtimeRefreshDebounceNanoseconds = realtimeRefreshDebounceNanoseconds
         observeRealtimeScopeUpdates()
     }
 
+    deinit {
+        realtimeRefreshTask?.cancel()
+    }
+
     func fetchPairDetails() async {
-        if isLoading { return }
-        isLoading = true
-        errorMessage = nil
-        defer { isLoading = false }
-
-        async let pairResult: Result<PairEnvelope, Error> = requestResult {
-            try await APIClient.shared.request(.pair(id: self.pairId))
-        }
-        async let expensesResult: Result<[Expense], Error> = requestResult {
-            try await self.fetchAllPairExpenses()
-        }
-        async let debtsResult: Result<[Debt], Error> = requestResult {
-            try await self.fetchAllPairDebts()
-        }
-        async let dueResult: Result<APIResponse<PairDueSummary>, Error> = requestResult {
-            try await APIClient.shared.request(.pairDue(pairId: self.pairId))
+        if isFetchingDetails {
+            hasQueuedDetailsRefresh = true
+            return
         }
 
-        var collectedErrors: [String] = []
+        repeat {
+            hasQueuedDetailsRefresh = false
+            isFetchingDetails = true
+            isLoading = true
+            errorMessage = nil
 
-        switch await pairResult {
-        case .success(let pairEnvelope):
-            pair = pairEnvelope.pair
-        case .failure(let error):
-            collectedErrors.append(readableMessage(for: error))
-        }
+            async let pairResult: Result<PairEnvelope, Error> = requestResult {
+                try await APIClient.shared.request(.pair(id: self.pairId))
+            }
+            async let expensesResult: Result<[Expense], Error> = requestResult {
+                try await self.fetchAllPairExpenses()
+            }
+            async let debtsResult: Result<[Debt], Error> = requestResult {
+                try await self.fetchAllPairDebts()
+            }
+            async let dueResult: Result<APIResponse<PairDueSummary>, Error> = requestResult {
+                try await APIClient.shared.request(.pairDue(pairId: self.pairId))
+            }
 
-        switch await expensesResult {
-        case .success(let fetchedExpenses):
-            expenses = fetchedExpenses
-        case .failure(let error):
-            collectedErrors.append(readableMessage(for: error))
-        }
+            var collectedErrors: [String] = []
 
-        switch await debtsResult {
-        case .success(let fetchedDebts):
-            debts = fetchedDebts
-        case .failure(let error):
-            collectedErrors.append(readableMessage(for: error))
-        }
+            switch await pairResult {
+            case .success(let pairEnvelope):
+                pair = pairEnvelope.pair
+            case .failure(let error):
+                collectedErrors.append(ErrorMessageResolver.readableMessage(for: error))
+            }
 
-        switch await dueResult {
-        case .success(let dueEnvelope):
-            dueSummary = dueEnvelope.data
-        case .failure(let error):
-            collectedErrors.append(readableMessage(for: error))
-        }
+            switch await expensesResult {
+            case .success(let fetchedExpenses):
+                expenses = fetchedExpenses
+            case .failure(let error):
+                collectedErrors.append(ErrorMessageResolver.readableMessage(for: error))
+            }
 
-        errorMessage = collectedErrors.first
+            switch await debtsResult {
+            case .success(let fetchedDebts):
+                debts = fetchedDebts
+            case .failure(let error):
+                collectedErrors.append(ErrorMessageResolver.readableMessage(for: error))
+            }
+
+            switch await dueResult {
+            case .success(let dueEnvelope):
+                dueSummary = dueEnvelope.data
+            case .failure(let error):
+                collectedErrors.append(ErrorMessageResolver.readableMessage(for: error))
+            }
+
+            errorMessage = collectedErrors.first
+            isLoading = false
+            isFetchingDetails = false
+        } while hasQueuedDetailsRefresh
     }
 
     private func observeRealtimeScopeUpdates() {
@@ -81,11 +103,123 @@ class PairDetailViewModel: ObservableObject {
             .filter { event in
                 event.scopeType == .pair && event.scopeId == pairId
             }
-            .sink { [weak self] _ in
-                Task { @MainActor [weak self] in
-                    await self?.fetchPairDetails()
-                }
+            .sink { [weak self] event in
+                self?.scheduleRealtimeRefresh(for: event)
             }
+    }
+
+    private func scheduleRealtimeRefresh(for event: ScopeUpdatedEvent) {
+        realtimeRefreshTask?.cancel()
+        realtimeRefreshTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                try await Task.sleep(nanoseconds: realtimeRefreshDebounceNanoseconds)
+            } catch {
+                return
+            }
+            if Task.isCancelled { return }
+            if let onRealtimeRefreshOverride {
+                await onRealtimeRefreshOverride(event)
+                return
+            }
+            await refreshForRealtimeEvent(event)
+        }
+    }
+
+    private func refreshForRealtimeEvent(_ event: ScopeUpdatedEvent) async {
+        switch Self.refreshPlan(for: event.entityType) {
+        case .pairExpensesDue:
+            async let pairTask: Bool = refreshPairSnapshot()
+            async let expensesTask: Bool = refreshExpensesSnapshot()
+            async let dueTask: Bool = refreshDueSummarySnapshot()
+            _ = await (pairTask, expensesTask, dueTask)
+        case .pairDebtsDue:
+            async let pairTask: Bool = refreshPairSnapshot()
+            async let debtsTask: Bool = refreshDebtsSnapshot()
+            async let dueTask: Bool = refreshDueSummarySnapshot()
+            _ = await (pairTask, debtsTask, dueTask)
+        case .pairAndDue:
+            async let pairTask: Bool = refreshPairSnapshot()
+            async let dueTask: Bool = refreshDueSummarySnapshot()
+            _ = await (pairTask, dueTask)
+        case .fullReload:
+            await fetchPairDetails()
+        }
+    }
+
+    private func refreshPairSnapshot() async -> Bool {
+        do {
+            let pairEnvelope: PairEnvelope = try await APIClient.shared.request(.pair(id: pairId))
+            pair = pairEnvelope.pair
+            return true
+        } catch {
+            print("Failed to refresh pair snapshot: \(error)")
+            return false
+        }
+    }
+
+    private func refreshExpensesSnapshot() async -> Bool {
+        do {
+            expenses = try await fetchAllPairExpenses()
+            return true
+        } catch {
+            print("Failed to refresh pair expenses: \(error)")
+            return false
+        }
+    }
+
+    private func refreshDebtsSnapshot() async -> Bool {
+        do {
+            debts = try await fetchAllPairDebts()
+            return true
+        } catch {
+            print("Failed to refresh pair debts: \(error)")
+            return false
+        }
+    }
+
+    private func refreshDueSummarySnapshot() async -> Bool {
+        do {
+            let dueEnvelope: APIResponse<PairDueSummary> = try await APIClient.shared.request(.pairDue(pairId: pairId))
+            dueSummary = dueEnvelope.data
+            return true
+        } catch {
+            print("Failed to refresh pair due summary: \(error)")
+            return false
+        }
+    }
+
+    enum RealtimeRefreshPlan: Equatable {
+        case pairExpensesDue
+        case pairDebtsDue
+        case pairAndDue
+        case fullReload
+    }
+
+    static func refreshPlan(for rawEntityType: String?) -> RealtimeRefreshPlan {
+        guard let rawEntityType else { return .fullReload }
+        let normalized = rawEntityType
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+
+        guard !normalized.isEmpty else { return .fullReload }
+
+        if normalized.contains("expense") {
+            return .pairExpensesDue
+        }
+        if normalized.contains("debt") {
+            return .pairDebtsDue
+        }
+        if normalized.contains("payment")
+            || normalized.contains("pay")
+            || normalized.contains("obligation")
+            || normalized.contains("settlement") {
+            return .pairAndDue
+        }
+        if normalized.contains("pair") {
+            return .pairAndDue
+        }
+        return .fullReload
     }
 
     private func requestResult<T>(
@@ -107,12 +241,13 @@ class PairDetailViewModel: ObservableObject {
             let response: ExpenseListResponse = try await APIClient.shared.request(
                 .listPairExpenses(pairId: pairId, page: page, perPage: pageSize)
             )
-            let appendedCount = appendUnique(response.data, to: &merged, seenIDs: &seenIDs)
-            let hasMore = resolveHasMore(
+            let appendedCount = PaginationSupport.appendUnique(response.data, to: &merged, seenIDs: &seenIDs)
+            let hasMore = PaginationSupport.resolveHasMore(
                 pagination: response.pagination,
                 fetchedCount: response.data.count,
                 appendedCount: appendedCount,
-                page: page
+                page: page,
+                pageSize: pageSize
             )
             if !hasMore {
                 break
@@ -132,12 +267,13 @@ class PairDetailViewModel: ObservableObject {
             let response: DebtListResponse = try await APIClient.shared.request(
                 .listPairDebts(pairId: pairId, page: page, perPage: pageSize)
             )
-            let appendedCount = appendUnique(response.data, to: &merged, seenIDs: &seenIDs)
-            let hasMore = resolveHasMore(
+            let appendedCount = PaginationSupport.appendUnique(response.data, to: &merged, seenIDs: &seenIDs)
+            let hasMore = PaginationSupport.resolveHasMore(
                 pagination: response.pagination,
                 fetchedCount: response.data.count,
                 appendedCount: appendedCount,
-                page: page
+                page: page,
+                pageSize: pageSize
             )
             if !hasMore {
                 break
@@ -148,38 +284,4 @@ class PairDetailViewModel: ObservableObject {
         return merged
     }
 
-    private func appendUnique<Item: Identifiable>(
-        _ incoming: [Item],
-        to target: inout [Item],
-        seenIDs: inout Set<Item.ID>
-    ) -> Int where Item.ID: Hashable {
-        var appended = 0
-        for item in incoming where seenIDs.insert(item.id).inserted {
-            target.append(item)
-            appended += 1
-        }
-        return appended
-    }
-
-    private func resolveHasMore(
-        pagination: APIPagination?,
-        fetchedCount: Int,
-        appendedCount: Int,
-        page: Int
-    ) -> Bool {
-        if let pagination {
-            return pagination.hasMorePages
-        }
-        if page > 1, appendedCount == 0 {
-            return false
-        }
-        return fetchedCount >= pageSize && fetchedCount > 0
-    }
-
-    private func readableMessage(for error: Error) -> String {
-        if let apiError = error as? APIError, let description = apiError.errorDescription {
-            return description
-        }
-        return error.localizedDescription
-    }
 }

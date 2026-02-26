@@ -12,11 +12,13 @@ class DebtsViewModel: ObservableObject {
     private var pendingPayIdempotencyKeyByDebtId: [Int: [Int: String]] = [:]
 
     let scope: ScopeContext
+    private let apiClient: APIClient
     private let pageSize = 40
     private let maxPages = 20
 
-    init(scope: ScopeContext) {
+    init(scope: ScopeContext, apiClient: APIClient = .shared) {
         self.scope = scope
+        self.apiClient = apiClient
     }
 
     func fetchDebts() async {
@@ -41,15 +43,16 @@ class DebtsViewModel: ObservableObject {
         var page = 1
 
         while page <= maxPages {
-            let response: DebtListResponse = try await APIClient.shared.request(
+            let response: DebtListResponse = try await apiClient.request(
                 listEndpoint(page: page, perPage: pageSize)
             )
-            let appendedCount = appendUnique(response.data, to: &merged, seenIDs: &seenIDs)
-            let hasMore = resolveHasMore(
+            let appendedCount = PaginationSupport.appendUnique(response.data, to: &merged, seenIDs: &seenIDs)
+            let hasMore = PaginationSupport.resolveHasMore(
                 pagination: response.pagination,
                 fetchedCount: response.data.count,
                 appendedCount: appendedCount,
-                page: page
+                page: page,
+                pageSize: pageSize
             )
             if !hasMore {
                 break
@@ -60,38 +63,10 @@ class DebtsViewModel: ObservableObject {
         return merged
     }
 
-    private func appendUnique(
-        _ incoming: [Debt],
-        to target: inout [Debt],
-        seenIDs: inout Set<Int>
-    ) -> Int {
-        var appended = 0
-        for debt in incoming where seenIDs.insert(debt.id).inserted {
-            target.append(debt)
-            appended += 1
-        }
-        return appended
-    }
-
-    private func resolveHasMore(
-        pagination: APIPagination?,
-        fetchedCount: Int,
-        appendedCount: Int,
-        page: Int
-    ) -> Bool {
-        if let pagination {
-            return pagination.hasMorePages
-        }
-        if page > 1, appendedCount == 0 {
-            return false
-        }
-        return fetchedCount >= pageSize && fetchedCount > 0
-    }
-
     func fetchDebtDetails(debtId: Int) async {
         isLoading = true
         do {
-            let response: APIResponse<Debt> = try await APIClient.shared.request(detailEndpoint(debtId: debtId))
+            let response: APIResponse<Debt> = try await apiClient.request(detailEndpoint(debtId: debtId))
             self.selectedDebt = response.data
             isLoading = false
         } catch {
@@ -193,7 +168,7 @@ class DebtsViewModel: ObservableObject {
                 currencyCode: normalizedCurrencyCode
             )
 
-            let response: APIResponse<Debt> = try await APIClient.shared.request(
+            let response: APIResponse<Debt> = try await apiClient.request(
                 .createDebt(groupId: groupId),
                 method: "POST",
                 body: request
@@ -251,7 +226,7 @@ class DebtsViewModel: ObservableObject {
                 currencyCode: normalizedCurrencyCode,
                 mode: mode.rawValue
             )
-            let response: APIResponse<Debt> = try await APIClient.shared.request(
+            let response: APIResponse<Debt> = try await apiClient.request(
                 .createPairDebt(pairId: pairId),
                 method: "POST",
                 body: request
@@ -274,7 +249,7 @@ class DebtsViewModel: ObservableObject {
     func finalizeDebt(debtId: Int) async -> Bool {
         isLoading = true
         do {
-            try await APIClient.shared.requestVoid(finalizeEndpoint(debtId: debtId), method: "POST")
+            try await apiClient.requestVoid(finalizeEndpoint(debtId: debtId), method: "POST")
             await fetchDebtDetails(debtId: debtId)
             await fetchDebts()
             isLoading = false
@@ -307,7 +282,7 @@ class DebtsViewModel: ObservableObject {
                 idempotencyKey: idempotencyKey
             )
 
-            let response: APIResponse<PayExecutionResult> = try await APIClient.shared.request(
+            let response: APIResponse<PayExecutionResult> = try await apiClient.request(
                 .unifiedPayExecute,
                 method: "POST",
                 body: request

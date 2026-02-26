@@ -63,17 +63,22 @@ struct ChatIntentParser {
         "you owe", "pay me back", "lent to", "loan to",
         "qarz ber", "qarz ol", "qarz oldim", "qarz berdim",
         "menga qarz", "senga qarz", "undan qarz", "unga qarz",
-        "qarzga"
+        "qarzga",
+        "karz ber", "karz ol", "karz oldim", "karz berdim",
+        "menga karz", "senga karz", "undan karz", "unga karz",
+        "karzga"
     ]
 
     private static let debtTokenKeywords: Set<String> = [
         "borrow", "borrowed", "loan", "debt", "owe", "owed", "iou",
-        "qarz", "qarzdor", "qarzman"
+        "qarz", "qarzdor", "qarzman",
+        "karz", "karzdor", "karzman"
     ]
 
     private static let expensePhraseKeywords: [String] = [
         "pay for", "paid for", "split bill", "shared expense",
-        "xarajat qildim", "xarajat uchun", "to lov", "tolov"
+        "xarajat qildim", "xarajat uchun", "to lov", "tolov",
+        "tolov qildim", "tolov uchun"
     ]
 
     private static let expenseTokenKeywords: Set<String> = [
@@ -84,13 +89,15 @@ struct ChatIntentParser {
 
     private static let borrowerPhraseKeywords: [String] = [
         "give me", "lend me", "loan me", "take loan", "need loan",
-        "menga qarz", "qarz ber", "qarz oldim", "qarz ol"
+        "menga qarz", "qarz ber", "qarz oldim", "qarz ol",
+        "menga karz", "karz ber", "karz oldim", "karz ol"
     ]
 
     private static let lenderPhraseKeywords: [String] = [
         "i lent", "i gave", "i loaned", "lend you", "gave you", "loaned you",
         "you owe", "pay me back", "lent to", "loan to",
-        "qarz berdim", "senga qarz", "unga qarz"
+        "qarz berdim", "senga qarz", "unga qarz",
+        "karz berdim", "senga karz", "unga karz"
     ]
 
     private static let collectOnlyKeywords: [String] = [
@@ -108,14 +115,14 @@ struct ChatIntentParser {
     )
 
     private static let wordAmountRegex = try? NSRegularExpression(
-        pattern: "\\b(one|two|three|four|five|six|seven|eight|nine|ten|bir|ikki|uch|tort|to'rt|besh|olti|yetti|sakkiz|toqiz|to'qqiz|toqqiz|on|o'n)\\s+(million|thousand|ming|mln)\\b",
+        pattern: "\\b(one|two|three|four|five|six|seven|eight|nine|ten|bir|bitta|ikki|uch|tort|to'rt|besh|olti|yetti|sakkiz|toqiz|to'qqiz|toqqiz|on|o'n)\\s+(million|thousand|ming|mln)\\b",
         options: []
     )
 
     private static let wordValues: [String: Int] = [
         "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
         "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
-        "bir": 1, "ikki": 2, "uch": 3, "tort": 4, "to'rt": 4,
+        "bir": 1, "bitta": 1, "ikki": 2, "uch": 3, "tort": 4, "to'rt": 4,
         "besh": 5, "olti": 6, "yetti": 7, "sakkiz": 8, "toqiz": 9, "to'qqiz": 9,
         "toqqiz": 9, "on": 10, "o'n": 10
     ]
@@ -231,8 +238,8 @@ struct ChatIntentParser {
     }
 
     private static func detectBorrowerDirection(in text: String) -> Bool {
-        if borrowerPhraseKeywords.contains(where: { text.contains($0) }) { return true }
         if lenderPhraseKeywords.contains(where: { text.contains($0) }) { return false }
+        if borrowerPhraseKeywords.contains(where: { text.contains($0) }) { return true }
         return true
     }
 
