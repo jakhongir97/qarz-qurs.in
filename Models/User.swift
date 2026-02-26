@@ -54,17 +54,17 @@ struct User: Codable, Identifiable, Hashable {
 
         let directCurrentPay = try container.decodeMinorUnitsIfPresent(forKey: .currentPay)
         let directCurrentReceive = try container.decodeMinorUnitsIfPresent(forKey: .currentReceive)
-        let directCurrentPayByCurrency = Self.decodeMinorUnitsByCurrencyIfPresent(
-            container: container,
-            key: .currentPayByCurrency
+        let directCurrentPayByCurrency = CurrencyMinorUnitsSupport.decodeIfPresent(
+            from: container,
+            forKey: .currentPayByCurrency
         )
-        let directCurrentReceiveByCurrency = Self.decodeMinorUnitsByCurrencyIfPresent(
-            container: container,
-            key: .currentReceiveByCurrency
+        let directCurrentReceiveByCurrency = CurrencyMinorUnitsSupport.decodeIfPresent(
+            from: container,
+            forKey: .currentReceiveByCurrency
         )
-        let directOverallByViewCurrency = Self.decodeMinorUnitsByCurrencyIfPresent(
-            container: container,
-            key: .overallByViewCurrency
+        let directOverallByViewCurrency = CurrencyMinorUnitsSupport.decodeIfPresent(
+            from: container,
+            forKey: .overallByViewCurrency
         )
         let overallByTotalsByCurrency = Self.decodeOverallByTotalsByCurrencyIfPresent(
             container: container,
@@ -99,27 +99,6 @@ struct User: Codable, Identifiable, Hashable {
         try container.encodeIfPresent(overallByViewCurrency, forKey: .overallByViewCurrency)
     }
 
-    private static func decodeMinorUnitsByCurrencyIfPresent(
-        container: KeyedDecodingContainer<CodingKeys>,
-        key: CodingKeys
-    ) -> [String: Int]? {
-        guard container.contains(key), (try? container.decodeNil(forKey: key)) == false else {
-            return nil
-        }
-
-        if let stringMap = try? container.decode([String: String].self, forKey: key) {
-            return normalizedMinorUnitsByCurrency(from: stringMap)
-        }
-        if let intMap = try? container.decode([String: Int].self, forKey: key) {
-            return normalizedMinorUnitsByCurrency(from: intMap)
-        }
-        if let doubleMap = try? container.decode([String: Double].self, forKey: key) {
-            return normalizedMinorUnitsByCurrency(from: doubleMap)
-        }
-
-        return nil
-    }
-
     private static func decodeOverallByTotalsByCurrencyIfPresent(
         container: KeyedDecodingContainer<CodingKeys>,
         key: CodingKeys
@@ -142,36 +121,6 @@ struct User: Codable, Identifiable, Hashable {
             }
         }
         return overall.isEmpty ? nil : overall
-    }
-
-    private static func normalizedMinorUnitsByCurrency(from values: [String: String]) -> [String: Int]? {
-        var normalized: [String: Int] = [:]
-        for (rawCode, rawAmount) in values {
-            guard let code = MoneyCodec.normalizedCurrencyCode(rawCode),
-                  let amount = MoneyCodec.minorUnits(fromMajorString: rawAmount) else {
-                continue
-            }
-            normalized[code] = amount
-        }
-        return normalized.isEmpty ? nil : normalized
-    }
-
-    private static func normalizedMinorUnitsByCurrency(from values: [String: Int]) -> [String: Int]? {
-        var normalized: [String: Int] = [:]
-        for (rawCode, amount) in values {
-            guard let code = MoneyCodec.normalizedCurrencyCode(rawCode) else { continue }
-            normalized[code] = amount
-        }
-        return normalized.isEmpty ? nil : normalized
-    }
-
-    private static func normalizedMinorUnitsByCurrency(from values: [String: Double]) -> [String: Int]? {
-        var normalized: [String: Int] = [:]
-        for (rawCode, rawAmount) in values {
-            guard let code = MoneyCodec.normalizedCurrencyCode(rawCode) else { continue }
-            normalized[code] = MoneyCodec.minorUnits(fromMajorDecimal: Decimal(rawAmount))
-        }
-        return normalized.isEmpty ? nil : normalized
     }
 
     private struct TotalsByCurrencyEntry: Decodable {

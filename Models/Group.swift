@@ -40,69 +40,18 @@ struct AppGroup: Codable, Identifiable, Hashable {
             ?? currentUserObligations?.owes
         currentUserTakesSum = try container.decodeMinorUnitsIfPresent(forKey: .currentUserTakesSum)
             ?? currentUserObligations?.takes
-        let topLevelOwesByCurrency = AppGroup.decodeMinorUnitsByCurrencyIfPresent(
-            container: container,
+        let topLevelOwesByCurrency = CurrencyMinorUnitsSupport.decodeIfPresent(
+            from: container,
             forKey: .currentUserOwesByCurrency
         )
-        let topLevelTakesByCurrency = AppGroup.decodeMinorUnitsByCurrencyIfPresent(
-            container: container,
+        let topLevelTakesByCurrency = CurrencyMinorUnitsSupport.decodeIfPresent(
+            from: container,
             forKey: .currentUserTakesByCurrency
         )
         currentUserOwesByCurrency = topLevelOwesByCurrency ?? currentUserObligations?.owesByCurrency
         currentUserTakesByCurrency = topLevelTakesByCurrency ?? currentUserObligations?.takesByCurrency
         createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
         members = try container.decodeIfPresent([GroupMember].self, forKey: .members)
-    }
-
-    private static func decodeMinorUnitsByCurrencyIfPresent(
-        container: KeyedDecodingContainer<CodingKeys>,
-        forKey key: CodingKeys
-    ) -> [String: Int]? {
-        guard container.contains(key), (try? container.decodeNil(forKey: key)) == false else {
-            return nil
-        }
-
-        if let stringMap = try? container.decode([String: String].self, forKey: key) {
-            return normalizedMinorUnitsByCurrency(from: stringMap)
-        }
-        if let intMap = try? container.decode([String: Int].self, forKey: key) {
-            return normalizedMinorUnitsByCurrency(from: intMap)
-        }
-        if let doubleMap = try? container.decode([String: Double].self, forKey: key) {
-            return normalizedMinorUnitsByCurrency(from: doubleMap)
-        }
-
-        return nil
-    }
-
-    private static func normalizedMinorUnitsByCurrency(from values: [String: String]) -> [String: Int]? {
-        var normalized: [String: Int] = [:]
-        for (rawCode, rawAmount) in values {
-            guard let code = MoneyCodec.normalizedCurrencyCode(rawCode),
-                  let amount = MoneyCodec.minorUnits(fromMajorString: rawAmount) else {
-                continue
-            }
-            normalized[code] = amount
-        }
-        return normalized.isEmpty ? nil : normalized
-    }
-
-    private static func normalizedMinorUnitsByCurrency(from values: [String: Int]) -> [String: Int]? {
-        var normalized: [String: Int] = [:]
-        for (rawCode, amount) in values {
-            guard let code = MoneyCodec.normalizedCurrencyCode(rawCode) else { continue }
-            normalized[code] = amount
-        }
-        return normalized.isEmpty ? nil : normalized
-    }
-
-    private static func normalizedMinorUnitsByCurrency(from values: [String: Double]) -> [String: Int]? {
-        var normalized: [String: Int] = [:]
-        for (rawCode, rawAmount) in values {
-            guard let code = MoneyCodec.normalizedCurrencyCode(rawCode) else { continue }
-            normalized[code] = MoneyCodec.minorUnits(fromMajorDecimal: Decimal(rawAmount))
-        }
-        return normalized.isEmpty ? nil : normalized
     }
 }
 
@@ -127,65 +76,14 @@ struct GroupCurrentUserObligations: Codable, Hashable {
         currencyCode = MoneyCodec.normalizedCurrencyCode(
             try container.decodeIfPresent(String.self, forKey: .currencyCode)
         )
-        takesByCurrency = Self.decodeMinorUnitsByCurrencyIfPresent(
-            container: container,
+        takesByCurrency = CurrencyMinorUnitsSupport.decodeIfPresent(
+            from: container,
             forKey: .takesByCurrency
         )
-        owesByCurrency = Self.decodeMinorUnitsByCurrencyIfPresent(
-            container: container,
+        owesByCurrency = CurrencyMinorUnitsSupport.decodeIfPresent(
+            from: container,
             forKey: .owesByCurrency
         )
-    }
-
-    private static func decodeMinorUnitsByCurrencyIfPresent(
-        container: KeyedDecodingContainer<CodingKeys>,
-        forKey key: CodingKeys
-    ) -> [String: Int]? {
-        guard container.contains(key), (try? container.decodeNil(forKey: key)) == false else {
-            return nil
-        }
-
-        if let stringMap = try? container.decode([String: String].self, forKey: key) {
-            return normalizedMinorUnitsByCurrency(from: stringMap)
-        }
-        if let intMap = try? container.decode([String: Int].self, forKey: key) {
-            return normalizedMinorUnitsByCurrency(from: intMap)
-        }
-        if let doubleMap = try? container.decode([String: Double].self, forKey: key) {
-            return normalizedMinorUnitsByCurrency(from: doubleMap)
-        }
-
-        return nil
-    }
-
-    private static func normalizedMinorUnitsByCurrency(from values: [String: String]) -> [String: Int]? {
-        var normalized: [String: Int] = [:]
-        for (rawCode, rawAmount) in values {
-            guard let code = MoneyCodec.normalizedCurrencyCode(rawCode),
-                  let amount = MoneyCodec.minorUnits(fromMajorString: rawAmount) else {
-                continue
-            }
-            normalized[code] = amount
-        }
-        return normalized.isEmpty ? nil : normalized
-    }
-
-    private static func normalizedMinorUnitsByCurrency(from values: [String: Int]) -> [String: Int]? {
-        var normalized: [String: Int] = [:]
-        for (rawCode, amount) in values {
-            guard let code = MoneyCodec.normalizedCurrencyCode(rawCode) else { continue }
-            normalized[code] = amount
-        }
-        return normalized.isEmpty ? nil : normalized
-    }
-
-    private static func normalizedMinorUnitsByCurrency(from values: [String: Double]) -> [String: Int]? {
-        var normalized: [String: Int] = [:]
-        for (rawCode, rawAmount) in values {
-            guard let code = MoneyCodec.normalizedCurrencyCode(rawCode) else { continue }
-            normalized[code] = MoneyCodec.minorUnits(fromMajorDecimal: Decimal(rawAmount))
-        }
-        return normalized.isEmpty ? nil : normalized
     }
 }
 

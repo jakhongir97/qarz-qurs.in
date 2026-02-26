@@ -522,7 +522,60 @@ struct DebtResponse: Codable {
     let data: Debt
 }
 
-private struct FlexibleListPayload<Element: Decodable>: Decodable {
+enum CurrencyMinorUnitsSupport {
+    static func decodeIfPresent<K: CodingKey>(
+        from container: KeyedDecodingContainer<K>,
+        forKey key: K
+    ) -> [String: Int]? {
+        guard container.contains(key), (try? container.decodeNil(forKey: key)) == false else {
+            return nil
+        }
+
+        if let stringMap = try? container.decode([String: String].self, forKey: key) {
+            return normalized(from: stringMap)
+        }
+        if let intMap = try? container.decode([String: Int].self, forKey: key) {
+            return normalized(from: intMap)
+        }
+        if let doubleMap = try? container.decode([String: Double].self, forKey: key) {
+            return normalized(from: doubleMap)
+        }
+
+        return nil
+    }
+
+    static func normalized(from values: [String: String]) -> [String: Int]? {
+        var normalized: [String: Int] = [:]
+        for (rawCode, rawAmount) in values {
+            guard let code = MoneyCodec.normalizedCurrencyCode(rawCode),
+                  let amount = MoneyCodec.minorUnits(fromMajorString: rawAmount) else {
+                continue
+            }
+            normalized[code] = amount
+        }
+        return normalized.isEmpty ? nil : normalized
+    }
+
+    static func normalized(from values: [String: Int]) -> [String: Int]? {
+        var normalized: [String: Int] = [:]
+        for (rawCode, amount) in values {
+            guard let code = MoneyCodec.normalizedCurrencyCode(rawCode) else { continue }
+            normalized[code] = amount
+        }
+        return normalized.isEmpty ? nil : normalized
+    }
+
+    static func normalized(from values: [String: Double]) -> [String: Int]? {
+        var normalized: [String: Int] = [:]
+        for (rawCode, rawAmount) in values {
+            guard let code = MoneyCodec.normalizedCurrencyCode(rawCode) else { continue }
+            normalized[code] = MoneyCodec.minorUnits(fromMajorDecimal: Decimal(rawAmount))
+        }
+        return normalized.isEmpty ? nil : normalized
+    }
+}
+
+struct FlexibleListPayload<Element: Decodable>: Decodable {
     let items: [Element]
     let pagination: APIPagination?
 

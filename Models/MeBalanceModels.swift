@@ -75,8 +75,8 @@ struct MeBalanceTotals: Decodable, Hashable {
     ) {
         self.pay = pay
         self.receive = receive
-        self.payByCurrency = Self.normalizedMinorUnitsByCurrency(from: payByCurrency) ?? [:]
-        self.receiveByCurrency = Self.normalizedMinorUnitsByCurrency(from: receiveByCurrency) ?? [:]
+        self.payByCurrency = CurrencyMinorUnitsSupport.normalized(from: payByCurrency) ?? [:]
+        self.receiveByCurrency = CurrencyMinorUnitsSupport.normalized(from: receiveByCurrency) ?? [:]
         self.selectedCurrencyCode = MoneyCodec.normalizedCurrencyCode(selectedCurrencyCode)
         self.totalsByViewCurrency = Self.normalizedViewTotalsByCurrency(totalsByViewCurrency)
         self.balancesByCurrency = Self.normalizedBalanceRowsByCurrency(balancesByCurrency)
@@ -107,32 +107,11 @@ struct MeBalanceTotals: Decodable, Hashable {
         pay = directPay ?? selectedViewTotals?.pay ?? 0
         receive = directReceive ?? selectedViewTotals?.receive ?? 0
 
-        let directPayByCurrency = Self.decodeMinorUnitsByCurrencyIfPresent(container: container, key: .payByCurrency)
-        let directReceiveByCurrency = Self.decodeMinorUnitsByCurrencyIfPresent(container: container, key: .receiveByCurrency)
+        let directPayByCurrency = CurrencyMinorUnitsSupport.decodeIfPresent(from: container, forKey: .payByCurrency)
+        let directReceiveByCurrency = CurrencyMinorUnitsSupport.decodeIfPresent(from: container, forKey: .receiveByCurrency)
         let scopedByCurrency = Self.balanceRowsByCurrencyMaps(from: balancesByCurrency)
         payByCurrency = directPayByCurrency ?? scopedByCurrency.payByCurrency
         receiveByCurrency = directReceiveByCurrency ?? scopedByCurrency.receiveByCurrency
-    }
-
-    private static func decodeMinorUnitsByCurrencyIfPresent(
-        container: KeyedDecodingContainer<CodingKeys>,
-        key: CodingKeys
-    ) -> [String: Int]? {
-        guard container.contains(key), (try? container.decodeNil(forKey: key)) == false else {
-            return nil
-        }
-
-        if let stringMap = try? container.decode([String: String].self, forKey: key) {
-            return normalizedMinorUnitsByCurrency(from: stringMap)
-        }
-        if let intMap = try? container.decode([String: Int].self, forKey: key) {
-            return normalizedMinorUnitsByCurrency(from: intMap)
-        }
-        if let doubleMap = try? container.decode([String: Double].self, forKey: key) {
-            return normalizedMinorUnitsByCurrency(from: doubleMap)
-        }
-
-        return nil
     }
 
     private static func decodeViewTotalsMapIfPresent(
@@ -270,35 +249,6 @@ struct MeBalanceTotals: Decodable, Hashable {
         return normalized
     }
 
-    private static func normalizedMinorUnitsByCurrency(from values: [String: String]) -> [String: Int]? {
-        var normalized: [String: Int] = [:]
-        for (rawCode, rawAmount) in values {
-            guard let code = MoneyCodec.normalizedCurrencyCode(rawCode),
-                  let amount = MoneyCodec.minorUnits(fromMajorString: rawAmount) else {
-                continue
-            }
-            normalized[code] = amount
-        }
-        return normalized.isEmpty ? nil : normalized
-    }
-
-    private static func normalizedMinorUnitsByCurrency(from values: [String: Int]) -> [String: Int]? {
-        var normalized: [String: Int] = [:]
-        for (rawCode, amount) in values {
-            guard let code = MoneyCodec.normalizedCurrencyCode(rawCode) else { continue }
-            normalized[code] = amount
-        }
-        return normalized.isEmpty ? nil : normalized
-    }
-
-    private static func normalizedMinorUnitsByCurrency(from values: [String: Double]) -> [String: Int]? {
-        var normalized: [String: Int] = [:]
-        for (rawCode, rawAmount) in values {
-            guard let code = MoneyCodec.normalizedCurrencyCode(rawCode) else { continue }
-            normalized[code] = MoneyCodec.minorUnits(fromMajorDecimal: Decimal(rawAmount))
-        }
-        return normalized.isEmpty ? nil : normalized
-    }
 }
 
 struct MeBalanceViewTotals: Decodable, Hashable {
