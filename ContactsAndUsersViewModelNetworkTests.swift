@@ -206,3 +206,393 @@ private actor ContactsUsersHTTPStub {
         requests
     }
 }
+
+@Suite("AppState Session Dependency Behavior")
+@MainActor
+struct AppStateSessionDependencyTests {
+    @Test("login stores token and starts session dependencies")
+    func testLoginUsesInjectedDependencies() async throws {
+        let tokenStore = SessionTokenStoreStub()
+        let pushManager = SessionPushManagerStub()
+        let realtimeService = SessionRealtimeServiceStub()
+        let defaults = makeIsolatedDefaults(prefix: "AppState")
+        let appState = AppState(
+            apiClient: APIClient { _ in throw APIError.serverError("unexpected_request") },
+            tokenStore: tokenStore,
+            pushManager: pushManager,
+            realtimeService: realtimeService,
+            defaults: defaults
+        )
+
+        let user = User(
+            id: 42,
+            phone: "998900001122",
+            firstName: "Test",
+            lastName: "User",
+            role: nil,
+            status: nil
+        )
+        appState.login(token: "token-42", user: user)
+        await settleAsync()
+
+        #expect(tokenStore.savedTokens == ["token-42"])
+        #expect(pushManager.activationCount == 1)
+        #expect(realtimeService.startCalls == [.init(userId: 42, token: "token-42")])
+        #expect(appState.isLoggedIn)
+        #expect(appState.currentUser?.id == 42)
+        #expect(appState.isOnboardingComplete)
+    }
+
+    @Test("logout posts endpoint and clears local session state")
+    func testLogoutUsesInjectedDependencies() async throws {
+        let stub = SessionHTTPStub()
+        await stub.enqueue(statusCode: 200, jsonObject: [:])
+
+        let tokenStore = SessionTokenStoreStub()
+        let pushManager = SessionPushManagerStub()
+        let realtimeService = SessionRealtimeServiceStub()
+        let defaults = makeIsolatedDefaults(prefix: "AppState")
+        let apiClient = APIClient { request in
+            try await stub.respond(to: request)
+        }
+        let appState = AppState(
+            apiClient: apiClient,
+            tokenStore: tokenStore,
+            pushManager: pushManager,
+            realtimeService: realtimeService,
+            defaults: defaults
+        )
+
+        tokenStore.token = "session-token"
+        appState.currentUser = User(
+            id: 8,
+            phone: "998900001122",
+            firstName: "Test",
+            lastName: "User",
+            role: nil,
+            status: nil
+        )
+        appState.isLoggedIn = true
+
+        await appState.logout()
+
+        #expect(pushManager.sessionEndCount == 1)
+        #expect(realtimeService.stopCount == 1)
+        #expect(tokenStore.clearCount == 1)
+        #expect(!appState.isLoggedIn)
+        #expect(appState.currentUser == nil)
+        #expect(!appState.isOnboardingComplete)
+
+        let request = try #require(await stub.capturedRequests().first)
+        #expect(request.httpMethod == "POST")
+        #expect(request.url?.path == "/api/logout")
+    }
+
+    @Test("fetchMe uses injected API client then activates realtime and push")
+    func testFetchMeUsesInjectedDependencies() async throws {
+        let stub = SessionHTTPStub()
+        await stub.enqueue(
+            statusCode: 200,
+            jsonObject: [
+                "id": 77,
+                "phone": "998901112233",
+                "first_name": "Dilshod",
+                "last_name": "Karimov"
+            ]
+        )
+
+        let tokenStore = SessionTokenStoreStub()
+        let pushManager = SessionPushManagerStub()
+        let realtimeService = SessionRealtimeServiceStub()
+        let defaults = makeIsolatedDefaults(prefix: "AppState")
+        let apiClient = APIClient { request in
+            try await stub.respond(to: request)
+        }
+        let appState = AppState(
+            apiClient: apiClient,
+            tokenStore: tokenStore,
+            pushManager: pushManager,
+            realtimeService: realtimeService,
+            defaults: defaults
+        )
+        tokenStore.token = "token-77"
+
+        appState.fetchMe(force: true)
+        await waitUntil {
+            appState.currentUser?.id == 77 &&
+            pushManager.activationCount == 1 &&
+            realtimeService.startCalls == [.init(userId: 77, token: "token-77")]
+        }
+
+        #expect(appState.currentUser?.id == 77)
+        #expect(pushManager.activationCount == 1)
+        #expect(realtimeService.startCalls == [.init(userId: 77, token: "token-77")])
+
+        let request = try #require(await stub.capturedRequests().first)
+        #expect(request.httpMethod == "GET")
+        #expect(request.url?.path == "/api/me")
+    }
+}
+
+@Suite("AuthViewModel Dependency and Network Behavior")
+@MainActor
+struct AuthViewModelDependencyBehaviorTests {
+    @Test("requestOTP posts normalized phone and advances to step 2")
+    func testRequestOTPUsesInjectedClient() async throws {
+        let stub = SessionHTTPStub()
+        await stub.enqueue(
+            statusCode: 200,
+            jsonObject: [
+                "message": "otp_sent",
+                "phone": "998901234567"
+            ]
+        )
+
+        let tokenStore = SessionTokenStoreStub()
+        let defaults = makeIsolatedDefaults(prefix: "Auth")
+        let apiClient = APIClient { request in
+            try await stub.respond(to: request)
+        }
+        let viewModel = AuthViewModel(
+            apiClient: apiClient,
+            tokenStore: tokenStore,
+            defaults: defaults
+        )
+        viewModel.phone = "901234567"
+
+        await viewModel.requestOTP()
+
+        #expect(viewModel.currentStep == 2)
+        #expect(viewModel.errorMessage == nil)
+
+        let request = try #require(await stub.capturedRequests().first)
+        #expect(request.httpMethod == "POST")
+        #expect(request.url?.path == "/api/auth/request-otp")
+        let body = try decodeRequestJSON(request)
+        #expect(body["phone"] as? String == "998901234567")
+    }
+
+    @Test("verifyOTP saves token and advances to profile step when name is missing")
+    func testVerifyOTPSavesTokenAndMovesToProfileStep() async throws {
+        let stub = SessionHTTPStub()
+        await stub.enqueue(
+            statusCode: 200,
+            jsonObject: [
+                "token": "jwt-123",
+                "user": [
+                    "id": 18,
+                    "phone": "998901234567"
+                ]
+            ]
+        )
+
+        let tokenStore = SessionTokenStoreStub()
+        let authDefaults = makeIsolatedDefaults(prefix: "Auth")
+        let appState = AppState(
+            apiClient: APIClient { _ in throw APIError.serverError("unexpected_request") },
+            tokenStore: SessionTokenStoreStub(),
+            pushManager: SessionPushManagerStub(),
+            realtimeService: SessionRealtimeServiceStub(),
+            defaults: makeIsolatedDefaults(prefix: "AppState")
+        )
+        let apiClient = APIClient { request in
+            try await stub.respond(to: request)
+        }
+        let viewModel = AuthViewModel(
+            apiClient: apiClient,
+            tokenStore: tokenStore,
+            defaults: authDefaults
+        )
+        viewModel.phone = "901234567"
+        viewModel.otpCode = "123456"
+
+        await viewModel.verifyOTP(appState: appState)
+
+        #expect(tokenStore.savedTokens == ["jwt-123"])
+        #expect(appState.currentUser?.id == 18)
+        #expect(!appState.isOnboardingComplete)
+        #expect(viewModel.currentStep == 3)
+        #expect(viewModel.errorMessage == nil)
+
+        let request = try #require(await stub.capturedRequests().first)
+        #expect(request.httpMethod == "POST")
+        #expect(request.url?.path == "/api/auth/verify-otp")
+        let body = try decodeRequestJSON(request)
+        #expect(body["phone"] as? String == "998901234567")
+        #expect(body["code"] as? String == "123456")
+    }
+
+    @Test("completeAuth fetches user with injected client and activates app session")
+    func testCompleteAuthUsesInjectedClientAndAppStateLogin() async throws {
+        let stub = SessionHTTPStub()
+        await stub.enqueue(
+            statusCode: 200,
+            jsonObject: [
+                "id": 55,
+                "phone": "998901998877",
+                "first_name": "Jamshid",
+                "last_name": "Karimov"
+            ]
+        )
+
+        let sharedTokenStore = SessionTokenStoreStub()
+        let pushManager = SessionPushManagerStub()
+        let realtimeService = SessionRealtimeServiceStub()
+        let appState = AppState(
+            apiClient: APIClient { _ in throw APIError.serverError("unexpected_request") },
+            tokenStore: sharedTokenStore,
+            pushManager: pushManager,
+            realtimeService: realtimeService,
+            defaults: makeIsolatedDefaults(prefix: "AppState")
+        )
+        sharedTokenStore.token = "session-55"
+
+        let apiClient = APIClient { request in
+            try await stub.respond(to: request)
+        }
+        let viewModel = AuthViewModel(
+            apiClient: apiClient,
+            tokenStore: sharedTokenStore,
+            defaults: makeIsolatedDefaults(prefix: "Auth")
+        )
+
+        await viewModel.completeAuth(appState: appState, didSyncContacts: true)
+        await settleAsync()
+
+        #expect(appState.isLoggedIn)
+        #expect(appState.currentUser?.id == 55)
+        #expect(pushManager.activationCount == 1)
+        #expect(realtimeService.startCalls == [.init(userId: 55, token: "session-55")])
+        #expect(viewModel.errorMessage == nil)
+
+        let request = try #require(await stub.capturedRequests().first)
+        #expect(request.httpMethod == "GET")
+        #expect(request.url?.path == "/api/me")
+    }
+}
+
+private actor SessionHTTPStub {
+    private struct StubbedResponse {
+        let statusCode: Int
+        let jsonObject: Any
+    }
+
+    private var queue: [StubbedResponse] = []
+    private var requests: [URLRequest] = []
+
+    func enqueue(statusCode: Int, jsonObject: Any) {
+        queue.append(StubbedResponse(statusCode: statusCode, jsonObject: jsonObject))
+    }
+
+    func respond(to request: URLRequest) throws -> (Data, URLResponse) {
+        requests.append(request)
+
+        let response = queue.isEmpty
+            ? StubbedResponse(statusCode: 500, jsonObject: ["message": "missing_stub_response"])
+            : queue.removeFirst()
+
+        let payload = try JSONSerialization.data(withJSONObject: response.jsonObject)
+        let url = request.url ?? URL(string: "http://localhost:8000/api/fallback")!
+        let urlResponse = try #require(
+            HTTPURLResponse(
+                url: url,
+                statusCode: response.statusCode,
+                httpVersion: nil,
+                headerFields: ["Content-Type": "application/json"]
+            )
+        )
+
+        return (payload, urlResponse)
+    }
+
+    func capturedRequests() -> [URLRequest] {
+        requests
+    }
+}
+
+private final class SessionTokenStoreStub: SessionTokenStore {
+    var token: String?
+    var savedTokens: [String] = []
+    var clearCount = 0
+
+    var isLoggedIn: Bool {
+        token != nil
+    }
+
+    func saveToken(_ token: String) {
+        self.token = token
+        savedTokens.append(token)
+    }
+
+    func getToken() -> String? {
+        token
+    }
+
+    func clearToken() {
+        clearCount += 1
+        token = nil
+    }
+}
+
+private final class SessionPushManagerStub: PushNotificationControlling {
+    var activationCount = 0
+    var sessionEndCount = 0
+
+    func handleSessionActivated() {
+        activationCount += 1
+    }
+
+    func handleSessionWillEnd() async {
+        sessionEndCount += 1
+    }
+}
+
+@MainActor
+private final class SessionRealtimeServiceStub: RealtimeControlling {
+    struct StartCall: Equatable {
+        let userId: Int
+        let token: String
+    }
+
+    var startCalls: [StartCall] = []
+    var stopCount = 0
+
+    func start(userId: Int, token: String) {
+        startCalls.append(StartCall(userId: userId, token: token))
+    }
+
+    func stop() {
+        stopCount += 1
+    }
+}
+
+private func makeIsolatedDefaults(prefix: String) -> UserDefaults {
+    let suiteName = "\(prefix)DependencyTests.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suiteName)!
+    defaults.removePersistentDomain(forName: suiteName)
+    return defaults
+}
+
+private func decodeRequestJSON(_ request: URLRequest) throws -> [String: Any] {
+    let data = try #require(request.httpBody)
+    return try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+}
+
+private func settleAsync() async {
+    try? await Task.sleep(nanoseconds: 50_000_000)
+}
+
+@MainActor
+private func waitUntil(
+    timeoutNanoseconds: UInt64 = 1_000_000_000,
+    stepNanoseconds: UInt64 = 10_000_000,
+    condition: () -> Bool
+) async {
+    let deadline = DispatchTime.now().uptimeNanoseconds + timeoutNanoseconds
+    while DispatchTime.now().uptimeNanoseconds < deadline {
+        if condition() {
+            return
+        }
+        try? await Task.sleep(nanoseconds: stepNanoseconds)
+    }
+}

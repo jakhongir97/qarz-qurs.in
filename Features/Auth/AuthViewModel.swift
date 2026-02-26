@@ -4,6 +4,9 @@ import SwiftUI
 
 @MainActor
 class AuthViewModel: ObservableObject {
+    private let apiClient: APIClient
+    private let tokenStore: SessionTokenStore
+    private let defaults: UserDefaults
     private let onboardingStepKey = "auth_onboarding_step"
     
     @Published var phone: String = ""
@@ -15,8 +18,15 @@ class AuthViewModel: ObservableObject {
     @Published var currentStep: Int = 1
     @Published private(set) var navDirection: AuthNavDirection = .forward
 
-    init() {
-        let savedStep = UserDefaults.standard.integer(forKey: onboardingStepKey)
+    init(
+        apiClient: APIClient = .shared,
+        tokenStore: SessionTokenStore = TokenManager.shared,
+        defaults: UserDefaults = .standard
+    ) {
+        self.apiClient = apiClient
+        self.tokenStore = tokenStore
+        self.defaults = defaults
+        let savedStep = defaults.integer(forKey: onboardingStepKey)
         if (1...4).contains(savedStep), savedStep != 0 {
             currentStep = savedStep
         }
@@ -26,7 +36,7 @@ class AuthViewModel: ObservableObject {
         let normalizedStep = min(max(step, 1), 4)
         navDirection = (normalizedStep >= currentStep) ? .forward : .back
         currentStep = normalizedStep
-        UserDefaults.standard.set(normalizedStep, forKey: onboardingStepKey)
+        defaults.set(normalizedStep, forKey: onboardingStepKey)
     }
 
     func goNext() { go(to: currentStep + 1) }
@@ -34,13 +44,13 @@ class AuthViewModel: ObservableObject {
 
     func bootstrap(appState: AppState) {
         if appState.isLoggedIn && !appState.isOnboardingComplete {
-            let savedStep = UserDefaults.standard.integer(forKey: onboardingStepKey)
+            let savedStep = defaults.integer(forKey: onboardingStepKey)
             let resumeStep = (3...4).contains(savedStep) ? savedStep : 3
             if currentStep != resumeStep {
                 go(to: resumeStep)
             }
         } else if !appState.isLoggedIn {
-            UserDefaults.standard.removeObject(forKey: onboardingStepKey)
+            defaults.removeObject(forKey: onboardingStepKey)
             navDirection = .back
             currentStep = 1
             phone = ""
@@ -108,7 +118,7 @@ class AuthViewModel: ObservableObject {
         do {
             let fullPhone = "998" + phone
             let body = ["phone": fullPhone]
-            let _: OTPRequestResponse = try await APIClient.shared.request(.requestOTP, method: "POST", body: body)
+            let _: OTPRequestResponse = try await apiClient.request(.requestOTP, method: "POST", body: body)
             
             isLoading = false
             Analytics.track("auth_otp_requested")
@@ -132,11 +142,11 @@ class AuthViewModel: ObservableObject {
         do {
             let fullPhone = "998" + phone
             let body = ["phone": fullPhone, "code": otpCode]
-            let response: LoginResponse = try await APIClient.shared.request(.verifyOTP, method: "POST", body: body)
+            let response: LoginResponse = try await apiClient.request(.verifyOTP, method: "POST", body: body)
             
             isLoading = false
 
-            TokenManager.shared.saveToken(response.token)
+            tokenStore.saveToken(response.token)
             await MainActor.run {
                 appState.currentUser = response.user
                 appState.markOnboardingIncomplete(resumeStep: 3)
@@ -167,7 +177,7 @@ class AuthViewModel: ObservableObject {
     
     func fetchCurrentUser() async {
         do {
-            let user: User = try await APIClient.shared.request(.me)
+            let user: User = try await apiClient.request(.me)
             await MainActor.run {
                 // Auto-fill fullName if user has first/last name
                 if let firstName = user.firstName, let lastName = user.lastName {
@@ -193,7 +203,7 @@ class AuthViewModel: ObservableObject {
         
         do {
             let body = ["first_name": firstName, "last_name": lastName]
-            let response: APIResponse<User> = try await APIClient.shared.request(.updateName, method: "PUT", body: body)
+            let response: APIResponse<User> = try await apiClient.request(.updateName, method: "PUT", body: body)
             
             isLoading = false
             await MainActor.run {
@@ -216,7 +226,7 @@ class AuthViewModel: ObservableObject {
         errorMessage = nil
 
         do {
-            let user: User = try await APIClient.shared.request(.me)
+            let user: User = try await apiClient.request(.me)
             isLoading = false
             await MainActor.run {
                 appState.currentUser = user
@@ -239,7 +249,7 @@ class AuthViewModel: ObservableObject {
         isLoading = true
         errorMessage = nil
 
-        let token = TokenManager.shared.getToken() ?? ""
+        let token = tokenStore.getToken() ?? ""
         guard !token.isEmpty else {
             isLoading = false
             errorMessage = "Missing auth token. Please verify your phone again."
@@ -251,7 +261,7 @@ class AuthViewModel: ObservableObject {
             if let cachedUser = appState.currentUser {
                 user = cachedUser
             } else {
-                user = try await APIClient.shared.request(.me)
+                user = try await apiClient.request(.me)
             }
 
             isLoading = false
