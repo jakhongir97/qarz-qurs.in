@@ -45,13 +45,25 @@ class ContactsViewModel: ObservableObject {
     @Published var errorMessage: String?
     @Published var syncStatusMessage: String?
     @Published var inviteLink: String?
+    private let apiClient: APIClient
+    private let phoneCollector: () async throws -> [String]
+
+    init(
+        apiClient: APIClient = .shared,
+        phoneCollector: @escaping () async throws -> [String] = {
+            try await ContactSyncService.collectNormalizedPhoneNumbers()
+        }
+    ) {
+        self.apiClient = apiClient
+        self.phoneCollector = phoneCollector
+    }
     
     func fetchContacts() async {
         isLoading = true
         errorMessage = nil
         
         do {
-            let response: ContactListResponse = try await APIClient.shared.request(.contacts)
+            let response: ContactListResponse = try await apiClient.request(.contacts)
             contacts = response.data
             isLoading = false
         } catch {
@@ -69,11 +81,11 @@ class ContactsViewModel: ObservableObject {
         let previousCount = contacts.count
 
         do {
-            let phones = try await ContactSyncService.collectNormalizedPhoneNumbers()
+            let phones = try await phoneCollector()
             let body = SyncContactsRequest(phones: phones)
-            try await APIClient.shared.requestVoid(.syncContacts, method: "POST", body: body)
+            try await apiClient.requestVoid(.syncContacts, method: "POST", body: body)
 
-            let response: ContactListResponse = try await APIClient.shared.request(.contacts)
+            let response: ContactListResponse = try await apiClient.request(.contacts)
             contacts = response.data
 
             let newContactsCount = max(response.data.count - previousCount, 0)
@@ -99,7 +111,7 @@ class ContactsViewModel: ObservableObject {
         
         do {
             let body = InviteContactRequest(phone: phone)
-            let response: InviteResponse = try await APIClient.shared.request(.inviteContact, method: "POST", body: body)
+            let response: InviteResponse = try await apiClient.request(.inviteContact, method: "POST", body: body)
             inviteLink = response.inviteLink
             isLoading = false
             return true
