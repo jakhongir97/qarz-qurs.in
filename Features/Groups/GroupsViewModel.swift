@@ -31,8 +31,11 @@ class GroupsViewModel: ObservableObject {
     ) {
         self.apiClient = apiClient
         self.tokenStore = tokenStore
-        if let cached = Self.cache.valueIfSessionMatches(tokenStore: tokenStore),
-           !cached.groups.isEmpty {
+        if let cached = SessionScopedListCacheSupport.restoredValue(
+            from: Self.cache,
+            tokenStore: tokenStore,
+            isUsable: { !$0.groups.isEmpty }
+        ) {
             groups = cached.groups
             balanceByGroupId = cached.balanceByGroupId
             hasLoaded = true
@@ -40,9 +43,12 @@ class GroupsViewModel: ObservableObject {
     }
     
     func fetchGroups(forceRefresh: Bool = false) async {
-        if !forceRefresh,
-           hasLoaded,
-           Self.cache.valueIfValid(tokenStore: tokenStore) != nil {
+        if SessionScopedListCacheSupport.shouldSkipFetch(
+            forceRefresh: forceRefresh,
+            hasLoaded: hasLoaded,
+            cache: Self.cache,
+            tokenStore: tokenStore
+        ) {
             return
         }
 
@@ -55,8 +61,9 @@ class GroupsViewModel: ObservableObject {
             self.groups = fetchedGroups
             self.balanceByGroupId = balances
             self.hasLoaded = true
-            Self.cache.save(
+            SessionScopedListCacheSupport.save(
                 CachePayload(groups: fetchedGroups, balanceByGroupId: balances),
+                to: &Self.cache,
                 tokenStore: tokenStore
             )
             isLoading = false
@@ -81,8 +88,9 @@ class GroupsViewModel: ObservableObject {
                 balanceByGroupId[response.data.id] = balance
             }
             self.hasLoaded = true
-            Self.cache.save(
+            SessionScopedListCacheSupport.save(
                 CachePayload(groups: self.groups, balanceByGroupId: balanceByGroupId),
+                to: &Self.cache,
                 tokenStore: tokenStore
             )
             isLoading = false

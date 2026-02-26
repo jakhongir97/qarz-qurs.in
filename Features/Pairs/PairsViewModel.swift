@@ -29,8 +29,11 @@ class PairsViewModel: ObservableObject {
     ) {
         self.apiClient = apiClient
         self.tokenStore = tokenStore
-        if let cached = Self.cache.valueIfSessionMatches(tokenStore: tokenStore),
-           !cached.pairs.isEmpty {
+        if let cached = SessionScopedListCacheSupport.restoredValue(
+            from: Self.cache,
+            tokenStore: tokenStore,
+            isUsable: { !$0.pairs.isEmpty }
+        ) {
             pairs = cached.pairs
             balanceByPairId = cached.balanceByPairId
             hasLoaded = true
@@ -38,9 +41,12 @@ class PairsViewModel: ObservableObject {
     }
 
     func fetchPairs(forceRefresh: Bool = false) async {
-        if !forceRefresh,
-           hasLoaded,
-           Self.cache.valueIfValid(tokenStore: tokenStore) != nil {
+        if SessionScopedListCacheSupport.shouldSkipFetch(
+            forceRefresh: forceRefresh,
+            hasLoaded: hasLoaded,
+            cache: Self.cache,
+            tokenStore: tokenStore
+        ) {
             return
         }
 
@@ -52,8 +58,9 @@ class PairsViewModel: ObservableObject {
             pairs = allPairs
             balanceByPairId = balances
             hasLoaded = true
-            Self.cache.save(
+            SessionScopedListCacheSupport.save(
                 CachePayload(pairs: allPairs, balanceByPairId: balances),
+                to: &Self.cache,
                 tokenStore: tokenStore
             )
             isLoading = false
@@ -75,8 +82,9 @@ class PairsViewModel: ObservableObject {
             }
             balanceByPairId = buildBalances(from: pairs)
             hasLoaded = true
-            Self.cache.save(
+            SessionScopedListCacheSupport.save(
                 CachePayload(pairs: pairs, balanceByPairId: balanceByPairId),
+                to: &Self.cache,
                 tokenStore: tokenStore
             )
             isLoading = false

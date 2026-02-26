@@ -42,3 +42,35 @@ struct SessionScopedValueCache<Value> {
         return String(token.hashValue)
     }
 }
+
+enum SessionScopedListCacheSupport {
+    static func restoredValue<Payload>(
+        from cache: SessionScopedValueCache<Payload>,
+        tokenStore: SessionTokenStore,
+        isUsable: (Payload) -> Bool
+    ) -> Payload? {
+        guard let cached = cache.valueIfSessionMatches(tokenStore: tokenStore),
+              isUsable(cached) else {
+            return nil
+        }
+        return cached
+    }
+
+    static func shouldSkipFetch<Payload>(
+        forceRefresh: Bool,
+        hasLoaded: Bool,
+        cache: SessionScopedValueCache<Payload>,
+        tokenStore: SessionTokenStore
+    ) -> Bool {
+        guard !forceRefresh, hasLoaded else { return false }
+        return cache.valueIfValid(tokenStore: tokenStore) != nil
+    }
+
+    static func save<Payload>(
+        _ payload: Payload,
+        to cache: inout SessionScopedValueCache<Payload>,
+        tokenStore: SessionTokenStore
+    ) {
+        cache.save(payload, tokenStore: tokenStore)
+    }
+}
