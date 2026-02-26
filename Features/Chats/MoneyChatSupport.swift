@@ -83,6 +83,47 @@ enum MoneyChatFormatSupport {
     }
 }
 
+struct MoneyChatDetailTextConfig {
+    let positiveFormatKey: String
+    let negativeFormatKey: String
+    let settledKey: String
+}
+
+enum MoneyChatDetailSupport {
+    static func detailLine(
+        for net: Int,
+        currencyCode: String?,
+        textConfig: MoneyChatDetailTextConfig
+    ) -> MoneyChatDetail {
+        if net > 0 {
+            return MoneyChatDetail(
+                text: String(
+                    format: textConfig.positiveFormatKey.localized,
+                    MoneyCodec.currencyString(fromMinorUnits: net, code: currencyCode ?? "UZS")
+                ),
+                tone: .positive
+            )
+        }
+        if net < 0 {
+            return MoneyChatDetail(
+                text: String(
+                    format: textConfig.negativeFormatKey.localized,
+                    MoneyCodec.currencyString(fromMinorUnits: -net, code: currencyCode ?? "UZS")
+                ),
+                tone: .negative
+            )
+        }
+        return MoneyChatDetail(text: textConfig.settledKey.localized, tone: .neutral)
+    }
+}
+
+struct MoneyChatTargetedPayDefaults {
+    let target: PayTarget
+    let defaultAmount: Int?
+    let defaultPayCurrencyCode: String?
+    let defaultSourceCurrencyCode: String?
+}
+
 enum MoneyChatPaymentSupport {
     static func parseAmount(_ amount: String?) -> Int? {
         guard let amount else { return nil }
@@ -129,6 +170,46 @@ enum MoneyChatPaymentSupport {
         guard let obligations else { return nil }
         let codes = Set(obligations.compactMap { MoneyCodec.normalizedCurrencyCode($0.currencyCode) })
         return codes.count == 1 ? codes.first : nil
+    }
+
+    static func expenseCurrencyCode(_ expense: Expense) -> String? {
+        expense.currencyCode ?? currencyCode(from: expense.obligations)
+    }
+
+    static func debtCurrencyCode(_ debt: Debt) -> String? {
+        debt.currencyCode ?? currencyCode(from: debt.obligations)
+    }
+
+    static func debtNetAmountWithoutObligations(
+        debt: Debt,
+        userId: Int,
+        totalAmount: Int,
+        allowNonParticipantFallback: Bool
+    ) -> Int? {
+        guard totalAmount > 0 else { return nil }
+        if debt.borrowerId == userId { return totalAmount }
+        if let participants = debt.participants {
+            if let match = participants.first(where: { $0.userId == userId }),
+               let planned = parseAmount(match.plannedAmount) {
+                return -planned
+            }
+            return allowNonParticipantFallback ? -totalAmount : nil
+        }
+        return -totalAmount
+    }
+
+    static func targetedPayDefaults(
+        sourceType: ObligationSourceType,
+        sourceId: Int,
+        defaultAmount: Int?,
+        currencyCode: String?
+    ) -> MoneyChatTargetedPayDefaults {
+        MoneyChatTargetedPayDefaults(
+            target: PayTarget(sourceType: sourceType, sourceId: sourceId),
+            defaultAmount: defaultAmount,
+            defaultPayCurrencyCode: currencyCode,
+            defaultSourceCurrencyCode: currencyCode
+        )
     }
 
     static func targetRemainingAmount(

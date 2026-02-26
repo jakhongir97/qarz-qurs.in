@@ -397,7 +397,15 @@ struct PairChatView: View {
             return MoneyChatDetail(text: "finalize_to_calculate".localized, tone: .neutral)
         }
         guard let net = netAmount(for: expense, userId: currentUserId) else { return nil }
-        return detailLine(for: net, currencyCode: expenseCurrencyCode(expense))
+        return MoneyChatDetailSupport.detailLine(
+            for: net,
+            currencyCode: expenseCurrencyCode(expense),
+            textConfig: MoneyChatDetailTextConfig(
+                positiveFormatKey: "you_are_owed",
+                negativeFormatKey: "you_owe",
+                settledKey: "settled"
+            )
+        )
     }
 
     private func debtDetail(for debt: Debt) -> MoneyChatDetail? {
@@ -406,7 +414,15 @@ struct PairChatView: View {
             return MoneyChatDetail(text: "finalize_to_calculate".localized, tone: .neutral)
         }
         guard let net = netAmount(for: debt, userId: currentUserId) else { return nil }
-        return detailLine(for: net, currencyCode: debtCurrencyCode(debt))
+        return MoneyChatDetailSupport.detailLine(
+            for: net,
+            currencyCode: debtCurrencyCode(debt),
+            textConfig: MoneyChatDetailTextConfig(
+                positiveFormatKey: "you_are_owed",
+                negativeFormatKey: "you_owe",
+                settledKey: "settled"
+            )
+        )
     }
 
     private func expenseMeta(for expense: Expense) -> String? {
@@ -493,22 +509,6 @@ struct PairChatView: View {
         return debt.mode.title
     }
 
-    private func detailLine(for net: Int, currencyCode: String?) -> MoneyChatDetail {
-        if net > 0 {
-            return MoneyChatDetail(
-                text: String(format: "you_are_owed".localized, formatCurrency(net, currencyCode: currencyCode)),
-                tone: .positive
-            )
-        }
-        if net < 0 {
-            return MoneyChatDetail(
-                text: String(format: "you_owe".localized, formatCurrency(-net, currencyCode: currencyCode)),
-                tone: .negative
-            )
-        }
-        return MoneyChatDetail(text: "settled".localized, tone: .neutral)
-    }
-
     private func netAmount(for expense: Expense, userId: Int) -> Int? {
         if let obligations = expense.obligations, !obligations.isEmpty {
             return netAmount(from: obligations, userId: userId)
@@ -523,15 +523,12 @@ struct PairChatView: View {
         if let obligations = debt.obligations, !obligations.isEmpty {
             return netAmount(from: obligations, userId: userId)
         }
-        let total = debtDisplayAmount(debt)
-        guard total > 0 else { return nil }
-        if debt.borrowerId == userId { return total }
-        if let participants = debt.participants,
-           let match = participants.first(where: { $0.userId == userId }),
-           let planned = parseAmount(match.plannedAmount) {
-            return -planned
-        }
-        return -total
+        return MoneyChatPaymentSupport.debtNetAmountWithoutObligations(
+            debt: debt,
+            userId: userId,
+            totalAmount: debtDisplayAmount(debt),
+            allowNonParticipantFallback: true
+        )
     }
 
     private func expenseShareAmount(_ expense: Expense, userId: Int) -> Int? {
@@ -548,10 +545,6 @@ struct PairChatView: View {
 
     private func netAmount(from obligations: [ObligationSnapshot], userId: Int) -> Int? {
         MoneyChatPaymentSupport.netAmount(from: obligations, userId: userId)
-    }
-
-    private func parseAmount(_ amount: String?) -> Int? {
-        MoneyChatPaymentSupport.parseAmount(amount)
     }
 
     private func payableAmount(for expense: Expense) -> Int? {
@@ -578,22 +571,32 @@ struct PairChatView: View {
     }
 
     private func makeTargetedPayRequest(for expense: Expense) -> PairTargetedPayRequest {
-        let currencyCode = expenseCurrencyCode(expense)
-        return PairTargetedPayRequest(
-            target: PayTarget(sourceType: .expense, sourceId: expense.id),
+        let defaults = MoneyChatPaymentSupport.targetedPayDefaults(
+            sourceType: .expense,
+            sourceId: expense.id,
             defaultAmount: payableAmount(for: expense),
-            defaultPayCurrencyCode: currencyCode,
-            defaultSourceCurrencyCode: currencyCode
+            currencyCode: expenseCurrencyCode(expense)
+        )
+        return PairTargetedPayRequest(
+            target: defaults.target,
+            defaultAmount: defaults.defaultAmount,
+            defaultPayCurrencyCode: defaults.defaultPayCurrencyCode,
+            defaultSourceCurrencyCode: defaults.defaultSourceCurrencyCode
         )
     }
 
     private func makeTargetedPayRequest(for debt: Debt) -> PairTargetedPayRequest {
-        let currencyCode = debtCurrencyCode(debt)
-        return PairTargetedPayRequest(
-            target: PayTarget(sourceType: .debt, sourceId: debt.id),
+        let defaults = MoneyChatPaymentSupport.targetedPayDefaults(
+            sourceType: .debt,
+            sourceId: debt.id,
             defaultAmount: payableAmount(for: debt),
-            defaultPayCurrencyCode: currencyCode,
-            defaultSourceCurrencyCode: currencyCode
+            currencyCode: debtCurrencyCode(debt)
+        )
+        return PairTargetedPayRequest(
+            target: defaults.target,
+            defaultAmount: defaults.defaultAmount,
+            defaultPayCurrencyCode: defaults.defaultPayCurrencyCode,
+            defaultSourceCurrencyCode: defaults.defaultSourceCurrencyCode
         )
     }
 
@@ -602,15 +605,11 @@ struct PairChatView: View {
     }
 
     private func expenseCurrencyCode(_ expense: Expense) -> String? {
-        expense.currencyCode ?? currencyCode(from: expense.obligations)
+        MoneyChatPaymentSupport.expenseCurrencyCode(expense)
     }
 
     private func debtCurrencyCode(_ debt: Debt) -> String? {
-        debt.currencyCode ?? currencyCode(from: debt.obligations)
-    }
-
-    private func currencyCode(from obligations: [ObligationSnapshot]?) -> String? {
-        MoneyChatPaymentSupport.currencyCode(from: obligations)
+        MoneyChatPaymentSupport.debtCurrencyCode(debt)
     }
 
     private func timeLabel(_ isoString: String?) -> String? {
@@ -869,4 +868,3 @@ struct PairChatView: View {
             .joined(separator: " • ")
     }
 }
-

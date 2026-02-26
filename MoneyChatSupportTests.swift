@@ -53,6 +53,78 @@ struct MoneyChatSupportTests {
         #expect(sorted == ["USD", "UZS", "AED", "EUR"])
     }
 
+    @Test("debt net amount fallback policy respects participant membership")
+    func testDebtNetAmountFallbackPolicy() throws {
+        let debt = try decodeDebt(
+            [
+                "id": 21,
+                "borrower_id": 1,
+                "participants": [
+                    [
+                        "user_id": 2,
+                        "planned_amount": "12.00",
+                        "status": 1
+                    ]
+                ]
+            ]
+        )
+
+        let memberNet = MoneyChatPaymentSupport.debtNetAmountWithoutObligations(
+            debt: debt,
+            userId: 2,
+            totalAmount: 5_000,
+            allowNonParticipantFallback: false
+        )
+        #expect(memberNet == -1_200)
+
+        let nonMemberPairNet = MoneyChatPaymentSupport.debtNetAmountWithoutObligations(
+            debt: debt,
+            userId: 3,
+            totalAmount: 5_000,
+            allowNonParticipantFallback: true
+        )
+        #expect(nonMemberPairNet == -5_000)
+
+        let nonMemberGroupNet = MoneyChatPaymentSupport.debtNetAmountWithoutObligations(
+            debt: debt,
+            userId: 3,
+            totalAmount: 5_000,
+            allowNonParticipantFallback: false
+        )
+        #expect(nonMemberGroupNet == nil)
+    }
+
+    @Test("detail line uses localized templates with computed currency values")
+    func testDetailLineUsesLocalization() {
+        let config = MoneyChatDetailTextConfig(
+            positiveFormatKey: "you_are_owed",
+            negativeFormatKey: "you_owe",
+            settledKey: "settled"
+        )
+
+        let positive = MoneyChatDetailSupport.detailLine(for: 2_500, currencyCode: "USD", textConfig: config)
+        #expect(positive.tone == .positive)
+        #expect(
+            positive.text == String(
+                format: "you_are_owed".localized,
+                MoneyCodec.currencyString(fromMinorUnits: 2_500, code: "USD")
+            )
+        )
+
+        let negative = MoneyChatDetailSupport.detailLine(for: -700, currencyCode: "USD", textConfig: config)
+        #expect(negative.tone == .negative)
+        #expect(
+            negative.text == String(
+                format: "you_owe".localized,
+                MoneyCodec.currencyString(fromMinorUnits: 700, code: "USD")
+            )
+        )
+
+        let settled = MoneyChatDetailSupport.detailLine(for: 0, currencyCode: "USD", textConfig: config)
+        #expect(settled.tone == .neutral)
+        #expect(settled.text == "settled".localized)
+    }
+
     @Test("deduplicated tags keep first occurrence per user id")
     func testDeduplicatedParticipantTags() {
         let tags = [
