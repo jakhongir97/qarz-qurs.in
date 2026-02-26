@@ -57,3 +57,87 @@ struct APIClientTests {
         } catch {}
     }
 }
+
+@Suite("APITools ViewModel Network Behavior")
+@MainActor
+struct APIToolsViewModelNetworkTests {
+    @Test("resetDatabase blocks on production servers")
+    func testResetDatabaseBlockedOnProduction() async throws {
+        let stub = APIToolsHTTPStub()
+        let apiClient = APIClient { request in
+            try await stub.respond(to: request)
+        }
+        let viewModel = APIToolsViewModel(
+            apiClient: apiClient,
+            isProductionServer: { true }
+        )
+
+        await viewModel.resetDatabase()
+
+        #expect(viewModel.infoMessage == nil)
+        #expect(viewModel.errorMessage == "DB reset is blocked on production servers.")
+        #expect(await stub.capturedRequests().isEmpty)
+    }
+
+    @Test("resetDatabase posts to endpoint with injected API client")
+    func testResetDatabaseUsesInjectedClient() async throws {
+        let stub = APIToolsHTTPStub()
+        await stub.enqueue(statusCode: 200, jsonObject: [:])
+
+        let apiClient = APIClient { request in
+            try await stub.respond(to: request)
+        }
+        let viewModel = APIToolsViewModel(
+            apiClient: apiClient,
+            isProductionServer: { false }
+        )
+
+        await viewModel.resetDatabase()
+
+        #expect(viewModel.errorMessage == nil)
+        #expect(viewModel.infoMessage == "System DB reset endpoint executed.")
+
+        let request = try #require(await stub.capturedRequests().first)
+        #expect(request.httpMethod == "POST")
+        #expect(request.url?.path == "/api/system/db-reset")
+    }
+}
+
+private actor APIToolsHTTPStub {
+    private struct StubbedResponse {
+        let statusCode: Int
+        let jsonObject: Any
+    }
+
+    private var queue: [StubbedResponse] = []
+    private var requests: [URLRequest] = []
+
+    func enqueue(statusCode: Int, jsonObject: Any) {
+        queue.append(StubbedResponse(statusCode: statusCode, jsonObject: jsonObject))
+    }
+
+    func respond(to request: URLRequest) throws -> (Data, URLResponse) {
+        requests.append(request)
+
+        let response = queue.isEmpty
+            ? StubbedResponse(statusCode: 500, jsonObject: ["message": "missing_stub_response"])
+            : queue.removeFirst()
+
+        let payload = try JSONSerialization.data(withJSONObject: response.jsonObject)
+        let url = request.url ?? URL(string: "http://localhost:8000/api/fallback")!
+        let urlResponse = try #require(
+            HTTPURLResponse(
+                url: url,
+                statusCode: response.statusCode,
+                httpVersion: nil,
+                headerFields: ["Content-Type": "application/json"]
+            )
+        )
+
+        return (payload, urlResponse)
+    }
+
+    func capturedRequests() -> [URLRequest] {
+        requests
+    }
+}

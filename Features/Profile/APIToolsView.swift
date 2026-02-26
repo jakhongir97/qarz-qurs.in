@@ -2,11 +2,22 @@ import SwiftUI
 
 @MainActor
 final class APIToolsViewModel: ObservableObject {
+    private let apiClient: APIClient
+    private let isProductionServer: () -> Bool
+
     @Published var enums: AppEnumsResponse?
     @Published var isLoadingEnums = false
     @Published var isResettingDB = false
     @Published var infoMessage: String?
     @Published var errorMessage: String?
+
+    init(
+        apiClient: APIClient = .shared,
+        isProductionServer: @escaping () -> Bool = { APIEndpoints.isProduction }
+    ) {
+        self.apiClient = apiClient
+        self.isProductionServer = isProductionServer
+    }
 
     func fetchEnums() async {
         isLoadingEnums = true
@@ -30,14 +41,14 @@ final class APIToolsViewModel: ObservableObject {
         return
 #endif
 
-        guard !APIEndpoints.isProduction else {
+        guard !isProductionServer() else {
             isResettingDB = false
             errorMessage = "DB reset is blocked on production servers."
             return
         }
 
         do {
-            try await APIClient.shared.requestVoid(.systemDBReset, method: "POST")
+            try await apiClient.requestVoid(.systemDBReset, method: "POST")
             infoMessage = "System DB reset endpoint executed."
             isResettingDB = false
         } catch {

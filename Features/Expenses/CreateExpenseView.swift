@@ -5,6 +5,7 @@ struct CreateExpenseView: View {
     let groupId: Int
     @ObservedObject var viewModel: ExpensesViewModel
     var members: [GroupMember] = []
+    private let apiClient: APIClient
     @Environment(\.dismiss) var dismiss
     @EnvironmentObject var appState: AppState
     @Environment(\.colorScheme) private var colorScheme
@@ -83,6 +84,18 @@ struct CreateExpenseView: View {
 
     private var currencyOptions: [String] {
         CurrencyPreferences.parseSupportedCodes(supportedCurrencyCodesStorage)
+    }
+
+    init(
+        groupId: Int,
+        viewModel: ExpensesViewModel,
+        members: [GroupMember] = [],
+        apiClient: APIClient = .shared
+    ) {
+        self.groupId = groupId
+        self._viewModel = ObservedObject(wrappedValue: viewModel)
+        self.members = members
+        self.apiClient = apiClient
     }
 
     var body: some View {
@@ -378,7 +391,7 @@ struct CreateExpenseView: View {
         defer { isLoadingMembers = false }
 
         do {
-            let response: GroupMemberListResponse = try await APIClient.shared.request(.groupMembers(groupId: groupId))
+            let response: GroupMemberListResponse = try await apiClient.request(.groupMembers(groupId: groupId))
             loadedMembers = response.data
         } catch {
             membersLoadError = "error_load_members".localized

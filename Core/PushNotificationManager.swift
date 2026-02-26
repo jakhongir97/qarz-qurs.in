@@ -7,13 +7,19 @@ final class PushNotificationManager: NSObject, ObservableObject {
 
     @Published private(set) var authorizationStatus: UNAuthorizationStatus = .notDetermined
 
-    private let defaults = UserDefaults.standard
+    private let apiClient: APIClient
+    private let defaults: UserDefaults
     private let pushPreferenceKey = "pref_push_notifications"
     private let deviceTokenKey = "apns_device_token"
     private let syncedTokenKey = "apns_synced_device_token"
     private let syncedEnvironmentKey = "apns_synced_environment"
 
-    private override init() {
+    init(
+        apiClient: APIClient = .shared,
+        defaults: UserDefaults = .standard
+    ) {
+        self.apiClient = apiClient
+        self.defaults = defaults
         super.init()
         if defaults.object(forKey: pushPreferenceKey) == nil {
             defaults.set(true, forKey: pushPreferenceKey)
@@ -144,7 +150,7 @@ final class PushNotificationManager: NSObject, ObservableObject {
         ]
 
         do {
-            try await APIClient.shared.requestVoid(.pushTokens, method: "POST", body: body)
+            try await apiClient.requestVoid(.pushTokens, method: "POST", body: body)
             defaults.set(token, forKey: syncedTokenKey)
             defaults.set(environment, forKey: syncedEnvironmentKey)
         } catch {
@@ -167,7 +173,7 @@ final class PushNotificationManager: NSObject, ObservableObject {
         ]
 
         do {
-            try await APIClient.shared.requestVoid(.pushTokens, method: "DELETE", body: body)
+            try await apiClient.requestVoid(.pushTokens, method: "DELETE", body: body)
         } catch {
 #if DEBUG
             print("Failed to unregister APNs token: \(error)")
