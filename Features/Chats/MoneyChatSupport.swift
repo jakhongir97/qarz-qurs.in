@@ -294,6 +294,14 @@ struct MoneyChatTargetedPayDefaults {
     let defaultSourceCurrencyCode: String?
 }
 
+struct MoneyChatTargetedPayRequest: Identifiable {
+    let id = UUID()
+    let target: PayTarget
+    let defaultAmount: Int?
+    let defaultPayCurrencyCode: String?
+    let defaultSourceCurrencyCode: String?
+}
+
 enum MoneyChatPaymentSupport {
     static func parseAmount(_ amount: String?) -> Int? {
         guard let amount else { return nil }
@@ -423,6 +431,26 @@ enum MoneyChatPaymentSupport {
             defaultAmount: defaultAmount,
             defaultPayCurrencyCode: currencyCode,
             defaultSourceCurrencyCode: currencyCode
+        )
+    }
+
+    static func targetedPayRequest(
+        sourceType: ObligationSourceType,
+        sourceId: Int,
+        defaultAmount: Int?,
+        currencyCode: String?
+    ) -> MoneyChatTargetedPayRequest {
+        let defaults = targetedPayDefaults(
+            sourceType: sourceType,
+            sourceId: sourceId,
+            defaultAmount: defaultAmount,
+            currencyCode: currencyCode
+        )
+        return MoneyChatTargetedPayRequest(
+            target: defaults.target,
+            defaultAmount: defaults.defaultAmount,
+            defaultPayCurrencyCode: defaults.defaultPayCurrencyCode,
+            defaultSourceCurrencyCode: defaults.defaultSourceCurrencyCode
         )
     }
 

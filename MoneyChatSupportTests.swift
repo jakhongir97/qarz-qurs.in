@@ -373,6 +373,21 @@ struct MoneyChatSupportTests {
         )
     }
 
+    @Test("targeted pay request helper carries default amount and currency")
+    func testTargetedPayRequestHelper() {
+        let request = MoneyChatPaymentSupport.targetedPayRequest(
+            sourceType: .expense,
+            sourceId: 42,
+            defaultAmount: 9_900,
+            currencyCode: "USD"
+        )
+
+        #expect(request.target == PayTarget(sourceType: .expense, sourceId: 42))
+        #expect(request.defaultAmount == 9_900)
+        #expect(request.defaultPayCurrencyCode == "USD")
+        #expect(request.defaultSourceCurrencyCode == "USD")
+    }
+
     @Test("obligation math resolves currency and net amount")
     func testObligationMath() throws {
         let obligations = try decodeObligations(

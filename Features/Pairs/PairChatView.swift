@@ -1,14 +1,6 @@
 import SwiftUI
 import UIKit
 
-private struct PairTargetedPayRequest: Identifiable {
-    let id = UUID()
-    let target: PayTarget
-    let defaultAmount: Int?
-    let defaultPayCurrencyCode: String?
-    let defaultSourceCurrencyCode: String?
-}
-
 struct PairChatView: View {
     let pairId: Int
     @StateObject private var viewModel: PairDetailViewModel
@@ -26,8 +18,8 @@ struct PairChatView: View {
     @State private var intentError: String?
     @State private var isSubmittingIntent = false
     @State private var selectedSummary: ChatSummaryItem?
-    @State private var pendingTargetedPayRequest: PairTargetedPayRequest?
-    @State private var targetedPayRequest: PairTargetedPayRequest?
+    @State private var pendingTargetedPayRequest: MoneyChatTargetedPayRequest?
+    @State private var targetedPayRequest: MoneyChatTargetedPayRequest?
     @State private var showCreateExpenseSheet = false
     @State private var showCreateDebtSheet = false
     @State private var isKeyboardVisible = false
@@ -547,33 +539,21 @@ struct PairChatView: View {
         )
     }
 
-    private func makeTargetedPayRequest(for expense: Expense) -> PairTargetedPayRequest {
-        let defaults = MoneyChatPaymentSupport.targetedPayDefaults(
+    private func makeTargetedPayRequest(for expense: Expense) -> MoneyChatTargetedPayRequest {
+        MoneyChatPaymentSupport.targetedPayRequest(
             sourceType: .expense,
             sourceId: expense.id,
             defaultAmount: payableAmount(for: expense),
             currencyCode: MoneyChatPaymentSupport.expenseCurrencyCode(expense)
         )
-        return PairTargetedPayRequest(
-            target: defaults.target,
-            defaultAmount: defaults.defaultAmount,
-            defaultPayCurrencyCode: defaults.defaultPayCurrencyCode,
-            defaultSourceCurrencyCode: defaults.defaultSourceCurrencyCode
-        )
     }
 
-    private func makeTargetedPayRequest(for debt: Debt) -> PairTargetedPayRequest {
-        let defaults = MoneyChatPaymentSupport.targetedPayDefaults(
+    private func makeTargetedPayRequest(for debt: Debt) -> MoneyChatTargetedPayRequest {
+        MoneyChatPaymentSupport.targetedPayRequest(
             sourceType: .debt,
             sourceId: debt.id,
             defaultAmount: payableAmount(for: debt),
             currencyCode: MoneyChatPaymentSupport.debtCurrencyCode(debt)
-        )
-        return PairTargetedPayRequest(
-            target: defaults.target,
-            defaultAmount: defaults.defaultAmount,
-            defaultPayCurrencyCode: defaults.defaultPayCurrencyCode,
-            defaultSourceCurrencyCode: defaults.defaultSourceCurrencyCode
         )
     }
 
