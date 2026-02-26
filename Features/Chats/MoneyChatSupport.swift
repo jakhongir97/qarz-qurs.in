@@ -1,0 +1,224 @@
+import SwiftUI
+import UIKit
+
+enum MoneyChatFormatSupport {
+    static func cleanedName(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return value.isEmpty ? nil : value
+    }
+
+    static func initials(from name: String) -> String {
+        let words = name.split(separator: " ")
+        if let first = words.first?.first {
+            if words.count > 1, let second = words.last?.first {
+                return "\(first)\(second)".uppercased()
+            }
+            return String(first).uppercased()
+        }
+        return "?"
+    }
+
+    static func deduplicatedParticipantTags(_ tags: [MoneyChatParticipantTag]) -> [MoneyChatParticipantTag] {
+        var seen = Set<Int>()
+        return tags.filter { tag in
+            seen.insert(tag.id).inserted
+        }
+    }
+
+    static func parseDate(_ isoString: String?) -> Date? {
+        guard let isoString else { return nil }
+        let formatter = ISO8601DateFormatter()
+        return formatter.date(from: isoString)
+    }
+
+    static func timeLabel(
+        _ isoString: String?,
+        todayLocalizationKey: String,
+        yesterdayLocalizationKey: String
+    ) -> String? {
+        guard let date = parseDate(isoString) else { return nil }
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) { return todayLocalizationKey.localized }
+        if calendar.isDateInYesterday(date) { return yesterdayLocalizationKey.localized }
+        let formatter = DateFormatter()
+        formatter.dateFormat = "MMM d"
+        return formatter.string(from: date)
+    }
+}
+
+enum MoneyChatPaymentSupport {
+    static func parseAmount(_ amount: String?) -> Int? {
+        guard let amount else { return nil }
+        return MoneyCodec.minorUnits(fromMajorString: amount)
+    }
+
+    static func expenseDisplayAmount(_ expense: Expense) -> Int {
+        if expense.totalPaid > 0 { return expense.totalPaid }
+        if expense.plannedAmount > 0 { return expense.plannedAmount }
+        return 0
+    }
+
+    static func debtDisplayAmount(_ debt: Debt, fallbackAmount: Int?) -> Int {
+        if let value = parseAmount(debt.finalizedAmount) { return value }
+        if let value = parseAmount(debt.targetAmount) { return value }
+        if let perMember = parseAmount(debt.perMemberAmount),
+           let count = debt.participants?.count,
+           count > 0 {
+            return perMember * count
+        }
+        if let perMember = parseAmount(debt.perMemberAmount) { return perMember }
+        if let fallbackAmount { return fallbackAmount }
+        return 0
+    }
+
+    static func netAmount(from obligations: [ObligationSnapshot], userId: Int) -> Int? {
+        var net = 0
+        var involved = false
+        for obligation in obligations {
+            let amount = obligation.remainingAmount ?? obligation.amount
+            if obligation.creditorId == userId || obligation.toUserId == userId {
+                net += amount
+                involved = true
+            }
+            if obligation.debtorId == userId || obligation.fromUserId == userId {
+                net -= amount
+                involved = true
+            }
+        }
+        return involved ? net : nil
+    }
+
+    static func currencyCode(from obligations: [ObligationSnapshot]?) -> String? {
+        guard let obligations else { return nil }
+        let codes = Set(obligations.compactMap { MoneyCodec.normalizedCurrencyCode($0.currencyCode) })
+        return codes.count == 1 ? codes.first : nil
+    }
+
+    static func targetRemainingAmount(
+        options: [PayTargetOption],
+        sourceType: ObligationSourceType,
+        sourceId: Int
+    ) -> Int? {
+        guard let option = options.first(where: { option in
+            option.sourceType == sourceType && option.sourceId == sourceId
+        }) else {
+            return nil
+        }
+        let remaining = max(option.remainingAmount, 0)
+        return remaining > 0 ? remaining : nil
+    }
+
+    static func payableAmountForExpense(
+        expense: Expense,
+        currentUserId: Int?,
+        targetOptions: [PayTargetOption],
+        netAmount: (Expense, Int) -> Int?
+    ) -> Int? {
+        if let remaining = targetRemainingAmount(options: targetOptions, sourceType: .expense, sourceId: expense.id) {
+            return remaining
+        }
+        guard let currentUserId,
+              let net = netAmount(expense, currentUserId),
+              net < 0 else { return nil }
+        return -net
+    }
+
+    static func payableAmountForDebt(
+        debt: Debt,
+        currentUserId: Int?,
+        targetOptions: [PayTargetOption],
+        debtDisplayAmount: () -> Int,
+        netAmount: (Debt, Int) -> Int?
+    ) -> Int? {
+        if let remaining = targetRemainingAmount(options: targetOptions, sourceType: .debt, sourceId: debt.id) {
+            return remaining
+        }
+        guard let currentUserId,
+              let net = netAmount(debt, currentUserId) else { return nil }
+        if net < 0 { return -net }
+        if debt.mode == .repayExact, debt.borrowerId == currentUserId {
+            let fallback = debtDisplayAmount()
+            return fallback > 0 ? fallback : nil
+        }
+        return nil
+    }
+}
+
+enum MoneyChatPresentationSupport {
+    static func presentPendingTargetedPayIfNeeded<Request>(
+        pendingRequest: inout Request?,
+        activeRequest: inout Request?,
+        blockers: [Bool]
+    ) {
+        guard let pending = pendingRequest else { return }
+        guard activeRequest == nil else { return }
+        guard !blockers.contains(true) else { return }
+
+        pendingRequest = nil
+        activeRequest = pending
+    }
+
+    static func keyboardAnimationDuration(from notification: Notification) -> Double {
+        let value = notification.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? NSNumber
+        return value?.doubleValue ?? 0.25
+    }
+
+    static func isKeyboardVisibleFromFrame(_ notification: Notification) -> Bool {
+        guard let keyboardFrame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else {
+            return false
+        }
+        return keyboardFrame.minY < UIScreen.main.bounds.height
+    }
+
+    static func keyboardAnimation(from notification: Notification) -> Animation {
+        let duration = keyboardAnimationDuration(from: notification)
+        guard let rawValue = (notification.userInfo?[UIResponder.keyboardAnimationCurveUserInfoKey] as? NSNumber)?.intValue,
+              let curve = UIView.AnimationCurve(rawValue: rawValue) else {
+            return .easeOut(duration: duration)
+        }
+
+        switch curve {
+        case .easeInOut:
+            return .easeInOut(duration: duration)
+        case .easeIn:
+            return .easeIn(duration: duration)
+        case .easeOut:
+            return .easeOut(duration: duration)
+        case .linear:
+            return .linear(duration: duration)
+        @unknown default:
+            return .easeOut(duration: duration)
+        }
+    }
+
+    static func scrollToBottom(
+        anchorId: String,
+        using scrollProxy: ScrollViewProxy,
+        animated: Bool
+    ) {
+        scrollToBottom(
+            anchorId: anchorId,
+            using: scrollProxy,
+            animation: animated ? .easeOut(duration: 0.2) : nil
+        )
+    }
+
+    static func scrollToBottom(
+        anchorId: String,
+        using scrollProxy: ScrollViewProxy,
+        animation: Animation?
+    ) {
+        let performScroll = {
+            scrollProxy.scrollTo(anchorId, anchor: .bottom)
+        }
+
+        if let animation {
+            withAnimation(animation) {
+                performScroll()
+            }
+        } else {
+            performScroll()
+        }
+    }
+}

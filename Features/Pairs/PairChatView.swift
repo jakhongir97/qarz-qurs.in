@@ -358,9 +358,7 @@ struct PairChatView: View {
     }
 
     private func parseDate(_ isoString: String?) -> Date? {
-        guard let isoString else { return nil }
-        let formatter = ISO8601DateFormatter()
-        return formatter.date(from: isoString)
+        MoneyChatFormatSupport.parseDate(isoString)
     }
 
     private enum PairChatItem: Identifiable {
@@ -383,20 +381,14 @@ struct PairChatView: View {
     }
 
     private func expenseDisplayAmount(_ expense: Expense) -> Int {
-        if expense.totalPaid > 0 { return expense.totalPaid }
-        if expense.plannedAmount > 0 { return expense.plannedAmount }
-        return 0
+        MoneyChatPaymentSupport.expenseDisplayAmount(expense)
     }
 
     private func debtDisplayAmount(_ debt: Debt) -> Int {
-        if let value = parseAmount(debt.finalizedAmount) { return value }
-        if let value = parseAmount(debt.targetAmount) { return value }
-        if let perMember = parseAmount(debt.perMemberAmount), let count = debt.participants?.count, count > 0 {
-            return perMember * count
-        }
-        if let perMember = parseAmount(debt.perMemberAmount) { return perMember }
-        if let fallbackAmount = debtsViewModel.fallbackAmount(for: debt.id) { return fallbackAmount }
-        return 0
+        MoneyChatPaymentSupport.debtDisplayAmount(
+            debt,
+            fallbackAmount: debtsViewModel.fallbackAmount(for: debt.id)
+        )
     }
 
     private func expenseDetail(for expense: Expense) -> MoneyChatDetail? {
@@ -453,10 +445,8 @@ struct PairChatView: View {
     }
 
     private func participantTag(userId: Int, preferredName: String?) -> MoneyChatParticipantTag {
-        let cleanedPreferred = preferredName?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let resolvedName = cleanedPreferred?.isEmpty == false
-            ? (cleanedPreferred ?? participantDisplayName(for: userId))
-            : participantDisplayName(for: userId)
+        let cleanedPreferred = MoneyChatFormatSupport.cleanedName(preferredName)
+        let resolvedName = cleanedPreferred ?? participantDisplayName(for: userId)
         return MoneyChatParticipantTag(
             id: userId,
             name: resolvedName,
@@ -492,16 +482,11 @@ struct PairChatView: View {
     }
 
     private func deduplicatedParticipantTags(_ tags: [MoneyChatParticipantTag]) -> [MoneyChatParticipantTag] {
-        var seen = Set<Int>()
-        return tags.filter { tag in
-            seen.insert(tag.id).inserted
-        }
+        MoneyChatFormatSupport.deduplicatedParticipantTags(tags)
     }
 
     private func cleanedName(_ raw: String?) -> String? {
-        guard let raw else { return nil }
-        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        return value.isEmpty ? nil : value
+        MoneyChatFormatSupport.cleanedName(raw)
     }
 
     private func debtMeta(for debt: Debt) -> String? {
@@ -562,49 +547,34 @@ struct PairChatView: View {
     }
 
     private func netAmount(from obligations: [ObligationSnapshot], userId: Int) -> Int? {
-        var net = 0
-        var involved = false
-        for obligation in obligations {
-            let amount = obligation.remainingAmount ?? obligation.amount
-            if obligation.creditorId == userId || obligation.toUserId == userId {
-                net += amount
-                involved = true
-            }
-            if obligation.debtorId == userId || obligation.fromUserId == userId {
-                net -= amount
-                involved = true
-            }
-        }
-        return involved ? net : nil
+        MoneyChatPaymentSupport.netAmount(from: obligations, userId: userId)
     }
 
     private func parseAmount(_ amount: String?) -> Int? {
-        guard let amount else { return nil }
-        return MoneyCodec.minorUnits(fromMajorString: amount)
+        MoneyChatPaymentSupport.parseAmount(amount)
     }
 
     private func payableAmount(for expense: Expense) -> Int? {
-        if let remaining = targetRemainingAmount(sourceType: .expense, sourceId: expense.id) {
-            return remaining
-        }
-        guard let currentUserId,
-              let net = netAmount(for: expense, userId: currentUserId),
-              net < 0 else { return nil }
-        return -net
+        MoneyChatPaymentSupport.payableAmountForExpense(
+            expense: expense,
+            currentUserId: currentUserId,
+            targetOptions: payViewModel.targetOptions,
+            netAmount: { expense, userId in
+                netAmount(for: expense, userId: userId)
+            }
+        )
     }
 
     private func payableAmount(for debt: Debt) -> Int? {
-        if let remaining = targetRemainingAmount(sourceType: .debt, sourceId: debt.id) {
-            return remaining
-        }
-        guard let currentUserId,
-              let net = netAmount(for: debt, userId: currentUserId) else { return nil }
-        if net < 0 { return -net }
-        if debt.mode == .repayExact, debt.borrowerId == currentUserId {
-            let fallback = debtDisplayAmount(debt)
-            return fallback > 0 ? fallback : nil
-        }
-        return nil
+        MoneyChatPaymentSupport.payableAmountForDebt(
+            debt: debt,
+            currentUserId: currentUserId,
+            targetOptions: payViewModel.targetOptions,
+            debtDisplayAmount: { debtDisplayAmount(debt) },
+            netAmount: { debt, userId in
+                netAmount(for: debt, userId: userId)
+            }
+        )
     }
 
     private func makeTargetedPayRequest(for expense: Expense) -> PairTargetedPayRequest {
@@ -640,21 +610,15 @@ struct PairChatView: View {
     }
 
     private func currencyCode(from obligations: [ObligationSnapshot]?) -> String? {
-        guard let obligations else { return nil }
-        let codes = Set(obligations.compactMap { MoneyCodec.normalizedCurrencyCode($0.currencyCode) })
-        return codes.count == 1 ? codes.first : nil
+        MoneyChatPaymentSupport.currencyCode(from: obligations)
     }
 
     private func timeLabel(_ isoString: String?) -> String? {
-        guard let isoString else { return nil }
-        let formatter = ISO8601DateFormatter()
-        guard let date = formatter.date(from: isoString) else { return nil }
-        let calendar = Calendar.current
-        if calendar.isDateInToday(date) { return "today".localized }
-        if calendar.isDateInYesterday(date) { return "yesterday".localized }
-        let df = DateFormatter()
-        df.dateFormat = "MMM d"
-        return df.string(from: date)
+        MoneyChatFormatSupport.timeLabel(
+            isoString,
+            todayLocalizationKey: "today",
+            yesterdayLocalizationKey: "yesterday"
+        )
     }
 
     private func handleSend() {
@@ -679,35 +643,48 @@ struct PairChatView: View {
         guard let intent = pendingIntent else { return }
         isSubmittingIntent = true
         Task {
-            let amountText = String(intent.amount)
-            let success: Bool
-            switch intent.type {
-            case .debt:
-                success = await debtsViewModel.createPairDebt(
-                    title: intent.title,
-                    amount: amountText,
-                    mode: intent.debtMode,
-                    note: intent.rawText,
-                    currencyCode: intent.currency
-                )
-            case .expense:
-                success = await expensesViewModel.createExpense(
-                    title: intent.title,
-                    amount: amountText,
-                    splitType: .equal,
-                    participants: [],
-                    currencyCode: intent.currency
-                )
-            }
+            let submissionOutcome = await ChatIntentSubmitCoordinator.submitPair(
+                intent: intent,
+                defaultFailureMessage: "error_something_wrong".localized,
+                createDebt: { submission in
+                    let success = await debtsViewModel.createPairDebt(
+                        title: submission.title,
+                        amount: submission.amount,
+                        mode: submission.mode,
+                        note: submission.note,
+                        currencyCode: submission.currencyCode
+                    )
+                    return ChatIntentSubmitExecutionResult(
+                        success: success,
+                        errorMessage: debtsViewModel.errorMessage ?? expensesViewModel.errorMessage
+                    )
+                },
+                createExpense: { submission in
+                    let success = await expensesViewModel.createExpense(
+                        title: submission.title,
+                        amount: submission.amount,
+                        splitType: submission.splitType,
+                        participants: submission.participants,
+                        currencyCode: submission.currencyCode
+                    )
+                    return ChatIntentSubmitExecutionResult(
+                        success: success,
+                        errorMessage: expensesViewModel.errorMessage ?? debtsViewModel.errorMessage
+                    )
+                }
+            )
+
             await MainActor.run {
                 isSubmittingIntent = false
-                if success {
+                if submissionOutcome == .success {
                     draftMessage = ""
                     pendingIntent = nil
                     showIntentSheet = false
                     refreshPairDetails()
                 } else {
-                    intentError = debtsViewModel.errorMessage ?? expensesViewModel.errorMessage ?? "error_something_wrong".localized
+                    if case .failure(let message) = submissionOutcome {
+                        intentError = message
+                    }
                 }
             }
         }
@@ -725,14 +702,7 @@ struct PairChatView: View {
     }
 
     private func initials(from name: String) -> String {
-        let words = name.split(separator: " ")
-        if let first = words.first?.first {
-            if words.count > 1, let second = words.last?.first {
-                return "\(first)\(second)".uppercased()
-            }
-            return String(first).uppercased()
-        }
-        return "?"
+        MoneyChatFormatSupport.initials(from: name)
     }
 
     private func refreshPairDetails() {
@@ -747,23 +717,12 @@ struct PairChatView: View {
         _ = await (pairDetails, payTargets)
     }
 
-    private func targetRemainingAmount(sourceType: ObligationSourceType, sourceId: Int) -> Int? {
-        guard let option = payViewModel.targetOptions.first(where: { option in
-            option.sourceType == sourceType && option.sourceId == sourceId
-        }) else {
-            return nil
-        }
-        let remaining = max(option.remainingAmount, 0)
-        return remaining > 0 ? remaining : nil
-    }
-
     private func presentPendingTargetedPayIfNeeded() {
-        guard let pending = pendingTargetedPayRequest else { return }
-        guard targetedPayRequest == nil else { return }
-        guard !showPaySheet, !showIntentSheet, !showCreateExpenseSheet, !showCreateDebtSheet else { return }
-
-        pendingTargetedPayRequest = nil
-        targetedPayRequest = pending
+        MoneyChatPresentationSupport.presentPendingTargetedPayIfNeeded(
+            pendingRequest: &pendingTargetedPayRequest,
+            activeRequest: &targetedPayRequest,
+            blockers: [showPaySheet, showIntentSheet, showCreateExpenseSheet, showCreateDebtSheet]
+        )
     }
 
     private func handleKeyboardFrameChange(_ notification: Notification, scrollProxy: ScrollViewProxy) {
@@ -777,54 +736,31 @@ struct PairChatView: View {
     }
 
     private func keyboardAnimationDuration(from notification: Notification) -> Double {
-        let value = notification.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? NSNumber
-        return value?.doubleValue ?? 0.25
+        MoneyChatPresentationSupport.keyboardAnimationDuration(from: notification)
     }
 
     private func isKeyboardVisibleFromFrame(_ notification: Notification) -> Bool {
-        guard let keyboardFrame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else {
-            return false
-        }
-        return keyboardFrame.minY < UIScreen.main.bounds.height
+        MoneyChatPresentationSupport.isKeyboardVisibleFromFrame(notification)
     }
 
     private func keyboardAnimation(from notification: Notification) -> Animation {
-        let duration = keyboardAnimationDuration(from: notification)
-        guard let rawValue = (notification.userInfo?[UIResponder.keyboardAnimationCurveUserInfoKey] as? NSNumber)?.intValue,
-              let curve = UIView.AnimationCurve(rawValue: rawValue) else {
-            return .easeOut(duration: duration)
-        }
-
-        switch curve {
-        case .easeInOut:
-            return .easeInOut(duration: duration)
-        case .easeIn:
-            return .easeIn(duration: duration)
-        case .easeOut:
-            return .easeOut(duration: duration)
-        case .linear:
-            return .linear(duration: duration)
-        @unknown default:
-            return .easeOut(duration: duration)
-        }
+        MoneyChatPresentationSupport.keyboardAnimation(from: notification)
     }
 
     private func scrollToBottom(using scrollProxy: ScrollViewProxy, animated: Bool) {
-        scrollToBottom(using: scrollProxy, animation: animated ? .easeOut(duration: 0.2) : nil)
+        MoneyChatPresentationSupport.scrollToBottom(
+            anchorId: chatBottomAnchorId,
+            using: scrollProxy,
+            animated: animated
+        )
     }
 
     private func scrollToBottom(using scrollProxy: ScrollViewProxy, animation: Animation?) {
-        let performScroll = {
-            scrollProxy.scrollTo(chatBottomAnchorId, anchor: .bottom)
-        }
-
-        if let animation {
-            withAnimation(animation) {
-                performScroll()
-            }
-        } else {
-            performScroll()
-        }
+        MoneyChatPresentationSupport.scrollToBottom(
+            anchorId: chatBottomAnchorId,
+            using: scrollProxy,
+            animation: animation
+        )
     }
 
     private var pairNetAmount: Int {
