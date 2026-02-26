@@ -15,7 +15,7 @@ Use this skill when the request is about:
 
 1. Run the architecture audit script:
    - `skills/software-architect/scripts/architecture-audit.sh`
-2. Identify the highest-risk hotspots:
+2. Identify the highest-risk hotspots from the audit output:
    - oversized files,
    - repeated logic across features,
    - weak boundaries (UI/business/network mixed together),
@@ -24,8 +24,14 @@ Use this skill when the request is about:
    - read `references/refactor-priority-matrix.md`
 4. Apply guardrails for proposed changes:
    - read `references/wepay-architecture-rules.md`
-5. Produce a phased plan with thin vertical slices:
+5. Align with the active roadmap:
+   - read `docs/architecture-refactor-roadmap.md`
+6. Produce a phased plan with thin vertical slices:
    - each slice must include code changes + tests + verification.
+7. Execute one slice at a time:
+   - keep each slice behavior-compatible,
+   - run tests,
+   - commit with a focused message.
 
 ## Required Output Shape
 
@@ -41,3 +47,22 @@ For architecture recommendations, always return:
 - `Features/` contains most of the app surface area.
 - Money/chat/pay flows are high-risk; guard monetary logic with focused tests.
 - Keep behavior parity while extracting shared logic.
+- Runtime path: `WePayApp` -> `AppState` -> `MainTabView` -> feature views/view models.
+- Primary scaling hotspots are currently chat surfaces, financial models, and pay flow orchestration.
+
+## Current Hotspot Targets
+
+Use these targets to decide if a refactor is warranted:
+
+- Any view file over 700 lines is an immediate split candidate.
+- Any model file over 500 lines with mixed decode concerns is a split candidate.
+- Any pair/group view model pair with duplicated orchestration should be normalized via shared support.
+- Any money math logic duplicated across 2+ features should move to shared support and get regression tests.
+
+High-value files at the time this skill was authored:
+
+- `Features/Groups/GroupDetailChatView.swift`
+- `Features/Pairs/PairChatView.swift`
+- `Models/Financials.swift`
+- `Models/MeBalanceModels.swift`
+- `Features/Payments/PayFlowView.swift`
