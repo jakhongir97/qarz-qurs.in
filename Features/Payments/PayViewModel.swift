@@ -30,8 +30,7 @@ class PayViewModel: ObservableObject {
     let scope: ScopeContext
     private let apiClient: APIClient
     private var lastExternalIntentMethod: ExternalPaymentMethod?
-    private var pendingExecuteRequestFingerprint: ExecuteRequestFingerprint?
-    private var pendingExecuteIdempotencyKey: String?
+    private var executeIdempotencyStore = ExecuteIdempotencyStore()
 
     init(scope: ScopeContext, apiClient: APIClient = .shared) {
         self.scope = scope
@@ -47,7 +46,7 @@ class PayViewModel: ObservableObject {
 
         do {
             let response: APIResponse<MeBalancesData> = try await apiClient.request(.meBalances(type: .pay))
-            targetOptions = buildTargetOptions(from: response.data.items)
+            targetOptions = PayTargetOptionsSupport.build(from: response.data.items, scope: scope)
             isLoadingTargets = false
             Analytics.track("pay_targets_loaded", properties: ["count": "\(targetOptions.count)"])
         } catch {
@@ -115,7 +114,7 @@ class PayViewModel: ObservableObject {
             payCurrencyCode: payCurrencyCode,
             sourceCurrencyCode: sourceCurrencyCode
         )
-        let idempotencyKey = resolveExecuteIdempotencyKey(for: requestFingerprint)
+        let idempotencyKey = executeIdempotencyStore.resolve(for: requestFingerprint)
         do {
             let request = UnifiedPayExecuteRequest(
                 scopeType: PayScopeType(scope: scope),
@@ -133,7 +132,7 @@ class PayViewModel: ObservableObject {
                 body: request
             )
             execution = response.data
-            clearPendingExecuteIdempotencyKey()
+            executeIdempotencyStore.clear()
             isLoading = false
             Analytics.track("pay_execute_success", properties: ["mode": mode.rawValue])
             return true
@@ -206,7 +205,7 @@ class PayViewModel: ObservableObject {
 
         isLoadingIntentStatus = true
         do {
-            let endpoint = externalIntentStatusEndpoint(paymentId: intent.id, method: method)
+            let endpoint = ExternalIntentEndpointSupport.statusEndpoint(paymentId: intent.id, method: method)
             let response: APIResponse<ExternalPaymentIntent> = try await apiClient.request(endpoint)
             externalIntent = response.data
             if let resolvedMethod = response.data.method {
@@ -224,120 +223,6 @@ class PayViewModel: ObservableObject {
         }
     }
 
-    private func buildTargetOptions(from items: [MeBalanceItem]) -> [PayTargetOption] {
-        var deduplicated: [String: PayTargetOption] = [:]
-
-        for item in items {
-            if !matchesCurrentScope(item) {
-                continue
-            }
-
-            guard let sourceType = item.sourceType, let sourceId = item.sourceId else { continue }
-
-            let remainingAmount = max(item.remainingAmount ?? item.amount ?? item.totalAmount ?? 0, 0)
-            guard remainingAmount > 0 else { continue }
-
-            let fallbackTitle: String
-            switch sourceType {
-            case .debt:
-                fallbackTitle = String(format: "format_debt_id".localized, sourceId)
-            case .expense:
-                fallbackTitle = String(format: "format_expense_id".localized, sourceId)
-            case .expenseBundle:
-                fallbackTitle = String(format: "format_bundle_id".localized, sourceId)
-            }
-
-            let title = nonEmpty(item.title)
-                ?? nonEmpty(item.sourceTitle)
-                ?? fallbackTitle
-
-            let subtitle = nonEmpty(item.counterpartyFullName)
-                ?? nonEmpty(item.scopeTitle)
-                ?? item.scopeType?.title
-
-            let option = PayTargetOption(
-                sourceType: sourceType,
-                sourceId: sourceId,
-                title: title,
-                subtitle: subtitle,
-                remainingAmount: remainingAmount,
-                createdAt: item.createdAt
-            )
-
-            let key = option.id
-            if let existing = deduplicated[key] {
-                if option.remainingAmount > existing.remainingAmount {
-                    deduplicated[key] = option
-                }
-            } else {
-                deduplicated[key] = option
-            }
-        }
-
-        return deduplicated.values.sorted { lhs, rhs in
-            let leftDate = DateParser.parse(lhs.createdAt)
-            let rightDate = DateParser.parse(rhs.createdAt)
-            switch (leftDate, rightDate) {
-            case let (.some(left), .some(right)):
-                if left != right { return left > right }
-            case (.some, .none):
-                return true
-            case (.none, .some):
-                return false
-            case (.none, .none):
-                break
-            }
-
-            if lhs.remainingAmount != rhs.remainingAmount {
-                return lhs.remainingAmount > rhs.remainingAmount
-            }
-            return lhs.id < rhs.id
-        }
-    }
-
-    private func nonEmpty(_ value: String?) -> String? {
-        guard let value else { return nil }
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
-    }
-
-    private func matchesCurrentScope(_ item: MeBalanceItem) -> Bool {
-        guard let itemScopeType = item.scopeType, let itemScopeId = item.scopeId else {
-            return true
-        }
-
-        switch scope {
-        case .group(let groupId):
-            return itemScopeType == .group && itemScopeId == groupId
-        case .pair(let pairId):
-            return itemScopeType == .pair && itemScopeId == pairId
-        }
-    }
-
-    private func externalIntentStatusEndpoint(
-        paymentId: String,
-        method _: ExternalPaymentMethod?
-    ) -> APIEndpoints.Path {
-        // External intent status is canonicalized on /payments/intents/{id} for every method.
-        return .paymentIntent(paymentId: paymentId)
-    }
-
-    private func resolveExecuteIdempotencyKey(for fingerprint: ExecuteRequestFingerprint) -> String {
-        if pendingExecuteRequestFingerprint == fingerprint,
-           let existing = pendingExecuteIdempotencyKey {
-            return existing
-        }
-
-        let generated = UUID().uuidString
-        pendingExecuteRequestFingerprint = fingerprint
-        pendingExecuteIdempotencyKey = generated
-        return generated
-    }
-
-    private func clearPendingExecuteIdempotencyKey() {
-        pendingExecuteRequestFingerprint = nil
-        pendingExecuteIdempotencyKey = nil
-    }
 }
 
 #if DEBUG
@@ -357,20 +242,11 @@ extension PayViewModel {
             payCurrencyCode: payCurrencyCode,
             sourceCurrencyCode: sourceCurrencyCode
         )
-        return resolveExecuteIdempotencyKey(for: fingerprint)
+        return executeIdempotencyStore.resolve(for: fingerprint)
     }
 
     func debugClearExecuteIdempotencyKey() {
-        clearPendingExecuteIdempotencyKey()
+        executeIdempotencyStore.clear()
     }
 }
 #endif
-
-private struct ExecuteRequestFingerprint: Hashable {
-    let scope: ScopeContext
-    let amount: Int?
-    let mode: PayMode
-    let target: PayTarget?
-    let payCurrencyCode: String?
-    let sourceCurrencyCode: String?
-}
