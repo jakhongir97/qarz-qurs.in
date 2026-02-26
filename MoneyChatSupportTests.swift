@@ -371,6 +371,34 @@ struct MoneyChatSupportTests {
         #expect(label == "today".localized)
     }
 
+    @Test("time label parses current date with fractional seconds")
+    func testTimeLabelTodayWithFractionalSeconds() {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let now = formatter.string(from: Date())
+        let label = MoneyChatFormatSupport.timeLabel(
+            now,
+            todayLocalizationKey: "today",
+            yesterdayLocalizationKey: "yesterday"
+        )
+        #expect(label == "today".localized)
+    }
+
+    @Test("chat item sorter supports createdAt with fractional seconds")
+    func testSortedByCreatedAtAscendingWithFractionalSeconds() {
+        struct Item {
+            let id: String
+            let createdAt: String?
+        }
+
+        let items: [Item] = [
+            Item(id: "b", createdAt: "2025-01-01T12:00:00.500Z"),
+            Item(id: "a", createdAt: "2025-01-01T12:00:00Z")
+        ]
+        let sorted = MoneyChatFormatSupport.sortedByCreatedAtAscending(items) { $0.createdAt }
+        #expect(sorted.map(\.id) == ["a", "b"])
+    }
+
     @Test("target remaining amount returns only positive values")
     func testTargetRemainingAmount() {
         let options = [

@@ -62,9 +62,7 @@ enum MoneyChatFormatSupport {
     }
 
     static func parseDate(_ isoString: String?) -> Date? {
-        guard let isoString else { return nil }
-        let formatter = ISO8601DateFormatter()
-        return formatter.date(from: isoString)
+        DateParser.parse(isoString)
     }
 
     static func timeLabel(

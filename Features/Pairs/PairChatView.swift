@@ -36,13 +36,14 @@ struct PairChatView: View {
     }
 
     private var titleText: String {
-        if let other = viewModel.pair?.other?.fullName, !other.isEmpty {
-            return other
+        guard let pair = viewModel.pair else {
+            return "chat_default_name".localized
         }
-        if let users = viewModel.pair?.users, let other = users.first(where: { $0.id != viewModel.dueSummary?.actorId }) {
-            return other.fullName ?? "chat_default_name".localized
-        }
-        return "chat_default_name".localized
+
+        return MoneyChatFormatSupport.pairDisplayName(
+            pair,
+            currentUserId: currentUserId ?? viewModel.dueSummary?.actorId
+        )
     }
 
     private var chatSuggestion: String {
