@@ -181,6 +181,34 @@ struct MoneyChatSupportTests {
         #expect(settled.text == "settled".localized)
     }
 
+    @Test("draft-aware detail line returns draft text before net evaluation")
+    func testDraftAwareDetailLine() {
+        let config = MoneyChatDetailTextConfig(
+            positiveFormatKey: "you_are_owed",
+            negativeFormatKey: "you_owe",
+            settledKey: "settled"
+        )
+
+        let draft = MoneyChatDetailSupport.draftAwareDetailLine(
+            isDraft: true,
+            draftTextKey: "finalize_to_calculate",
+            netAmount: nil,
+            currencyCode: "USD",
+            textConfig: config
+        )
+        #expect(draft?.tone == .neutral)
+        #expect(draft?.text == "finalize_to_calculate".localized)
+
+        let nonDraft = MoneyChatDetailSupport.draftAwareDetailLine(
+            isDraft: false,
+            draftTextKey: "finalize_to_calculate",
+            netAmount: 500,
+            currencyCode: "USD",
+            textConfig: config
+        )
+        #expect(nonDraft?.tone == .positive)
+    }
+
     @Test("deduplicated tags keep first occurrence per user id")
     func testDeduplicatedParticipantTags() {
         let tags = [
@@ -267,6 +295,7 @@ struct MoneyChatSupportTests {
         #expect(MoneyChatPaymentSupport.currencyCode(from: obligations) == "USD")
         #expect(MoneyChatPaymentSupport.netAmount(from: obligations, userId: 8) == 600)
         #expect(MoneyChatPaymentSupport.netAmount(from: obligations, userId: 99) == nil)
+        #expect(MoneyChatPaymentSupport.participantUserIds(from: obligations) == [3, 8, 8, 3])
     }
 
     @Test("payable amount helpers prefer target remaining and repay exact fallback")
@@ -300,6 +329,63 @@ struct MoneyChatSupportTests {
             netAmount: { _, _ in 100 }
         )
         #expect(debtPayable == 4_200)
+    }
+
+    @Test("expense and debt net helpers keep fallback semantics")
+    func testExpenseAndDebtNetHelpers() throws {
+        let expense = try decodeExpense(
+            [
+                "id": 33,
+                "creator_id": 7,
+                "planned_amount": 4_000
+            ]
+        )
+        #expect(
+            MoneyChatPaymentSupport.expenseNetAmount(
+                expense: expense,
+                userId: 7,
+                displayAmount: 4_000,
+                shareAmount: 1_000
+            ) == 3_000
+        )
+
+        let debtWithObligations = try decodeDebt(
+            [
+                "id": 91,
+                "borrower_id": 7,
+                "obligations": [
+                    [
+                        "id": 1,
+                        "creditor_id": 7,
+                        "debtor_id": 10,
+                        "amount": 2_000
+                    ]
+                ]
+            ]
+        )
+        #expect(
+            MoneyChatPaymentSupport.debtNetAmount(
+                debt: debtWithObligations,
+                userId: 7,
+                totalAmount: 999,
+                allowNonParticipantFallback: false
+            ) == 2_000
+        )
+
+        let debtWithoutObligations = try decodeDebt(
+            [
+                "id": 92,
+                "borrower_id": 7
+            ]
+        )
+        #expect(
+            MoneyChatPaymentSupport.debtNetAmount(
+                debt: debtWithoutObligations,
+                userId: 11,
+                totalAmount: 3_500,
+                allowNonParticipantFallback: true
+            ) == -3_500
+        )
     }
 
     private func decodeExpense(_ payload: [String: Any]) throws -> Expense {

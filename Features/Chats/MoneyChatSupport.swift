@@ -185,6 +185,20 @@ enum MoneyChatDetailSupport {
         }
         return MoneyChatDetail(text: textConfig.settledKey.localized, tone: .neutral)
     }
+
+    static func draftAwareDetailLine(
+        isDraft: Bool,
+        draftTextKey: String,
+        netAmount: Int?,
+        currencyCode: String?,
+        textConfig: MoneyChatDetailTextConfig
+    ) -> MoneyChatDetail? {
+        if isDraft {
+            return MoneyChatDetail(text: draftTextKey.localized, tone: .neutral)
+        }
+        guard let netAmount else { return nil }
+        return detailLine(for: netAmount, currencyCode: currencyCode, textConfig: textConfig)
+    }
 }
 
 struct MoneyChatTargetedPayDefaults {
@@ -236,6 +250,20 @@ enum MoneyChatPaymentSupport {
         return involved ? net : nil
     }
 
+    static func participantUserIds(from obligations: [ObligationSnapshot]?) -> [Int] {
+        guard let obligations, !obligations.isEmpty else { return [] }
+        return obligations.flatMap { obligation -> [Int] in
+            var ids: [Int] = []
+            if let debtorId = obligation.debtorId ?? obligation.fromUserId {
+                ids.append(debtorId)
+            }
+            if let creditorId = obligation.creditorId ?? obligation.toUserId {
+                ids.append(creditorId)
+            }
+            return ids
+        }
+    }
+
     static func currencyCode(from obligations: [ObligationSnapshot]?) -> String? {
         guard let obligations else { return nil }
         let codes = Set(obligations.compactMap { MoneyCodec.normalizedCurrencyCode($0.currencyCode) })
@@ -266,6 +294,36 @@ enum MoneyChatPaymentSupport {
             return allowNonParticipantFallback ? -totalAmount : nil
         }
         return -totalAmount
+    }
+
+    static func expenseNetAmount(
+        expense: Expense,
+        userId: Int,
+        displayAmount: Int,
+        shareAmount: Int?
+    ) -> Int? {
+        if let obligations = expense.obligations, !obligations.isEmpty {
+            return netAmount(from: obligations, userId: userId)
+        }
+        guard displayAmount > 0, let shareAmount else { return nil }
+        return expense.creatorId == userId ? displayAmount - shareAmount : -shareAmount
+    }
+
+    static func debtNetAmount(
+        debt: Debt,
+        userId: Int,
+        totalAmount: Int,
+        allowNonParticipantFallback: Bool
+    ) -> Int? {
+        if let obligations = debt.obligations, !obligations.isEmpty {
+            return netAmount(from: obligations, userId: userId)
+        }
+        return debtNetAmountWithoutObligations(
+            debt: debt,
+            userId: userId,
+            totalAmount: totalAmount,
+            allowNonParticipantFallback: allowNonParticipantFallback
+        )
     }
 
     static func targetedPayDefaults(

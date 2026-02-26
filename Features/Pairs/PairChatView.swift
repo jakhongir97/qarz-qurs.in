@@ -385,12 +385,10 @@ struct PairChatView: View {
 
     private func expenseDetail(for expense: Expense) -> MoneyChatDetail? {
         guard let currentUserId else { return nil }
-        if expense.status == .draft {
-            return MoneyChatDetail(text: "finalize_to_calculate".localized, tone: .neutral)
-        }
-        guard let net = netAmount(for: expense, userId: currentUserId) else { return nil }
-        return MoneyChatDetailSupport.detailLine(
-            for: net,
+        return MoneyChatDetailSupport.draftAwareDetailLine(
+            isDraft: expense.status == .draft,
+            draftTextKey: "finalize_to_calculate",
+            netAmount: netAmount(for: expense, userId: currentUserId),
             currencyCode: MoneyChatPaymentSupport.expenseCurrencyCode(expense),
             textConfig: MoneyChatDetailTextConfig(
                 positiveFormatKey: "you_are_owed",
@@ -402,12 +400,10 @@ struct PairChatView: View {
 
     private func debtDetail(for debt: Debt) -> MoneyChatDetail? {
         guard let currentUserId else { return nil }
-        if debt.status == .draft {
-            return MoneyChatDetail(text: "finalize_to_calculate".localized, tone: .neutral)
-        }
-        guard let net = netAmount(for: debt, userId: currentUserId) else { return nil }
-        return MoneyChatDetailSupport.detailLine(
-            for: net,
+        return MoneyChatDetailSupport.draftAwareDetailLine(
+            isDraft: debt.status == .draft,
+            draftTextKey: "finalize_to_calculate",
+            netAmount: netAmount(for: debt, userId: currentUserId),
             currencyCode: MoneyChatPaymentSupport.debtCurrencyCode(debt),
             textConfig: MoneyChatDetailTextConfig(
                 positiveFormatKey: "you_are_owed",
@@ -430,16 +426,7 @@ struct PairChatView: View {
                 participantTag(userId: participant.userId, preferredName: participant.fullName)
             }
         } else if let obligations = expense.obligations, !obligations.isEmpty {
-            let ids = obligations.flatMap { obligation -> [Int] in
-                var ids: [Int] = []
-                if let debtorId = obligation.debtorId ?? obligation.fromUserId {
-                    ids.append(debtorId)
-                }
-                if let creditorId = obligation.creditorId ?? obligation.toUserId {
-                    ids.append(creditorId)
-                }
-                return ids
-            }
+            let ids = MoneyChatPaymentSupport.participantUserIds(from: obligations)
             tags = ids.map { participantTag(userId: $0, preferredName: nil) }
         } else {
             var fallbackIds: [Int] = [expense.creatorId]
@@ -502,20 +489,16 @@ struct PairChatView: View {
     }
 
     private func netAmount(for expense: Expense, userId: Int) -> Int? {
-        if let obligations = expense.obligations, !obligations.isEmpty {
-            return netAmount(from: obligations, userId: userId)
-        }
-        let total = expenseDisplayAmount(expense)
-        guard total > 0 else { return nil }
-        guard let share = expenseShareAmount(expense, userId: userId) else { return nil }
-        return expense.creatorId == userId ? total - share : -share
+        MoneyChatPaymentSupport.expenseNetAmount(
+            expense: expense,
+            userId: userId,
+            displayAmount: expenseDisplayAmount(expense),
+            shareAmount: expenseShareAmount(expense, userId: userId)
+        )
     }
 
     private func netAmount(for debt: Debt, userId: Int) -> Int? {
-        if let obligations = debt.obligations, !obligations.isEmpty {
-            return netAmount(from: obligations, userId: userId)
-        }
-        return MoneyChatPaymentSupport.debtNetAmountWithoutObligations(
+        MoneyChatPaymentSupport.debtNetAmount(
             debt: debt,
             userId: userId,
             totalAmount: debtDisplayAmount(debt),
@@ -533,10 +516,6 @@ struct PairChatView: View {
             return total / participants.count
         }
         return total / 2
-    }
-
-    private func netAmount(from obligations: [ObligationSnapshot], userId: Int) -> Int? {
-        MoneyChatPaymentSupport.netAmount(from: obligations, userId: userId)
     }
 
     private func payableAmount(for expense: Expense) -> Int? {
