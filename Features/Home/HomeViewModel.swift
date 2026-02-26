@@ -152,18 +152,7 @@ class HomeViewModel: ObservableObject {
 
         var netByCurrencySummaryText: String? {
             let merged = Self.netByCurrency(receive: receiveByCurrency, pay: payByCurrency)
-            guard !merged.isEmpty else { return nil }
-
-            let parts = merged
-                .sorted { lhs, rhs in CurrencyDisplaySupport.codeSort(lhs.key, rhs.key) }
-                .map { code, amount -> String in
-                    let sign = amount > 0 ? "+" : "-"
-                    let absoluteAmount = Swift.abs(amount)
-                    let text = MoneyCodec.currencyString(fromMinorUnits: absoluteAmount, code: code)
-                    return "\(sign)\(text)"
-                }
-
-            return parts.joined(separator: " • ")
+            return MoneyChatBalanceSupport.byCurrencySummaryText(netByCurrency: merged)
         }
 
         var overallByViewSummaryText: String? {
@@ -197,16 +186,10 @@ class HomeViewModel: ObservableObject {
         }
 
         private static func netByCurrency(receive: [String: Int], pay: [String: Int]) -> [String: Int] {
-            var net: [String: Int] = [:]
-
-            for (code, value) in receive where value != 0 {
-                net[code, default: 0] += value
-            }
-            for (code, value) in pay where value != 0 {
-                net[code, default: 0] -= value
-            }
-
-            return net.filter { $0.value != 0 }
+            MoneyChatBalanceSupport.netByCurrency(
+                takesByCurrency: receive,
+                owesByCurrency: pay
+            )
         }
 
     }

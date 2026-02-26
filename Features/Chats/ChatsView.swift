@@ -248,17 +248,10 @@ struct ChatsView: View {
         let owes = owes ?? [:]
         guard !takes.isEmpty || !owes.isEmpty else { return nil }
 
-        var netByCurrency: [String: Int] = [:]
-
-        for (code, amount) in takes where amount != 0 {
-            netByCurrency[code, default: 0] += amount
-        }
-
-        for (code, amount) in owes where amount != 0 {
-            netByCurrency[code, default: 0] -= amount
-        }
-
-        netByCurrency = netByCurrency.filter { $0.value != 0 }
+        let netByCurrency = MoneyChatBalanceSupport.netByCurrency(
+            takesByCurrency: takes,
+            owesByCurrency: owes
+        )
         guard !netByCurrency.isEmpty else {
             return ChatListSummary(text: "settled".localized, color: .secondary)
         }
@@ -281,7 +274,7 @@ struct ChatsView: View {
         }
 
         return ChatListSummary(
-            text: signedCurrencySummary(from: netByCurrency),
+            text: MoneyChatBalanceSupport.byCurrencySummaryText(netByCurrency: netByCurrency) ?? "settled".localized,
             color: .secondary
         )
     }
@@ -295,19 +288,6 @@ struct ChatsView: View {
                 MoneyCodec.currencyString(fromMinorUnits: Swift.abs(amount), code: code)
             }
             .joined(separator: " + ")
-    }
-
-    private func signedCurrencySummary(from amountsByCurrency: [String: Int]) -> String {
-        amountsByCurrency
-            .sorted { lhs, rhs in
-                CurrencyDisplaySupport.codeSort(lhs.key, rhs.key)
-            }
-            .map { code, amount in
-                let sign = amount > 0 ? "+" : "-"
-                let text = MoneyCodec.currencyString(fromMinorUnits: Swift.abs(amount), code: code)
-                return "\(sign)\(text)"
-            }
-            .joined(separator: " • ")
     }
 
     private func formatMinorCurrency(_ minorAmount: Int) -> String {
