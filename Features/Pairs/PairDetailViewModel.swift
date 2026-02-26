@@ -17,14 +17,17 @@ class PairDetailViewModel: ObservableObject {
     private var hasQueuedDetailsRefresh = false
     let realtimeRefreshDebounceNanoseconds: UInt64
     var onRealtimeRefreshOverride: ((ScopeUpdatedEvent) async -> Void)?
+    private let apiClient: APIClient
     private let pageSize = 40
     private let maxPages = 20
 
     init(
         pairId: Int,
+        apiClient: APIClient = .shared,
         realtimeRefreshDebounceNanoseconds: UInt64 = 300_000_000
     ) {
         self.pairId = pairId
+        self.apiClient = apiClient
         self.realtimeRefreshDebounceNanoseconds = realtimeRefreshDebounceNanoseconds
         observeRealtimeScopeUpdates()
     }
@@ -46,7 +49,7 @@ class PairDetailViewModel: ObservableObject {
             errorMessage = nil
 
             async let pairResult: Result<PairEnvelope, Error> = requestResult {
-                try await APIClient.shared.request(.pair(id: self.pairId))
+                try await self.apiClient.request(.pair(id: self.pairId))
             }
             async let expensesResult: Result<[Expense], Error> = requestResult {
                 try await self.fetchAllPairExpenses()
@@ -55,7 +58,7 @@ class PairDetailViewModel: ObservableObject {
                 try await self.fetchAllPairDebts()
             }
             async let dueResult: Result<APIResponse<PairDueSummary>, Error> = requestResult {
-                try await APIClient.shared.request(.pairDue(pairId: self.pairId))
+                try await self.apiClient.request(.pairDue(pairId: self.pairId))
             }
 
             var collectedErrors: [String] = []
@@ -149,7 +152,7 @@ class PairDetailViewModel: ObservableObject {
 
     private func refreshPairSnapshot() async -> Bool {
         do {
-            let pairEnvelope: PairEnvelope = try await APIClient.shared.request(.pair(id: pairId))
+            let pairEnvelope: PairEnvelope = try await apiClient.request(.pair(id: pairId))
             pair = pairEnvelope.pair
             return true
         } catch {
@@ -180,7 +183,7 @@ class PairDetailViewModel: ObservableObject {
 
     private func refreshDueSummarySnapshot() async -> Bool {
         do {
-            let dueEnvelope: APIResponse<PairDueSummary> = try await APIClient.shared.request(.pairDue(pairId: pairId))
+            let dueEnvelope: APIResponse<PairDueSummary> = try await apiClient.request(.pairDue(pairId: pairId))
             dueSummary = dueEnvelope.data
             return true
         } catch {
@@ -234,7 +237,7 @@ class PairDetailViewModel: ObservableObject {
 
     private func fetchAllPairExpenses() async throws -> [Expense] {
         try await PaginationSupport.collectAllPages(pageSize: pageSize, maxPages: maxPages) { page, perPage in
-            let response: ExpenseListResponse = try await APIClient.shared.request(
+            let response: ExpenseListResponse = try await apiClient.request(
                 .listPairExpenses(pairId: pairId, page: page, perPage: perPage)
             )
             return PaginationSupport.Page(
@@ -246,7 +249,7 @@ class PairDetailViewModel: ObservableObject {
 
     private func fetchAllPairDebts() async throws -> [Debt] {
         try await PaginationSupport.collectAllPages(pageSize: pageSize, maxPages: maxPages) { page, perPage in
-            let response: DebtListResponse = try await APIClient.shared.request(
+            let response: DebtListResponse = try await apiClient.request(
                 .listPairDebts(pairId: pairId, page: page, perPage: perPage)
             )
             return PaginationSupport.Page(
