@@ -79,46 +79,21 @@ struct PayFlowView: View {
     }
 
     private var isNothingToPayState: Bool {
-        if let preview = viewModel.preview, preview.amountLeft <= 0 {
-            return true
-        }
-        if let preview = viewModel.preview, preview.totalAllocated <= 0 {
-            return true
-        }
-
-        guard let error = viewModel.errorMessage?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased() else {
-            return false
-        }
-
-        return error.contains("nothing to pay")
-            || error.contains("nothing left to pay")
-            || error.contains("nothing_to_pay")
-            || error.contains("payment.nothing_to_pay")
+        PayFlowFeedbackSupport.isNothingToPay(
+            preview: viewModel.preview,
+            errorMessage: viewModel.errorMessage
+        )
     }
 
     private var visibleErrorMessage: String? {
-        if isNothingToPayState {
-            return nil
-        }
-        guard let error = viewModel.errorMessage?
-            .trimmingCharacters(in: .whitespacesAndNewlines),
-            !error.isEmpty else {
-            return nil
-        }
-        return error
+        PayFlowFeedbackSupport.visibleErrorMessage(
+            errorMessage: viewModel.errorMessage,
+            isNothingToPayState: isNothingToPayState
+        )
     }
 
     private var currencyOptions: [String] {
-        let parsed = supportedCurrencyCodesStorage
-            .split(separator: ",")
-            .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines).uppercased() }
-            .filter { !$0.isEmpty }
-        if parsed.isEmpty {
-            return ["UZS", "USD"]
-        }
-        return Array(Set(parsed)).sorted()
+        PayFlowCurrencySupport.currencyOptions(from: supportedCurrencyCodesStorage)
     }
 
     init(
@@ -334,16 +309,11 @@ struct PayFlowView: View {
         }
     }
 
-    private func targetDescription(for allocation: PayAllocation) -> String {
-        switch allocation.sourceType {
-        case .debt: return String(format: "format_debt_id".localized, allocation.sourceId)
-        case .expense: return String(format: "format_expense_id".localized, allocation.sourceId)
-        case .expenseBundle: return String(format: "format_bundle_id".localized, allocation.sourceId)
-        }
-    }
-
     private var filteredTargetOptions: [PayTargetOption] {
-        viewModel.targetOptions.filter { $0.sourceType == targetType }
+        PayFlowTargetSupport.filteredOptions(
+            targetOptions: viewModel.targetOptions,
+            targetType: targetType
+        )
     }
 
     private var selectedTargetOption: PayTargetOption? {
@@ -352,38 +322,33 @@ struct PayFlowView: View {
     }
 
     private func syncSelectedTargetOption() {
-        let options = filteredTargetOptions
-        guard !options.isEmpty else {
-            selectedTargetOptionId = nil
-            return
-        }
-
-        if let selectedTargetOptionId,
-           options.contains(where: { $0.id == selectedTargetOptionId }) {
-            return
-        }
-
-        selectedTargetOptionId = options.first?.id
+        selectedTargetOptionId = PayFlowTargetSupport.syncedSelectedTargetOptionId(
+            selectedTargetOptionId: selectedTargetOptionId,
+            filteredTargetOptions: filteredTargetOptions
+        )
     }
-
-
 
     private func runPreview() async {
         guard !viewModel.isLoading else { return }
         let target = makeTargetIfNeeded()
-        let amountResolution = requestAmountForCurrentMode(
+        let amountResolution = PayFlowAmountSupport.requestAmount(
+            mode: mode,
+            amountText: amountText,
             target: target,
             requiresAmountForAllMode: executionChannel.requiresAmountForAllMode
         )
-        guard case let .value(requestAmount) = amountResolution else { return }
-
-        _ = await viewModel.previewPay(
-            amount: requestAmount,
-            mode: mode,
-            target: target,
-            payCurrencyCode: selectedPayCurrencyCode,
-            sourceCurrencyCode: selectedSourceCurrencyCode
-        )
+        switch amountResolution {
+        case .value(let requestAmount):
+            _ = await viewModel.previewPay(
+                amount: requestAmount,
+                mode: mode,
+                target: target,
+                payCurrencyCode: selectedPayCurrencyCode,
+                sourceCurrencyCode: selectedSourceCurrencyCode
+            )
+        case .invalid(let messageKey):
+            viewModel.errorMessage = messageKey.localized
+        }
     }
 
     private func runExecute() async {
@@ -398,11 +363,20 @@ struct PayFlowView: View {
             return
         }
 
-        let amountResolution = requestAmountForCurrentMode(
+        let amountResolution = PayFlowAmountSupport.requestAmount(
+            mode: mode,
+            amountText: amountText,
             target: target,
             requiresAmountForAllMode: executionChannel.requiresAmountForAllMode
         )
-        guard case let .value(requestAmount) = amountResolution else { return }
+        let requestAmount: Int?
+        switch amountResolution {
+        case .value(let value):
+            requestAmount = value
+        case .invalid(let messageKey):
+            viewModel.errorMessage = messageKey.localized
+            return
+        }
 
         let previewSucceeded = await viewModel.previewPay(
             amount: requestAmount,
@@ -466,57 +440,20 @@ struct PayFlowView: View {
         return selectedTargetOption.target
     }
 
-    private enum RequestAmountResolution {
-        case value(Int?)
-        case invalid
-    }
-
-    private func requestAmountForCurrentMode(target: PayTarget?, requiresAmountForAllMode: Bool) -> RequestAmountResolution {
-        let parsedAmount = MoneyCodec.minorUnits(fromMajorString: amountText)
-
-        if mode == .target {
-            guard target != nil else {
-                viewModel.errorMessage = "error_select_target".localized
-                return .invalid
-            }
-            guard let parsedAmount, parsedAmount > 0 else {
-                viewModel.errorMessage = "enter_valid_amount".localized
-                return .invalid
-            }
-            return .value(parsedAmount)
-        }
-
-        if let parsedAmount {
-            guard parsedAmount > 0 else {
-                viewModel.errorMessage = "error_enter_amount".localized
-                return .invalid
-            }
-            return .value(parsedAmount)
-        }
-
-        if requiresAmountForAllMode {
-            viewModel.errorMessage = "error_enter_amount".localized
-            return .invalid
-        }
-
-        // Unified /api/pay supports mode=all without amount.
-        return .value(nil)
-    }
-
     private func formatCurrency(_ amount: Int, code: String = "UZS") -> String {
         MoneyCodec.currencyString(fromMinorUnits: amount, code: code)
     }
 
     private func label(for allocation: PayAllocation) -> String {
-        targetDescription(for: allocation)
+        PayFlowTargetSupport.targetDescription(for: allocation)
     }
 
     private var selectedPayCurrencyCode: String? {
-        payCurrencySelection == "DEFAULT" ? nil : MoneyCodec.normalizedCurrencyCode(payCurrencySelection)
+        PayFlowCurrencySupport.selectedPayCurrencyCode(from: payCurrencySelection)
     }
 
     private var selectedSourceCurrencyCode: String? {
-        sourceCurrencySelection == "AUTO" ? nil : MoneyCodec.normalizedCurrencyCode(sourceCurrencySelection)
+        PayFlowCurrencySupport.selectedSourceCurrencyCode(from: sourceCurrencySelection)
     }
 
     private func restartExternalIntentStatusPollingIfNeeded() {

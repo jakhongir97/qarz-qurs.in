@@ -127,8 +127,137 @@ struct PaymentsFlowTests {
         #expect(!ExternalIntentStatusClassifier.isTerminal(nil))
     }
 
+    @Test("Pay flow amount support validates target mode and optional all mode")
+    func testPayFlowAmountSupportValidation() {
+        let missingTarget = PayFlowAmountSupport.requestAmount(
+            mode: .target,
+            amountText: "10",
+            target: nil,
+            requiresAmountForAllMode: false
+        )
+        #expect(missingTarget == .invalid(messageKey: "error_select_target"))
+
+        let invalidTargetAmount = PayFlowAmountSupport.requestAmount(
+            mode: .target,
+            amountText: "0",
+            target: PayTarget(sourceType: .debt, sourceId: 1),
+            requiresAmountForAllMode: false
+        )
+        #expect(invalidTargetAmount == .invalid(messageKey: "enter_valid_amount"))
+
+        let optionalAll = PayFlowAmountSupport.requestAmount(
+            mode: .all,
+            amountText: "",
+            target: nil,
+            requiresAmountForAllMode: false
+        )
+        #expect(optionalAll == .value(nil))
+
+        let requiredAll = PayFlowAmountSupport.requestAmount(
+            mode: .all,
+            amountText: "",
+            target: nil,
+            requiresAmountForAllMode: true
+        )
+        #expect(requiredAll == .invalid(messageKey: "error_enter_amount"))
+    }
+
+    @Test("Pay flow target support syncs selected option with filtered list")
+    func testPayFlowTargetSupportSyncSelection() {
+        let options: [PayTargetOption] = [
+            .init(
+                sourceType: .expense,
+                sourceId: 10,
+                title: "Expense #10",
+                subtitle: nil,
+                remainingAmount: 1_000,
+                createdAt: nil
+            ),
+            .init(
+                sourceType: .debt,
+                sourceId: 20,
+                title: "Debt #20",
+                subtitle: nil,
+                remainingAmount: 2_000,
+                createdAt: nil
+            )
+        ]
+
+        let filtered = PayFlowTargetSupport.filteredOptions(
+            targetOptions: options,
+            targetType: .expense
+        )
+        #expect(filtered.count == 1)
+        #expect(filtered.first?.sourceId == 10)
+
+        let kept = PayFlowTargetSupport.syncedSelectedTargetOptionId(
+            selectedTargetOptionId: filtered.first?.id,
+            filteredTargetOptions: filtered
+        )
+        #expect(kept == filtered.first?.id)
+
+        let fallback = PayFlowTargetSupport.syncedSelectedTargetOptionId(
+            selectedTargetOptionId: "missing-id",
+            filteredTargetOptions: filtered
+        )
+        #expect(fallback == filtered.first?.id)
+
+        let cleared = PayFlowTargetSupport.syncedSelectedTargetOptionId(
+            selectedTargetOptionId: filtered.first?.id,
+            filteredTargetOptions: []
+        )
+        #expect(cleared == nil)
+    }
+
+    @Test("Pay flow feedback support recognizes nothing-to-pay and hides redundant error")
+    func testPayFlowFeedbackSupportNothingToPay() throws {
+        let preview = try decodedPreview(totalAllocated: 0, amountLeft: 0)
+        #expect(
+            PayFlowFeedbackSupport.isNothingToPay(
+                preview: preview,
+                errorMessage: "server says nothing_to_pay"
+            )
+        )
+
+        let hiddenError = PayFlowFeedbackSupport.visibleErrorMessage(
+            errorMessage: "payment.nothing_to_pay",
+            isNothingToPayState: true
+        )
+        #expect(hiddenError == nil)
+
+        let visibleError = PayFlowFeedbackSupport.visibleErrorMessage(
+            errorMessage: "validation_failed",
+            isNothingToPayState: false
+        )
+        #expect(visibleError == "validation_failed")
+    }
+
+    @Test("Pay flow currency support parses and normalizes supported codes")
+    func testPayFlowCurrencySupportParsingAndSelection() {
+        let parsed = PayFlowCurrencySupport.currencyOptions(from: " usd , UZS,usd,, EUR ")
+        #expect(parsed == ["EUR", "USD", "UZS"])
+
+        let defaultFallback = PayFlowCurrencySupport.currencyOptions(from: " , ")
+        #expect(defaultFallback == ["UZS", "USD"])
+
+        #expect(PayFlowCurrencySupport.selectedPayCurrencyCode(from: "DEFAULT") == nil)
+        #expect(PayFlowCurrencySupport.selectedPayCurrencyCode(from: "usd") == "USD")
+        #expect(PayFlowCurrencySupport.selectedSourceCurrencyCode(from: "AUTO") == nil)
+        #expect(PayFlowCurrencySupport.selectedSourceCurrencyCode(from: "uzs") == "UZS")
+    }
+
     private func encodedJSONObject<T: Encodable>(from value: T) throws -> [String: Any] {
         let data = try JSONEncoder().encode(value)
         return try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    }
+
+    private func decodedPreview(totalAllocated: Int, amountLeft: Int) throws -> PayPreviewResult {
+        let payload: [String: Any] = [
+            "allocations": [],
+            "total_allocated": totalAllocated,
+            "amount_left": amountLeft
+        ]
+        let data = try JSONSerialization.data(withJSONObject: payload)
+        return try JSONDecoder().decode(PayPreviewResult.self, from: data)
     }
 }
