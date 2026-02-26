@@ -10,32 +10,19 @@ class GroupsViewModel: ObservableObject {
     @Published var errorMessage: String?
     @Published private(set) var hasLoaded = false
 
-    private static var cachedGroups: [AppGroup] = []
-    private static var cachedBalanceByGroupId: [Int: (owes: Int, gets: Int)] = [:]
-    private static var cacheTimestamp: Date?
-    private static var cacheSessionSignature: String?
-    private static let cacheTTL: TimeInterval = 45
+    private struct CachePayload {
+        let groups: [AppGroup]
+        let balanceByGroupId: [Int: (owes: Int, gets: Int)]
+    }
+
+    private static var cache = SessionScopedValueCache<CachePayload>(ttl: 45)
     private let pageSize = 40
     private let maxPages = 20
     private let apiClient: APIClient
     private let tokenStore: SessionTokenStore
 
     static func clearCache() {
-        cachedGroups = []
-        cachedBalanceByGroupId = [:]
-        cacheTimestamp = nil
-        cacheSessionSignature = nil
-    }
-
-    private func activeSessionSignature() -> String {
-        let token = tokenStore.getToken()?
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard !token.isEmpty else { return "__no_token__" }
-        return String(token.hashValue)
-    }
-
-    private func cacheBelongsToActiveSession() -> Bool {
-        Self.cacheSessionSignature == activeSessionSignature()
+        cache.clear()
     }
 
     init(
@@ -44,9 +31,10 @@ class GroupsViewModel: ObservableObject {
     ) {
         self.apiClient = apiClient
         self.tokenStore = tokenStore
-        if cacheBelongsToActiveSession(), !Self.cachedGroups.isEmpty {
-            groups = Self.cachedGroups
-            balanceByGroupId = Self.cachedBalanceByGroupId
+        if let cached = Self.cache.valueIfSessionMatches(tokenStore: tokenStore),
+           !cached.groups.isEmpty {
+            groups = cached.groups
+            balanceByGroupId = cached.balanceByGroupId
             hasLoaded = true
         }
     }
@@ -54,9 +42,7 @@ class GroupsViewModel: ObservableObject {
     func fetchGroups(forceRefresh: Bool = false) async {
         if !forceRefresh,
            hasLoaded,
-           cacheBelongsToActiveSession(),
-           let cacheTimestamp = Self.cacheTimestamp,
-           Date().timeIntervalSince(cacheTimestamp) < Self.cacheTTL {
+           Self.cache.valueIfValid(tokenStore: tokenStore) != nil {
             return
         }
 
@@ -69,10 +55,10 @@ class GroupsViewModel: ObservableObject {
             self.groups = fetchedGroups
             self.balanceByGroupId = balances
             self.hasLoaded = true
-            Self.cachedGroups = fetchedGroups
-            Self.cachedBalanceByGroupId = balances
-            Self.cacheTimestamp = Date()
-            Self.cacheSessionSignature = activeSessionSignature()
+            Self.cache.save(
+                CachePayload(groups: fetchedGroups, balanceByGroupId: balances),
+                tokenStore: tokenStore
+            )
             isLoading = false
         } catch {
             isLoading = false
@@ -95,10 +81,10 @@ class GroupsViewModel: ObservableObject {
                 balanceByGroupId[response.data.id] = balance
             }
             self.hasLoaded = true
-            Self.cachedGroups = self.groups
-            Self.cachedBalanceByGroupId = balanceByGroupId
-            Self.cacheTimestamp = Date()
-            Self.cacheSessionSignature = activeSessionSignature()
+            Self.cache.save(
+                CachePayload(groups: self.groups, balanceByGroupId: balanceByGroupId),
+                tokenStore: tokenStore
+            )
             isLoading = false
             return true
         } catch {
