@@ -20,12 +20,17 @@ class GroupDetailViewModel: ObservableObject {
     private var hasQueuedDetailsRefresh = false
     let realtimeRefreshDebounceNanoseconds: UInt64
     var onRealtimeRefreshOverride: ((ScopeUpdatedEvent) async -> Void)?
+    private let apiClient: APIClient
+    private let pageSize = 40
+    private let maxPages = 20
     
     init(
         groupId: Int,
+        apiClient: APIClient = .shared,
         realtimeRefreshDebounceNanoseconds: UInt64 = 300_000_000
     ) {
         self.groupId = groupId
+        self.apiClient = apiClient
         self.realtimeRefreshDebounceNanoseconds = realtimeRefreshDebounceNanoseconds
         observeRealtimeScopeUpdates()
     }
@@ -39,7 +44,7 @@ class GroupDetailViewModel: ObservableObject {
         
         do {
             let body = ["user_ids": userIds]
-            try await APIClient.shared.requestVoid(.addGroupMembers(groupId: groupId), method: "POST", body: body)
+            try await apiClient.requestVoid(.addGroupMembers(groupId: groupId), method: "POST", body: body)
             await fetchGroupDetails()
             isLoading = false
             return true
@@ -53,7 +58,7 @@ class GroupDetailViewModel: ObservableObject {
         isLoading = true
         
         do {
-            try await APIClient.shared.requestVoid(.leaveGroup(groupId: groupId), method: "POST")
+            try await apiClient.requestVoid(.leaveGroup(groupId: groupId), method: "POST")
             isLoading = false
             return true
         } catch {
@@ -66,7 +71,7 @@ class GroupDetailViewModel: ObservableObject {
         isLoading = true
 
         do {
-            try await APIClient.shared.requestVoid(.archiveGroup(groupId: groupId), method: "POST")
+            try await apiClient.requestVoid(.archiveGroup(groupId: groupId), method: "POST")
             isLoading = false
             return true
         } catch {
@@ -106,8 +111,8 @@ class GroupDetailViewModel: ObservableObject {
     
     func fetchExpenses() async {
         do {
-            let response: ExpenseListResponse = try await APIClient.shared.request(.listExpenses(groupId: groupId))
-            self.expenses = await enrichExpensesIfNeeded(response.data)
+            let summaries = try await fetchAllGroupExpenses()
+            self.expenses = await enrichExpensesIfNeeded(summaries)
         } catch {
             print("Failed to fetch expenses: \(error)")
         }
@@ -115,8 +120,7 @@ class GroupDetailViewModel: ObservableObject {
     
     func fetchDebts() async {
         do {
-            let response: DebtListResponse = try await APIClient.shared.request(.listDebts(groupId: groupId))
-            self.debts = response.data
+            self.debts = try await fetchAllGroupDebts()
         } catch {
             print("Failed to fetch debts: \(error)")
         }
@@ -124,8 +128,7 @@ class GroupDetailViewModel: ObservableObject {
     
     func fetchBundles() async {
         do {
-            let response: BundleListResponse = try await APIClient.shared.request(.listBundles(groupId: groupId))
-            self.bundles = response.data
+            self.bundles = try await fetchAllGroupBundles()
         } catch {
             print("Failed to fetch bundles: \(error)")
         }
@@ -186,7 +189,7 @@ class GroupDetailViewModel: ObservableObject {
     }
 
     private func fetchGroupSnapshot() async throws -> AppGroup {
-        let groupResponse: GroupResponse = try await APIClient.shared.request(.group(id: groupId))
+        let groupResponse: GroupResponse = try await apiClient.request(.group(id: groupId))
         let snapshot = groupResponse.data
         group = snapshot
         return snapshot
@@ -203,7 +206,7 @@ class GroupDetailViewModel: ObservableObject {
 
     private func fetchMembers(fallbackMembers: [GroupMember]) async {
         do {
-            let membersResponse: GroupMemberListResponse = try await APIClient.shared.request(.groupMembers(groupId: groupId))
+            let membersResponse: GroupMemberListResponse = try await apiClient.request(.groupMembers(groupId: groupId))
             members = mergedMembers(primary: membersResponse.data, fallback: fallbackMembers)
         } catch {
             if members.isEmpty, !fallbackMembers.isEmpty {
@@ -259,7 +262,7 @@ class GroupDetailViewModel: ObservableObject {
                 let groupId = self.groupId
                 group.addTask {
                     do {
-                        let response: GroupExpensePayloadResponse = try await APIClient.shared.request(
+                        let response: GroupExpensePayloadResponse = try await self.apiClient.request(
                             .expense(groupId: groupId, expenseId: expenseId)
                         )
                         return (expenseId, response.data)
@@ -280,6 +283,84 @@ class GroupDetailViewModel: ObservableObject {
         return summaries.map { summary in
             detailsById[summary.id] ?? summary
         }
+    }
+
+    private func fetchAllGroupExpenses() async throws -> [Expense] {
+        var merged: [Expense] = []
+        var seenIDs = Set<Int>()
+        var page = 1
+
+        while page <= maxPages {
+            let response: ExpenseListResponse = try await apiClient.request(
+                .listExpenses(groupId: groupId, page: page, perPage: pageSize)
+            )
+            let appendedCount = PaginationSupport.appendUnique(response.data, to: &merged, seenIDs: &seenIDs)
+            let hasMore = PaginationSupport.resolveHasMore(
+                pagination: response.pagination,
+                fetchedCount: response.data.count,
+                appendedCount: appendedCount,
+                page: page,
+                pageSize: pageSize
+            )
+            if !hasMore {
+                break
+            }
+            page += 1
+        }
+
+        return merged
+    }
+
+    private func fetchAllGroupDebts() async throws -> [Debt] {
+        var merged: [Debt] = []
+        var seenIDs = Set<Int>()
+        var page = 1
+
+        while page <= maxPages {
+            let response: DebtListResponse = try await apiClient.request(
+                .listDebts(groupId: groupId, page: page, perPage: pageSize)
+            )
+            let appendedCount = PaginationSupport.appendUnique(response.data, to: &merged, seenIDs: &seenIDs)
+            let hasMore = PaginationSupport.resolveHasMore(
+                pagination: response.pagination,
+                fetchedCount: response.data.count,
+                appendedCount: appendedCount,
+                page: page,
+                pageSize: pageSize
+            )
+            if !hasMore {
+                break
+            }
+            page += 1
+        }
+
+        return merged
+    }
+
+    private func fetchAllGroupBundles() async throws -> [ExpenseBundle] {
+        var merged: [ExpenseBundle] = []
+        var seenIDs = Set<Int>()
+        var page = 1
+
+        while page <= maxPages {
+            let response: BundleListResponse = try await apiClient.request(
+                .listBundles(groupId: groupId, page: page, perPage: pageSize)
+            )
+            let appendedCount = PaginationSupport.appendUnique(response.data, to: &merged, seenIDs: &seenIDs)
+            let hasMore = PaginationSupport.resolveHasMore(
+                pagination: nil,
+                fetchedCount: response.data.count,
+                appendedCount: appendedCount,
+                page: page,
+                pageSize: pageSize
+            )
+            if !hasMore {
+                break
+            }
+            page += 1
+        }
+
+        return merged
     }
 
     private func needsExpenseDetails(_ expense: Expense) -> Bool {

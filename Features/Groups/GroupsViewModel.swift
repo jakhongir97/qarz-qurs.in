@@ -15,6 +15,8 @@ class GroupsViewModel: ObservableObject {
     private static var cacheTimestamp: Date?
     private static var cacheSessionSignature: String?
     private static let cacheTTL: TimeInterval = 45
+    private let pageSize = 40
+    private let maxPages = 20
 
     static func clearCache() {
         cachedGroups = []
@@ -55,8 +57,7 @@ class GroupsViewModel: ObservableObject {
         errorMessage = nil
         
         do {
-            let response: GroupListResponse = try await APIClient.shared.request(.groups())
-            let fetchedGroups = response.data
+            let fetchedGroups = try await fetchAllGroups()
             let balances = buildBalances(from: fetchedGroups)
             self.groups = fetchedGroups
             self.balanceByGroupId = balances
@@ -98,6 +99,39 @@ class GroupsViewModel: ObservableObject {
             errorMessage = error.localizedDescription
             return false
         }
+    }
+
+    private func fetchAllGroups() async throws -> [AppGroup] {
+        var merged: [AppGroup] = []
+        var seenIDs = Set<Int>()
+        var page = 1
+
+        while page <= maxPages {
+            let response: GroupListResponse = try await APIClient.shared.request(
+                .groups(page: page, perPage: pageSize)
+            )
+            let appendedCount = PaginationSupport.appendUnique(response.data, to: &merged, seenIDs: &seenIDs)
+
+            let hasMore: Bool
+            if let total = response.total, total >= 0 {
+                hasMore = merged.count < total
+            } else {
+                hasMore = PaginationSupport.resolveHasMore(
+                    pagination: nil,
+                    fetchedCount: response.data.count,
+                    appendedCount: appendedCount,
+                    page: page,
+                    pageSize: pageSize
+                )
+            }
+
+            if !hasMore {
+                break
+            }
+            page += 1
+        }
+
+        return merged
     }
 
     private func buildBalances(from groups: [AppGroup]) -> [Int: (owes: Int, gets: Int)] {
