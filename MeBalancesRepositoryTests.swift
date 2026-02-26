@@ -90,6 +90,37 @@ struct MeBalancesRepositoryTests {
         #expect((await stub.capturedRequests()).count == 2)
     }
 
+    @Test("clears cache when injected session token changes")
+    func testClearsCacheWhenSessionTokenChanges() async throws {
+        let stub = RepositoryHTTPStub()
+        await stub.enqueue(
+            statusCode: 200,
+            jsonObject: balancesPayload(type: .pay, payMinor: 1_000, receiveMinor: 0)
+        )
+        await stub.enqueue(
+            statusCode: 200,
+            jsonObject: balancesPayload(type: .pay, payMinor: 2_500, receiveMinor: 0)
+        )
+
+        let tokenStore = RepositorySessionTokenStoreStub(token: "session-a")
+        let apiClient = APIClient { request in
+            try await stub.respond(to: request)
+        }
+        let repository = MeBalancesRepository(
+            apiClient: apiClient,
+            tokenStore: tokenStore,
+            cacheTTL: 60
+        )
+
+        let first = try resolveSuccess(await repository.fetch(type: .pay, forceRefresh: false, page: 1, perPage: 20))
+        tokenStore.saveToken("session-b")
+        let second = try resolveSuccess(await repository.fetch(type: .pay, forceRefresh: false, page: 1, perPage: 20))
+
+        #expect(first.totals.pay == 1_000)
+        #expect(second.totals.pay == 2_500)
+        #expect((await stub.capturedRequests()).count == 2)
+    }
+
     private func resolveSuccess(_ result: Result<MeBalancesData, Error>) throws -> MeBalancesData {
         switch result {
         case .success(let data):
@@ -154,5 +185,29 @@ private actor RepositoryHTTPStub {
 
     func capturedRequests() -> [URLRequest] {
         requests
+    }
+}
+
+private final class RepositorySessionTokenStoreStub: SessionTokenStore {
+    private var token: String?
+
+    init(token: String? = nil) {
+        self.token = token
+    }
+
+    var isLoggedIn: Bool {
+        token != nil
+    }
+
+    func saveToken(_ token: String) {
+        self.token = token
+    }
+
+    func getToken() -> String? {
+        token
+    }
+
+    func clearToken() {
+        token = nil
     }
 }

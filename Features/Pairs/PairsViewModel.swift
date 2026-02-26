@@ -16,6 +16,7 @@ class PairsViewModel: ObservableObject {
     private let pageSize = 40
     private let maxPages = 20
     private let apiClient: APIClient
+    private let tokenStore: SessionTokenStore
 
     static func clearCache() {
         cachedPairs = []
@@ -24,20 +25,24 @@ class PairsViewModel: ObservableObject {
         cacheSessionSignature = nil
     }
 
-    private static func activeSessionSignature() -> String {
-        let token = TokenManager.shared.getToken()?
+    private func activeSessionSignature() -> String {
+        let token = tokenStore.getToken()?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !token.isEmpty else { return "__no_token__" }
         return String(token.hashValue)
     }
 
-    private static func cacheBelongsToActiveSession() -> Bool {
-        cacheSessionSignature == activeSessionSignature()
+    private func cacheBelongsToActiveSession() -> Bool {
+        Self.cacheSessionSignature == activeSessionSignature()
     }
 
-    init(apiClient: APIClient = .shared) {
+    init(
+        apiClient: APIClient = .shared,
+        tokenStore: SessionTokenStore = TokenManager.shared
+    ) {
         self.apiClient = apiClient
-        if Self.cacheBelongsToActiveSession(), !Self.cachedPairs.isEmpty {
+        self.tokenStore = tokenStore
+        if cacheBelongsToActiveSession(), !Self.cachedPairs.isEmpty {
             pairs = Self.cachedPairs
             balanceByPairId = Self.cachedBalanceByPairId
             hasLoaded = true
@@ -47,7 +52,7 @@ class PairsViewModel: ObservableObject {
     func fetchPairs(forceRefresh: Bool = false) async {
         if !forceRefresh,
            hasLoaded,
-           Self.cacheBelongsToActiveSession(),
+           cacheBelongsToActiveSession(),
            let cacheTimestamp = Self.cacheTimestamp,
            Date().timeIntervalSince(cacheTimestamp) < Self.cacheTTL {
             return
@@ -64,7 +69,7 @@ class PairsViewModel: ObservableObject {
             Self.cachedPairs = allPairs
             Self.cachedBalanceByPairId = balances
             Self.cacheTimestamp = Date()
-            Self.cacheSessionSignature = Self.activeSessionSignature()
+            Self.cacheSessionSignature = activeSessionSignature()
             isLoading = false
         } catch {
             isLoading = false
@@ -87,7 +92,7 @@ class PairsViewModel: ObservableObject {
             Self.cachedPairs = pairs
             Self.cachedBalanceByPairId = balanceByPairId
             Self.cacheTimestamp = Date()
-            Self.cacheSessionSignature = Self.activeSessionSignature()
+            Self.cacheSessionSignature = activeSessionSignature()
             isLoading = false
             return pairs.first(where: { $0.id == response.pair.id })
         } catch {

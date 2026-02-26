@@ -3,15 +3,6 @@ import Foundation
 import Swift
 import Combine
 
-protocol SessionTokenStore: AnyObject {
-    var isLoggedIn: Bool { get }
-    func saveToken(_ token: String)
-    func getToken() -> String?
-    func clearToken()
-}
-
-extension TokenManager: SessionTokenStore {}
-
 protocol PushNotificationControlling: AnyObject {
     func handleSessionActivated()
     func handleSessionWillEnd() async

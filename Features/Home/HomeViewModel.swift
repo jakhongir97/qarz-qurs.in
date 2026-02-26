@@ -18,14 +18,17 @@ actor MeBalancesRepository {
     private var cache: [RequestKey: CacheEntry] = [:]
     private var inFlight: [RequestKey: Task<Result<MeBalancesData, Error>, Never>] = [:]
     private let apiClient: APIClient
+    private let tokenStore: SessionTokenStore
     private let cacheTTL: TimeInterval
     private var cachedToken: String?
 
     init(
         apiClient: APIClient = .shared,
+        tokenStore: SessionTokenStore = TokenManager.shared,
         cacheTTL: TimeInterval = 12
     ) {
         self.apiClient = apiClient
+        self.tokenStore = tokenStore
         self.cacheTTL = cacheTTL
     }
 
@@ -35,7 +38,7 @@ actor MeBalancesRepository {
         page: Int = 1,
         perPage: Int? = nil
     ) async -> Result<MeBalancesData, Error> {
-        let currentToken = TokenManager.shared.getToken() ?? ""
+        let currentToken = tokenStore.getToken() ?? ""
         if cachedToken != currentToken {
             for task in inFlight.values {
                 task.cancel()

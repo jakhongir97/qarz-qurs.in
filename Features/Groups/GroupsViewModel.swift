@@ -18,6 +18,7 @@ class GroupsViewModel: ObservableObject {
     private let pageSize = 40
     private let maxPages = 20
     private let apiClient: APIClient
+    private let tokenStore: SessionTokenStore
 
     static func clearCache() {
         cachedGroups = []
@@ -26,20 +27,24 @@ class GroupsViewModel: ObservableObject {
         cacheSessionSignature = nil
     }
 
-    private static func activeSessionSignature() -> String {
-        let token = TokenManager.shared.getToken()?
+    private func activeSessionSignature() -> String {
+        let token = tokenStore.getToken()?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !token.isEmpty else { return "__no_token__" }
         return String(token.hashValue)
     }
 
-    private static func cacheBelongsToActiveSession() -> Bool {
-        cacheSessionSignature == activeSessionSignature()
+    private func cacheBelongsToActiveSession() -> Bool {
+        Self.cacheSessionSignature == activeSessionSignature()
     }
 
-    init(apiClient: APIClient = .shared) {
+    init(
+        apiClient: APIClient = .shared,
+        tokenStore: SessionTokenStore = TokenManager.shared
+    ) {
         self.apiClient = apiClient
-        if Self.cacheBelongsToActiveSession(), !Self.cachedGroups.isEmpty {
+        self.tokenStore = tokenStore
+        if cacheBelongsToActiveSession(), !Self.cachedGroups.isEmpty {
             groups = Self.cachedGroups
             balanceByGroupId = Self.cachedBalanceByGroupId
             hasLoaded = true
@@ -49,7 +54,7 @@ class GroupsViewModel: ObservableObject {
     func fetchGroups(forceRefresh: Bool = false) async {
         if !forceRefresh,
            hasLoaded,
-           Self.cacheBelongsToActiveSession(),
+           cacheBelongsToActiveSession(),
            let cacheTimestamp = Self.cacheTimestamp,
            Date().timeIntervalSince(cacheTimestamp) < Self.cacheTTL {
             return
@@ -67,7 +72,7 @@ class GroupsViewModel: ObservableObject {
             Self.cachedGroups = fetchedGroups
             Self.cachedBalanceByGroupId = balances
             Self.cacheTimestamp = Date()
-            Self.cacheSessionSignature = Self.activeSessionSignature()
+            Self.cacheSessionSignature = activeSessionSignature()
             isLoading = false
         } catch {
             isLoading = false
@@ -93,7 +98,7 @@ class GroupsViewModel: ObservableObject {
             Self.cachedGroups = self.groups
             Self.cachedBalanceByGroupId = balanceByGroupId
             Self.cacheTimestamp = Date()
-            Self.cacheSessionSignature = Self.activeSessionSignature()
+            Self.cacheSessionSignature = activeSessionSignature()
             isLoading = false
             return true
         } catch {

@@ -141,6 +141,103 @@ struct GroupsAndPairsViewModelNetworkTests {
         #expect(request.url?.path == "/api/pairs/with/44")
     }
 
+    @Test("groups cache is scoped by injected session token")
+    func testGroupsCacheScopedByInjectedSessionToken() async throws {
+        GroupsViewModel.clearCache()
+
+        let firstStub = ListViewModelHTTPStub()
+        await firstStub.enqueue(
+            statusCode: 200,
+            jsonObject: [
+                "data": [
+                    ["id": 1, "title": "Trip", "current_user_owes_sum": 1_000]
+                ],
+                "total": 1
+            ]
+        )
+        let firstTokenStore = ListViewModelTokenStoreStub(token: "session-a")
+        let firstClient = APIClient { request in
+            try await firstStub.respond(to: request)
+        }
+        let firstViewModel = GroupsViewModel(
+            apiClient: firstClient,
+            tokenStore: firstTokenStore
+        )
+        await firstViewModel.fetchGroups(forceRefresh: true)
+        #expect(firstViewModel.groups.map(\.id) == [1])
+
+        let secondTokenStore = ListViewModelTokenStoreStub(token: "session-b")
+        let secondViewModel = GroupsViewModel(
+            apiClient: APIClient { _ in
+                Issue.record("Unexpected network call while checking cache bootstrap behavior.")
+                let response = try #require(
+                    HTTPURLResponse(
+                        url: URL(string: "http://localhost:8000/api/groups")!,
+                        statusCode: 500,
+                        httpVersion: nil,
+                        headerFields: nil
+                    )
+                )
+                return (Data(), response)
+            },
+            tokenStore: secondTokenStore
+        )
+
+        #expect(secondViewModel.groups.isEmpty)
+        #expect(secondViewModel.hasLoaded == false)
+    }
+
+    @Test("pairs cache is scoped by injected session token")
+    func testPairsCacheScopedByInjectedSessionToken() async throws {
+        PairsViewModel.clearCache()
+
+        let firstStub = ListViewModelHTTPStub()
+        await firstStub.enqueue(
+            statusCode: 200,
+            jsonObject: [
+                "data": [
+                    ["id": 10, "current_user_owes_sum": 500]
+                ],
+                "pagination": [
+                    "current_page": 1,
+                    "per_page": 40,
+                    "last_page": 1,
+                    "has_more_pages": false
+                ]
+            ]
+        )
+        let firstTokenStore = ListViewModelTokenStoreStub(token: "session-a")
+        let firstClient = APIClient { request in
+            try await firstStub.respond(to: request)
+        }
+        let firstViewModel = PairsViewModel(
+            apiClient: firstClient,
+            tokenStore: firstTokenStore
+        )
+        await firstViewModel.fetchPairs(forceRefresh: true)
+        #expect(firstViewModel.pairs.map(\.id) == [10])
+
+        let secondTokenStore = ListViewModelTokenStoreStub(token: "session-b")
+        let secondViewModel = PairsViewModel(
+            apiClient: APIClient { _ in
+                Issue.record("Unexpected network call while checking cache bootstrap behavior.")
+                let response = try #require(
+                    HTTPURLResponse(
+                        url: URL(string: "http://localhost:8000/api/pairs")!,
+                        statusCode: 500,
+                        httpVersion: nil,
+                        headerFields: nil
+                    )
+                )
+                return (Data(), response)
+            },
+            tokenStore: secondTokenStore
+        )
+
+        #expect(secondViewModel.pairs.isEmpty)
+        #expect(secondViewModel.hasLoaded == false)
+    }
+
     private func queryItems(from url: URL) -> [URLQueryItem] {
         URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
     }
@@ -186,5 +283,29 @@ private actor ListViewModelHTTPStub {
 
     func capturedRequests() -> [URLRequest] {
         requests
+    }
+}
+
+private final class ListViewModelTokenStoreStub: SessionTokenStore {
+    private var token: String?
+
+    init(token: String? = nil) {
+        self.token = token
+    }
+
+    var isLoggedIn: Bool {
+        token != nil
+    }
+
+    func saveToken(_ token: String) {
+        self.token = token
+    }
+
+    func getToken() -> String? {
+        token
+    }
+
+    func clearToken() {
+        token = nil
     }
 }

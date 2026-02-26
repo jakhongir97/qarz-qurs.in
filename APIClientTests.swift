@@ -103,6 +103,48 @@ struct APIToolsViewModelNetworkTests {
     }
 }
 
+@Suite("APIClient Authorization and Unauthorized Handling")
+struct APIClientAuthorizationTests {
+    @Test("request adds Authorization header from injected token store")
+    func testRequestAddsAuthorizationHeader() async throws {
+        let stub = APIToolsHTTPStub()
+        await stub.enqueue(statusCode: 200, jsonObject: [:])
+        let tokenStore = APIClientTokenStoreStub(token: "jwt-test-token")
+        let apiClient = APIClient(tokenStore: tokenStore) { request in
+            try await stub.respond(to: request)
+        }
+
+        let _: APIClientEmptyPayload = try await apiClient.request(.me)
+
+        let request = try #require(await stub.capturedRequests().first)
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer jwt-test-token")
+    }
+
+    @Test("requestVoid clears token and throws unauthorized on 401")
+    func testRequestVoidClearsTokenOnUnauthorized() async throws {
+        let stub = APIToolsHTTPStub()
+        await stub.enqueue(statusCode: 401, jsonObject: ["message": "session_expired"])
+        let tokenStore = APIClientTokenStoreStub(token: "expired-token")
+        let apiClient = APIClient(tokenStore: tokenStore) { request in
+            try await stub.respond(to: request)
+        }
+
+        do {
+            try await apiClient.requestVoid(.logout, method: "POST")
+            Issue.record("Expected requestVoid to throw APIError.unauthorized on 401 response.")
+        } catch APIError.unauthorized {
+            // Expected path.
+        } catch {
+            Issue.record("Expected APIError.unauthorized, got \(error).")
+        }
+
+        #expect(tokenStore.clearTokenCallCount == 1)
+        #expect(tokenStore.getToken() == nil)
+    }
+}
+
+private struct APIClientEmptyPayload: Decodable {}
+
 private actor APIToolsHTTPStub {
     private struct StubbedResponse {
         let statusCode: Int
@@ -139,5 +181,31 @@ private actor APIToolsHTTPStub {
 
     func capturedRequests() -> [URLRequest] {
         requests
+    }
+}
+
+private final class APIClientTokenStoreStub: SessionTokenStore {
+    private(set) var token: String?
+    private(set) var clearTokenCallCount = 0
+
+    init(token: String? = nil) {
+        self.token = token
+    }
+
+    var isLoggedIn: Bool {
+        token != nil
+    }
+
+    func saveToken(_ token: String) {
+        self.token = token
+    }
+
+    func getToken() -> String? {
+        token
+    }
+
+    func clearToken() {
+        clearTokenCallCount += 1
+        token = nil
     }
 }

@@ -7,6 +7,7 @@ final class PushNotificationManager: NSObject, ObservableObject {
 
     @Published private(set) var authorizationStatus: UNAuthorizationStatus = .notDetermined
 
+    private let tokenStore: SessionTokenStore
     private let apiClient: APIClient
     private let defaults: UserDefaults
     private let pushPreferenceKey = "pref_push_notifications"
@@ -15,9 +16,11 @@ final class PushNotificationManager: NSObject, ObservableObject {
     private let syncedEnvironmentKey = "apns_synced_environment"
 
     init(
+        tokenStore: SessionTokenStore = TokenManager.shared,
         apiClient: APIClient = .shared,
         defaults: UserDefaults = .standard
     ) {
+        self.tokenStore = tokenStore
         self.apiClient = apiClient
         self.defaults = defaults
         super.init()
@@ -35,7 +38,7 @@ final class PushNotificationManager: NSObject, ObservableObject {
 
         Task {
             await refreshAuthorizationStatusFromSystem()
-            guard isPushPreferenceEnabled, TokenManager.shared.isLoggedIn else { return }
+            guard isPushPreferenceEnabled, tokenStore.isLoggedIn else { return }
             await enablePushFlow(userInitiated: false)
         }
     }
@@ -105,7 +108,7 @@ final class PushNotificationManager: NSObject, ObservableObject {
             await registerForRemoteNotifications()
             await syncTokenWithBackendIfNeeded(force: false)
         case .notDetermined:
-            guard userInitiated || TokenManager.shared.isLoggedIn else { return }
+            guard userInitiated || tokenStore.isLoggedIn else { return }
             let granted = await requestAuthorization()
             let latestSettings = await notificationSettings()
             await updateAuthorizationStatus(latestSettings.authorizationStatus)
@@ -131,7 +134,7 @@ final class PushNotificationManager: NSObject, ObservableObject {
 
     private func syncTokenWithBackendIfNeeded(force: Bool) async {
         guard isPushPreferenceEnabled else { return }
-        guard TokenManager.shared.isLoggedIn else { return }
+        guard tokenStore.isLoggedIn else { return }
         guard let token = defaults.string(forKey: deviceTokenKey), !token.isEmpty else { return }
 
         let environment = apnsEnvironment
@@ -161,7 +164,7 @@ final class PushNotificationManager: NSObject, ObservableObject {
     }
 
     private func unregisterTokenFromBackendIfPossible() async {
-        guard TokenManager.shared.isLoggedIn else { return }
+        guard tokenStore.isLoggedIn else { return }
         guard let token = defaults.string(forKey: deviceTokenKey), !token.isEmpty else { return }
 
         let body: [String: Any] = [

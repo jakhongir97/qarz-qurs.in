@@ -5,13 +5,16 @@ import Foundation
 /// Request/response and JSON decoding run off the main actor.
 class APIClient: ObservableObject {
     static let shared = APIClient()
+    private let tokenStore: SessionTokenStore
     private let dataLoader: (URLRequest) async throws -> (Data, URLResponse)
     
     init(
+        tokenStore: SessionTokenStore = TokenManager.shared,
         dataLoader: @escaping (URLRequest) async throws -> (Data, URLResponse) = { request in
             try await URLSession.shared.data(for: request)
         }
     ) {
+        self.tokenStore = tokenStore
         self.dataLoader = dataLoader
     }
     
@@ -71,7 +74,7 @@ class APIClient: ObservableObject {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         
-        if let token = TokenManager.shared.getToken() {
+        if let token = tokenStore.getToken() {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
         
@@ -133,7 +136,7 @@ class APIClient: ObservableObject {
     }
     
     private func clearToken() {
-        TokenManager.shared.clearToken()
+        tokenStore.clearToken()
     }
 
     private func serverErrorMessage(statusCode: Int, data: Data) -> String {
