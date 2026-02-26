@@ -153,6 +153,30 @@ enum MoneyChatContextSupport {
     }
 }
 
+enum MoneyChatContextMetricsSupport {
+    static func netAmount(takes: Int, owes: Int) -> Int {
+        max(takes, 0) - max(owes, 0)
+    }
+
+    static func summaryCurrencyCode(
+        takesByCurrency: [String: Int],
+        owesByCurrency: [String: Int],
+        fallbackCurrencyCode: String?
+    ) -> String? {
+        let allCodes = Array(owesByCurrency.keys) + Array(takesByCurrency.keys)
+        if let byCurrencyCode = MoneyChatBalanceSupport.uniqueCurrencyCode(from: allCodes.map(Optional.some)) {
+            return byCurrencyCode
+        }
+
+        guard allCodes.isEmpty else { return nil }
+        return MoneyCodec.normalizedCurrencyCode(fallbackCurrencyCode)
+    }
+
+    static func openItemCount(openExpenses: Int, openDebts: Int, openBundles: Int = 0) -> Int {
+        openExpenses + openDebts + openBundles
+    }
+}
+
 struct MoneyChatDetailTextConfig {
     let positiveFormatKey: String
     let negativeFormatKey: String

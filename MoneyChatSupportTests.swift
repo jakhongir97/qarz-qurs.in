@@ -109,6 +109,41 @@ struct MoneyChatSupportTests {
         #expect(MoneyChatContextSupport.iconName(for: 0) == "checkmark.seal.fill")
     }
 
+    @Test("context metrics helper resolves net amount, currency, and open item counts")
+    func testContextMetricsSupport() {
+        #expect(MoneyChatContextMetricsSupport.netAmount(takes: 1_500, owes: 400) == 1_100)
+        #expect(MoneyChatContextMetricsSupport.netAmount(takes: -50, owes: 400) == -400)
+
+        let uniqueCurrency = MoneyChatContextMetricsSupport.summaryCurrencyCode(
+            takesByCurrency: ["usd": 100],
+            owesByCurrency: ["USD": 50],
+            fallbackCurrencyCode: "UZS"
+        )
+        #expect(uniqueCurrency == "USD")
+
+        let fallbackCurrency = MoneyChatContextMetricsSupport.summaryCurrencyCode(
+            takesByCurrency: [:],
+            owesByCurrency: [:],
+            fallbackCurrencyCode: " uzs "
+        )
+        #expect(fallbackCurrency == "UZS")
+
+        let mixedCurrency = MoneyChatContextMetricsSupport.summaryCurrencyCode(
+            takesByCurrency: ["USD": 100],
+            owesByCurrency: ["EUR": 50],
+            fallbackCurrencyCode: "UZS"
+        )
+        #expect(mixedCurrency == nil)
+
+        #expect(
+            MoneyChatContextMetricsSupport.openItemCount(
+                openExpenses: 2,
+                openDebts: 3,
+                openBundles: 4
+            ) == 9
+        )
+    }
+
     @Test("debt net amount fallback policy respects participant membership")
     func testDebtNetAmountFallbackPolicy() throws {
         let debt = try decodeDebt(

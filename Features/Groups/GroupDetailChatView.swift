@@ -908,9 +908,9 @@ struct GroupDetailChatView: View {
     }
 
     private var groupNetAmount: Int {
-        let gets = max(viewModel.group?.currentUserTakesSum ?? viewModel.group?.currentUserObligations?.takes ?? 0, 0)
-        let owes = max(viewModel.group?.currentUserOwesSum ?? viewModel.group?.currentUserObligations?.owes ?? 0, 0)
-        return gets - owes
+        let takes = viewModel.group?.currentUserTakesSum ?? viewModel.group?.currentUserObligations?.takes ?? 0
+        let owes = viewModel.group?.currentUserOwesSum ?? viewModel.group?.currentUserObligations?.owes ?? 0
+        return MoneyChatContextMetricsSupport.netAmount(takes: takes, owes: owes)
     }
 
     private var groupNetByCurrency: [String: Int] {
@@ -932,26 +932,23 @@ struct GroupDetailChatView: View {
     }
 
     private var groupSummaryCurrencyCode: String? {
-        if let group = viewModel.group {
-            let owesCodes = Array((group.currentUserOwesByCurrency ?? group.currentUserObligations?.owesByCurrency ?? [:]).keys)
-            let takesCodes = Array((group.currentUserTakesByCurrency ?? group.currentUserObligations?.takesByCurrency ?? [:]).keys)
-            let allCodes = owesCodes + takesCodes
-            let byCurrencyCode = MoneyChatBalanceSupport.uniqueCurrencyCode(from: allCodes.map(Optional.some))
-            if let byCurrencyCode {
-                return byCurrencyCode
-            }
-            if allCodes.isEmpty {
-                return MoneyCodec.normalizedCurrencyCode(group.currentUserObligations?.currencyCode)
-            }
-        }
-        return nil
+        guard let group = viewModel.group else { return nil }
+        return MoneyChatContextMetricsSupport.summaryCurrencyCode(
+            takesByCurrency: group.currentUserTakesByCurrency ?? group.currentUserObligations?.takesByCurrency ?? [:],
+            owesByCurrency: group.currentUserOwesByCurrency ?? group.currentUserObligations?.owesByCurrency ?? [:],
+            fallbackCurrencyCode: group.currentUserObligations?.currencyCode
+        )
     }
 
     private var groupOpenItemCount: Int {
         let openExpenses = viewModel.expenses.filter { $0.status == .draft || $0.status == .finalized }.count
         let openDebts = viewModel.debts.filter { $0.status == .draft || $0.status == .active }.count
         let openBundles = viewModel.bundles.filter { $0.status != .settled }.count
-        return openExpenses + openDebts + openBundles
+        return MoneyChatContextMetricsSupport.openItemCount(
+            openExpenses: openExpenses,
+            openDebts: openDebts,
+            openBundles: openBundles
+        )
     }
 
     private var groupContextTitle: String {

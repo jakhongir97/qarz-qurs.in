@@ -660,9 +660,9 @@ struct PairChatView: View {
     }
 
     private var pairNetAmount: Int {
-        let gets = max(viewModel.pair?.currentUserTakesSum ?? 0, 0)
-        let owes = max(viewModel.pair?.currentUserOwesSum ?? 0, 0)
-        return gets - owes
+        let takes = viewModel.pair?.currentUserTakesSum ?? 0
+        let owes = viewModel.pair?.currentUserOwesSum ?? 0
+        return MoneyChatContextMetricsSupport.netAmount(takes: takes, owes: owes)
     }
 
     private var pairNetByCurrency: [String: Int] {
@@ -682,9 +682,11 @@ struct PairChatView: View {
 
     private var pairSummaryCurrencyCode: String? {
         if let pair = viewModel.pair {
-            let owesCodes = pair.currentUserOwesByCurrency.map { Array($0.keys) } ?? []
-            let takesCodes = pair.currentUserTakesByCurrency.map { Array($0.keys) } ?? []
-            let byCurrencyCode = MoneyChatBalanceSupport.uniqueCurrencyCode(from: (owesCodes + takesCodes).map(Optional.some))
+            let byCurrencyCode = MoneyChatContextMetricsSupport.summaryCurrencyCode(
+                takesByCurrency: pair.currentUserTakesByCurrency ?? [:],
+                owesByCurrency: pair.currentUserOwesByCurrency ?? [:],
+                fallbackCurrencyCode: nil
+            )
             if let byCurrencyCode {
                 return byCurrencyCode
             }
@@ -698,7 +700,10 @@ struct PairChatView: View {
     private var openItemCount: Int {
         let openExpenses = viewModel.expenses.filter { $0.status == .draft || $0.status == .finalized }.count
         let openDebts = viewModel.debts.filter { $0.status == .draft || $0.status == .active }.count
-        return openExpenses + openDebts
+        return MoneyChatContextMetricsSupport.openItemCount(
+            openExpenses: openExpenses,
+            openDebts: openDebts
+        )
     }
 
     private var pairContextTitle: String {
