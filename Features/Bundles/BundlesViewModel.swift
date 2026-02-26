@@ -9,16 +9,18 @@ class BundlesViewModel: ObservableObject {
     @Published var errorMessage: String?
 
     let groupId: Int
+    private let apiClient: APIClient
 
-    init(groupId: Int) {
+    init(groupId: Int, apiClient: APIClient = .shared) {
         self.groupId = groupId
+        self.apiClient = apiClient
     }
 
     func fetchBundles() async {
         isLoading = true
         errorMessage = nil
         do {
-            let response: BundleListResponse = try await APIClient.shared.request(.listBundles(groupId: groupId))
+            let response: BundleListResponse = try await apiClient.request(.listBundles(groupId: groupId))
             self.bundles = response.data
             isLoading = false
         } catch {
@@ -32,7 +34,7 @@ class BundlesViewModel: ObservableObject {
         errorMessage = nil
         do {
             let requestBody = CreateBundleRequest(title: title, note: note ?? "")
-            let response: BundleResponse = try await APIClient.shared.request(.createBundle(groupId: groupId), method: "POST", body: requestBody)
+            let response: BundleResponse = try await apiClient.request(.createBundle(groupId: groupId), method: "POST", body: requestBody)
             self.bundles.insert(response.data, at: 0)
             isLoading = false
             return true
@@ -46,7 +48,7 @@ class BundlesViewModel: ObservableObject {
     func fetchBundleDetails(bundleId: Int) async {
         isLoading = true
         do {
-            let response: BundleResponse = try await APIClient.shared.request(.bundle(groupId: groupId, bundleId: bundleId))
+            let response: BundleResponse = try await apiClient.request(.bundle(groupId: groupId, bundleId: bundleId))
             self.selectedBundle = response.data
             isLoading = false
         } catch {
@@ -58,7 +60,7 @@ class BundlesViewModel: ObservableObject {
     func finalizeBundle(bundleId: Int) async -> Bool {
         isLoading = true
         do {
-            try await APIClient.shared.requestVoid(.finalizeBundle(groupId: groupId, bundleId: bundleId), method: "POST")
+            try await apiClient.requestVoid(.finalizeBundle(groupId: groupId, bundleId: bundleId), method: "POST")
             await fetchBundleDetails(bundleId: bundleId)
             await fetchBundleObligations(bundleId: bundleId)
             isLoading = false
@@ -79,7 +81,7 @@ class BundlesViewModel: ObservableObject {
         isLoading = true
         do {
             let request = AddBundleItemsRequest(expenseIds: expenseIds)
-            try await APIClient.shared.requestVoid(.bundleItems(groupId: groupId, bundleId: bundleId), method: "POST", body: request)
+            try await apiClient.requestVoid(.bundleItems(groupId: groupId, bundleId: bundleId), method: "POST", body: request)
             await fetchBundleDetails(bundleId: bundleId)
             isLoading = false
             return true
@@ -93,7 +95,7 @@ class BundlesViewModel: ObservableObject {
     func fetchBundleObligations(bundleId: Int) async {
         isLoading = true
         do {
-            let response: APIResponse<[ObligationSnapshot]> = try await APIClient.shared.request(.bundleObligations(groupId: groupId, bundleId: bundleId))
+            let response: APIResponse<[ObligationSnapshot]> = try await apiClient.request(.bundleObligations(groupId: groupId, bundleId: bundleId))
             self.bundleObligations = response.data
             isLoading = false
         } catch {
