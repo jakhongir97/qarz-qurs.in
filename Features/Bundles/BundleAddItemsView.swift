@@ -44,6 +44,9 @@ struct BundleAddItemsView: View {
                                     .font(.subheadline)
                                     .foregroundStyle(palette.textSecondary)
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(16)
+                            .chatCardStyle(cornerRadius: 20)
                             .padding(.top, 12)
 
                             if expensesViewModel.expenses.isEmpty {
@@ -94,12 +97,20 @@ struct BundleAddItemsView: View {
                                                 } else {
                                                     Image(systemName: selectedExpenseIds.contains(expense.id) ? "checkmark.circle.fill" : "circle")
                                                         .font(.system(size: 20, weight: .semibold))
-                                                        .foregroundStyle(selectedExpenseIds.contains(expense.id) ? AppColors.info : palette.textSecondary)
+                                                        .foregroundStyle(selectedExpenseIds.contains(expense.id) ? AppColors.primary : palette.textSecondary)
                                                 }
                                             }
                                             .padding(16)
-                                            .background(palette.surface)
-                                            .clipShape(RoundedRectangle(cornerRadius: 18))
+                                            .chatCardStyle(cornerRadius: 18)
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                                    .stroke(
+                                                        selectedExpenseIds.contains(expense.id)
+                                                            ? AppColors.primary.opacity(0.45)
+                                                            : Color.clear,
+                                                        lineWidth: 1.2
+                                                    )
+                                            )
                                         }
                                         .buttonStyle(.plain)
                                         .disabled(isAdded)
@@ -111,7 +122,7 @@ struct BundleAddItemsView: View {
                             if let error = bundleViewModel.errorMessage {
                                 Text(error)
                                     .font(.system(size: 13, weight: .medium))
-                                    .foregroundStyle(.red)
+                                    .foregroundStyle(AppColors.error)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
 
@@ -136,13 +147,7 @@ struct BundleAddItemsView: View {
                                 .foregroundStyle(.white)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 52)
-                                .background(
-                                    LinearGradient(
-                                        colors: [AppColors.info, AppColors.info],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
-                                )
+                                .background(AppColors.primary)
                                 .clipShape(RoundedRectangle(cornerRadius: 16))
                             }
                             .disabled(selectedExpenseIds.isEmpty || bundleViewModel.isLoading)

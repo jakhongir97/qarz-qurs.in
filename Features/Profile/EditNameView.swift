@@ -20,14 +20,12 @@ struct EditNameView: View {
                 VStack(spacing: 32) {
                     // Header Icon
                     ZStack {
-                        RoundedRectangle(cornerRadius: 24)
-                            .fill(palette.surfaceAlt)
-                            .frame(width: 80, height: 80)
-                        
                         Image(systemName: "person.fill")
                             .font(.system(size: 32))
                             .foregroundStyle(AppColors.info)
                     }
+                    .frame(width: 80, height: 80)
+                    .chatCardStyle(cornerRadius: 24)
                     .padding(.top, 40)
                     
                     VStack(alignment: .leading, spacing: 4) {
@@ -51,8 +49,12 @@ struct EditNameView: View {
                             
                             TextField("", text: $firstName, prompt: Text("placeholder_first_name".localized).foregroundColor(palette.textSecondary))
                                 .padding()
-                                .background(palette.surface)
-                                .cornerRadius(10)
+                                .background(palette.surfaceAlt)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .stroke(palette.border, lineWidth: 1)
+                                )
                                 .foregroundStyle(.primary)
                                 .textContentType(.givenName)
                         }
@@ -66,12 +68,18 @@ struct EditNameView: View {
                             
                             TextField("", text: $lastName, prompt: Text("placeholder_last_name".localized).foregroundColor(palette.textSecondary))
                                 .padding()
-                                .background(palette.surface)
-                                .cornerRadius(10)
+                                .background(palette.surfaceAlt)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .stroke(palette.border, lineWidth: 1)
+                                )
                                 .foregroundStyle(.primary)
                                 .textContentType(.familyName)
                         }
                     }
+                    .padding(18)
+                    .chatCardStyle(cornerRadius: 22)
                     .padding(.horizontal, 24)
                     
                     // Save Button
@@ -100,13 +108,7 @@ struct EditNameView: View {
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
                         .frame(height: 56)
-                        .background(
-                            LinearGradient(
-                                colors: [AppColors.info, AppColors.info],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
+                        .background(AppColors.primary)
                         .clipShape(RoundedRectangle(cornerRadius: 16))
                         .opacity(firstName.isEmpty || lastName.isEmpty ? 0.5 : 1.0)
                     }

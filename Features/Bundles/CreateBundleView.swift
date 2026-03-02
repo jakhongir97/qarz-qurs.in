@@ -20,14 +20,12 @@ struct CreateBundleView: View {
                     VStack(spacing: 32) {
                         // Header Icon
                         ZStack {
-                            RoundedRectangle(cornerRadius: 24)
-                                .fill(palette.surfaceAlt)
-                                .frame(width: 80, height: 80)
-                            
                             Image(systemName: "square.stack.3d.up.fill")
                                 .font(.system(size: 32, weight: .semibold))
                                 .foregroundStyle(.primary)
                         }
+                        .frame(width: 80, height: 80)
+                        .chatCardStyle(cornerRadius: 24)
                         .padding(.top, 40)
                         
                         VStack(spacing: 8) {
@@ -53,8 +51,12 @@ struct CreateBundleView: View {
                                     .font(.system(size: 17, weight: .medium))
                                     .foregroundStyle(.primary)
                                     .padding(18)
-                                    .background(palette.surface)
-                                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                                    .background(palette.surfaceAlt)
+                                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                            .stroke(palette.border, lineWidth: 1)
+                                    )
                             }
                             
                             // Note Input
@@ -68,10 +70,16 @@ struct CreateBundleView: View {
                                     .font(.system(size: 17, weight: .medium))
                                     .foregroundStyle(.primary)
                                     .padding(18)
-                                    .background(palette.surface)
-                                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                                    .background(palette.surfaceAlt)
+                                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                            .stroke(palette.border, lineWidth: 1)
+                                    )
                             }
                         }
+                        .padding(18)
+                        .chatCardStyle(cornerRadius: 22)
                         .padding(.horizontal, 24)
                         
                         // Create Button
@@ -97,13 +105,7 @@ struct CreateBundleView: View {
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity)
                             .frame(height: 56)
-                            .background(
-                                LinearGradient(
-                                    colors: [AppColors.info, AppColors.info],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
+                            .background(AppColors.primary)
                             .clipShape(RoundedRectangle(cornerRadius: 16))
                             .opacity(title.isEmpty ? 0.5 : 1.0)
                         }
