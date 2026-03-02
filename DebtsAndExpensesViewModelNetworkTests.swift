@@ -116,6 +116,53 @@ struct DebtsAndExpensesViewModelNetworkTests {
         #expect(queryValue("per_page", in: refreshQueryItems) == "40")
     }
 
+    @Test("fetchGroupMembers in group scope requests members endpoint and decodes payload")
+    func testFetchGroupMembersRequestAndDecode() async throws {
+        let stub = ViewModelHTTPStub()
+        await stub.enqueue(
+            statusCode: 200,
+            jsonObject: [
+                "data": [
+                    [
+                        "user_id": 5,
+                        "full_name": "Ali Valiyev",
+                        "role": "member",
+                        "status": "active"
+                    ]
+                ]
+            ]
+        )
+
+        let apiClient = APIClient { request in
+            try await stub.respond(to: request)
+        }
+        let viewModel = ExpensesViewModel(scope: .group(33), apiClient: apiClient)
+
+        let members = try await viewModel.fetchGroupMembers()
+        #expect(members.count == 1)
+        #expect(members.first?.userId == 5)
+        #expect(members.first?.resolvedFullName == "Ali Valiyev")
+
+        let requests = await stub.capturedRequests()
+        #expect(requests.count == 1)
+        let request = try #require(requests.first)
+        #expect(request.httpMethod == "GET")
+        #expect(request.url?.path == "/api/groups/33/members")
+    }
+
+    @Test("fetchGroupMembers in pair scope returns empty without issuing network request")
+    func testFetchGroupMembersPairScopeNoRequest() async throws {
+        let stub = ViewModelHTTPStub()
+        let apiClient = APIClient { request in
+            try await stub.respond(to: request)
+        }
+        let viewModel = ExpensesViewModel(scope: .pair(12), apiClient: apiClient)
+
+        let members = try await viewModel.fetchGroupMembers()
+        #expect(members.isEmpty)
+        #expect(await stub.capturedRequests().isEmpty)
+    }
+
     private func requestJSON(from request: URLRequest) throws -> [String: Any] {
         let data = try #require(request.httpBody)
         return try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])

@@ -127,6 +127,26 @@ struct PaymentsFlowTests {
         #expect(!ExternalIntentStatusClassifier.isTerminal(nil))
     }
 
+    @Test("External intent endpoint support always uses canonical payment intent route")
+    func testExternalIntentEndpointSupportCanonicalRoute() {
+        let applePayEndpoint = ExternalIntentEndpointSupport.statusEndpoint(
+            paymentId: "pi_apple",
+            method: .applePay
+        )
+        let localRedirectEndpoint = ExternalIntentEndpointSupport.statusEndpoint(
+            paymentId: "pi_local",
+            method: .localRedirect
+        )
+        let unknownMethodEndpoint = ExternalIntentEndpointSupport.statusEndpoint(
+            paymentId: "pi_unknown",
+            method: nil
+        )
+
+        #expect(applePayEndpoint.string == "/payments/intents/pi_apple")
+        #expect(localRedirectEndpoint.string == "/payments/intents/pi_local")
+        #expect(unknownMethodEndpoint.string == "/payments/intents/pi_unknown")
+    }
+
     @Test("Pay flow amount support validates target mode and optional all mode")
     func testPayFlowAmountSupportValidation() {
         let missingTarget = PayFlowAmountSupport.requestAmount(

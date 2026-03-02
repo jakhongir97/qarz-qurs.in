@@ -817,18 +817,21 @@ struct GroupDetailChatView: View {
             return
         }
         dismissKeyboard()
-        switch parseResult {
-        case .success(let intent):
-            pendingIntent = intent
-            showIntentSheet = true
-        case .failure(let error):
-            intentError = error.localizedDescription
-        }
+        MoneyChatIntentSupport.applyParseResult(
+            parseResult,
+            pendingIntent: &pendingIntent,
+            showIntentSheet: &showIntentSheet,
+            intentError: &intentError
+        )
     }
 
     private func submitIntent() {
-        guard let intent = pendingIntent else { return }
-        isSubmittingIntent = true
+        guard let intent = MoneyChatIntentSupport.beginSubmission(
+            pendingIntent: pendingIntent,
+            isSubmittingIntent: &isSubmittingIntent
+        ) else {
+            return
+        }
         Task {
             let submissionOutcome = await ChatIntentSubmitCoordinator.submitGroup(
                 intent: intent,
@@ -871,13 +874,13 @@ struct GroupDetailChatView: View {
             )
 
             await MainActor.run {
-                isSubmittingIntent = false
-                let shouldRefresh = MoneyChatIntentSupport.applySubmissionOutcome(
+                let shouldRefresh = MoneyChatIntentSupport.completeSubmission(
                     submissionOutcome,
                     draftMessage: &draftMessage,
                     pendingIntent: &pendingIntent,
                     showIntentSheet: &showIntentSheet,
-                    intentError: &intentError
+                    intentError: &intentError,
+                    isSubmittingIntent: &isSubmittingIntent
                 )
                 if shouldRefresh {
                     refreshGroupDetails()

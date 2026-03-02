@@ -306,6 +306,88 @@ struct MoneyChatSupportTests {
         }
     }
 
+    @Test("parse result helper updates pending intent and errors without extra side effects")
+    func testParseResultHelper() {
+        var pendingIntent: ChatIntent?
+        var showIntentSheet = false
+        var intentError: String? = "existing-error"
+
+        var parsedIntent = ChatIntent.empty
+        parsedIntent.title = "Taxi"
+        MoneyChatIntentSupport.applyParseResult(
+            .success(parsedIntent),
+            pendingIntent: &pendingIntent,
+            showIntentSheet: &showIntentSheet,
+            intentError: &intentError
+        )
+        #expect(pendingIntent?.title == "Taxi")
+        #expect(showIntentSheet == true)
+        #expect(intentError == "existing-error")
+
+        pendingIntent = nil
+        showIntentSheet = false
+        intentError = nil
+        MoneyChatIntentSupport.applyParseResult(
+            .failure(.missingAmount),
+            pendingIntent: &pendingIntent,
+            showIntentSheet: &showIntentSheet,
+            intentError: &intentError
+        )
+        #expect(pendingIntent == nil)
+        #expect(showIntentSheet == false)
+        #expect(intentError == ChatIntentError.missingAmount.localizedDescription)
+    }
+
+    @Test("submission lifecycle helper starts and completes submission state")
+    func testSubmissionLifecycleHelper() {
+        var pendingIntent: ChatIntent? = .empty
+        var isSubmittingIntent = false
+
+        let intentToSubmit = MoneyChatIntentSupport.beginSubmission(
+            pendingIntent: pendingIntent,
+            isSubmittingIntent: &isSubmittingIntent
+        )
+        #expect(intentToSubmit != nil)
+        #expect(isSubmittingIntent == true)
+
+        var draft = "hello"
+        var showIntentSheet = true
+        var intentError: String?
+        let shouldRefresh = MoneyChatIntentSupport.completeSubmission(
+            .success,
+            draftMessage: &draft,
+            pendingIntent: &pendingIntent,
+            showIntentSheet: &showIntentSheet,
+            intentError: &intentError,
+            isSubmittingIntent: &isSubmittingIntent
+        )
+        #expect(shouldRefresh == true)
+        #expect(isSubmittingIntent == false)
+        #expect(draft.isEmpty)
+        #expect(pendingIntent == nil)
+        #expect(showIntentSheet == false)
+        #expect(intentError == nil)
+
+        pendingIntent = .empty
+        isSubmittingIntent = true
+        draft = "next"
+        showIntentSheet = true
+        let failureShouldRefresh = MoneyChatIntentSupport.completeSubmission(
+            .failure("failed"),
+            draftMessage: &draft,
+            pendingIntent: &pendingIntent,
+            showIntentSheet: &showIntentSheet,
+            intentError: &intentError,
+            isSubmittingIntent: &isSubmittingIntent
+        )
+        #expect(failureShouldRefresh == false)
+        #expect(isSubmittingIntent == false)
+        #expect(draft == "next")
+        #expect(pendingIntent != nil)
+        #expect(showIntentSheet == true)
+        #expect(intentError == "failed")
+    }
+
     @Test("submission outcome helper applies success and failure state changes")
     func testSubmissionOutcomeHelper() {
         var draft = "hello"

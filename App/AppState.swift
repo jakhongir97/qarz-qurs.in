@@ -20,6 +20,7 @@ protocol RealtimeControlling: AnyObject {
 
 extension RealtimeService: RealtimeControlling {}
 
+@MainActor
 class AppState: ObservableObject {
     @Published var isLoggedIn: Bool = false
     @Published var isOnboardingComplete: Bool = false
@@ -41,7 +42,6 @@ class AppState: ObservableObject {
     private var isFetchingMe = false
     private var lastMeRefreshAt: Date?
     
-    @MainActor
     init(
         apiClient: APIClient = .shared,
         tokenStore: SessionTokenStore = TokenManager.shared,
@@ -72,14 +72,12 @@ class AppState: ObservableObject {
         tokenStore.saveToken(token)
         startRealtime(for: user, token: token)
         pushManager.handleSessionActivated()
-        Task { @MainActor in
-            self.resetSessionScopedCaches()
-            self.currentUser = user
-            self.isLoggedIn = true
-            self.setOnboardingComplete(true)
-            self.clearOnboardingProgress()
-            self.refreshContactsSyncReminder()
-        }
+        resetSessionScopedCaches()
+        currentUser = user
+        isLoggedIn = true
+        setOnboardingComplete(true)
+        clearOnboardingProgress()
+        refreshContactsSyncReminder()
     }
 
     func markOnboardingIncomplete(resumeStep: Int) {
@@ -104,25 +102,21 @@ class AppState: ObservableObject {
         }
         
         tokenStore.clearToken()
-        await MainActor.run {
-            self.resetSessionScopedCaches()
-            self.currentUser = nil
-            self.isLoggedIn = false
-            self.setOnboardingComplete(false)
-            self.clearOnboardingProgress()
-            self.clearContactsSyncReminder()
-            self.isFetchingMe = false
-            self.lastMeRefreshAt = nil
-        }
+        resetSessionScopedCaches()
+        currentUser = nil
+        isLoggedIn = false
+        setOnboardingComplete(false)
+        clearOnboardingProgress()
+        clearContactsSyncReminder()
+        isFetchingMe = false
+        lastMeRefreshAt = nil
     }
     
     func updateName(firstName: String, lastName: String) async -> Bool {
         do {
             let body = ["first_name": firstName, "last_name": lastName]
             let response: APIResponse<User> = try await apiClient.request(.updateName, method: "PUT", body: body)
-            await MainActor.run {
-                self.currentUser = response.data
-            }
+            currentUser = response.data
             return true
         } catch {
             print("Failed to update name: \(error)")
@@ -136,16 +130,14 @@ class AppState: ObservableObject {
             try await apiClient.requestVoid(.deleteAccount, method: "DELETE")
             await stopRealtime()
             tokenStore.clearToken()
-            await MainActor.run {
-                self.resetSessionScopedCaches()
-                self.currentUser = nil
-                self.isLoggedIn = false
-                self.setOnboardingComplete(false)
-                self.clearOnboardingProgress()
-                self.clearContactsSyncReminder()
-                self.isFetchingMe = false
-                self.lastMeRefreshAt = nil
-            }
+            resetSessionScopedCaches()
+            currentUser = nil
+            isLoggedIn = false
+            setOnboardingComplete(false)
+            clearOnboardingProgress()
+            clearContactsSyncReminder()
+            isFetchingMe = false
+            lastMeRefreshAt = nil
             return true
         } catch {
             print("Failed to delete account: \(error)")
@@ -165,37 +157,8 @@ class AppState: ObservableObject {
     }
     
     func fetchMe(force: Bool = false) {
-        if isFetchingMe {
-            return
-        }
-
-        if !force,
-           let lastRefresh = lastMeRefreshAt,
-           Date().timeIntervalSince(lastRefresh) < meRefreshThrottleSeconds {
-            return
-        }
-
-        isFetchingMe = true
         Task {
-            defer { self.isFetchingMe = false }
-
-            do {
-                let user: User = try await apiClient.request(.me)
-                await MainActor.run {
-                    self.currentUser = user
-                    self.lastMeRefreshAt = Date()
-                }
-                startRealtime(for: user)
-                pushManager.handleSessionActivated()
-            } catch {
-                print("Failed to fetch user: \(error)")
-                // If unauthorized, token might be invalid
-                if case APIError.unauthorized = error {
-                    Task {
-                        await logout()
-                    }
-                }
-            }
+            await fetchMeNow(force: force)
         }
     }
 
@@ -246,7 +209,6 @@ class AppState: ObservableObject {
         shouldShowContactsSyncReminder = false
     }
 
-    @MainActor
     private func resetSessionScopedCaches() {
         GroupsViewModel.clearCache()
         PairsViewModel.clearCache()
@@ -268,14 +230,39 @@ class AppState: ObservableObject {
             return
         }
 
-        Task { @MainActor in
-            realtimeService.start(userId: user.id, token: token)
-        }
+        realtimeService.start(userId: user.id, token: token)
     }
 
     private func stopRealtime() async {
-        await MainActor.run {
-            realtimeService.stop()
+        realtimeService.stop()
+    }
+
+    private func fetchMeNow(force: Bool) async {
+        if isFetchingMe {
+            return
+        }
+
+        if !force,
+           let lastRefresh = lastMeRefreshAt,
+           Date().timeIntervalSince(lastRefresh) < meRefreshThrottleSeconds {
+            return
+        }
+
+        isFetchingMe = true
+        defer { isFetchingMe = false }
+
+        do {
+            let user: User = try await apiClient.request(.me)
+            currentUser = user
+            lastMeRefreshAt = Date()
+            startRealtime(for: user)
+            pushManager.handleSessionActivated()
+        } catch {
+            print("Failed to fetch user: \(error)")
+            // If unauthorized, token might be invalid.
+            if case APIError.unauthorized = error {
+                await logout()
+            }
         }
     }
 }

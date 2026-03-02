@@ -74,3 +74,30 @@ enum SessionScopedListCacheSupport {
         cache.save(payload, tokenStore: tokenStore)
     }
 }
+
+struct SessionScopedListCachePayload<Item> {
+    let items: [Item]
+    let balancesById: [Int: (owes: Int, gets: Int)]
+}
+
+enum SessionScopedListBalanceSupport {
+    static func buildById<Item>(
+        from items: [Item],
+        id: (Item) -> Int,
+        owes: (Item) -> Int?,
+        gets: (Item) -> Int?
+    ) -> [Int: (owes: Int, gets: Int)] {
+        var balances: [Int: (owes: Int, gets: Int)] = [:]
+        for item in items {
+            if let balance = makeBalance(owes: owes(item), gets: gets(item)) {
+                balances[id(item)] = balance
+            }
+        }
+        return balances
+    }
+
+    static func makeBalance(owes: Int?, gets: Int?) -> (owes: Int, gets: Int)? {
+        guard owes != nil || gets != nil else { return nil }
+        return (max(owes ?? 0, 0), max(gets ?? 0, 0))
+    }
+}

@@ -4,6 +4,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 COLLECTION_PATH="${1:-}"
+PAY_VIEW_MODEL_PATH="${ROOT_DIR}/Features/Payments/PayViewModel.swift"
+PAY_DOMAIN_SUPPORT_PATH="${ROOT_DIR}/Features/Payments/PayDomainSupport.swift"
 
 if [[ -z "${COLLECTION_PATH}" ]]; then
   echo "Usage: ${0} /absolute/path/to/WePay_All_Flows.postman_collection-2.json"
@@ -50,27 +52,32 @@ if [[ -n "${MISSING_PATHS}" ]]; then
   exit 1
 fi
 
-if ! rg -q 'response = try await APIClient\.shared\.request\(.createPaymentIntent' "${ROOT_DIR}/Features/Payments/PayViewModel.swift"; then
+if ! rg -q 'response = try await apiClient\.request\(\.createPaymentIntent, method: "POST", body: request\)' "${PAY_VIEW_MODEL_PATH}"; then
   echo "FAIL: createExternalIntent does not call .createPaymentIntent."
   exit 1
 fi
 
-if ! rg -q 'if method == \.applePay && APIEndpoints\.useLegacyApplePayIntentEndpoint' "${ROOT_DIR}/Features/Payments/PayViewModel.swift"; then
+if ! rg -q 'if method == \.applePay && APIEndpoints\.useLegacyApplePayIntentEndpoint' "${PAY_VIEW_MODEL_PATH}"; then
   echo "FAIL: legacy Apple Pay fallback gate is missing."
   exit 1
 fi
 
-if ! rg -q 'externalIntentStatusEndpoint\(' "${ROOT_DIR}/Features/Payments/PayViewModel.swift"; then
-  echo "FAIL: external intent status endpoint helper is missing."
+if ! rg -q 'ExternalIntentEndpointSupport\.statusEndpoint\(paymentId: intent\.id, method: method\)' "${PAY_VIEW_MODEL_PATH}"; then
+  echo "FAIL: external intent status endpoint support is not used in PayViewModel."
   exit 1
 fi
 
-if ! rg -q '\.paymentIntent\(paymentId: paymentId\)' "${ROOT_DIR}/Features/Payments/PayViewModel.swift"; then
+if ! rg -q 'static func statusEndpoint' "${PAY_DOMAIN_SUPPORT_PATH}"; then
+  echo "FAIL: ExternalIntentEndpointSupport.statusEndpoint helper is missing."
+  exit 1
+fi
+
+if ! rg -q '\.paymentIntent\(paymentId: paymentId\)' "${PAY_DOMAIN_SUPPORT_PATH}"; then
   echo "FAIL: external intent status is not routed to /payments/intents/{id}."
   exit 1
 fi
 
-if rg -q '\.applePayIntent\(paymentId: paymentId\)' "${ROOT_DIR}/Features/Payments/PayViewModel.swift"; then
+if rg -q '\.applePayIntent\(paymentId: paymentId\)' "${PAY_DOMAIN_SUPPORT_PATH}"; then
   echo "FAIL: external intent status must not route to legacy /apple-pay/intents/{id}."
   exit 1
 fi

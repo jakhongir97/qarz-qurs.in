@@ -10,10 +10,7 @@ class GroupsViewModel: ObservableObject {
     @Published var errorMessage: String?
     @Published private(set) var hasLoaded = false
 
-    private struct CachePayload {
-        let groups: [AppGroup]
-        let balanceByGroupId: [Int: (owes: Int, gets: Int)]
-    }
+    private typealias CachePayload = SessionScopedListCachePayload<AppGroup>
 
     private static var cache = SessionScopedValueCache<CachePayload>(ttl: 45)
     private let pageSize = 40
@@ -34,10 +31,10 @@ class GroupsViewModel: ObservableObject {
         if let cached = SessionScopedListCacheSupport.restoredValue(
             from: Self.cache,
             tokenStore: tokenStore,
-            isUsable: { !$0.groups.isEmpty }
+            isUsable: { !$0.items.isEmpty }
         ) {
-            groups = cached.groups
-            balanceByGroupId = cached.balanceByGroupId
+            groups = cached.items
+            balanceByGroupId = cached.balancesById
             hasLoaded = true
         }
     }
@@ -57,12 +54,17 @@ class GroupsViewModel: ObservableObject {
         
         do {
             let fetchedGroups = try await fetchAllGroups()
-            let balances = buildBalances(from: fetchedGroups)
+            let balances = SessionScopedListBalanceSupport.buildById(
+                from: fetchedGroups,
+                id: \.id,
+                owes: { owes(for: $0) },
+                gets: { gets(for: $0) }
+            )
             self.groups = fetchedGroups
             self.balanceByGroupId = balances
             self.hasLoaded = true
             SessionScopedListCacheSupport.save(
-                CachePayload(groups: fetchedGroups, balanceByGroupId: balances),
+                CachePayload(items: fetchedGroups, balancesById: balances),
                 to: &Self.cache,
                 tokenStore: tokenStore
             )
@@ -84,12 +86,15 @@ class GroupsViewModel: ObservableObject {
             ]
             let response: GroupResponse = try await apiClient.request(.groups(), method: "POST", body: body)
             self.groups.insert(response.data, at: 0)
-            if let balance = makeBalance(owes: owes(for: response.data), gets: gets(for: response.data)) {
+            if let balance = SessionScopedListBalanceSupport.makeBalance(
+                owes: owes(for: response.data),
+                gets: gets(for: response.data)
+            ) {
                 balanceByGroupId[response.data.id] = balance
             }
             self.hasLoaded = true
             SessionScopedListCacheSupport.save(
-                CachePayload(groups: self.groups, balanceByGroupId: balanceByGroupId),
+                CachePayload(items: self.groups, balancesById: balanceByGroupId),
                 to: &Self.cache,
                 tokenStore: tokenStore
             )
@@ -112,21 +117,6 @@ class GroupsViewModel: ObservableObject {
                 totalCount: response.total
             )
         }
-    }
-
-    private func buildBalances(from groups: [AppGroup]) -> [Int: (owes: Int, gets: Int)] {
-        var balances: [Int: (owes: Int, gets: Int)] = [:]
-        for group in groups {
-            if let balance = makeBalance(owes: owes(for: group), gets: gets(for: group)) {
-                balances[group.id] = balance
-            }
-        }
-        return balances
-    }
-
-    private func makeBalance(owes: Int?, gets: Int?) -> (owes: Int, gets: Int)? {
-        guard owes != nil || gets != nil else { return nil }
-        return (max(owes ?? 0, 0), max(gets ?? 0, 0))
     }
 
     private func owes(for group: AppGroup) -> Int? {

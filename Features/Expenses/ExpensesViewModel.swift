@@ -357,6 +357,12 @@ class ExpensesViewModel: ObservableObject {
         return iso8601Formatter.date(from: value)
     }
 
+    func fetchGroupMembers() async throws -> [GroupMember] {
+        guard case .group(let groupId) = scope else { return [] }
+        let response: GroupMemberListResponse = try await apiClient.request(.groupMembers(groupId: groupId))
+        return response.data
+    }
+
     func fetchPairParticipants() async -> [PairUser] {
         guard case .pair(let pairId) = scope else { return [] }
         do {
