@@ -118,6 +118,8 @@ struct CreateBundleView: View {
             }
             .navigationTitle("title_new_bundle".localized)
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .toolbarColorScheme(colorScheme, for: .navigationBar)
             .scrollDismissesKeyboard(.interactively)
         }
     }

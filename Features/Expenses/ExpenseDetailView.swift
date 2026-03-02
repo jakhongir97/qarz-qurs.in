@@ -5,6 +5,7 @@ struct ExpenseDetailView: View {
     let expense: Expense
     @StateObject private var viewModel: ExpensesViewModel
     @EnvironmentObject private var appState: AppState
+    @Environment(\.colorScheme) private var colorScheme
     @State private var showPaymentSheet = false
 
     init(scope: ScopeContext, expense: Expense) {
@@ -118,6 +119,8 @@ struct ExpenseDetailView: View {
         }
         .navigationTitle("expense_details".localized)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbarColorScheme(colorScheme, for: .navigationBar)
         .sheet(isPresented: $showPaymentSheet, onDismiss: {
             Task {
                 await viewModel.fetchExpenseDetails(expenseId: expense.id)

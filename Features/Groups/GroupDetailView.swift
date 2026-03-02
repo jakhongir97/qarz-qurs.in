@@ -150,6 +150,8 @@ struct GroupDetailView: View {
         }
         .navigationTitle("label_group_profile".localized)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbarColorScheme(colorScheme, for: .navigationBar)
         .task {
             await viewModel.fetchGroupDetails()
         }

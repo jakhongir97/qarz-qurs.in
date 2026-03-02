@@ -255,7 +255,9 @@ struct ProfileView: View {
             }
         }
         .navigationTitle("profile_title".localized)
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbarColorScheme(colorScheme, for: .navigationBar)
         .preferredColorScheme(AppTheme(rawValue: appThemeRaw)?.colorScheme)
         .task {
             currencyViewModel.applyStoredCurrencyCodes(from: supportedCurrencyCodesStorage)

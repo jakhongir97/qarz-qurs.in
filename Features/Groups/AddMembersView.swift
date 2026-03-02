@@ -183,6 +183,8 @@ struct AddMembersView: View {
         }
         .navigationTitle("title_add_members".localized)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbarColorScheme(colorScheme, for: .navigationBar)
         .task {
             await usersViewModel.fetchUsers()
         }

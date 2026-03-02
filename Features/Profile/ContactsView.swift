@@ -170,6 +170,9 @@ struct ContactsView: View {
             }
         }
         .navigationTitle("action_contacts".localized)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbarColorScheme(colorScheme, for: .navigationBar)
         .task {
             appState.refreshContactsSyncReminder()
             await viewModel.fetchContacts()
@@ -198,6 +201,8 @@ struct ContactsView: View {
                 .background(ChatBackground())
                 .navigationTitle("title_invite_friend".localized)
                 .navigationBarTitleDisplayMode(.inline)
+                .toolbarBackground(.hidden, for: .navigationBar)
+                .toolbarColorScheme(colorScheme, for: .navigationBar)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("close".localized) { showInviteSheet = false }
@@ -227,6 +232,8 @@ struct ContactsView: View {
                 .background(ChatBackground())
                 .navigationTitle("title_accept_invite".localized)
                 .navigationBarTitleDisplayMode(.inline)
+                .toolbarBackground(.hidden, for: .navigationBar)
+                .toolbarColorScheme(colorScheme, for: .navigationBar)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("close".localized) { showAcceptInviteSheet = false }

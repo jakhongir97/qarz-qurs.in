@@ -123,6 +123,8 @@ struct CreateGroupView: View {
         }
         .navigationTitle("title_new_group".localized)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbarColorScheme(colorScheme, for: .navigationBar)
         .scrollDismissesKeyboard(.interactively)
         .keyboardToolbar()
     }

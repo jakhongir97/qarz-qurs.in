@@ -184,6 +184,8 @@ struct BundleDetailView: View {
         }
         .navigationTitle("bundle_details_title".localized)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbarColorScheme(colorScheme, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("close".localized) { dismiss() }

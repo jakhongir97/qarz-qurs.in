@@ -310,6 +310,8 @@ struct CreateDebtView: View {
             }
             .navigationTitle("new_debt_title".localized)
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .toolbarColorScheme(colorScheme, for: .navigationBar)
             .scrollDismissesKeyboard(.interactively)
             .sheet(isPresented: $showMemberSelection) {
                 SelectLendersView(
@@ -513,6 +515,8 @@ struct SelectLendersView: View {
             }
             .navigationTitle("select_lenders_title".localized)
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .toolbarColorScheme(colorScheme, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("done".localized) { dismiss() }

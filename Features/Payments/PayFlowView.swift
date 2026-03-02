@@ -228,6 +228,8 @@ struct PayFlowView: View {
             }
             .navigationTitle("title_send_payment".localized)
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .toolbarColorScheme(colorScheme, for: .navigationBar)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 PayFlowBottomActionBar(
                     colorScheme: colorScheme,

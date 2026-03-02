@@ -225,6 +225,8 @@ struct PairUserInfoView: View {
         }
         .navigationTitle("direct_profile_title".localized)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbarColorScheme(colorScheme, for: .navigationBar)
         .task {
             guard otherUserId != nil else { return }
             await usersViewModel.fetchUsers()

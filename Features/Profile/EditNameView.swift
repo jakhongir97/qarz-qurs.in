@@ -120,6 +120,8 @@ struct EditNameView: View {
             }
             .navigationTitle("edit_name_title".localized)
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .toolbarColorScheme(colorScheme, for: .navigationBar)
             .scrollDismissesKeyboard(.interactively)
             .onAppear {
                 // Pre-populate with current user's name

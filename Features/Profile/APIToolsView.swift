@@ -197,6 +197,8 @@ struct APIToolsView: View {
         }
         .navigationTitle("title_api_tools".localized)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbarColorScheme(colorScheme, for: .navigationBar)
         .alert("alert_reset_database".localized, isPresented: $showDBResetConfirmation) {
             Button("button_cancel".localized, role: .cancel) {}
             Button("button_reset".localized, role: .destructive) {

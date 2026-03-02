@@ -58,6 +58,8 @@ struct DebtPaymentView: View {
             }
             .navigationTitle("pay_debt".localized)
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .toolbarColorScheme(colorScheme, for: .navigationBar)
             .scrollDismissesKeyboard(.interactively)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -75,6 +77,7 @@ struct DebtDetailView: View {
     let debtId: Int
     @StateObject private var viewModel: DebtsViewModel
     @EnvironmentObject private var appState: AppState
+    @Environment(\.colorScheme) private var colorScheme
     @State private var showPaymentSheet: Bool = false
 
     init(scope: ScopeContext, debtId: Int) {
@@ -222,6 +225,8 @@ struct DebtDetailView: View {
         }
         .navigationTitle("debt_details".localized)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbarColorScheme(colorScheme, for: .navigationBar)
         .onAppear {
             Task { await viewModel.fetchDebtDetails(debtId: debtId) }
         }
