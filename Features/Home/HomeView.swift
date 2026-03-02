@@ -18,6 +18,7 @@ struct HomeView: View {
     @StateObject private var pairsViewModel = PairsViewModel()
     @State private var quickPayRequest: HomeQuickPayRequest?
     @EnvironmentObject private var appState: AppState
+    @Environment(\.colorScheme) private var colorScheme
 
     private let pairBubbleColors: [Color] = [
         Color(hex: "3A3A3C"),
@@ -77,7 +78,7 @@ struct HomeView: View {
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(.dark, for: .navigationBar)
+        .toolbarColorScheme(colorScheme, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 QarzQursLogo(size: 28, variant: .icon, animateWordmark: false)

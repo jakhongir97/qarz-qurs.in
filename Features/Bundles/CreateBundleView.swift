@@ -4,37 +4,40 @@ import SwiftUI
 struct CreateBundleView: View {
     @ObservedObject var viewModel: BundlesViewModel
     @Environment(\.dismiss) var dismiss
+    @Environment(\.colorScheme) private var colorScheme
     
     @State private var title: String = ""
     @State private var note: String = ""
+
+    private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
     
     var body: some View {
         NavigationStack {
             ZStack {
-                AppColors.background.ignoresSafeArea()
+                ChatBackground()
                 
                 ScrollView {
                     VStack(spacing: 32) {
                         // Header Icon
                         ZStack {
                             RoundedRectangle(cornerRadius: 24)
-                                .fill(.white.opacity(0.1))
+                                .fill(palette.surfaceAlt)
                                 .frame(width: 80, height: 80)
                             
                             Image(systemName: "square.stack.3d.up.fill")
                                 .font(.system(size: 32, weight: .semibold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(.primary)
                         }
                         .padding(.top, 40)
                         
                         VStack(spacing: 8) {
                             Text("create_bundle".localized)
                                 .font(.system(size: 28, weight: .bold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(.primary)
                             
                             Text("create_bundle_subtitle".localized)
                                 .font(.system(size: 14, weight: .medium))
-                                .foregroundStyle(AppColors.muted)
+                                .foregroundStyle(palette.textSecondary)
                         }
                         
                         // Form Inputs
@@ -44,13 +47,13 @@ struct CreateBundleView: View {
                                 Text("label_title".localized)
                                     .font(.system(size: 11, weight: .bold))
                                     .tracking(1.5)
-                                    .foregroundStyle(AppColors.muted)
+                                    .foregroundStyle(palette.textSecondary)
                                 
-                                TextField("", text: $title, prompt: Text("placeholder_bundle_title".localized).foregroundColor(.white.opacity(0.3)))
+                                TextField("", text: $title, prompt: Text("placeholder_bundle_title".localized).foregroundColor(palette.textSecondary))
                                     .font(.system(size: 17, weight: .medium))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(.primary)
                                     .padding(18)
-                                    .background(AppColors.surface)
+                                    .background(palette.surface)
                                     .clipShape(RoundedRectangle(cornerRadius: 16))
                             }
                             
@@ -59,13 +62,13 @@ struct CreateBundleView: View {
                                 Text("label_note_optional".localized)
                                     .font(.system(size: 11, weight: .bold))
                                     .tracking(1.5)
-                                    .foregroundStyle(AppColors.muted)
+                                    .foregroundStyle(palette.textSecondary)
                                 
-                                TextField("", text: $note, prompt: Text("placeholder_note".localized).foregroundColor(.white.opacity(0.3)))
+                                TextField("", text: $note, prompt: Text("placeholder_note".localized).foregroundColor(palette.textSecondary))
                                     .font(.system(size: 17, weight: .medium))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(.primary)
                                     .padding(18)
-                                    .background(AppColors.surface)
+                                    .background(palette.surface)
                                     .clipShape(RoundedRectangle(cornerRadius: 16))
                             }
                         }
@@ -82,7 +85,7 @@ struct CreateBundleView: View {
                             HStack(spacing: 8) {
                                 if viewModel.isLoading {
                                     ProgressView()
-                                        .tint(.black)
+                                        .tint(.white)
                                 } else {
                                     Image(systemName: "checkmark.circle.fill")
                                         .font(.system(size: 20, weight: .bold))
@@ -91,10 +94,16 @@ struct CreateBundleView: View {
                                         .font(.system(size: 17, weight: .bold))
                                 }
                             }
-                            .foregroundStyle(.black)
+                            .foregroundStyle(.white)
                             .frame(maxWidth: .infinity)
                             .frame(height: 56)
-                            .background(.white)
+                            .background(
+                                LinearGradient(
+                                    colors: [AppColors.info, AppColors.info],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
                             .clipShape(RoundedRectangle(cornerRadius: 16))
                             .opacity(title.isEmpty ? 0.5 : 1.0)
                         }

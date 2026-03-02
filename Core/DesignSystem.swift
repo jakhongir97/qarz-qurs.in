@@ -43,18 +43,18 @@ enum AppTheme: String, CaseIterable, Identifiable {
 }
 
 struct OnboardingColors {
-    static let background = Color.black
-    static let card = Color(hex: "1c1c1e")
-    static let cardFocus = Color(hex: "2c2c2e")
-    static let textPrimary = Color.white
-    static let textSecondary = Color.white.opacity(0.4)
-    static let textTertiary = Color.white.opacity(0.3)
+    static let background = Color(UIColor.systemBackground)
+    static let card = Color(UIColor.secondarySystemBackground)
+    static let cardFocus = Color(UIColor.tertiarySystemBackground)
+    static let textPrimary = Color.primary
+    static let textSecondary = Color.secondary
+    static let textTertiary = Color(UIColor.tertiaryLabel)
     static let error = Color.red
 }
 
 struct AuthFlowPalette {
     static let background = OnboardingColors.background
-    static let backgroundAlt = Color(hex: "070709")
+    static let backgroundAlt = Color(UIColor.systemGroupedBackground)
     static let card = OnboardingColors.card
     static let cardFocus = OnboardingColors.cardFocus
     static let textPrimary = OnboardingColors.textPrimary
@@ -259,6 +259,7 @@ struct LiquidCardModifier: ViewModifier {
 
 struct AuthFlowCardModifier: ViewModifier {
     let cornerRadius: CGFloat
+    @Environment(\.colorScheme) private var colorScheme
 
     func body(content: Content) -> some View {
         content
@@ -269,10 +270,10 @@ struct AuthFlowCardModifier: ViewModifier {
             )
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
             .shadow(
-                color: Color.black.opacity(0.35),
-                radius: 12,
+                color: Color.black.opacity(colorScheme == .dark ? 0.35 : 0.08),
+                radius: colorScheme == .dark ? 12 : 8,
                 x: 0,
-                y: 7
+                y: colorScheme == .dark ? 7 : 4
             )
     }
 }

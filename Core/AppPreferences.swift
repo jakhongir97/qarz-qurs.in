@@ -9,7 +9,7 @@ enum AppPreferenceKey {
 }
 
 enum AppPreferenceDefaults {
-    static let appTheme = AppTheme.dark.rawValue
+    static let appTheme = AppTheme.system.rawValue
     static let preferredPayCurrencyCodeSeed = "USD"
     static let preferredPayCurrencyCodeFallback = "DEFAULT"
     static let supportedCurrencyCodes = "UZS,USD"

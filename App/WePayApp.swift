@@ -90,7 +90,7 @@ private struct RootView: View {
                 .zIndex(20)
             }
         }
-        .preferredColorScheme((AppTheme(rawValue: appThemeRaw) ?? .dark).colorScheme)
+        .preferredColorScheme((AppTheme(rawValue: appThemeRaw) ?? .system).colorScheme)
         .onPreferenceChange(ToolbarLogoFrameKey.self) { frame in
             toolbarLogoFrame = frame
         }

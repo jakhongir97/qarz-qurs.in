@@ -4,21 +4,24 @@ import SwiftUI
 struct EditNameView: View {
     @EnvironmentObject var appState: AppState
     @Environment(\.dismiss) var dismiss
+    @Environment(\.colorScheme) private var colorScheme
     
     @State private var firstName: String = ""
     @State private var lastName: String = ""
     @State private var isLoading = false
+
+    private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
     
     var body: some View {
         NavigationStack {
             ZStack {
-                AppColors.background.ignoresSafeArea()
+                ChatBackground()
                 
                 VStack(spacing: 32) {
                     // Header Icon
                     ZStack {
                         RoundedRectangle(cornerRadius: 24)
-                            .fill(.white.opacity(0.1))
+                            .fill(palette.surfaceAlt)
                             .frame(width: 80, height: 80)
                         
                         Image(systemName: "person.fill")
@@ -34,7 +37,7 @@ struct EditNameView: View {
                         
                         Text("edit_name_subtitle".localized)
                             .font(.subheadline)
-                            .foregroundStyle(AppColors.muted)
+                            .foregroundStyle(palette.textSecondary)
                     }
                     
                     // Form Inputs
@@ -44,13 +47,13 @@ struct EditNameView: View {
                             Text("label_first_name".localized)
                                 .font(.caption)
                                 .fontWeight(.bold)
-                                .foregroundStyle(AppColors.muted)
+                                .foregroundStyle(palette.textSecondary)
                             
-                            TextField("", text: $firstName, prompt: Text("placeholder_first_name".localized).foregroundColor(.white.opacity(0.3)))
+                            TextField("", text: $firstName, prompt: Text("placeholder_first_name".localized).foregroundColor(palette.textSecondary))
                                 .padding()
-                                .background(AppColors.surface)
+                                .background(palette.surface)
                                 .cornerRadius(10)
-                                .foregroundStyle(.white)
+                                .foregroundStyle(.primary)
                                 .textContentType(.givenName)
                         }
                         
@@ -59,13 +62,13 @@ struct EditNameView: View {
                             Text("label_last_name".localized)
                                 .font(.caption)
                                 .fontWeight(.bold)
-                                .foregroundStyle(AppColors.muted)
+                                .foregroundStyle(palette.textSecondary)
                             
-                            TextField("", text: $lastName, prompt: Text("placeholder_last_name".localized).foregroundColor(.white.opacity(0.3)))
+                            TextField("", text: $lastName, prompt: Text("placeholder_last_name".localized).foregroundColor(palette.textSecondary))
                                 .padding()
-                                .background(AppColors.surface)
+                                .background(palette.surface)
                                 .cornerRadius(10)
-                                .foregroundStyle(.white)
+                                .foregroundStyle(.primary)
                                 .textContentType(.familyName)
                         }
                     }
@@ -94,10 +97,16 @@ struct EditNameView: View {
                                 }
                             }
                         }
-                        .foregroundStyle(.black)
+                        .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
                         .frame(height: 56)
-                        .background(.white)
+                        .background(
+                            LinearGradient(
+                                colors: [AppColors.info, AppColors.info],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
                         .clipShape(RoundedRectangle(cornerRadius: 16))
                         .opacity(firstName.isEmpty || lastName.isEmpty ? 0.5 : 1.0)
                     }

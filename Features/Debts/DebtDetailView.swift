@@ -4,21 +4,23 @@ struct DebtPaymentView: View {
     let debtId: Int
     @ObservedObject var viewModel: DebtsViewModel
     @Environment(\.dismiss) var dismiss
+    @Environment(\.colorScheme) private var colorScheme
 
     @State private var amount: String = ""
+
+    private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
 
     var body: some View {
         NavigationStack {
             ZStack {
-                AppColors.background.ignoresSafeArea()
+                ChatBackground()
 
                 VStack(spacing: 24) {
                     TextField("amount_placeholder".localized, text: $amount)
                         .font(.system(size: 17, weight: .medium))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.primary)
                         .padding(18)
-                        .background(AppColors.surface)
-                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                        .chatCardStyle(cornerRadius: 16)
                         .keyboardType(.decimalPad)
 
                     Button {
@@ -30,18 +32,24 @@ struct DebtPaymentView: View {
                     } label: {
                         if viewModel.isLoading {
                             ProgressView()
-                                .tint(.black)
+                                .tint(.white)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 56)
                         } else {
                             Text("submit".localized)
                                 .font(.system(size: 17, weight: .bold))
-                                .foregroundStyle(.black)
+                                .foregroundStyle(.white)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 56)
                         }
                     }
-                    .background(.white)
+                    .background(
+                        LinearGradient(
+                            colors: [AppColors.info, AppColors.info],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
                     .clipShape(RoundedRectangle(cornerRadius: 16))
 
                     Spacer()
@@ -54,7 +62,7 @@ struct DebtPaymentView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("cancel".localized) { dismiss() }
-                        .foregroundStyle(AppColors.muted)
+                        .foregroundStyle(palette.textSecondary)
                 }
             }
         }
@@ -77,18 +85,18 @@ struct DebtDetailView: View {
 
     var body: some View {
         ZStack {
-            AppColors.background.ignoresSafeArea()
+            ChatBackground()
 
             if viewModel.isLoading && viewModel.selectedDebt == nil {
                 ProgressView()
-                    .tint(.white)
+                    .tint(.primary)
             } else if let debt = viewModel.selectedDebt {
                 ScrollView {
                     VStack(spacing: 24) {
                         VStack(spacing: 12) {
                             Text(debt.title)
                                 .font(.system(size: 28, weight: .bold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(.primary)
 
                             Text(debt.status.title.uppercased())
                                 .font(.system(size: 11, weight: .bold))
@@ -102,11 +110,11 @@ struct DebtDetailView: View {
                             if let amountMinor = parseAmount(debt.finalizedAmount ?? debt.targetAmount) {
                                 Text(MoneyCodec.currencyString(fromMinorUnits: amountMinor))
                                     .font(.system(size: 32, weight: .bold))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(.primary)
                             } else if let amountRaw = debt.finalizedAmount ?? debt.targetAmount {
                                 Text("\(amountRaw) UZS")
                                     .font(.system(size: 32, weight: .bold))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(.primary)
                             }
                         }
                         .padding(.top, 20)
@@ -127,7 +135,7 @@ struct DebtDetailView: View {
 
                                 VStack(spacing: 8) {
                                     ProgressView(value: progress)
-                                        .tint(.white)
+                                        .tint(AppColors.info)
 
                                     HStack {
                                         Text(MoneyCodec.currencyString(fromMinorUnits: paid))
@@ -140,8 +148,7 @@ struct DebtDetailView: View {
                                 }
                             }
                             .padding(20)
-                            .background(AppColors.surface)
-                            .clipShape(RoundedRectangle(cornerRadius: 24))
+                            .chatCardStyle(cornerRadius: 24)
                             .padding(.horizontal, 24)
                         }
 
@@ -162,19 +169,18 @@ struct DebtDetailView: View {
 
                                             Text(participant.fullName?.isEmpty == false ? participant.fullName! : "User #\(participant.userId)")
                                                 .font(.system(size: 15, weight: .semibold))
-                                                .foregroundStyle(.white)
+                                                .foregroundStyle(.primary)
 
                                             Spacer()
 
                                             if let planned = participant.plannedAmount {
                                                 Text(MoneyCodec.currencyString(fromMinorUnits: parseAmount(planned) ?? 0))
                                                     .font(.system(size: 14, weight: .bold))
-                                                    .foregroundStyle(.white)
+                                                    .foregroundStyle(.primary)
                                             }
                                         }
                                         .padding(16)
-                                        .background(AppColors.surface)
-                                        .clipShape(RoundedRectangle(cornerRadius: 20))
+                                        .chatCardStyle(cornerRadius: 20)
                                     }
                                 }
                                 .padding(.horizontal, 24)

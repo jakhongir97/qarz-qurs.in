@@ -4,6 +4,7 @@ struct ActivityView: View {
     @StateObject private var viewModel = ActivityViewModel()
     @State private var selectedFilter: ActivityFilter = .all
     @State private var quickPayRequest: ActivityQuickPayRequest?
+    @Environment(\.colorScheme) private var colorScheme
 
     private enum ActivityFilter: String, CaseIterable, Identifiable {
         case all
@@ -84,7 +85,7 @@ struct ActivityView: View {
         .navigationTitle("activity_title".localized)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(.dark, for: .navigationBar)
+        .toolbarColorScheme(colorScheme, for: .navigationBar)
         .task {
             await viewModel.fetchObligations(forceRefresh: false)
         }

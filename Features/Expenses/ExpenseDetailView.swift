@@ -23,18 +23,18 @@ struct ExpenseDetailView: View {
 
     var body: some View {
         ZStack {
-            AppColors.background.ignoresSafeArea()
+            ChatBackground()
 
             ScrollView {
                 VStack(spacing: 24) {
                     VStack(spacing: 12) {
                         Text(currentExpense.title)
                             .font(.system(size: 28, weight: .bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(.primary)
 
                         Text(MoneyCodec.currencyString(fromMinorUnits: currentExpense.totalPaid))
                             .font(.system(size: 42, weight: .bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(.primary)
 
                         Text(currentExpense.status.title.uppercased())
                             .font(.system(size: 11, weight: .bold))
@@ -58,7 +58,7 @@ struct ExpenseDetailView: View {
                             Spacer()
                             Text(currentExpense.splitType.title)
                                 .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(.primary)
                         }
 
                         HStack {
@@ -68,7 +68,7 @@ struct ExpenseDetailView: View {
                             Spacer()
                             Text(MoneyCodec.currencyString(fromMinorUnits: currentExpense.plannedAmount))
                                 .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(.primary)
                         }
 
                         if let remaining = currentExpense.remainingAmount {
@@ -79,13 +79,12 @@ struct ExpenseDetailView: View {
                                 Spacer()
                                 Text(MoneyCodec.currencyString(fromMinorUnits: remaining))
                                     .font(.system(size: 15, weight: .semibold))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(.primary)
                             }
                         }
                     }
                     .padding(20)
-                    .background(AppColors.surface)
-                    .clipShape(RoundedRectangle(cornerRadius: 24))
+                    .chatCardStyle(cornerRadius: 24)
                     .padding(.horizontal, 24)
 
                     if let nextStep = expenseNextStep(for: currentExpense.status) {

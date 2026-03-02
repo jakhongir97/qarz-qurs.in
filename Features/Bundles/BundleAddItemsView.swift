@@ -7,7 +7,10 @@ struct BundleAddItemsView: View {
 
     @StateObject private var expensesViewModel: ExpensesViewModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
     @State private var selectedExpenseIds: Set<Int> = []
+
+    private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
 
     init(groupId: Int, bundle: ExpenseBundle, bundleViewModel: BundlesViewModel) {
         self.groupId = groupId
@@ -23,11 +26,11 @@ struct BundleAddItemsView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                AppColors.background.ignoresSafeArea()
+                ChatBackground()
 
                 if expensesViewModel.isLoading {
                     ProgressView()
-                        .tint(.white)
+                        .tint(.primary)
                 } else {
                     ScrollView {
                         VStack(spacing: 16) {
@@ -35,11 +38,11 @@ struct BundleAddItemsView: View {
                                 Text("add_expenses".localized)
                                     .font(.title2)
                                     .fontWeight(.bold)
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(.primary)
 
                                 Text("select_expenses_subtitle".localized)
                                     .font(.subheadline)
-                                    .foregroundStyle(AppColors.muted)
+                                    .foregroundStyle(palette.textSecondary)
                             }
                             .padding(.top, 12)
 
@@ -66,36 +69,36 @@ struct BundleAddItemsView: View {
                                                 VStack(alignment: .leading, spacing: 4) {
                                                     Text(expense.title)
                                                         .font(.system(size: 15, weight: .semibold))
-                                                        .foregroundStyle(.white)
+                                                        .foregroundStyle(.primary)
 
                                                     Text(expense.status.title)
                                                         .font(.system(size: 12, weight: .medium))
-                                                        .foregroundStyle(AppColors.muted)
+                                                        .foregroundStyle(palette.textSecondary)
                                                 }
 
                                                 Spacer()
 
                                                 Text(MoneyCodec.currencyString(fromMinorUnits: expense.totalPaid))
                                                     .font(.system(size: 14, weight: .bold))
-                                                    .foregroundStyle(.white)
+                                                    .foregroundStyle(.primary)
 
                                                 if isAdded {
                                                     Text("added".localized)
                                                         .font(.caption)
                                                         .fontWeight(.bold)
-                                                        .foregroundStyle(.black)
+                                                        .foregroundStyle(.primary)
                                                         .padding(.horizontal, 8)
                                                         .padding(.vertical, 4)
-                                                        .background(Color.white)
+                                                        .background(palette.surfaceAlt)
                                                         .clipShape(Capsule())
                                                 } else {
                                                     Image(systemName: selectedExpenseIds.contains(expense.id) ? "checkmark.circle.fill" : "circle")
                                                         .font(.system(size: 20, weight: .semibold))
-                                                        .foregroundStyle(selectedExpenseIds.contains(expense.id) ? .white : AppColors.muted)
+                                                        .foregroundStyle(selectedExpenseIds.contains(expense.id) ? AppColors.info : palette.textSecondary)
                                                 }
                                             }
                                             .padding(16)
-                                            .background(AppColors.surface)
+                                            .background(palette.surface)
                                             .clipShape(RoundedRectangle(cornerRadius: 18))
                                         }
                                         .buttonStyle(.plain)
@@ -122,7 +125,7 @@ struct BundleAddItemsView: View {
                                 HStack(spacing: 8) {
                                     if bundleViewModel.isLoading {
                                         ProgressView()
-                                            .tint(.black)
+                                            .tint(.white)
                                     } else {
                                         Image(systemName: "plus.circle.fill")
                                             .font(.system(size: 18, weight: .bold))
@@ -130,10 +133,16 @@ struct BundleAddItemsView: View {
                                             .font(.system(size: 16, weight: .bold))
                                     }
                                 }
-                                .foregroundStyle(.black)
+                                .foregroundStyle(.white)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 52)
-                                .background(.white)
+                                .background(
+                                    LinearGradient(
+                                        colors: [AppColors.info, AppColors.info],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
                                 .clipShape(RoundedRectangle(cornerRadius: 16))
                             }
                             .disabled(selectedExpenseIds.isEmpty || bundleViewModel.isLoading)
@@ -149,7 +158,7 @@ struct BundleAddItemsView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("close".localized) { dismiss() }
-                        .foregroundStyle(AppColors.muted)
+                        .foregroundStyle(palette.textSecondary)
                 }
             }
         }
