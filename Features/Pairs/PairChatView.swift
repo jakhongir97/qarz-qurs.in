@@ -57,12 +57,14 @@ struct PairChatView: View {
     }
 
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
         ZStack {
-            AuthFlowPalette.background.ignoresSafeArea()
+            ChatBackground()
 
             if viewModel.isLoading && viewModel.pair == nil {
                 ProgressView()
-                    .tint(AuthFlowPalette.textPrimary)
+                    .tint(.primary)
             } else {
                 ScrollViewReader { scrollProxy in
                     ScrollView(showsIndicators: false) {
@@ -123,7 +125,7 @@ struct PairChatView: View {
                 Button { dismiss() } label: {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(AuthFlowPalette.textPrimary)
+                        .foregroundStyle(palette.textSecondary)
                         .frame(width: 28, height: 28)
                 }
             }
@@ -131,7 +133,7 @@ struct PairChatView: View {
             ToolbarItem(placement: .principal) {
                 Text(titleText)
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(AuthFlowPalette.textPrimary)
+                    .foregroundStyle(.primary)
             }
 
             ToolbarItem(placement: .topBarTrailing) {
@@ -144,7 +146,7 @@ struct PairChatView: View {
                 ) {
                     Image(systemName: "person.crop.circle")
                         .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(AuthFlowPalette.textPrimary)
+                        .foregroundStyle(palette.textSecondary)
                         .frame(width: 36, height: 36)
                 }
             }

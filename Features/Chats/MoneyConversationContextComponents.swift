@@ -9,8 +9,11 @@ struct MoneyFlowStep: Identifiable {
 
 struct MoneyFlowTimeline: View {
     let steps: [MoneyFlowStep]
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
         HStack(alignment: .top, spacing: 8) {
             ForEach(Array(steps.enumerated()), id: \.element.id) { index, step in
                 VStack(spacing: 6) {
@@ -38,8 +41,12 @@ struct MoneyFlowTimeline: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background(AppColors.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .background(palette.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(palette.border, lineWidth: 1)
+        )
     }
 
     private func dotColor(for step: MoneyFlowStep) -> Color {
@@ -66,8 +73,11 @@ struct MoneyConversationListRow: View {
     let subtitleColor: Color
     let typeLabel: String
     let typeColor: Color
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
         HStack(spacing: 12) {
             ZStack {
                 Circle()
@@ -85,7 +95,7 @@ struct MoneyConversationListRow: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text(title)
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(AuthFlowPalette.textPrimary)
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
 
                 Text(subtitle)
@@ -106,7 +116,18 @@ struct MoneyConversationListRow: View {
                 .clipShape(Capsule())
         }
         .padding(14)
-        .authFlowCardStyle(cornerRadius: 20)
+        .background(palette.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(palette.border, lineWidth: 1)
+        )
+        .shadow(
+            color: Color.black.opacity(colorScheme == .dark ? 0.35 : 0.08),
+            radius: colorScheme == .dark ? 12 : 8,
+            x: 0,
+            y: 6
+        )
     }
 }
 
@@ -115,17 +136,20 @@ struct MoneyTagSelectionRow: View {
     let subtitle: String?
     let isSelected: Bool
     let action: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
         Button(action: action) {
             HStack(spacing: 12) {
                 Circle()
-                    .fill(AppColors.surfaceHighlight)
+                    .fill(isSelected ? AppColors.primary.opacity(0.18) : palette.surfaceAlt)
                     .frame(width: 34, height: 34)
                     .overlay(
                         Image(systemName: isSelected ? "checkmark" : "plus")
                             .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(isSelected ? AppColors.primary : .primary)
                     )
 
                 VStack(alignment: .leading, spacing: 2) {
@@ -136,15 +160,14 @@ struct MoneyTagSelectionRow: View {
                     if let subtitle {
                         Text(subtitle)
                             .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.textSecondary)
                     }
                 }
 
                 Spacer()
             }
             .padding(12)
-            .background(AppColors.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .chatCardStyle(cornerRadius: 14)
         }
         .buttonStyle(.plain)
     }
@@ -156,37 +179,39 @@ struct MoneyNextStepCard: View {
     let buttonTitle: String
     let isLoading: Bool
     let action: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
         VStack(alignment: .leading, spacing: 10) {
             Text(title.uppercased())
                 .font(.system(size: 10, weight: .bold))
                 .tracking(1.2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(palette.textSecondary)
 
             Text(subtitle)
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(palette.textSecondary)
 
             Button(action: action) {
                 HStack(spacing: 8) {
                     if isLoading {
                         ProgressView()
-                            .tint(.black)
+                            .tint(.white)
                     }
                     Text(buttonTitle)
                         .font(.system(size: 15, weight: .bold))
                 }
-                .foregroundStyle(.black)
+                .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .frame(height: 46)
-                .background(.white)
+                .background(AppColors.primary)
                 .clipShape(RoundedRectangle(cornerRadius: 14))
             }
         }
         .padding(14)
-        .background(AppColors.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .chatCardStyle(cornerRadius: 18)
     }
 }
 

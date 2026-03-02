@@ -252,12 +252,12 @@ struct MemberSelectRow: View {
 
                     if isSelected {
                         Circle()
-                            .fill(Color.white)
+                            .fill(AppColors.info)
                             .frame(width: 24, height: 24)
 
                         Image(systemName: "checkmark")
                             .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(.black)
+                            .foregroundStyle(.white)
                     }
                 }
             }

@@ -60,12 +60,14 @@ struct GroupDetailChatView: View {
     }
 
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
         ZStack {
-            AuthFlowPalette.background.ignoresSafeArea()
+            ChatBackground()
 
             if viewModel.isLoading && viewModel.group == nil {
                 ProgressView()
-                    .tint(AuthFlowPalette.textPrimary)
+                    .tint(.primary)
             } else {
                 ScrollViewReader { scrollProxy in
                     ScrollView(showsIndicators: false) {
@@ -126,7 +128,7 @@ struct GroupDetailChatView: View {
                 Button { dismiss() } label: {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(AuthFlowPalette.textPrimary)
+                        .foregroundStyle(palette.textSecondary)
                         .frame(width: 28, height: 28)
                 }
             }
@@ -134,7 +136,7 @@ struct GroupDetailChatView: View {
             ToolbarItem(placement: .principal) {
                 Text(groupTitle)
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(AuthFlowPalette.textPrimary)
+                    .foregroundStyle(.primary)
             }
 
             ToolbarItem(placement: .topBarTrailing) {
@@ -169,7 +171,7 @@ struct GroupDetailChatView: View {
                 } label: {
                     Image(systemName: "ellipsis")
                         .font(.system(size: 19, weight: .semibold))
-                        .foregroundStyle(AuthFlowPalette.textPrimary)
+                        .foregroundStyle(palette.textSecondary)
                         .frame(width: 28, height: 28)
                 }
             }

@@ -54,8 +54,10 @@ struct HomeView: View {
     }
 
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
         ZStack {
-            AuthFlowPalette.background.ignoresSafeArea()
+            ChatBackground()
 
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 24) {
@@ -82,7 +84,7 @@ struct HomeView: View {
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 QarzQursLogo(size: 28, variant: .icon, animateWordmark: false)
-                    .foregroundStyle(AuthFlowPalette.textPrimary)
+                    .foregroundStyle(.primary)
                     .background(
                         GeometryReader { proxy in
                             Color.clear
@@ -101,7 +103,7 @@ struct HomeView: View {
                         .onAppear { hideBottomButtons = true }
                 ) {
                     Image(systemName: "person.crop.circle")
-                        .foregroundStyle(AuthFlowPalette.textPrimary)
+                        .foregroundStyle(palette.textSecondary)
                 }
             }
         }
@@ -143,22 +145,24 @@ struct HomeView: View {
     }
 
     private var heroBalanceCard: some View {
-        VStack(spacing: 14) {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        return VStack(spacing: 14) {
             Text("total_balance".localized.uppercased())
                 .font(.system(size: 11, weight: .bold))
                 .tracking(2)
-                .foregroundStyle(AuthFlowPalette.textTertiary)
+                .foregroundStyle(palette.textSecondary)
 
             Text(totalBalanceText)
                 .font(.system(size: 50, weight: .heavy, design: .rounded))
-                .foregroundStyle(AuthFlowPalette.textPrimary)
+                .foregroundStyle(.primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
 
             if let totalBalanceSecondaryText, !totalBalanceSecondaryText.isEmpty {
                 Text(totalBalanceSecondaryText)
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(AuthFlowPalette.textSecondary)
+                    .foregroundStyle(palette.textSecondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
@@ -166,48 +170,50 @@ struct HomeView: View {
             HStack(spacing: 8) {
                 HomeBalanceChip(
                     title: String(format: "home_receive_count".localized, activityMetrics.oweMeCount),
-                    foreground: AuthFlowPalette.textSecondary
+                    foreground: palette.textSecondary
                 )
 
                 HomeBalanceChip(
                     title: String(format: "home_pay_count".localized, activityMetrics.iOweCount),
-                    foreground: AuthFlowPalette.textSecondary
+                    foreground: palette.textSecondary
                 )
             }
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 26)
         .padding(.horizontal, 18)
-        .background(OnboardingColors.card)
+        .background(palette.surface)
         .clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 34, style: .continuous)
-                .stroke(OnboardingColors.cardFocus, lineWidth: 1)
+                .stroke(palette.border, lineWidth: 1)
         )
     }
 
     private var frequentContactsSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        return VStack(alignment: .leading, spacing: 12) {
             HomeSectionLabel(title: "section_direct_messages".localized)
 
             if pairsViewModel.isLoading && directPairs.isEmpty {
                 HStack(spacing: 10) {
                     ProgressView()
-                        .tint(AuthFlowPalette.textPrimary)
+                        .tint(.primary)
                     Text("loading_direct_chats".localized)
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(AuthFlowPalette.textSecondary)
+                        .foregroundStyle(palette.textSecondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(14)
-                .authFlowCardStyle(cornerRadius: 22)
+                .chatCardStyle(cornerRadius: 22)
             } else if directPairs.isEmpty {
                 Text("no_direct_chats".localized)
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(AuthFlowPalette.textSecondary)
+                    .foregroundStyle(palette.textSecondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(14)
-                    .authFlowCardStyle(cornerRadius: 22)
+                    .chatCardStyle(cornerRadius: 22)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: 12) {
@@ -256,7 +262,9 @@ struct HomeView: View {
     }
 
     private var recentActivitiesSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        return VStack(alignment: .leading, spacing: 12) {
             HStack {
                 HomeSectionLabel(title: "recent_activity".localized)
                 Spacer()
@@ -265,30 +273,30 @@ struct HomeView: View {
                     Text("view_all".localized.uppercased())
                         .font(.system(size: 10, weight: .bold))
                         .tracking(1.1)
-                        .foregroundStyle(AuthFlowPalette.textSecondary)
+                        .foregroundStyle(palette.textSecondary)
                 }
             }
 
             if viewModel.isLoadingActivity {
                 ProgressView()
-                    .tint(AuthFlowPalette.textPrimary)
+                    .tint(.primary)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 22)
-                    .authFlowCardStyle(cornerRadius: 22)
+                    .chatCardStyle(cornerRadius: 22)
             } else if viewModel.obligations.isEmpty {
                 VStack(spacing: 8) {
                     Text("no_activity".localized)
                         .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(AuthFlowPalette.textPrimary)
+                        .foregroundStyle(.primary)
                     Text("no_activity_desc".localized)
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(AuthFlowPalette.textTertiary)
+                        .foregroundStyle(palette.textSecondary)
                         .multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 22)
                 .padding(.horizontal, 14)
-                .authFlowCardStyle(cornerRadius: 22)
+                .chatCardStyle(cornerRadius: 22)
             } else {
                 LazyVStack(spacing: 10) {
                     ForEach(Array(viewModel.obligations.prefix(6).enumerated()), id: \.offset) { _, obligation in
@@ -424,7 +432,7 @@ private struct HomeSectionLabel: View {
         Text(title.uppercased())
             .font(.system(size: 11, weight: .bold))
             .tracking(1.4)
-            .foregroundStyle(AuthFlowPalette.textTertiary)
+            .foregroundStyle(.secondary)
     }
 }
 
@@ -439,7 +447,7 @@ private struct HomeBalanceChip: View {
             .foregroundStyle(foreground)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            .background(OnboardingColors.cardFocus)
+            .background(Color(UIColor.tertiarySystemFill))
             .clipShape(Capsule())
     }
 }
@@ -458,12 +466,12 @@ private struct HomeContactBubble: View {
 
                 Text(initials)
                     .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(AuthFlowPalette.textPrimary)
+                    .foregroundStyle(.white)
             }
 
             Text(displayName)
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(AuthFlowPalette.textSecondary)
+                .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .frame(width: 64)
         }
@@ -474,62 +482,68 @@ private struct HomeBentoCard: View {
     let icon: String
     let title: String
     let value: String
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
         VStack(alignment: .leading, spacing: 18) {
             ZStack {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(OnboardingColors.cardFocus)
+                    .fill(palette.surfaceAlt)
                     .frame(width: 40, height: 40)
 
                 Image(systemName: icon)
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(AuthFlowPalette.textPrimary)
+                    .foregroundStyle(.primary)
             }
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(AuthFlowPalette.textSecondary)
+                    .foregroundStyle(palette.textSecondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
 
                 Text(value)
                     .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(AuthFlowPalette.textPrimary)
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.72)
             }
         }
         .frame(maxWidth: .infinity, minHeight: 150, alignment: .leading)
         .padding(16)
-        .authFlowCardStyle(cornerRadius: 28)
+        .chatCardStyle(cornerRadius: 28)
     }
 }
 
 private struct HomeRecentActivityRow: View {
     let obligation: Obligation
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
         HStack(spacing: 12) {
             ZStack {
                 RoundedRectangle(cornerRadius: 12)
-                    .fill(OnboardingColors.cardFocus)
+                    .fill(palette.surfaceAlt)
                     .frame(width: 46, height: 46)
 
                 Image(systemName: iconName)
                     .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(AuthFlowPalette.textPrimary)
+                    .foregroundStyle(.primary)
             }
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(obligation.sourceType.title)
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(AuthFlowPalette.textPrimary)
+                    .foregroundStyle(.primary)
 
                 Text(obligation.status.title)
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(AuthFlowPalette.textSecondary)
+                    .foregroundStyle(palette.textSecondary)
             }
 
             Spacer(minLength: 10)
@@ -537,16 +551,16 @@ private struct HomeRecentActivityRow: View {
             VStack(alignment: .trailing, spacing: 3) {
                 Text(formatAmountString(obligation.amount))
                     .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(AuthFlowPalette.textPrimary)
+                    .foregroundStyle(.primary)
 
                 Text(formatDate(obligation.createdAt).uppercased())
                     .font(.system(size: 9, weight: .bold))
                     .tracking(0.8)
-                    .foregroundStyle(AuthFlowPalette.textSecondary)
+                    .foregroundStyle(palette.textSecondary)
             }
         }
         .padding(14)
-        .authFlowCardStyle(cornerRadius: 22)
+        .chatCardStyle(cornerRadius: 22)
     }
 
     private var iconName: String {

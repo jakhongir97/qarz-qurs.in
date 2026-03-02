@@ -91,6 +91,7 @@ private struct RootView: View {
             }
         }
         .preferredColorScheme((AppTheme(rawValue: appThemeRaw) ?? .system).colorScheme)
+        .tint(AppColors.primary)
         .onPreferenceChange(ToolbarLogoFrameKey.self) { frame in
             toolbarLogoFrame = frame
         }

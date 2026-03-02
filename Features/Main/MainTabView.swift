@@ -12,8 +12,10 @@ struct MainTabView: View {
     @State private var selectedTab: MainTab = .home
     @State private var homeHideBottomButtons = false
     @State private var chatHideBottomButtons = false
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
         TabView(selection: $selectedTab) {
             NavigationStack {
                 HomeView(
@@ -50,5 +52,9 @@ struct MainTabView: View {
             }
             .tag(MainTab.profile)
         }
+        .tint(AppColors.primary)
+        .toolbarBackground(.visible, for: .tabBar)
+        .toolbarBackground(palette.backgroundAlt, for: .tabBar)
+        .toolbarColorScheme(colorScheme, for: .tabBar)
     }
 }

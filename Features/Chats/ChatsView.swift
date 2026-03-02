@@ -17,8 +17,10 @@ struct ChatsView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
         ZStack {
-            AuthFlowPalette.background.ignoresSafeArea()
+            ChatBackground()
 
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 20) {
@@ -123,7 +125,7 @@ struct ChatsView: View {
                     }
                 } label: {
                     Image(systemName: "plus")
-                        .foregroundStyle(AuthFlowPalette.textPrimary)
+                        .foregroundStyle(palette.textSecondary)
                 }
             }
         }
@@ -319,16 +321,19 @@ private struct ChatsOverviewCard: View {
     let subtitle: String
     let metric: String
     let metricColor: Color
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
         HStack(spacing: 12) {
             ZStack {
                 Circle()
-                    .fill(OnboardingColors.cardFocus)
+                    .fill(palette.surfaceAlt)
                     .frame(width: 44, height: 44)
                     .overlay(
                         Circle()
-                            .stroke(Color.white.opacity(0.08), lineWidth: 1)
+                            .stroke(palette.border, lineWidth: 1)
                     )
                 Image(systemName: "bubble.left.and.bubble.right.fill")
                     .font(.system(size: 17, weight: .bold))
@@ -338,10 +343,10 @@ private struct ChatsOverviewCard: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text(title)
                     .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(AuthFlowPalette.textPrimary)
+                    .foregroundStyle(.primary)
                 Text(subtitle)
                     .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(AuthFlowPalette.textSecondary)
+                    .foregroundStyle(palette.textSecondary)
                     .lineLimit(2)
             }
 
@@ -356,22 +361,25 @@ private struct ChatsOverviewCard: View {
                 .clipShape(Capsule())
         }
         .padding(14)
-        .authFlowCardStyle(cornerRadius: 20)
+        .chatCardStyle(cornerRadius: 20)
     }
 }
 
 private struct ChatsSectionHeader: View {
     let title: String
     let subtitle: String
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
                 .font(.system(size: 17, weight: .bold))
-                .foregroundStyle(AuthFlowPalette.textPrimary)
+                .foregroundStyle(.primary)
             Text(subtitle)
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(AuthFlowPalette.textSecondary)
+                .foregroundStyle(palette.textSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 4)
@@ -383,16 +391,19 @@ private struct ChatsEmptyCard: View {
     let subtitle: String
     let buttonTitle: String
     let action: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
         VStack(alignment: .leading, spacing: 12) {
             Text(title)
                 .font(.system(size: 16, weight: .bold))
-                .foregroundStyle(AuthFlowPalette.textPrimary)
+                .foregroundStyle(.primary)
 
             Text(subtitle)
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(AuthFlowPalette.textSecondary)
+                .foregroundStyle(palette.textSecondary)
 
             Button(action: action) {
                 HStack(spacing: 8) {
@@ -401,33 +412,36 @@ private struct ChatsEmptyCard: View {
                     Text(buttonTitle)
                         .font(.system(size: 14, weight: .bold))
                 }
-                .foregroundStyle(AuthFlowPalette.background)
+                .foregroundStyle(.white)
                 .frame(height: 40)
                 .padding(.horizontal, 16)
-                .background(AuthFlowPalette.textPrimary)
+                .background(AppColors.primary)
                 .clipShape(Capsule())
             }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .authFlowCardStyle(cornerRadius: 20)
+        .chatCardStyle(cornerRadius: 20)
     }
 }
 
 private struct ChatsLoadingCard: View {
     let title: String
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
         HStack(spacing: 10) {
             ProgressView()
-                .tint(AuthFlowPalette.textPrimary)
+                .tint(.primary)
             Text(title)
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(AuthFlowPalette.textSecondary)
+                .foregroundStyle(palette.textSecondary)
             Spacer(minLength: 0)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .authFlowCardStyle(cornerRadius: 20)
+        .chatCardStyle(cornerRadius: 20)
     }
 }

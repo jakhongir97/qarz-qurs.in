@@ -25,6 +25,7 @@ struct BalanceListView: View {
     @StateObject private var viewModel: BalanceListViewModel
     @State private var quickPayRequest: BalanceQuickPayRequest?
     @State private var showPayAllScopePicker = false
+    @Environment(\.colorScheme) private var colorScheme
 
     init(type: BalanceType) {
         self.type = type
@@ -160,6 +161,8 @@ struct BalanceListView: View {
     }
 
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
         ZStack {
             ChatBackground()
 
@@ -225,10 +228,10 @@ struct BalanceListView: View {
                             if viewModel.isLoadingMore {
                                 HStack(spacing: 10) {
                                     ProgressView()
-                                        .tint(AuthFlowPalette.textPrimary)
+                                        .tint(.primary)
                                     Text("loading".localized)
                                         .font(.system(size: 12, weight: .semibold))
-                                        .foregroundStyle(AuthFlowPalette.textSecondary)
+                                        .foregroundStyle(palette.textSecondary)
                                 }
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 6)

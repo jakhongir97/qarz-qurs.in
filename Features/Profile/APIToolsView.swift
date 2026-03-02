@@ -61,72 +61,138 @@ final class APIToolsViewModel: ObservableObject {
 struct APIToolsView: View {
     @StateObject private var viewModel = APIToolsViewModel()
     @State private var showDBResetConfirmation = false
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        List {
-            Section("section_enums_endpoint".localized) {
-                Button {
-                    Task { await viewModel.fetchEnums() }
-                } label: {
-                    HStack {
-                        Text("button_fetch_enums".localized)
-                        Spacer()
-                        if viewModel.isLoadingEnums {
-                            ProgressView()
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        ZStack {
+            ChatBackground()
+
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 16) {
+                    APIToolsSectionCard(title: "section_enums_endpoint".localized) {
+                        VStack(spacing: 10) {
+                            Button {
+                                Task { await viewModel.fetchEnums() }
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "arrow.clockwise")
+                                        .font(.system(size: 13, weight: .bold))
+                                    Text("button_fetch_enums".localized)
+                                        .font(.system(size: 14, weight: .semibold))
+                                    Spacer()
+                                    if viewModel.isLoadingEnums {
+                                        ProgressView().tint(.white)
+                                    }
+                                }
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 12)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(AppColors.primary)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            }
+                            .disabled(viewModel.isLoadingEnums)
+                            .buttonStyle(.plain)
+
+                            if let enums = viewModel.enums {
+                                EnumGroupCard(title: "label_shared".localized, values: enums.shared)
+                                    .padding(12)
+                                    .chatCardStyle(cornerRadius: 14)
+                                EnumGroupCard(title: "label_debts".localized, values: enums.debts)
+                                    .padding(12)
+                                    .chatCardStyle(cornerRadius: 14)
+                                EnumGroupCard(title: "label_expenses".localized, values: enums.expenses)
+                                    .padding(12)
+                                    .chatCardStyle(cornerRadius: 14)
+                                EnumGroupCard(title: "label_groups".localized, values: enums.groups)
+                                    .padding(12)
+                                    .chatCardStyle(cornerRadius: 14)
+                                EnumSingleValueCard(title: "label_scope_type".localized, value: enums.scopeType)
+                                    .padding(12)
+                                    .chatCardStyle(cornerRadius: 14)
+                                EnumGroupCard(title: "label_expense_bundles".localized, values: enums.expenseBundles)
+                                    .padding(12)
+                                    .chatCardStyle(cornerRadius: 14)
+                                EnumGroupCard(title: "label_payments".localized, values: enums.payments)
+                                    .padding(12)
+                                    .chatCardStyle(cornerRadius: 14)
+                                EnumGroupCard(title: "label_users".localized, values: enums.users)
+                                    .padding(12)
+                                    .chatCardStyle(cornerRadius: 14)
+                            }
+                        }
+                    }
+
+                    APIToolsSectionCard(title: "section_app_enum_snapshot".localized) {
+                        LazyVStack(spacing: 10) {
+                            ForEach(AppEnumSnapshot.rows, id: \.key) { row in
+                                EnumSnapshotRow(path: row.key, values: row.value)
+                                    .padding(12)
+                                    .chatCardStyle(cornerRadius: 14)
+                            }
+                        }
+                    }
+
+                    APIToolsSectionCard(title: "section_system_endpoint".localized) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Button(role: .destructive) {
+                                showDBResetConfirmation = true
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "trash.fill")
+                                        .font(.system(size: 13, weight: .bold))
+                                    Text("button_db_reset".localized)
+                                        .font(.system(size: 14, weight: .semibold))
+                                    Spacer()
+                                    if viewModel.isResettingDB {
+                                        ProgressView().tint(.white)
+                                    }
+                                }
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 12)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(Color.red.opacity(0.85))
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(viewModel.isResettingDB)
+
+                            Text("subtitle_test_dev_only".localized)
+                                .font(.footnote)
+                                .foregroundStyle(palette.textSecondary)
+                        }
+                    }
+
+                    if let infoMessage = viewModel.infoMessage {
+                        APIToolsSectionCard(title: "section_status".localized) {
+                            HStack(spacing: 10) {
+                                Image(systemName: "info.circle.fill")
+                                    .foregroundStyle(AppColors.primary)
+                                Text(infoMessage)
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+
+                    if let errorMessage = viewModel.errorMessage {
+                        APIToolsSectionCard(title: "error".localized) {
+                            HStack(spacing: 10) {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .foregroundStyle(.red)
+                                Text(errorMessage)
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundStyle(.red)
+                            }
                         }
                     }
                 }
-                .disabled(viewModel.isLoadingEnums)
-
-                if let enums = viewModel.enums {
-                    EnumGroupCard(title: "label_shared".localized, values: enums.shared)
-                    EnumGroupCard(title: "label_debts".localized, values: enums.debts)
-                    EnumGroupCard(title: "label_expenses".localized, values: enums.expenses)
-                    EnumGroupCard(title: "label_groups".localized, values: enums.groups)
-                    EnumSingleValueCard(title: "label_scope_type".localized, value: enums.scopeType)
-                    EnumGroupCard(title: "label_expense_bundles".localized, values: enums.expenseBundles)
-                    EnumGroupCard(title: "label_payments".localized, values: enums.payments)
-                    EnumGroupCard(title: "label_users".localized, values: enums.users)
-                }
-            }
-
-            Section("section_app_enum_snapshot".localized) {
-                ForEach(AppEnumSnapshot.rows, id: \.key) { row in
-                    EnumSnapshotRow(path: row.key, values: row.value)
-                }
-            }
-
-            Section("section_system_endpoint".localized) {
-                Button(role: .destructive) {
-                    showDBResetConfirmation = true
-                } label: {
-                    HStack {
-                        Text("button_db_reset".localized)
-                        Spacer()
-                        if viewModel.isResettingDB {
-                            ProgressView()
-                        }
-                    }
-                }
-                .disabled(viewModel.isResettingDB)
-
-                Text("subtitle_test_dev_only".localized)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-
-            if let infoMessage = viewModel.infoMessage {
-                Section("section_status".localized) {
-                    Text(infoMessage)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            if let errorMessage = viewModel.errorMessage {
-                Section("error".localized) {
-                    Text(errorMessage)
-                        .foregroundStyle(.red)
-                }
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+                .padding(.bottom, 24)
             }
         }
         .navigationTitle("title_api_tools".localized)
@@ -139,6 +205,33 @@ struct APIToolsView: View {
         } message: {
             Text("alert_db_reset_message".localized)
         }
+    }
+}
+
+private struct APIToolsSectionCard<Content: View>: View {
+    let title: String
+    let content: Content
+
+    init(title: String, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title.uppercased())
+                .font(.system(size: 11, weight: .bold))
+                .tracking(1.2)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 4)
+
+            VStack(alignment: .leading, spacing: 10) {
+                content
+            }
+            .padding(16)
+            .chatCardStyle(cornerRadius: 20)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

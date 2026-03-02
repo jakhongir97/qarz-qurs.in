@@ -70,7 +70,7 @@ struct ActivityView: View {
 
     var body: some View {
         ZStack {
-            AuthFlowPalette.background.ignoresSafeArea()
+            ChatBackground()
 
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 18) {
@@ -108,11 +108,13 @@ struct ActivityView: View {
     }
 
     private var headerSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        return VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 12) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(OnboardingColors.cardFocus)
+                        .fill(palette.surfaceAlt)
                         .frame(width: 46, height: 46)
 
                     Image(systemName: "waveform.path.ecg")
@@ -123,11 +125,11 @@ struct ActivityView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("activity_title".localized)
                         .font(.system(size: 28, weight: .heavy, design: .rounded))
-                        .foregroundStyle(AuthFlowPalette.textPrimary)
+                        .foregroundStyle(.primary)
 
                     Text("activity_header_subtitle".localized)
                         .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(AuthFlowPalette.textSecondary)
+                        .foregroundStyle(palette.textSecondary)
                         .lineLimit(2)
                 }
                 Spacer(minLength: 0)
@@ -146,17 +148,19 @@ struct ActivityView: View {
                 .foregroundStyle(AppColors.error)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 8)
-                .background(OnboardingColors.cardFocus)
+                .background(palette.surfaceAlt)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(18)
-        .authFlowCardStyle(cornerRadius: 26)
+        .chatCardStyle(cornerRadius: 26)
     }
 
     private var filterBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        return ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(spacing: 8) {
                 ForEach(ActivityFilter.allCases) { filter in
                     let isSelected = selectedFilter == filter
@@ -168,20 +172,20 @@ struct ActivityView: View {
                             Text(filter.title.uppercased())
                                 .font(.system(size: 10, weight: .bold))
                                 .tracking(1.0)
-                                .foregroundStyle(isSelected ? AuthFlowPalette.background : AuthFlowPalette.textSecondary)
+                                .foregroundStyle(isSelected ? Color.white : palette.textSecondary)
 
                             Text("\(count)")
                                 .font(.system(size: 10, weight: .heavy, design: .rounded))
                                 .monospacedDigit()
-                                .foregroundStyle(isSelected ? AuthFlowPalette.background : AuthFlowPalette.textPrimary)
+                                .foregroundStyle(isSelected ? Color.white : Color.primary)
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 2)
                                 .background(
                                     Capsule()
                                         .fill(
                                             isSelected
-                                                ? AuthFlowPalette.background.opacity(0.12)
-                                                : AuthFlowPalette.textPrimary.opacity(0.14)
+                                                ? Color.white.opacity(0.2)
+                                                : palette.surface
                                         )
                                 )
                         }
@@ -189,7 +193,7 @@ struct ActivityView: View {
                         .padding(.vertical, 8)
                         .background(
                             RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                .fill(isSelected ? AuthFlowPalette.textPrimary : OnboardingColors.cardFocus)
+                                .fill(isSelected ? AppColors.primary : palette.surfaceAlt)
                         )
                     }
                     .buttonStyle(.plain)
@@ -213,7 +217,7 @@ struct ActivityView: View {
     private var activityContent: some View {
         if viewModel.isLoading {
             ProgressView()
-                .tint(AuthFlowPalette.textPrimary)
+                .tint(.primary)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 24)
         } else if filteredSections.isEmpty {
@@ -224,13 +228,15 @@ struct ActivityView: View {
     }
 
     private var activityList: some View {
-        LazyVStack(alignment: .leading, spacing: 16) {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        return LazyVStack(alignment: .leading, spacing: 16) {
             ForEach(filteredSections) { section in
                 VStack(alignment: .leading, spacing: 10) {
                     Text(section.title.uppercased())
                         .font(.system(size: 11, weight: .bold))
                         .tracking(1.4)
-                        .foregroundStyle(AuthFlowPalette.textTertiary)
+                        .foregroundStyle(palette.textSecondary)
 
                     LazyVStack(spacing: 10) {
                         ForEach(section.items) { item in
@@ -261,10 +267,10 @@ struct ActivityView: View {
             if viewModel.isLoadingMore {
                 HStack(spacing: 10) {
                     ProgressView()
-                        .tint(AuthFlowPalette.textPrimary)
+                        .tint(.primary)
                     Text("loading".localized)
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(AuthFlowPalette.textSecondary)
+                        .foregroundStyle(palette.textSecondary)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
@@ -273,30 +279,32 @@ struct ActivityView: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: 14) {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        return VStack(spacing: 14) {
             ZStack {
                 Circle()
-                    .fill(OnboardingColors.cardFocus)
+                    .fill(palette.surfaceAlt)
                     .frame(width: 72, height: 72)
 
                 Image(systemName: "clock.fill")
                     .font(.system(size: 28, weight: .semibold))
-                    .foregroundStyle(AuthFlowPalette.textPrimary)
+                    .foregroundStyle(.primary)
             }
 
             Text("no_activity".localized)
                 .font(.headline)
-                .foregroundStyle(AuthFlowPalette.textSecondary)
+                .foregroundStyle(.primary)
 
             Text("no_activity_desc".localized)
                 .font(.subheadline)
-                .foregroundStyle(AuthFlowPalette.textTertiary)
+                .foregroundStyle(palette.textSecondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 30)
-        .authFlowCardStyle(cornerRadius: 22)
+        .chatCardStyle(cornerRadius: 22)
     }
 
     private func makePayRequest(for obligation: Obligation) -> ActivityQuickPayRequest? {
@@ -383,12 +391,15 @@ private struct ActivityQuickPayRequest: Identifiable {
 
 private struct ActivityRowCard: View {
     let obligation: Obligation
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
         HStack(spacing: 12) {
             ZStack {
                 RoundedRectangle(cornerRadius: 12)
-                    .fill(OnboardingColors.cardFocus)
+                    .fill(palette.surfaceAlt)
                     .frame(width: 44, height: 44)
 
                 Image(systemName: iconName)
@@ -399,11 +410,11 @@ private struct ActivityRowCard: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(obligation.sourceType.title)
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(AuthFlowPalette.textPrimary)
+                    .foregroundStyle(.primary)
 
                 Text(obligation.status.title)
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(AuthFlowPalette.textSecondary)
+                    .foregroundStyle(palette.textSecondary)
             }
 
             Spacer(minLength: 8)
@@ -411,15 +422,15 @@ private struct ActivityRowCard: View {
             VStack(alignment: .trailing, spacing: 4) {
                 Text(formatAmountString(obligation.amount))
                     .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(AuthFlowPalette.textPrimary)
+                    .foregroundStyle(.primary)
 
                 Text(formatHeaderDate(obligation.createdAt))
                     .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(AuthFlowPalette.textSecondary)
+                    .foregroundStyle(palette.textSecondary)
             }
         }
         .padding(14)
-        .authFlowCardStyle(cornerRadius: 18)
+        .chatCardStyle(cornerRadius: 18)
     }
 
     private var iconName: String {

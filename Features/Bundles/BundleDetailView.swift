@@ -6,6 +6,7 @@ struct BundleDetailView: View {
     @StateObject private var viewModel: BundlesViewModel
     @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
     @State private var showAddItems = false
     @State private var showPaySheet = false
 
@@ -16,71 +17,85 @@ struct BundleDetailView: View {
     }
 
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
         ZStack {
-            AppColors.background.ignoresSafeArea()
+            ChatBackground()
 
             if viewModel.isLoading && viewModel.selectedBundle == nil {
                 ProgressView()
                     .tint(.primary)
             } else if let bundle = viewModel.selectedBundle {
-                ScrollView {
-                    VStack(spacing: 24) {
-                        VStack(spacing: 10) {
-                            Text(bundle.title)
-                                .font(.system(size: 28, weight: .bold))
-                                .foregroundStyle(.primary)
-
-                            Text(bundle.status.title.uppercased())
-                                .font(.system(size: 11, weight: .bold))
-                                .tracking(1.5)
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .background(AppColors.surfaceHighlight)
-                                .clipShape(RoundedRectangle(cornerRadius: 10))
-
-                            if let note = bundle.note, !note.isEmpty {
-                                Text(note)
-                                    .font(.system(size: 14, weight: .medium))
-                                    .foregroundStyle(.secondary)
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 20) {
+                        VStack(spacing: 16) {
+                            VStack(spacing: 10) {
+                                Text(bundle.title)
+                                    .font(.system(size: 28, weight: .bold))
+                                    .foregroundStyle(.primary)
                                     .multilineTextAlignment(.center)
-                                    .padding(.horizontal, 24)
+
+                                Text(bundle.status.title.uppercased())
+                                    .font(.system(size: 11, weight: .bold))
+                                    .tracking(1.4)
+                                    .foregroundStyle(.secondary)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 6)
+                                    .background(palette.chipFill)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            .stroke(palette.chipStroke, lineWidth: 1)
+                                    )
+                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                                if let note = bundle.note, !note.isEmpty {
+                                    Text(note)
+                                        .font(.system(size: 14, weight: .medium))
+                                        .foregroundStyle(palette.textSecondary)
+                                        .multilineTextAlignment(.center)
+                                }
+                            }
+
+                            MoneyFlowTimeline(steps: bundleStatusSteps(status: bundle.status))
+
+                            HStack(spacing: 16) {
+                                BundleDetailStatRow(title: "label_created".localized, value: formattedDate(bundle.createdAt))
+                                BundleDetailStatRow(
+                                    title: "label_expenses".localized,
+                                    value: "\(bundle.summary?.expensesCount ?? bundle.expenses?.count ?? 0)"
+                                )
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+
+                            if let summary = bundle.summary {
+                                Rectangle()
+                                    .fill(palette.border)
+                                    .frame(height: 1)
+
+                                HStack(spacing: 16) {
+                                    BundleDetailStatRow(
+                                        title: "label_planned".localized,
+                                        value: MoneyCodec.currencyString(fromMinorUnits: summary.totalPlannedAmount)
+                                    )
+                                    BundleDetailStatRow(
+                                        title: "label_paid".localized,
+                                        value: MoneyCodec.currencyString(fromMinorUnits: summary.totalPaid)
+                                    )
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }
-                        .padding(.top, 16)
+                        .padding(20)
+                        .chatCardStyle(cornerRadius: 24)
 
-                        MoneyFlowTimeline(steps: bundleStatusSteps(status: bundle.status))
-                            .padding(.horizontal, 24)
-
-                        HStack(spacing: 20) {
-                            BundleDetailStatRow(title: "label_created".localized, value: formattedDate(bundle.createdAt))
-                            BundleDetailStatRow(
-                                title: "label_expenses".localized,
-                                value: "\(bundle.summary?.expensesCount ?? bundle.expenses?.count ?? 0)"
-                            )
-                        }
-                        .padding(.horizontal, 24)
-                        
-                        Divider().background(AppColors.surfaceHighlight)
-                        
-                        // Financial Stats
-                        if let summary = bundle.summary {
-                            HStack(spacing: 20) {
-                                BundleDetailStatRow(title: "label_planned".localized, value: MoneyCodec.currencyString(fromMinorUnits: summary.totalPlannedAmount))
-                                BundleDetailStatRow(title: "label_paid".localized, value: MoneyCodec.currencyString(fromMinorUnits: summary.totalPaid))
-                            }
-                            .padding(.horizontal, 24)
-                        }
-
-                        // Expenses List
                         if let expenses = bundle.expenses, !expenses.isEmpty {
                             VStack(alignment: .leading, spacing: 12) {
                                 Text("section_expenses".localized)
                                     .font(.system(size: 11, weight: .bold))
                                     .tracking(1.5)
-                                    .foregroundStyle(AppColors.muted)
-                                    .padding(.horizontal, 24)
-                                
+                                    .foregroundStyle(palette.textSecondary)
+                                    .padding(.horizontal, 4)
+
                                 VStack(spacing: 12) {
                                     ForEach(expenses) { expense in
                                         NavigationLink(destination: ExpenseDetailView(scope: .group(groupId), expense: expense)) {
@@ -89,19 +104,19 @@ struct BundleDetailView: View {
                                         .buttonStyle(.plain)
                                     }
                                 }
-                                .padding(.horizontal, 20)
+                                .padding(14)
+                                .chatCardStyle(cornerRadius: 20)
                             }
                         }
-                        
-                        // Obligations List (if finalized)
+
                         if !viewModel.bundleObligations.isEmpty {
                             VStack(alignment: .leading, spacing: 12) {
                                 Text("section_obligations".localized)
                                     .font(.system(size: 11, weight: .bold))
                                     .tracking(1.5)
-                                    .foregroundStyle(AppColors.muted)
-                                    .padding(.horizontal, 24)
-                                
+                                    .foregroundStyle(palette.textSecondary)
+                                    .padding(.horizontal, 4)
+
                                 VStack(spacing: 12) {
                                     ForEach(viewModel.bundleObligations) { obligation in
                                         HStack {
@@ -117,11 +132,11 @@ struct BundleDetailView: View {
                                                 .foregroundStyle(.primary)
                                         }
                                         .padding(16)
-                                        .background(AppColors.surface)
-                                        .clipShape(RoundedRectangle(cornerRadius: 18))
+                                        .chatCardStyle(cornerRadius: 18)
                                     }
                                 }
-                                .padding(.horizontal, 20)
+                                .padding(14)
+                                .chatCardStyle(cornerRadius: 20)
                             }
                         }
 
@@ -137,36 +152,34 @@ struct BundleDetailView: View {
                         } else if bundle.status == .draft && bundle.creatorId != appState.currentUser?.id {
                             Text("bundle_creator_only_finalize".localized)
                                 .font(.caption)
-                                .foregroundStyle(AppColors.muted)
+                                .foregroundStyle(palette.textSecondary)
                                 .frame(maxWidth: .infinity, alignment: .center)
-                                .padding(.horizontal, 24)
                         } else if bundle.status == .draft && !(bundle.expenses?.allSatisfy { $0.status == .finalized } ?? false) {
                              Text("finalize_expenses_first".localized)
                                  .font(.caption)
-                                 .foregroundStyle(AppColors.muted)
+                                 .foregroundStyle(palette.textSecondary)
                                  .frame(maxWidth: .infinity, alignment: .center)
-                                 .padding(.horizontal, 24)
                         } else if bundle.status == .settled {
                              Text("bundle_settled".localized)
                                  .font(.caption)
-                                 .foregroundStyle(AppColors.muted)
+                                 .foregroundStyle(palette.textSecondary)
                                  .frame(maxWidth: .infinity, alignment: .center)
-                                 .padding(.horizontal, 24)
                         } else if bundle.status == .finalized {
                              Text("bundle_finalized".localized)
                                  .font(.caption)
-                                 .foregroundStyle(AppColors.muted)
+                                 .foregroundStyle(palette.textSecondary)
                                  .frame(maxWidth: .infinity, alignment: .center)
-                                 .padding(.horizontal, 24)
                         }
 
                         Spacer(minLength: 16)
                     }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 16)
                     .padding(.bottom, 40)
                 }
             } else {
                 Text("bundle_not_found".localized)
-                    .foregroundStyle(AppColors.muted)
+                    .foregroundStyle(palette.textSecondary)
             }
         }
         .navigationTitle("bundle_details_title".localized)
@@ -288,15 +301,15 @@ private struct BundleDetailStatRow: View {
     let value: String
 
     var body: some View {
-        HStack {
+        VStack(alignment: .leading, spacing: 4) {
             Text(title)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.secondary)
-            Spacer()
+
             Text(value)
                 .font(.system(size: 15, weight: .bold))
                 .foregroundStyle(.primary)
         }
-        .padding(.horizontal, 24)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

@@ -72,9 +72,9 @@ struct AppColors {
     static let textPrimary = Color.primary
     static let textSecondary = Color.secondary
     
-    // Tint/Accent - Use system tint
-    static let accent = Color.accentColor
-    static let primary = Color.accentColor
+    // ChatGPT-inspired brand accent used across tab and controls.
+    static let accent = Color(hex: "10A37F")
+    static let primary = Color(hex: "10A37F")
     
     // Semantic colors
     // Semantic colors
