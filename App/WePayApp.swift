@@ -78,17 +78,6 @@ private struct RootView: View {
                 .transition(.opacity)
                 .zIndex(10)
             }
-
-            if shouldShowLockOverlay {
-                AppLockOverlay(
-                    isAuthenticating: appLockManager.isAuthenticating,
-                    errorMessage: appLockManager.errorMessage,
-                    onUnlock: {
-                        Task { await appLockManager.authenticateIfNeeded() }
-                    }
-                )
-                .zIndex(20)
-            }
         }
         .preferredColorScheme((AppTheme(rawValue: appThemeRaw) ?? .system).colorScheme)
         .tint(AppColors.primary)
@@ -133,73 +122,16 @@ private struct RootView: View {
         }
     }
 
-    private var shouldShowLockOverlay: Bool {
-        !showLaunch &&
-        appState.isLoggedIn &&
-        appState.isOnboardingComplete &&
-        isFaceIDEnabled &&
-        appLockManager.isLocked
-    }
-
     private func triggerUnlockIfNeeded() {
         guard !showLaunch else { return }
         guard scenePhase == .active else { return }
-        guard shouldShowLockOverlay else { return }
+        guard appState.isLoggedIn else { return }
+        guard appState.isOnboardingComplete else { return }
+        guard isFaceIDEnabled else { return }
+        guard appLockManager.isLocked else { return }
 
         Task {
             await appLockManager.authenticateIfNeeded()
-        }
-    }
-}
-
-private struct AppLockOverlay: View {
-    let isAuthenticating: Bool
-    let errorMessage: String?
-    let onUnlock: () -> Void
-
-    var body: some View {
-        ZStack {
-            Color.black.opacity(0.82)
-                .ignoresSafeArea()
-
-            VStack(spacing: 16) {
-                Image(systemName: "lock.shield.fill")
-                    .font(.system(size: 46, weight: .semibold))
-                    .foregroundStyle(.white)
-
-                Text("unlock_title".localized)
-                    .font(.system(size: 24, weight: .bold))
-                    .foregroundStyle(.white)
-
-                Text(errorMessage ?? "unlock_subtitle".localized)
-                    .font(.system(size: 14, weight: .medium))
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(.white.opacity(0.82))
-                    .padding(.horizontal, 20)
-
-                Button(action: onUnlock) {
-                    HStack(spacing: 8) {
-                        if isAuthenticating {
-                            ProgressView()
-                                .tint(.white)
-                        }
-                        Text(isAuthenticating ? "unlocking".localized : "unlock_now".localized)
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(.white)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .padding(.horizontal, 18)
-                    .background(Color.white.opacity(0.16))
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                }
-                .disabled(isAuthenticating)
-            }
-            .padding(24)
-            .frame(maxWidth: 360)
-            .background(Color.white.opacity(0.08))
-            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .padding(.horizontal, 20)
         }
     }
 }

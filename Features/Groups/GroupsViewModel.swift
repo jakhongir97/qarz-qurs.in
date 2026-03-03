@@ -36,6 +36,7 @@ class GroupsViewModel: ObservableObject {
             groups = cached.items
             balanceByGroupId = cached.balancesById
             hasLoaded = true
+            Task { await hydrateMissingGroupBalancesIfNeeded() }
         }
     }
     
@@ -54,17 +55,18 @@ class GroupsViewModel: ObservableObject {
         
         do {
             let fetchedGroups = try await fetchAllGroups()
+            let hydratedGroups = await enrichGroupsWithDetailBalancesIfNeeded(fetchedGroups)
             let balances = SessionScopedListBalanceSupport.buildById(
-                from: fetchedGroups,
+                from: hydratedGroups,
                 id: \.id,
                 owes: { owes(for: $0) },
                 gets: { gets(for: $0) }
             )
-            self.groups = fetchedGroups
+            self.groups = hydratedGroups
             self.balanceByGroupId = balances
             self.hasLoaded = true
             SessionScopedListCacheSupport.save(
-                CachePayload(items: fetchedGroups, balancesById: balances),
+                CachePayload(items: hydratedGroups, balancesById: balances),
                 to: &Self.cache,
                 tokenStore: tokenStore
             )
@@ -125,5 +127,75 @@ class GroupsViewModel: ObservableObject {
 
     private func gets(for group: AppGroup) -> Int? {
         group.currentUserTakesSum ?? group.currentUserObligations?.takes
+    }
+
+    private func hydrateMissingGroupBalancesIfNeeded() async {
+        let hydratedGroups = await enrichGroupsWithDetailBalancesIfNeeded(groups)
+        guard hydratedGroups != groups else { return }
+
+        let balances = SessionScopedListBalanceSupport.buildById(
+            from: hydratedGroups,
+            id: \.id,
+            owes: { owes(for: $0) },
+            gets: { gets(for: $0) }
+        )
+        groups = hydratedGroups
+        balanceByGroupId = balances
+        SessionScopedListCacheSupport.save(
+            CachePayload(items: hydratedGroups, balancesById: balances),
+            to: &Self.cache,
+            tokenStore: tokenStore
+        )
+    }
+
+    private func enrichGroupsWithDetailBalancesIfNeeded(_ sourceGroups: [AppGroup]) async -> [AppGroup] {
+        let missingGroupIds = Array(
+            Set(
+                sourceGroups
+                    .filter(needsBalanceHydration(for:))
+                    .map(\.id)
+            )
+        ).sorted()
+
+        guard !missingGroupIds.isEmpty else { return sourceGroups }
+
+        let apiClient = self.apiClient
+        let batchSize = 8
+        var detailsById: [Int: AppGroup] = [:]
+
+        for start in stride(from: 0, to: missingGroupIds.count, by: batchSize) {
+            let end = min(start + batchSize, missingGroupIds.count)
+            let batch = Array(missingGroupIds[start..<end])
+
+            await withTaskGroup(of: (Int, AppGroup?).self) { group in
+                for groupId in batch {
+                    group.addTask {
+                        do {
+                            let response: GroupResponse = try await apiClient.request(.group(id: groupId))
+                            return (groupId, response.data)
+                        } catch {
+                            return (groupId, nil)
+                        }
+                    }
+                }
+
+                for await (groupId, detailedGroup) in group {
+                    if let detailedGroup {
+                        detailsById[groupId] = detailedGroup
+                    }
+                }
+            }
+        }
+
+        guard !detailsById.isEmpty else { return sourceGroups }
+        return sourceGroups.map { detailsById[$0.id] ?? $0 }
+    }
+
+    private func needsBalanceHydration(for group: AppGroup) -> Bool {
+        let hasScalarBalance = owes(for: group) != nil || gets(for: group) != nil
+        let hasCurrencyBalance =
+            !(group.currentUserOwesByCurrency?.isEmpty ?? true) ||
+            !(group.currentUserTakesByCurrency?.isEmpty ?? true)
+        return !(hasScalarBalance || hasCurrencyBalance)
     }
 }

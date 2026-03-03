@@ -303,16 +303,39 @@ struct ChatsView: View {
 
     private var unsettledChatCount: Int {
         let unsettledPairs = pairsViewModel.pairs.filter { pair in
+            if hasUnsettledCurrencyBalance(
+                takes: pair.currentUserTakesByCurrency,
+                owes: pair.currentUserOwesByCurrency
+            ) {
+                return true
+            }
             guard let balance = pairBalance(for: pair) else { return false }
             return balance.owes != balance.gets
         }.count
 
         let unsettledGroups = groupsViewModel.groups.filter { group in
+            if hasUnsettledCurrencyBalance(
+                takes: group.currentUserTakesByCurrency,
+                owes: group.currentUserOwesByCurrency
+            ) {
+                return true
+            }
             guard let balance = groupBalance(for: group) else { return false }
             return balance.owes != balance.gets
         }.count
 
         return unsettledPairs + unsettledGroups
+    }
+
+    private func hasUnsettledCurrencyBalance(
+        takes: [String: Int]?,
+        owes: [String: Int]?
+    ) -> Bool {
+        let netByCurrency = MoneyChatBalanceSupport.netByCurrency(
+            takesByCurrency: takes ?? [:],
+            owesByCurrency: owes ?? [:]
+        )
+        return !netByCurrency.isEmpty
     }
 }
 

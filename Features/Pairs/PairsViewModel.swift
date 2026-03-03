@@ -34,6 +34,7 @@ class PairsViewModel: ObservableObject {
             pairs = cached.items
             balanceByPairId = cached.balancesById
             hasLoaded = true
+            Task { await hydrateMissingPairBalancesIfNeeded() }
         }
     }
 
@@ -51,17 +52,18 @@ class PairsViewModel: ObservableObject {
         errorMessage = nil
         do {
             let allPairs = try await fetchAllPairs()
+            let hydratedPairs = await enrichPairsWithDetailBalancesIfNeeded(allPairs)
             let balances = SessionScopedListBalanceSupport.buildById(
-                from: allPairs,
+                from: hydratedPairs,
                 id: \.id,
                 owes: { $0.currentUserOwesSum },
                 gets: { $0.currentUserTakesSum }
             )
-            pairs = allPairs
+            pairs = hydratedPairs
             balanceByPairId = balances
             hasLoaded = true
             SessionScopedListCacheSupport.save(
-                CachePayload(items: allPairs, balancesById: balances),
+                CachePayload(items: hydratedPairs, balancesById: balances),
                 to: &Self.cache,
                 tokenStore: tokenStore
             )
@@ -113,5 +115,75 @@ class PairsViewModel: ObservableObject {
                 pagination: response.pagination
             )
         }
+    }
+
+    private func hydrateMissingPairBalancesIfNeeded() async {
+        let hydratedPairs = await enrichPairsWithDetailBalancesIfNeeded(pairs)
+        guard hydratedPairs != pairs else { return }
+
+        let balances = SessionScopedListBalanceSupport.buildById(
+            from: hydratedPairs,
+            id: \.id,
+            owes: { $0.currentUserOwesSum },
+            gets: { $0.currentUserTakesSum }
+        )
+        pairs = hydratedPairs
+        balanceByPairId = balances
+        SessionScopedListCacheSupport.save(
+            CachePayload(items: hydratedPairs, balancesById: balances),
+            to: &Self.cache,
+            tokenStore: tokenStore
+        )
+    }
+
+    private func enrichPairsWithDetailBalancesIfNeeded(_ sourcePairs: [Pair]) async -> [Pair] {
+        let missingPairIds = Array(
+            Set(
+                sourcePairs
+                    .filter(needsBalanceHydration(for:))
+                    .map(\.id)
+            )
+        ).sorted()
+
+        guard !missingPairIds.isEmpty else { return sourcePairs }
+
+        let apiClient = self.apiClient
+        let batchSize = 8
+        var detailsById: [Int: Pair] = [:]
+
+        for start in stride(from: 0, to: missingPairIds.count, by: batchSize) {
+            let end = min(start + batchSize, missingPairIds.count)
+            let batch = Array(missingPairIds[start..<end])
+
+            await withTaskGroup(of: (Int, Pair?).self) { group in
+                for pairId in batch {
+                    group.addTask {
+                        do {
+                            let response: PairEnvelope = try await apiClient.request(.pair(id: pairId))
+                            return (pairId, response.pair)
+                        } catch {
+                            return (pairId, nil)
+                        }
+                    }
+                }
+
+                for await (pairId, pair) in group {
+                    if let pair {
+                        detailsById[pairId] = pair
+                    }
+                }
+            }
+        }
+
+        guard !detailsById.isEmpty else { return sourcePairs }
+        return sourcePairs.map { detailsById[$0.id] ?? $0 }
+    }
+
+    private func needsBalanceHydration(for pair: Pair) -> Bool {
+        let hasScalarBalance = pair.currentUserOwesSum != nil || pair.currentUserTakesSum != nil
+        let hasCurrencyBalance =
+            !(pair.currentUserOwesByCurrency?.isEmpty ?? true) ||
+            !(pair.currentUserTakesByCurrency?.isEmpty ?? true)
+        return !(hasScalarBalance || hasCurrencyBalance)
     }
 }

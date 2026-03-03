@@ -53,6 +53,62 @@ struct GroupsAndPairsViewModelNetworkTests {
         #expect(queryValue("per_page", in: secondQuery) == "40")
     }
 
+    @Test("fetchGroups hydrates missing balances from group detail endpoint")
+    func testFetchGroupsHydratesMissingBalancesFromGroupDetails() async throws {
+        GroupsViewModel.clearCache()
+
+        let stub = ListViewModelHTTPStub()
+        await stub.enqueue(
+            statusCode: 200,
+            jsonObject: [
+                "data": [
+                    ["id": 41, "title": "Trip"]
+                ],
+                "total": 1
+            ]
+        )
+        await stub.enqueue(
+            statusCode: 200,
+            jsonObject: [
+                "data": [
+                    "id": 41,
+                    "title": "Trip",
+                    "current_user_obligations": [
+                        "takes": "22.00",
+                        "owes": "3.50",
+                        "takes_by_currency": [
+                            "usd": "22.00"
+                        ],
+                        "owes_by_currency": [
+                            "uzs": 100_000
+                        ]
+                    ]
+                ]
+            ]
+        )
+
+        let apiClient = APIClient { request in
+            try await stub.respond(to: request)
+        }
+        let viewModel = GroupsViewModel(apiClient: apiClient)
+
+        await viewModel.fetchGroups(forceRefresh: true)
+
+        let group = try #require(viewModel.groups.first)
+        #expect(group.id == 41)
+        #expect(group.currentUserTakesSum == 2_200)
+        #expect(group.currentUserOwesSum == 350)
+        #expect(group.currentUserTakesByCurrency?["USD"] == 2_200)
+        #expect(group.currentUserOwesByCurrency?["UZS"] == 100_000)
+        #expect(viewModel.balanceByGroupId[41]?.gets == 2_200)
+        #expect(viewModel.balanceByGroupId[41]?.owes == 350)
+
+        let requests = await stub.capturedRequests()
+        #expect(requests.count == 2)
+        #expect(requests[0].url?.path == "/api/groups")
+        #expect(requests[1].url?.path == "/api/groups/41")
+    }
+
     @Test("fetchPairs paginates with API pagination metadata and deduplicates")
     func testFetchPairsPaginationAndDeduplication() async throws {
         PairsViewModel.clearCache()
@@ -156,6 +212,58 @@ struct GroupsAndPairsViewModelNetworkTests {
         #expect(pair.currentUserOwesByCurrency?["UZS"] == 10_000)
         #expect(viewModel.balanceByPairId[21]?.gets == 1_550)
         #expect(viewModel.balanceByPairId[21]?.owes == 300)
+    }
+
+    @Test("fetchPairs hydrates missing balances from pair detail endpoint")
+    func testFetchPairsHydratesMissingBalancesFromPairDetails() async throws {
+        PairsViewModel.clearCache()
+
+        let stub = ListViewModelHTTPStub()
+        await stub.enqueue(
+            statusCode: 200,
+            jsonObject: [
+                "data": [
+                    ["id": 31]
+                ],
+                "pagination": [
+                    "current_page": 1,
+                    "per_page": 40,
+                    "last_page": 1,
+                    "has_more_pages": false
+                ]
+            ]
+        )
+        await stub.enqueue(
+            statusCode: 200,
+            jsonObject: [
+                "pair": [
+                    "id": 31,
+                    "current_user_takes_by_currency": [
+                        "usd": 220_000
+                    ],
+                    "current_user_owes_by_currency": [
+                        "uzs": 150_000_000
+                    ]
+                ]
+            ]
+        )
+
+        let apiClient = APIClient { request in
+            try await stub.respond(to: request)
+        }
+        let viewModel = PairsViewModel(apiClient: apiClient)
+
+        await viewModel.fetchPairs(forceRefresh: true)
+
+        let pair = try #require(viewModel.pairs.first)
+        #expect(pair.id == 31)
+        #expect(pair.currentUserTakesByCurrency?["USD"] == 220_000)
+        #expect(pair.currentUserOwesByCurrency?["UZS"] == 150_000_000)
+
+        let requests = await stub.capturedRequests()
+        #expect(requests.count == 2)
+        #expect(requests[0].url?.path == "/api/pairs")
+        #expect(requests[1].url?.path == "/api/pairs/31")
     }
 
     @Test("createPair uses injected API client and pair-with endpoint")
