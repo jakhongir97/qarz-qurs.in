@@ -80,7 +80,7 @@ struct AuthScaffold<Content: View, Bottom: View>: View {
             )
 
             ZStack(alignment: .top) {
-                OnboardingColors.background.ignoresSafeArea()
+                ChatBackground()
 
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: metrics.sectionSpacing) {
@@ -120,17 +120,24 @@ private struct AuthHeader: View {
     let showLogo: Bool
     let onBack: (() -> Void)?
     let metrics: AuthMetrics
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
         HStack {
             if showBackButton {
                 Button { onBack?() } label: {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(OnboardingColors.textPrimary)
+                        .foregroundStyle(.primary)
                         .frame(width: metrics.headerButtonSize, height: metrics.headerButtonSize)
-                        .background(OnboardingColors.card)
+                        .background(palette.surface)
                         .clipShape(Circle())
+                        .overlay(
+                            Circle()
+                                .stroke(palette.border, lineWidth: 1)
+                        )
                 }
             } else {
                 Color.clear
@@ -144,7 +151,7 @@ private struct AuthHeader: View {
         .overlay {
             if showLogo {
                 QarzQursLogo(size: metrics.isCompactHeight ? 24 : 28, variant: .lockup, animateWordmark: false)
-                    .foregroundStyle(OnboardingColors.textPrimary)
+                    .foregroundStyle(.primary)
             }
         }
         .padding(.horizontal, metrics.horizontalPadding)
@@ -152,7 +159,7 @@ private struct AuthHeader: View {
         .padding(.bottom, metrics.headerBottomPadding)
         .background(
             LinearGradient(
-                colors: [OnboardingColors.background, OnboardingColors.background.opacity(0.92), .clear],
+                colors: [palette.background, palette.background.opacity(0.92), .clear],
                 startPoint: .top,
                 endPoint: .bottom
             )
@@ -163,19 +170,22 @@ private struct AuthHeader: View {
 private struct AuthStepBadge: View {
     let step: Int
     let totalSteps: Int
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
         Text("\(step)/\(totalSteps)")
             .font(.system(size: 11, weight: .bold))
             .tracking(1.2)
-            .foregroundStyle(OnboardingColors.textSecondary)
+            .foregroundStyle(palette.textSecondary)
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
-            .background(OnboardingColors.card)
+            .background(palette.surface)
             .clipShape(Capsule())
             .overlay(
                 Capsule()
-                    .stroke(OnboardingColors.cardFocus, lineWidth: 1)
+                    .stroke(palette.border, lineWidth: 1)
             )
     }
 }
@@ -183,6 +193,7 @@ private struct AuthStepBadge: View {
 private struct AuthBottomSurface<Content: View>: View {
     let metrics: AuthMetrics
     let content: Content
+    @Environment(\.colorScheme) private var colorScheme
 
     init(metrics: AuthMetrics, @ViewBuilder content: () -> Content) {
         self.metrics = metrics
@@ -190,6 +201,8 @@ private struct AuthBottomSurface<Content: View>: View {
     }
 
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
         VStack(spacing: 0) {
             content
                 .frame(maxWidth: metrics.contentWidth)
@@ -200,12 +213,12 @@ private struct AuthBottomSurface<Content: View>: View {
         }
         .background(alignment: .bottom) {
             Rectangle()
-                .fill(OnboardingColors.background)
+                .fill(palette.background)
                 .ignoresSafeArea(edges: .bottom)
         }
         .overlay(alignment: .top) {
             Rectangle()
-                .fill(OnboardingColors.cardFocus.opacity(0.55))
+                .fill(palette.border.opacity(0.85))
                 .frame(height: 1)
         }
     }
@@ -223,7 +236,7 @@ struct AuthPrimaryButton: View {
             ZStack {
                 if isLoading {
                     ProgressView()
-                        .tint(Color(UIColor.systemBackground))
+                        .tint(.white)
                 } else {
                     Text(title)
                         .font(.system(size: 16, weight: .bold, design: .rounded))
@@ -231,8 +244,8 @@ struct AuthPrimaryButton: View {
             }
             .frame(maxWidth: .infinity)
             .frame(height: metrics.buttonHeight)
-            .background(Color.primary)
-            .foregroundStyle(Color(UIColor.systemBackground))
+            .background(AppColors.primary)
+            .foregroundStyle(.white)
             .clipShape(RoundedRectangle(cornerRadius: metrics.buttonRadius, style: .continuous))
             .opacity(isEnabled ? 1 : 0.5)
         }
@@ -244,19 +257,22 @@ struct AuthSecondaryButton: View {
     let title: String
     let metrics: AuthMetrics
     let action: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
         Button(action: action) {
             Text(title)
                 .font(.system(size: 15, weight: .semibold, design: .rounded))
-                .foregroundStyle(OnboardingColors.textPrimary)
+                .foregroundStyle(.primary)
                 .frame(maxWidth: .infinity)
                 .frame(height: metrics.buttonHeight)
-                .background(OnboardingColors.card)
+                .background(palette.surface)
                 .clipShape(RoundedRectangle(cornerRadius: metrics.buttonRadius, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: metrics.buttonRadius, style: .continuous)
-                        .stroke(OnboardingColors.cardFocus, lineWidth: 1)
+                        .stroke(palette.border, lineWidth: 1)
                 )
         }
     }

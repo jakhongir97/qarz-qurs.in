@@ -2,6 +2,29 @@
 import SwiftUI
 import UIKit
 
+private extension UIColor {
+    static func fromHex(_ hex: String) -> UIColor {
+        let cleaned = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+        guard cleaned.count == 6, let int = Int(cleaned, radix: 16) else {
+            return .systemBackground
+        }
+
+        let red = CGFloat((int >> 16) & 0xFF) / 255.0
+        let green = CGFloat((int >> 8) & 0xFF) / 255.0
+        let blue = CGFloat(int & 0xFF) / 255.0
+        return UIColor(red: red, green: green, blue: blue, alpha: 1.0)
+    }
+
+    static func chatDynamic(light lightHex: String, dark darkHex: String) -> UIColor {
+        UIColor { traitCollection in
+            if traitCollection.userInterfaceStyle == .dark {
+                return UIColor.fromHex(darkHex)
+            }
+            return UIColor.fromHex(lightHex)
+        }
+    }
+}
+
 enum AppTheme: String, CaseIterable, Identifiable {
     case system
     case light
@@ -43,18 +66,30 @@ enum AppTheme: String, CaseIterable, Identifiable {
 }
 
 struct OnboardingColors {
-    static let background = Color(UIColor.systemBackground)
-    static let card = Color(UIColor.secondarySystemBackground)
-    static let cardFocus = Color(UIColor.tertiarySystemBackground)
+    static let background = Color(UIColor.chatDynamic(light: "F7F7FA", dark: "000000"))
+    static let card = Color(UIColor.chatDynamic(light: "FFFFFF", dark: "1C1C1E"))
+    static let cardFocus = Color(UIColor.chatDynamic(light: "F2F2F7", dark: "2C2C2E"))
     static let textPrimary = Color.primary
-    static let textSecondary = Color.secondary
-    static let textTertiary = Color(UIColor.tertiaryLabel)
+    static let textSecondary = Color(
+        UIColor { traitCollection in
+            traitCollection.userInterfaceStyle == .dark
+                ? UIColor.white.withAlphaComponent(0.62)
+                : UIColor.black.withAlphaComponent(0.5)
+        }
+    )
+    static let textTertiary = Color(
+        UIColor { traitCollection in
+            traitCollection.userInterfaceStyle == .dark
+                ? UIColor.white.withAlphaComponent(0.44)
+                : UIColor.black.withAlphaComponent(0.34)
+        }
+    )
     static let error = Color.red
 }
 
 struct AuthFlowPalette {
     static let background = OnboardingColors.background
-    static let backgroundAlt = Color(UIColor.systemGroupedBackground)
+    static let backgroundAlt = Color(UIColor.chatDynamic(light: "FFFFFF", dark: "0C0C0E"))
     static let card = OnboardingColors.card
     static let cardFocus = OnboardingColors.cardFocus
     static let textPrimary = OnboardingColors.textPrimary
