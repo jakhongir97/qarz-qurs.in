@@ -149,7 +149,7 @@ struct CreatePairExpenseView: View {
                                 } else if participantIds.isEmpty {
                                     Text("error_load_participants".localized)
                                         .font(.system(size: 13, weight: .medium))
-                                        .foregroundStyle(.red)
+                                        .foregroundStyle(AppColors.error)
                                 } else {
                                     ForEach(participantIds, id: \.self) { userId in
                                         HStack(spacing: 10) {
@@ -181,7 +181,7 @@ struct CreatePairExpenseView: View {
                                 if !customSharesMatchAmount && !amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                                     Text("custom_shares_total_mismatch".localized)
                                         .font(.system(size: 12, weight: .medium))
-                                        .foregroundStyle(.red)
+                                        .foregroundStyle(AppColors.error)
                                 }
                             }
                             .padding(16)
@@ -191,7 +191,7 @@ struct CreatePairExpenseView: View {
                         if let error = viewModel.errorMessage, !error.isEmpty {
                             Text(error)
                                 .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(.red)
+                                .foregroundStyle(AppColors.error)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(14)
                                 .chatCardStyle(cornerRadius: 16)

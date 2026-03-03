@@ -218,7 +218,7 @@ struct PayFlowView: View {
                         if let error = visibleErrorMessage {
                             Text(error)
                                 .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(.red)
+                                .foregroundStyle(AppColors.error)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }

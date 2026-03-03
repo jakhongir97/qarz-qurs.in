@@ -189,7 +189,7 @@ struct PairUserInfoView: View {
                                resolvedUser == nil {
                                 Text(errorMessage)
                                     .font(.system(size: 11, weight: .medium))
-                                    .foregroundStyle(.red)
+                                    .foregroundStyle(AppColors.error)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }

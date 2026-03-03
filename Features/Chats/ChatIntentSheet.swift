@@ -124,7 +124,7 @@ struct ChatIntentSheet: View {
 
                         if intent.type == .expense && !expenseCustomShareTotalMatches {
                             Text("error_custom_shares_total".localized)
-                                .foregroundStyle(.red)
+                                .foregroundStyle(AppColors.error)
                         }
                     }
                 }

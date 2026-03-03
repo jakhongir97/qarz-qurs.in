@@ -244,7 +244,7 @@ struct CreateDebtView: View {
                         if let error = viewModel.errorMessage, !error.isEmpty {
                             Text(error)
                                 .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(.red)
+                                .foregroundStyle(AppColors.error)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(14)
                                 .chatCardStyle(cornerRadius: 16)

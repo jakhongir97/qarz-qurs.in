@@ -154,7 +154,7 @@ struct APIToolsView: View {
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 12)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(Color.red.opacity(0.85))
+                                .background(AppColors.error.opacity(0.85))
                                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                             }
                             .buttonStyle(.plain)
@@ -182,10 +182,10 @@ struct APIToolsView: View {
                         APIToolsSectionCard(title: "error".localized) {
                             HStack(spacing: 10) {
                                 Image(systemName: "exclamationmark.triangle.fill")
-                                    .foregroundStyle(.red)
+                                    .foregroundStyle(AppColors.error)
                                 Text(errorMessage)
                                     .font(.system(size: 13, weight: .medium))
-                                    .foregroundStyle(.red)
+                                    .foregroundStyle(AppColors.error)
                             }
                         }
                     }

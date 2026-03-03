@@ -132,7 +132,7 @@ struct GroupDetailView: View {
                             HStack(alignment: .top, spacing: 8) {
                                 Image(systemName: "exclamationmark.triangle.fill")
                                     .font(.system(size: 14, weight: .bold))
-                                    .foregroundStyle(.red)
+                                    .foregroundStyle(AppColors.error)
                                 Text(errorMessage)
                                     .font(.system(size: 12, weight: .medium))
                                     .foregroundStyle(.primary)

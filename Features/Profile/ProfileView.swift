@@ -220,10 +220,10 @@ struct ProfileView: View {
                             } label: {
                                 Text("logout".localized)
                                     .font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(.red)
+                                    .foregroundStyle(AppColors.error)
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 12)
-                                    .background(Color.red.opacity(0.12))
+                                    .background(AppColors.error.opacity(0.12))
                                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                             }
                             .buttonStyle(.plain)
@@ -233,10 +233,10 @@ struct ProfileView: View {
                             } label: {
                                 Text("delete_account".localized)
                                     .font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(.red)
+                                    .foregroundStyle(AppColors.error)
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 12)
-                                    .background(Color.red.opacity(0.2))
+                                    .background(AppColors.error.opacity(0.2))
                                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                             }
                             .buttonStyle(.plain)

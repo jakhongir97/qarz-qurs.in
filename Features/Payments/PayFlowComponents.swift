@@ -257,7 +257,7 @@ struct PayFlowTargetCard: View {
                !targetLoadError.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Text(targetLoadError)
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.red)
+                    .foregroundStyle(AppColors.error)
             }
         }
         .padding(14)

@@ -220,7 +220,7 @@ struct CreateExpenseView: View {
                             if let membersLoadError {
                                 Text(membersLoadError)
                                     .font(.system(size: 12, weight: .medium))
-                                    .foregroundStyle(.red)
+                                    .foregroundStyle(AppColors.error)
                             }
                         }
                         .padding(16)
@@ -261,7 +261,7 @@ struct CreateExpenseView: View {
                                 if !customShareTotalsMatch && !amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                                     Text("error_custom_shares_total".localized)
                                         .font(.system(size: 12, weight: .medium))
-                                        .foregroundStyle(.red)
+                                        .foregroundStyle(AppColors.error)
                                 }
                             }
                             .padding(16)
@@ -271,7 +271,7 @@ struct CreateExpenseView: View {
                         if let error = viewModel.errorMessage, !error.isEmpty {
                             Text(error)
                                 .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(.red)
+                                .foregroundStyle(AppColors.error)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(14)
                                 .chatCardStyle(cornerRadius: 16)
