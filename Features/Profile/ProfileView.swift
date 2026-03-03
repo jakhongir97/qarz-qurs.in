@@ -2,7 +2,6 @@ import SwiftUI
 
 struct ProfileView: View {
     @EnvironmentObject private var appState: AppState
-    @Environment(\.colorScheme) private var colorScheme
     @AppStorage(AppPreferenceKey.appTheme) private var appThemeRaw = AppPreferenceDefaults.appTheme
     @AppStorage(AppPreferenceKey.preferredPayCurrencyCode)
     private var preferredPayCurrencyCode = AppPreferenceDefaults.preferredPayCurrencyCodeFallback
@@ -61,203 +60,160 @@ struct ProfileView: View {
         currencyViewModel.currencyCodes
     }
 
+    private var languageBinding: Binding<LocalizationManager.Language> {
+        Binding(
+            get: { LocalizationManager.shared.language },
+            set: { LocalizationManager.shared.language = $0 }
+        )
+    }
+
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
+        List {
+            Section {
+                NavigationLink(destination: EditNameView()) {
+                    ProfileAccountRow(
+                        initials: initials,
+                        displayName: displayName,
+                        phoneText: phoneText,
+                        roleText: roleText,
+                        statusText: statusText
+                    )
+                }
+            }
 
-        ZStack {
-            ChatBackground()
+            Section("section_quick_actions".localized) {
+                NavigationLink(destination: EditNameView()) {
+                    SettingsLabelRow(
+                        icon: "person.crop.circle.fill",
+                        title: "action_edit_name".localized,
+                        subtitle: "subtitle_update_display".localized,
+                        iconColor: AppColors.primary
+                    )
+                }
 
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 16) {
-                    NavigationLink(destination: EditNameView()) {
-                        profileHeaderRow
-                            .padding(18)
-                            .chatCardStyle(cornerRadius: 24)
-                    }
-                    .buttonStyle(.plain)
-
-                    profileCardSection(title: "section_quick_actions".localized) {
-                        VStack(spacing: 0) {
-                            NavigationLink(destination: EditNameView()) {
-                                ProfileRow(
-                                    icon: "person.text.rectangle",
-                                    title: "action_edit_name".localized,
-                                    subtitle: "subtitle_update_display".localized,
-                                    color: AppColors.primary
-                                )
-                                .padding(.vertical, 8)
-                            }
-                            .buttonStyle(.plain)
-
-                            profileSectionDivider(palette)
-
-                            NavigationLink(destination: ContactsView()) {
-                                ProfileRow(
-                                    icon: "person.2.fill",
-                                    title: "action_contacts".localized,
-                                    subtitle: "subtitle_find_friends".localized,
-                                    color: AppColors.success
-                                )
-                                .padding(.vertical, 8)
-                            }
-                            .buttonStyle(.plain)
+                NavigationLink(destination: ContactsView()) {
+                    SettingsLabelRow(
+                        icon: "person.2.fill",
+                        title: "action_contacts".localized,
+                        subtitle: "subtitle_find_friends".localized,
+                        iconColor: AppColors.success
+                    )
+                }
 
 #if DEBUG
-                            profileSectionDivider(palette)
-
-                            NavigationLink(destination: APIToolsView()) {
-                                ProfileRow(
-                                    icon: "network",
-                                    title: "api_tools_title".localized,
-                                    subtitle: "subtitle_endpoints_check".localized,
-                                    color: AppColors.info
-                                )
-                                .padding(.vertical, 8)
-                            }
-                            .buttonStyle(.plain)
-#endif
-                        }
-                    }
-
-                    profileCardSection(title: "section_appearance".localized) {
-                        VStack(alignment: .leading, spacing: 14) {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text("theme_title".localized)
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(palette.textSecondary)
-
-                                Picker("theme_title".localized, selection: $appThemeRaw) {
-                                    ForEach(AppTheme.allCases) { theme in
-                                        Text(theme.title).tag(theme.rawValue)
-                                    }
-                                }
-                                .labelsHidden()
-                                .pickerStyle(.segmented)
-                            }
-
-                            profileSectionDivider(palette)
-
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text("language_title".localized)
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(palette.textSecondary)
-
-                                Picker("language_title".localized, selection: Binding(
-                                    get: { LocalizationManager.shared.language },
-                                    set: { LocalizationManager.shared.language = $0 }
-                                )) {
-                                    ForEach(LocalizationManager.Language.allCases, id: \.self) { language in
-                                        Text(language.displayName).tag(language)
-                                    }
-                                }
-                                .labelsHidden()
-                                .pickerStyle(.segmented)
-                            }
-                        }
-                    }
-
-                    profileCardSection(title: "section_payment_currency".localized) {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("subtitle_payment_currency_backend".localized)
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(palette.textSecondary)
-
-                            Picker("label_default_pay_currency".localized, selection: $preferredPayCurrencyCode) {
-                                Text("option_backend_default_currency".localized).tag("DEFAULT")
-                                ForEach(currencyOptions, id: \.self) { code in
-                                    Text(code).tag(code)
-                                }
-                            }
-                            .pickerStyle(.menu)
-                        }
-                    }
-
-                    profileCardSection(title: "section_preferences".localized) {
-                        VStack(spacing: 10) {
-                            Toggle(isOn: Binding(
-                                get: { pushNotificationManager.isPushPreferenceEnabled },
-                                set: { pushNotificationManager.setPushPreference($0, userInitiated: true) }
-                            )) {
-                                ProfileRow(
-                                    icon: "bell.fill",
-                                    title: "pref_push".localized,
-                                    subtitle: "subtitle_push".localized,
-                                    color: .red
-                                )
-                            }
-                            .tint(AppColors.primary)
-
-                            profileSectionDivider(palette)
-
-                            Toggle(isOn: $privacyMode) {
-                                ProfileRow(
-                                    icon: "eye.slash.fill",
-                                    title: "pref_privacy".localized,
-                                    subtitle: "subtitle_privacy".localized,
-                                    color: AppColors.info
-                                )
-                            }
-                            .tint(AppColors.primary)
-                        }
-                    }
-
-                    profileCardSection(title: "section_security".localized) {
-                        Toggle(isOn: $faceID) {
-                            ProfileRow(
-                                icon: "faceid",
-                                title: "pref_face_id".localized,
-                                subtitle: "subtitle_face_id".localized,
-                                color: AppColors.success
-                            )
-                        }
-                        .tint(AppColors.primary)
-                    }
-
-                    profileCardSection(title: "section_actions".localized) {
-                        VStack(spacing: 10) {
-                            Button {
-                                Task { await appState.logout() }
-                            } label: {
-                                Text("logout".localized)
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(AppColors.error)
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 12)
-                                    .background(AppColors.error.opacity(0.12))
-                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            }
-                            .buttonStyle(.plain)
-
-                            Button(role: .destructive) {
-                                Task { _ = await appState.deleteAccount() }
-                            } label: {
-                                Text("delete_account".localized)
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(AppColors.error)
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 12)
-                                    .background(AppColors.error.opacity(0.2))
-                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-
-                    Text(versionString)
-                        .font(.footnote)
-                        .foregroundStyle(palette.textSecondary)
-                        .frame(maxWidth: .infinity, alignment: .center)
-                        .padding(.top, 2)
+                NavigationLink(destination: APIToolsView()) {
+                    SettingsLabelRow(
+                        icon: "network",
+                        title: "api_tools_title".localized,
+                        subtitle: "subtitle_endpoints_check".localized,
+                        iconColor: AppColors.info
+                    )
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 16)
-                .padding(.bottom, 24)
+#endif
+            }
+
+            Section("section_appearance".localized) {
+                LabeledContent("theme_title".localized) {
+                    Picker("theme_title".localized, selection: $appThemeRaw) {
+                        ForEach(AppTheme.allCases) { theme in
+                            Text(theme.title).tag(theme.rawValue)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                }
+
+                LabeledContent("language_title".localized) {
+                    Picker("language_title".localized, selection: languageBinding) {
+                        ForEach(LocalizationManager.Language.allCases, id: \.self) { language in
+                            Text(language.displayName).tag(language)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                }
+            }
+
+            Section("section_payment_currency".localized) {
+                LabeledContent("label_default_pay_currency".localized) {
+                    Picker("label_default_pay_currency".localized, selection: $preferredPayCurrencyCode) {
+                        Text("option_backend_default_currency".localized).tag("DEFAULT")
+                        ForEach(currencyOptions, id: \.self) { code in
+                            Text(code).tag(code)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                }
+
+                Text("subtitle_payment_currency_backend".localized)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("section_preferences".localized) {
+                Toggle(isOn: Binding(
+                    get: { pushNotificationManager.isPushPreferenceEnabled },
+                    set: { pushNotificationManager.setPushPreference($0, userInitiated: true) }
+                )) {
+                    SettingsLabelRow(
+                        icon: "bell.badge.fill",
+                        title: "pref_push".localized,
+                        subtitle: "subtitle_push".localized,
+                        iconColor: .red
+                    )
+                }
+                .tint(AppColors.primary)
+
+                Toggle(isOn: $privacyMode) {
+                    SettingsLabelRow(
+                        icon: "eye.slash.fill",
+                        title: "pref_privacy".localized,
+                        subtitle: "subtitle_privacy".localized,
+                        iconColor: AppColors.info
+                    )
+                }
+                .tint(AppColors.primary)
+            }
+
+            Section("section_security".localized) {
+                Toggle(isOn: $faceID) {
+                    SettingsLabelRow(
+                        icon: "faceid",
+                        title: "pref_face_id".localized,
+                        subtitle: "subtitle_face_id".localized,
+                        iconColor: AppColors.success
+                    )
+                }
+                .tint(AppColors.primary)
+            }
+
+            Section("section_actions".localized) {
+                Button(role: .destructive) {
+                    Task { await appState.logout() }
+                } label: {
+                    Text("logout".localized)
+                }
+
+                Button(role: .destructive) {
+                    Task { _ = await appState.deleteAccount() }
+                } label: {
+                    Text("delete_account".localized)
+                }
+            }
+
+            Section {
+                Text(versionString)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .center)
             }
         }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(Color(UIColor.systemGroupedBackground))
         .navigationTitle("profile_title".localized)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(colorScheme, for: .navigationBar)
+        .navigationBarTitleDisplayMode(.large)
         .preferredColorScheme(AppTheme(rawValue: appThemeRaw)?.colorScheme)
         .task {
             currencyViewModel.applyStoredCurrencyCodes(from: supportedCurrencyCodesStorage)
@@ -267,70 +223,6 @@ struct ProfileView: View {
                 preferredPayCurrencyCode = "DEFAULT"
             }
         }
-    }
-
-    private var profileHeaderRow: some View {
-        HStack(spacing: 16) {
-            ZStack {
-                Circle()
-                    .fill(
-                        LinearGradient(
-                            colors: [AppColors.primary.opacity(0.95), AppColors.primary.opacity(0.65)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .frame(width: 64, height: 64)
-
-                Text(initials)
-                    .font(.system(size: 20, weight: .bold))
-                    .foregroundStyle(.white)
-            }
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text(displayName)
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(.primary)
-
-                Text(phoneText)
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(.secondary)
-
-                HStack(spacing: 6) {
-                    ProfilePill(icon: "person.fill", title: roleText)
-                    ProfilePill(icon: "checkmark.seal.fill", title: statusText)
-                }
-            }
-
-            Spacer()
-        }
-    }
-
-    private func profileCardSection<Content: View>(
-        title: String,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title.uppercased())
-                .font(.system(size: 11, weight: .bold))
-                .tracking(1.2)
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 4)
-
-            VStack(alignment: .leading, spacing: 10) {
-                content()
-            }
-            .padding(16)
-            .chatCardStyle(cornerRadius: 20)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func profileSectionDivider(_ palette: ChatPalette) -> some View {
-        Rectangle()
-            .fill(palette.border)
-            .frame(height: 1)
-            .padding(.leading, 44)
     }
 }
 
@@ -350,52 +242,75 @@ private final class ProfileCurrencyViewModel: ObservableObject {
     }
 }
 
-private struct ProfilePill: View {
-    let icon: String
-    let title: String
-
-    var body: some View {
-        HStack(spacing: 5) {
-            Image(systemName: icon)
-                .font(.system(size: 10, weight: .bold))
-
-            Text(title)
-                .font(.system(size: 11, weight: .semibold))
-        }
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(Color(UIColor.tertiarySystemFill))
-        .clipShape(Capsule())
-    }
-}
-
-private struct ProfileRow: View {
-    let icon: String
-    let title: String
-    let subtitle: String
-    let color: Color
+private struct ProfileAccountRow: View {
+    let initials: String
+    let displayName: String
+    let phoneText: String
+    let roleText: String
+    let statusText: String
 
     var body: some View {
         HStack(spacing: 12) {
+            Circle()
+                .fill(
+                    LinearGradient(
+                        colors: [AppColors.primary, AppColors.primary.opacity(0.72)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .frame(width: 56, height: 56)
+                .overlay {
+                    Text(initials)
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundStyle(.white)
+                }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(displayName)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(.primary)
+
+                Text(phoneText)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+
+                Text("\(roleText) • \(statusText)")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+private struct SettingsLabelRow: View {
+    let icon: String
+    let title: String
+    let subtitle: String?
+    let iconColor: Color
+
+    var body: some View {
+        HStack(spacing: 11) {
             ZStack {
-                Circle()
-                    .fill(color.opacity(0.18))
-                    .frame(width: 32, height: 32)
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(iconColor)
+                    .frame(width: 28, height: 28)
 
                 Image(systemName: icon)
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(color)
+                    .foregroundStyle(.white)
             }
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: subtitle == nil ? 0 : 2) {
                 Text(title)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: 16, weight: .regular))
                     .foregroundStyle(.primary)
 
-                Text(subtitle)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.secondary)
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
     }
