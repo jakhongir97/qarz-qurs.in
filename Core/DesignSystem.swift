@@ -2,29 +2,6 @@
 import SwiftUI
 import UIKit
 
-private extension UIColor {
-    static func fromHex(_ hex: String) -> UIColor {
-        let cleaned = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
-        guard cleaned.count == 6, let int = Int(cleaned, radix: 16) else {
-            return .systemBackground
-        }
-
-        let red = CGFloat((int >> 16) & 0xFF) / 255.0
-        let green = CGFloat((int >> 8) & 0xFF) / 255.0
-        let blue = CGFloat(int & 0xFF) / 255.0
-        return UIColor(red: red, green: green, blue: blue, alpha: 1.0)
-    }
-
-    static func chatDynamic(light lightHex: String, dark darkHex: String) -> UIColor {
-        UIColor { traitCollection in
-            if traitCollection.userInterfaceStyle == .dark {
-                return UIColor.fromHex(darkHex)
-            }
-            return UIColor.fromHex(lightHex)
-        }
-    }
-}
-
 enum AppTheme: String, CaseIterable, Identifiable {
     case system
     case light
@@ -66,9 +43,9 @@ enum AppTheme: String, CaseIterable, Identifiable {
 }
 
 struct OnboardingColors {
-    static let background = Color(UIColor.chatDynamic(light: "F7F7FA", dark: "000000"))
-    static let card = Color(UIColor.chatDynamic(light: "FFFFFF", dark: "1C1C1E"))
-    static let cardFocus = Color(UIColor.chatDynamic(light: "F2F2F7", dark: "2C2C2E"))
+    static let background = AppColors.background
+    static let card = AppColors.surface
+    static let cardFocus = AppColors.surfaceHighlight
     static let textPrimary = Color.primary
     static let textSecondary = Color(
         UIColor { traitCollection in
@@ -84,12 +61,12 @@ struct OnboardingColors {
                 : UIColor.black.withAlphaComponent(0.34)
         }
     )
-    static let error = Color.red
+    static let error = AppColors.error
 }
 
 struct AuthFlowPalette {
     static let background = OnboardingColors.background
-    static let backgroundAlt = Color(UIColor.chatDynamic(light: "FFFFFF", dark: "0C0C0E"))
+    static let backgroundAlt = AppColors.secondaryBackground
     static let card = OnboardingColors.card
     static let cardFocus = OnboardingColors.cardFocus
     static let textPrimary = OnboardingColors.textPrimary
@@ -98,37 +75,44 @@ struct AuthFlowPalette {
 }
 
 struct AppColors {
-    // Use system colors for automatic dark/light mode support
-    static let background = Color(UIColor.systemBackground)
-    static let secondaryBackground = Color(UIColor.secondarySystemBackground)
-    static let tertiaryBackground = Color(UIColor.tertiarySystemBackground)
+    // Keep the shared palette compact (max 7 explicit colors).
+    private static let brandBlue = Color(hex: "2C6BFF")
+    private static let brandBlueSoft = Color(hex: "5A8CFF")
+    private static let statusBlue = Color(hex: "1D7BFF")
+    private static let statusRed = Color(hex: "DC2626")
+    private static let neutral500Base = Color(hex: "71717A")
+    private static let neutral400Base = Color(hex: "A1A1AA")
+
+    // Global dark foundation: black background across the app.
+    static let background = Color.black
+    static let secondaryBackground = Color.black
+    static let tertiaryBackground = Color.black
     
     // Text
-    static let textPrimary = Color.primary
-    static let textSecondary = Color.secondary
+    static let textPrimary = Color.white
+    static let textSecondary = Color.white.opacity(0.78)
     
-    // ChatGPT-inspired brand accent used across tab and controls.
-    static let accent = Color(hex: "10A37F")
-    static let primary = Color(hex: "10A37F")
+    // Blue-tinted brand accent used across tab and controls.
+    static let accent = brandBlue
+    static let primary = brandBlue
     
     // Semantic colors
-    // Semantic colors
-    static let error = Color.red
-    static let success = Color.green
-    static let warning = Color.orange
-    static let info = Color.blue
+    static let error = statusRed
+    static let success = statusBlue
+    static let warning = brandBlueSoft
+    static let info = brandBlueSoft
     
     // Theme-adaptive surfaces
-    static let surface = Color(UIColor.secondarySystemBackground)
-    static let surfaceHighlight = Color(UIColor.tertiarySystemBackground)
-    static let muted = Color(UIColor.secondaryLabel)
-    static let cardDark = Color(UIColor.secondarySystemBackground)
-    static let mutedDark = Color(UIColor.secondaryLabel)
-    static let backgroundDark = Color(UIColor.systemBackground)
+    static let surface = Color.black
+    static let surfaceHighlight = Color.black
+    static let muted = textSecondary
+    static let cardDark = Color.black
+    static let mutedDark = textSecondary
+    static let backgroundDark = Color.black
     
-    // Zinc Grays
-    static let zinc500 = Color(hex: "71717a")
-    static let zinc400 = Color(hex: "a1a1aa")
+    // Neutrals
+    static let zinc500 = neutral500Base
+    static let zinc400 = neutral400Base
 }
 
 extension Color {
@@ -140,43 +124,47 @@ struct ChatPalette {
     let colorScheme: ColorScheme
 
     var background: Color {
-        colorScheme == .dark ? Color(hex: "000000") : Color(hex: "F7F7FA")
+        colorScheme == .dark ? AppColors.backgroundDark : AppColors.background
     }
 
     var backgroundAlt: Color {
-        colorScheme == .dark ? Color(hex: "0C0C0E") : Color(hex: "FFFFFF")
+        colorScheme == .dark ? AppColors.backgroundDark : AppColors.secondaryBackground
     }
 
     var surface: Color {
-        colorScheme == .dark ? Color(hex: "1C1C1E") : Color.white
+        AppColors.surface
     }
 
     var surfaceAlt: Color {
-        colorScheme == .dark ? Color(hex: "2C2C2E") : Color(hex: "F2F2F7")
+        AppColors.surfaceHighlight
     }
 
     var border: Color {
-        colorScheme == .dark ? Color.white.opacity(0.12) : Color.black.opacity(0.08)
+        Color.white.opacity(colorScheme == .dark ? 0.16 : 0.10)
     }
 
     var chipFill: Color {
-        colorScheme == .dark ? Color(hex: "232326") : Color(hex: "EEF0F3")
+        surfaceAlt
     }
 
     var chipStroke: Color {
-        colorScheme == .dark ? Color.white.opacity(0.12) : Color.black.opacity(0.08)
+        border
     }
 
     var composerFill: Color {
-        colorScheme == .dark ? Color(hex: "1C1C1E") : Color.white
+        surface
     }
 
     var composerStroke: Color {
-        colorScheme == .dark ? Color.white.opacity(0.18) : Color.black.opacity(0.12)
+        Color.white.opacity(colorScheme == .dark ? 0.22 : 0.14)
     }
 
     var textSecondary: Color {
-        colorScheme == .dark ? Color.white.opacity(0.6) : Color.black.opacity(0.5)
+        AppColors.textSecondary
+    }
+
+    var backgroundTint: Color {
+        Color.clear
     }
 }
 
@@ -185,7 +173,11 @@ struct ChatBackground: View {
 
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
-        palette.background.ignoresSafeArea()
+        ZStack {
+            palette.background
+            palette.backgroundTint
+        }
+        .ignoresSafeArea()
     }
 }
 

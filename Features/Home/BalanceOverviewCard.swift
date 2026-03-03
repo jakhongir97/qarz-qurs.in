@@ -58,15 +58,10 @@ struct BalanceOverviewCard: View {
         .padding(16)
         .background(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            accentColor.opacity(colorScheme == .dark ? 0.2 : 0.14),
-                            palette.surface
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
+                .fill(palette.surface)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .fill(accentColor.opacity(colorScheme == .dark ? 0.16 : 0.10))
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 22, style: .continuous)

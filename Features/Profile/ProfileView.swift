@@ -2,7 +2,6 @@ import SwiftUI
 
 struct ProfileView: View {
     @EnvironmentObject private var appState: AppState
-    @AppStorage(AppPreferenceKey.appTheme) private var appThemeRaw = AppPreferenceDefaults.appTheme
     @AppStorage(AppPreferenceKey.preferredPayCurrencyCode)
     private var preferredPayCurrencyCode = AppPreferenceDefaults.preferredPayCurrencyCodeFallback
     @AppStorage(AppPreferenceKey.supportedCurrencyCodes)
@@ -114,13 +113,8 @@ struct ProfileView: View {
 
             Section("section_appearance".localized) {
                 LabeledContent("theme_title".localized) {
-                    Picker("theme_title".localized, selection: $appThemeRaw) {
-                        ForEach(AppTheme.allCases) { theme in
-                            Text(theme.title).tag(theme.rawValue)
-                        }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
+                    Text(AppTheme.dark.title)
+                        .foregroundStyle(AppColors.textSecondary)
                 }
 
                 LabeledContent("language_title".localized) {
@@ -148,7 +142,7 @@ struct ProfileView: View {
 
                 Text("subtitle_payment_currency_backend".localized)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AppColors.textSecondary)
             }
 
             Section("section_preferences".localized) {
@@ -205,16 +199,18 @@ struct ProfileView: View {
             Section {
                 Text(versionString)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AppColors.textSecondary)
                     .frame(maxWidth: .infinity, alignment: .center)
             }
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
-        .background(Color(UIColor.systemGroupedBackground))
+        .background(Color.black)
+        .listRowBackground(Color.black)
+        .listSectionSeparatorTint(Color.white.opacity(0.12))
+        .listRowSeparatorTint(Color.white.opacity(0.12))
         .navigationTitle("profile_title".localized)
         .navigationBarTitleDisplayMode(.large)
-        .preferredColorScheme(AppTheme(rawValue: appThemeRaw)?.colorScheme)
         .task {
             currencyViewModel.applyStoredCurrencyCodes(from: supportedCurrencyCodesStorage)
             pushNotificationManager.refreshAuthorizationStatus()
@@ -252,13 +248,7 @@ private struct ProfileAccountRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Circle()
-                .fill(
-                    LinearGradient(
-                        colors: [AppColors.primary, AppColors.primary.opacity(0.72)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
+                .fill(AppColors.primary)
                 .frame(width: 56, height: 56)
                 .overlay {
                     Text(initials)
@@ -273,11 +263,11 @@ private struct ProfileAccountRow: View {
 
                 Text(phoneText)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AppColors.textSecondary)
 
                 Text("\(roleText) • \(statusText)")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AppColors.textSecondary)
             }
         }
     }
@@ -309,7 +299,7 @@ private struct SettingsLabelRow: View {
                 if let subtitle, !subtitle.isEmpty {
                     Text(subtitle)
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppColors.textSecondary)
                 }
             }
         }

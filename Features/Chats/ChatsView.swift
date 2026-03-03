@@ -6,12 +6,12 @@ struct ChatsView: View {
         let color: Color
     }
 
-    @Binding var hideBottomButtons: Bool
     @StateObject private var groupsViewModel = GroupsViewModel()
     @StateObject private var pairsViewModel = PairsViewModel()
     @State private var showContacts = false
     @State private var showCreateGroup = false
     @State private var hasLoadedChats = false
+    @State private var realtimeReloadTask: Task<Void, Never>?
     @EnvironmentObject private var appState: AppState
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
@@ -50,8 +50,6 @@ struct ChatsView: View {
                                 let summary = pairSummary(for: pair)
                                 NavigationLink(
                                     destination: PairChatView(pairId: pair.id)
-                                        .onAppear { hideBottomButtons = true }
-                                        .onDisappear { hideBottomButtons = false }
                                 ) {
                                     MoneyConversationListRow(
                                         avatar: MoneyChatFormatSupport.initials(from: pairDisplayName(pair)),
@@ -84,8 +82,6 @@ struct ChatsView: View {
                                 let summary = groupSummary(for: group)
                                 NavigationLink(
                                     destination: GroupDetailChatView(groupId: group.id)
-                                        .onAppear { hideBottomButtons = true }
-                                        .onDisappear { hideBottomButtons = false }
                                 ) {
                                     MoneyConversationListRow(
                                         avatar: MoneyChatFormatSupport.initials(from: group.title),
@@ -146,16 +142,26 @@ struct ChatsView: View {
         .onChange(of: showContacts) { isActive in
             guard !isActive else { return }
             Task {
-                await pairsViewModel.fetchPairs(forceRefresh: true)
+                await loadChats(forceRefresh: true)
             }
         }
         .onAppear {
-            hideBottomButtons = false
+            if hasLoadedChats {
+                scheduleDebouncedReload()
+            }
+        }
+        .onDisappear {
+            realtimeReloadTask?.cancel()
+            realtimeReloadTask = nil
         }
         .onChange(of: scenePhase) { phase in
             if phase == .active, hasLoadedChats {
                 Task { await loadChats(forceRefresh: true) }
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .realtimeScopeUpdated)) { _ in
+            guard hasLoadedChats else { return }
+            scheduleDebouncedReload()
         }
     }
 
@@ -163,6 +169,19 @@ struct ChatsView: View {
         async let groupsTask: Void = groupsViewModel.fetchGroups(forceRefresh: forceRefresh)
         async let pairsTask: Void = pairsViewModel.fetchPairs(forceRefresh: forceRefresh)
         _ = await (groupsTask, pairsTask)
+    }
+
+    private func scheduleDebouncedReload() {
+        realtimeReloadTask?.cancel()
+        realtimeReloadTask = Task {
+            do {
+                try await Task.sleep(nanoseconds: 300_000_000)
+            } catch {
+                return
+            }
+            if Task.isCancelled { return }
+            await loadChats(forceRefresh: true)
+        }
     }
 
     private func pairDisplayName(_ pair: Pair) -> String {

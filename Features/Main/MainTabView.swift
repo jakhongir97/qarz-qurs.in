@@ -10,18 +10,13 @@ struct MainTabView: View {
     }
 
     @State private var selectedTab: MainTab = .home
-    @State private var homeHideBottomButtons = false
-    @State private var chatHideBottomButtons = false
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
         TabView(selection: $selectedTab) {
             NavigationStack {
-                HomeView(
-                    hideBottomButtons: $homeHideBottomButtons,
-                    onHomeVisibilityChanged: { _ in }
-                )
+                HomeView(onHomeVisibilityChanged: { _ in })
             }
             .tabItem {
                 Label("tab_home".localized, systemImage: "house")
@@ -29,7 +24,7 @@ struct MainTabView: View {
             .tag(MainTab.home)
 
             NavigationStack {
-                ChatsView(hideBottomButtons: $chatHideBottomButtons)
+                ChatsView()
             }
             .tabItem {
                 Label("chats_title".localized, systemImage: "bubble.left.and.bubble.right")

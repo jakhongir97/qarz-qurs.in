@@ -245,36 +245,24 @@ struct BalanceListRow: View {
         cardState == .draft ? 1.2 : 1
     }
 
-    private func topBackgroundColor(using palette: ChatPalette) -> Color {
+    private func cardTintColor(using palette: ChatPalette) -> Color {
         switch cardState {
         case .draft:
-            return rowAccentColor.opacity(colorScheme == .dark ? 0.06 : 0.10)
+            return rowAccentColor.opacity(colorScheme == .dark ? 0.14 : 0.08)
         case .open:
-            return rowAccentColor.opacity(colorScheme == .dark ? 0.14 : 0.10)
+            return rowAccentColor.opacity(colorScheme == .dark ? 0.18 : 0.10)
         case .settled:
-            return rowAccentColor.opacity(colorScheme == .dark ? 0.16 : 0.11)
+            return rowAccentColor.opacity(colorScheme == .dark ? 0.20 : 0.11)
         case .closed:
-            return rowAccentColor.opacity(colorScheme == .dark ? 0.10 : 0.07)
+            return palette.surfaceAlt.opacity(colorScheme == .dark ? 0.66 : 0.82)
         case .unknown:
-            return rowAccentColor.opacity(colorScheme == .dark ? 0.12 : 0.09)
-        }
-    }
-
-    private func bottomBackgroundColor(using palette: ChatPalette) -> Color {
-        switch cardState {
-        case .draft:
-            return palette.surface.opacity(colorScheme == .dark ? 0.97 : 0.99)
-        case .closed:
-            return palette.surface.opacity(colorScheme == .dark ? 0.91 : 0.97)
-        default:
-            return palette.surface.opacity(colorScheme == .dark ? 0.88 : 0.98)
+            return rowAccentColor.opacity(colorScheme == .dark ? 0.16 : 0.09)
         }
     }
 
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
-        let topBackground = topBackgroundColor(using: palette)
-        let bottomBackground = bottomBackgroundColor(using: palette)
+        let cardTint = cardTintColor(using: palette)
 
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 12) {
@@ -375,12 +363,10 @@ struct BalanceListRow: View {
         .padding(15)
         .background(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [topBackground, bottomBackground],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
+                .fill(palette.surface)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .fill(cardTint)
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 22, style: .continuous)
@@ -413,13 +399,7 @@ struct BalanceListRow: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
-                .background(
-                    LinearGradient(
-                        colors: [buttonAccent, buttonAccent.opacity(0.84)],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                )
+                .background(buttonAccent)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
             .buttonStyle(.plain)

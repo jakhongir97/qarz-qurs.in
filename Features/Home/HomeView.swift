@@ -11,7 +11,6 @@ struct ToolbarLogoFrameKey: PreferenceKey {
 }
 
 struct HomeView: View {
-    @Binding var hideBottomButtons: Bool
     let onHomeVisibilityChanged: (Bool) -> Void
 
     @StateObject private var viewModel = HomeViewModel()
@@ -21,10 +20,10 @@ struct HomeView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     private let pairBubbleColors: [Color] = [
-        Color(hex: "3A3A3C"),
-        Color(hex: "2F2F31"),
-        Color(hex: "363638"),
-        Color(hex: "2B2B2D")
+        AppColors.primary.opacity(0.22),
+        AppColors.info.opacity(0.20),
+        AppColors.zinc500.opacity(0.28),
+        AppColors.zinc400.opacity(0.24)
     ]
 
     private var totalBalanceText: String {
@@ -98,17 +97,13 @@ struct HomeView: View {
             }
 
             ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink(
-                    destination: ProfileView()
-                        .onAppear { hideBottomButtons = true }
-                ) {
+                NavigationLink(destination: ProfileView()) {
                     Image(systemName: "person.crop.circle")
                         .foregroundStyle(palette.textSecondary)
                 }
             }
         }
         .onAppear {
-            hideBottomButtons = false
             onHomeVisibilityChanged(true)
             viewModel.updateStats(currentUser: appState.currentUser)
             appState.fetchMe(force: true)
@@ -120,7 +115,6 @@ struct HomeView: View {
             }
         }
         .onDisappear {
-            hideBottomButtons = true
             onHomeVisibilityChanged(false)
         }
         .onChange(of: appState.currentUser) { currentUser in
