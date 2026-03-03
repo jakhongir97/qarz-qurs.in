@@ -25,6 +25,9 @@ struct GroupDetailChatView: View {
     @State private var showCreateExpenseSheet = false
     @State private var showCreateDebtSheet = false
     @State private var showCreateBundleSheet = false
+    @State private var pendingCreatedBundleId: Int?
+    @State private var createdBundleDetailId: Int?
+    @State private var showCreatedBundleDetail = false
     @State private var isKeyboardVisible = false
     @State private var keyboardScrollAnimation: Animation = .easeOut(duration: 0.25)
 
@@ -203,6 +206,11 @@ struct GroupDetailChatView: View {
         }) { summary in
             ChatItemSummarySheet(summary: summary)
         }
+        .navigationDestination(isPresented: $showCreatedBundleDetail) {
+            if let bundleId = createdBundleDetailId {
+                BundleDetailView(groupId: groupId, bundleId: bundleId)
+            }
+        }
         .sheet(item: $targetedPayRequest, onDismiss: {
             refreshGroupDetails()
         }) { request in
@@ -256,8 +264,18 @@ struct GroupDetailChatView: View {
         }
         .sheet(isPresented: $showCreateBundleSheet, onDismiss: {
             refreshGroupDetails()
+            if let bundleId = pendingCreatedBundleId {
+                pendingCreatedBundleId = nil
+                createdBundleDetailId = bundleId
+                showCreatedBundleDetail = true
+            }
         }) {
-            CreateBundleView(viewModel: bundlesViewModel)
+            CreateBundleView(
+                viewModel: bundlesViewModel,
+                onCreated: { createdBundle in
+                    pendingCreatedBundleId = createdBundle.id
+                }
+            )
         }
         .refreshable { await refreshGroupDetailsNow() }
         .onAppear {
@@ -266,6 +284,11 @@ struct GroupDetailChatView: View {
         .onChange(of: scenePhase) { phase in
             if phase == .active {
                 refreshGroupDetails()
+            }
+        }
+        .onChange(of: showCreatedBundleDetail) { isPresented in
+            if !isPresented {
+                createdBundleDetailId = nil
             }
         }
         .alert("alert_understand_error".localized, isPresented: Binding(

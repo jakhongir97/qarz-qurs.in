@@ -109,6 +109,55 @@ struct GroupsAndPairsViewModelNetworkTests {
         #expect(queryValue("per_page", in: secondQuery) == "40")
     }
 
+    @Test("fetchPairs supports nested current user obligations payload")
+    func testFetchPairsSupportsNestedCurrentUserObligations() async throws {
+        PairsViewModel.clearCache()
+
+        let stub = ListViewModelHTTPStub()
+        await stub.enqueue(
+            statusCode: 200,
+            jsonObject: [
+                "data": [
+                    [
+                        "id": 21,
+                        "current_user_obligations": [
+                            "takes": "15.50",
+                            "owes": "3.00",
+                            "takes_by_currency": [
+                                "usd": "15.50"
+                            ],
+                            "owes_by_currency": [
+                                "uzs": 10_000
+                            ]
+                        ]
+                    ]
+                ],
+                "pagination": [
+                    "current_page": 1,
+                    "per_page": 40,
+                    "last_page": 1,
+                    "has_more_pages": false
+                ]
+            ]
+        )
+
+        let apiClient = APIClient { request in
+            try await stub.respond(to: request)
+        }
+        let viewModel = PairsViewModel(apiClient: apiClient)
+
+        await viewModel.fetchPairs(forceRefresh: true)
+
+        let pair = try #require(viewModel.pairs.first)
+        #expect(pair.id == 21)
+        #expect(pair.currentUserTakesSum == 1_550)
+        #expect(pair.currentUserOwesSum == 300)
+        #expect(pair.currentUserTakesByCurrency?["USD"] == 1_550)
+        #expect(pair.currentUserOwesByCurrency?["UZS"] == 10_000)
+        #expect(viewModel.balanceByPairId[21]?.gets == 1_550)
+        #expect(viewModel.balanceByPairId[21]?.owes == 300)
+    }
+
     @Test("createPair uses injected API client and pair-with endpoint")
     func testCreatePairUsesInjectedAPIClient() async throws {
         PairsViewModel.clearCache()

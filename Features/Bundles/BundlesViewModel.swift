@@ -29,7 +29,7 @@ class BundlesViewModel: ObservableObject {
         }
     }
 
-    func createBundle(title: String, note: String?) async -> Bool {
+    func createBundle(title: String, note: String?) async -> ExpenseBundle? {
         isLoading = true
         errorMessage = nil
         do {
@@ -37,11 +37,11 @@ class BundlesViewModel: ObservableObject {
             let response: BundleResponse = try await apiClient.request(.createBundle(groupId: groupId), method: "POST", body: requestBody)
             self.bundles.insert(response.data, at: 0)
             isLoading = false
-            return true
+            return response.data
         } catch {
             isLoading = false
             errorMessage = error.localizedDescription
-            return false
+            return nil
         }
     }
 

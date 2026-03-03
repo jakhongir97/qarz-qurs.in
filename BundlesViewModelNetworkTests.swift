@@ -50,9 +50,10 @@ struct BundlesViewModelNetworkTests {
         }
         let viewModel = BundlesViewModel(groupId: groupId, apiClient: apiClient)
 
-        let success = await viewModel.createBundle(title: "Summer", note: "Beach")
+        let createdBundle = await viewModel.createBundle(title: "Summer", note: "Beach")
 
-        #expect(success)
+        #expect(createdBundle?.id == 7)
+        #expect(createdBundle?.title == "Summer")
         #expect(viewModel.bundles.first?.id == 7)
         #expect(viewModel.errorMessage == nil)
 

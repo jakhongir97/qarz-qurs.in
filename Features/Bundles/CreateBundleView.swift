@@ -3,6 +3,7 @@ import SwiftUI
 
 struct CreateBundleView: View {
     @ObservedObject var viewModel: BundlesViewModel
+    var onCreated: ((ExpenseBundle) -> Void)? = nil
     @Environment(\.dismiss) var dismiss
     @Environment(\.colorScheme) private var colorScheme
     
@@ -85,7 +86,8 @@ struct CreateBundleView: View {
                         // Create Button
                         Button {
                             Task {
-                                if await viewModel.createBundle(title: title, note: note) {
+                                if let createdBundle = await viewModel.createBundle(title: title, note: note) {
+                                    onCreated?(createdBundle)
                                     dismiss()
                                 }
                             }

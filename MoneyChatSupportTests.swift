@@ -47,6 +47,30 @@ struct MoneyChatSupportTests {
         )
     }
 
+    @Test("pair decoding falls back to nested obligations balances")
+    func testPairDecodingWithNestedObligations() throws {
+        let pair = try decodePair(
+            [
+                "id": 3,
+                "current_user_obligations": [
+                    "takes": 2_500,
+                    "owes": 1_000,
+                    "takes_by_currency": [
+                        "usd": 2_500
+                    ],
+                    "owes_by_currency": [
+                        "eur": 1_000
+                    ]
+                ]
+            ]
+        )
+
+        #expect(pair.currentUserTakesSum == 2_500)
+        #expect(pair.currentUserOwesSum == 1_000)
+        #expect(pair.currentUserTakesByCurrency?["USD"] == 2_500)
+        #expect(pair.currentUserOwesByCurrency?["EUR"] == 1_000)
+    }
+
     @Test("currency display sort prioritizes USD then UZS")
     func testCurrencyDisplaySort() {
         let sorted = ["EUR", "UZS", "USD", "AED"].sorted(by: CurrencyDisplaySupport.codeSort)

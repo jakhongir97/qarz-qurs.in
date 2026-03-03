@@ -10,6 +10,7 @@ struct Pair: Codable, Identifiable, Hashable {
     let currentUserTakesSum: Int?
     let currentUserOwesByCurrency: [String: Int]?
     let currentUserTakesByCurrency: [String: Int]?
+    let currentUserObligations: PairCurrentUserObligations?
     let createdAt: String?
     let updatedAt: String?
 
@@ -21,6 +22,7 @@ struct Pair: Codable, Identifiable, Hashable {
         case currentUserTakesSum = "current_user_takes_sum"
         case currentUserOwesByCurrency = "current_user_owes_by_currency"
         case currentUserTakesByCurrency = "current_user_takes_by_currency"
+        case currentUserObligations = "current_user_obligations"
         case createdAt = "created_at"
         case updatedAt = "updated_at"
     }
@@ -32,18 +34,58 @@ struct Pair: Codable, Identifiable, Hashable {
         userMaxId = try container.decodeIfPresent(Int.self, forKey: .userMaxId)
         other = try container.decodeIfPresent(PairUser.self, forKey: .other)
         users = try container.decodeIfPresent([PairUser].self, forKey: .users)
+        currentUserObligations = try container.decodeIfPresent(
+            PairCurrentUserObligations.self,
+            forKey: .currentUserObligations
+        )
         currentUserOwesSum = try container.decodeMinorUnitsIfPresent(forKey: .currentUserOwesSum)
+            ?? currentUserObligations?.owes
         currentUserTakesSum = try container.decodeMinorUnitsIfPresent(forKey: .currentUserTakesSum)
-        currentUserOwesByCurrency = CurrencyMinorUnitsSupport.decodeIfPresent(
+            ?? currentUserObligations?.takes
+        let topLevelOwesByCurrency = CurrencyMinorUnitsSupport.decodeIfPresent(
             from: container,
             forKey: .currentUserOwesByCurrency
         )
-        currentUserTakesByCurrency = CurrencyMinorUnitsSupport.decodeIfPresent(
+        let topLevelTakesByCurrency = CurrencyMinorUnitsSupport.decodeIfPresent(
             from: container,
             forKey: .currentUserTakesByCurrency
         )
+        currentUserOwesByCurrency = topLevelOwesByCurrency ?? currentUserObligations?.owesByCurrency
+        currentUserTakesByCurrency = topLevelTakesByCurrency ?? currentUserObligations?.takesByCurrency
         createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
         updatedAt = try container.decodeIfPresent(String.self, forKey: .updatedAt)
+    }
+}
+
+struct PairCurrentUserObligations: Codable, Hashable {
+    let takes: Int?
+    let owes: Int?
+    let currencyCode: String?
+    let takesByCurrency: [String: Int]?
+    let owesByCurrency: [String: Int]?
+
+    private enum CodingKeys: String, CodingKey {
+        case takes, owes
+        case currencyCode = "currency_code"
+        case takesByCurrency = "takes_by_currency"
+        case owesByCurrency = "owes_by_currency"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        takes = try container.decodeMinorUnitsIfPresent(forKey: .takes)
+        owes = try container.decodeMinorUnitsIfPresent(forKey: .owes)
+        currencyCode = MoneyCodec.normalizedCurrencyCode(
+            try container.decodeIfPresent(String.self, forKey: .currencyCode)
+        )
+        takesByCurrency = CurrencyMinorUnitsSupport.decodeIfPresent(
+            from: container,
+            forKey: .takesByCurrency
+        )
+        owesByCurrency = CurrencyMinorUnitsSupport.decodeIfPresent(
+            from: container,
+            forKey: .owesByCurrency
+        )
     }
 }
 
