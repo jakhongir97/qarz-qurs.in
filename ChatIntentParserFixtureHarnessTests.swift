@@ -1,5 +1,5 @@
 import Foundation
-@testable import WePay
+@testable import Qarz_Qurs
 
 enum ChatIntentParserFixtureHarness {
     static func loadCorpusFixture() throws -> ChatIntentParserCorpusFixture {

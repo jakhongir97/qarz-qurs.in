@@ -1,22 +1,22 @@
-# WePay / Qarz-Qurs - Full Product Specification for AI Redesign
+# Qarz-Qurs - Full Product Specification for AI Redesign
 
 ## 1. Document Purpose
 This document defines the current app behavior and system constraints so a redesign can be produced with functional parity.
 
-- Product names in repo: `WePay` (project) and `Qarz-Qurs` (display/branding).
+- Product name in repo: `Qarz-Qurs` (project and display branding).
 - Scope source: only repository evidence.
 - If an item is unknown, it is marked **Not found in repo**.
 
 Primary evidence paths:
-- `/Users/jakhongirnematov/Desktop/WePayApp/README.md`
-- `/Users/jakhongirnematov/Desktop/WePayApp/project.yml`
-- `/Users/jakhongirnematov/Desktop/WePayApp/App/WePayApp.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/App/AppState.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Core/APIClient.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Core/APIEndpoints.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Core/RealtimeService.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/**/*`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Models/**/*`
+- `<repo-root>/README.md`
+- `<repo-root>/project.yml`
+- `<repo-root>/App/QarzQursApp.swift`
+- `<repo-root>/App/AppState.swift`
+- `<repo-root>/Core/APIClient.swift`
+- `<repo-root>/Core/APIEndpoints.swift`
+- `<repo-root>/Core/RealtimeService.swift`
+- `<repo-root>/Features/**/*`
+- `<repo-root>/Models/**/*`
 
 ---
 
@@ -31,25 +31,25 @@ Qarz-Qurs is a SwiftUI iOS app for shared money management between individuals a
 ### 2.3 Platform and runtime
 - iOS app target.
 - Deployment target: iOS 17.0.
-- Xcode project included (`WePay.xcodeproj`).
+- Xcode project included (`Qarz-Qurs.xcodeproj`).
 
 Evidence:
-- `/Users/jakhongirnematov/Desktop/WePayApp/project.yml`
-- `/Users/jakhongirnematov/Desktop/WePayApp/README.md`
+- `<repo-root>/project.yml`
+- `<repo-root>/README.md`
 
 ---
 
 ## 3. App Entry and Navigation Specification
 ### 3.1 App start behavior
-1. App boots in `WePayApp` and shows `RootView`.
+1. App boots in `QarzQursApp` and shows `RootView`.
 2. Launch animation overlay appears.
 3. Route decision:
 - If logged in and onboarding complete -> `MainTabView`.
 - Else -> `RequestOTPView` (auth flow).
 
 Evidence:
-- `/Users/jakhongirnematov/Desktop/WePayApp/App/WePayApp.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Core/LaunchAnimationView.swift`
+- `<repo-root>/App/QarzQursApp.swift`
+- `<repo-root>/Core/LaunchAnimationView.swift`
 
 ### 3.2 Main shell
 `MainTabView` is the main authenticated shell:
@@ -62,7 +62,7 @@ AI sheet status:
 - UI exists; backend AI request pipeline is **Not found in repo**.
 
 Evidence:
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Main/MainTabView.swift`
+- `<repo-root>/Features/Main/MainTabView.swift`
 
 ### 3.3 Information architecture (screen map)
 #### Auth and onboarding
@@ -89,7 +89,7 @@ Evidence:
 - Payment flow (modal)
 
 Evidence:
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/**/*`
+- `<repo-root>/Features/**/*`
 
 ---
 
@@ -112,9 +112,9 @@ Evidence:
 - Full name required for update action (skip allowed).
 
 Evidence:
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Auth/AuthViewModel.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Auth/AuthViews.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/App/AppState.swift`
+- `<repo-root>/Features/Auth/AuthViewModel.swift`
+- `<repo-root>/Features/Auth/AuthViews.swift`
+- `<repo-root>/App/AppState.swift`
 
 ## 4.2 Home Dashboard
 ### Display
@@ -132,8 +132,8 @@ Evidence:
 - Stats computed in `HomeViewModel`.
 
 Evidence:
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Home/HomeView.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Home/HomeViewModel.swift`
+- `<repo-root>/Features/Home/HomeView.swift`
+- `<repo-root>/Features/Home/HomeViewModel.swift`
 
 ## 4.3 Chats Hub
 ### Sections
@@ -149,9 +149,9 @@ Evidence:
 - Uses cache in corresponding view models.
 
 Evidence:
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Chats/ChatsView.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Groups/GroupsViewModel.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Pairs/PairsViewModel.swift`
+- `<repo-root>/Features/Chats/ChatsView.swift`
+- `<repo-root>/Features/Groups/GroupsViewModel.swift`
+- `<repo-root>/Features/Pairs/PairsViewModel.swift`
 
 ## 4.4 Pair Chat
 ### Capabilities
@@ -162,9 +162,9 @@ Evidence:
 - Finalize drafts and pay targeted obligations from summary actions.
 
 Evidence:
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Pairs/PairChatView.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Chats/ChatIntentParser.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Chats/ChatIntentSheet.swift`
+- `<repo-root>/Features/Pairs/PairChatView.swift`
+- `<repo-root>/Features/Chats/ChatIntentParser.swift`
+- `<repo-root>/Features/Chats/ChatIntentSheet.swift`
 
 ## 4.5 Group Chat and Group Management
 ### Chat capabilities
@@ -179,9 +179,9 @@ Evidence:
 - Leave group.
 
 Evidence:
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Groups/GroupDetailChatView.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Groups/GroupDetailView.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Groups/AddMembersView.swift`
+- `<repo-root>/Features/Groups/GroupDetailChatView.swift`
+- `<repo-root>/Features/Groups/GroupDetailView.swift`
+- `<repo-root>/Features/Groups/AddMembersView.swift`
 
 ## 4.6 Expenses
 ### Create (group)
@@ -200,10 +200,10 @@ Evidence:
 - Creator can close settled expense.
 
 Evidence:
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Expenses/CreateExpenseView.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Pairs/CreatePairExpenseView.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Expenses/ExpenseDetailView.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Expenses/ExpensesViewModel.swift`
+- `<repo-root>/Features/Expenses/CreateExpenseView.swift`
+- `<repo-root>/Features/Pairs/CreatePairExpenseView.swift`
+- `<repo-root>/Features/Expenses/ExpenseDetailView.swift`
+- `<repo-root>/Features/Expenses/ExpensesViewModel.swift`
 
 ## 4.7 Debts
 ### Create (group)
@@ -220,10 +220,10 @@ Evidence:
 - Debtor can pay active obligations.
 
 Evidence:
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Debts/CreateDebtView.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Pairs/CreatePairDebtView.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Debts/DebtDetailView.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Debts/DebtsViewModel.swift`
+- `<repo-root>/Features/Debts/CreateDebtView.swift`
+- `<repo-root>/Features/Pairs/CreatePairDebtView.swift`
+- `<repo-root>/Features/Debts/DebtDetailView.swift`
+- `<repo-root>/Features/Debts/DebtsViewModel.swift`
 
 ## 4.8 Expense Bundles
 ### Capabilities
@@ -237,9 +237,9 @@ Evidence:
 - Draft -> finalized -> settled.
 
 Evidence:
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Bundles/CreateBundleView.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Bundles/BundleDetailView.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Bundles/BundlesViewModel.swift`
+- `<repo-root>/Features/Bundles/CreateBundleView.swift`
+- `<repo-root>/Features/Bundles/BundleDetailView.swift`
+- `<repo-root>/Features/Bundles/BundlesViewModel.swift`
 
 ## 4.9 Payments and Settlement
 ### Modes
@@ -261,9 +261,9 @@ Evidence:
 - External intent status refresh supported.
 
 Evidence:
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Payments/PayFlowView.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Payments/PayViewModel.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Models/Payments.swift`
+- `<repo-root>/Features/Payments/PayFlowView.swift`
+- `<repo-root>/Features/Payments/PayViewModel.swift`
+- `<repo-root>/Models/Payments.swift`
 
 ## 4.10 Contacts and Invites
 ### Capabilities
@@ -275,8 +275,8 @@ Evidence:
 - Start direct pair chat from a contact.
 
 Evidence:
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Profile/ContactsView.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/ContactsViewModel.swift`
+- `<repo-root>/Features/Profile/ContactsView.swift`
+- `<repo-root>/Features/ContactsViewModel.swift`
 
 ## 4.11 Activity
 ### Capabilities
@@ -285,8 +285,8 @@ Evidence:
 - Shows count summaries and per-item cards.
 
 Evidence:
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Activity/ActivityView.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Activity/ActivityViewModel.swift`
+- `<repo-root>/Features/Activity/ActivityView.swift`
+- `<repo-root>/Features/Activity/ActivityViewModel.swift`
 
 ## 4.12 Profile and Settings
 ### Capabilities
@@ -302,8 +302,8 @@ Important status:
 - Push/FaceID/privacy toggles appear to be local preference toggles only; integration to APNs/biometric enforcement is **Not found in repo**.
 
 Evidence:
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Profile/ProfileView.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Profile/EditNameView.swift`
+- `<repo-root>/Features/Profile/ProfileView.swift`
+- `<repo-root>/Features/Profile/EditNameView.swift`
 
 ---
 
@@ -321,11 +321,11 @@ Evidence:
 - `LocalizationManager`: runtime language switching.
 
 Evidence:
-- `/Users/jakhongirnematov/Desktop/WePayApp/Core/APIClient.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Core/APIEndpoints.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Core/TokenManager.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Core/RealtimeService.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Core/LocalizationManager.swift`
+- `<repo-root>/Core/APIClient.swift`
+- `<repo-root>/Core/APIEndpoints.swift`
+- `<repo-root>/Core/TokenManager.swift`
+- `<repo-root>/Core/RealtimeService.swift`
+- `<repo-root>/Core/LocalizationManager.swift`
 
 ## 5.3 Data flow
 1. User action in `View`.
@@ -336,8 +336,8 @@ Evidence:
 6. Realtime `scope.updated` events trigger `NotificationCenter` and refresh pair/group detail view models.
 
 Evidence:
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Groups/GroupDetailViewModel.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Pairs/PairDetailViewModel.swift`
+- `<repo-root>/Features/Groups/GroupDetailViewModel.swift`
+- `<repo-root>/Features/Pairs/PairDetailViewModel.swift`
 
 ## 5.4 Local persistence keys
 ### Keychain
@@ -356,9 +356,9 @@ Evidence:
 - `pref_face_id`
 
 Evidence:
-- `/Users/jakhongirnematov/Desktop/WePayApp/App/AppState.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Core/TokenManager.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Profile/ProfileView.swift`
+- `<repo-root>/App/AppState.swift`
+- `<repo-root>/Core/TokenManager.swift`
+- `<repo-root>/Features/Profile/ProfileView.swift`
 
 ---
 
@@ -437,8 +437,8 @@ Base URL: `https://qarz-qurs.uz/api`
 - `POST /system/db-reset` (explicitly blocked on production in code; debug-only tools)
 
 Evidence:
-- `/Users/jakhongirnematov/Desktop/WePayApp/Core/APIEndpoints.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/**/*ViewModel.swift`
+- `<repo-root>/Core/APIEndpoints.swift`
+- `<repo-root>/Features/**/*ViewModel.swift`
 
 ---
 
@@ -466,7 +466,7 @@ Evidence:
 - Obligation source type: debt/expense/expense bundle.
 
 Evidence:
-- `/Users/jakhongirnematov/Desktop/WePayApp/Models/*.swift`
+- `<repo-root>/Models/*.swift`
 
 ## 7.3 Money encoding rules
 - Backend values may arrive as string/int/double and are normalized.
@@ -474,8 +474,8 @@ Evidence:
 - Display formatting uses `MoneyCodec` with currency-aware labels.
 
 Evidence:
-- `/Users/jakhongirnematov/Desktop/WePayApp/Core/Extensions.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Models/User.swift`
+- `<repo-root>/Core/Extensions.swift`
+- `<repo-root>/Models/User.swift`
 
 ---
 
@@ -486,24 +486,24 @@ Evidence:
 - For equal split debt in group, amount must divide evenly by lender count.
 
 Evidence:
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Expenses/ExpensesViewModel.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Debts/DebtsViewModel.swift`
+- `<repo-root>/Features/Expenses/ExpensesViewModel.swift`
+- `<repo-root>/Features/Debts/DebtsViewModel.swift`
 
 ## 8.2 Realtime refresh constraints
 - Group and pair detail pages subscribe to `RealtimeScopeUpdated` and auto-refresh.
 - Realtime channel naming uses user-specific private channels.
 
 Evidence:
-- `/Users/jakhongirnematov/Desktop/WePayApp/Core/RealtimeService.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Groups/GroupDetailViewModel.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Pairs/PairDetailViewModel.swift`
+- `<repo-root>/Core/RealtimeService.swift`
+- `<repo-root>/Features/Groups/GroupDetailViewModel.swift`
+- `<repo-root>/Features/Pairs/PairDetailViewModel.swift`
 
 ## 8.3 Caching behavior
 - Pair and group list view models use static in-memory cache with ~45s TTL.
 
 Evidence:
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Groups/GroupsViewModel.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Features/Pairs/PairsViewModel.swift`
+- `<repo-root>/Features/Groups/GroupsViewModel.swift`
+- `<repo-root>/Features/Pairs/PairsViewModel.swift`
 
 ---
 
@@ -518,7 +518,7 @@ Evidence:
 - Distinct auth and chat styling systems.
 
 Evidence:
-- `/Users/jakhongirnematov/Desktop/WePayApp/Core/DesignSystem.swift`
+- `<repo-root>/Core/DesignSystem.swift`
 
 ## 9.3 Localization
 - Two localizations: English and Uzbek.
@@ -526,9 +526,9 @@ Evidence:
 - String catalogs are present and symmetric in line count.
 
 Evidence:
-- `/Users/jakhongirnematov/Desktop/WePayApp/Core/LocalizationManager.swift`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Resources/en.lproj/Localizable.strings`
-- `/Users/jakhongirnematov/Desktop/WePayApp/Resources/uz.lproj/Localizable.strings`
+- `<repo-root>/Core/LocalizationManager.swift`
+- `<repo-root>/Resources/en.lproj/Localizable.strings`
+- `<repo-root>/Resources/uz.lproj/Localizable.strings`
 
 ---
 

@@ -30,20 +30,20 @@ jobs:
         run: |
           set -euo pipefail
 
-          DESTINATION_ID="$(xcodebuild -project WePay.xcodeproj -scheme WePay -showdestinations \
+          DESTINATION_ID="$(xcodebuild -project Qarz-Qurs.xcodeproj -scheme Qarz-Qurs -showdestinations \
             | grep -Eo 'id:[A-Fa-f0-9-]{36}' \
             | head -n1 \
             | cut -d: -f2)"
 
           if [ -z "${DESTINATION_ID}" ]; then
             echo "No usable iOS Simulator destination found."
-            xcodebuild -project WePay.xcodeproj -scheme WePay -showdestinations
+            xcodebuild -project Qarz-Qurs.xcodeproj -scheme Qarz-Qurs -showdestinations
             xcrun simctl list devices available
             exit 1
           fi
 
           xcodebuild \
-            -project WePay.xcodeproj \
-            -scheme WePay \
+            -project Qarz-Qurs.xcodeproj \
+            -scheme Qarz-Qurs \
             -destination "platform=iOS Simulator,id=${DESTINATION_ID}" \
             test

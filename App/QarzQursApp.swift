@@ -5,8 +5,8 @@ import DebugSwift
 #endif
 
 @main
-struct WePayApp: App {
-    @UIApplicationDelegateAdaptor(WePayAppDelegate.self) private var appDelegate
+struct QarzQursApp: App {
+    @UIApplicationDelegateAdaptor(QarzQursAppDelegate.self) private var appDelegate
 #if DEBUG
     private let debugSwift = DebugSwift()
 #endif
@@ -84,7 +84,7 @@ struct WePayApp: App {
     }
 }
 
-final class WePayAppDelegate: NSObject, UIApplicationDelegate {
+final class QarzQursAppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         PushNotificationManager.shared.configure()

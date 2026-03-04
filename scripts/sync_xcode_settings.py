@@ -5,9 +5,9 @@ import sys
 from pathlib import Path
 
 PROJECT_DIR = Path(__file__).resolve().parents[1]
-PBXPROJ = PROJECT_DIR / "WePay.xcodeproj" / "project.pbxproj"
+PBXPROJ = PROJECT_DIR / "Qarz-Qurs.xcodeproj" / "project.pbxproj"
 PROJECT_YML = PROJECT_DIR / "project.yml"
-TARGET_NAME = "WePay"
+TARGET_NAME = "Qarz-Qurs"
 
 KEYS = [
     "PRODUCT_BUNDLE_IDENTIFIER",

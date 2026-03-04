@@ -1,10 +1,10 @@
-# WePay Low-Fi Wireframe Checklist v1 (Locked)
+# Qarz-Qurs Low-Fi Wireframe Checklist v1 (Locked)
 
 Last updated: 2026-03-04
-Canonical Figma file: [WePay iOS - Current UI + MVP Flows](https://www.figma.com/design/CF85InWV23pOtIaHM4EcRF)
+Canonical Figma file: [Qarz-Qurs iOS - Current UI + MVP Flows](https://www.figma.com/design/CF85InWV23pOtIaHM4EcRF)
 Use with:
-- `docs/wepay-business-flows-v1.md`
-- `docs/wepay-ia-page-map-v1.md`
+- `docs/qarz-qurs-business-flows-v1.md`
+- `docs/qarz-qurs-ia-page-map-v1.md`
 - `docs/figma-screen-inventory.csv`
 
 ## Status values

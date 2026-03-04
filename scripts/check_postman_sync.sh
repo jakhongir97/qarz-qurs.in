@@ -8,7 +8,7 @@ PAY_VIEW_MODEL_PATH="${ROOT_DIR}/Features/Payments/PayViewModel.swift"
 PAY_DOMAIN_SUPPORT_PATH="${ROOT_DIR}/Features/Payments/PayDomainSupport.swift"
 
 if [[ -z "${COLLECTION_PATH}" ]]; then
-  echo "Usage: ${0} /absolute/path/to/WePay_All_Flows.postman_collection-2.json"
+  echo "Usage: ${0} /absolute/path/to/Qarz-Qurs_All_Flows.postman_collection-2.json"
   exit 2
 fi
 

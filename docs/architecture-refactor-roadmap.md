@@ -1,11 +1,11 @@
-# WePay Architecture Refactor Roadmap
+# Qarz-Qurs Architecture Refactor Roadmap
 
 Last updated: 2026-02-26
 
 ## System Flow (Current)
 
 1. App bootstrap:
-- `App/WePayApp.swift` initializes preferences, push, lock flow, and root routing.
+- `App/Qarz-QursApp.swift` initializes preferences, push, lock flow, and root routing.
 
 2. Session orchestration:
 - `App/AppState.swift` owns auth session state, onboarding completion state, realtime start/stop, and push lifecycle hooks.

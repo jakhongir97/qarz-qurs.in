@@ -3,7 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
-PBXPROJ_PATH="${ROOT_DIR}/WePay.xcodeproj/project.pbxproj"
+PBXPROJ_PATH="${ROOT_DIR}/Qarz-Qurs.xcodeproj/project.pbxproj"
 
 if [ -f "${PBXPROJ_PATH}" ]; then
     "${ROOT_DIR}/scripts/sync_xcode_settings.py"

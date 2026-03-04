@@ -1,7 +1,7 @@
-# WePay Information Architecture and Page Map v1 (Locked)
+# Qarz-Qurs Information Architecture and Page Map v1 (Locked)
 
 Last updated: 2026-03-04
-Canonical Figma file: [WePay iOS - Current UI + MVP Flows](https://www.figma.com/design/CF85InWV23pOtIaHM4EcRF)
+Canonical Figma file: [Qarz-Qurs iOS - Current UI + MVP Flows](https://www.figma.com/design/CF85InWV23pOtIaHM4EcRF)
 
 ## IA goals
 - Make debt/credit state understandable in one glance.

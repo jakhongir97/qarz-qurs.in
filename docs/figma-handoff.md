@@ -1,7 +1,7 @@
 # Figma Handoff (Current UI Baseline + MVP Flow Lock)
 
 Last updated: 2026-03-04
-Primary Figma file: [WePay iOS - Current UI + MVP Flows](https://www.figma.com/design/CF85InWV23pOtIaHM4EcRF)
+Primary Figma file: [Qarz-Qurs iOS - Current UI + MVP Flows](https://www.figma.com/design/CF85InWV23pOtIaHM4EcRF)
 
 ## Locked deliverables
 This handoff combines:

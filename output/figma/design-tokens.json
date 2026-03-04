@@ -1,10 +1,10 @@
 {
   "generatedAt": "2026-03-04T13:18:40Z",
-  "source": "/Users/jakhongirnematov/Desktop/WePayApp/Core/DesignSystem.swift",
+  "source": "/Users/jakhongirnematov/Desktop/Qarz-QursApp/Core/DesignSystem.swift",
   "metricsSourceDirectories": [
-    "/Users/jakhongirnematov/Desktop/WePayApp/App",
-    "/Users/jakhongirnematov/Desktop/WePayApp/Core",
-    "/Users/jakhongirnematov/Desktop/WePayApp/Features"
+    "/Users/jakhongirnematov/Desktop/Qarz-QursApp/App",
+    "/Users/jakhongirnematov/Desktop/Qarz-QursApp/Core",
+    "/Users/jakhongirnematov/Desktop/Qarz-QursApp/Features"
   ],
   "colors": {
     "AppColors": {

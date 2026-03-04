@@ -1,4 +1,4 @@
-# WePay Architecture Rules
+# Qarz-Qurs Architecture Rules
 
 ## Layer Boundaries
 

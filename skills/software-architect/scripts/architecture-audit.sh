@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 cd "$ROOT"
 
-echo "== WePay Architecture Audit =="
+echo "== Qarz-Qurs Architecture Audit =="
 echo "root: $ROOT"
 echo
 

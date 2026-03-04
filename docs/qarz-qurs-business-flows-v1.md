@@ -1,8 +1,8 @@
-# WePay Business Flows v1 (Policy Locked)
+# Qarz-Qurs Business Flows v1 (Policy Locked)
 
 Last updated: 2026-03-04
 Status: Locked for MVP execution
-Canonical Figma file: [WePay iOS - Current UI + MVP Flows](https://www.figma.com/design/CF85InWV23pOtIaHM4EcRF)
+Canonical Figma file: [Qarz-Qurs iOS - Current UI + MVP Flows](https://www.figma.com/design/CF85InWV23pOtIaHM4EcRF)
 
 ## Flow lock summary
 The following decisions are now final for MVP:

@@ -1,5 +1,5 @@
 import Testing
-@testable import WePay
+@testable import Qarz_Qurs
 import Foundation
 
 @Suite("Financials Expense and Debt Model Decoding")

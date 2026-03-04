@@ -1,6 +1,6 @@
-WePay / Qarz-Qurs App Summary (Repo-Based)
+Qarz-Qurs App Summary (Repo-Based)
 What It Is
-Qarz-Qurs (project name: WePay) is a SwiftUI iOS app for tracking and settling money obligations across direct pairs
+Qarz-Qurs is a SwiftUI iOS app for tracking and settling money obligations across direct pairs
 and groups. It combines OTP sign-in, balance visibility, obligation management, and payment flows against a REST
 backend.
 
@@ -19,7 +19,7 @@ bundles.
 - Refreshes pair/group detail screens in real time via websocket events (Pusher/Reverb).
 
 How It Works (Architecture from Repo Evidence)
-- UI and state: SwiftUI entry in App/WePayApp.swift and global session state in App/AppState.swift.
+- UI and state: SwiftUI entry in App/QarzQursApp.swift and global session state in App/AppState.swift.
 - Feature modules: Auth, Home, Groups, Pairs, Debts, Expenses, Bundles, Payments, Chats, Activity, Profile
 under Features/.
 - Core services: APIClient + APIEndpoints for REST calls, TokenManager for Keychain auth token storage, and
@@ -32,7 +32,7 @@ pair/group view models.
 How To Run (Minimal)
 -
 
-Open /Users/jakhongirnematov/Desktop/WePayApp/WePay.xcodeproj in Xcode.
+Open <repo-root>/Qarz-Qurs.xcodeproj in Xcode.
 Select an iOS simulator (deployment target is iOS 17.0 per project.yml).
 Build and run with Cmd+R.
 If project regeneration is needed, run scripts/xcodegen.sh (requires xcodegen).

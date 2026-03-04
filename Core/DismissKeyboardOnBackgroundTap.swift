@@ -1,6 +1,6 @@
 //
 //  DismissKeyboardOnBackgroundTap.swift
-//  WePay
+//  Qarz-Qurs
 //
 //  Created by Jakhongir Nematov on 27/01/26.
 //

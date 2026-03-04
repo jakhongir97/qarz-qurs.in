@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import WePay
+@testable import Qarz_Qurs
 
 @Suite("MeBalancesRepository Caching and Fallback")
 struct MeBalancesRepositoryTests {

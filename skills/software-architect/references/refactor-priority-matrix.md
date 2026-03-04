@@ -24,7 +24,7 @@ Use this matrix to pick work that improves reliability fastest.
 
 - Cosmetic refactors with no measurable reliability or delivery gain
 
-## WePay-Specific Refactor Queue
+## Qarz-Qurs-Specific Refactor Queue
 
 Use this queue when scores are close:
 

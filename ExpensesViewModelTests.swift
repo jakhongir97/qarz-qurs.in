@@ -1,5 +1,5 @@
 import Testing
-@testable import WePay
+@testable import Qarz_Qurs
 
 @Suite("ExpensesViewModel - Validation and Creation")
 @MainActor

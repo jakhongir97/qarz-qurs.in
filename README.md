@@ -7,8 +7,8 @@ This folder contains the source code and Xcode project for the Qarz-Qurs iOS App
 I have generated the Xcode project file for you. You do not need to create a project manually.
 
 1.  **Open the Project**:
-    *   Navigate to this folder (`WePayApp`) in Finder.
-    *   Double-click **`WePay.xcodeproj`** to open it in Xcode.
+    *   Navigate to this repository folder in Finder.
+    *   Double-click **`Qarz-Qurs.xcodeproj`** to open it in Xcode.
 
 2.  **Run the App**:
     *   In Xcode, select a Simulator (e.g., iPhone 15 or 16) from the top toolbar.
@@ -31,12 +31,12 @@ I have generated the Xcode project file for you. You do not need to create a pro
 Run this to verify the iOS endpoint surface is in sync with the latest Postman collection and that key pay-intent routing rules remain correct:
 
 ```bash
-./scripts/check_postman_sync.sh /Users/jakhongirnematov/Downloads/WePay_All_Flows.postman_collection-2.json
+./scripts/check_postman_sync.sh /Users/jakhongirnematov/Downloads/Qarz-Qurs_All_Flows.postman_collection-2.json
 ```
 
 ## Project Structure
 
-*   `App/`: Entry point (`WePayApp.swift`) and Global State.
+*   `App/`: Entry point (`QarzQursApp.swift`) and Global State.
 *   `Core/`: Networking logic (`APIClient`) and utilities.
 *   `Models/`: Data models (`User`, `Group`, `Expense`, `Debt`).
 *   `Features/`: UI Views and ViewModels for Auth, Groups, Expenses, and Debts.
@@ -44,12 +44,12 @@ Run this to verify the iOS endpoint surface is in sync with the latest Postman c
 ## Design Source of Truth
 
 Figma file:
-- [WePay iOS - Current UI + MVP Flows](https://www.figma.com/design/CF85InWV23pOtIaHM4EcRF)
+- [Qarz-Qurs iOS - Current UI + MVP Flows](https://www.figma.com/design/CF85InWV23pOtIaHM4EcRF)
 
 Current lock package in repo:
-- `docs/wepay-business-flows-v1.md`
-- `docs/wepay-ia-page-map-v1.md`
-- `docs/wepay-wireframe-checklist-v1.md`
+- `docs/qarz-qurs-business-flows-v1.md`
+- `docs/qarz-qurs-ia-page-map-v1.md`
+- `docs/qarz-qurs-wireframe-checklist-v1.md`
 - `docs/figma-handoff.md`
 - `docs/figma-screen-inventory.csv`
 - `output/figma/screenshots/20260304-181840/capture-manifest.csv`

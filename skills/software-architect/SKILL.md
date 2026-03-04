@@ -1,6 +1,6 @@
 ---
 name: software-architect
-description: Use for deep architecture reviews, refactor sequencing, and scalability/stability hardening in the WePay iOS codebase.
+description: Use for deep architecture reviews, refactor sequencing, and scalability/stability hardening in the Qarz-Qurs iOS codebase.
 ---
 
 # Software Architect Skill
@@ -23,7 +23,7 @@ Use this skill when the request is about:
 3. Apply the priority matrix:
    - read `references/refactor-priority-matrix.md`
 4. Apply guardrails for proposed changes:
-   - read `references/wepay-architecture-rules.md`
+   - read `references/qarz-qurs-architecture-rules.md`
 5. Align with the active roadmap:
    - read `docs/architecture-refactor-roadmap.md`
 6. Produce a phased plan with thin vertical slices:
@@ -47,7 +47,7 @@ For architecture recommendations, always return:
 - `Features/` contains most of the app surface area.
 - Money/chat/pay flows are high-risk; guard monetary logic with focused tests.
 - Keep behavior parity while extracting shared logic.
-- Runtime path: `WePayApp` -> `AppState` -> `MainTabView` -> feature views/view models.
+- Runtime path: `QarzQursApp` -> `AppState` -> `MainTabView` -> feature views/view models.
 - Primary scaling hotspots are currently chat surfaces, financial models, and pay flow orchestration.
 
 ## Current Hotspot Targets

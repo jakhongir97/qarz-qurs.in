@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import WePay
+@testable import Qarz_Qurs
 
 @Suite("Chat Intent Submission Resolver")
 struct ChatIntentSubmissionResolverTests {
