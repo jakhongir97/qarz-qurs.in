@@ -11,17 +11,17 @@ enum AppTheme: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .system: return "System"
-        case .light: return "Light"
-        case .dark: return "Dark"
+        case .system: return "theme_system".localized
+        case .light: return "theme_light".localized
+        case .dark: return "theme_dark".localized
         }
     }
 
     var subtitle: String {
         switch self {
-        case .system: return "Match device"
-        case .light: return "Always light"
-        case .dark: return "Always dark"
+        case .system: return "theme_system_subtitle".localized
+        case .light: return "theme_light_subtitle".localized
+        case .dark: return "theme_dark_subtitle".localized
         }
     }
 
@@ -76,38 +76,60 @@ struct AuthFlowPalette {
 
 struct AppColors {
     // Keep the shared palette compact (max 7 explicit colors).
-    private static let brandBlue = Color(hex: "2C6BFF")
-    private static let brandBlueSoft = Color(hex: "5A8CFF")
-    private static let statusBlue = Color(hex: "1D7BFF")
+    private static let statusGreen = Color(hex: "22C55E")
+    private static let statusAmber = Color(hex: "F59E0B")
     private static let statusRed = Color(hex: "DC2626")
-    private static let neutral500Base = Color(hex: "71717A")
-    private static let neutral400Base = Color(hex: "A1A1AA")
+    private static let neutral500Base = Color(hex: "737373")
+    private static let neutral400Base = Color(hex: "A3A3A3")
 
-    // Global dark foundation: black background across the app.
-    static let background = Color.black
-    static let secondaryBackground = Color.black
-    static let tertiaryBackground = Color.black
+    private static func dynamicColor(light: UIColor, dark: UIColor) -> Color {
+        Color(
+            UIColor { traitCollection in
+                traitCollection.userInterfaceStyle == .dark ? dark : light
+            }
+        )
+    }
+
+    // Global foundations
+    static let background = dynamicColor(light: .white, dark: .black)
+    static let secondaryBackground = dynamicColor(
+        light: UIColor(white: 0.97, alpha: 1.0),
+        dark: UIColor(white: 0.04, alpha: 1.0)
+    )
+    static let tertiaryBackground = dynamicColor(
+        light: UIColor(white: 0.94, alpha: 1.0),
+        dark: UIColor(white: 0.07, alpha: 1.0)
+    )
     
     // Text
-    static let textPrimary = Color.white
-    static let textSecondary = Color.white.opacity(0.78)
+    static let textPrimary = dynamicColor(light: .black, dark: .white)
+    static let textSecondary = dynamicColor(
+        light: UIColor.black.withAlphaComponent(0.62),
+        dark: UIColor.white.withAlphaComponent(0.72)
+    )
     
-    // Blue-tinted brand accent used across tab and controls.
-    static let accent = brandBlue
-    static let primary = brandBlue
+    // Monochrome primary tint (clean/minimal style)
+    static let primary = dynamicColor(light: .black, dark: .white)
+    static let accent = primary
     
     // Semantic colors
     static let error = statusRed
-    static let success = statusBlue
-    static let warning = brandBlueSoft
-    static let info = brandBlueSoft
+    static let success = statusGreen
+    static let warning = statusAmber
+    static let info = primary
     
     // Theme-adaptive surfaces
-    static let surface = Color.black
-    static let surfaceHighlight = Color.black
+    static let surface = dynamicColor(
+        light: UIColor.black.withAlphaComponent(0.035),
+        dark: UIColor.white.withAlphaComponent(0.055)
+    )
+    static let surfaceHighlight = dynamicColor(
+        light: UIColor.black.withAlphaComponent(0.055),
+        dark: UIColor.white.withAlphaComponent(0.095)
+    )
     static let muted = textSecondary
-    static let cardDark = Color.black
-    static let mutedDark = textSecondary
+    static let cardDark = Color.white.opacity(0.06)
+    static let mutedDark = Color.white.opacity(0.78)
     static let backgroundDark = Color.black
     
     // Neutrals
@@ -140,7 +162,7 @@ struct ChatPalette {
     }
 
     var border: Color {
-        Color.white.opacity(colorScheme == .dark ? 0.16 : 0.10)
+        colorScheme == .dark ? Color.white.opacity(0.16) : Color.black.opacity(0.10)
     }
 
     var chipFill: Color {
@@ -156,7 +178,7 @@ struct ChatPalette {
     }
 
     var composerStroke: Color {
-        Color.white.opacity(colorScheme == .dark ? 0.22 : 0.14)
+        colorScheme == .dark ? Color.white.opacity(0.22) : Color.black.opacity(0.14)
     }
 
     var textSecondary: Color {
@@ -252,35 +274,27 @@ struct LiquidCardModifier: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
 
     func body(content: Content) -> some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
         content
             .background(
-                ZStack {
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .fill(.ultraThinMaterial)
-
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .fill(colorScheme == .dark ? Color.white.opacity(0.03) : Color.white.opacity(0.48))
-
-                    Circle()
-                        .fill(accent.opacity(colorScheme == .dark ? 0.23 : 0.17))
-                        .frame(width: 180, height: 180)
-                        .offset(x: -52, y: -86)
-                        .blur(radius: 36)
-
-                    Circle()
-                        .fill(Color.white.opacity(colorScheme == .dark ? 0.08 : 0.24))
-                        .frame(width: 120, height: 120)
-                        .offset(x: 72, y: 64)
-                        .blur(radius: 24)
-
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .stroke(
-                            colorScheme == .dark ? Color.white.opacity(0.14) : Color.white.opacity(0.68),
-                            lineWidth: 1
-                        )
-                }
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(palette.surface)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                            .fill(palette.surfaceAlt.opacity(colorScheme == .dark ? 0.44 : 0.58))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                            .stroke(palette.border, lineWidth: 1)
+                    )
             )
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .shadow(
+                color: Color.black.opacity(colorScheme == .dark ? 0.28 : 0.06),
+                radius: colorScheme == .dark ? 12 : 8,
+                x: 0,
+                y: 4
+            )
     }
 }
 

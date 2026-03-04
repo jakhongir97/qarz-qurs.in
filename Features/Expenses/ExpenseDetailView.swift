@@ -23,6 +23,8 @@ struct ExpenseDetailView: View {
     }
 
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
         ZStack {
             ChatBackground()
 
@@ -43,8 +45,12 @@ struct ExpenseDetailView: View {
                             .foregroundStyle(statusColor(currentExpense.status))
                             .padding(.horizontal, 12)
                             .padding(.vertical, 6)
-                            .background(statusColor(currentExpense.status).opacity(0.2))
+                            .background(palette.surfaceAlt)
                             .clipShape(RoundedRectangle(cornerRadius: 8))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .stroke(palette.border, lineWidth: 1)
+                            )
                     }
                     .padding(.top, 20)
 
@@ -142,7 +148,7 @@ struct ExpenseDetailView: View {
     private func statusColor(_ status: ExpenseStatus) -> Color {
         switch status {
         case .draft: return AppColors.warning
-        case .finalized: return AppColors.info
+        case .finalized: return AppColors.primary
         case .settled: return AppColors.success
         case .closed: return .gray
         }

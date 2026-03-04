@@ -68,7 +68,7 @@ struct AddMembersView: View {
                     HStack(spacing: 8) {
                         Image(systemName: "person.3.fill")
                             .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(AppColors.info)
+                            .foregroundStyle(AppColors.primary)
 
                         Text(String(format: "label_already_in_group".localized, existingMemberIds.count))
                             .font(.system(size: 12, weight: .semibold))
@@ -78,11 +78,15 @@ struct AddMembersView: View {
 
                         Text(String(format: "label_selected_count".localized, addableSelectedUserIds.count))
                             .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(AppColors.info)
+                            .foregroundStyle(.primary)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
-                            .background(AppColors.info.opacity(0.14))
+                            .background(palette.surfaceAlt)
                             .clipShape(Capsule())
+                            .overlay(
+                                Capsule()
+                                    .stroke(palette.border, lineWidth: 1)
+                            )
                     }
                     .padding(12)
                     .chatCardStyle(cornerRadius: 16)
@@ -164,12 +168,12 @@ struct AddMembersView: View {
                          : String(format: "button_add_members_count".localized, addableSelectedUserIds.count))
                         .font(.system(size: 15, weight: .bold))
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(AppColors.background)
                 .frame(maxWidth: .infinity)
                 .frame(height: 50)
                 .background(
                     LinearGradient(
-                        colors: [AppColors.info, AppColors.info],
+                        colors: [AppColors.primary, AppColors.primary],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )
@@ -254,12 +258,12 @@ struct MemberSelectRow: View {
 
                     if isSelected {
                         Circle()
-                            .fill(AppColors.info)
+                            .fill(AppColors.primary)
                             .frame(width: 24, height: 24)
 
                         Image(systemName: "checkmark")
                             .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(AppColors.background)
                     }
                 }
             }
@@ -268,7 +272,7 @@ struct MemberSelectRow: View {
         .background(
             isAlreadyMember
                 ? palette.surfaceAlt.opacity(0.32)
-                : (isSelected ? AppColors.info.opacity(0.08) : Color.clear)
+                : (isSelected ? AppColors.primary.opacity(0.08) : Color.clear)
         )
         .chatCardStyle(cornerRadius: 16)
     }

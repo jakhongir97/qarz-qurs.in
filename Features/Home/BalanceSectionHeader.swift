@@ -11,7 +11,7 @@ struct BalanceSectionHeader: View {
                 .foregroundStyle(.primary)
             Text(subtitle)
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(AppColors.textSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 4)

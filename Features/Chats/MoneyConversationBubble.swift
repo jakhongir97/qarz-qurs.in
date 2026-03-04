@@ -237,59 +237,37 @@ struct MoneyChatBubble: View {
 
     private var bubbleFillColor: Color {
         let palette = ChatPalette(colorScheme: colorScheme)
-        let accent = dominantAccentColor
-        switch effectiveStatus {
-        case .draft:
-            return accent.opacity(colorScheme == .dark ? 0.12 : 0.08)
-        case .settled:
-            return accent.opacity(colorScheme == .dark ? 0.20 : 0.12)
-        case .closed:
-            return palette.surfaceAlt
-        case .cancelled:
-            return accent.opacity(colorScheme == .dark ? 0.18 : 0.10)
-        case .active, .finalized:
-            return accent.opacity(colorScheme == .dark ? 0.18 : 0.10)
-        default:
-            return palette.surface
-        }
+        return effectiveStatus == .closed ? palette.surfaceAlt : palette.surface
     }
 
     private var bubbleBorderColor: Color {
-        switch effectiveStatus {
-        case .draft:
-            return AppColors.warning.opacity(colorScheme == .dark ? 0.68 : 0.52)
-        case .settled:
-            return AppColors.success.opacity(colorScheme == .dark ? 0.52 : 0.40)
-        case .closed:
-            return AppColors.muted.opacity(colorScheme == .dark ? 0.46 : 0.36)
-        case .cancelled:
-            return AppColors.error.opacity(colorScheme == .dark ? 0.54 : 0.42)
-        case .active, .finalized, .unknown:
-            return dominantAccentColor.opacity(colorScheme == .dark ? 0.46 : 0.34)
-        }
+        let palette = ChatPalette(colorScheme: colorScheme)
+        return palette.border
     }
 
     private var bubbleBorderWidth: CGFloat {
-        effectiveStatus == .draft ? 1.2 : 1
+        1
     }
 
     private var avatarView: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
         return Text(avatarLabel)
             .font(.system(size: 10, weight: .bold))
             .foregroundStyle(contentPrimaryColor)
             .frame(width: 28, height: 28)
             .background(
                 Circle()
-                    .fill(dominantAccentColor.opacity(colorScheme == .dark ? 0.17 : 0.10))
+                    .fill(palette.surfaceAlt)
                     .overlay(
                         Circle()
-                            .stroke(dominantAccentColor.opacity(colorScheme == .dark ? 0.30 : 0.22), lineWidth: 1)
+                            .stroke(palette.border, lineWidth: 1)
                     )
             )
     }
 
     private var participantTagsView: some View {
-        HStack(spacing: 6) {
+        let palette = ChatPalette(colorScheme: colorScheme)
+        return HStack(spacing: 6) {
             ForEach(visibleParticipantTags) { participant in
                 participantChip(for: participant)
             }
@@ -301,11 +279,11 @@ struct MoneyChatBubble: View {
                     .padding(.vertical, 5)
                     .background(
                         Capsule()
-                            .fill(dominantAccentColor.opacity(colorScheme == .dark ? 0.12 : 0.07))
+                            .fill(palette.surfaceAlt)
                     )
                     .overlay(
                         Capsule()
-                            .stroke(dominantAccentColor.opacity(colorScheme == .dark ? 0.30 : 0.22), lineWidth: 0.9)
+                            .stroke(palette.border, lineWidth: 0.9)
                     )
             }
         }
@@ -313,14 +291,15 @@ struct MoneyChatBubble: View {
     }
 
     private func participantChip(for participant: MoneyChatParticipantTag) -> some View {
-        HStack(spacing: 5) {
+        let palette = ChatPalette(colorScheme: colorScheme)
+        return HStack(spacing: 5) {
             Text(initials(from: participant.name))
                 .font(.system(size: 8, weight: .bold))
                 .foregroundStyle(contentPrimaryColor)
                 .frame(width: 15, height: 15)
                 .background(
                     Circle()
-                        .fill(dominantAccentColor.opacity(colorScheme == .dark ? 0.24 : 0.14))
+                        .fill(palette.surfaceAlt)
                 )
             Text(participantLabel(participant))
                 .font(.system(size: 10, weight: .semibold))
@@ -331,11 +310,11 @@ struct MoneyChatBubble: View {
         .padding(.vertical, 5)
         .background(
             Capsule()
-                .fill(dominantAccentColor.opacity(colorScheme == .dark ? 0.11 : 0.07))
+                .fill(palette.surfaceAlt)
         )
         .overlay(
             Capsule()
-                .stroke(dominantAccentColor.opacity(colorScheme == .dark ? 0.30 : 0.22), lineWidth: 0.9)
+                .stroke(palette.border, lineWidth: 0.9)
         )
     }
 
@@ -363,7 +342,8 @@ struct MoneyChatBubble: View {
     }
 
     private var compactParticipantsView: some View {
-        HStack(spacing: 0) {
+        let palette = ChatPalette(colorScheme: colorScheme)
+        return HStack(spacing: 0) {
             ForEach(Array(compactVisibleParticipantTags.enumerated()), id: \.element.id) { index, participant in
                 compactParticipantCircle(for: participant)
                     .offset(x: CGFloat(-index * 8))
@@ -378,11 +358,11 @@ struct MoneyChatBubble: View {
                     .padding(.vertical, 4)
                     .background(
                         Capsule()
-                            .fill(dominantAccentColor.opacity(colorScheme == .dark ? 0.12 : 0.08))
+                            .fill(palette.surfaceAlt)
                     )
                     .overlay(
                         Capsule()
-                            .stroke(dominantAccentColor.opacity(colorScheme == .dark ? 0.32 : 0.24), lineWidth: 1)
+                            .stroke(palette.border, lineWidth: 1)
                     )
                     .offset(x: CGFloat(-compactVisibleParticipantTags.count * 8))
             }
@@ -392,20 +372,21 @@ struct MoneyChatBubble: View {
     }
 
     private func compactParticipantCircle(for participant: MoneyChatParticipantTag) -> some View {
-        Text(initials(from: participant.name))
+        let palette = ChatPalette(colorScheme: colorScheme)
+        return Text(initials(from: participant.name))
             .font(.system(size: 10, weight: .bold))
             .foregroundStyle(contentPrimaryColor)
             .frame(width: 24, height: 24)
             .background(
                 Circle()
-                    .fill(dominantAccentColor.opacity(colorScheme == .dark ? 0.30 : 0.18))
+                    .fill(palette.surfaceAlt)
             )
             .overlay(
                 Circle()
                     .stroke(
                         participant.isCurrentUser
-                            ? AppColors.info.opacity(colorScheme == .dark ? 0.95 : 0.80)
-                            : Color.white.opacity(colorScheme == .dark ? 0.80 : 0.64),
+                            ? AppColors.primary
+                            : palette.border,
                         lineWidth: participant.isCurrentUser ? 1.4 : 1
                     )
             )
@@ -520,11 +501,13 @@ struct MoneyChatBubble: View {
     }
 
     private func chipBackground(for tone: BubbleTone) -> Color {
-        accentColor(for: tone).opacity(colorScheme == .dark ? 0.18 : 0.09)
+        let palette = ChatPalette(colorScheme: colorScheme)
+        return palette.surfaceAlt
     }
 
     private func chipStroke(for tone: BubbleTone) -> Color {
-        accentColor(for: tone).opacity(colorScheme == .dark ? 0.38 : 0.24)
+        let palette = ChatPalette(colorScheme: colorScheme)
+        return palette.border
     }
 
     private func accentColor(for tone: BubbleTone) -> Color {
@@ -532,7 +515,7 @@ struct MoneyChatBubble: View {
         case .expense:
             return AppColors.warning
         case .debt:
-            return AppColors.info
+            return AppColors.primary
         case .bundle:
             return AppColors.success
         case .draft:

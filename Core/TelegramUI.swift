@@ -32,7 +32,7 @@ struct TelegramTopToolbar<Leading: View, Trailing: View>: View {
         .padding(.top, 8)
         .padding(.bottom, 10)
         .background(
-            Color(UIColor.systemBackground)
+            AppColors.background
                 .opacity(colorScheme == .dark ? 0.95 : 0.98)
         )
     }
@@ -104,11 +104,11 @@ struct TelegramGroupedCard<Content: View>: View {
             content()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(UIColor.secondarySystemGroupedBackground))
+        .background(AppColors.surface)
         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .stroke(Color(UIColor.separator).opacity(0.25), lineWidth: 0.8)
+                .stroke(AppColors.textSecondary.opacity(0.22), lineWidth: 0.8)
         )
     }
 }
@@ -129,8 +129,12 @@ struct TelegramLeadingIcon: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(Color(UIColor.tertiarySystemFill))
+                .fill(AppColors.surfaceHighlight)
                 .frame(width: 30, height: 30)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .stroke(AppColors.textSecondary.opacity(0.18), lineWidth: 1)
+                )
 
             Image(systemName: systemName)
                 .font(.system(size: 14, weight: .semibold))

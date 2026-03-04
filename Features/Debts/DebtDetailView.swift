@@ -32,20 +32,20 @@ struct DebtPaymentView: View {
                     } label: {
                         if viewModel.isLoading {
                             ProgressView()
-                                .tint(.white)
+                                .tint(AppColors.background)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 56)
                         } else {
                             Text("submit".localized)
                                 .font(.system(size: 17, weight: .bold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(AppColors.background)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 56)
                         }
                     }
                     .background(
                         LinearGradient(
-                            colors: [AppColors.info, AppColors.info],
+                            colors: [AppColors.primary, AppColors.primary],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )
@@ -79,6 +79,10 @@ struct DebtDetailView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.colorScheme) private var colorScheme
     @State private var showPaymentSheet: Bool = false
+    @State private var showCancelSheet: Bool = false
+    @State private var cancelReasonCode: DebtCancelReasonCode = .userRequest
+    @State private var cancelReasonNote: String = ""
+    @State private var isCancellingDebt = false
 
     init(scope: ScopeContext, debtId: Int) {
         self.scope = scope
@@ -87,6 +91,8 @@ struct DebtDetailView: View {
     }
 
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
         ZStack {
             ChatBackground()
 
@@ -107,8 +113,12 @@ struct DebtDetailView: View {
                                 .foregroundStyle(statusColor(debt.status))
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 6)
-                                .background(statusColor(debt.status).opacity(0.2))
+                                .background(palette.surfaceAlt)
                                 .clipShape(RoundedRectangle(cornerRadius: 8))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .stroke(palette.border, lineWidth: 1)
+                                )
 
                             if let amountMinor = parseAmount(debt.finalizedAmount ?? debt.targetAmount) {
                                 Text(MoneyCodec.currencyString(fromMinorUnits: amountMinor))
@@ -138,7 +148,7 @@ struct DebtDetailView: View {
 
                                 VStack(spacing: 8) {
                                     ProgressView(value: progress)
-                                        .tint(AppColors.info)
+                                        .tint(AppColors.primary)
 
                                     HStack {
                                         Text(MoneyCodec.currencyString(fromMinorUnits: paid))
@@ -201,6 +211,19 @@ struct DebtDetailView: View {
                             .padding(.horizontal, 24)
                         }
 
+                        if canCancelActiveDebt(debt: debt) {
+                            Button(role: .destructive) {
+                                showCancelSheet = true
+                            } label: {
+                                Text("Cancel debt")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 46)
+                            }
+                            .buttonStyle(.bordered)
+                            .padding(.horizontal, 24)
+                        }
+
                         if debt.status == .active && suggestedPayAmount == nil {
                             Text("no_open_obligations_debt".localized)
                                 .font(.system(size: 13, weight: .medium))
@@ -241,12 +264,49 @@ struct DebtDetailView: View {
                 fixedTarget: PayTarget(sourceType: .debt, sourceId: debtId)
             )
         }
+        .sheet(isPresented: $showCancelSheet) {
+            NavigationStack {
+                Form {
+                    Section("Cancellation reason") {
+                        Picker("Reason", selection: $cancelReasonCode) {
+                            ForEach(DebtCancelReasonCode.allCases) { reason in
+                                Text(reason.title).tag(reason)
+                            }
+                        }
+                    }
+
+                    Section("Note (optional)") {
+                        TextField("Add details for audit trail", text: $cancelReasonNote, axis: .vertical)
+                            .lineLimit(3...6)
+                    }
+                }
+                .navigationTitle("Cancel debt")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Close") { showCancelSheet = false }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button {
+                            Task { await submitDebtCancellation() }
+                        } label: {
+                            if isCancellingDebt {
+                                ProgressView()
+                            } else {
+                                Text("Confirm")
+                            }
+                        }
+                        .disabled(isCancellingDebt)
+                    }
+                }
+            }
+        }
     }
 
     private func statusColor(_ status: DebtStatus) -> Color {
         switch status {
         case .draft: return AppColors.warning
-        case .active: return AppColors.info
+        case .active: return AppColors.primary
         case .settled: return AppColors.success
         case .cancelled: return .gray
         }
@@ -308,5 +368,50 @@ struct DebtDetailView: View {
     private func parseAmount(_ amount: String?) -> Int? {
         guard let amount else { return nil }
         return MoneyCodec.minorUnits(fromMajorString: amount)
+    }
+
+    private func canCancelActiveDebt(debt: Debt) -> Bool {
+        guard debt.status == .active else { return false }
+        guard let currentUserId = appState.currentUser?.id else { return false }
+        return debt.creatorId == currentUserId
+    }
+
+    private func submitDebtCancellation() async {
+        guard let debt = viewModel.selectedDebt else { return }
+        isCancellingDebt = true
+        let success = await viewModel.cancelDebt(
+            debtId: debt.id,
+            reasonCode: cancelReasonCode.rawValue,
+            reasonNote: cancelReasonNote
+        )
+        isCancellingDebt = false
+
+        if success {
+            showCancelSheet = false
+            cancelReasonNote = ""
+            await viewModel.fetchDebtDetails(debtId: debtId)
+        }
+    }
+}
+
+private enum DebtCancelReasonCode: String, CaseIterable, Identifiable {
+    case userRequest = "user_request"
+    case duplicate = "duplicate"
+    case enteredByMistake = "entered_by_mistake"
+    case ownerDecision = "owner_decision"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .userRequest:
+            return "User request"
+        case .duplicate:
+            return "Duplicate entry"
+        case .enteredByMistake:
+            return "Entered by mistake"
+        case .ownerDecision:
+            return "Owner decision"
+        }
     }
 }

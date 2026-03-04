@@ -69,7 +69,7 @@ struct BalanceListRow: View {
         case .expense:
             return AppColors.warning
         case .debt:
-            return AppColors.info
+            return AppColors.primary
         case .expenseBundle:
             return AppColors.success
         case .none:
@@ -229,54 +229,30 @@ struct BalanceListRow: View {
     }
 
     private var borderColor: Color {
-        switch cardState {
-        case .draft:
-            return AppColors.warning.opacity(colorScheme == .dark ? 0.66 : 0.50)
-        case .settled:
-            return AppColors.success.opacity(colorScheme == .dark ? 0.48 : 0.38)
-        case .closed:
-            return AppColors.muted.opacity(colorScheme == .dark ? 0.44 : 0.34)
-        case .open, .unknown:
-            return rowAccentColor.opacity(colorScheme == .dark ? 0.44 : 0.32)
-        }
+        let palette = ChatPalette(colorScheme: colorScheme)
+        return palette.border
     }
 
     private var borderWidth: CGFloat {
-        cardState == .draft ? 1.2 : 1
-    }
-
-    private func cardTintColor(using palette: ChatPalette) -> Color {
-        switch cardState {
-        case .draft:
-            return rowAccentColor.opacity(colorScheme == .dark ? 0.14 : 0.08)
-        case .open:
-            return rowAccentColor.opacity(colorScheme == .dark ? 0.18 : 0.10)
-        case .settled:
-            return rowAccentColor.opacity(colorScheme == .dark ? 0.20 : 0.11)
-        case .closed:
-            return palette.surfaceAlt.opacity(colorScheme == .dark ? 0.66 : 0.82)
-        case .unknown:
-            return rowAccentColor.opacity(colorScheme == .dark ? 0.16 : 0.09)
-        }
+        1
     }
 
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
-        let cardTint = cardTintColor(using: palette)
 
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 12) {
                 ZStack {
                     Circle()
-                        .fill(rowAccentColor.opacity(colorScheme == .dark ? 0.16 : 0.11))
+                        .fill(palette.surfaceAlt)
                         .frame(width: 38, height: 38)
                         .overlay(
                             Circle()
-                                .stroke(rowAccentColor.opacity(colorScheme == .dark ? 0.30 : 0.20), lineWidth: 1)
+                                .stroke(palette.border, lineWidth: 1)
                         )
                     Image(systemName: type == .receive ? "arrow.down.left" : "arrow.up.right")
                         .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(rowAccentColor)
+                        .foregroundStyle(.primary)
                 }
                 .padding(.top, 2)
 
@@ -302,7 +278,7 @@ struct BalanceListRow: View {
                     Text(directionText)
                         .font(.system(size: 11, weight: .bold))
                         .tracking(0.8)
-                        .foregroundStyle(rowAccentColor.opacity(colorScheme == .dark ? 0.74 : 0.62))
+                        .foregroundStyle(palette.textSecondary)
                 }
 
                 Spacer(minLength: 10)
@@ -326,10 +302,10 @@ struct BalanceListRow: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         if let sourceBadge {
-                            BalanceMetaPill(text: sourceBadge, accent: rowAccentColor)
+                            BalanceMetaPill(text: sourceBadge)
                         }
                         if let scopeBadge {
-                            BalanceMetaPill(text: scopeBadge, accent: rowAccentColor)
+                            BalanceMetaPill(text: scopeBadge)
                         }
                     }
                 }
@@ -366,10 +342,6 @@ struct BalanceListRow: View {
                 .fill(palette.surface)
                 .overlay(
                     RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .fill(cardTint)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
                         .stroke(borderColor, lineWidth: borderWidth)
                 )
         )
@@ -384,7 +356,7 @@ struct BalanceListRow: View {
     @ViewBuilder
     private var payNowSection: some View {
         if canPayNow, let onPayNow {
-            let buttonAccent = rowAccentColor
+            let buttonAccent = AppColors.primary
             Button(action: onPayNow) {
                 HStack(spacing: 8) {
                     Image(systemName: "creditcard.fill")
@@ -396,7 +368,7 @@ struct BalanceListRow: View {
                         .font(.system(size: 13, weight: .heavy, design: .rounded))
                         .monospacedDigit()
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(AppColors.background)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
                 .background(buttonAccent)
@@ -414,6 +386,7 @@ struct BalanceListRow: View {
 
     @ViewBuilder
     private func participantPill(for tag: BalancePersonTag) -> some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
         HStack(spacing: 6) {
             Text(initials(from: tag.name))
                 .font(.system(size: 8, weight: .bold))
@@ -421,7 +394,7 @@ struct BalanceListRow: View {
                 .frame(width: 15, height: 15)
                 .background(
                     Circle()
-                        .fill(rowAccentColor.opacity(colorScheme == .dark ? 0.22 : 0.14))
+                        .fill(palette.surfaceAlt)
                 )
 
             Text(tag.name)
@@ -433,11 +406,11 @@ struct BalanceListRow: View {
         .padding(.vertical, 5)
         .background(
             Capsule()
-                .fill(rowAccentColor.opacity(colorScheme == .dark ? 0.11 : 0.07))
+                .fill(palette.surfaceAlt)
         )
         .overlay(
             Capsule()
-                .stroke(rowAccentColor.opacity(colorScheme == .dark ? 0.30 : 0.22), lineWidth: 0.9)
+                .stroke(palette.border, lineWidth: 0.9)
         )
     }
 
@@ -470,20 +443,20 @@ struct BalanceListRow: View {
 
 private struct BalanceMetaPill: View {
     let text: String
-    let accent: Color
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
         Text(text)
             .font(.system(size: 10, weight: .semibold))
-            .foregroundStyle(accent.opacity(colorScheme == .dark ? 0.84 : 0.76))
+            .foregroundStyle(.primary)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .background(accent.opacity(colorScheme == .dark ? 0.11 : 0.07))
+            .background(palette.surfaceAlt)
             .clipShape(Capsule())
             .overlay(
                 Capsule()
-                    .stroke(accent.opacity(colorScheme == .dark ? 0.30 : 0.20), lineWidth: 1)
+                    .stroke(palette.border, lineWidth: 1)
             )
     }
 }
@@ -491,15 +464,21 @@ private struct BalanceMetaPill: View {
 private struct BalanceStatusPill: View {
     let text: String
     let color: Color
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
         Text(text)
             .font(.system(size: 9, weight: .bold))
             .tracking(1)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .foregroundStyle(color.opacity(0.88))
-            .background(color.opacity(0.10))
+            .background(palette.surfaceAlt)
             .clipShape(Capsule())
+            .overlay(
+                Capsule()
+                    .stroke(palette.border, lineWidth: 1)
+            )
     }
 }

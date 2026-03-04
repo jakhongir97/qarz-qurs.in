@@ -2,6 +2,8 @@ import SwiftUI
 
 struct ProfileView: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.colorScheme) private var colorScheme
+    @AppStorage(AppPreferenceKey.appTheme) private var appThemeRaw = AppPreferenceDefaults.appTheme
     @AppStorage(AppPreferenceKey.preferredPayCurrencyCode)
     private var preferredPayCurrencyCode = AppPreferenceDefaults.preferredPayCurrencyCodeFallback
     @AppStorage(AppPreferenceKey.supportedCurrencyCodes)
@@ -66,7 +68,19 @@ struct ProfileView: View {
         )
     }
 
+    private var appTheme: AppTheme {
+        AppTheme(rawValue: appThemeRaw) ?? .system
+    }
+
+    private var appThemeBinding: Binding<AppTheme> {
+        Binding(
+            get: { AppTheme(rawValue: appThemeRaw) ?? .system },
+            set: { appThemeRaw = $0.rawValue }
+        )
+    }
+
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
         List {
             Section {
                 NavigationLink(destination: EditNameView()) {
@@ -95,7 +109,7 @@ struct ProfileView: View {
                         icon: "person.2.fill",
                         title: "action_contacts".localized,
                         subtitle: "subtitle_find_friends".localized,
-                        iconColor: AppColors.success
+                        iconColor: AppColors.primary
                     )
                 }
 
@@ -105,7 +119,7 @@ struct ProfileView: View {
                         icon: "network",
                         title: "api_tools_title".localized,
                         subtitle: "subtitle_endpoints_check".localized,
-                        iconColor: AppColors.info
+                        iconColor: AppColors.primary
                     )
                 }
 #endif
@@ -113,8 +127,13 @@ struct ProfileView: View {
 
             Section("section_appearance".localized) {
                 LabeledContent("theme_title".localized) {
-                    Text(AppTheme.dark.title)
-                        .foregroundStyle(AppColors.textSecondary)
+                    Picker("theme_title".localized, selection: appThemeBinding) {
+                        ForEach(AppTheme.allCases) { theme in
+                            Text(theme.title).tag(theme)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
                 }
 
                 LabeledContent("language_title".localized) {
@@ -126,6 +145,10 @@ struct ProfileView: View {
                     .labelsHidden()
                     .pickerStyle(.menu)
                 }
+
+                Text(appTheme.subtitle)
+                    .font(.footnote)
+                    .foregroundStyle(AppColors.textSecondary)
             }
 
             Section("section_payment_currency".localized) {
@@ -154,7 +177,7 @@ struct ProfileView: View {
                         icon: "bell.badge.fill",
                         title: "pref_push".localized,
                         subtitle: "subtitle_push".localized,
-                        iconColor: .red
+                        iconColor: AppColors.primary
                     )
                 }
                 .tint(AppColors.primary)
@@ -164,7 +187,7 @@ struct ProfileView: View {
                         icon: "eye.slash.fill",
                         title: "pref_privacy".localized,
                         subtitle: "subtitle_privacy".localized,
-                        iconColor: AppColors.info
+                        iconColor: AppColors.primary
                     )
                 }
                 .tint(AppColors.primary)
@@ -176,7 +199,7 @@ struct ProfileView: View {
                         icon: "faceid",
                         title: "pref_face_id".localized,
                         subtitle: "subtitle_face_id".localized,
-                        iconColor: AppColors.success
+                        iconColor: AppColors.primary
                     )
                 }
                 .tint(AppColors.primary)
@@ -205,12 +228,14 @@ struct ProfileView: View {
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
-        .background(Color.black)
-        .listRowBackground(Color.black)
-        .listSectionSeparatorTint(Color.white.opacity(0.12))
-        .listRowSeparatorTint(Color.white.opacity(0.12))
+        .background(palette.background)
+        .listRowBackground(palette.surface)
+        .listSectionSeparatorTint(palette.border)
+        .listRowSeparatorTint(palette.border)
         .navigationTitle("profile_title".localized)
         .navigationBarTitleDisplayMode(.large)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbarColorScheme(colorScheme, for: .navigationBar)
         .task {
             currencyViewModel.applyStoredCurrencyCodes(from: supportedCurrencyCodesStorage)
             pushNotificationManager.refreshAuthorizationStatus()
@@ -253,7 +278,7 @@ private struct ProfileAccountRow: View {
                 .overlay {
                     Text(initials)
                         .font(.system(size: 20, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(AppColors.background)
                 }
 
             VStack(alignment: .leading, spacing: 4) {
@@ -288,7 +313,7 @@ private struct SettingsLabelRow: View {
 
                 Image(systemName: icon)
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(AppColors.background)
             }
 
             VStack(alignment: .leading, spacing: subtitle == nil ? 0 : 2) {

@@ -81,11 +81,11 @@ struct MoneyConversationListRow: View {
         HStack(spacing: 12) {
             ZStack {
                 Circle()
-                    .fill(typeColor.opacity(0.18))
+                    .fill(palette.surfaceAlt)
                     .frame(width: 44, height: 44)
                     .overlay(
                         Circle()
-                            .stroke(typeColor.opacity(0.28), lineWidth: 1)
+                            .stroke(palette.border, lineWidth: 1)
                     )
                 Text(avatar)
                     .font(.system(size: 15, weight: .bold))
@@ -111,9 +111,13 @@ struct MoneyConversationListRow: View {
                 .tracking(1.2)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 5)
-                .foregroundStyle(typeColor)
-                .background(typeColor.opacity(0.16))
+                .foregroundStyle(.primary)
+                .background(palette.surfaceAlt)
                 .clipShape(Capsule())
+                .overlay(
+                    Capsule()
+                        .stroke(palette.border, lineWidth: 1)
+                )
         }
         .padding(14)
         .background(palette.surface)
@@ -198,12 +202,12 @@ struct MoneyNextStepCard: View {
                 HStack(spacing: 8) {
                     if isLoading {
                         ProgressView()
-                            .tint(.white)
+                            .tint(AppColors.background)
                     }
                     Text(buttonTitle)
                         .font(.system(size: 15, weight: .bold))
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(AppColors.background)
                 .frame(maxWidth: .infinity)
                 .frame(height: 46)
                 .background(AppColors.primary)
@@ -223,7 +227,7 @@ enum MoneyChatContextTone {
     var accent: Color {
         switch self {
         case .neutral:
-            return AppColors.info
+            return AppColors.primary
         case .positive:
             return AppColors.success
         case .caution:
@@ -246,16 +250,15 @@ struct MoneyChatContextCard: View {
         HStack(spacing: 12) {
             ZStack {
                 Circle()
-                    .fill(tone.accent.opacity(colorScheme == .dark ? 0.28 : 0.16))
+                    .fill(palette.surfaceAlt)
                     .frame(width: 44, height: 44)
                     .overlay(
                         Circle()
-                            .stroke(tone.accent.opacity(0.35), lineWidth: 1.2)
+                            .stroke(palette.border, lineWidth: 1)
                     )
                 Image(systemName: icon)
                     .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(.white)
-                    .shadow(radius: 6, y: 2)
+                    .foregroundStyle(.primary)
             }
 
             VStack(alignment: .leading, spacing: 6) {
@@ -282,7 +285,7 @@ struct MoneyChatContextCard: View {
                 .fill(palette.surface)
                 .overlay(
                     RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .stroke(tone.accent.opacity(colorScheme == .dark ? 0.42 : 0.26), lineWidth: 1)
+                        .stroke(palette.border, lineWidth: 1)
                 )
         )
         .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.25 : 0.12), radius: 12, x: 0, y: 8)

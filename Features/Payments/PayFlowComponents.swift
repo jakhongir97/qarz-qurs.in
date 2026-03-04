@@ -5,10 +5,6 @@ struct PayFlowHeroCard: View {
     let isNothingToPayState: Bool
     let hasFixedTarget: Bool
 
-    private var accent: Color {
-        isNothingToPayState ? AppColors.success : AppColors.info
-    }
-
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
@@ -16,11 +12,15 @@ struct PayFlowHeroCard: View {
             HStack(spacing: 10) {
                 ZStack {
                     Circle()
-                        .fill(accent.opacity(0.18))
+                        .fill(palette.surfaceAlt)
                         .frame(width: 42, height: 42)
+                        .overlay(
+                            Circle()
+                                .stroke(palette.border, lineWidth: 1)
+                        )
                     Image(systemName: isNothingToPayState ? "checkmark.seal.fill" : "arrow.up.right.circle.fill")
                         .font(.system(size: 18, weight: .bold))
-                        .foregroundStyle(accent)
+                        .foregroundStyle(.primary)
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
@@ -50,19 +50,10 @@ struct PayFlowHeroCard: View {
         .padding(16)
         .background(
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            accent.opacity(colorScheme == .dark ? 0.16 : 0.10),
-                            palette.surface
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
+                .fill(palette.surface)
                 .overlay(
                     RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .stroke(accent.opacity(colorScheme == .dark ? 0.30 : 0.22), lineWidth: 1)
+                        .stroke(palette.border, lineWidth: 1)
                 )
         )
     }
@@ -106,6 +97,7 @@ struct PayFlowAmountCard: View {
 struct PayFlowPreferencesCard: View {
     let colorScheme: ColorScheme
     @Binding var executionChannel: PayExecutionChannel
+    @Binding var settlementStrategy: SettlementStrategy
     @Binding var payCurrencySelection: String
     @Binding var sourceCurrencySelection: String
     let currencyOptions: [String]
@@ -127,6 +119,21 @@ struct PayFlowPreferencesCard: View {
                 Picker("payment_channel".localized, selection: $executionChannel) {
                     ForEach(PayExecutionChannel.allCases) { channel in
                         Text(channel.title).tag(channel)
+                    }
+                }
+                .pickerStyle(.menu)
+            }
+
+            Divider().overlay(palette.border)
+
+            HStack {
+                Text("Settlement strategy")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.primary)
+                Spacer()
+                Picker("Settlement strategy", selection: $settlementStrategy) {
+                    ForEach(SettlementStrategy.allCases) { strategy in
+                        Text(strategy.title).tag(strategy)
                     }
                 }
                 .pickerStyle(.menu)
@@ -293,7 +300,7 @@ struct PayFlowTargetCard: View {
 
                     Image(systemName: option.id == selectedTargetOptionId ? "checkmark.circle.fill" : "circle")
                         .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(option.id == selectedTargetOptionId ? AppColors.info : palette.textSecondary)
+                        .foregroundStyle(option.id == selectedTargetOptionId ? AppColors.primary : palette.textSecondary)
                 }
             }
             .padding(12)
@@ -302,7 +309,7 @@ struct PayFlowTargetCard: View {
             .overlay(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .stroke(
-                        option.id == selectedTargetOptionId ? AppColors.info : palette.border,
+                        option.id == selectedTargetOptionId ? AppColors.primary : palette.border,
                         lineWidth: 1
                     )
             )
@@ -448,31 +455,32 @@ struct PayFlowBottomActionBar: View {
                 HStack(spacing: 8) {
                     if isLoading {
                         ProgressView()
-                            .tint(.white)
+                            .tint(AppColors.background)
                     }
                     Text(isNothingToPayState ? "all_settled".localized : executeActionTitle)
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(AppColors.background)
                 }
                 .frame(maxWidth: .infinity)
                 .frame(height: 52)
                 .background(
-                    LinearGradient(
-                        colors: isNothingToPayState
-                            ? [AppColors.success.opacity(0.45), AppColors.success.opacity(0.45)]
-                            : [AppColors.info, AppColors.info],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
+                    AppColors.primary
                 )
                 .clipShape(RoundedRectangle(cornerRadius: 16))
             }
             .disabled(isLoading || isNothingToPayState)
-            .opacity(isNothingToPayState ? 0.75 : 1)
+            .opacity(isNothingToPayState ? 0.6 : 1)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 10)
-        .background(.ultraThinMaterial)
+        .background(
+            palette.background
+                .overlay(alignment: .top) {
+                    Rectangle()
+                        .fill(palette.border.opacity(0.9))
+                        .frame(height: 1)
+                }
+        )
     }
 }
 
@@ -511,7 +519,7 @@ struct PayFlowExternalIntentCard: View {
                 Link(destination: url) {
                     Text("Open payment link")
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(AppColors.info)
+                        .foregroundStyle(AppColors.primary)
                 }
             }
 

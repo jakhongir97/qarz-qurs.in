@@ -4,6 +4,7 @@ import SwiftUI
 struct EditNameView: View {
     @EnvironmentObject var appState: AppState
     @Environment(\.dismiss) var dismiss
+    @Environment(\.colorScheme) private var colorScheme
 
     @State private var firstName: String = ""
     @State private var lastName: String = ""
@@ -16,6 +17,8 @@ struct EditNameView: View {
     }
 
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
         Form {
             Section {
                 TextField("placeholder_first_name".localized, text: $firstName)
@@ -30,9 +33,14 @@ struct EditNameView: View {
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
-        .background(Color(UIColor.systemGroupedBackground))
+        .background(palette.background)
+        .listRowBackground(palette.surface)
+        .listSectionSeparatorTint(palette.border)
+        .listRowSeparatorTint(palette.border)
         .navigationTitle("edit_name_title".localized)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbarColorScheme(colorScheme, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button {

@@ -83,10 +83,10 @@ struct APIToolsView: View {
                                         .font(.system(size: 14, weight: .semibold))
                                     Spacer()
                                     if viewModel.isLoadingEnums {
-                                        ProgressView().tint(.white)
+                                        ProgressView().tint(AppColors.background)
                                     }
                                 }
-                                .foregroundStyle(.white)
+                                .foregroundStyle(AppColors.background)
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 12)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -147,14 +147,14 @@ struct APIToolsView: View {
                                         .font(.system(size: 14, weight: .semibold))
                                     Spacer()
                                     if viewModel.isResettingDB {
-                                        ProgressView().tint(.white)
+                                        ProgressView().tint(AppColors.background)
                                     }
                                 }
-                                .foregroundStyle(.white)
+                                .foregroundStyle(AppColors.background)
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 12)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(AppColors.error.opacity(0.85))
+                                .background(AppColors.primary)
                                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                             }
                             .buttonStyle(.plain)

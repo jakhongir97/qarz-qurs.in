@@ -4,6 +4,7 @@ struct ContactsView: View {
     @StateObject private var viewModel = ContactsViewModel()
     @StateObject private var pairsViewModel = PairsViewModel()
     @EnvironmentObject private var appState: AppState
+    @Environment(\.colorScheme) private var colorScheme
     @State private var showInviteSheet = false
     @State private var showAcceptInviteSheet = false
     @State private var invitePhone = ""
@@ -12,8 +13,12 @@ struct ContactsView: View {
     @State private var inviteStatusMessage: String?
     @State private var showPairChat = false
     @State private var selectedPairId: Int?
+    @State private var showGroupChat = false
+    @State private var selectedGroupId: Int?
 
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
         List {
             if appState.shouldShowContactsSyncReminder {
                 Section("sync_contacts".localized) {
@@ -27,17 +32,29 @@ struct ContactsView: View {
                                 Task { await syncContacts() }
                             } label: {
                                 Text("button_sync_contacts".localized)
+                                    .font(.system(size: 14, weight: .bold))
+                                    .foregroundStyle(AppColors.background)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 40)
+                                    .background(AppColors.primary)
+                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                             }
-                            .buttonStyle(.borderedProminent)
-                            .tint(AppColors.primary)
 
                             Button {
                                 appState.snoozeContactsSyncReminder(days: 7)
                             } label: {
                                 Text("skip_for_now".localized)
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(.primary)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 40)
+                                    .background(palette.surface)
+                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            .stroke(palette.border, lineWidth: 1)
+                                    )
                             }
-                            .buttonStyle(.bordered)
-                            .tint(.secondary)
                         }
                     }
                     .padding(.vertical, 4)
@@ -49,7 +66,7 @@ struct ContactsView: View {
                     Task { await syncContacts() }
                 } label: {
                     HStack(spacing: 10) {
-                        ContactsSettingsIcon(icon: "arrow.triangle.2.circlepath", color: AppColors.info)
+                        ContactsSettingsIcon(icon: "arrow.triangle.2.circlepath", color: AppColors.primary)
 
                         VStack(alignment: .leading, spacing: 2) {
                             Text("button_sync_contacts".localized)
@@ -107,7 +124,7 @@ struct ContactsView: View {
                     showInviteSheet = true
                 } label: {
                     HStack(spacing: 10) {
-                        ContactsSettingsIcon(icon: "person.badge.plus", color: AppColors.success)
+                        ContactsSettingsIcon(icon: "person.badge.plus", color: AppColors.primary)
 
                         VStack(alignment: .leading, spacing: 2) {
                             Text("action_invite_friend".localized)
@@ -130,7 +147,7 @@ struct ContactsView: View {
                     showAcceptInviteSheet = true
                 } label: {
                     HStack(spacing: 10) {
-                        ContactsSettingsIcon(icon: "link.badge.plus", color: AppColors.info)
+                        ContactsSettingsIcon(icon: "link.badge.plus", color: AppColors.primary)
 
                         VStack(alignment: .leading, spacing: 2) {
                             Text("action_accept_token".localized)
@@ -164,9 +181,14 @@ struct ContactsView: View {
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
-        .background(Color(UIColor.systemGroupedBackground))
+        .background(palette.background)
+        .listRowBackground(palette.surface)
+        .listSectionSeparatorTint(palette.border)
+        .listRowSeparatorTint(palette.border)
         .navigationTitle("action_contacts".localized)
         .navigationBarTitleDisplayMode(.large)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbarColorScheme(colorScheme, for: .navigationBar)
         .task {
             appState.refreshContactsSyncReminder()
             await viewModel.fetchContacts()
@@ -195,9 +217,14 @@ struct ContactsView: View {
                 }
                 .listStyle(.insetGrouped)
                 .scrollContentBackground(.hidden)
-                .background(Color(UIColor.systemGroupedBackground))
+                .background(palette.background)
+                .listRowBackground(palette.surface)
+                .listSectionSeparatorTint(palette.border)
+                .listRowSeparatorTint(palette.border)
                 .navigationTitle("title_invite_friend".localized)
                 .navigationBarTitleDisplayMode(.inline)
+                .toolbarBackground(.hidden, for: .navigationBar)
+                .toolbarColorScheme(colorScheme, for: .navigationBar)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("close".localized) { showInviteSheet = false }
@@ -225,9 +252,14 @@ struct ContactsView: View {
                 }
                 .listStyle(.insetGrouped)
                 .scrollContentBackground(.hidden)
-                .background(Color(UIColor.systemGroupedBackground))
+                .background(palette.background)
+                .listRowBackground(palette.surface)
+                .listSectionSeparatorTint(palette.border)
+                .listRowSeparatorTint(palette.border)
                 .navigationTitle("title_accept_invite".localized)
                 .navigationBarTitleDisplayMode(.inline)
+                .toolbarBackground(.hidden, for: .navigationBar)
+                .toolbarColorScheme(colorScheme, for: .navigationBar)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("close".localized) { showAcceptInviteSheet = false }
@@ -249,16 +281,18 @@ struct ContactsView: View {
             }
         }
         .navigationDestination(isPresented: $showPairChat) {
-            destinationPairChatView
+            if let pairId = selectedPairId {
+                PairChatView(pairId: pairId)
+            } else {
+                EmptyView()
+            }
         }
-    }
-
-    @ViewBuilder
-    private var destinationPairChatView: some View {
-        if let pairId = selectedPairId {
-            PairChatView(pairId: pairId)
-        } else {
-            EmptyView()
+        .navigationDestination(isPresented: $showGroupChat) {
+            if let groupId = selectedGroupId {
+                GroupDetailChatView(groupId: groupId)
+            } else {
+                EmptyView()
+            }
         }
     }
 
@@ -267,14 +301,25 @@ struct ContactsView: View {
         guard !trimmedToken.isEmpty else { return }
 
         isAcceptingInvite = true
-        let success = await appState.acceptInvite(token: trimmedToken)
+        let outcome = await appState.acceptInvite(token: trimmedToken)
         isAcceptingInvite = false
 
-        if success {
+        if outcome.success {
             inviteStatusMessage = "msg_invite_accepted".localized
             inviteToken = ""
             showAcceptInviteSheet = false
             await viewModel.fetchContacts()
+
+            if let context = outcome.context {
+                switch context {
+                case .pair(let pairId):
+                    selectedPairId = pairId
+                    showPairChat = true
+                case .group(let groupId):
+                    selectedGroupId = groupId
+                    showGroupChat = true
+                }
+            }
         } else {
             inviteStatusMessage = "msg_invite_failed".localized
         }
@@ -313,12 +358,19 @@ private struct ContactsStatusRow: View {
 private struct ContactSettingsRow: View {
     let contact: Contact
     let isLoading: Bool
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
         HStack(spacing: 10) {
             Circle()
-                .fill(Color(UIColor.tertiarySystemFill))
+                .fill(palette.surfaceAlt)
                 .frame(width: 36, height: 36)
+                .overlay(
+                    Circle()
+                        .stroke(palette.border, lineWidth: 1)
+                )
                 .overlay {
                     Text(initials)
                         .font(.system(size: 13, weight: .semibold))
@@ -375,7 +427,7 @@ private struct ContactsSettingsIcon: View {
             .overlay {
                 Image(systemName: icon)
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(AppColors.background)
             }
     }
 }

@@ -35,11 +35,15 @@ struct CreatePairDebtView: View {
                         VStack(spacing: 10) {
                             ZStack {
                                 Circle()
-                                    .fill(AppColors.info.opacity(0.2))
+                                    .fill(palette.surfaceAlt)
                                     .frame(width: 64, height: 64)
+                                    .overlay(
+                                        Circle()
+                                            .stroke(palette.border, lineWidth: 1)
+                                    )
                                 Image(systemName: "banknote.fill")
                                     .font(.system(size: 24, weight: .bold))
-                                    .foregroundStyle(AppColors.info)
+                                    .foregroundStyle(.primary)
                             }
 
                             Text("new_debt_draft".localized)
@@ -129,7 +133,7 @@ struct CreatePairDebtView: View {
                     HStack(spacing: 8) {
                         if viewModel.isLoading {
                             ProgressView()
-                                .tint(.white)
+                                .tint(AppColors.background)
                         } else {
                             Image(systemName: "checkmark.circle.fill")
                                 .font(.system(size: 15, weight: .bold))
@@ -137,12 +141,12 @@ struct CreatePairDebtView: View {
                                 .font(.system(size: 16, weight: .bold))
                         }
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(AppColors.background)
                     .frame(maxWidth: .infinity)
                     .frame(height: 50)
                     .background(
                         LinearGradient(
-                            colors: [AppColors.info, AppColors.info],
+                            colors: [AppColors.primary, AppColors.primary],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )

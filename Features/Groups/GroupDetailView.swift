@@ -168,16 +168,22 @@ private struct GroupProfileHeaderCard: View {
     let createdAt: String
     let statusText: String
     let statusColor: Color
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
         HStack(alignment: .top, spacing: 12) {
             ZStack {
                 Circle()
-                    .fill(AppColors.info.opacity(0.2))
+                    .fill(palette.surfaceAlt)
                     .frame(width: 56, height: 56)
+                    .overlay(
+                        Circle()
+                            .stroke(palette.border, lineWidth: 1)
+                    )
                 Text(initials)
                     .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(AppColors.info)
+                    .foregroundStyle(.primary)
             }
 
             VStack(alignment: .leading, spacing: 5) {
@@ -204,8 +210,12 @@ private struct GroupProfileHeaderCard: View {
                 .foregroundStyle(statusColor)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 5)
-                .background(statusColor.opacity(0.16))
+                .background(palette.surfaceAlt)
                 .clipShape(Capsule())
+                .overlay(
+                    Capsule()
+                        .stroke(palette.border, lineWidth: 1)
+                )
         }
         .padding(16)
         .chatCardStyle(cornerRadius: 22)
@@ -365,11 +375,15 @@ private struct GroupProfileMemberRow: View {
                 Text(member.role.title.uppercased())
                     .font(.system(size: 9, weight: .bold))
                     .tracking(1)
-                    .foregroundStyle(AppColors.info)
+                    .foregroundStyle(.primary)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
-                    .background(AppColors.info.opacity(0.14))
+                    .background(palette.surfaceAlt)
                     .clipShape(Capsule())
+                    .overlay(
+                        Capsule()
+                            .stroke(palette.border, lineWidth: 1)
+                    )
 
                 Text(statusText)
                     .font(.system(size: 11, weight: .semibold))

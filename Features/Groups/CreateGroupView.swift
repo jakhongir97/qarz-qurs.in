@@ -28,11 +28,15 @@ struct CreateGroupView: View {
                     VStack(spacing: 12) {
                         ZStack {
                             Circle()
-                                .fill(AppColors.info.opacity(0.2))
+                                .fill(palette.surfaceAlt)
                                 .frame(width: 68, height: 68)
+                                .overlay(
+                                    Circle()
+                                        .stroke(palette.border, lineWidth: 1)
+                                )
                             Image(systemName: "person.3.fill")
                                 .font(.system(size: 26, weight: .bold))
-                                .foregroundStyle(AppColors.info)
+                                .foregroundStyle(.primary)
                         }
 
                         Text("title_create_group_chat".localized)
@@ -95,7 +99,7 @@ struct CreateGroupView: View {
                 HStack(spacing: 8) {
                     if viewModel.isLoading {
                         ProgressView()
-                            .tint(.white)
+                            .tint(AppColors.background)
                     } else {
                         Image(systemName: "person.3.fill")
                             .font(.system(size: 15, weight: .bold))
@@ -103,12 +107,12 @@ struct CreateGroupView: View {
                             .font(.system(size: 16, weight: .bold))
                     }
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(AppColors.background)
                 .frame(maxWidth: .infinity)
                 .frame(height: 52)
                 .background(
                     LinearGradient(
-                        colors: [AppColors.info, AppColors.info],
+                        colors: [AppColors.primary, AppColors.primary],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )

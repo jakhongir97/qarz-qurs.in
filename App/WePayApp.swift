@@ -27,40 +27,60 @@ struct WePayApp: App {
     }
 
     private static func configureGlobalAppearance() {
+        let primaryTint = UIColor.label
+        let secondaryTint = UIColor { traitCollection in
+            traitCollection.userInterfaceStyle == .dark
+                ? UIColor.white.withAlphaComponent(0.62)
+                : UIColor.black.withAlphaComponent(0.62)
+        }
+        let navigationBackground = UIColor { traitCollection in
+            traitCollection.userInterfaceStyle == .dark
+                ? .black
+                : .white
+        }
+        let navigationShadow = UIColor { traitCollection in
+            traitCollection.userInterfaceStyle == .dark
+                ? UIColor.white.withAlphaComponent(0.10)
+                : UIColor.black.withAlphaComponent(0.10)
+        }
+
         let navigationAppearance = UINavigationBarAppearance()
         navigationAppearance.configureWithOpaqueBackground()
-        navigationAppearance.backgroundColor = .black
-        navigationAppearance.shadowColor = UIColor.white.withAlphaComponent(0.10)
-        navigationAppearance.titleTextAttributes = [.foregroundColor: UIColor.white]
-        navigationAppearance.largeTitleTextAttributes = [.foregroundColor: UIColor.white]
+        navigationAppearance.backgroundColor = navigationBackground
+        navigationAppearance.shadowColor = navigationShadow
+        navigationAppearance.titleTextAttributes = [.foregroundColor: UIColor.label]
+        navigationAppearance.largeTitleTextAttributes = [.foregroundColor: UIColor.label]
 
         UINavigationBar.appearance().standardAppearance = navigationAppearance
         UINavigationBar.appearance().compactAppearance = navigationAppearance
         UINavigationBar.appearance().scrollEdgeAppearance = navigationAppearance
-        UINavigationBar.appearance().tintColor = .white
+        UINavigationBar.appearance().tintColor = primaryTint
 
         let tabBarAppearance = UITabBarAppearance()
-        tabBarAppearance.configureWithOpaqueBackground()
-        tabBarAppearance.backgroundColor = .black
-        tabBarAppearance.shadowColor = UIColor.white.withAlphaComponent(0.10)
+        tabBarAppearance.configureWithTransparentBackground()
+        tabBarAppearance.backgroundColor = .clear
+        tabBarAppearance.shadowColor = .clear
 
         let itemAppearance = UITabBarItemAppearance()
-        itemAppearance.normal.iconColor = UIColor.white.withAlphaComponent(0.65)
-        itemAppearance.normal.titleTextAttributes = [.foregroundColor: UIColor.white.withAlphaComponent(0.65)]
-        itemAppearance.selected.iconColor = UIColor.systemBlue
-        itemAppearance.selected.titleTextAttributes = [.foregroundColor: UIColor.systemBlue]
+        itemAppearance.normal.iconColor = secondaryTint
+        itemAppearance.normal.titleTextAttributes = [.foregroundColor: secondaryTint]
+        itemAppearance.selected.iconColor = primaryTint
+        itemAppearance.selected.titleTextAttributes = [.foregroundColor: primaryTint]
         tabBarAppearance.stackedLayoutAppearance = itemAppearance
         tabBarAppearance.inlineLayoutAppearance = itemAppearance
         tabBarAppearance.compactInlineLayoutAppearance = itemAppearance
 
         UITabBar.appearance().standardAppearance = tabBarAppearance
         UITabBar.appearance().scrollEdgeAppearance = tabBarAppearance
-        UITabBar.appearance().tintColor = .systemBlue
-        UITabBar.appearance().unselectedItemTintColor = UIColor.white.withAlphaComponent(0.65)
+        UITabBar.appearance().tintColor = primaryTint
+        UITabBar.appearance().unselectedItemTintColor = secondaryTint
+        UITabBar.appearance().barTintColor = .clear
+        UITabBar.appearance().isTranslucent = true
+        UIView.appearance().tintColor = primaryTint
 
-        UITableView.appearance().backgroundColor = .black
-        UITableViewCell.appearance().backgroundColor = .black
-        UICollectionView.appearance().backgroundColor = .black
+        UITableView.appearance().backgroundColor = .clear
+        UITableViewCell.appearance().backgroundColor = .clear
+        UICollectionView.appearance().backgroundColor = .clear
     }
 }
 
@@ -84,6 +104,7 @@ final class WePayAppDelegate: NSObject, UIApplicationDelegate {
 }
 
 private struct RootView: View {
+    @AppStorage(AppPreferenceKey.appTheme) private var appThemeRaw = AppPreferenceDefaults.appTheme
     @AppStorage(AppPreferenceKey.faceIDEnabled) private var isFaceIDEnabled = true
     @StateObject private var appState = AppState()
     @StateObject private var appLockManager = AppLockManager.shared
@@ -91,12 +112,24 @@ private struct RootView: View {
     @State private var showLaunch = true
     @State private var toolbarLogoFrame: CGRect? = nil
 
+    private var appTheme: AppTheme {
+        AppTheme(rawValue: appThemeRaw) ?? .system
+    }
+
+    private var shouldForceMainTabsInDebug: Bool {
+#if DEBUG
+        ProcessInfo.processInfo.arguments.contains("-force-main-tabs-debug")
+#else
+        false
+#endif
+    }
+
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            AppColors.background.ignoresSafeArea()
 
             Group {
-                if appState.isLoggedIn && appState.isOnboardingComplete {
+                if shouldForceMainTabsInDebug || (appState.isLoggedIn && appState.isOnboardingComplete) {
                     MainTabView()
                 } else {
                     RequestOTPView()
@@ -118,7 +151,7 @@ private struct RootView: View {
                 .zIndex(10)
             }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(appTheme.colorScheme)
         .tint(AppColors.primary)
         .onPreferenceChange(ToolbarLogoFrameKey.self) { frame in
             toolbarLogoFrame = frame

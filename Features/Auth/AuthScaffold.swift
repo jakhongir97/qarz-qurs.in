@@ -236,7 +236,7 @@ struct AuthPrimaryButton: View {
             ZStack {
                 if isLoading {
                     ProgressView()
-                        .tint(.white)
+                        .tint(AppColors.background)
                 } else {
                     Text(title)
                         .font(.system(size: 16, weight: .bold, design: .rounded))
@@ -245,8 +245,12 @@ struct AuthPrimaryButton: View {
             .frame(maxWidth: .infinity)
             .frame(height: metrics.buttonHeight)
             .background(AppColors.primary)
-            .foregroundStyle(.white)
+            .foregroundStyle(AppColors.background)
             .clipShape(RoundedRectangle(cornerRadius: metrics.buttonRadius, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: metrics.buttonRadius, style: .continuous)
+                    .stroke(AppColors.primary.opacity(0.16), lineWidth: 1)
+            )
             .opacity(isEnabled ? 1 : 0.5)
         }
         .disabled(!isEnabled || isLoading)

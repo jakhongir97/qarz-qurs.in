@@ -57,7 +57,7 @@ struct ChatsView: View {
                                         subtitle: summary.text,
                                         subtitleColor: summary.color,
                                         typeLabel: "type_pair".localized,
-                                        typeColor: AppColors.info
+                                        typeColor: AppColors.primary
                                     )
                                 }
                                 .buttonStyle(.plain)
@@ -89,7 +89,7 @@ struct ChatsView: View {
                                         subtitle: summary.text,
                                         subtitleColor: summary.color,
                                         typeLabel: "type_group".localized,
-                                        typeColor: AppColors.success
+                                        typeColor: AppColors.primary
                                     )
                                 }
                                 .buttonStyle(.plain)
@@ -295,9 +295,18 @@ struct ChatsView: View {
             )
         }
 
+        let oweText = String(
+            format: "you_owe".localized,
+            unsignedCurrencySummary(from: negatives)
+        )
+        let getText = String(
+            format: "you_get_format".localized,
+            unsignedCurrencySummary(from: positives)
+        )
+
         return ChatListSummary(
-            text: MoneyChatBalanceSupport.byCurrencySummaryText(netByCurrency: netByCurrency) ?? "settled".localized,
-            color: .secondary
+            text: "\(oweText) • \(getText)",
+            color: AppColors.error
         )
     }
 
@@ -379,7 +388,7 @@ private struct ChatsOverviewCard: View {
                     )
                 Image(systemName: "bubble.left.and.bubble.right.fill")
                     .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(AppColors.info)
+                    .foregroundStyle(AppColors.primary)
             }
 
             VStack(alignment: .leading, spacing: 5) {
@@ -399,8 +408,12 @@ private struct ChatsOverviewCard: View {
                 .foregroundStyle(metricColor)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
-                .background(metricColor.opacity(0.15))
+                .background(palette.surfaceAlt)
                 .clipShape(Capsule())
+                .overlay(
+                    Capsule()
+                        .stroke(palette.border, lineWidth: 1)
+                )
         }
         .padding(14)
         .chatCardStyle(cornerRadius: 20)
@@ -454,7 +467,7 @@ private struct ChatsEmptyCard: View {
                     Text(buttonTitle)
                         .font(.system(size: 14, weight: .bold))
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(AppColors.background)
                 .frame(height: 40)
                 .padding(.horizontal, 16)
                 .background(AppColors.primary)

@@ -21,7 +21,7 @@ struct HomeView: View {
 
     private let pairBubbleColors: [Color] = [
         AppColors.primary.opacity(0.22),
-        AppColors.info.opacity(0.20),
+        AppColors.primary.opacity(0.20),
         AppColors.zinc500.opacity(0.28),
         AppColors.zinc400.opacity(0.24)
     ]
@@ -441,7 +441,7 @@ private struct HomeBalanceChip: View {
             .foregroundStyle(foreground)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            .background(Color(UIColor.tertiarySystemFill))
+            .background(AppColors.surfaceHighlight)
             .clipShape(Capsule())
     }
 }
@@ -460,7 +460,7 @@ private struct HomeContactBubble: View {
 
                 Text(initials)
                     .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(AppColors.primary)
             }
 
             Text(displayName)

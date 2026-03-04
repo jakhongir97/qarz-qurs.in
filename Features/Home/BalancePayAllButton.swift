@@ -17,16 +17,10 @@ struct BalancePayAllButton: View {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 11, weight: .bold))
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(AppColors.background)
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
-            .background(
-                LinearGradient(
-                    colors: [AppColors.warning, AppColors.warning.opacity(0.76)],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                )
-            )
+            .background(AppColors.primary)
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)

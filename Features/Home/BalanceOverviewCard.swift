@@ -16,15 +16,15 @@ struct BalanceOverviewCard: View {
             HStack(spacing: 12) {
                 ZStack {
                     Circle()
-                        .fill(accentColor.opacity(0.2))
+                        .fill(palette.surfaceAlt)
                         .frame(width: 46, height: 46)
                         .overlay(
                             Circle()
-                                .stroke(accentColor.opacity(0.28), lineWidth: 1)
+                                .stroke(palette.border, lineWidth: 1)
                         )
                     Image(systemName: icon)
                         .font(.system(size: 19, weight: .bold))
-                        .foregroundStyle(accentColor)
+                        .foregroundStyle(.primary)
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
@@ -43,9 +43,13 @@ struct BalanceOverviewCard: View {
                     .font(.system(size: 10, weight: .bold))
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
-                    .foregroundStyle(accentColor)
-                    .background(accentColor.opacity(0.14))
+                    .foregroundStyle(.primary)
+                    .background(palette.surfaceAlt)
                     .clipShape(Capsule())
+                    .overlay(
+                        Capsule()
+                            .stroke(palette.border, lineWidth: 1)
+                    )
             }
 
             Text(amount)
@@ -61,11 +65,7 @@ struct BalanceOverviewCard: View {
                 .fill(palette.surface)
                 .overlay(
                     RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .fill(accentColor.opacity(colorScheme == .dark ? 0.16 : 0.10))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .stroke(accentColor.opacity(colorScheme == .dark ? 0.3 : 0.2), lineWidth: 1)
+                        .stroke(palette.border, lineWidth: 1)
                 )
         )
     }

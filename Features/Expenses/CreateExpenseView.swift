@@ -104,11 +104,15 @@ struct CreateExpenseView: View {
                         VStack(spacing: 10) {
                             ZStack {
                                 Circle()
-                                    .fill(AppColors.success.opacity(0.18))
+                                    .fill(palette.surfaceAlt)
                                     .frame(width: 64, height: 64)
+                                    .overlay(
+                                        Circle()
+                                            .stroke(palette.border, lineWidth: 1)
+                                    )
                                 Image(systemName: "cart.fill")
                                     .font(.system(size: 24, weight: .bold))
-                                    .foregroundStyle(AppColors.success)
+                                    .foregroundStyle(.primary)
                             }
 
                             Text("new_expense_draft".localized)
@@ -304,7 +308,7 @@ struct CreateExpenseView: View {
                     HStack(spacing: 8) {
                         if viewModel.isLoading {
                             ProgressView()
-                                .tint(.white)
+                                .tint(AppColors.background)
                         } else {
                             Image(systemName: "checkmark.circle.fill")
                                 .font(.system(size: 15, weight: .bold))
@@ -312,12 +316,12 @@ struct CreateExpenseView: View {
                                 .font(.system(size: 16, weight: .bold))
                         }
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(AppColors.background)
                     .frame(maxWidth: .infinity)
                     .frame(height: 50)
                     .background(
                         LinearGradient(
-                            colors: [AppColors.info, AppColors.info],
+                            colors: [AppColors.primary, AppColors.primary],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )
@@ -509,11 +513,11 @@ private struct DraftMemberToggleRow: View {
                         .frame(width: 22, height: 22)
                     if isSelected {
                         Circle()
-                            .fill(AppColors.info)
+                            .fill(AppColors.primary)
                             .frame(width: 22, height: 22)
                         Image(systemName: "checkmark")
                             .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(AppColors.background)
                     }
                 }
             }
