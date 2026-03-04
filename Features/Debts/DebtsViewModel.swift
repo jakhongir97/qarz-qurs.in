@@ -265,6 +265,8 @@ class DebtsViewModel: ObservableObject {
                 target: PayTarget(sourceType: .debt, sourceId: debtId),
                 payCurrencyCode: preferredPayCurrencyCode(),
                 sourceCurrencyCode: nil,
+                settlementStrategy: .simplified,
+                paymentChannel: .direct,
                 idempotencyKey: idempotencyKey
             )
 
@@ -282,6 +284,58 @@ class DebtsViewModel: ObservableObject {
         } catch {
             isLoading = false
             errorMessage = error.localizedDescription
+            return false
+        }
+    }
+
+    func cancelDebt(
+        debtId: Int,
+        reasonCode: String,
+        reasonNote: String?
+    ) async -> Bool {
+        let normalizedReason = reasonCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalizedReason.isEmpty else {
+            errorMessage = "Cancellation reason is required."
+            return false
+        }
+
+        let trimmedNote: String? = {
+            guard let reasonNote else { return nil }
+            let cleaned = reasonNote.trimmingCharacters(in: .whitespacesAndNewlines)
+            return cleaned.isEmpty ? nil : cleaned
+        }()
+        let reasonNotePresent = trimmedNote != nil
+
+        isLoading = true
+        do {
+            let request = DebtCancellationRequest(
+                reasonCode: normalizedReason,
+                reasonNote: trimmedNote
+            )
+            try await apiClient.requestVoid(cancelEndpoint(debtId: debtId), method: "POST", body: request)
+            await fetchDebtDetails(debtId: debtId)
+            await fetchDebts()
+            isLoading = false
+            Analytics.track(
+                "debt_cancelled",
+                properties: [
+                    "scope_type": scopePayType().rawValue,
+                    "debt_cancel_reason_present": "true",
+                    "reason_note_present": reasonNotePresent ? "true" : "false"
+                ]
+            )
+            return true
+        } catch {
+            isLoading = false
+            errorMessage = error.localizedDescription
+            Analytics.track(
+                "debt_cancel_failed",
+                properties: [
+                    "scope_type": scopePayType().rawValue,
+                    "debt_cancel_reason_present": "true",
+                    "reason_note_present": reasonNotePresent ? "true" : "false"
+                ]
+            )
             return false
         }
     }
@@ -310,6 +364,15 @@ class DebtsViewModel: ObservableObject {
             return .finalizeDebt(groupId: groupId, debtId: debtId)
         case .pair(let pairId):
             return .finalizePairDebt(pairId: pairId, debtId: debtId)
+        }
+    }
+
+    private func cancelEndpoint(debtId: Int) -> APIEndpoints.Path {
+        switch scope {
+        case .group(let groupId):
+            return .cancelDebt(groupId: groupId, debtId: debtId)
+        case .pair(let pairId):
+            return .cancelPairDebt(pairId: pairId, debtId: debtId)
         }
     }
 
@@ -463,5 +526,15 @@ private struct CreatePairDebtRequest: Codable {
     enum CodingKeys: String, CodingKey {
         case title, amount, note, mode
         case currencyCode = "currency_code"
+    }
+}
+
+struct DebtCancellationRequest: Encodable {
+    let reasonCode: String
+    let reasonNote: String?
+
+    enum CodingKeys: String, CodingKey {
+        case reasonCode = "reason_code"
+        case reasonNote = "reason_note"
     }
 }

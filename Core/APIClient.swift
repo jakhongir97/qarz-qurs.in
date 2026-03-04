@@ -56,6 +56,17 @@ class APIClient: ObservableObject {
          try await performRequestVoid(endpoint, method: method, body: AnyEncodable(body))
     }
 
+    /// Performs a request and returns the raw response bytes.
+    /// Useful for binary responses (CSV/PDF) or flexible payload parsing.
+    func requestData(_ endpoint: APIEndpoints.Path, method: String = "GET", body: Encodable? = nil) async throws -> Data {
+        try await performRequestData(endpoint, method: method, body: body)
+    }
+
+    /// Performs a request and returns raw response bytes.
+    func requestData(_ endpoint: APIEndpoints.Path, method: String = "GET", body: [String: Any]) async throws -> Data {
+        try await performRequestData(endpoint, method: method, body: AnyEncodable(body))
+    }
+
     // MARK: - Private Helpers
 
     /// Prepares a URLRequest with common headers, token, and body.
@@ -86,45 +97,36 @@ class APIClient: ObservableObject {
     }
     
     private func performRequest<T: Decodable>(_ endpoint: APIEndpoints.Path, method: String, body: Encodable?) async throws -> T {
-        let request = try prepareRequest(endpoint, method: method, body: body)
-        
-        debugLogRequest(method: method, url: request.url!, body: request.httpBody)
-        
-        let (data, response) = try await dataLoader(request)
-        guard let httpResponse = response as? HTTPURLResponse else {
-            throw APIError.serverError("Unknown response")
-        }
-
-        debugLogResponse(statusCode: httpResponse.statusCode, url: request.url!, data: data)
-        
-        if httpResponse.statusCode == 401 {
-            clearToken()
-            throw APIError.unauthorized
-        }
-
-        guard (200...299).contains(httpResponse.statusCode) else {
-            throw APIError.serverError(serverErrorMessage(statusCode: httpResponse.statusCode, data: data))
-        }
+        let data = try await performRequestData(endpoint, method: method, body: body)
         
         do {
             return try JSONDecoder().decode(T.self, from: data)
         } catch {
-            debugLogDecodingError(error, url: request.url!)
+            debugLogDecodingError(error, endpoint: endpoint)
             throw APIError.decodingError
         }
     }
 
     private func performRequestVoid(_ endpoint: APIEndpoints.Path, method: String, body: Encodable?) async throws {
+        _ = try await performRequestData(endpoint, method: method, body: body, isVoid: true)
+    }
+
+    private func performRequestData(
+        _ endpoint: APIEndpoints.Path,
+        method: String,
+        body: Encodable?,
+        isVoid: Bool = false
+    ) async throws -> Data {
         let request = try prepareRequest(endpoint, method: method, body: body)
 
-        debugLogRequest(method: method, url: request.url!, body: request.httpBody, isVoid: true)
+        debugLogRequest(method: method, url: request.url!, body: request.httpBody, isVoid: isVoid)
         
         let (data, response) = try await dataLoader(request)
         guard let httpResponse = response as? HTTPURLResponse else {
             throw APIError.serverError("Unknown response")
         }
 
-        debugLogResponse(statusCode: httpResponse.statusCode, url: request.url!, data: data, isVoid: true)
+        debugLogResponse(statusCode: httpResponse.statusCode, url: request.url!, data: data, isVoid: isVoid)
 
         if httpResponse.statusCode == 401 {
             clearToken()
@@ -133,6 +135,8 @@ class APIClient: ObservableObject {
         guard (200...299).contains(httpResponse.statusCode) else {
             throw APIError.serverError(serverErrorMessage(statusCode: httpResponse.statusCode, data: data))
         }
+
+        return data
     }
     
     private func clearToken() {
@@ -186,9 +190,9 @@ class APIClient: ObservableObject {
 #endif
     }
 
-    private func debugLogDecodingError(_ error: Error, url: URL) {
+    private func debugLogDecodingError(_ error: Error, endpoint: APIEndpoints.Path) {
 #if DEBUG
-        print("❌ Decoding Error for \(url.absoluteString): \(error)")
+        print("❌ Decoding Error for \(endpoint.string): \(error)")
 #endif
     }
 

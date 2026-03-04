@@ -61,7 +61,8 @@ class PayViewModel: ObservableObject {
         mode: PayMode,
         target: PayTarget?,
         payCurrencyCode: String?,
-        sourceCurrencyCode: String?
+        sourceCurrencyCode: String?,
+        settlementStrategy: SettlementStrategy = .simplified
     ) async -> Bool {
         guard !isLoading else { return false }
         isLoading = true
@@ -74,7 +75,8 @@ class PayViewModel: ObservableObject {
                 mode: mode,
                 target: target,
                 payCurrencyCode: payCurrencyCode,
-                sourceCurrencyCode: sourceCurrencyCode
+                sourceCurrencyCode: sourceCurrencyCode,
+                settlementStrategy: settlementStrategy
             )
             let response: APIResponse<PayPreviewResult> = try await apiClient.request(
                 .unifiedPayPreview,
@@ -83,15 +85,27 @@ class PayViewModel: ObservableObject {
             )
             preview = response.data
             isLoading = false
+            let properties = [
+                "mode": mode.rawValue,
+                "allocations": "\(response.data.allocations.count)",
+                "settlement_strategy": settlementStrategy.rawValue
+            ].merging(fxAnalyticsProperties(fxRate: response.data.fxRate), uniquingKeysWith: { _, new in new })
             Analytics.track(
                 "pay_preview_success",
-                properties: ["mode": mode.rawValue, "allocations": "\(response.data.allocations.count)"]
+                properties: properties
             )
             return true
         } catch {
             isLoading = false
             errorMessage = error.localizedDescription
-            Analytics.track("pay_preview_failed", properties: ["mode": mode.rawValue])
+            let properties = [
+                "mode": mode.rawValue,
+                "settlement_strategy": settlementStrategy.rawValue
+            ].merging(fxAnalyticsProperties(fxRate: nil), uniquingKeysWith: { _, new in new })
+            Analytics.track(
+                "pay_preview_failed",
+                properties: properties
+            )
             return false
         }
     }
@@ -101,7 +115,9 @@ class PayViewModel: ObservableObject {
         mode: PayMode,
         target: PayTarget?,
         payCurrencyCode: String?,
-        sourceCurrencyCode: String?
+        sourceCurrencyCode: String?,
+        settlementStrategy: SettlementStrategy = .simplified,
+        paymentChannel: PaymentChannel = .direct
     ) async -> Bool {
         guard !isLoading else { return false }
         isLoading = true
@@ -112,7 +128,9 @@ class PayViewModel: ObservableObject {
             mode: mode,
             target: target,
             payCurrencyCode: payCurrencyCode,
-            sourceCurrencyCode: sourceCurrencyCode
+            sourceCurrencyCode: sourceCurrencyCode,
+            settlementStrategy: settlementStrategy,
+            paymentChannel: paymentChannel
         )
         let idempotencyKey = executeIdempotencyStore.resolve(for: requestFingerprint)
         do {
@@ -124,6 +142,8 @@ class PayViewModel: ObservableObject {
                 target: target,
                 payCurrencyCode: payCurrencyCode,
                 sourceCurrencyCode: sourceCurrencyCode,
+                settlementStrategy: settlementStrategy,
+                paymentChannel: paymentChannel,
                 idempotencyKey: idempotencyKey
             )
             let response: APIResponse<PayExecutionResult> = try await apiClient.request(
@@ -134,12 +154,28 @@ class PayViewModel: ObservableObject {
             execution = response.data
             executeIdempotencyStore.clear()
             isLoading = false
-            Analytics.track("pay_execute_success", properties: ["mode": mode.rawValue])
+            let properties = [
+                "mode": mode.rawValue,
+                "settlement_strategy": settlementStrategy.rawValue,
+                "payment_channel": paymentChannel.rawValue
+            ].merging(fxAnalyticsProperties(fxRate: preview?.fxRate), uniquingKeysWith: { _, new in new })
+            Analytics.track(
+                "pay_execute_success",
+                properties: properties
+            )
             return true
         } catch {
             isLoading = false
             errorMessage = error.localizedDescription
-            Analytics.track("pay_execute_failed", properties: ["mode": mode.rawValue])
+            let properties = [
+                "mode": mode.rawValue,
+                "settlement_strategy": settlementStrategy.rawValue,
+                "payment_channel": paymentChannel.rawValue
+            ].merging(fxAnalyticsProperties(fxRate: preview?.fxRate), uniquingKeysWith: { _, new in new })
+            Analytics.track(
+                "pay_execute_failed",
+                properties: properties
+            )
             return false
         }
     }
@@ -150,7 +186,8 @@ class PayViewModel: ObservableObject {
         target: PayTarget?,
         payCurrencyCode: String?,
         sourceCurrencyCode: String?,
-        method: ExternalPaymentMethod
+        method: ExternalPaymentMethod,
+        settlementStrategy: SettlementStrategy = .simplified
     ) async -> Bool {
         guard !isLoading else { return false }
         isLoading = true
@@ -166,7 +203,8 @@ class PayViewModel: ObservableObject {
                 mode: mode,
                 target: target,
                 payCurrencyCode: payCurrencyCode,
-                sourceCurrencyCode: sourceCurrencyCode
+                sourceCurrencyCode: sourceCurrencyCode,
+                settlementStrategy: settlementStrategy
             )
             if method == .applePay && APIEndpoints.useLegacyApplePayIntentEndpoint {
                 let legacyRequest = ApplePayIntentRequest(
@@ -176,7 +214,8 @@ class PayViewModel: ObservableObject {
                     mode: request.mode,
                     target: request.target,
                     payCurrencyCode: request.payCurrencyCode,
-                    sourceCurrencyCode: request.sourceCurrencyCode
+                    sourceCurrencyCode: request.sourceCurrencyCode,
+                    settlementStrategy: request.settlementStrategy
                 )
                 response = try await apiClient.request(.createApplePayIntent, method: "POST", body: legacyRequest)
             } else {
@@ -186,14 +225,42 @@ class PayViewModel: ObservableObject {
             externalIntent = response.data
             lastExternalIntentMethod = method
             isLoading = false
-            Analytics.track("pay_external_intent_created", properties: ["method": method.rawValue])
+            let properties = [
+                "method": method.rawValue,
+                "settlement_strategy": settlementStrategy.rawValue
+            ].merging(fxAnalyticsProperties(fxRate: preview?.fxRate), uniquingKeysWith: { _, new in new })
+            Analytics.track(
+                "pay_external_intent_created",
+                properties: properties
+            )
             return true
         } catch {
             isLoading = false
             errorMessage = error.localizedDescription
-            Analytics.track("pay_external_intent_failed", properties: ["method": method.rawValue])
+            let properties = [
+                "method": method.rawValue,
+                "settlement_strategy": settlementStrategy.rawValue
+            ].merging(fxAnalyticsProperties(fxRate: preview?.fxRate), uniquingKeysWith: { _, new in new })
+            Analytics.track(
+                "pay_external_intent_failed",
+                properties: properties
+            )
             return false
         }
+    }
+
+    private func fxAnalyticsProperties(fxRate: String?) -> [String: String] {
+        let normalizedRate = fxRate?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .nonEmpty
+        var properties: [String: String] = [
+            "fx_locked": normalizedRate == nil ? "false" : "true",
+            "fx_provider": "unknown"
+        ]
+        if let normalizedRate {
+            properties["fx_rate"] = normalizedRate
+        }
+        return properties
     }
 
     func refreshExternalIntentStatus() async -> Bool {
@@ -225,6 +292,12 @@ class PayViewModel: ObservableObject {
 
 }
 
+private extension String {
+    var nonEmpty: String? {
+        isEmpty ? nil : self
+    }
+}
+
 #if DEBUG
 extension PayViewModel {
     func debugResolveExecuteIdempotencyKey(
@@ -232,7 +305,9 @@ extension PayViewModel {
         mode: PayMode,
         target: PayTarget?,
         payCurrencyCode: String?,
-        sourceCurrencyCode: String?
+        sourceCurrencyCode: String?,
+        settlementStrategy: SettlementStrategy = .simplified,
+        paymentChannel: PaymentChannel = .direct
     ) -> String {
         let fingerprint = ExecuteRequestFingerprint(
             scope: scope,
@@ -240,7 +315,9 @@ extension PayViewModel {
             mode: mode,
             target: target,
             payCurrencyCode: payCurrencyCode,
-            sourceCurrencyCode: sourceCurrencyCode
+            sourceCurrencyCode: sourceCurrencyCode,
+            settlementStrategy: settlementStrategy,
+            paymentChannel: paymentChannel
         )
         return executeIdempotencyStore.resolve(for: fingerprint)
     }

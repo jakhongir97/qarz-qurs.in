@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>04 MVP Prototypes</title>
+<style>
+:root { --bg:#090d15; --panel:#141d32; --stroke:#2f3b59; --text:#eef4ff; --muted:#aeb8d2; }
+* { box-sizing:border-box; }
+body { margin:0; background:radial-gradient(900px 420px at 80% -20%,#223a70 0,transparent 58%),var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',sans-serif; }
+main { max-width:1200px; margin:0 auto; padding:36px 30px 58px; }
+.card { border:1px solid var(--stroke); border-radius:16px; background:linear-gradient(180deg,#1a2741,#121a2b); padding:18px; margin-bottom:12px; }
+.row { display:grid; grid-template-columns:72px 1fr; gap:12px; align-items:center; }
+.badge { width:52px; height:52px; border-radius:14px; border:1px solid var(--stroke); display:grid; place-items:center; font-size:20px; background:#11192b; }
+.small { color:var(--muted); margin-top:4px; }
+</style>
+<script src="https://mcp.figma.com/mcp/html-to-design/capture.js" async></script>
+</head>
+<body>
+<main>
+  <h1>04 MVP Prototypes</h1>
+  <section class="card row"><div class="badge">1</div><div><b>Onboarding</b><div class="small">Welcome -> Phone -> OTP -> Profile -> Home</div></div></section>
+  <section class="card row"><div class="badge">2</div><div><b>Pair settlement</b><div class="small">Pair thread -> settle full/partial -> receipt</div></div></section>
+  <section class="card row"><div class="badge">3</div><div><b>Group settlement</b><div class="small">Group thread -> strategy switch -> payment plan</div></div></section>
+  <section class="card row"><div class="badge">4</div><div><b>Bundle lifecycle</b><div class="small">Create -> add items -> settle -> close</div></div></section>
+  <section class="card row"><div class="badge">5</div><div><b>Invite accept</b><div class="small">Token accept -> auth if needed -> auto-open joined context</div></div></section>
+  <section class="card row"><div class="badge">6</div><div><b>Activity and export</b><div class="small">Timeline -> reconciliation -> CSV/PDF export</div></div></section>
+</main>
+</body>
+</html>

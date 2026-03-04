@@ -40,3 +40,25 @@ Run this to verify the iOS endpoint surface is in sync with the latest Postman c
 *   `Core/`: Networking logic (`APIClient`) and utilities.
 *   `Models/`: Data models (`User`, `Group`, `Expense`, `Debt`).
 *   `Features/`: UI Views and ViewModels for Auth, Groups, Expenses, and Debts.
+
+## Design Source of Truth
+
+Figma file:
+- [WePay iOS - Current UI + MVP Flows](https://www.figma.com/design/CF85InWV23pOtIaHM4EcRF)
+
+Current lock package in repo:
+- `docs/wepay-business-flows-v1.md`
+- `docs/wepay-ia-page-map-v1.md`
+- `docs/wepay-wireframe-checklist-v1.md`
+- `docs/figma-handoff.md`
+- `docs/figma-screen-inventory.csv`
+- `output/figma/screenshots/20260304-181840/capture-manifest.csv`
+
+Regenerate inventory/tokens and canonical baseline capture:
+
+```bash
+python3 scripts/generate_figma_inventory.py
+python3 scripts/ensure_figma_inventory_states.py
+python3 scripts/export_figma_tokens.py
+python3 scripts/build_canonical_figma_capture.py --timestamp $(date +%Y%m%d-%H%M%S)
+```

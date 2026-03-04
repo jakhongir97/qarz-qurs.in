@@ -1,0 +1,796 @@
+{
+  "generatedAt": "2026-03-04T13:18:40Z",
+  "source": "/Users/jakhongirnematov/Desktop/WePayApp/Core/DesignSystem.swift",
+  "metricsSourceDirectories": [
+    "/Users/jakhongirnematov/Desktop/WePayApp/App",
+    "/Users/jakhongirnematov/Desktop/WePayApp/Core",
+    "/Users/jakhongirnematov/Desktop/WePayApp/Features"
+  ],
+  "colors": {
+    "AppColors": {
+      "accent": {
+        "swift": "brandBlue",
+        "kind": "alias",
+        "reference": "AppColors.brandBlue",
+        "hex": "#2C6BFF",
+        "alpha": 1.0
+      },
+      "background": {
+        "swift": "Color.black",
+        "kind": "solid",
+        "hex": "#000000",
+        "alpha": 1.0
+      },
+      "backgroundDark": {
+        "swift": "Color.black",
+        "kind": "solid",
+        "hex": "#000000",
+        "alpha": 1.0
+      },
+      "brandBlue": {
+        "swift": "Color(hex: \"2C6BFF\")",
+        "kind": "solid",
+        "hex": "#2C6BFF",
+        "alpha": 1.0
+      },
+      "brandBlueSoft": {
+        "swift": "Color(hex: \"5A8CFF\")",
+        "kind": "solid",
+        "hex": "#5A8CFF",
+        "alpha": 1.0
+      },
+      "cardDark": {
+        "swift": "Color.black",
+        "kind": "solid",
+        "hex": "#000000",
+        "alpha": 1.0
+      },
+      "error": {
+        "swift": "statusRed",
+        "kind": "alias",
+        "reference": "AppColors.statusRed",
+        "hex": "#DC2626",
+        "alpha": 1.0
+      },
+      "info": {
+        "swift": "brandBlueSoft",
+        "kind": "alias",
+        "reference": "AppColors.brandBlueSoft",
+        "hex": "#5A8CFF",
+        "alpha": 1.0
+      },
+      "muted": {
+        "swift": "textSecondary",
+        "kind": "alias",
+        "reference": "AppColors.textSecondary",
+        "hex": "#FFFFFF",
+        "alpha": 0.78
+      },
+      "mutedDark": {
+        "swift": "textSecondary",
+        "kind": "alias",
+        "reference": "AppColors.textSecondary",
+        "hex": "#FFFFFF",
+        "alpha": 0.78
+      },
+      "neutral400Base": {
+        "swift": "Color(hex: \"A1A1AA\")",
+        "kind": "solid",
+        "hex": "#A1A1AA",
+        "alpha": 1.0
+      },
+      "neutral500Base": {
+        "swift": "Color(hex: \"71717A\")",
+        "kind": "solid",
+        "hex": "#71717A",
+        "alpha": 1.0
+      },
+      "primary": {
+        "swift": "brandBlue",
+        "kind": "alias",
+        "reference": "AppColors.brandBlue",
+        "hex": "#2C6BFF",
+        "alpha": 1.0
+      },
+      "secondaryBackground": {
+        "swift": "Color.black",
+        "kind": "solid",
+        "hex": "#000000",
+        "alpha": 1.0
+      },
+      "statusBlue": {
+        "swift": "Color(hex: \"1D7BFF\")",
+        "kind": "solid",
+        "hex": "#1D7BFF",
+        "alpha": 1.0
+      },
+      "statusRed": {
+        "swift": "Color(hex: \"DC2626\")",
+        "kind": "solid",
+        "hex": "#DC2626",
+        "alpha": 1.0
+      },
+      "success": {
+        "swift": "statusBlue",
+        "kind": "alias",
+        "reference": "AppColors.statusBlue",
+        "hex": "#1D7BFF",
+        "alpha": 1.0
+      },
+      "surface": {
+        "swift": "Color.black",
+        "kind": "solid",
+        "hex": "#000000",
+        "alpha": 1.0
+      },
+      "surfaceHighlight": {
+        "swift": "Color.black",
+        "kind": "solid",
+        "hex": "#000000",
+        "alpha": 1.0
+      },
+      "tertiaryBackground": {
+        "swift": "Color.black",
+        "kind": "solid",
+        "hex": "#000000",
+        "alpha": 1.0
+      },
+      "textPrimary": {
+        "swift": "Color.white",
+        "kind": "solid",
+        "hex": "#FFFFFF",
+        "alpha": 1.0
+      },
+      "textSecondary": {
+        "swift": "Color.white.opacity(0.78)",
+        "kind": "solid",
+        "hex": "#FFFFFF",
+        "alpha": 0.78
+      },
+      "warning": {
+        "swift": "brandBlueSoft",
+        "kind": "alias",
+        "reference": "AppColors.brandBlueSoft",
+        "hex": "#5A8CFF",
+        "alpha": 1.0
+      },
+      "zinc400": {
+        "swift": "neutral400Base",
+        "kind": "alias",
+        "reference": "AppColors.neutral400Base",
+        "hex": "#A1A1AA",
+        "alpha": 1.0
+      },
+      "zinc500": {
+        "swift": "neutral500Base",
+        "kind": "alias",
+        "reference": "AppColors.neutral500Base",
+        "hex": "#71717A",
+        "alpha": 1.0
+      }
+    },
+    "OnboardingColors": {
+      "background": {
+        "swift": "AppColors.background",
+        "kind": "alias",
+        "reference": "AppColors.background",
+        "hex": "#000000",
+        "alpha": 1.0
+      },
+      "card": {
+        "swift": "AppColors.surface",
+        "kind": "alias",
+        "reference": "AppColors.surface",
+        "hex": "#000000",
+        "alpha": 1.0
+      },
+      "cardFocus": {
+        "swift": "AppColors.surfaceHighlight",
+        "kind": "alias",
+        "reference": "AppColors.surfaceHighlight",
+        "hex": "#000000",
+        "alpha": 1.0
+      },
+      "error": {
+        "swift": "AppColors.error",
+        "kind": "alias",
+        "reference": "AppColors.error",
+        "hex": "#DC2626",
+        "alpha": 1.0
+      },
+      "textPrimary": {
+        "swift": "Color.primary",
+        "kind": "dynamic",
+        "reason": "System semantic color"
+      },
+      "textSecondary": {
+        "swift": "Color( UIColor { traitCollection in traitCollection.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.62) : UIColor.black.withAlphaComponent(0.5) } )",
+        "kind": "dynamic",
+        "reason": "Trait-based UIColor bridge"
+      },
+      "textTertiary": {
+        "swift": "Color( UIColor { traitCollection in traitCollection.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.44) : UIColor.black.withAlphaComponent(0.34) } )",
+        "kind": "dynamic",
+        "reason": "Trait-based UIColor bridge"
+      }
+    },
+    "AuthFlowPalette": {
+      "background": {
+        "swift": "OnboardingColors.background",
+        "kind": "alias",
+        "reference": "OnboardingColors.background",
+        "hex": "#000000",
+        "alpha": 1.0
+      },
+      "backgroundAlt": {
+        "swift": "AppColors.secondaryBackground",
+        "kind": "alias",
+        "reference": "AppColors.secondaryBackground",
+        "hex": "#000000",
+        "alpha": 1.0
+      },
+      "card": {
+        "swift": "OnboardingColors.card",
+        "kind": "alias",
+        "reference": "OnboardingColors.card",
+        "hex": "#000000",
+        "alpha": 1.0
+      },
+      "cardFocus": {
+        "swift": "OnboardingColors.cardFocus",
+        "kind": "alias",
+        "reference": "OnboardingColors.cardFocus",
+        "hex": "#000000",
+        "alpha": 1.0
+      },
+      "textPrimary": {
+        "swift": "OnboardingColors.textPrimary",
+        "kind": "alias",
+        "reference": "OnboardingColors.textPrimary",
+        "resolved_kind": "dynamic"
+      },
+      "textSecondary": {
+        "swift": "OnboardingColors.textSecondary",
+        "kind": "alias",
+        "reference": "OnboardingColors.textSecondary",
+        "resolved_kind": "dynamic"
+      },
+      "textTertiary": {
+        "swift": "OnboardingColors.textTertiary",
+        "kind": "alias",
+        "reference": "OnboardingColors.textTertiary",
+        "resolved_kind": "dynamic"
+      }
+    }
+  },
+  "uiMetrics": {
+    "cornerRadiusValues": [
+      {
+        "value": 12,
+        "count": 39
+      },
+      {
+        "value": 16,
+        "count": 37
+      },
+      {
+        "value": 22,
+        "count": 28
+      },
+      {
+        "value": 20,
+        "count": 24
+      },
+      {
+        "value": 14,
+        "count": 16
+      },
+      {
+        "value": 18,
+        "count": 14
+      },
+      {
+        "value": 10,
+        "count": 10
+      },
+      {
+        "value": 24,
+        "count": 6
+      },
+      {
+        "value": 26,
+        "count": 5
+      },
+      {
+        "value": 6,
+        "count": 2
+      },
+      {
+        "value": 8,
+        "count": 2
+      },
+      {
+        "value": 34,
+        "count": 2
+      },
+      {
+        "value": 7,
+        "count": 1
+      },
+      {
+        "value": 11,
+        "count": 1
+      },
+      {
+        "value": 28,
+        "count": 1
+      }
+    ],
+    "spacingValues": [
+      {
+        "value": 10,
+        "count": 60
+      },
+      {
+        "value": 8,
+        "count": 53
+      },
+      {
+        "value": 12,
+        "count": 46
+      },
+      {
+        "value": 6,
+        "count": 22
+      },
+      {
+        "value": 16,
+        "count": 20
+      },
+      {
+        "value": 4,
+        "count": 16
+      },
+      {
+        "value": 0,
+        "count": 15
+      },
+      {
+        "value": 2,
+        "count": 13
+      },
+      {
+        "value": 14,
+        "count": 11
+      },
+      {
+        "value": 3,
+        "count": 5
+      },
+      {
+        "value": 5,
+        "count": 5
+      },
+      {
+        "value": 18,
+        "count": 4
+      },
+      {
+        "value": 20,
+        "count": 4
+      },
+      {
+        "value": 24,
+        "count": 4
+      },
+      {
+        "value": 9,
+        "count": 1
+      },
+      {
+        "value": 11,
+        "count": 1
+      },
+      {
+        "value": 32,
+        "count": 1
+      }
+    ],
+    "paddingValues": [
+      {
+        "value": 16,
+        "count": 52
+      },
+      {
+        "value": 12,
+        "count": 42
+      },
+      {
+        "value": 14,
+        "count": 41
+      },
+      {
+        "value": 4,
+        "count": 32
+      },
+      {
+        "value": 24,
+        "count": 28
+      },
+      {
+        "value": 10,
+        "count": 25
+      },
+      {
+        "value": 20,
+        "count": 24
+      },
+      {
+        "value": 8,
+        "count": 22
+      },
+      {
+        "value": 2,
+        "count": 13
+      },
+      {
+        "value": 6,
+        "count": 13
+      },
+      {
+        "value": 18,
+        "count": 8
+      },
+      {
+        "value": 5,
+        "count": 6
+      },
+      {
+        "value": 100,
+        "count": 5
+      },
+      {
+        "value": 7,
+        "count": 3
+      },
+      {
+        "value": 22,
+        "count": 3
+      },
+      {
+        "value": 28,
+        "count": 2
+      },
+      {
+        "value": 40,
+        "count": 2
+      },
+      {
+        "value": 11,
+        "count": 1
+      },
+      {
+        "value": 13,
+        "count": 1
+      },
+      {
+        "value": 15,
+        "count": 1
+      },
+      {
+        "value": 26,
+        "count": 1
+      },
+      {
+        "value": 30,
+        "count": 1
+      },
+      {
+        "value": 32,
+        "count": 1
+      },
+      {
+        "value": 110,
+        "count": 1
+      },
+      {
+        "value": 120,
+        "count": 1
+      }
+    ],
+    "fontStyles": [
+      {
+        "style": ".system(size: 13, weight: .medium)",
+        "count": 37
+      },
+      {
+        "style": ".system(size: 12, weight: .medium)",
+        "count": 35
+      },
+      {
+        "style": ".system(size: 12, weight: .semibold)",
+        "count": 29
+      },
+      {
+        "style": ".system(size: 11, weight: .bold)",
+        "count": 26
+      },
+      {
+        "style": ".system(size: 14, weight: .semibold)",
+        "count": 24
+      },
+      {
+        "style": ".system(size: 14, weight: .bold)",
+        "count": 22
+      },
+      {
+        "style": ".system(size: 16, weight: .bold)",
+        "count": 18
+      },
+      {
+        "style": ".system(size: 13, weight: .semibold)",
+        "count": 16
+      },
+      {
+        "style": ".system(size: 15, weight: .semibold)",
+        "count": 15
+      },
+      {
+        "style": ".system(size: 15, weight: .bold)",
+        "count": 12
+      },
+      {
+        "style": ".footnote",
+        "count": 11
+      },
+      {
+        "style": ".system(size: 10, weight: .bold)",
+        "count": 11
+      },
+      {
+        "style": ".system(size: 16, weight: .semibold)",
+        "count": 11
+      },
+      {
+        "style": ".system(size: 9, weight: .bold)",
+        "count": 11
+      },
+      {
+        "style": ".system(size: 13, weight: .bold)",
+        "count": 10
+      },
+      {
+        "style": ".system(size: 18, weight: .bold)",
+        "count": 10
+      },
+      {
+        "style": ".system(size: 12, weight: .bold)",
+        "count": 9
+      },
+      {
+        "style": ".system(size: 11, weight: .medium)",
+        "count": 8
+      },
+      {
+        "style": ".caption",
+        "count": 7
+      },
+      {
+        "style": ".subheadline",
+        "count": 6
+      },
+      {
+        "style": ".system(size: 16, weight: .medium)",
+        "count": 6
+      },
+      {
+        "style": ".system(size: 17, weight: .bold)",
+        "count": 6
+      },
+      {
+        "style": ".system(size: 20, weight: .bold)",
+        "count": 6
+      },
+      {
+        "style": ".system(size: 24, weight: .bold)",
+        "count": 6
+      },
+      {
+        "style": ".body",
+        "count": 5
+      },
+      {
+        "style": ".system(size: 11, weight: .semibold)",
+        "count": 5
+      },
+      {
+        "style": ".system(size: 28, weight: .bold)",
+        "count": 5
+      },
+      {
+        "style": ".system(size: 11, weight: .bold, design: .rounded)",
+        "count": 4
+      },
+      {
+        "style": ".system(size: 17, weight: .medium)",
+        "count": 4
+      },
+      {
+        "style": ".system(size: 18, weight: .semibold)",
+        "count": 4
+      },
+      {
+        "style": ".system(size: 23, weight: .bold)",
+        "count": 4
+      },
+      {
+        "style": ".system(size: 10, weight: .semibold)",
+        "count": 3
+      },
+      {
+        "style": ".system(size: 14, weight: .medium)",
+        "count": 3
+      },
+      {
+        "style": ".system(size: 17, weight: .semibold)",
+        "count": 3
+      },
+      {
+        "style": ".system(size: 22, weight: .bold)",
+        "count": 3
+      },
+      {
+        "style": ".system(size: fontSize, weight: .heavy, design: .rounded)",
+        "count": 3
+      },
+      {
+        "style": ".system(size: 19, weight: .semibold)",
+        "count": 2
+      },
+      {
+        "style": ".system(size: 19, weight: .semibold, design: .rounded)",
+        "count": 2
+      },
+      {
+        "style": ".system(size: 32, weight: .bold)",
+        "count": 2
+      },
+      {
+        "style": ".system(size: 8, weight: .bold)",
+        "count": 2
+      },
+      {
+        "style": ".caption2",
+        "count": 1
+      },
+      {
+        "style": ".headline",
+        "count": 1
+      },
+      {
+        "style": ".system(size: 10, weight: .heavy, design: .rounded)",
+        "count": 1
+      },
+      {
+        "style": ".system(size: 13, weight: .heavy, design: .rounded)",
+        "count": 1
+      },
+      {
+        "style": ".system(size: 14)",
+        "count": 1
+      },
+      {
+        "style": ".system(size: 15, weight: .black)",
+        "count": 1
+      },
+      {
+        "style": ".system(size: 15, weight: .bold, design: .rounded)",
+        "count": 1
+      },
+      {
+        "style": ".system(size: 15, weight: .medium)",
+        "count": 1
+      },
+      {
+        "style": ".system(size: 15, weight: .semibold, design: .rounded)",
+        "count": 1
+      },
+      {
+        "style": ".system(size: 16, weight: .bold, design: .rounded)",
+        "count": 1
+      },
+      {
+        "style": ".system(size: 16, weight: .heavy, design: .rounded)",
+        "count": 1
+      },
+      {
+        "style": ".system(size: 16, weight: .regular)",
+        "count": 1
+      },
+      {
+        "style": ".system(size: 18, weight: .black, design: .rounded)",
+        "count": 1
+      },
+      {
+        "style": ".system(size: 18, weight: .bold, design: .rounded)",
+        "count": 1
+      },
+      {
+        "style": ".system(size: 19, weight: .bold)",
+        "count": 1
+      },
+      {
+        "style": ".system(size: 20, weight: .black)",
+        "count": 1
+      },
+      {
+        "style": ".system(size: 20, weight: .bold, design: .rounded)",
+        "count": 1
+      },
+      {
+        "style": ".system(size: 20, weight: .semibold)",
+        "count": 1
+      },
+      {
+        "style": ".system(size: 20, weight: .semibold, design: .rounded)",
+        "count": 1
+      },
+      {
+        "style": ".system(size: 24)",
+        "count": 1
+      },
+      {
+        "style": ".system(size: 24, weight: .bold, design: .rounded)",
+        "count": 1
+      },
+      {
+        "style": ".system(size: 26, weight: .bold)",
+        "count": 1
+      },
+      {
+        "style": ".system(size: 26, weight: .semibold, design: .rounded)",
+        "count": 1
+      },
+      {
+        "style": ".system(size: 28, weight: .heavy, design: .rounded)",
+        "count": 1
+      },
+      {
+        "style": ".system(size: 28, weight: .semibold)",
+        "count": 1
+      },
+      {
+        "style": ".system(size: 30, weight: .bold, design: .rounded)",
+        "count": 1
+      },
+      {
+        "style": ".system(size: 32, weight: .semibold)",
+        "count": 1
+      },
+      {
+        "style": ".system(size: 42, weight: .bold)",
+        "count": 1
+      },
+      {
+        "style": ".system(size: 50, weight: .heavy, design: .rounded)",
+        "count": 1
+      },
+      {
+        "style": ".system(size: metrics.isCompactHeight ? 24 : 28, weight: .semibold)",
+        "count": 1
+      },
+      {
+        "style": ".system(size: metrics.subtitleSize, weight: .medium)",
+        "count": 1
+      },
+      {
+        "style": ".system(size: metrics.titleSize, weight: .heavy, design: .rounded)",
+        "count": 1
+      },
+      {
+        "style": ".title2",
+        "count": 1
+      }
+    ]
+  }
+}

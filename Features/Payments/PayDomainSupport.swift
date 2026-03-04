@@ -7,6 +7,8 @@ struct ExecuteRequestFingerprint: Hashable {
     let target: PayTarget?
     let payCurrencyCode: String?
     let sourceCurrencyCode: String?
+    let settlementStrategy: SettlementStrategy
+    let paymentChannel: PaymentChannel
 }
 
 struct ExecuteIdempotencyStore {

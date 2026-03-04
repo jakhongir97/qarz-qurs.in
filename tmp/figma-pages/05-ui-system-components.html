@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>05 UI System - Components Board</title>
+<style>
+:root {
+  --bg:#0b0f18;
+  --panel:#151d30;
+  --panel-2:#101726;
+  --stroke:#2c3853;
+  --text:#f2f6ff;
+  --muted:#a8b4cf;
+  --primary:#4f8cff;
+  --primary-pressed:#3f7aeb;
+  --success:#1fb875;
+  --warning:#f3a93a;
+  --error:#ff4b57;
+  --chip:#0f2248;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;
+  font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',sans-serif;
+  background:radial-gradient(1100px 520px at 100% -18%,#203763 0,transparent 60%),var(--bg);
+  color:var(--text);
+}
+main{max-width:1500px;margin:0 auto;padding:32px 24px 56px}
+h1{margin:0 0 8px;font-size:34px}
+.sub{margin:0 0 18px;color:var(--muted)}
+.section{background:linear-gradient(180deg,var(--panel),var(--panel-2));border:1px solid var(--stroke);border-radius:16px;padding:16px;margin-bottom:14px}
+.section h2{margin:0 0 12px;font-size:20px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start}
+.btn{display:inline-flex;align-items:center;justify-content:center;height:44px;padding:0 16px;border-radius:12px;font-weight:700;font-size:16px;border:1px solid transparent;min-width:140px}
+.btn.primary{background:var(--primary);color:#fff}
+.btn.primary.pressed{background:var(--primary-pressed)}
+.btn.secondary{background:transparent;border-color:#506087;color:#dbe6ff}
+.btn.tertiary{background:#223251;color:#dbe6ff}
+.btn.loading{background:#365d9f;color:#b8ceff}
+.btn.disabled{background:#2a3246;color:#7784a5}
+.nav{width:360px;border:1px solid var(--stroke);border-radius:18px;background:#0f1627;padding:10px 12px;display:flex;align-items:center;justify-content:space-between}
+.nav .title{font-weight:700}
+.tabbar{width:390px;background:rgba(255,255,255,.06);border:1px solid var(--stroke);border-radius:28px;padding:8px;display:flex;gap:8px}
+.tab{flex:1;text-align:center;padding:10px 6px;border-radius:20px;color:#d8e4ff;font-weight:700;font-size:14px}
+.tab.active{background:#2b3347;color:#56a2ff}
+.card{width:360px;border:1px solid var(--stroke);border-radius:20px;background:#0f1627;padding:14px;display:flex;gap:12px;align-items:center}
+.avatar{width:52px;height:52px;border-radius:50%;background:#112449;border:1px solid #33589c;display:grid;place-items:center;font-weight:800}
+.card .meta{flex:1}
+.card .meta .name{font-size:28px;line-height:1.1;margin:0 0 4px;font-weight:700}
+.card .meta .line{font-size:14px;color:var(--muted);font-weight:600}
+.badge{display:inline-flex;height:34px;padding:0 14px;border-radius:999px;background:var(--chip);align-items:center;justify-content:center;color:#5ea3ff;border:1px solid #2f4775;font-size:13px;font-weight:800;letter-spacing:.12em}
+.amount{font-size:30px;font-weight:800}
+.amount.success{color:var(--success)}
+.amount.error{color:var(--error)}
+.amount.warning{color:var(--warning)}
+.list{display:grid;gap:10px}
+.state{width:280px;border:1px solid var(--stroke);border-radius:14px;padding:12px;background:#0d1424}
+.state h3{margin:0 0 6px;font-size:15px}
+.skel{height:10px;border-radius:999px;background:#24324f;margin:8px 0}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{padding:6px 10px;border-radius:999px;border:1px solid var(--stroke);font-size:12px;color:#c9d8f9;background:#111a2c}
+.table{width:100%;border-collapse:collapse}
+.table th,.table td{padding:9px 8px;border-bottom:1px solid #2a3551;text-align:left;font-size:14px}
+.table td{color:#d7e2fa}
+.notice{font-size:13px;color:var(--muted)}
+</style>
+<script src="https://mcp.figma.com/mcp/html-to-design/capture.js" async></script>
+</head>
+<body>
+<main>
+  <h1>05 UI System - Components Board</h1>
+  <p class="sub">Editable baseline components for WePay iOS native interface, with MVP states and accessibility variants.</p>
+
+  <section class="section">
+    <h2>Navigation</h2>
+    <div class="row">
+      <div class="nav"><span>←</span><span class="title">Pair Chat</span><span>⋯</span></div>
+      <div class="nav"><span>Cancel</span><span class="title">Settle</span><span>Done</span></div>
+      <div class="tabbar">
+        <div class="tab">Home</div>
+        <div class="tab active">Chats</div>
+        <div class="tab">Activity</div>
+        <div class="tab">Profile</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>Buttons</h2>
+    <div class="row">
+      <div class="btn primary">Primary</div>
+      <div class="btn primary pressed">Primary Pressed</div>
+      <div class="btn secondary">Secondary</div>
+      <div class="btn tertiary">Tertiary</div>
+      <div class="btn loading">Loading…</div>
+      <div class="btn disabled">Disabled</div>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>Conversation Cells and Badges</h2>
+    <div class="row">
+      <article class="card">
+        <div class="avatar">AN</div>
+        <div class="meta">
+          <p class="name">Axadjon Nematov</p>
+          <p class="line" style="color:var(--error)">You owe $700 • You get 1 100 000 so'm</p>
+        </div>
+        <span class="badge">PAIR</span>
+      </article>
+      <article class="card">
+        <div class="avatar">JI</div>
+        <div class="meta">
+          <p class="name">Jamshiddin Ismailov</p>
+          <p class="line" style="color:var(--error)">You owe $700 + 1 200 000 so'm</p>
+        </div>
+        <span class="badge">PAIR</span>
+      </article>
+      <article class="card">
+        <div class="avatar">D</div>
+        <div class="meta">
+          <p class="name">Dota</p>
+          <p class="line" style="color:#4f8cff">You get 50 000 000 so'm</p>
+        </div>
+        <span class="badge">GROUP</span>
+      </article>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>Amount Displays and Status Badges</h2>
+    <div class="row">
+      <div class="state"><h3>Amount / Owed</h3><div class="amount error">-$2 200</div><div class="chips"><span class="chip">You owe</span><span class="chip">Unsettled</span></div></div>
+      <div class="state"><h3>Amount / Owed To You</h3><div class="amount success">+$1 450</div><div class="chips"><span class="chip">You are owed</span><span class="chip">Unsettled</span></div></div>
+      <div class="state"><h3>Amount / Pending</h3><div class="amount warning">Pending</div><div class="chips"><span class="chip">Processing</span><span class="chip">Retry available</span></div></div>
+      <div class="state"><h3>Amount / Settled</h3><div class="amount" style="color:#d6e4ff">Settled</div><div class="chips"><span class="chip">Closed</span><span class="chip">Immutable</span></div></div>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>Payment Cards</h2>
+    <table class="table">
+      <thead><tr><th>Card</th><th>Fields</th><th>States</th></tr></thead>
+      <tbody>
+        <tr><td>Settle suggestion</td><td>strategy, who pays whom, amount</td><td>default, recalculating</td></tr>
+        <tr><td>Method select</td><td>apple pay, redirect, direct, cash_offline</td><td>enabled, unavailable</td></tr>
+        <tr><td>Review</td><td>allocations, FX lock, confirmation</td><td>valid, blocked</td></tr>
+        <tr><td>Receipt</td><td>status, payment id, linked obligations</td><td>success, pending, failure</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="section">
+    <h2>Universal Screen States</h2>
+    <div class="row">
+      <div class="state"><h3>Loading</h3><div class="skel"></div><div class="skel" style="width:84%"></div><div class="skel" style="width:62%"></div></div>
+      <div class="state"><h3>Empty</h3><p class="notice">No records yet. Start by creating expense/debt.</p></div>
+      <div class="state"><h3>Error</h3><p class="notice">Could not load data. Retry.</p></div>
+      <div class="state"><h3>Modal</h3><p class="notice">Blocking confirmation for irreversible action.</p></div>
+      <div class="state"><h3>Keyboard</h3><p class="notice">Form fields repositioned above keyboard.</p></div>
+      <div class="state"><h3>Success</h3><p class="notice">Payment succeeded and ledger updated.</p></div>
+      <div class="state"><h3>Failure</h3><p class="notice">Payment failed. Retry or change method.</p></div>
+      <div class="state"><h3>Pending</h3><p class="notice">Payment processing. Reconciliation available.</p></div>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>Accessibility Variants</h2>
+    <div class="row">
+      <div class="state" style="width:460px">
+        <h3>Large Dynamic Type</h3>
+        <p style="font-size:22px;line-height:1.25;margin:6px 0 0">You owe $2 200 + 1 500 000 so'm</p>
+      </div>
+      <div class="state" style="width:460px">
+        <h3>Reduce Motion Safe</h3>
+        <p class="notice">No critical status transition relies on motion-only signal.</p>
+      </div>
+    </div>
+  </section>
+</main>
+</body>
+</html>

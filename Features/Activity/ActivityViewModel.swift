@@ -12,6 +12,7 @@ class ActivityViewModel: ObservableObject {
     @Published var isLoading = false
     @Published var isLoadingMore = false
     @Published var errorMessage: String?
+    @Published var exportErrorMessage: String?
 
     private let apiClient: APIClient
     private let balancesRepository: MeBalancesRepository
@@ -183,6 +184,53 @@ class ActivityViewModel: ObservableObject {
         itemByObligationID[obligationID]
     }
 
+    func exportActivity(
+        format: ActivityExportFormat,
+        contextType: ActivityExportContextType? = nil,
+        contextId: Int? = nil,
+        dateFrom: String? = nil,
+        dateTo: String? = nil
+    ) async -> URL? {
+        exportErrorMessage = nil
+
+        do {
+            let endpoint: APIEndpoints.Path
+            switch format {
+            case .csv:
+                endpoint = .activityExportCSV(
+                    contextType: contextType,
+                    contextId: contextId,
+                    dateFrom: dateFrom,
+                    dateTo: dateTo
+                )
+            case .pdf:
+                endpoint = .activityExportPDF(
+                    contextType: contextType,
+                    contextId: contextId,
+                    dateFrom: dateFrom,
+                    dateTo: dateTo
+                )
+            }
+
+            let data = try await apiClient.requestData(endpoint)
+            guard !data.isEmpty else {
+                exportErrorMessage = "Export returned an empty file."
+                return nil
+            }
+
+            let timestamp = Self.exportFileTimestampFormatter.string(from: Date())
+            let fileName = "activity-export-\(timestamp).\(format.fileExtension)"
+            let destinationURL = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
+            try data.write(to: destinationURL, options: .atomic)
+            Analytics.track("activity_exported", properties: ["export_format": format.rawValue])
+            return destinationURL
+        } catch {
+            exportErrorMessage = ErrorMessageResolver.readableMessage(for: error)
+            Analytics.track("activity_export_failed", properties: ["export_format": format.rawValue])
+            return nil
+        }
+    }
+
     private func makeSections(from obligations: [Obligation]) -> [ActivitySection] {
         let calendar = Calendar.current
         var grouped: [Date: [(obligation: Obligation, createdAt: Date)]] = [:]
@@ -212,5 +260,26 @@ class ActivityViewModel: ObservableObject {
         if date == Date.distantPast { return "unknown_date".localized }
 
         return DateParser.shortDateLabel(from: date)
+    }
+
+    private static let exportFileTimestampFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        return formatter
+    }()
+}
+
+enum ActivityExportFormat: String {
+    case csv
+    case pdf
+
+    var fileExtension: String {
+        switch self {
+        case .csv:
+            return "csv"
+        case .pdf:
+            return "pdf"
+        }
     }
 }

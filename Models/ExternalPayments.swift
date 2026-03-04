@@ -23,6 +23,7 @@ struct PaymentIntentRequest: Encodable {
     let target: PayTarget?
     let payCurrencyCode: String?
     let sourceCurrencyCode: String?
+    let settlementStrategy: SettlementStrategy?
 
     enum CodingKeys: String, CodingKey {
         case method, mode, target
@@ -31,6 +32,29 @@ struct PaymentIntentRequest: Encodable {
         case amount
         case payCurrencyCode = "pay_currency_code"
         case sourceCurrencyCode = "source_currency_code"
+        case settlementStrategy = "settlement_strategy"
+    }
+
+    init(
+        method: ExternalPaymentMethod,
+        scopeType: PayScopeType,
+        scopeId: Int,
+        amount: Int,
+        mode: PayMode,
+        target: PayTarget?,
+        payCurrencyCode: String?,
+        sourceCurrencyCode: String?,
+        settlementStrategy: SettlementStrategy? = nil
+    ) {
+        self.method = method
+        self.scopeType = scopeType
+        self.scopeId = scopeId
+        self.amount = amount
+        self.mode = mode
+        self.target = target
+        self.payCurrencyCode = payCurrencyCode
+        self.sourceCurrencyCode = sourceCurrencyCode
+        self.settlementStrategy = settlementStrategy
     }
 
     func encode(to encoder: Encoder) throws {
@@ -43,6 +67,7 @@ struct PaymentIntentRequest: Encodable {
         try container.encodeIfPresent(target, forKey: .target)
         try container.encodeIfPresent(payCurrencyCode, forKey: .payCurrencyCode)
         try container.encodeIfPresent(sourceCurrencyCode, forKey: .sourceCurrencyCode)
+        try container.encodeIfPresent(settlementStrategy, forKey: .settlementStrategy)
     }
 }
 
@@ -54,6 +79,7 @@ struct ApplePayIntentRequest: Encodable {
     let target: PayTarget?
     let payCurrencyCode: String?
     let sourceCurrencyCode: String?
+    let settlementStrategy: SettlementStrategy?
 
     enum CodingKeys: String, CodingKey {
         case mode, target
@@ -62,6 +88,27 @@ struct ApplePayIntentRequest: Encodable {
         case amount
         case payCurrencyCode = "pay_currency_code"
         case sourceCurrencyCode = "source_currency_code"
+        case settlementStrategy = "settlement_strategy"
+    }
+
+    init(
+        scopeType: PayScopeType,
+        scopeId: Int,
+        amount: Int,
+        mode: PayMode,
+        target: PayTarget?,
+        payCurrencyCode: String?,
+        sourceCurrencyCode: String?,
+        settlementStrategy: SettlementStrategy? = nil
+    ) {
+        self.scopeType = scopeType
+        self.scopeId = scopeId
+        self.amount = amount
+        self.mode = mode
+        self.target = target
+        self.payCurrencyCode = payCurrencyCode
+        self.sourceCurrencyCode = sourceCurrencyCode
+        self.settlementStrategy = settlementStrategy
     }
 
     func encode(to encoder: Encoder) throws {
@@ -73,6 +120,7 @@ struct ApplePayIntentRequest: Encodable {
         try container.encodeIfPresent(target, forKey: .target)
         try container.encodeIfPresent(payCurrencyCode, forKey: .payCurrencyCode)
         try container.encodeIfPresent(sourceCurrencyCode, forKey: .sourceCurrencyCode)
+        try container.encodeIfPresent(settlementStrategy, forKey: .settlementStrategy)
     }
 }
 

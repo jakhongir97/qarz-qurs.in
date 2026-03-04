@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>05 UI System</title>
+<style>
+:root { --bg:#0a0e18; --panel:#151f35; --stroke:#304061; --text:#f0f6ff; --muted:#a8b4d0; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',sans-serif; }
+main { max-width:1220px; margin:0 auto; padding:36px 28px 60px; }
+.grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.card { border:1px solid var(--stroke); border-radius:16px; background:linear-gradient(180deg,#1b2843,#131c2f); padding:16px; }
+.code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; color:#dce8ff; font-size:13px; }
+li { margin:7px 0; }
+</style>
+<script src="https://mcp.figma.com/mcp/html-to-design/capture.js" async></script>
+</head>
+<body>
+<main>
+  <h1>05 UI System</h1>
+  <div class="grid">
+    <section class="card">
+      <h3>Variables and tokens</h3>
+      <ul>
+        <li><span class="code">output/figma/design-tokens.json</span> as source export.</li>
+        <li>Semantic color tokens, typography, spacing, radii.</li>
+        <li>Dynamic Type-safe text styles and state semantics.</li>
+      </ul>
+    </section>
+    <section class="card">
+      <h3>Core components</h3>
+      <ul>
+        <li>Navigation bars, tab bar, sheet headers.</li>
+        <li>Buttons: primary/secondary/tertiary/loading/disabled.</li>
+        <li>Context cells and transaction cards.</li>
+        <li>Status badges and amount displays (non-color cues).</li>
+        <li>Split rows, empty/error/skeleton states, receipt blocks.</li>
+      </ul>
+    </section>
+    <section class="card">
+      <h3>Variants</h3>
+      <ul>
+        <li>State variants: default, loading, empty, error, modal, keyboard, success, failure, pending.</li>
+        <li>Accessibility variants: large Dynamic Type, Reduce Motion-safe transitions.</li>
+      </ul>
+    </section>
+    <section class="card">
+      <h3>Naming rule</h3>
+      <p class="code">tab-context-screen-state-theme</p>
+      <p>All frames and prototype nodes must use this format for inventory traceability.</p>
+    </section>
+  </div>
+</main>
+</body>
+</html>

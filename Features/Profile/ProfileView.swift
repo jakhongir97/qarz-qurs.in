@@ -94,37 +94,6 @@ struct ProfileView: View {
                 }
             }
 
-            Section("section_quick_actions".localized) {
-                NavigationLink(destination: EditNameView()) {
-                    SettingsLabelRow(
-                        icon: "person.crop.circle.fill",
-                        title: "action_edit_name".localized,
-                        subtitle: "subtitle_update_display".localized,
-                        iconColor: AppColors.primary
-                    )
-                }
-
-                NavigationLink(destination: ContactsView()) {
-                    SettingsLabelRow(
-                        icon: "person.2.fill",
-                        title: "action_contacts".localized,
-                        subtitle: "subtitle_find_friends".localized,
-                        iconColor: AppColors.primary
-                    )
-                }
-
-#if DEBUG
-                NavigationLink(destination: APIToolsView()) {
-                    SettingsLabelRow(
-                        icon: "network",
-                        title: "api_tools_title".localized,
-                        subtitle: "subtitle_endpoints_check".localized,
-                        iconColor: AppColors.primary
-                    )
-                }
-#endif
-            }
-
             Section("section_appearance".localized) {
                 LabeledContent("theme_title".localized) {
                     Picker("theme_title".localized, selection: appThemeBinding) {

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>04 MVP Prototypes - Flow Board</title>
+<style>
+:root{
+  --bg:#0b0f18;
+  --panel:#15203a;
+  --stroke:#314363;
+  --text:#eff4ff;
+  --muted:#a7b5d1;
+  --accent:#5d9dff;
+  --ok:#22ba7b;
+  --warn:#f3ae41;
+  --err:#ff5260;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',sans-serif;background:radial-gradient(1200px 520px at 85% -20%,#244070 0,transparent 60%),var(--bg);color:var(--text)}
+main{max-width:1520px;margin:0 auto;padding:30px 22px 56px}
+h1{margin:0 0 10px;font-size:34px}
+.sub{margin:0 0 16px;color:var(--muted)}
+.flow{background:linear-gradient(180deg,#182746,#131f39);border:1px solid var(--stroke);border-radius:16px;padding:14px;margin-bottom:12px}
+.flow h2{margin:0 0 10px;font-size:21px}
+.line{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.step{min-width:170px;padding:10px 12px;border-radius:12px;border:1px solid #3a4f77;background:#111a30;font-size:14px;font-weight:700}
+.arrow{font-size:18px;color:var(--accent)}
+.state{display:inline-flex;padding:6px 10px;border-radius:999px;border:1px solid var(--stroke);font-size:12px;font-weight:700;margin-right:8px}
+.state.ok{color:var(--ok)}
+.state.warn{color:var(--warn)}
+.state.err{color:var(--err)}
+.note{margin-top:10px;color:var(--muted);font-size:13px}
+</style>
+<script src="https://mcp.figma.com/mcp/html-to-design/capture.js" async></script>
+</head>
+<body>
+<main>
+  <h1>04 MVP Prototypes - Flow Board</h1>
+  <p class="sub">Deterministic happy/failure routing map for six required MVP prototype journeys.</p>
+
+  <section class="flow">
+    <h2>1) Onboarding end-to-end</h2>
+    <div class="line">
+      <div class="step">Welcome</div><div class="arrow">→</div>
+      <div class="step">Phone Entry</div><div class="arrow">→</div>
+      <div class="step">OTP Verify</div><div class="arrow">→</div>
+      <div class="step">Profile Setup</div><div class="arrow">→</div>
+      <div class="step">Home</div>
+    </div>
+    <p class="note"><span class="state err">Failure</span>Invalid/expired OTP -> inline error -> resend -> retry -> continue.</p>
+  </section>
+
+  <section class="flow">
+    <h2>2) Pair settlement (full + partial)</h2>
+    <div class="line">
+      <div class="step">Pair Thread</div><div class="arrow">→</div>
+      <div class="step">Settle CTA</div><div class="arrow">→</div>
+      <div class="step">Amount (Full/Partial)</div><div class="arrow">→</div>
+      <div class="step">Method</div><div class="arrow">→</div>
+      <div class="step">Review</div><div class="arrow">→</div>
+      <div class="step">Receipt</div>
+    </div>
+    <p class="note"><span class="state warn">Pending</span>Processing timeout -> pending -> return to thread with reconciliation hint.</p>
+  </section>
+
+  <section class="flow">
+    <h2>3) Group settlement with strategy switch</h2>
+    <div class="line">
+      <div class="step">Group Thread</div><div class="arrow">→</div>
+      <div class="step">Settle Group</div><div class="arrow">→</div>
+      <div class="step">Strategy: Simplified/Pairwise</div><div class="arrow">→</div>
+      <div class="step">Plan Preview</div><div class="arrow">→</div>
+      <div class="step">Payment(s)</div><div class="arrow">→</div>
+      <div class="step">Updated Balances</div>
+    </div>
+    <p class="note"><span class="state ok">Invariant</span>Strategy changes payment graph only, never total settlement amount.</p>
+  </section>
+
+  <section class="flow">
+    <h2>4) Bundle lifecycle</h2>
+    <div class="line">
+      <div class="step">Create Bundle</div><div class="arrow">→</div>
+      <div class="step">Add Items</div><div class="arrow">→</div>
+      <div class="step">Finalize Items</div><div class="arrow">→</div>
+      <div class="step">Settle Bundle</div><div class="arrow">→</div>
+      <div class="step">Close / Archive</div>
+    </div>
+    <p class="note"><span class="state err">Policy</span>If unsettled items remain, close action requires explicit confirmation path.</p>
+  </section>
+
+  <section class="flow">
+    <h2>5) Invite accept token flow</h2>
+    <div class="line">
+      <div class="step">Invite Link Open</div><div class="arrow">→</div>
+      <div class="step">Auth (if needed)</div><div class="arrow">→</div>
+      <div class="step">POST /invites/accept</div><div class="arrow">→</div>
+      <div class="step">Context Response</div><div class="arrow">→</div>
+      <div class="step">Auto-open Pair/Group</div>
+    </div>
+    <p class="note"><span class="state ok">Deterministic</span>Navigation uses server response `context_type` + `context_id`.</p>
+  </section>
+
+  <section class="flow">
+    <h2>6) Activity + reconciliation + export</h2>
+    <div class="line">
+      <div class="step">Activity Feed</div><div class="arrow">→</div>
+      <div class="step">Item Detail</div><div class="arrow">→</div>
+      <div class="step">Reconciliation</div><div class="arrow">→</div>
+      <div class="step">Export (CSV/PDF)</div><div class="arrow">→</div>
+      <div class="step">Share/Download</div>
+    </div>
+    <p class="note"><span class="state err">Failure</span>Export error -> inline reason + retry; no silent drop.</p>
+  </section>
+</main>
+</body>
+</html>

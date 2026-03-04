@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>06 Accessibility + QA</title>
+<style>
+:root { --bg:#0b0f18; --panel:#162038; --stroke:#31405f; --text:#eef4ff; --muted:#a8b4cf; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',sans-serif; }
+main { max-width:1200px; margin:0 auto; padding:34px 28px 58px; }
+.grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.card { border:1px solid var(--stroke); border-radius:16px; background:linear-gradient(180deg,#1a2844,#121b2f); padding:16px; }
+li { margin:7px 0; }
+</style>
+<script src="https://mcp.figma.com/mcp/html-to-design/capture.js" async></script>
+</head>
+<body>
+<main>
+  <h1>06 Accessibility + QA</h1>
+  <div class="grid">
+    <section class="card">
+      <h3>Accessibility gates</h3>
+      <ul>
+        <li>44x44pt minimum touch targets.</li>
+        <li>WCAG AA contrast and non-color status meaning.</li>
+        <li>VoiceOver labels for key finance actions.</li>
+        <li>Dynamic Type with no clipping/overlap.</li>
+      </ul>
+    </section>
+    <section class="card">
+      <h3>Flow correctness</h3>
+      <ul>
+        <li>No dead-end prototype paths.</li>
+        <li>Every failure route has deterministic recovery.</li>
+        <li>Lifecycle transitions match locked business rules.</li>
+      </ul>
+    </section>
+    <section class="card">
+      <h3>Finance policy checks</h3>
+      <ul>
+        <li>Finalized records immutable, adjustments only.</li>
+        <li>Strategy switch preserves totals.</li>
+        <li>Cash-offline records include payer/payee and allocations.</li>
+        <li>Debt cancel permission and reason enforcement.</li>
+      </ul>
+    </section>
+    <section class="card">
+      <h3>Auditability checks</h3>
+      <ul>
+        <li>Activity timeline immutable and linked.</li>
+        <li>Reconciliation explanation deterministic.</li>
+        <li>CSV/PDF exports include expected filters.</li>
+      </ul>
+    </section>
+  </div>
+</main>
+</body>
+</html>

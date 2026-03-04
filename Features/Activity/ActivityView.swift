@@ -1,9 +1,12 @@
 import SwiftUI
+import UIKit
 
 struct ActivityView: View {
     @StateObject private var viewModel = ActivityViewModel()
     @State private var selectedFilter: ActivityFilter = .all
     @State private var quickPayRequest: ActivityQuickPayRequest?
+    @State private var isExporting = false
+    @State private var exportItem: ActivityExportShareItem?
     @Environment(\.colorScheme) private var colorScheme
 
     private enum ActivityFilter: String, CaseIterable, Identifiable {
@@ -34,17 +37,7 @@ struct ActivityView: View {
     }
 
     private var summaryCounts: ActivitySummaryCounts {
-        var counts = ActivitySummaryCounts()
-
-        for obligation in viewModel.obligations {
-            counts.total += 1
-            if obligation.status == .open {
-                counts.open += 1
-            }
-        }
-
-        counts.settled = max(counts.total - counts.open, 0)
-        return counts
+        ActivitySummaryCounts.make(from: viewModel.obligations)
     }
 
     private var filteredSections: [ActivityViewModel.ActivitySection] {
@@ -69,6 +62,8 @@ struct ActivityView: View {
     }
 
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
         ZStack {
             ChatBackground()
 
@@ -83,10 +78,37 @@ struct ActivityView: View {
             }
         }
         .navigationTitle("activity_title".localized)
-        .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarColorScheme(colorScheme, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button {
+                        Task { await exportActivity(.csv) }
+                    } label: {
+                        Label("Export CSV", systemImage: "tablecells")
+                    }
+
+                    Button {
+                        Task { await exportActivity(.pdf) }
+                    } label: {
+                        Label("Export PDF", systemImage: "doc.richtext")
+                    }
+                } label: {
+                    if isExporting {
+                        ProgressView()
+                            .tint(.primary)
+                    } else {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(palette.textSecondary)
+                    }
+                }
+                .disabled(isExporting)
+            }
+        }
         .task {
+            guard viewModel.obligations.isEmpty else { return }
             await viewModel.fetchObligations(forceRefresh: false)
         }
         .refreshable {
@@ -105,10 +127,14 @@ struct ActivityView: View {
                 defaultSourceCurrencyCode: request.defaultSourceCurrencyCode
             )
         }
+        .sheet(item: $exportItem) { item in
+            ActivityShareSheet(items: [item.fileURL])
+        }
     }
 
     private var headerSection: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
+        let counts = summaryCounts
 
         return VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 12) {
@@ -119,23 +145,19 @@ struct ActivityView: View {
 
                     Image(systemName: "waveform.path.ecg")
                         .font(.system(size: 20, weight: .bold))
-                        .foregroundStyle(AppColors.info)
+                        .foregroundStyle(AppColors.primary)
                 }
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("activity_title".localized)
-                        .font(.system(size: 28, weight: .heavy, design: .rounded))
-                        .foregroundStyle(.primary)
-
+                VStack(alignment: .leading, spacing: 4) {
                     Text("activity_header_subtitle".localized)
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.subheadline.weight(.medium))
                         .foregroundStyle(palette.textSecondary)
-                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
             }
 
-            filterBar
+            filterBar(counts: counts)
 
             if let error = viewModel.errorMessage, !error.isEmpty {
                 HStack(spacing: 8) {
@@ -151,65 +173,46 @@ struct ActivityView: View {
                 .background(palette.surfaceAlt)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
+
+            if let exportError = viewModel.exportErrorMessage, !exportError.isEmpty {
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.down.doc.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                    Text(exportError)
+                        .font(.system(size: 12, weight: .semibold))
+                        .lineLimit(2)
+                }
+                .foregroundStyle(AppColors.error)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(palette.surfaceAlt)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(18)
         .chatCardStyle(cornerRadius: 26)
     }
 
-    private var filterBar: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-
-        return ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(spacing: 8) {
-                ForEach(ActivityFilter.allCases) { filter in
-                    let isSelected = selectedFilter == filter
-                    let count = count(for: filter)
-                    Button {
-                        selectedFilter = filter
-                    } label: {
-                        HStack(spacing: 6) {
-                            Text(filter.title.uppercased())
-                                .font(.system(size: 10, weight: .bold))
-                                .tracking(1.0)
-                                .foregroundStyle(isSelected ? Color.white : palette.textSecondary)
-
-                            Text("\(count)")
-                                .font(.system(size: 10, weight: .heavy, design: .rounded))
-                                .monospacedDigit()
-                                .foregroundStyle(isSelected ? Color.white : Color.primary)
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 2)
-                                .background(
-                                    Capsule()
-                                        .fill(
-                                            isSelected
-                                                ? Color.white.opacity(0.2)
-                                                : palette.surface
-                                        )
-                                )
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(
-                            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                .fill(isSelected ? AppColors.primary : palette.surfaceAlt)
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
+    private func filterBar(counts: ActivitySummaryCounts) -> some View {
+        Picker("activity_title".localized, selection: $selectedFilter) {
+            ForEach(ActivityFilter.allCases) { filter in
+                Text("\(filter.title) \(count(for: filter, counts: counts))")
+                    .tag(filter)
             }
         }
+        .pickerStyle(.segmented)
+        .labelsHidden()
     }
 
-    private func count(for filter: ActivityFilter) -> Int {
+    private func count(for filter: ActivityFilter, counts: ActivitySummaryCounts) -> Int {
         switch filter {
         case .all:
-            return summaryCounts.total
+            return counts.total
         case .open:
-            return summaryCounts.open
+            return counts.open
         case .settled:
-            return summaryCounts.settled
+            return counts.settled
         }
     }
 
@@ -252,11 +255,9 @@ struct ActivityView: View {
                                     }
                                 }
                                 .onAppear {
+                                    guard item.id == lastVisibleItemID else { return }
                                     Task {
-                                        await viewModel.loadMoreIfNeeded(
-                                            currentItemID: item.id,
-                                            lastVisibleItemID: lastVisibleItemID
-                                        )
+                                        await viewModel.loadMoreIfNeeded(currentItemID: item.id, lastVisibleItemID: item.id)
                                     }
                                 }
                         }
@@ -372,12 +373,36 @@ struct ActivityView: View {
         let doubleValue = Double(obligation.amount) ?? 0
         return MoneyCodec.minorUnits(fromMajorDecimal: Decimal(doubleValue))
     }
+
+    private func exportActivity(_ format: ActivityExportFormat) async {
+        guard !isExporting else { return }
+        isExporting = true
+        defer { isExporting = false }
+
+        if let exportedURL = await viewModel.exportActivity(format: format) {
+            exportItem = ActivityExportShareItem(fileURL: exportedURL)
+        }
+    }
 }
 
 private struct ActivitySummaryCounts {
     var total = 0
     var open = 0
     var settled = 0
+
+    static func make(from obligations: [Obligation]) -> ActivitySummaryCounts {
+        var counts = ActivitySummaryCounts()
+
+        for obligation in obligations {
+            counts.total += 1
+            if obligation.status == .open {
+                counts.open += 1
+            }
+        }
+
+        counts.settled = max(counts.total - counts.open, 0)
+        return counts
+    }
 }
 
 private struct ActivityQuickPayRequest: Identifiable {
@@ -389,9 +414,30 @@ private struct ActivityQuickPayRequest: Identifiable {
     let defaultSourceCurrencyCode: String?
 }
 
+private struct ActivityExportShareItem: Identifiable {
+    let id = UUID()
+    let fileURL: URL
+}
+
+private struct ActivityShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
+}
+
 private struct ActivityRowCard: View {
     let obligation: Obligation
     @Environment(\.colorScheme) private var colorScheme
+    private static let fallbackAmountFormatter: NumberFormatter = {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.groupingSeparator = " "
+        return formatter
+    }()
 
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
@@ -409,11 +455,11 @@ private struct ActivityRowCard: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(obligation.sourceType.title)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.headline)
                     .foregroundStyle(.primary)
 
                 Text(obligation.status.title)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.subheadline)
                     .foregroundStyle(palette.textSecondary)
             }
 
@@ -421,11 +467,12 @@ private struct ActivityRowCard: View {
 
             VStack(alignment: .trailing, spacing: 4) {
                 Text(formatAmountString(obligation.amount))
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.headline)
+                    .monospacedDigit()
                     .foregroundStyle(.primary)
 
                 Text(formatHeaderDate(obligation.createdAt))
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.caption)
                     .foregroundStyle(palette.textSecondary)
             }
         }
@@ -444,7 +491,7 @@ private struct ActivityRowCard: View {
     private var accentColor: Color {
         switch obligation.sourceType {
         case .expense: return AppColors.warning
-        case .debt: return AppColors.info
+        case .debt: return AppColors.primary
         case .expenseBundle: return AppColors.success
         }
     }
@@ -458,11 +505,8 @@ private struct ActivityRowCard: View {
             return MoneyCodec.currencyString(fromMinorUnits: minorUnits, code: obligation.currencyCode ?? "UZS")
         }
 
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .decimal
-        formatter.groupingSeparator = " "
         let value = Double(amount) ?? 0
-        let text = formatter.string(from: NSNumber(value: value)) ?? amount
+        let text = Self.fallbackAmountFormatter.string(from: NSNumber(value: value)) ?? amount
         return "\(text) \(obligation.currencyCode ?? "UZS")"
     }
 }

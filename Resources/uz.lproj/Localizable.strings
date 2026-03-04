@@ -361,6 +361,12 @@
 "delete_account" = "Hisobni O'chirish";
 "profile_title" = "Profil";
 "theme_title" = "Mavzu";
+"theme_system" = "Qurilma";
+"theme_light" = "Yorug'";
+"theme_dark" = "Qorong'i";
+"theme_system_subtitle" = "Qurilma ko'rinishiga moslashadi";
+"theme_light_subtitle" = "Har doim yorug' rejim";
+"theme_dark_subtitle" = "Har doim qorong'i rejim";
 "language_title" = "Til";
 "edit_name_title" = "Ismni Tahrirlash";
 "edit_name_subtitle" = "Ko'rsatiladigan ismingizni yangilang";

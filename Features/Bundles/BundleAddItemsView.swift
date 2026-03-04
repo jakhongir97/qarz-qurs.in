@@ -136,7 +136,7 @@ struct BundleAddItemsView: View {
                                 HStack(spacing: 8) {
                                     if bundleViewModel.isLoading {
                                         ProgressView()
-                                            .tint(.white)
+                                            .tint(AppColors.background)
                                     } else {
                                         Image(systemName: "plus.circle.fill")
                                             .font(.system(size: 18, weight: .bold))
@@ -144,7 +144,7 @@ struct BundleAddItemsView: View {
                                             .font(.system(size: 16, weight: .bold))
                                     }
                                 }
-                                .foregroundStyle(.white)
+                                .foregroundStyle(AppColors.background)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 52)
                                 .background(AppColors.primary)

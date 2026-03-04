@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>00 Cover & Principles</title>
+<style>
+:root { --bg:#0d1019; --panel:#151b2b; --stroke:#33405c; --text:#f2f6ff; --muted:#b0bad3; --accent:#5fa3ff; }
+* { box-sizing: border-box; }
+body { margin:0; font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',sans-serif; background:radial-gradient(1100px 480px at 90% -20%,#21345d 0,transparent 60%),var(--bg); color:var(--text); }
+main { max-width:1160px; margin:0 auto; padding:42px 30px 60px; }
+.card { background:linear-gradient(180deg,#182239 0,#131a2d 100%); border:1px solid var(--stroke); border-radius:18px; padding:22px; margin-bottom:18px; }
+h1 { margin:0 0 10px; font-size:38px; }
+p { margin:0; color:var(--muted); }
+.grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin-top:16px; }
+.tag { display:inline-block; margin:6px 8px 0 0; padding:6px 10px; border-radius:999px; border:1px solid var(--stroke); color:#d7e4ff; font-size:13px; }
+li { margin:8px 0; color:#d9e2f7; }
+</style>
+<script src="https://mcp.figma.com/mcp/html-to-design/capture.js" async></script>
+</head>
+<body>
+<main>
+  <section class="card">
+    <h1>WePay iOS - Current UI + MVP Flows</h1>
+    <p>Single source of truth for baseline UI capture, editable system foundations, and policy-locked product flows.</p>
+    <div class="grid">
+      <div>
+        <h3>Principles</h3>
+        <ul>
+          <li>Finance clarity first: explicit owe/owed/status language.</li>
+          <li>iOS-native structure: tabs + stacks + sheets.</li>
+          <li>Deterministic state transitions and failure recovery.</li>
+          <li>Auditability over hidden mutation.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>MVP lock</h3>
+        <span class="tag">Finalized immutable</span>
+        <span class="tag">Adjustment entries only</span>
+        <span class="tag">Simplified + Pairwise settle</span>
+        <span class="tag">Apple Pay / Redirect / Direct / Cash Offline</span>
+        <span class="tag">Invite accept auto-open context</span>
+        <span class="tag">CSV/PDF export in MVP</span>
+      </div>
+    </div>
+  </section>
+  <section class="card">
+    <h3>Reference docs</h3>
+    <ul>
+      <li>docs/wepay-business-flows-v1.md</li>
+      <li>docs/wepay-ia-page-map-v1.md</li>
+      <li>docs/wepay-wireframe-checklist-v1.md</li>
+      <li>docs/figma-screen-inventory.csv</li>
+      <li>docs/figma-handoff.md</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

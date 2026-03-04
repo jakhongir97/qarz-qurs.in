@@ -6,6 +6,12 @@ enum BalanceType: String, Codable, Hashable, CaseIterable {
     case receive
 }
 
+enum ActivityExportContextType: String, Codable, Hashable, CaseIterable {
+    case pair
+    case group
+    case bundle
+}
+
 struct APIEndpoints {
     private static let productionBaseURL = "https://qarz-qurs.uz/api"
 
@@ -149,6 +155,7 @@ struct APIEndpoints {
         case createDebt(groupId: Int)
         case debtDetails(groupId: Int, debtId: Int)
         case finalizeDebt(groupId: Int, debtId: Int)
+        case cancelDebt(groupId: Int, debtId: Int)
         case listBundles(groupId: Int, page: Int? = nil, perPage: Int? = nil)
         case createBundle(groupId: Int)
         case bundle(groupId: Int, bundleId: Int)
@@ -170,8 +177,21 @@ struct APIEndpoints {
         case createPairDebt(pairId: Int)
         case pairDebt(pairId: Int, debtId: Int)
         case finalizePairDebt(pairId: Int, debtId: Int)
+        case cancelPairDebt(pairId: Int, debtId: Int)
         case pairPayPreview(pairId: Int)
         case pairPayExecute(pairId: Int)
+        case activityExportCSV(
+            contextType: ActivityExportContextType? = nil,
+            contextId: Int? = nil,
+            dateFrom: String? = nil,
+            dateTo: String? = nil
+        )
+        case activityExportPDF(
+            contextType: ActivityExportContextType? = nil,
+            contextId: Int? = nil,
+            dateFrom: String? = nil,
+            dateTo: String? = nil
+        )
         case unifiedPayPreview
         case unifiedPayExecute
         case createPaymentIntent
@@ -211,6 +231,7 @@ struct APIEndpoints {
             case .createDebt(let groupId): return "/groups/\(groupId)/debts"
             case .debtDetails(let groupId, let debtId): return "/groups/\(groupId)/debts/\(debtId)"
             case .finalizeDebt(let groupId, let debtId): return "/groups/\(groupId)/debts/\(debtId)/finalize"
+            case .cancelDebt(let groupId, let debtId): return "/groups/\(groupId)/debts/\(debtId)/cancel"
             case .listBundles(let groupId, _, _): return "/groups/\(groupId)/expense-bundles"
             case .createBundle(let groupId): return "/groups/\(groupId)/expense-bundles"
             case .bundle(let groupId, let bundleId): return "/groups/\(groupId)/expense-bundles/\(bundleId)"
@@ -232,8 +253,11 @@ struct APIEndpoints {
             case .createPairDebt(let pairId): return "/pairs/\(pairId)/debts"
             case .pairDebt(let pairId, let debtId): return "/pairs/\(pairId)/debts/\(debtId)"
             case .finalizePairDebt(let pairId, let debtId): return "/pairs/\(pairId)/debts/\(debtId)/finalize"
+            case .cancelPairDebt(let pairId, let debtId): return "/pairs/\(pairId)/debts/\(debtId)/cancel"
             case .pairPayPreview(let pairId): return "/pairs/\(pairId)/pay/preview"
             case .pairPayExecute(let pairId): return "/pairs/\(pairId)/pay"
+            case .activityExportCSV: return "/activity/export.csv"
+            case .activityExportPDF: return "/activity/export.pdf"
             case .unifiedPayPreview: return "/pay/preview"
             case .unifiedPayExecute: return "/pay"
             case .createPaymentIntent: return "/payments/intents"
@@ -285,6 +309,24 @@ struct APIEndpoints {
                 return paginationQueryItems(page: page, perPage: perPage)
             case .listPairDebts(_, let page, let perPage):
                 return paginationQueryItems(page: page, perPage: perPage)
+            case .activityExportCSV(let contextType, let contextId, let dateFrom, let dateTo),
+                 .activityExportPDF(let contextType, let contextId, let dateFrom, let dateTo):
+                var items: [URLQueryItem] = []
+                if let contextType {
+                    items.append(URLQueryItem(name: "context_type", value: contextType.rawValue))
+                }
+                if let contextId {
+                    items.append(URLQueryItem(name: "context_id", value: "\(contextId)"))
+                }
+                if let dateFrom,
+                   !dateFrom.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    items.append(URLQueryItem(name: "date_from", value: dateFrom))
+                }
+                if let dateTo,
+                   !dateTo.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    items.append(URLQueryItem(name: "date_to", value: dateTo))
+                }
+                return items
             default:
                 return []
             }

@@ -361,6 +361,12 @@
 "delete_account" = "Delete Account";
 "profile_title" = "Profile";
 "theme_title" = "Theme";
+"theme_system" = "System";
+"theme_light" = "Light";
+"theme_dark" = "Dark";
+"theme_system_subtitle" = "Match device appearance";
+"theme_light_subtitle" = "Always use light mode";
+"theme_dark_subtitle" = "Always use dark mode";
 "language_title" = "Language";
 "edit_name_title" = "Edit Name";
 "edit_name_subtitle" = "Update your display name";

@@ -4,6 +4,7 @@ enum PayExecutionChannel: String, CaseIterable, Identifiable {
     case direct
     case applePayIntent
     case localRedirectIntent
+    case cashOffline
 
     var id: String { rawValue }
 
@@ -15,6 +16,8 @@ enum PayExecutionChannel: String, CaseIterable, Identifiable {
             return "Apple Pay intent"
         case .localRedirectIntent:
             return "Local redirect intent"
+        case .cashOffline:
+            return "Cash (offline)"
         }
     }
 
@@ -26,6 +29,8 @@ enum PayExecutionChannel: String, CaseIterable, Identifiable {
             return "Create Apple Pay intent"
         case .localRedirectIntent:
             return "Create redirect intent"
+        case .cashOffline:
+            return "Record cash payment"
         }
     }
 
@@ -33,8 +38,21 @@ enum PayExecutionChannel: String, CaseIterable, Identifiable {
         switch self {
         case .direct:
             return false
-        case .applePayIntent, .localRedirectIntent:
+        case .applePayIntent, .localRedirectIntent, .cashOffline:
             return true
+        }
+    }
+
+    var paymentChannel: PaymentChannel {
+        switch self {
+        case .direct:
+            return .direct
+        case .applePayIntent:
+            return .applePay
+        case .localRedirectIntent:
+            return .localRedirect
+        case .cashOffline:
+            return .cashOffline
         }
     }
 }
@@ -62,6 +80,7 @@ struct PayFlowView: View {
     @State private var selectedTargetOptionId: String?
     @State private var payCurrencySelection: String = "DEFAULT"
     @State private var sourceCurrencySelection: String = "AUTO"
+    @State private var settlementStrategy: SettlementStrategy = .simplified
     @State private var executionChannel: PayExecutionChannel = .direct
     @State private var intentStatusPollingTask: Task<Void, Never>?
     @State private var isIntentStatusAutoRefreshing = false
@@ -172,6 +191,7 @@ struct PayFlowView: View {
                         PayFlowPreferencesCard(
                             colorScheme: colorScheme,
                             executionChannel: $executionChannel,
+                            settlementStrategy: $settlementStrategy,
                             payCurrencySelection: $payCurrencySelection,
                             sourceCurrencySelection: $sourceCurrencySelection,
                             currencyOptions: currencyOptions
@@ -346,7 +366,8 @@ struct PayFlowView: View {
                 mode: mode,
                 target: target,
                 payCurrencyCode: selectedPayCurrencyCode,
-                sourceCurrencyCode: selectedSourceCurrencyCode
+                sourceCurrencyCode: selectedSourceCurrencyCode,
+                settlementStrategy: settlementStrategy
             )
         case .invalid(let messageKey):
             viewModel.errorMessage = messageKey.localized
@@ -385,7 +406,8 @@ struct PayFlowView: View {
             mode: mode,
             target: target,
             payCurrencyCode: selectedPayCurrencyCode,
-            sourceCurrencyCode: selectedSourceCurrencyCode
+            sourceCurrencyCode: selectedSourceCurrencyCode,
+            settlementStrategy: settlementStrategy
         )
         guard previewSucceeded else { return }
         if let preview = viewModel.preview, preview.totalAllocated <= 0 {
@@ -400,7 +422,9 @@ struct PayFlowView: View {
                 mode: mode,
                 target: target,
                 payCurrencyCode: selectedPayCurrencyCode,
-                sourceCurrencyCode: selectedSourceCurrencyCode
+                sourceCurrencyCode: selectedSourceCurrencyCode,
+                settlementStrategy: settlementStrategy,
+                paymentChannel: executionChannel.paymentChannel
             ) {
                 dismiss()
             }
@@ -415,7 +439,8 @@ struct PayFlowView: View {
                 target: target,
                 payCurrencyCode: selectedPayCurrencyCode,
                 sourceCurrencyCode: selectedSourceCurrencyCode,
-                method: .applePay
+                method: .applePay,
+                settlementStrategy: settlementStrategy
             )
         case .localRedirectIntent:
             guard let requestAmount else {
@@ -428,8 +453,21 @@ struct PayFlowView: View {
                 target: target,
                 payCurrencyCode: selectedPayCurrencyCode,
                 sourceCurrencyCode: selectedSourceCurrencyCode,
-                method: .localRedirect
+                method: .localRedirect,
+                settlementStrategy: settlementStrategy
             )
+        case .cashOffline:
+            if await viewModel.executePay(
+                amount: requestAmount,
+                mode: mode,
+                target: target,
+                payCurrencyCode: selectedPayCurrencyCode,
+                sourceCurrencyCode: selectedSourceCurrencyCode,
+                settlementStrategy: settlementStrategy,
+                paymentChannel: .cashOffline
+            ) {
+                dismiss()
+            }
         }
     }
 

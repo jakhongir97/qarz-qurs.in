@@ -145,14 +145,15 @@ class AppState: ObservableObject {
         }
     }
     
-    func acceptInvite(token: String) async -> Bool {
+    func acceptInvite(token: String) async -> InviteAcceptOutcome {
         do {
             let body = ["token": token]
-            try await apiClient.requestVoid(.acceptInvite, method: "POST", body: body)
-            return true
+            let payload = try await apiClient.requestData(.acceptInvite, method: "POST", body: body)
+            let context = InviteAcceptResponseParser.resolveContext(from: payload)
+            return InviteAcceptOutcome(success: true, context: context)
         } catch {
             print("Failed to accept invite: \(error)")
-            return false
+            return InviteAcceptOutcome(success: false, context: nil)
         }
     }
     
@@ -264,5 +265,73 @@ class AppState: ObservableObject {
                 await logout()
             }
         }
+    }
+}
+
+struct InviteAcceptOutcome {
+    let success: Bool
+    let context: ScopeContext?
+}
+
+private enum InviteAcceptResponseParser {
+    static func resolveContext(from data: Data) -> ScopeContext? {
+        guard !data.isEmpty,
+              let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
+        }
+
+        if let nested = payload["data"] as? [String: Any],
+           let context = parseContext(from: nested) {
+            return context
+        }
+
+        return parseContext(from: payload)
+    }
+
+    private static func parseContext(from payload: [String: Any]) -> ScopeContext? {
+        if let pairId = intValue(payload["pair_id"]) {
+            return .pair(pairId)
+        }
+        if let groupId = intValue(payload["group_id"]) {
+            return .group(groupId)
+        }
+
+        let contextId = intValue(payload["context_id"]) ?? intValue(payload["scope_id"])
+        let typeRaw = stringValue(payload["context_type"]) ?? stringValue(payload["scope_type"])
+
+        guard let contextId, let typeRaw else { return nil }
+        switch normalizedEnumKey(typeRaw) {
+        case "PAIR":
+            return .pair(contextId)
+        case "GROUP":
+            return .group(contextId)
+        default:
+            return nil
+        }
+    }
+
+    private static func intValue(_ value: Any?) -> Int? {
+        switch value {
+        case let intValue as Int:
+            return intValue
+        case let stringValue as String:
+            return Int(stringValue.trimmingCharacters(in: .whitespacesAndNewlines))
+        case let numberValue as NSNumber:
+            return numberValue.intValue
+        default:
+            return nil
+        }
+    }
+
+    private static func stringValue(_ value: Any?) -> String? {
+        guard let value else { return nil }
+        if let stringValue = value as? String {
+            let normalized = stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            return normalized.isEmpty ? nil : normalized
+        }
+        if let numberValue = value as? NSNumber {
+            return numberValue.stringValue
+        }
+        return nil
     }
 }

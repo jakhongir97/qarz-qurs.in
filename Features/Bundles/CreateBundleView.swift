@@ -95,7 +95,7 @@ struct CreateBundleView: View {
                             HStack(spacing: 8) {
                                 if viewModel.isLoading {
                                     ProgressView()
-                                        .tint(.white)
+                                        .tint(AppColors.background)
                                 } else {
                                     Image(systemName: "checkmark.circle.fill")
                                         .font(.system(size: 20, weight: .bold))
@@ -104,7 +104,7 @@ struct CreateBundleView: View {
                                         .font(.system(size: 17, weight: .bold))
                                 }
                             }
-                            .foregroundStyle(.white)
+                            .foregroundStyle(AppColors.background)
                             .frame(maxWidth: .infinity)
                             .frame(height: 56)
                             .background(AppColors.primary)

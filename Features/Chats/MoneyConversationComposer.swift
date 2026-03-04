@@ -122,9 +122,9 @@ struct MoneyChatComposer: View {
                 Button(action: onSend) {
                     Image(systemName: "arrow.up")
                         .font(.system(size: 15, weight: .black))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(AppColors.background)
                         .frame(width: 36, height: 36)
-                        .background(AppColors.info)
+                        .background(AppColors.primary)
                         .clipShape(Circle())
                 }
                 .disabled(trimmed.isEmpty)

@@ -47,7 +47,7 @@ struct LaunchAnimationView: View {
             let center = CGPoint(x: proxy.size.width * 0.5, y: proxy.size.height * 0.5)
 
             ZStack {
-                Color.black
+                AppColors.background
                     .opacity(backgroundOpacity)
                     .ignoresSafeArea()
 
@@ -62,12 +62,12 @@ struct LaunchAnimationView: View {
                     dotNudge: dotNudge,
                     displayScale: displayScale
                 )
-                .foregroundStyle(.white)
+                .foregroundStyle(AppColors.primary)
                 .scaleEffect(iconZoom)
                 .opacity(morphOpacity)
 
                 QarzQursLogo(size: logoSize, variant: .icon, animateWordmark: false)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(AppColors.primary)
                     .scaleEffect(heroScale)
                     .opacity(heroOpacity)
                     .position(heroPosition == .zero ? center : heroPosition)
