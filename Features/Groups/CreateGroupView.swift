@@ -2,11 +2,29 @@ import SwiftUI
 
 struct CreateGroupView: View {
     @ObservedObject var viewModel: GroupsViewModel
+    let autoFocusTitleField: Bool
     @Environment(\.dismiss) var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @State private var title = ""
     @State private var description = ""
+    @State private var showDiscardDialog = false
     @FocusState private var focusedField: Field?
+
+    struct DebugSeed {
+        let title: String
+        let description: String
+        let showDiscardDialog: Bool
+
+        init(
+            title: String = "",
+            description: String = "",
+            showDiscardDialog: Bool = false
+        ) {
+            self.title = title
+            self.description = description
+            self.showDiscardDialog = showDiscardDialog
+        }
+    }
 
     private enum Field {
         case title
@@ -17,6 +35,25 @@ struct CreateGroupView: View {
 
     private var isFormValid: Bool {
         !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var hasUnsavedChanges: Bool {
+        !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+        !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    init(
+        viewModel: GroupsViewModel,
+        autoFocusTitleField: Bool = false,
+        debugSeed: DebugSeed? = nil
+    ) {
+        self._viewModel = ObservedObject(wrappedValue: viewModel)
+        self.autoFocusTitleField = autoFocusTitleField
+        if let debugSeed {
+            _title = State(initialValue: debugSeed.title)
+            _description = State(initialValue: debugSeed.description)
+            _showDiscardDialog = State(initialValue: debugSeed.showDiscardDialog)
+        }
     }
 
     var body: some View {
@@ -129,8 +166,23 @@ struct CreateGroupView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarColorScheme(colorScheme, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("cancel".localized) { handleDismiss() }
+                    .foregroundStyle(.secondary)
+            }
+        }
         .scrollDismissesKeyboard(.interactively)
         .keyboardToolbar()
+        .discardChangesDialog(isPresented: $showDiscardDialog) {
+            dismiss()
+        }
+        .onAppear {
+            guard autoFocusTitleField else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                focusedField = .title
+            }
+        }
     }
 
     private func formField(
@@ -161,6 +213,14 @@ struct CreateGroupView: View {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .stroke(palette.border, lineWidth: 1)
             )
+        }
+    }
+
+    private func handleDismiss() {
+        if hasUnsavedChanges {
+            showDiscardDialog = true
+        } else {
+            dismiss()
         }
     }
 }

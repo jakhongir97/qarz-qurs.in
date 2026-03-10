@@ -1,8 +1,69 @@
 import SwiftUI
 
 struct ContactsView: View {
-    @StateObject private var viewModel = ContactsViewModel()
-    @StateObject private var pairsViewModel = PairsViewModel()
+    enum SheetField: Hashable {
+        case invitePhone
+        case inviteToken
+    }
+
+    struct DebugSeed {
+        struct StatusBanner {
+            enum Tone {
+                case success
+                case failure
+
+                var icon: String {
+                    switch self {
+                    case .success:
+                        return "checkmark.circle.fill"
+                    case .failure:
+                        return "exclamationmark.triangle.fill"
+                    }
+                }
+
+                var tint: Color {
+                    switch self {
+                    case .success:
+                        return AppColors.success
+                    case .failure:
+                        return AppColors.error
+                    }
+                }
+            }
+
+            let text: String
+            let tone: Tone
+        }
+
+        let showInviteSheet: Bool
+        let showAcceptInviteSheet: Bool
+        let invitePhone: String
+        let inviteToken: String
+        let isAcceptingInvite: Bool
+        let autoFocusField: SheetField?
+        let statusBanner: StatusBanner?
+
+        init(
+            showInviteSheet: Bool = false,
+            showAcceptInviteSheet: Bool = false,
+            invitePhone: String = "",
+            inviteToken: String = "",
+            isAcceptingInvite: Bool = false,
+            autoFocusField: SheetField? = nil,
+            statusBanner: StatusBanner? = nil
+        ) {
+            self.showInviteSheet = showInviteSheet
+            self.showAcceptInviteSheet = showAcceptInviteSheet
+            self.invitePhone = invitePhone
+            self.inviteToken = inviteToken
+            self.isAcceptingInvite = isAcceptingInvite
+            self.autoFocusField = autoFocusField
+            self.statusBanner = statusBanner
+        }
+    }
+
+    @StateObject private var viewModel: ContactsViewModel
+    @StateObject private var pairsViewModel: PairsViewModel
     @EnvironmentObject private var appState: AppState
     @Environment(\.colorScheme) private var colorScheme
     @State private var showInviteSheet = false
@@ -10,11 +71,56 @@ struct ContactsView: View {
     @State private var invitePhone = ""
     @State private var inviteToken = ""
     @State private var isAcceptingInvite = false
-    @State private var inviteStatusMessage: String?
+    @State private var statusBanner: DebugSeed.StatusBanner?
     @State private var showPairChat = false
     @State private var selectedPairId: Int?
     @State private var showGroupChat = false
     @State private var selectedGroupId: Int?
+    private let shouldAutoFetch: Bool
+    private let debugAutoFocusField: SheetField?
+
+    @MainActor
+    init(shouldAutoFetch: Bool = true, debugSeed: DebugSeed? = nil) {
+        self.init(
+            viewModel: ContactsViewModel(),
+            pairsViewModel: PairsViewModel(),
+            shouldAutoFetch: shouldAutoFetch,
+            debugSeed: debugSeed
+        )
+    }
+
+    @MainActor
+    init(
+        viewModel: ContactsViewModel,
+        shouldAutoFetch: Bool = true,
+        debugSeed: DebugSeed? = nil
+    ) {
+        self.init(
+            viewModel: viewModel,
+            pairsViewModel: PairsViewModel(),
+            shouldAutoFetch: shouldAutoFetch,
+            debugSeed: debugSeed
+        )
+    }
+
+    @MainActor
+    init(
+        viewModel: ContactsViewModel,
+        pairsViewModel: PairsViewModel,
+        shouldAutoFetch: Bool = true,
+        debugSeed: DebugSeed? = nil
+    ) {
+        _viewModel = StateObject(wrappedValue: viewModel)
+        _pairsViewModel = StateObject(wrappedValue: pairsViewModel)
+        _showInviteSheet = State(initialValue: debugSeed?.showInviteSheet ?? false)
+        _showAcceptInviteSheet = State(initialValue: debugSeed?.showAcceptInviteSheet ?? false)
+        _invitePhone = State(initialValue: debugSeed?.invitePhone ?? "")
+        _inviteToken = State(initialValue: debugSeed?.inviteToken ?? "")
+        _isAcceptingInvite = State(initialValue: debugSeed?.isAcceptingInvite ?? false)
+        _statusBanner = State(initialValue: debugSeed?.statusBanner)
+        self.shouldAutoFetch = shouldAutoFetch
+        self.debugAutoFocusField = debugSeed?.autoFocusField
+    }
 
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
@@ -173,9 +279,15 @@ struct ContactsView: View {
                 }
             }
 
-            if let inviteStatusMessage, !inviteStatusMessage.isEmpty {
+            if let syncStatusMessage = viewModel.syncStatusMessage, !syncStatusMessage.isEmpty {
                 Section {
-                    ContactsStatusRow(icon: "checkmark.circle.fill", text: inviteStatusMessage, tint: AppColors.success)
+                    ContactsStatusRow(icon: "checkmark.circle.fill", text: syncStatusMessage, tint: AppColors.success)
+                }
+            }
+
+            if let statusBanner {
+                Section {
+                    ContactsStatusRow(icon: statusBanner.tone.icon, text: statusBanner.text, tint: statusBanner.tone.tint)
                 }
             }
         }
@@ -190,6 +302,7 @@ struct ContactsView: View {
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarColorScheme(colorScheme, for: .navigationBar)
         .task {
+            guard shouldAutoFetch else { return }
             appState.refreshContactsSyncReminder()
             await viewModel.fetchContacts()
             if !viewModel.contacts.isEmpty {
@@ -197,88 +310,30 @@ struct ContactsView: View {
             }
         }
         .sheet(isPresented: $showInviteSheet) {
-            NavigationStack {
-                Form {
-                    Section("label_phone_number".localized) {
-                        TextField("placeholder_phone".localized, text: $invitePhone)
-                            .keyboardType(.phonePad)
-                    }
-
-                    if let link = viewModel.inviteLink {
-                        Section("section_invite_link".localized) {
-                            ShareLink(item: link) {
-                                Label("button_share_link".localized, systemImage: "square.and.arrow.up")
-                            }
-                            Text(link)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
+            InviteContactSheetView(
+                invitePhone: $invitePhone,
+                inviteLink: viewModel.inviteLink,
+                autoFocus: debugAutoFocusField == .invitePhone,
+                palette: palette,
+                colorScheme: colorScheme,
+                onClose: { showInviteSheet = false },
+                onSubmit: {
+                    _ = await viewModel.inviteContact(phone: invitePhone)
                 }
-                .listStyle(.insetGrouped)
-                .scrollContentBackground(.hidden)
-                .background(palette.background)
-                .listRowBackground(palette.surface)
-                .listSectionSeparatorTint(palette.border)
-                .listRowSeparatorTint(palette.border)
-                .navigationTitle("title_invite_friend".localized)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbarBackground(.hidden, for: .navigationBar)
-                .toolbarColorScheme(colorScheme, for: .navigationBar)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("close".localized) { showInviteSheet = false }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("button_get_link".localized) {
-                            Task {
-                                await viewModel.inviteContact(phone: invitePhone)
-                            }
-                        }
-                        .disabled(invitePhone.isEmpty)
-                    }
-                }
-                .dismissKeyboardOnTap()
-            }
+            )
         }
         .sheet(isPresented: $showAcceptInviteSheet) {
-            NavigationStack {
-                Form {
-                    Section("section_invite_token".localized) {
-                        TextField("placeholder_token".localized, text: $inviteToken)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                    }
+            AcceptInviteSheetView(
+                inviteToken: $inviteToken,
+                isSubmitting: isAcceptingInvite,
+                autoFocus: debugAutoFocusField == .inviteToken,
+                palette: palette,
+                colorScheme: colorScheme,
+                onClose: { showAcceptInviteSheet = false },
+                onSubmit: {
+                    await acceptInvite()
                 }
-                .listStyle(.insetGrouped)
-                .scrollContentBackground(.hidden)
-                .background(palette.background)
-                .listRowBackground(palette.surface)
-                .listSectionSeparatorTint(palette.border)
-                .listRowSeparatorTint(palette.border)
-                .navigationTitle("title_accept_invite".localized)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbarBackground(.hidden, for: .navigationBar)
-                .toolbarColorScheme(colorScheme, for: .navigationBar)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("close".localized) { showAcceptInviteSheet = false }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button {
-                            Task { await acceptInvite() }
-                        } label: {
-                            if isAcceptingInvite {
-                                ProgressView()
-                            } else {
-                                Text("button_accept".localized)
-                            }
-                        }
-                        .disabled(inviteToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isAcceptingInvite)
-                    }
-                }
-                .dismissKeyboardOnTap()
-            }
+            )
         }
         .navigationDestination(isPresented: $showPairChat) {
             if let pairId = selectedPairId {
@@ -305,7 +360,7 @@ struct ContactsView: View {
         isAcceptingInvite = false
 
         if outcome.success {
-            inviteStatusMessage = "msg_invite_accepted".localized
+            statusBanner = .init(text: "msg_invite_accepted".localized, tone: .success)
             inviteToken = ""
             showAcceptInviteSheet = false
             await viewModel.fetchContacts()
@@ -321,7 +376,7 @@ struct ContactsView: View {
                 }
             }
         } else {
-            inviteStatusMessage = "msg_invite_failed".localized
+            statusBanner = .init(text: "msg_invite_failed".localized, tone: .failure)
         }
     }
 
@@ -332,6 +387,129 @@ struct ContactsView: View {
             Analytics.track("contacts_synced_from_profile")
         } else {
             Analytics.track("contacts_sync_failed")
+        }
+    }
+}
+
+private struct InviteContactSheetView: View {
+    @Binding var invitePhone: String
+    let inviteLink: String?
+    let autoFocus: Bool
+    let palette: ChatPalette
+    let colorScheme: ColorScheme
+    let onClose: () -> Void
+    let onSubmit: () async -> Void
+    @FocusState private var isPhoneFocused: Bool
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("label_phone_number".localized) {
+                    TextField("placeholder_phone".localized, text: $invitePhone)
+                        .keyboardType(.phonePad)
+                        .focused($isPhoneFocused)
+                }
+
+                if let inviteLink {
+                    Section("section_invite_link".localized) {
+                        ShareLink(item: inviteLink) {
+                            Label("button_share_link".localized, systemImage: "square.and.arrow.up")
+                        }
+
+                        Text(inviteLink)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .background(palette.background)
+            .listRowBackground(palette.surface)
+            .listSectionSeparatorTint(palette.border)
+            .listRowSeparatorTint(palette.border)
+            .navigationTitle("title_invite_friend".localized)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .toolbarColorScheme(colorScheme, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("close".localized, action: onClose)
+                }
+
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("button_get_link".localized) {
+                        Task { await onSubmit() }
+                    }
+                    .disabled(invitePhone.isEmpty)
+                }
+            }
+            .dismissKeyboardOnTap()
+            .onAppear {
+                guard autoFocus else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    isPhoneFocused = true
+                }
+            }
+        }
+    }
+}
+
+private struct AcceptInviteSheetView: View {
+    @Binding var inviteToken: String
+    let isSubmitting: Bool
+    let autoFocus: Bool
+    let palette: ChatPalette
+    let colorScheme: ColorScheme
+    let onClose: () -> Void
+    let onSubmit: () async -> Void
+    @FocusState private var isTokenFocused: Bool
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("section_invite_token".localized) {
+                    TextField("placeholder_token".localized, text: $inviteToken)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .focused($isTokenFocused)
+                }
+            }
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .background(palette.background)
+            .listRowBackground(palette.surface)
+            .listSectionSeparatorTint(palette.border)
+            .listRowSeparatorTint(palette.border)
+            .navigationTitle("title_accept_invite".localized)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .toolbarColorScheme(colorScheme, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("close".localized, action: onClose)
+                }
+
+                ToolbarItem(placement: .confirmationAction) {
+                    Button {
+                        Task { await onSubmit() }
+                    } label: {
+                        if isSubmitting {
+                            ProgressView()
+                        } else {
+                            Text("button_accept".localized)
+                        }
+                    }
+                    .disabled(inviteToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSubmitting)
+                }
+            }
+            .dismissKeyboardOnTap()
+            .onAppear {
+                guard autoFocus else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    isTokenFocused = true
+                }
+            }
         }
     }
 }

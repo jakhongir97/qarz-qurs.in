@@ -2,9 +2,45 @@ import SwiftUI
 import UIKit
 
 struct CreateDebtView: View {
+    private enum FocusField: Hashable {
+        case title
+    }
+
+    struct DebugSeed {
+        let title: String
+        let mode: DebtMode
+        let splitType: SplitType
+        let currencyCode: String
+        let perMemberAmount: String
+        let selectedMemberIds: Set<Int>
+        let customAmountInputs: [Int: String]
+        let showDiscardDialog: Bool
+
+        init(
+            title: String = "",
+            mode: DebtMode = .repayExact,
+            splitType: SplitType = .equal,
+            currencyCode: String = CurrencyPreferences.defaultSelectionFromDefaults(),
+            perMemberAmount: String = "",
+            selectedMemberIds: Set<Int> = [],
+            customAmountInputs: [Int: String] = [:],
+            showDiscardDialog: Bool = false
+        ) {
+            self.title = title
+            self.mode = mode
+            self.splitType = splitType
+            self.currencyCode = currencyCode
+            self.perMemberAmount = perMemberAmount
+            self.selectedMemberIds = selectedMemberIds
+            self.customAmountInputs = customAmountInputs
+            self.showDiscardDialog = showDiscardDialog
+        }
+    }
+
     let groupId: Int
     @ObservedObject var viewModel: DebtsViewModel
     let members: [GroupMember]
+    let autoFocusTitleField: Bool
     @Environment(\.dismiss) var dismiss
     @EnvironmentObject var appState: AppState
     @Environment(\.colorScheme) private var colorScheme
@@ -21,6 +57,8 @@ struct CreateDebtView: View {
     @State private var selectedMemberIds: Set<Int> = []
     @State private var customAmountInputs: [Int: String] = [:]
     @State private var showMemberSelection = false
+    @State private var showDiscardDialog = false
+    @FocusState private var focusedField: FocusField?
 
     private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
 
@@ -70,6 +108,36 @@ struct CreateDebtView: View {
         CurrencyPreferences.parseSupportedCodes(supportedCurrencyCodesStorage)
     }
 
+    private var hasUnsavedChanges: Bool {
+        !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+        !perMemberAmount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+        !selectedMemberIds.isEmpty ||
+        !customAmountInputs.isEmpty
+    }
+
+    init(
+        groupId: Int,
+        viewModel: DebtsViewModel,
+        members: [GroupMember],
+        autoFocusTitleField: Bool = false,
+        debugSeed: DebugSeed? = nil
+    ) {
+        self.groupId = groupId
+        self._viewModel = ObservedObject(wrappedValue: viewModel)
+        self.members = members
+        self.autoFocusTitleField = autoFocusTitleField
+        if let debugSeed {
+            _title = State(initialValue: debugSeed.title)
+            _mode = State(initialValue: debugSeed.mode)
+            _splitType = State(initialValue: debugSeed.splitType)
+            _currencyCode = State(initialValue: debugSeed.currencyCode)
+            _perMemberAmount = State(initialValue: debugSeed.perMemberAmount)
+            _selectedMemberIds = State(initialValue: debugSeed.selectedMemberIds)
+            _customAmountInputs = State(initialValue: debugSeed.customAmountInputs)
+            _showDiscardDialog = State(initialValue: debugSeed.showDiscardDialog)
+        }
+    }
+
     var body: some View {
         NavigationStack {
             ZStack {
@@ -107,7 +175,8 @@ struct CreateDebtView: View {
                             debtField(
                                 title: "title".localized,
                                 placeholder: "placeholder_loan".localized,
-                                text: $title
+                                text: $title,
+                                isTitleField: true
                             )
 
                             VStack(alignment: .leading, spacing: 8) {
@@ -326,7 +395,7 @@ struct CreateDebtView: View {
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("cancel".localized) { dismiss() }
+                    Button("cancel".localized) { handleDismiss() }
                         .foregroundStyle(.secondary)
                 }
             }
@@ -343,6 +412,13 @@ struct CreateDebtView: View {
         }
         .onAppear {
             ensureValidCurrency()
+            guard autoFocusTitleField else { return }
+            DispatchQueue.main.async {
+                focusedField = .title
+            }
+        }
+        .discardChangesDialog(isPresented: $showDiscardDialog) {
+            dismiss()
         }
     }
 
@@ -356,12 +432,21 @@ struct CreateDebtView: View {
         return "User #\(userId)"
     }
 
+    private func handleDismiss() {
+        if hasUnsavedChanges {
+            showDiscardDialog = true
+        } else {
+            dismiss()
+        }
+    }
+
     private func debtField(
         title: String,
         placeholder: String,
         text: Binding<String>,
         keyboard: UIKeyboardType = .default,
-        showCurrency: Bool = false
+        showCurrency: Bool = false,
+        isTitleField: Bool = false
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
@@ -373,18 +458,34 @@ struct CreateDebtView: View {
                 }
             }
 
-            TextField("", text: text, prompt: Text(placeholder).foregroundColor(palette.textSecondary))
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .background(palette.surfaceAlt)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(palette.border, lineWidth: 1)
-                )
-                .keyboardType(keyboard)
+            if isTitleField {
+                TextField("", text: text, prompt: Text(placeholder).foregroundColor(palette.textSecondary))
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .background(palette.surfaceAlt)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .stroke(palette.border, lineWidth: 1)
+                    )
+                    .keyboardType(keyboard)
+                    .focused($focusedField, equals: .title)
+            } else {
+                TextField("", text: text, prompt: Text(placeholder).foregroundColor(palette.textSecondary))
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .background(palette.surfaceAlt)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .stroke(palette.border, lineWidth: 1)
+                    )
+                    .keyboardType(keyboard)
+            }
         }
     }
 

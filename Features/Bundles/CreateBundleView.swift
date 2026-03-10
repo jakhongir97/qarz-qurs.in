@@ -2,15 +2,59 @@
 import SwiftUI
 
 struct CreateBundleView: View {
+    private enum FocusField: Hashable {
+        case title
+    }
+
+    struct DebugSeed {
+        let title: String
+        let note: String
+        let showDiscardDialog: Bool
+
+        init(
+            title: String = "",
+            note: String = "",
+            showDiscardDialog: Bool = false
+        ) {
+            self.title = title
+            self.note = note
+            self.showDiscardDialog = showDiscardDialog
+        }
+    }
+
     @ObservedObject var viewModel: BundlesViewModel
     var onCreated: ((ExpenseBundle) -> Void)? = nil
+    let autoFocusTitleField: Bool
     @Environment(\.dismiss) var dismiss
     @Environment(\.colorScheme) private var colorScheme
     
     @State private var title: String = ""
     @State private var note: String = ""
+    @State private var showDiscardDialog = false
+    @FocusState private var focusedField: FocusField?
 
     private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
+
+    private var hasUnsavedChanges: Bool {
+        !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+        !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    init(
+        viewModel: BundlesViewModel,
+        onCreated: ((ExpenseBundle) -> Void)? = nil,
+        autoFocusTitleField: Bool = false,
+        debugSeed: DebugSeed? = nil
+    ) {
+        self._viewModel = ObservedObject(wrappedValue: viewModel)
+        self.onCreated = onCreated
+        self.autoFocusTitleField = autoFocusTitleField
+        if let debugSeed {
+            _title = State(initialValue: debugSeed.title)
+            _note = State(initialValue: debugSeed.note)
+            _showDiscardDialog = State(initialValue: debugSeed.showDiscardDialog)
+        }
+    }
     
     var body: some View {
         NavigationStack {
@@ -58,6 +102,7 @@ struct CreateBundleView: View {
                                         RoundedRectangle(cornerRadius: 16, style: .continuous)
                                             .stroke(palette.border, lineWidth: 1)
                                     )
+                                    .focused($focusedField, equals: .title)
                             }
                             
                             // Note Input
@@ -82,6 +127,16 @@ struct CreateBundleView: View {
                         .padding(18)
                         .chatCardStyle(cornerRadius: 22)
                         .padding(.horizontal, 24)
+
+                        if let error = viewModel.errorMessage, !error.isEmpty {
+                            Text(error)
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(AppColors.error)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(14)
+                                .chatCardStyle(cornerRadius: 16)
+                                .padding(.horizontal, 24)
+                        }
                         
                         // Create Button
                         Button {
@@ -122,7 +177,31 @@ struct CreateBundleView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
             .toolbarColorScheme(colorScheme, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("cancel".localized) { handleDismiss() }
+                        .foregroundStyle(.secondary)
+                }
+            }
             .scrollDismissesKeyboard(.interactively)
+        }
+        .keyboardToolbar()
+        .discardChangesDialog(isPresented: $showDiscardDialog) {
+            dismiss()
+        }
+        .onAppear {
+            guard autoFocusTitleField else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                focusedField = .title
+            }
+        }
+    }
+
+    private func handleDismiss() {
+        if hasUnsavedChanges {
+            showDiscardDialog = true
+        } else {
+            dismiss()
         }
     }
 }

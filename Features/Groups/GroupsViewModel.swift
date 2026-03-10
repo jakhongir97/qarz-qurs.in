@@ -199,3 +199,21 @@ class GroupsViewModel: ObservableObject {
         return !(hasScalarBalance || hasCurrencyBalance)
     }
 }
+
+#if DEBUG
+extension GroupsViewModel {
+    func applyDebugSnapshot(
+        groups: [AppGroup],
+        balanceByGroupId: [Int: (owes: Int, gets: Int)] = [:],
+        isLoading: Bool = false,
+        errorMessage: String? = nil,
+        hasLoaded: Bool = true
+    ) {
+        self.groups = groups
+        self.balanceByGroupId = balanceByGroupId
+        self.isLoading = isLoading
+        self.errorMessage = errorMessage
+        self.hasLoaded = hasLoaded
+    }
+}
+#endif

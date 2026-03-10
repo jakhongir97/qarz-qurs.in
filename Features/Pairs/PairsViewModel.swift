@@ -187,3 +187,21 @@ class PairsViewModel: ObservableObject {
         return !(hasScalarBalance || hasCurrencyBalance)
     }
 }
+
+#if DEBUG
+extension PairsViewModel {
+    func applyDebugSnapshot(
+        pairs: [Pair],
+        balanceByPairId: [Int: (owes: Int, gets: Int)] = [:],
+        isLoading: Bool = false,
+        errorMessage: String? = nil,
+        hasLoaded: Bool = true
+    ) {
+        self.pairs = pairs
+        self.balanceByPairId = balanceByPairId
+        self.isLoading = isLoading
+        self.errorMessage = errorMessage
+        self.hasLoaded = hasLoaded
+    }
+}
+#endif

@@ -490,6 +490,22 @@ private struct ExpensePayloadResponse: Decodable {
     }
 }
 
+#if DEBUG
+extension ExpensesViewModel {
+    func applyDebugSnapshot(
+        expenses: [Expense],
+        selectedExpense: Expense? = nil,
+        isLoading: Bool = false,
+        errorMessage: String? = nil
+    ) {
+        self.expenses = expenses
+        self.selectedExpense = selectedExpense
+        self.isLoading = isLoading
+        self.errorMessage = errorMessage
+    }
+}
+#endif
+
 private struct CreateExpenseEqualRequest: Encodable {
     let title: String
     let note: String?

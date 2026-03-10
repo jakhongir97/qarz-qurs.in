@@ -174,6 +174,28 @@ struct ProfileView: View {
                 .tint(AppColors.primary)
             }
 
+#if DEBUG
+            Section("section_debug_tools".localized) {
+                NavigationLink(destination: DebugUIStateCatalogView()) {
+                    SettingsLabelRow(
+                        icon: "rectangle.on.rectangle.square",
+                        title: "title_ui_state_catalog".localized,
+                        subtitle: "subtitle_ui_state_catalog".localized,
+                        iconColor: AppColors.primary
+                    )
+                }
+
+                NavigationLink(destination: APIToolsView()) {
+                    SettingsLabelRow(
+                        icon: "wrench.and.screwdriver.fill",
+                        title: "title_api_tools".localized,
+                        subtitle: "subtitle_api_tools".localized,
+                        iconColor: AppColors.primary
+                    )
+                }
+            }
+#endif
+
             Section("section_actions".localized) {
                 Button(role: .destructive) {
                     Task { await appState.logout() }

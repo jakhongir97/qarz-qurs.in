@@ -1,13 +1,55 @@
 import SwiftUI
 import UIKit
 
+struct ActivityViewDebugSeed {
+    struct QuickPaySeed {
+        let scope: ScopeContext
+        let target: PayTarget
+        let defaultAmount: Int?
+        let defaultPayCurrencyCode: String?
+        let defaultSourceCurrencyCode: String?
+        let autoFocusAmountField: Bool
+
+        init(
+            scope: ScopeContext,
+            target: PayTarget,
+            defaultAmount: Int? = nil,
+            defaultPayCurrencyCode: String? = nil,
+            defaultSourceCurrencyCode: String? = nil,
+            autoFocusAmountField: Bool = false
+        ) {
+            self.scope = scope
+            self.target = target
+            self.defaultAmount = defaultAmount
+            self.defaultPayCurrencyCode = defaultPayCurrencyCode
+            self.defaultSourceCurrencyCode = defaultSourceCurrencyCode
+            self.autoFocusAmountField = autoFocusAmountField
+        }
+    }
+
+    let quickPay: QuickPaySeed?
+    let isExporting: Bool
+    let exportFileURL: URL?
+
+    init(
+        quickPay: QuickPaySeed? = nil,
+        isExporting: Bool = false,
+        exportFileURL: URL? = nil
+    ) {
+        self.quickPay = quickPay
+        self.isExporting = isExporting
+        self.exportFileURL = exportFileURL
+    }
+}
+
 struct ActivityView: View {
-    @StateObject private var viewModel = ActivityViewModel()
+    @StateObject private var viewModel: ActivityViewModel
     @State private var selectedFilter: ActivityFilter = .all
     @State private var quickPayRequest: ActivityQuickPayRequest?
     @State private var isExporting = false
     @State private var exportItem: ActivityExportShareItem?
     @Environment(\.colorScheme) private var colorScheme
+    private let shouldAutoFetch: Bool
 
     private enum ActivityFilter: String, CaseIterable, Identifiable {
         case all
@@ -61,6 +103,19 @@ struct ActivityView: View {
         filteredSections.last?.items.last?.id
     }
 
+    @MainActor
+    init(
+        viewModel: ActivityViewModel? = nil,
+        shouldAutoFetch: Bool = true,
+        debugSeed: ActivityViewDebugSeed? = nil
+    ) {
+        _viewModel = StateObject(wrappedValue: viewModel ?? ActivityViewModel())
+        _quickPayRequest = State(initialValue: debugSeed?.quickPay.map(ActivityQuickPayRequest.init(seed:)))
+        _isExporting = State(initialValue: debugSeed?.isExporting ?? false)
+        _exportItem = State(initialValue: debugSeed?.exportFileURL.map(ActivityExportShareItem.init(fileURL:)))
+        self.shouldAutoFetch = shouldAutoFetch
+    }
+
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
@@ -86,13 +141,13 @@ struct ActivityView: View {
                     Button {
                         Task { await exportActivity(.csv) }
                     } label: {
-                        Label("Export CSV", systemImage: "tablecells")
+                        Label("button_export_csv".localized, systemImage: "tablecells")
                     }
 
                     Button {
                         Task { await exportActivity(.pdf) }
                     } label: {
-                        Label("Export PDF", systemImage: "doc.richtext")
+                        Label("button_export_pdf".localized, systemImage: "doc.richtext")
                     }
                 } label: {
                     if isExporting {
@@ -108,6 +163,7 @@ struct ActivityView: View {
             }
         }
         .task {
+            guard shouldAutoFetch else { return }
             guard viewModel.obligations.isEmpty else { return }
             await viewModel.fetchObligations(forceRefresh: false)
         }
@@ -124,7 +180,8 @@ struct ActivityView: View {
                 defaultMode: .target,
                 fixedTarget: request.target,
                 defaultPayCurrencyCode: request.defaultPayCurrencyCode,
-                defaultSourceCurrencyCode: request.defaultSourceCurrencyCode
+                defaultSourceCurrencyCode: request.defaultSourceCurrencyCode,
+                debugSeed: request.payFlowDebugSeed
             )
         }
         .sheet(item: $exportItem) { item in
@@ -244,16 +301,12 @@ struct ActivityView: View {
                     LazyVStack(spacing: 10) {
                         ForEach(section.items) { item in
                             let payRequest = makePayRequest(for: item)
-                            ActivityRowCard(obligation: item)
-                                .contextMenu {
-                                    if let payRequest {
-                                        Button {
-                                            quickPayRequest = payRequest
-                                        } label: {
-                                            Label("button_pay_now".localized, systemImage: "creditcard.fill")
-                                        }
-                                    }
+                            ActivityRowCard(
+                                obligation: item,
+                                onPayNow: payRequest.map { request in
+                                    { quickPayRequest = request }
                                 }
+                            )
                                 .onAppear {
                                     guard item.id == lastVisibleItemID else { return }
                                     Task {
@@ -412,6 +465,34 @@ private struct ActivityQuickPayRequest: Identifiable {
     let defaultAmount: Int?
     let defaultPayCurrencyCode: String?
     let defaultSourceCurrencyCode: String?
+    let payFlowDebugSeed: PayFlowDebugSeed?
+
+    init(
+        scope: ScopeContext,
+        target: PayTarget,
+        defaultAmount: Int?,
+        defaultPayCurrencyCode: String?,
+        defaultSourceCurrencyCode: String?,
+        payFlowDebugSeed: PayFlowDebugSeed? = nil
+    ) {
+        self.scope = scope
+        self.target = target
+        self.defaultAmount = defaultAmount
+        self.defaultPayCurrencyCode = defaultPayCurrencyCode
+        self.defaultSourceCurrencyCode = defaultSourceCurrencyCode
+        self.payFlowDebugSeed = payFlowDebugSeed
+    }
+
+    init(seed: ActivityViewDebugSeed.QuickPaySeed) {
+        self.init(
+            scope: seed.scope,
+            target: seed.target,
+            defaultAmount: seed.defaultAmount,
+            defaultPayCurrencyCode: seed.defaultPayCurrencyCode,
+            defaultSourceCurrencyCode: seed.defaultSourceCurrencyCode,
+            payFlowDebugSeed: PayFlowDebugSeed(autoFocusAmountField: seed.autoFocusAmountField)
+        )
+    }
 }
 
 private struct ActivityExportShareItem: Identifiable {
@@ -431,6 +512,7 @@ private struct ActivityShareSheet: UIViewControllerRepresentable {
 
 private struct ActivityRowCard: View {
     let obligation: Obligation
+    let onPayNow: (() -> Void)?
     @Environment(\.colorScheme) private var colorScheme
     private static let fallbackAmountFormatter: NumberFormatter = {
         let formatter = NumberFormatter()
@@ -442,38 +524,58 @@ private struct ActivityRowCard: View {
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        HStack(spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(palette.surfaceAlt)
-                    .frame(width: 44, height: 44)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(palette.surfaceAlt)
+                        .frame(width: 44, height: 44)
 
-                Image(systemName: iconName)
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(accentColor)
+                    Image(systemName: iconName)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(accentColor)
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(obligation.sourceType.title)
+                        .font(.headline)
+                        .foregroundStyle(.primary)
+
+                    Text(obligation.status.title)
+                        .font(.subheadline)
+                        .foregroundStyle(palette.textSecondary)
+                }
+
+                Spacer(minLength: 8)
+
+                VStack(alignment: .trailing, spacing: 4) {
+                    Text(formatAmountString(obligation.amount))
+                        .font(.headline)
+                        .monospacedDigit()
+                        .foregroundStyle(.primary)
+
+                    Text(formatHeaderDate(obligation.createdAt))
+                        .font(.caption)
+                        .foregroundStyle(palette.textSecondary)
+                }
             }
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text(obligation.sourceType.title)
-                    .font(.headline)
-                    .foregroundStyle(.primary)
-
-                Text(obligation.status.title)
-                    .font(.subheadline)
-                    .foregroundStyle(palette.textSecondary)
-            }
-
-            Spacer(minLength: 8)
-
-            VStack(alignment: .trailing, spacing: 4) {
-                Text(formatAmountString(obligation.amount))
-                    .font(.headline)
-                    .monospacedDigit()
-                    .foregroundStyle(.primary)
-
-                Text(formatHeaderDate(obligation.createdAt))
-                    .font(.caption)
-                    .foregroundStyle(palette.textSecondary)
+            if let onPayNow {
+                Button(action: onPayNow) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "creditcard.fill")
+                            .font(.system(size: 13, weight: .bold))
+                        Text("button_pay_now".localized)
+                            .font(.system(size: 13, weight: .bold))
+                        Spacer()
+                    }
+                    .foregroundStyle(AppColors.background)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .background(AppColors.primary)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(.plain)
             }
         }
         .padding(14)

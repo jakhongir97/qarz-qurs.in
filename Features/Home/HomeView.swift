@@ -11,13 +11,21 @@ struct ToolbarLogoFrameKey: PreferenceKey {
 }
 
 struct HomeView: View {
+    struct DebugSeed {
+        var showQuickPaySheet = false
+        var quickPaySheetContent: AnyView? = nil
+    }
+
     let onHomeVisibilityChanged: (Bool) -> Void
 
-    @StateObject private var viewModel = HomeViewModel()
-    @StateObject private var pairsViewModel = PairsViewModel()
+    @StateObject private var viewModel: HomeViewModel
+    @StateObject private var pairsViewModel: PairsViewModel
     @State private var quickPayRequest: HomeQuickPayRequest?
+    @State private var showDebugQuickPaySheet = false
     @EnvironmentObject private var appState: AppState
     @Environment(\.colorScheme) private var colorScheme
+    private let shouldAutoLoadData: Bool
+    private let debugSeed: DebugSeed?
 
     private let pairBubbleColors: [Color] = [
         AppColors.primary.opacity(0.22),
@@ -52,6 +60,30 @@ struct HomeView: View {
         Array(pairsViewModel.pairs.prefix(10))
     }
 
+    init(onHomeVisibilityChanged: @escaping (Bool) -> Void = { _ in }) {
+        self.onHomeVisibilityChanged = onHomeVisibilityChanged
+        _viewModel = StateObject(wrappedValue: HomeViewModel())
+        _pairsViewModel = StateObject(wrappedValue: PairsViewModel())
+        self.shouldAutoLoadData = true
+        self.debugSeed = nil
+    }
+
+    @MainActor
+    init(
+        onHomeVisibilityChanged: @escaping (Bool) -> Void = { _ in },
+        viewModel: HomeViewModel,
+        pairsViewModel: PairsViewModel,
+        shouldAutoLoadData: Bool,
+        debugSeed: DebugSeed? = nil
+    ) {
+        self.onHomeVisibilityChanged = onHomeVisibilityChanged
+        _viewModel = StateObject(wrappedValue: viewModel)
+        _pairsViewModel = StateObject(wrappedValue: pairsViewModel)
+        _showDebugQuickPaySheet = State(initialValue: debugSeed?.showQuickPaySheet == true)
+        self.shouldAutoLoadData = shouldAutoLoadData
+        self.debugSeed = debugSeed
+    }
+
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
@@ -70,6 +102,7 @@ struct HomeView: View {
                 .padding(.bottom, 24)
             }
             .refreshable {
+                guard shouldAutoLoadData else { return }
                 appState.fetchMe(force: true)
                 viewModel.updateStats(currentUser: appState.currentUser)
                 async let obligationsTask: Void = viewModel.fetchRecentObligations(limit: 8, forceRefresh: true)
@@ -100,15 +133,19 @@ struct HomeView: View {
                 NavigationLink(destination: ProfileView()) {
                     Image(systemName: "person.crop.circle")
                         .foregroundStyle(palette.textSecondary)
+                        .appToolbarIconStyle()
                 }
             }
         }
         .onAppear {
             onHomeVisibilityChanged(true)
             viewModel.updateStats(currentUser: appState.currentUser)
-            appState.fetchMe(force: true)
+            if shouldAutoLoadData {
+                appState.fetchMe(force: true)
+            }
 
             Task {
+                guard shouldAutoLoadData else { return }
                 async let obligationsTask: Void = viewModel.fetchRecentObligations(limit: 8, forceRefresh: false)
                 async let pairsTask: Void = pairsViewModel.fetchPairs(forceRefresh: false)
                 _ = await (obligationsTask, pairsTask)
@@ -135,6 +172,11 @@ struct HomeView: View {
                 defaultPayCurrencyCode: request.defaultPayCurrencyCode,
                 defaultSourceCurrencyCode: request.defaultSourceCurrencyCode
             )
+        }
+        .sheet(isPresented: $showDebugQuickPaySheet) {
+            if let quickPaySheetContent = debugSeed?.quickPaySheetContent {
+                quickPaySheetContent
+            }
         }
     }
 
@@ -201,6 +243,12 @@ struct HomeView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(14)
                 .chatCardStyle(cornerRadius: 22)
+            } else if let errorMessage = pairsViewModel.errorMessage, directPairs.isEmpty {
+                HomeStatusCard(
+                    icon: "exclamationmark.triangle.fill",
+                    tint: AppColors.error,
+                    message: errorMessage
+                )
             } else if directPairs.isEmpty {
                 Text("no_direct_chats".localized)
                     .font(.system(size: 13, weight: .semibold))
@@ -277,6 +325,12 @@ struct HomeView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 22)
                     .chatCardStyle(cornerRadius: 22)
+            } else if let errorMessage = viewModel.activityErrorMessage, viewModel.obligations.isEmpty {
+                HomeStatusCard(
+                    icon: "exclamationmark.triangle.fill",
+                    tint: AppColors.error,
+                    message: errorMessage
+                )
             } else if viewModel.obligations.isEmpty {
                 VStack(spacing: 8) {
                     Text("no_activity".localized)
@@ -295,16 +349,12 @@ struct HomeView: View {
                 LazyVStack(spacing: 10) {
                     ForEach(Array(viewModel.obligations.prefix(6).enumerated()), id: \.offset) { _, obligation in
                         let payRequest = makePayRequest(for: obligation)
-                        HomeRecentActivityRow(obligation: obligation)
-                            .contextMenu {
-                                if let payRequest {
-                                    Button {
-                                        quickPayRequest = payRequest
-                                    } label: {
-                                        Label("button_pay_now".localized, systemImage: "creditcard.fill")
-                                    }
-                                }
+                        HomeRecentActivityRow(
+                            obligation: obligation,
+                            onPayNow: payRequest.map { request in
+                                { quickPayRequest = request }
                             }
+                        )
                     }
                 }
             }
@@ -408,6 +458,36 @@ struct HomeView: View {
 private struct HomeActivityMetrics {
     var oweMeCount = 0
     var iOweCount = 0
+}
+
+private struct HomeStatusCard: View {
+    let icon: String
+    let tint: Color
+    let message: String
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(tint)
+
+            Text(message)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(.primary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(palette.surfaceAlt)
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(palette.border, lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
 }
 
 private struct HomeQuickPayRequest: Identifiable {
@@ -514,43 +594,64 @@ private struct HomeBentoCard: View {
 
 private struct HomeRecentActivityRow: View {
     let obligation: Obligation
+    let onPayNow: (() -> Void)?
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        HStack(spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(palette.surfaceAlt)
-                    .frame(width: 46, height: 46)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(palette.surfaceAlt)
+                        .frame(width: 46, height: 46)
 
-                Image(systemName: iconName)
-                    .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(.primary)
+                    Image(systemName: iconName)
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundStyle(.primary)
+                }
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(obligation.sourceType.title)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.primary)
+
+                    Text(obligation.status.title)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(palette.textSecondary)
+                }
+
+                Spacer(minLength: 10)
+
+                VStack(alignment: .trailing, spacing: 3) {
+                    Text(formatAmountString(obligation.amount))
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(.primary)
+
+                    Text(formatDate(obligation.createdAt).uppercased())
+                        .font(.system(size: 10, weight: .bold))
+                        .tracking(0.8)
+                        .foregroundStyle(palette.textSecondary)
+                }
             }
 
-            VStack(alignment: .leading, spacing: 3) {
-                Text(obligation.sourceType.title)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.primary)
-
-                Text(obligation.status.title)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(palette.textSecondary)
-            }
-
-            Spacer(minLength: 10)
-
-            VStack(alignment: .trailing, spacing: 3) {
-                Text(formatAmountString(obligation.amount))
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(.primary)
-
-                Text(formatDate(obligation.createdAt).uppercased())
-                    .font(.system(size: 9, weight: .bold))
-                    .tracking(0.8)
-                    .foregroundStyle(palette.textSecondary)
+            if let onPayNow {
+                Button(action: onPayNow) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "creditcard.fill")
+                            .font(.system(size: 13, weight: .bold))
+                        Text("button_pay_now".localized)
+                            .font(.system(size: 13, weight: .bold))
+                        Spacer()
+                    }
+                    .foregroundStyle(AppColors.background)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .background(AppColors.primary)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(.plain)
             }
         }
         .padding(14)

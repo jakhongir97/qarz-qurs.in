@@ -35,9 +35,9 @@ enum SettlementStrategy: String, Codable, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .simplified:
-            return "Simplified"
+            return "settlement_strategy_simplified".localized
         case .pairwise:
-            return "Pairwise"
+            return "settlement_strategy_pairwise".localized
         }
     }
 }

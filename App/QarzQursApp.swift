@@ -13,8 +13,11 @@ struct QarzQursApp: App {
 
     init() {
 #if DEBUG
-        debugSwift.setup()
-        debugSwift.show()
+        let arguments = ProcessInfo.processInfo.arguments
+        if !arguments.contains("-ui-state-debug") {
+            debugSwift.setup()
+            debugSwift.show()
+        }
 #endif
         AppPreferences.bootstrap()
         Self.configureGlobalAppearance()
@@ -112,6 +115,14 @@ private struct RootView: View {
     @State private var showLaunch = true
     @State private var toolbarLogoFrame: CGRect? = nil
 
+    init() {
+        let arguments = ProcessInfo.processInfo.arguments
+        let shouldSkipLaunch =
+            arguments.contains("-skip-launch-animation") ||
+            arguments.contains("-ui-state-debug")
+        _showLaunch = State(initialValue: !shouldSkipLaunch)
+    }
+
     private var appTheme: AppTheme {
         AppTheme(rawValue: appThemeRaw) ?? .system
     }
@@ -124,17 +135,48 @@ private struct RootView: View {
 #endif
     }
 
+    private var shouldShowMainTabs: Bool {
+        shouldForceMainTabsInDebug || (appState.isLoggedIn && appState.isOnboardingComplete)
+    }
+
+#if DEBUG
+    private var debugUIStateRoute: DebugUIStateRoute? {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let index = arguments.firstIndex(of: "-ui-state-debug") else {
+            return nil
+        }
+        let nextIndex = arguments.index(after: index)
+        guard nextIndex < arguments.endIndex else {
+            return .catalog
+        }
+        return DebugUIStateRoute(rawValue: arguments[nextIndex]) ?? .catalog
+    }
+#endif
+
+    @ViewBuilder
+    private var rootContent: some View {
+#if DEBUG
+        if let debugUIStateRoute {
+            DebugUIStateCatalogRootView(route: debugUIStateRoute)
+        } else if shouldShowMainTabs {
+            MainTabView()
+        } else {
+            RequestOTPView()
+        }
+#else
+        if shouldShowMainTabs {
+            MainTabView()
+        } else {
+            RequestOTPView()
+        }
+#endif
+    }
+
     var body: some View {
         ZStack {
             AppColors.background.ignoresSafeArea()
 
-            Group {
-                if shouldForceMainTabsInDebug || (appState.isLoggedIn && appState.isOnboardingComplete) {
-                    MainTabView()
-                } else {
-                    RequestOTPView()
-                }
-            }
+            rootContent
             .environmentObject(appState)
 
             if showLaunch {

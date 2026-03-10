@@ -15,7 +15,7 @@ struct AuthMetrics {
 
     var headerTopPadding: CGFloat { 8 }
     var headerBottomPadding: CGFloat { isCompactHeight ? 10 : 14 }
-    var headerButtonSize: CGFloat { 38 }
+    var headerButtonSize: CGFloat { 44 }
     var headerHeight: CGFloat { headerTopPadding + headerButtonSize + headerBottomPadding }
 
     var sectionSpacing: CGFloat { isCompactHeight ? 16 : 22 }
@@ -131,13 +131,7 @@ private struct AuthHeader: View {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(.primary)
-                        .frame(width: metrics.headerButtonSize, height: metrics.headerButtonSize)
-                        .background(palette.surface)
-                        .clipShape(Circle())
-                        .overlay(
-                            Circle()
-                                .stroke(palette.border, lineWidth: 1)
-                        )
+                        .appToolbarIconStyle(size: metrics.headerButtonSize)
                 }
             } else {
                 Color.clear

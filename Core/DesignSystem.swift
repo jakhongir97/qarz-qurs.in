@@ -320,6 +320,15 @@ struct AuthFlowCardModifier: ViewModifier {
 }
 
 extension View {
+    func appMinimumHitTarget(_ size: CGFloat = 44) -> some View {
+        frame(minWidth: size, minHeight: size)
+            .contentShape(Rectangle())
+    }
+
+    func appToolbarIconStyle(size: CGFloat = 44, fill: Color? = nil) -> some View {
+        modifier(AppToolbarIconModifier(size: size, fill: fill))
+    }
+
     func authFlowCardStyle(cornerRadius: CGFloat = 18) -> some View {
         modifier(AuthFlowCardModifier(cornerRadius: cornerRadius))
     }
@@ -342,5 +351,24 @@ extension View {
 
     func chatBackground() -> some View {
         background(ChatBackground())
+    }
+}
+
+private struct AppToolbarIconModifier: ViewModifier {
+    let size: CGFloat
+    let fill: Color?
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+        return content
+            .frame(width: size, height: size)
+            .background(fill ?? Color.clear)
+            .clipShape(Circle())
+            .overlay(
+                Circle()
+                    .stroke(palette.border, lineWidth: 1)
+            )
+            .contentShape(Circle())
     }
 }

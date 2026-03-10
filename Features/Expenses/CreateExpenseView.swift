@@ -2,9 +2,42 @@ import SwiftUI
 import UIKit
 
 struct CreateExpenseView: View {
+    private enum FocusField: Hashable {
+        case title
+    }
+
+    struct DebugSeed {
+        let title: String
+        let amount: String
+        let currencyCode: String
+        let splitType: SplitType
+        let selectedMemberIds: Set<Int>
+        let customShareInputs: [Int: String]
+        let showDiscardDialog: Bool
+
+        init(
+            title: String = "",
+            amount: String = "",
+            currencyCode: String = CurrencyPreferences.defaultSelectionFromDefaults(),
+            splitType: SplitType = .equal,
+            selectedMemberIds: Set<Int> = [],
+            customShareInputs: [Int: String] = [:],
+            showDiscardDialog: Bool = false
+        ) {
+            self.title = title
+            self.amount = amount
+            self.currencyCode = currencyCode
+            self.splitType = splitType
+            self.selectedMemberIds = selectedMemberIds
+            self.customShareInputs = customShareInputs
+            self.showDiscardDialog = showDiscardDialog
+        }
+    }
+
     let groupId: Int
     @ObservedObject var viewModel: ExpensesViewModel
     var members: [GroupMember] = []
+    let autoFocusTitleField: Bool
     @Environment(\.dismiss) var dismiss
     @EnvironmentObject var appState: AppState
     @Environment(\.colorScheme) private var colorScheme
@@ -22,6 +55,8 @@ struct CreateExpenseView: View {
     @State private var loadedMembers: [GroupMember] = []
     @State private var isLoadingMembers = false
     @State private var membersLoadError: String?
+    @State private var showDiscardDialog = false
+    @FocusState private var focusedField: FocusField?
 
     private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
 
@@ -84,14 +119,33 @@ struct CreateExpenseView: View {
         CurrencyPreferences.parseSupportedCodes(supportedCurrencyCodesStorage)
     }
 
+    private var hasUnsavedChanges: Bool {
+        !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+        !amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+        !selectedMemberIds.isEmpty ||
+        !customShareInputs.isEmpty
+    }
+
     init(
         groupId: Int,
         viewModel: ExpensesViewModel,
-        members: [GroupMember] = []
+        members: [GroupMember] = [],
+        autoFocusTitleField: Bool = false,
+        debugSeed: DebugSeed? = nil
     ) {
         self.groupId = groupId
         self._viewModel = ObservedObject(wrappedValue: viewModel)
         self.members = members
+        self.autoFocusTitleField = autoFocusTitleField
+        if let debugSeed {
+            _title = State(initialValue: debugSeed.title)
+            _amount = State(initialValue: debugSeed.amount)
+            _currencyCode = State(initialValue: debugSeed.currencyCode)
+            _splitType = State(initialValue: debugSeed.splitType)
+            _selectedMemberIds = State(initialValue: debugSeed.selectedMemberIds)
+            _customShareInputs = State(initialValue: debugSeed.customShareInputs)
+            _showDiscardDialog = State(initialValue: debugSeed.showDiscardDialog)
+        }
     }
 
     var body: some View {
@@ -131,7 +185,8 @@ struct CreateExpenseView: View {
                             expenseField(
                                 title: "title".localized,
                                 placeholder: "placeholder_dinner".localized,
-                                text: $title
+                                text: $title,
+                                isTitleField: true
                             )
 
                             expenseField(
@@ -341,7 +396,7 @@ struct CreateExpenseView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
-                        dismiss()
+                        handleDismiss()
                     } label: {
                         Image(systemName: "chevron.left")
                             .font(.system(size: 15, weight: .semibold))
@@ -353,6 +408,8 @@ struct CreateExpenseView: View {
             .task {
                 await loadMembersIfNeeded()
                 ensureValidCurrency()
+                guard autoFocusTitleField else { return }
+                focusedField = .title
             }
         }
         .keyboardToolbar()
@@ -364,6 +421,9 @@ struct CreateExpenseView: View {
         }
         .onChange(of: currencyCode) { newValue in
             preferredPayCurrencyCode = MoneyCodec.normalizedCurrencyCode(newValue) ?? "DEFAULT"
+        }
+        .discardChangesDialog(isPresented: $showDiscardDialog) {
+            dismiss()
         }
     }
 
@@ -399,12 +459,21 @@ struct CreateExpenseView: View {
         }
     }
 
+    private func handleDismiss() {
+        if hasUnsavedChanges {
+            showDiscardDialog = true
+        } else {
+            dismiss()
+        }
+    }
+
     private func expenseField(
         title: String,
         placeholder: String,
         text: Binding<String>,
         keyboard: UIKeyboardType = .default,
-        showCurrency: Bool = false
+        showCurrency: Bool = false,
+        isTitleField: Bool = false
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
@@ -416,18 +485,34 @@ struct CreateExpenseView: View {
                 }
             }
 
-            TextField("", text: text, prompt: Text(placeholder).foregroundColor(palette.textSecondary))
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .background(palette.surfaceAlt)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(palette.border, lineWidth: 1)
-                )
-                .keyboardType(keyboard)
+            if isTitleField {
+                TextField("", text: text, prompt: Text(placeholder).foregroundColor(palette.textSecondary))
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .background(palette.surfaceAlt)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .stroke(palette.border, lineWidth: 1)
+                    )
+                    .keyboardType(keyboard)
+                    .focused($focusedField, equals: .title)
+            } else {
+                TextField("", text: text, prompt: Text(placeholder).foregroundColor(palette.textSecondary))
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .background(palette.surfaceAlt)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .stroke(palette.border, lineWidth: 1)
+                    )
+                    .keyboardType(keyboard)
+            }
         }
     }
 

@@ -90,6 +90,16 @@ class AuthViewModel: ObservableObject {
         }
     }
 
+    func setPhoneDigits(from rawValue: String) {
+        errorMessage = nil
+        phone = String(rawValue.filter(\.isNumber).prefix(9))
+    }
+
+    func setOTPCode(from rawValue: String) {
+        errorMessage = nil
+        otpCode = String(rawValue.filter(\.isNumber).prefix(6))
+    }
+
     
     var formattedPhone: String {
         // Format: 90 123 45 67

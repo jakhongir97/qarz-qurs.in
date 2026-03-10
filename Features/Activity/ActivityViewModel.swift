@@ -283,3 +283,24 @@ enum ActivityExportFormat: String {
         }
     }
 }
+
+#if DEBUG
+extension ActivityViewModel {
+    func applyDebugSnapshot(
+        obligations: [Obligation],
+        itemLookup: [Int: MeBalanceItem] = [:],
+        isLoading: Bool = false,
+        isLoadingMore: Bool = false,
+        errorMessage: String? = nil,
+        exportErrorMessage: String? = nil
+    ) {
+        self.obligations = obligations
+        self.itemByObligationID = itemLookup
+        self.sections = makeSections(from: obligations)
+        self.isLoading = isLoading
+        self.isLoadingMore = isLoadingMore
+        self.errorMessage = errorMessage
+        self.exportErrorMessage = exportErrorMessage
+    }
+}
+#endif

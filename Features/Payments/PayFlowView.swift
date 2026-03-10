@@ -11,13 +11,13 @@ enum PayExecutionChannel: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .direct:
-            return "Direct"
+            return "pay_channel_direct".localized
         case .applePayIntent:
-            return "Apple Pay intent"
+            return "pay_channel_apple_pay_intent".localized
         case .localRedirectIntent:
-            return "Local redirect intent"
+            return "pay_channel_local_redirect_intent".localized
         case .cashOffline:
-            return "Cash (offline)"
+            return "pay_channel_cash_offline".localized
         }
     }
 
@@ -26,11 +26,11 @@ enum PayExecutionChannel: String, CaseIterable, Identifiable {
         case .direct:
             return "button_pay_now".localized
         case .applePayIntent:
-            return "Create Apple Pay intent"
+            return "pay_action_create_apple_pay_intent".localized
         case .localRedirectIntent:
-            return "Create redirect intent"
+            return "pay_action_create_redirect_intent".localized
         case .cashOffline:
-            return "Record cash payment"
+            return "pay_action_record_cash_payment".localized
         }
     }
 
@@ -57,6 +57,19 @@ enum PayExecutionChannel: String, CaseIterable, Identifiable {
     }
 }
 
+enum PayFlowStage {
+    case details
+    case review
+}
+
+struct PayFlowDebugSeed {
+    let autoFocusAmountField: Bool
+
+    init(autoFocusAmountField: Bool = false) {
+        self.autoFocusAmountField = autoFocusAmountField
+    }
+}
+
 struct PayFlowView: View {
     let scope: ScopeContext
     let allowTargetSelection: Bool
@@ -65,6 +78,7 @@ struct PayFlowView: View {
     let fixedTarget: PayTarget?
     let defaultPayCurrencyCode: String?
     let defaultSourceCurrencyCode: String?
+    let debugSeed: PayFlowDebugSeed?
 
     @StateObject private var viewModel: PayViewModel
     @Environment(\.dismiss) private var dismiss
@@ -84,6 +98,7 @@ struct PayFlowView: View {
     @State private var executionChannel: PayExecutionChannel = .direct
     @State private var intentStatusPollingTask: Task<Void, Never>?
     @State private var isIntentStatusAutoRefreshing = false
+    @State private var stage: PayFlowStage = .details
 
     private var isAmountRequiredForCurrentSelection: Bool {
         mode == .target || executionChannel.requiresAmountForAllMode
@@ -122,7 +137,8 @@ struct PayFlowView: View {
         defaultMode: PayMode = .all,
         fixedTarget: PayTarget? = nil,
         defaultPayCurrencyCode: String? = nil,
-        defaultSourceCurrencyCode: String? = nil
+        defaultSourceCurrencyCode: String? = nil,
+        debugSeed: PayFlowDebugSeed? = nil
     ) {
         self.scope = scope
         self.allowTargetSelection = allowTargetSelection
@@ -131,6 +147,7 @@ struct PayFlowView: View {
         self.fixedTarget = fixedTarget
         self.defaultPayCurrencyCode = defaultPayCurrencyCode
         self.defaultSourceCurrencyCode = defaultSourceCurrencyCode
+        self.debugSeed = debugSeed
         _viewModel = StateObject(wrappedValue: PayViewModel(scope: scope))
         _mode = State(initialValue: fixedTarget == nil ? defaultMode : .target)
         if let fixedTarget {
@@ -151,72 +168,82 @@ struct PayFlowView: View {
                             isNothingToPayState: isNothingToPayState,
                             hasFixedTarget: fixedTarget != nil
                         )
-
-                        PayFlowAmountCard(
-                            colorScheme: colorScheme,
-                            amountText: $amountText,
-                            isAmountRequired: isAmountRequiredForCurrentSelection,
-                            guidance: amountGuidance
-                        )
-
-                        Text(fixedTarget == nil
-                             ? "desc_auto_allocate".localized
-                             : "desc_target_payment".localized)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(12)
-                            .chatCardStyle(cornerRadius: 14)
-
-                        if allowTargetSelection && fixedTarget == nil {
-                            PayFlowModeCard(colorScheme: colorScheme, mode: $mode)
-                        }
-
-                        if allowTargetSelection && fixedTarget == nil && mode == .target {
-                            PayFlowTargetCard(
+                        if stage == .details {
+                            PayFlowAmountCard(
                                 colorScheme: colorScheme,
-                                targetType: $targetType,
-                                isLoadingTargets: viewModel.isLoadingTargets,
-                                filteredTargetOptions: filteredTargetOptions,
-                                selectedTargetOptionId: $selectedTargetOptionId,
-                                targetLoadError: viewModel.targetLoadError,
-                                amountText: { amount in
-                                    formatCurrency(amount)
-                                }
-                            ) { _ in
-                                viewModel.errorMessage = nil
+                                amountText: $amountText,
+                                isAmountRequired: isAmountRequiredForCurrentSelection,
+                                guidance: amountGuidance,
+                                autoFocusAmountField: debugSeed?.autoFocusAmountField == true
+                            )
+
+                            Text(fixedTarget == nil
+                                 ? "desc_auto_allocate".localized
+                                 : "desc_target_payment".localized)
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(12)
+                                .chatCardStyle(cornerRadius: 14)
+
+                            if allowTargetSelection && fixedTarget == nil {
+                                PayFlowModeCard(colorScheme: colorScheme, mode: $mode)
                             }
-                        }
 
-                        PayFlowPreferencesCard(
-                            colorScheme: colorScheme,
-                            executionChannel: $executionChannel,
-                            settlementStrategy: $settlementStrategy,
-                            payCurrencySelection: $payCurrencySelection,
-                            sourceCurrencySelection: $sourceCurrencySelection,
-                            currencyOptions: currencyOptions
-                        )
-
-                        if isNothingToPayState {
-                            HStack(spacing: 10) {
-                                Image(systemName: "checkmark.seal.fill")
-                                    .font(.system(size: 16, weight: .bold))
-                                    .foregroundStyle(AppColors.success)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("payment_already_paid_title".localized)
-                                        .font(.system(size: 14, weight: .bold))
-                                        .foregroundStyle(.primary)
-                                    Text("payment_already_paid_subtitle".localized)
-                                        .font(.system(size: 12, weight: .medium))
-                                        .foregroundStyle(palette.textSecondary)
+                            if allowTargetSelection && fixedTarget == nil && mode == .target {
+                                PayFlowTargetCard(
+                                    colorScheme: colorScheme,
+                                    targetType: $targetType,
+                                    isLoadingTargets: viewModel.isLoadingTargets,
+                                    filteredTargetOptions: filteredTargetOptions,
+                                    selectedTargetOptionId: $selectedTargetOptionId,
+                                    targetLoadError: viewModel.targetLoadError,
+                                    amountText: { amount in
+                                        formatCurrency(amount)
+                                    }
+                                ) { _ in
+                                    viewModel.errorMessage = nil
                                 }
-                                Spacer(minLength: 8)
                             }
-                            .padding(14)
-                            .chatCardStyle(cornerRadius: 16)
-                        }
 
-                        if let preview = viewModel.preview {
+                            PayFlowPreferencesCard(
+                                colorScheme: colorScheme,
+                                executionChannel: $executionChannel,
+                                settlementStrategy: $settlementStrategy,
+                                payCurrencySelection: $payCurrencySelection,
+                                sourceCurrencySelection: $sourceCurrencySelection,
+                                currencyOptions: currencyOptions
+                            )
+                        } else if let preview = viewModel.preview {
+                            PayFlowReviewSummaryCard(
+                                colorScheme: colorScheme,
+                                modeTitle: mode == .all ? "mode_all".localized : "mode_target".localized,
+                                targetTitle: reviewTargetTitle,
+                                executionChannelTitle: executionChannel.title,
+                                settlementStrategyTitle: settlementStrategy.title,
+                                payCurrencyCode: selectedPayCurrencyCode ?? defaultDisplayCurrencyCode,
+                                sourceCurrencyCode: selectedSourceCurrencyCode
+                            )
+
+                            if isNothingToPayState {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "checkmark.seal.fill")
+                                        .font(.system(size: 16, weight: .bold))
+                                        .foregroundStyle(AppColors.success)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("payment_already_paid_title".localized)
+                                            .font(.system(size: 14, weight: .bold))
+                                            .foregroundStyle(.primary)
+                                        Text("payment_already_paid_subtitle".localized)
+                                            .font(.system(size: 12, weight: .medium))
+                                            .foregroundStyle(palette.textSecondary)
+                                    }
+                                    Spacer(minLength: 8)
+                                }
+                                .padding(14)
+                                .chatCardStyle(cornerRadius: 16)
+                            }
+
                             PayFlowPreviewCard(
                                 colorScheme: colorScheme,
                                 preview: preview,
@@ -253,6 +280,7 @@ struct PayFlowView: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 PayFlowBottomActionBar(
                     colorScheme: colorScheme,
+                    stage: stage,
                     isLoading: viewModel.isLoading,
                     isNothingToPayState: isNothingToPayState,
                     executeActionTitle: executionChannel.actionTitle
@@ -260,6 +288,8 @@ struct PayFlowView: View {
                     Task { await runPreview() }
                 } onExecute: {
                     Task { await runExecute() }
+                } onEditDetails: {
+                    invalidateReviewState(clearPreview: false)
                 }
             }
             .toolbar {
@@ -303,9 +333,11 @@ struct PayFlowView: View {
                 }
             }
             .onChange(of: targetType) { _ in
+                invalidateReviewState()
                 syncSelectedTargetOption()
             }
             .onChange(of: mode) { _ in
+                invalidateReviewState()
                 if mode == .target {
                     if allowTargetSelection, fixedTarget == nil {
                         Task { await viewModel.fetchTargetOptions(forceRefresh: viewModel.targetOptions.isEmpty) }
@@ -317,7 +349,23 @@ struct PayFlowView: View {
                 syncSelectedTargetOption()
             }
             .onChange(of: payCurrencySelection) { newValue in
+                invalidateReviewState()
                 preferredPayCurrencyCode = newValue
+            }
+            .onChange(of: sourceCurrencySelection) { _ in
+                invalidateReviewState()
+            }
+            .onChange(of: settlementStrategy) { _ in
+                invalidateReviewState()
+            }
+            .onChange(of: executionChannel) { _ in
+                invalidateReviewState()
+            }
+            .onChange(of: selectedTargetOptionId) { _ in
+                invalidateReviewState()
+            }
+            .onChange(of: amountText) { _ in
+                invalidateReviewState()
             }
             .onChange(of: viewModel.externalIntent?.id) { _ in
                 restartExternalIntentStatusPollingIfNeeded()
@@ -343,6 +391,26 @@ struct PayFlowView: View {
         return viewModel.targetOptions.first { $0.id == selectedTargetOptionId }
     }
 
+    private var reviewTargetTitle: String? {
+        if mode == .all {
+            return fixedTarget == nil ? nil : "desc_target_payment".localized
+        }
+        if let selectedTargetOption {
+            return selectedTargetOption.title
+        }
+        if fixedTarget != nil {
+            return "desc_target_payment".localized
+        }
+        return nil
+    }
+
+    private var defaultDisplayCurrencyCode: String {
+        selectedPayCurrencyCode
+        ?? selectedSourceCurrencyCode
+        ?? MoneyCodec.normalizedCurrencyCode(defaultPayCurrencyCode)
+        ?? "UZS"
+    }
+
     private func syncSelectedTargetOption() {
         selectedTargetOptionId = PayFlowTargetSupport.syncedSelectedTargetOptionId(
             selectedTargetOptionId: selectedTargetOptionId,
@@ -361,7 +429,7 @@ struct PayFlowView: View {
         )
         switch amountResolution {
         case .value(let requestAmount):
-            _ = await viewModel.previewPay(
+            let previewSucceeded = await viewModel.previewPay(
                 amount: requestAmount,
                 mode: mode,
                 target: target,
@@ -369,6 +437,9 @@ struct PayFlowView: View {
                 sourceCurrencyCode: selectedSourceCurrencyCode,
                 settlementStrategy: settlementStrategy
             )
+            if previewSucceeded {
+                stage = .review
+            }
         case .invalid(let messageKey):
             viewModel.errorMessage = messageKey.localized
         }
@@ -412,6 +483,7 @@ struct PayFlowView: View {
         guard previewSucceeded else { return }
         if let preview = viewModel.preview, preview.totalAllocated <= 0 {
             viewModel.errorMessage = "payment_already_paid_subtitle".localized
+            stage = .review
             return
         }
 
@@ -539,5 +611,16 @@ struct PayFlowView: View {
         intentStatusPollingTask?.cancel()
         intentStatusPollingTask = nil
         isIntentStatusAutoRefreshing = false
+    }
+
+    private func invalidateReviewState(clearPreview: Bool = true) {
+        if clearPreview {
+            viewModel.preview = nil
+        }
+        viewModel.execution = nil
+        viewModel.externalIntent = nil
+        viewModel.errorMessage = nil
+        stage = .details
+        stopExternalIntentStatusPolling()
     }
 }

@@ -40,6 +40,24 @@ extension View {
             }
         }
     }
+
+    func discardChangesDialog(
+        isPresented: Binding<Bool>,
+        onDiscard: @escaping () -> Void
+    ) -> some View {
+        confirmationDialog(
+            "discard_changes_title".localized,
+            isPresented: isPresented,
+            titleVisibility: .visible
+        ) {
+            Button("discard_changes_action".localized, role: .destructive) {
+                onDiscard()
+            }
+            Button("keep_editing_action".localized, role: .cancel) {}
+        } message: {
+            Text("discard_changes_message".localized)
+        }
+    }
 }
 
 func dismissKeyboard() {

@@ -180,7 +180,11 @@ struct DebtDetailView: View {
                                                 .font(.system(size: 24))
                                                 .foregroundStyle(AppColors.muted)
 
-                                            Text(participant.fullName?.isEmpty == false ? participant.fullName! : "User #\(participant.userId)")
+                                            Text(
+                                                participant.fullName?.isEmpty == false
+                                                ? participant.fullName!
+                                                : String(format: "user_id_format".localized, participant.userId)
+                                            )
                                                 .font(.system(size: 15, weight: .semibold))
                                                 .foregroundStyle(.primary)
 
@@ -215,7 +219,7 @@ struct DebtDetailView: View {
                             Button(role: .destructive) {
                                 showCancelSheet = true
                             } label: {
-                                Text("Cancel debt")
+                                Text("debt_cancel".localized)
                                     .font(.system(size: 15, weight: .semibold))
                                     .frame(maxWidth: .infinity)
                                     .frame(height: 46)
@@ -267,24 +271,24 @@ struct DebtDetailView: View {
         .sheet(isPresented: $showCancelSheet) {
             NavigationStack {
                 Form {
-                    Section("Cancellation reason") {
-                        Picker("Reason", selection: $cancelReasonCode) {
+                    Section("debt_cancellation_reason".localized) {
+                        Picker("debt_cancellation_reason".localized, selection: $cancelReasonCode) {
                             ForEach(DebtCancelReasonCode.allCases) { reason in
                                 Text(reason.title).tag(reason)
                             }
                         }
                     }
 
-                    Section("Note (optional)") {
-                        TextField("Add details for audit trail", text: $cancelReasonNote, axis: .vertical)
+                    Section("debt_cancellation_note_optional".localized) {
+                        TextField("debt_cancellation_note_placeholder".localized, text: $cancelReasonNote, axis: .vertical)
                             .lineLimit(3...6)
                     }
                 }
-                .navigationTitle("Cancel debt")
+                .navigationTitle("debt_cancel".localized)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Close") { showCancelSheet = false }
+                        Button("close".localized) { showCancelSheet = false }
                     }
                     ToolbarItem(placement: .confirmationAction) {
                         Button {
@@ -293,7 +297,7 @@ struct DebtDetailView: View {
                             if isCancellingDebt {
                                 ProgressView()
                             } else {
-                                Text("Confirm")
+                                Text("button_confirm".localized)
                             }
                         }
                         .disabled(isCancellingDebt)
@@ -320,11 +324,15 @@ struct DebtDetailView: View {
         case .settled, .cancelled: stage = 2
         }
 
-        let labels = ["Drafted", "Active", "Settled"]
+        let labels = [
+            "status_drafted".localized,
+            "status_active".localized,
+            "status_settled".localized
+        ]
         return labels.enumerated().map { index, label in
             MoneyFlowStep(
                 id: label,
-                title: label.localized,
+                title: label,
                 isDone: index < stage || status == .settled || status == .cancelled,
                 isCurrent: (status == .draft || status == .active) && index == stage
             )
@@ -405,13 +413,13 @@ private enum DebtCancelReasonCode: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .userRequest:
-            return "User request"
+            return "debt_cancel_reason_user_request".localized
         case .duplicate:
-            return "Duplicate entry"
+            return "debt_cancel_reason_duplicate".localized
         case .enteredByMistake:
-            return "Entered by mistake"
+            return "debt_cancel_reason_entered_by_mistake".localized
         case .ownerDecision:
-            return "Owner decision"
+            return "debt_cancel_reason_owner_decision".localized
         }
     }
 }

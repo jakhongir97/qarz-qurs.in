@@ -336,6 +336,28 @@ class GroupDetailViewModel: ObservableObject {
     }
 }
 
+#if DEBUG
+extension GroupDetailViewModel {
+    func applyDebugSnapshot(
+        group: AppGroup? = nil,
+        members: [GroupMember] = [],
+        expenses: [Expense] = [],
+        debts: [Debt] = [],
+        bundles: [ExpenseBundle] = [],
+        isLoading: Bool = false,
+        errorMessage: String? = nil
+    ) {
+        self.group = group
+        self.members = members
+        self.expenses = expenses
+        self.debts = debts
+        self.bundles = bundles
+        self.isLoading = isLoading
+        self.errorMessage = errorMessage
+    }
+}
+#endif
+
 private struct GroupExpensePayloadResponse: Decodable {
     let data: Expense
 

@@ -62,144 +62,92 @@ struct GroupDetailChatView: View {
         return String(format: "chat_placeholder_try".localized, name)
     }
 
+    private var toolbarMenu: some View {
+        Menu {
+            NavigationLink(destination: GroupDetailView(groupId: groupId)) {
+                Label("label_group_info".localized, systemImage: "person.3")
+            }
+
+            NavigationLink(destination: AddMembersView(groupId: groupId, groupViewModel: viewModel)) {
+                Label("menu_add_members".localized, systemImage: "person.badge.plus")
+            }
+
+            Button {
+                Task {
+                    if await viewModel.archiveGroup() {
+                        dismiss()
+                    }
+                }
+            } label: {
+                Label("menu_archive_group".localized, systemImage: "archivebox")
+            }
+
+            Button(role: .destructive) {
+                Task {
+                    if await viewModel.leaveGroup() {
+                        dismiss()
+                    }
+                }
+            } label: {
+                Label("menu_leave_group".localized, systemImage: "rectangle.portrait.and.arrow.right")
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundStyle(ChatPalette(colorScheme: colorScheme).textSecondary)
+                .appToolbarIconStyle()
+        }
+    }
+
+    private var contextHeaderCard: some View {
+        MoneyChatContextCard(
+            icon: groupContextIcon,
+            title: groupContextTitle,
+            subtitle: groupContextSubtitle,
+            value: groupContextValue,
+            tone: groupContextTone
+        )
+    }
+
+    private var composerBar: some View {
+        MoneyChatComposer(
+            text: $draftMessage,
+            menuActions: [
+                MoneyChatComposerAction(id: "expense", title: "menu_new_expense".localized, systemImage: "cart.fill") {
+                    showCreateExpenseSheet = true
+                },
+                MoneyChatComposerAction(id: "debt", title: "menu_new_debt".localized, systemImage: "banknote.fill") {
+                    showCreateDebtSheet = true
+                },
+                MoneyChatComposerAction(id: "bundle", title: "menu_new_bundle".localized, systemImage: "square.stack.3d.up.fill") {
+                    showCreateBundleSheet = true
+                },
+                MoneyChatComposerAction(id: "pay", title: "menu_pay".localized, systemImage: "arrow.up.right.circle.fill") {
+                    showPaySheet = true
+                }
+            ],
+            suggestion: chatSuggestion,
+            onSend: handleSend
+        )
+    }
+
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-
-        ZStack {
-            ChatBackground()
-
-            if viewModel.isLoading && viewModel.group == nil {
-                ProgressView()
-                    .tint(.primary)
-            } else {
-                ScrollViewReader { scrollProxy in
-                    ScrollView(showsIndicators: false) {
-                        VStack(spacing: 18) {
-                            MoneyChatContextCard(
-                                icon: groupContextIcon,
-                                title: groupContextTitle,
-                                subtitle: groupContextSubtitle,
-                                value: groupContextValue,
-                                tone: groupContextTone
-                            )
-                            .padding(.horizontal, 20)
-                            .padding(.top, 2)
-
-                            chatContent
-                                .padding(.horizontal, 20)
-                                .padding(.bottom, 20)
-
-                            Color.clear
-                                .frame(height: 1)
-                                .id(chatBottomAnchorId)
-                        }
-                    }
-                    .scrollDismissesKeyboard(.interactively)
-                    .onAppear {
-                        MoneyChatPresentationSupport.scrollToBottom(
-                            anchorId: chatBottomAnchorId,
-                            using: scrollProxy,
-                            animated: false
-                        )
-                    }
-                    .onChange(of: chatItems.count) { _ in
-                        MoneyChatPresentationSupport.scrollToBottom(
-                            anchorId: chatBottomAnchorId,
-                            using: scrollProxy,
-                            animation: isKeyboardVisible ? keyboardScrollAnimation : .easeOut(duration: 0.2)
-                        )
-                    }
-                    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
-                        keyboardScrollAnimation = MoneyChatPresentationSupport.keyboardAnimation(from: notification)
-                        let keyboardVisible = MoneyChatPresentationSupport.isKeyboardVisibleFromFrame(notification)
-                        isKeyboardVisible = keyboardVisible
-                        MoneyChatPresentationSupport.scrollToBottom(
-                            anchorId: chatBottomAnchorId,
-                            using: scrollProxy,
-                            animation: keyboardVisible ? keyboardScrollAnimation : nil
-                        )
-                    }
-                }
-            }
-        }
-        .navigationBarBackButtonHidden(true)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(colorScheme, for: .navigationBar)
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button { dismiss() } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(palette.textSecondary)
-                        .frame(width: 28, height: 28)
-                }
-            }
-
-            ToolbarItem(placement: .principal) {
-                Text(groupTitle)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.primary)
-            }
-
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    NavigationLink(destination: GroupDetailView(groupId: groupId)) {
-                        Label("label_group_info".localized, systemImage: "person.3")
-                    }
-
-                    NavigationLink(destination: AddMembersView(groupId: groupId, groupViewModel: viewModel)) {
-                        Label("menu_add_members".localized, systemImage: "person.badge.plus")
-                    }
-
-                    Button {
-                        Task {
-                            if await viewModel.archiveGroup() {
-                                dismiss()
-                            }
-                        }
-                    } label: {
-                        Label("menu_archive_group".localized, systemImage: "archivebox")
-                    }
-
-                    Button(role: .destructive) {
-                        Task {
-                            if await viewModel.leaveGroup() {
-                                dismiss()
-                            }
-                        }
-                    } label: {
-                        Label("menu_leave_group".localized, systemImage: "rectangle.portrait.and.arrow.right")
-                    }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 19, weight: .semibold))
-                        .foregroundStyle(palette.textSecondary)
-                        .frame(width: 28, height: 28)
-                }
-            }
-        }
-        .toolbar(.hidden, for: .tabBar)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            MoneyChatComposer(
-                text: $draftMessage,
-                menuActions: [
-                    MoneyChatComposerAction(id: "expense", title: "menu_new_expense".localized, systemImage: "cart.fill") {
-                        showCreateExpenseSheet = true
-                    },
-                    MoneyChatComposerAction(id: "debt", title: "menu_new_debt".localized, systemImage: "banknote.fill") {
-                        showCreateDebtSheet = true
-                    },
-                    MoneyChatComposerAction(id: "bundle", title: "menu_new_bundle".localized, systemImage: "square.stack.3d.up.fill") {
-                        showCreateBundleSheet = true
-                    },
-                    MoneyChatComposerAction(id: "pay", title: "menu_pay".localized, systemImage: "arrow.up.right.circle.fill") {
-                        showPaySheet = true
-                    }
-                ],
-                suggestion: chatSuggestion,
-                onSend: handleSend
-            )
+        MoneyChatScreenScaffold(
+            title: groupTitle,
+            isInitialLoading: viewModel.isLoading && viewModel.group == nil,
+            itemCount: chatItems.count,
+            bottomAnchorId: chatBottomAnchorId,
+            isKeyboardVisible: $isKeyboardVisible,
+            keyboardScrollAnimation: $keyboardScrollAnimation,
+            onBack: { dismiss() }
+        ) {
+            toolbarMenu
+        } contextCard: {
+            contextHeaderCard
+        } content: {
+            chatContent
+        } composer: {
+            composerBar
         }
         .sheet(item: $selectedSummary, onDismiss: {
             presentPendingTargetedPayIfNeeded()

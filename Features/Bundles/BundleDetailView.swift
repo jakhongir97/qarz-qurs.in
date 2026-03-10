@@ -1,6 +1,12 @@
 import SwiftUI
 
 struct BundleDetailView: View {
+    struct DebugSeed {
+        var showAddItemsSheet = false
+        var addItemsSelectedExpenseIds: Set<Int> = []
+        var addItemsExpensesViewModel: ExpensesViewModel? = nil
+    }
+
     let groupId: Int
     let bundleId: Int
     @StateObject private var viewModel: BundlesViewModel
@@ -9,11 +15,31 @@ struct BundleDetailView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var showAddItems = false
     @State private var showPaySheet = false
+    private let shouldAutoLoadBundleData: Bool
+    private let debugSeed: DebugSeed?
 
     init(groupId: Int, bundleId: Int) {
         self.groupId = groupId
         self.bundleId = bundleId
         _viewModel = StateObject(wrappedValue: BundlesViewModel(groupId: groupId))
+        self.shouldAutoLoadBundleData = true
+        self.debugSeed = nil
+    }
+
+    @MainActor
+    init(
+        groupId: Int,
+        bundleId: Int,
+        viewModel: BundlesViewModel,
+        shouldAutoLoadBundleData: Bool,
+        debugSeed: DebugSeed? = nil
+    ) {
+        self.groupId = groupId
+        self.bundleId = bundleId
+        _viewModel = StateObject(wrappedValue: viewModel)
+        _showAddItems = State(initialValue: debugSeed?.showAddItemsSheet == true)
+        self.shouldAutoLoadBundleData = shouldAutoLoadBundleData
+        self.debugSeed = debugSeed
     }
 
     var body: some View {
@@ -178,8 +204,20 @@ struct BundleDetailView: View {
                     .padding(.bottom, 40)
                 }
             } else {
-                Text("bundle_not_found".localized)
-                    .foregroundStyle(palette.textSecondary)
+                VStack(spacing: 14) {
+                    if let errorMessage = viewModel.errorMessage, !errorMessage.isEmpty {
+                        BundleDetailStatusCard(
+                            icon: "exclamationmark.triangle.fill",
+                            tint: AppColors.error,
+                            message: errorMessage
+                        )
+                    }
+
+                    Text("bundle_not_found".localized)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(palette.textSecondary)
+                }
+                .padding(.horizontal, 24)
             }
         }
         .navigationTitle("bundle_details_title".localized)
@@ -213,14 +251,26 @@ struct BundleDetailView: View {
             }
         }) {
             if let bundle = viewModel.selectedBundle {
-                BundleAddItemsView(
-                    groupId: groupId,
-                    bundle: bundle,
-                    bundleViewModel: viewModel
-                )
+                if let debugSeed, let expensesViewModel = debugSeed.addItemsExpensesViewModel {
+                    BundleAddItemsView(
+                        groupId: groupId,
+                        bundle: bundle,
+                        bundleViewModel: viewModel,
+                        expensesViewModel: expensesViewModel,
+                        shouldAutoLoadExpenses: false,
+                        debugSeed: .init(selectedExpenseIds: debugSeed.addItemsSelectedExpenseIds)
+                    )
+                } else {
+                    BundleAddItemsView(
+                        groupId: groupId,
+                        bundle: bundle,
+                        bundleViewModel: viewModel
+                    )
+                }
             }
         }
         .task {
+            guard shouldAutoLoadBundleData else { return }
             await viewModel.fetchBundleDetails(bundleId: bundleId)
             await viewModel.fetchBundleObligations(bundleId: bundleId)
         }
@@ -295,6 +345,36 @@ struct BundleDetailView: View {
             return partial + max(outstanding, 0)
         }
         return remaining > 0 ? remaining : nil
+    }
+}
+
+private struct BundleDetailStatusCard: View {
+    let icon: String
+    let tint: Color
+    let message: String
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(tint)
+
+            Text(message)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(.primary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(palette.surfaceAlt)
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(palette.border, lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 }
 

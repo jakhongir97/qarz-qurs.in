@@ -64,6 +64,8 @@ struct PayFlowAmountCard: View {
     @Binding var amountText: String
     let isAmountRequired: Bool
     let guidance: String?
+    let autoFocusAmountField: Bool
+    @FocusState private var isAmountFieldFocused: Bool
 
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
@@ -82,6 +84,7 @@ struct PayFlowAmountCard: View {
                 .background(palette.surface)
                 .clipShape(RoundedRectangle(cornerRadius: 16))
                 .keyboardType(.decimalPad)
+                .focused($isAmountFieldFocused)
 
             if let guidance {
                 Text(guidance)
@@ -91,6 +94,12 @@ struct PayFlowAmountCard: View {
         }
         .padding(14)
         .chatCardStyle(cornerRadius: 18)
+        .onAppear {
+            guard autoFocusAmountField else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                isAmountFieldFocused = true
+            }
+        }
     }
 }
 
@@ -127,11 +136,11 @@ struct PayFlowPreferencesCard: View {
             Divider().overlay(palette.border)
 
             HStack {
-                Text("Settlement strategy")
+                Text("label_settlement_strategy".localized)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.primary)
                 Spacer()
-                Picker("Settlement strategy", selection: $settlementStrategy) {
+                Picker("label_settlement_strategy".localized, selection: $settlementStrategy) {
                     ForEach(SettlementStrategy.allCases) { strategy in
                         Text(strategy.title).tag(strategy)
                     }
@@ -163,7 +172,7 @@ struct PayFlowPreferencesCard: View {
                     .foregroundStyle(.primary)
                 Spacer()
                 Picker("source_currency_optional".localized, selection: $sourceCurrencySelection) {
-                    Text("Auto").tag("AUTO")
+                    Text("option_auto".localized).tag("AUTO")
                     ForEach(currencyOptions, id: \.self) { code in
                         Text(code).tag(code)
                     }
@@ -418,58 +427,131 @@ struct PayFlowPreviewCard: View {
     }
 }
 
+struct PayFlowReviewSummaryCard: View {
+    let colorScheme: ColorScheme
+    let modeTitle: String
+    let targetTitle: String?
+    let executionChannelTitle: String
+    let settlementStrategyTitle: String
+    let payCurrencyCode: String?
+    let sourceCurrencyCode: String?
+
+    var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        return VStack(alignment: .leading, spacing: 12) {
+            Text("title_review".localized)
+                .font(.system(size: 11, weight: .bold))
+                .tracking(1.5)
+                .foregroundStyle(palette.textSecondary)
+
+            summaryRow(title: "label_mode".localized, value: modeTitle, palette: palette)
+
+            if let targetTitle {
+                summaryRow(title: "label_target".localized, value: targetTitle, palette: palette)
+            }
+
+            summaryRow(title: "payment_channel".localized, value: executionChannelTitle, palette: palette)
+            summaryRow(title: "label_settlement_strategy".localized, value: settlementStrategyTitle, palette: palette)
+
+            if let payCurrencyCode {
+                summaryRow(title: "label_pay_currency".localized, value: payCurrencyCode, palette: palette)
+            }
+
+            if let sourceCurrencyCode {
+                summaryRow(title: "label_source_currency".localized, value: sourceCurrencyCode, palette: palette)
+            }
+        }
+        .padding(14)
+        .chatCardStyle(cornerRadius: 18)
+    }
+
+    private func summaryRow(title: String, value: String, palette: ChatPalette) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Text(title)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(palette.textSecondary)
+
+            Spacer(minLength: 8)
+
+            Text(value)
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(.primary)
+                .multilineTextAlignment(.trailing)
+        }
+    }
+}
+
 struct PayFlowBottomActionBar: View {
     let colorScheme: ColorScheme
+    let stage: PayFlowStage
     let isLoading: Bool
     let isNothingToPayState: Bool
     let executeActionTitle: String
     let onPreview: () -> Void
     let onExecute: () -> Void
+    let onEditDetails: () -> Void
 
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        return HStack(spacing: 12) {
-            Button(action: onPreview) {
-                HStack(spacing: 8) {
-                    if isLoading {
-                        ProgressView()
-                            .tint(.primary)
+        return Group {
+            if stage == .details {
+                Button(action: onPreview) {
+                    HStack(spacing: 8) {
+                        if isLoading {
+                            ProgressView()
+                                .tint(AppColors.background)
+                        }
+                        Text("button_review_payment".localized)
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(AppColors.background)
                     }
-                    Text("button_preview".localized)
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(.primary)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 52)
+                    .background(AppColors.primary)
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
                 }
-                .frame(maxWidth: .infinity)
-                .frame(height: 52)
-                .background(palette.surface)
-                .clipShape(RoundedRectangle(cornerRadius: 16))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(palette.border, lineWidth: 1)
-                )
-            }
-            .disabled(isLoading)
+                .disabled(isLoading)
+            } else {
+                HStack(spacing: 12) {
+                    Button(action: onEditDetails) {
+                        HStack(spacing: 8) {
+                            Text("button_edit_details".localized)
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundStyle(.primary)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 52)
+                        .background(palette.surface)
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .stroke(palette.border, lineWidth: 1)
+                        )
+                    }
 
-            Button(action: onExecute) {
-                HStack(spacing: 8) {
-                    if isLoading {
-                        ProgressView()
-                            .tint(AppColors.background)
+                    Button(action: onExecute) {
+                        HStack(spacing: 8) {
+                            if isLoading {
+                                ProgressView()
+                                    .tint(AppColors.background)
+                            }
+                            Text(isNothingToPayState ? "all_settled".localized : executeActionTitle)
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundStyle(AppColors.background)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 52)
+                        .background(
+                            AppColors.primary
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
                     }
-                    Text(isNothingToPayState ? "all_settled".localized : executeActionTitle)
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(AppColors.background)
+                    .disabled(isLoading || isNothingToPayState)
+                    .opacity(isNothingToPayState ? 0.6 : 1)
                 }
-                .frame(maxWidth: .infinity)
-                .frame(height: 52)
-                .background(
-                    AppColors.primary
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 16))
             }
-            .disabled(isLoading || isNothingToPayState)
-            .opacity(isNothingToPayState ? 0.6 : 1)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 10)
@@ -495,29 +577,29 @@ struct PayFlowExternalIntentCard: View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
         return VStack(alignment: .leading, spacing: 12) {
-            Text("External Intent")
+            Text("section_external_intent".localized)
                 .font(.system(size: 11, weight: .bold))
                 .tracking(1.5)
                 .foregroundStyle(palette.textSecondary)
 
-            keyValueRow(title: "ID", value: intent.id, palette: palette)
+            keyValueRow(title: "label_id".localized, value: intent.id, palette: palette)
 
             if let method = intent.method?.title {
-                keyValueRow(title: "Method", value: method, palette: palette)
+                keyValueRow(title: "label_method".localized, value: method, palette: palette)
             }
 
             if let status = intent.status, !status.isEmpty {
-                keyValueRow(title: "Status", value: status.uppercased(), palette: palette)
+                keyValueRow(title: "label_status".localized, value: status.uppercased(), palette: palette)
             }
 
             if let actionType = intent.nextAction?.type, !actionType.isEmpty {
-                keyValueRow(title: "Next action", value: actionType, palette: palette)
+                keyValueRow(title: "label_next_action".localized, value: actionType, palette: palette)
             }
 
             if let urlString = intent.nextAction?.resolvedURLString,
                let url = URL(string: urlString) {
                 Link(destination: url) {
-                    Text("Open payment link")
+                    Text("button_open_payment_link".localized)
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(AppColors.primary)
                 }
@@ -535,7 +617,7 @@ struct PayFlowExternalIntentCard: View {
                         ProgressView()
                             .tint(.primary)
                     }
-                    Text("Refresh intent status")
+                    Text("button_refresh_intent_status".localized)
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(.primary)
                 }

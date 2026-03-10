@@ -4,10 +4,19 @@ struct GroupDetailView: View {
     let groupId: Int
     @StateObject private var viewModel: GroupDetailViewModel
     @Environment(\.colorScheme) private var colorScheme
+    private let shouldAutoLoadGroupDetails: Bool
 
     init(groupId: Int) {
         self.groupId = groupId
         _viewModel = StateObject(wrappedValue: GroupDetailViewModel(groupId: groupId))
+        self.shouldAutoLoadGroupDetails = true
+    }
+
+    @MainActor
+    init(groupId: Int, viewModel: GroupDetailViewModel, shouldAutoLoadGroupDetails: Bool) {
+        self.groupId = groupId
+        _viewModel = StateObject(wrappedValue: viewModel)
+        self.shouldAutoLoadGroupDetails = shouldAutoLoadGroupDetails
     }
 
     private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
@@ -88,6 +97,23 @@ struct GroupDetailView: View {
                             statusColor: statusColor
                         )
 
+                        if viewModel.isLoading && viewModel.group != nil {
+                            GroupProfileStatusCard(
+                                icon: "arrow.clockwise",
+                                tint: AppColors.primary,
+                                message: "group_profile_refreshing".localized,
+                                showsProgress: true
+                            )
+                        }
+
+                        if let errorMessage = viewModel.errorMessage, !errorMessage.isEmpty {
+                            GroupProfileStatusCard(
+                                icon: "exclamationmark.triangle.fill",
+                                tint: AppColors.error,
+                                message: errorMessage
+                            )
+                        }
+
                         GroupProfileStatGrid(
                             items: [
                                 GroupProfileStatItem(title: "label_members".localized, value: "\(viewModel.members.count)"),
@@ -127,20 +153,6 @@ struct GroupDetailView: View {
                                 }
                             }
                         }
-
-                        if let errorMessage = viewModel.errorMessage, !errorMessage.isEmpty {
-                            HStack(alignment: .top, spacing: 8) {
-                                Image(systemName: "exclamationmark.triangle.fill")
-                                    .font(.system(size: 14, weight: .bold))
-                                    .foregroundStyle(AppColors.error)
-                                Text(errorMessage)
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundStyle(.primary)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                            .padding(12)
-                            .chatCardStyle(cornerRadius: 14)
-                        }
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 14)
@@ -153,11 +165,48 @@ struct GroupDetailView: View {
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarColorScheme(colorScheme, for: .navigationBar)
         .task {
+            guard shouldAutoLoadGroupDetails else { return }
             await viewModel.fetchGroupDetails()
         }
         .refreshable {
             await viewModel.fetchGroupDetails()
         }
+    }
+}
+
+private struct GroupProfileStatusCard: View {
+    let icon: String
+    let tint: Color
+    let message: String
+    var showsProgress = false
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        HStack(alignment: .center, spacing: 10) {
+            if showsProgress {
+                ProgressView()
+                    .tint(tint)
+            } else {
+                Image(systemName: icon)
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(tint)
+            }
+
+            Text(message)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(.primary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(12)
+        .background(palette.surfaceAlt)
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(palette.border, lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
 

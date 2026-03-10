@@ -6,8 +6,8 @@ struct ChatsView: View {
         let color: Color
     }
 
-    @StateObject private var groupsViewModel = GroupsViewModel()
-    @StateObject private var pairsViewModel = PairsViewModel()
+    @StateObject private var groupsViewModel: GroupsViewModel
+    @StateObject private var pairsViewModel: PairsViewModel
     @State private var showContacts = false
     @State private var showCreateGroup = false
     @State private var hasLoadedChats = false
@@ -15,9 +15,31 @@ struct ChatsView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
+    private let shouldAutoLoad: Bool
+
+    @MainActor
+    init(shouldAutoLoad: Bool = true) {
+        self.init(
+            groupsViewModel: GroupsViewModel(),
+            pairsViewModel: PairsViewModel(),
+            shouldAutoLoad: shouldAutoLoad
+        )
+    }
+
+    @MainActor
+    init(
+        groupsViewModel: GroupsViewModel,
+        pairsViewModel: PairsViewModel,
+        shouldAutoLoad: Bool = true
+    ) {
+        _groupsViewModel = StateObject(wrappedValue: groupsViewModel)
+        _pairsViewModel = StateObject(wrappedValue: pairsViewModel)
+        self.shouldAutoLoad = shouldAutoLoad
+    }
 
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
+        let chatErrors = chatErrorMessages
 
         ZStack {
             ChatBackground()
@@ -32,6 +54,14 @@ struct ChatsView: View {
                         metric: unsettledChatCount == 0 ? "all_settled".localized : String(format: "open_chats_count".localized, unsettledChatCount),
                         metricColor: unsettledChatCount == 0 ? AppColors.success : AppColors.warning
                     )
+
+                    ForEach(chatErrors, id: \.self) { errorMessage in
+                        ChatsStatusCard(
+                            icon: "exclamationmark.triangle.fill",
+                            text: errorMessage,
+                            tint: AppColors.error
+                        )
+                    }
 
                     ChatsSectionHeader(title: "section_direct_messages".localized, subtitle: "direct_messages_subtitle".localized)
 
@@ -132,6 +162,7 @@ struct ChatsView: View {
             ContactsView()
         }
         .task {
+            guard shouldAutoLoad else { return }
             guard !hasLoadedChats else { return }
             hasLoadedChats = true
             await loadChats(forceRefresh: false)
@@ -329,6 +360,12 @@ struct ChatsView: View {
         pairsViewModel.pairs.count + groupsViewModel.groups.count
     }
 
+    private var chatErrorMessages: [String] {
+        [pairsViewModel.errorMessage, groupsViewModel.errorMessage]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
+
     private var unsettledChatCount: Int {
         let unsettledPairs = pairsViewModel.pairs.filter { pair in
             if hasUnsettledCurrencyBalance(
@@ -494,6 +531,31 @@ private struct ChatsLoadingCard: View {
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(palette.textSecondary)
             Spacer(minLength: 0)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .chatCardStyle(cornerRadius: 20)
+    }
+}
+
+private struct ChatsStatusCard: View {
+    let icon: String
+    let text: String
+    let tint: Color
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(tint)
+
+            Text(text)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(palette.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)

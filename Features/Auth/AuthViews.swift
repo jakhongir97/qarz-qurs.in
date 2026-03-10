@@ -38,6 +38,14 @@ struct RequestOTPView: View {
 
 struct Step1PhoneView: View {
     @ObservedObject var viewModel: AuthViewModel
+    @FocusState private var isPhoneFieldFocused: Bool
+
+    private var phoneBinding: Binding<String> {
+        Binding(
+            get: { viewModel.formattedPhone },
+            set: { viewModel.setPhoneDigits(from: $0) }
+        )
+    }
 
     var body: some View {
         AuthScaffold(step: 1, totalSteps: 4, showBackButton: false, onBack: nil) { metrics in
@@ -68,40 +76,45 @@ struct Step1PhoneView: View {
 
                         VStack(alignment: .leading, spacing: 6) {
                             AuthFieldLabel("phone_number".localized)
-                            Text(viewModel.phone.isEmpty ? "00 000 00 00" : viewModel.formattedPhone)
+                            TextField(
+                                "",
+                                text: phoneBinding,
+                                prompt: Text("00 000 00 00").foregroundColor(OnboardingColors.textSecondary.opacity(0.55))
+                            )
                                 .font(.system(size: 20, weight: .semibold, design: .rounded))
-                                .foregroundStyle(viewModel.phone.isEmpty
-                                                 ? OnboardingColors.textSecondary.opacity(0.55)
-                                                 : OnboardingColors.textPrimary)
+                                .foregroundStyle(OnboardingColors.textPrimary)
                                 .monospacedDigit()
                                 .lineLimit(1)
+                                .keyboardType(.numberPad)
+                                .textContentType(.telephoneNumber)
+                                .focused($isPhoneFieldFocused)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .frame(height: metrics.fieldHeight)
                 }
+                .onTapGesture {
+                    isPhoneFieldFocused = true
+                }
 
                 AuthErrorText(viewModel.errorMessage)
             }
-        } bottom: { metrics in
-            VStack(spacing: metrics.keypadToButtonSpacing) {
-                CustomKeypad(
-                    onKeyPress: { viewModel.appendDigit($0) },
-                    onDelete: { viewModel.removeDigit() },
-                    buttonHeight: metrics.keypadButtonHeight,
-                    spacing: metrics.keypadSpacing
-                )
-
-                AuthPrimaryButton(
-                    title: "send_code".localized,
-                    isLoading: viewModel.isLoading,
-                    isEnabled: viewModel.phone.count >= 9,
-                    metrics: metrics
-                ) {
-                    Task { await viewModel.requestOTP() }
+            .onAppear {
+                DispatchQueue.main.async {
+                    isPhoneFieldFocused = true
                 }
             }
+        } bottom: { metrics in
+            AuthPrimaryButton(
+                title: "send_code".localized,
+                isLoading: viewModel.isLoading,
+                isEnabled: viewModel.phone.count >= 9,
+                metrics: metrics
+            ) {
+                Task { await viewModel.requestOTP() }
+            }
         }
+        .keyboardToolbar()
     }
 }
 
@@ -110,6 +123,14 @@ struct Step1PhoneView: View {
 struct VerifyOTPView: View {
     @ObservedObject var viewModel: AuthViewModel
     @EnvironmentObject var appState: AppState
+    @FocusState private var isOTPFieldFocused: Bool
+
+    private var otpBinding: Binding<String> {
+        Binding(
+            get: { viewModel.otpCode },
+            set: { viewModel.setOTPCode(from: $0) }
+        )
+    }
 
     var body: some View {
         AuthScaffold(step: 2, totalSteps: 4, showBackButton: true, onBack: { viewModel.goBack() }) { metrics in
@@ -122,35 +143,49 @@ struct VerifyOTPView: View {
                     metrics: metrics
                 )
 
-                OTPRow(code: viewModel.otpCode, metrics: metrics)
+                ZStack {
+                    OTPRow(code: viewModel.otpCode, metrics: metrics)
+
+                    TextField("", text: otpBinding)
+                        .keyboardType(.numberPad)
+                        .textContentType(.oneTimeCode)
+                        .focused($isOTPFieldFocused)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .foregroundStyle(.clear)
+                        .accentColor(.clear)
+                        .frame(maxWidth: .infinity, minHeight: metrics.otpBoxHeight)
+                        .opacity(0.02)
+                }
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    isOTPFieldFocused = true
+                }
 
                 AuthErrorText(viewModel.errorMessage)
             }
+            .onAppear {
+                DispatchQueue.main.async {
+                    isOTPFieldFocused = true
+                }
+            }
         } bottom: { metrics in
-            VStack(spacing: metrics.keypadToButtonSpacing) {
-                CustomKeypad(
-                    onKeyPress: { viewModel.appendDigit($0) },
-                    onDelete: { viewModel.removeDigit() },
-                    buttonHeight: metrics.keypadButtonHeight,
-                    spacing: metrics.keypadSpacing
-                )
+            VStack(spacing: metrics.bottomSpacing) {
+                AuthSecondaryButton(title: "resend_code".localized, metrics: metrics) {
+                    Task { await viewModel.requestOTP() }
+                }
 
-                VStack(spacing: metrics.bottomSpacing) {
-                    AuthSecondaryButton(title: "resend_code".localized, metrics: metrics) {
-                        Task { await viewModel.requestOTP() }
-                    }
-
-                    AuthPrimaryButton(
-                        title: "verify".localized,
-                        isLoading: viewModel.isLoading,
-                        isEnabled: viewModel.otpCode.count == 6,
-                        metrics: metrics
-                    ) {
-                        Task { await viewModel.verifyOTP(appState: appState) }
-                    }
+                AuthPrimaryButton(
+                    title: "verify".localized,
+                    isLoading: viewModel.isLoading,
+                    isEnabled: viewModel.otpCode.count == 6,
+                    metrics: metrics
+                ) {
+                    Task { await viewModel.verifyOTP(appState: appState) }
                 }
             }
         }
+        .keyboardToolbar()
     }
 }
 
@@ -160,6 +195,8 @@ struct ProfileSetupView: View {
     @ObservedObject var viewModel: AuthViewModel
     @EnvironmentObject var appState: AppState
     @FocusState private var isNameFocused: Bool
+    var shouldFetchCurrentUser = true
+    var autoFocusNameField = false
 
     var body: some View {
         AuthScaffold(step: 3, totalSteps: 4, showBackButton: true, onBack: { viewModel.goBack() }) { metrics in
@@ -193,7 +230,16 @@ struct ProfileSetupView: View {
 
                 AuthErrorText(viewModel.errorMessage)
             }
-            .onAppear { Task { await viewModel.fetchCurrentUser() } }
+            .onAppear {
+                if shouldFetchCurrentUser {
+                    Task { await viewModel.fetchCurrentUser() }
+                }
+                if autoFocusNameField {
+                    DispatchQueue.main.async {
+                        isNameFocused = true
+                    }
+                }
+            }
             .onTapGesture { isNameFocused = false }
         } bottom: { metrics in
             VStack(spacing: metrics.bottomSpacing) {
@@ -220,9 +266,22 @@ struct ProfileSetupView: View {
 struct Step4ContactsSyncView: View {
     @ObservedObject var viewModel: AuthViewModel
     @EnvironmentObject var appState: AppState
-    @StateObject private var contactsViewModel = ContactsViewModel()
+    @StateObject private var contactsViewModel: ContactsViewModel
     @State private var loadedExistingContacts = false
     @State private var didSyncContacts = false
+    private let shouldLoadExistingContacts: Bool
+
+    init(
+        viewModel: AuthViewModel,
+        contactsViewModel: ContactsViewModel? = nil,
+        shouldLoadExistingContacts: Bool = true,
+        didSyncContacts: Bool = false
+    ) {
+        self.viewModel = viewModel
+        _contactsViewModel = StateObject(wrappedValue: contactsViewModel ?? ContactsViewModel())
+        self.shouldLoadExistingContacts = shouldLoadExistingContacts
+        _didSyncContacts = State(initialValue: didSyncContacts)
+    }
 
     var body: some View {
         AuthScaffold(step: 4, totalSteps: 4, showBackButton: true, onBack: { viewModel.goBack() }) { metrics in
@@ -282,6 +341,7 @@ struct Step4ContactsSyncView: View {
                 AuthErrorText(viewModel.errorMessage)
             }
             .task {
+                guard shouldLoadExistingContacts else { return }
                 if !loadedExistingContacts {
                     loadedExistingContacts = true
                     await contactsViewModel.fetchContacts()

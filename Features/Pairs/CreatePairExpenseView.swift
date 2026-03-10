@@ -16,6 +16,7 @@ struct CreatePairExpenseView: View {
     @State private var pairUsers: [PairUser] = []
     @State private var customShareInputs: [Int: String] = [:]
     @State private var isLoadingParticipants = false
+    @State private var showDiscardDialog = false
 
     private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
 
@@ -56,6 +57,12 @@ struct CreatePairExpenseView: View {
 
     private var currencyOptions: [String] {
         CurrencyPreferences.parseSupportedCodes(supportedCurrencyCodesStorage)
+    }
+
+    private var hasUnsavedChanges: Bool {
+        !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+        !amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+        !customShareInputs.isEmpty
     }
 
     var body: some View {
@@ -259,7 +266,7 @@ struct CreatePairExpenseView: View {
             .toolbarColorScheme(colorScheme, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("cancel".localized) { dismiss() }
+                    Button("cancel".localized) { handleDismiss() }
                         .foregroundStyle(.secondary)
                 }
             }
@@ -291,6 +298,9 @@ struct CreatePairExpenseView: View {
         .onAppear {
             ensureValidCurrency()
         }
+        .discardChangesDialog(isPresented: $showDiscardDialog) {
+            dismiss()
+        }
     }
 
     @ViewBuilder
@@ -319,6 +329,14 @@ struct CreatePairExpenseView: View {
                 preferredRaw: preferredPayCurrencyCode,
                 supportedRaw: supportedCurrencyCodesStorage
             )
+        }
+    }
+
+    private func handleDismiss() {
+        if hasUnsavedChanges {
+            showDiscardDialog = true
+        } else {
+            dismiss()
         }
     }
 

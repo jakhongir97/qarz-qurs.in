@@ -105,6 +105,24 @@ class BundlesViewModel: ObservableObject {
     }
 }
 
+#if DEBUG
+extension BundlesViewModel {
+    func applyDebugSnapshot(
+        bundles: [ExpenseBundle] = [],
+        selectedBundle: ExpenseBundle? = nil,
+        bundleObligations: [ObligationSnapshot] = [],
+        isLoading: Bool = false,
+        errorMessage: String? = nil
+    ) {
+        self.bundles = bundles
+        self.selectedBundle = selectedBundle
+        self.bundleObligations = bundleObligations
+        self.isLoading = isLoading
+        self.errorMessage = errorMessage
+    }
+}
+#endif
+
 struct CreateBundleRequest: Codable {
     let title: String
     let note: String

@@ -52,7 +52,23 @@ struct MoneyChatComposer: View {
     let menuActions: [MoneyChatComposerAction]
     let suggestion: String?
     let onSend: () -> Void
+    let autoFocusTextField: Bool
     @Environment(\.colorScheme) private var colorScheme
+    @FocusState private var isTextFieldFocused: Bool
+
+    init(
+        text: Binding<String>,
+        menuActions: [MoneyChatComposerAction],
+        suggestion: String?,
+        onSend: @escaping () -> Void,
+        autoFocusTextField: Bool = false
+    ) {
+        self._text = text
+        self.menuActions = menuActions
+        self.suggestion = suggestion
+        self.onSend = onSend
+        self.autoFocusTextField = autoFocusTextField
+    }
 
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
@@ -78,9 +94,7 @@ struct MoneyChatComposer: View {
                         Image(systemName: "plus")
                             .font(.system(size: 16, weight: .bold))
                             .foregroundStyle(.primary)
-                            .frame(width: 34, height: 34)
-                            .background(palette.surfaceAlt)
-                            .clipShape(Circle())
+                            .appToolbarIconStyle(size: 44, fill: palette.surfaceAlt)
                     }
                 } else {
                     Menu {
@@ -93,9 +107,7 @@ struct MoneyChatComposer: View {
                         Image(systemName: "plus")
                             .font(.system(size: 16, weight: .bold))
                             .foregroundStyle(.primary)
-                            .frame(width: 34, height: 34)
-                            .background(palette.surfaceAlt)
-                            .clipShape(Circle())
+                            .appToolbarIconStyle(size: 44, fill: palette.surfaceAlt)
                     }
                 }
 
@@ -110,6 +122,7 @@ struct MoneyChatComposer: View {
                     TextField("", text: $text)
                         .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(.primary)
+                        .focused($isTextFieldFocused)
                         .submitLabel(.send)
                         .onSubmit {
                             let current = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -123,9 +136,7 @@ struct MoneyChatComposer: View {
                     Image(systemName: "arrow.up")
                         .font(.system(size: 15, weight: .black))
                         .foregroundStyle(AppColors.background)
-                        .frame(width: 36, height: 36)
-                        .background(AppColors.primary)
-                        .clipShape(Circle())
+                        .appToolbarIconStyle(size: 44, fill: AppColors.primary)
                 }
                 .disabled(trimmed.isEmpty)
                 .opacity(trimmed.isEmpty ? 0.5 : 1)
@@ -142,5 +153,11 @@ struct MoneyChatComposer: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .background(Color.clear)
+        .onAppear {
+            guard autoFocusTextField else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                isTextFieldFocused = true
+            }
+        }
     }
 }

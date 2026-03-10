@@ -13,6 +13,7 @@ struct CreatePairDebtView: View {
     @State private var amount = ""
     @State private var currencyCode: String = CurrencyPreferences.defaultSelectionFromDefaults()
     @State private var mode: DebtMode = .repayExact
+    @State private var showDiscardDialog = false
 
     private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
 
@@ -23,6 +24,11 @@ struct CreatePairDebtView: View {
 
     private var currencyOptions: [String] {
         CurrencyPreferences.parseSupportedCodes(supportedCurrencyCodesStorage)
+    }
+
+    private var hasUnsavedChanges: Bool {
+        !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+        !amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     var body: some View {
@@ -164,7 +170,7 @@ struct CreatePairDebtView: View {
             .toolbarColorScheme(colorScheme, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("cancel".localized) { dismiss() }
+                    Button("cancel".localized) { handleDismiss() }
                         .foregroundStyle(.secondary)
                 }
             }
@@ -181,6 +187,9 @@ struct CreatePairDebtView: View {
         }
         .onAppear {
             ensureValidCurrency()
+        }
+        .discardChangesDialog(isPresented: $showDiscardDialog) {
+            dismiss()
         }
     }
 
@@ -210,6 +219,14 @@ struct CreatePairDebtView: View {
                 preferredRaw: preferredPayCurrencyCode,
                 supportedRaw: supportedCurrencyCodesStorage
             )
+        }
+    }
+
+    private func handleDismiss() {
+        if hasUnsavedChanges {
+            showDiscardDialog = true
+        } else {
+            dismiss()
         }
     }
 

@@ -1,6 +1,14 @@
 import SwiftUI
 
 struct BundleAddItemsView: View {
+    struct DebugSeed {
+        let selectedExpenseIds: Set<Int>
+
+        init(selectedExpenseIds: Set<Int> = []) {
+            self.selectedExpenseIds = selectedExpenseIds
+        }
+    }
+
     let groupId: Int
     let bundle: ExpenseBundle
     @ObservedObject var bundleViewModel: BundlesViewModel
@@ -9,14 +17,43 @@ struct BundleAddItemsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @State private var selectedExpenseIds: Set<Int> = []
+    private let shouldAutoLoadExpenses: Bool
 
     private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
 
-    init(groupId: Int, bundle: ExpenseBundle, bundleViewModel: BundlesViewModel) {
+    @MainActor
+    init(
+        groupId: Int,
+        bundle: ExpenseBundle,
+        bundleViewModel: BundlesViewModel,
+        shouldAutoLoadExpenses: Bool = true,
+        debugSeed: DebugSeed? = nil
+    ) {
+        self.init(
+            groupId: groupId,
+            bundle: bundle,
+            bundleViewModel: bundleViewModel,
+            expensesViewModel: ExpensesViewModel(scope: .group(groupId)),
+            shouldAutoLoadExpenses: shouldAutoLoadExpenses,
+            debugSeed: debugSeed
+        )
+    }
+
+    @MainActor
+    init(
+        groupId: Int,
+        bundle: ExpenseBundle,
+        bundleViewModel: BundlesViewModel,
+        expensesViewModel: ExpensesViewModel,
+        shouldAutoLoadExpenses: Bool = true,
+        debugSeed: DebugSeed? = nil
+    ) {
         self.groupId = groupId
         self.bundle = bundle
         self.bundleViewModel = bundleViewModel
-        _expensesViewModel = StateObject(wrappedValue: ExpensesViewModel(scope: .group(groupId)))
+        _expensesViewModel = StateObject(wrappedValue: expensesViewModel)
+        _selectedExpenseIds = State(initialValue: debugSeed?.selectedExpenseIds ?? [])
+        self.shouldAutoLoadExpenses = shouldAutoLoadExpenses
     }
 
     private var existingExpenseIds: Set<Int> {
@@ -119,11 +156,12 @@ struct BundleAddItemsView: View {
                                 }
                             }
 
-                            if let error = bundleViewModel.errorMessage {
-                                Text(error)
-                                    .font(.system(size: 13, weight: .medium))
-                                    .foregroundStyle(AppColors.error)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            if let error = bundleViewModel.errorMessage, !error.isEmpty {
+                                BundleAddItemsStatusCard(
+                                    icon: "exclamationmark.triangle.fill",
+                                    text: error,
+                                    tint: AppColors.error
+                                )
                             }
 
                             Button {
@@ -169,6 +207,33 @@ struct BundleAddItemsView: View {
                 }
             }
         }
-        .task { await expensesViewModel.fetchExpenses() }
+        .task {
+            guard shouldAutoLoadExpenses else { return }
+            await expensesViewModel.fetchExpenses()
+        }
+    }
+}
+
+private struct BundleAddItemsStatusCard: View {
+    let icon: String
+    let text: String
+    let tint: Color
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(tint)
+
+            Text(text)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(palette.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(14)
+        .chatCardStyle(cornerRadius: 18)
     }
 }

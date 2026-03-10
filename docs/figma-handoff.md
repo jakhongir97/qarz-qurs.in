@@ -1,6 +1,6 @@
 # Figma Handoff (Current UI Baseline + MVP Flow Lock)
 
-Last updated: 2026-03-04
+Last updated: 2026-03-10
 Primary Figma file: [Qarz-Qurs iOS - Current UI + MVP Flows](https://www.figma.com/design/CF85InWV23pOtIaHM4EcRF)
 
 ## Locked deliverables
@@ -33,7 +33,37 @@ python3 scripts/generate_figma_inventory.py
 python3 scripts/ensure_figma_inventory_states.py
 python3 scripts/export_figma_tokens.py
 python3 scripts/build_canonical_figma_capture.py --timestamp 20260304-181840
+python3 scripts/verify_figma_capture_coverage.py --manifest output/figma/screenshots/20260304-181840/capture-manifest.csv
 ```
+
+## Coverage verification
+- Use `python3 scripts/verify_figma_capture_coverage.py --manifest <capture-manifest.csv>` to report captured vs skipped/missing inventory rows.
+- Add `--fail-on-missing` when a capture run is expected to include every required state.
+- This turns the 9-state inventory (`default/loading/empty/error/modal/keyboard/success/failure/pending`) into an explicit verification step instead of a manual manifest read.
+- For simulator-driven capture, launch the debug app with `-ui-state-debug catalog` to open the seeded UI State Catalog directly, or use a specific route such as `-ui-state-debug pay-review`.
+
+## Route-backed seeded capture
+- `docs/ui-state-route-map.csv` maps seeded debug routes to concrete inventory rows.
+- Current automated subset: 103 mapped rows out of 288 inventory rows.
+- Latest seeded capture artifact: `output/figma/screenshots/20260310-214930-debug-routes/`
+- The route-backed capture path is intended for high-risk non-default states that already have deterministic fixtures in the Debug UI State Catalog.
+- `App/QarzQursApp.swift` suppresses the DebugSwift floating overlay when the app launches with `-ui-state-debug`, so seeded simulator captures stay clean.
+- `scripts/capture_debug_ui_states.py` now toggles simulator keyboard settings for `show_keyboard=true` rows so seeded auth and create-form keyboard states capture with the software keyboard visible instead of a minimized `Done` pill.
+- Capture command:
+```bash
+python3 scripts/capture_debug_ui_states.py --device "iPhone 16 Pro"
+python3 scripts/verify_figma_capture_coverage.py --manifest output/figma/screenshots/<timestamp>-debug-routes/capture-manifest.csv
+```
+- Dry-run the current mapped subset without needing a booted simulator:
+```bash
+python3 scripts/capture_debug_ui_states.py --dry-run
+```
+- Capture only payment fixtures:
+```bash
+python3 scripts/capture_debug_ui_states.py --device "iPhone 16 Pro" --route pay-review --route pay-error --route pay-external-pending --route pay-success --route pay-failure
+```
+- The script writes a full manifest in canonical format. Mapped rows become `captured` (or `planned` in dry-run), while unmapped inventory rows remain `skipped` until a dedicated debug fixture exists.
+- The script installs the latest auto-detected `Debug-iphonesimulator/Qarz-Qurs.app` when available. If not found, it falls back to the app already installed on the selected simulator.
 
 ## Figma page capture sources
 - `tmp/figma-ui-board/full-capture-distinct-20260304-162244.html` (full baseline UI board)

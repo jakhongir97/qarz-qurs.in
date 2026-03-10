@@ -368,3 +368,21 @@ class HomeViewModel: ObservableObject {
         balanceItemByObligationID[obligationID]
     }
 }
+
+#if DEBUG
+extension HomeViewModel {
+    func applyDebugSnapshot(
+        obligations: [Obligation] = [],
+        balanceItemByObligationID: [Int: MeBalanceItem] = [:],
+        isLoadingActivity: Bool = false,
+        activityErrorMessage: String? = nil,
+        stats: HomeStats = HomeStats()
+    ) {
+        self.obligations = obligations
+        self.balanceItemByObligationID = balanceItemByObligationID
+        self.isLoadingActivity = isLoadingActivity
+        self.activityErrorMessage = activityErrorMessage
+        self.stats = stats
+    }
+}
+#endif

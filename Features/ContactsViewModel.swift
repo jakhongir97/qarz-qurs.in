@@ -133,6 +133,24 @@ class ContactsViewModel: ObservableObject {
     }
 }
 
+#if DEBUG
+extension ContactsViewModel {
+    func applyDebugSnapshot(
+        contacts: [Contact],
+        isLoading: Bool = false,
+        errorMessage: String? = nil,
+        syncStatusMessage: String? = nil,
+        inviteLink: String? = nil
+    ) {
+        self.contacts = contacts
+        self.isLoading = isLoading
+        self.errorMessage = errorMessage
+        self.syncStatusMessage = syncStatusMessage
+        self.inviteLink = inviteLink
+    }
+}
+#endif
+
 private enum ContactSyncService {
     enum SyncError: LocalizedError {
         case accessDenied
