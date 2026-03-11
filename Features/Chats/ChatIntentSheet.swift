@@ -365,14 +365,13 @@ struct ChatIntentSheet: View {
     }
 
     private func displayName(for userId: Int) -> String {
-        if let currentUserId, currentUserId == userId {
-            return "you".localized
-        }
-        if let name = members.first(where: { $0.userId == userId })?.resolvedFullName,
-           !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return name
-        }
-        return String(format: "user_id_format".localized, userId)
+        MoneyChatParticipantSupport.memberDisplayName(
+            for: userId,
+            currentUserId: currentUserId,
+            members: members,
+            currentUserLabel: "you".localized,
+            fallbackFormat: "user_id_format".localized
+        )
     }
 
     private func ensureDefaultsForCurrentType() {

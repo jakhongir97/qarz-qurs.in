@@ -38,6 +38,33 @@ struct ChatSummaryItem: Identifiable {
     let timestamp: String?
 }
 
+extension ChatSummaryItem {
+    init(
+        presentation: MoneyChatItemPresentation,
+        onFinalize: (() async -> Bool)?,
+        onPay: (() -> Void)?
+    ) {
+        self.init(
+            id: presentation.id,
+            type: presentation.type,
+            title: presentation.title,
+            amount: presentation.amount,
+            status: presentation.status,
+            canFinalize: presentation.canFinalize,
+            finalizeTitle: presentation.finalizeTitle,
+            finalizedStatusText: presentation.finalizedStatusText,
+            onFinalize: onFinalize,
+            canPay: presentation.canPay,
+            payTitle: presentation.payTitle,
+            onPay: onPay,
+            detail: presentation.detail?.text,
+            meta: presentation.meta,
+            sender: presentation.sender,
+            timestamp: presentation.timestamp
+        )
+    }
+}
+
 struct ChatItemSummarySheet: View {
     let summary: ChatSummaryItem
     @Environment(\.dismiss) private var dismiss

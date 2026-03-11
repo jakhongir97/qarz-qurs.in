@@ -1,5 +1,19 @@
 import Foundation
 
+enum MoneyChatContextCopyStyle {
+    case pair
+    case group
+}
+
+struct MoneyChatContextSnapshot {
+    let displayNetMinor: Int
+    let title: String
+    let subtitle: String
+    let value: String
+    let tone: MoneyChatContextTone
+    let icon: String
+}
+
 enum MoneyChatContextSupport {
     static func tone(for netAmount: Int) -> MoneyChatContextTone {
         if netAmount > 0 { return .positive }
@@ -12,6 +26,106 @@ enum MoneyChatContextSupport {
         if netAmount < 0 { return "arrow.up.right.circle.fill" }
         return "checkmark.seal.fill"
     }
+
+    static func snapshot(
+        copyStyle: MoneyChatContextCopyStyle,
+        netAmount: Int,
+        netByCurrency: [String: Int],
+        summaryCurrencyCode: String?,
+        openItemCount: Int
+    ) -> MoneyChatContextSnapshot {
+        let displayNetMinor = MoneyChatBalanceSupport.displayNetMinor(
+            netAmount: netAmount,
+            netByCurrency: netByCurrency
+        )
+        let tone = tone(for: displayNetMinor)
+        let icon = iconName(for: displayNetMinor)
+        let byCurrencySummary = MoneyChatBalanceSupport.byCurrencySummaryText(netByCurrency: netByCurrency)
+
+        return MoneyChatContextSnapshot(
+            displayNetMinor: displayNetMinor,
+            title: title(for: displayNetMinor, copyStyle: copyStyle),
+            subtitle: subtitle(
+                for: copyStyle,
+                openItemCount: openItemCount,
+                byCurrencySummary: byCurrencySummary
+            ),
+            value: value(
+                for: displayNetMinor,
+                copyStyle: copyStyle,
+                summaryCurrencyCode: summaryCurrencyCode
+            ),
+            tone: tone,
+            icon: icon
+        )
+    }
+
+    private static func title(
+        for displayNetMinor: Int,
+        copyStyle: MoneyChatContextCopyStyle
+    ) -> String {
+        switch copyStyle {
+        case .pair:
+            if displayNetMinor > 0 { return "you_are_owed".localized.replacingOccurrences(of: "%@", with: "") }
+            if displayNetMinor < 0 { return "you_need_to_pay".localized }
+            return "you_are_settled".localized
+        case .group:
+            if displayNetMinor > 0 { return "label_group_owes_you".localized }
+            if displayNetMinor < 0 { return "label_you_owe_group".localized }
+            return "label_group_settled".localized
+        }
+    }
+
+    private static func subtitle(
+        for copyStyle: MoneyChatContextCopyStyle,
+        openItemCount: Int,
+        byCurrencySummary: String?
+    ) -> String {
+        switch copyStyle {
+        case .pair:
+            let openItemsText: String? = openItemCount > 0
+                ? String(format: "chat_open_items_count".localized, openItemCount)
+                : nil
+
+            if let byCurrencySummary {
+                if let openItemsText {
+                    return "\(openItemsText)\n\(byCurrencySummary)"
+                }
+                return byCurrencySummary
+            }
+
+            if let openItemsText {
+                return openItemsText
+            }
+
+            return "chat_all_settled".localized
+        case .group:
+            if openItemCount > 0 {
+                return String(format: "subtitle_open_items".localized, openItemCount)
+            }
+            return "subtitle_no_pending".localized
+        }
+    }
+
+    private static func value(
+        for displayNetMinor: Int,
+        copyStyle: MoneyChatContextCopyStyle,
+        summaryCurrencyCode: String?
+    ) -> String {
+        if displayNetMinor == 0 {
+            switch copyStyle {
+            case .pair:
+                return "settled".localized
+            case .group:
+                return "label_settled".localized
+            }
+        }
+
+        return MoneyCodec.currencyString(
+            fromMinorUnits: abs(displayNetMinor),
+            code: summaryCurrencyCode ?? "UZS"
+        )
+    }
 }
 
 enum MoneyChatContextMetricsSupport {
@@ -19,14 +133,29 @@ enum MoneyChatContextMetricsSupport {
         max(takes, 0) - max(owes, 0)
     }
 
+    static func netByCurrency(
+        takesByCurrency: [String: Int],
+        owesByCurrency: [String: Int]
+    ) -> [String: Int] {
+        MoneyChatBalanceSupport.netByCurrency(
+            takesByCurrency: takesByCurrency,
+            owesByCurrency: owesByCurrency
+        )
+    }
+
     static func summaryCurrencyCode(
         takesByCurrency: [String: Int],
         owesByCurrency: [String: Int],
-        fallbackCurrencyCode: String?
+        fallbackCurrencyCode: String?,
+        fallbackSourceCodes: [String?] = []
     ) -> String? {
         let allCodes = Array(owesByCurrency.keys) + Array(takesByCurrency.keys)
         if let byCurrencyCode = MoneyChatBalanceSupport.uniqueCurrencyCode(from: allCodes.map(Optional.some)) {
             return byCurrencyCode
+        }
+
+        if let fallbackSourceCode = MoneyChatBalanceSupport.uniqueCurrencyCode(from: fallbackSourceCodes) {
+            return fallbackSourceCode
         }
 
         guard allCodes.isEmpty else { return nil }
@@ -35,5 +164,17 @@ enum MoneyChatContextMetricsSupport {
 
     static func openItemCount(openExpenses: Int, openDebts: Int, openBundles: Int = 0) -> Int {
         openExpenses + openDebts + openBundles
+    }
+
+    static func openExpenseCount(_ expenses: [Expense]) -> Int {
+        expenses.filter { $0.status == .draft || $0.status == .finalized }.count
+    }
+
+    static func openDebtCount(_ debts: [Debt]) -> Int {
+        debts.filter { $0.status == .draft || $0.status == .active }.count
+    }
+
+    static func openBundleCount(_ bundles: [ExpenseBundle]) -> Int {
+        bundles.filter { $0.status != .settled }.count
     }
 }

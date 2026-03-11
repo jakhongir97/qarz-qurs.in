@@ -59,6 +59,45 @@ struct MoneyChatParticipantTag: Identifiable, Hashable {
     let isCurrentUser: Bool
 }
 
+struct MoneyChatInteractiveBubble<Request, ItemID>: View {
+    let presentation: MoneyChatItemPresentation
+    let finalizeId: ItemID
+    let performFinalize: (ItemID) async -> Bool
+    let refreshOnSuccess: () async -> Void
+    let targetedPayRequest: Request
+    @Binding var pendingRequest: Request?
+    @Binding var selectedSummary: ChatSummaryItem?
+
+    var body: some View {
+        Button {
+            selectedSummary = MoneyChatPresentationSupport.interactiveSummary(
+                presentation: presentation,
+                finalizeId: finalizeId,
+                performFinalize: performFinalize,
+                refreshOnSuccess: refreshOnSuccess,
+                targetedPayRequest: targetedPayRequest,
+                pendingRequest: $pendingRequest,
+                selectedSummary: $selectedSummary
+            )
+        } label: {
+            MoneyChatBubble(presentation: presentation)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct MoneyChatNavigationBubble<Destination: View>: View {
+    let presentation: MoneyChatItemPresentation
+    let destination: Destination
+
+    var body: some View {
+        NavigationLink(destination: destination) {
+            MoneyChatBubble(presentation: presentation)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 struct MoneyChatBubble: View {
     let senderLabel: String?
     let avatarText: String?
@@ -106,6 +145,24 @@ struct MoneyChatBubble: View {
         self.compactParticipantTags = compactParticipantTags
         self.timestamp = timestamp
         self.isOutgoing = isOutgoing
+    }
+
+    init(presentation: MoneyChatItemPresentation) {
+        self.init(
+            senderLabel: presentation.senderLabel,
+            avatarText: presentation.avatarText,
+            title: presentation.title,
+            amount: presentation.amount,
+            detail: presentation.detail,
+            meta: presentation.meta,
+            status: presentation.status,
+            badge: presentation.badge,
+            cardType: presentation.cardType,
+            cardStatus: presentation.cardStatus,
+            participantTags: presentation.participantTags,
+            timestamp: presentation.timestamp,
+            isOutgoing: presentation.isOutgoing
+        )
     }
 
     var body: some View {

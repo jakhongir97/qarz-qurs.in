@@ -15,6 +15,59 @@ struct MoneyChatTargetedPayRequest: Identifiable {
     let defaultSourceCurrencyCode: String?
 }
 
+enum MoneyChatBundleSupport {
+    static func amountText(_ bundle: ExpenseBundle) -> String {
+        let count = bundle.summary?.expensesCount ?? bundle.expenses?.count ?? 0
+        return String(format: "meta_items_count".localized, count)
+    }
+
+    static func meta(_ bundle: ExpenseBundle, currentUserId: Int?) -> String? {
+        var parts: [String] = []
+
+        if let summary = bundle.summary {
+            parts.append(
+                String(
+                    format: "meta_planned".localized,
+                    MoneyCodec.currencyString(
+                        fromMinorUnits: summary.totalPlannedAmount,
+                        code: currencyCode(bundle) ?? "UZS"
+                    )
+                )
+            )
+        }
+
+        if bundle.status == .draft, bundle.creatorId != currentUserId {
+            parts.append("meta_waiting_finalize".localized)
+        } else if bundle.status == .draft, !canFinalize(bundle, currentUserId: currentUserId) {
+            parts.append("meta_finalize_expenses_first".localized)
+        }
+
+        return parts.isEmpty ? nil : parts.joined(separator: " | ")
+    }
+
+    static func canFinalize(_ bundle: ExpenseBundle, currentUserId: Int?) -> Bool {
+        guard bundle.status == .draft else { return false }
+        guard bundle.creatorId == currentUserId else { return false }
+
+        guard let expenses = bundle.expenses else {
+            let knownCount = bundle.summary?.expensesCount ?? 0
+            return knownCount > 0
+        }
+
+        guard !expenses.isEmpty else { return false }
+        return expenses.allSatisfy { $0.status == .finalized }
+    }
+
+    static func currencyCode(_ bundle: ExpenseBundle) -> String? {
+        if let code = MoneyCodec.normalizedCurrencyCode(bundle.summary?.currencyCode) {
+            return code
+        }
+
+        let codes = Set(bundle.expenses?.compactMap { MoneyCodec.normalizedCurrencyCode($0.currencyCode) } ?? [])
+        return codes.count == 1 ? codes.first : nil
+    }
+}
+
 enum MoneyChatPaymentSupport {
     static func parseAmount(_ amount: String?) -> Int? {
         guard let amount else { return nil }
@@ -85,6 +138,64 @@ enum MoneyChatPaymentSupport {
         debt.currencyCode ?? currencyCode(from: debt.obligations)
     }
 
+    static func expenseDetail(
+        expense: Expense,
+        currentUserId: Int?,
+        displayAmount: Int,
+        shareAmount: Int?,
+        copyStyle: MoneyChatSurfaceCopy
+    ) -> MoneyChatDetail? {
+        guard let currentUserId else { return nil }
+        return MoneyChatDetailSupport.contextualDetailLine(
+            isDraft: expense.status == .draft,
+            netAmount: expenseNetAmount(
+                expense: expense,
+                userId: currentUserId,
+                displayAmount: displayAmount,
+                shareAmount: shareAmount
+            ),
+            currencyCode: expenseCurrencyCode(expense),
+            copyStyle: copyStyle
+        )
+    }
+
+    static func debtDetail(
+        debt: Debt,
+        currentUserId: Int?,
+        totalAmount: Int,
+        allowNonParticipantFallback: Bool,
+        copyStyle: MoneyChatSurfaceCopy
+    ) -> MoneyChatDetail? {
+        guard let currentUserId else { return nil }
+        return MoneyChatDetailSupport.contextualDetailLine(
+            isDraft: debt.status == .draft,
+            netAmount: debtNetAmount(
+                debt: debt,
+                userId: currentUserId,
+                totalAmount: totalAmount,
+                allowNonParticipantFallback: allowNonParticipantFallback
+            ),
+            currencyCode: debtCurrencyCode(debt),
+            copyStyle: copyStyle
+        )
+    }
+
+    static func expenseMeta(
+        splitType: SplitType,
+        participantCount: Int,
+        copyStyle: MoneyChatSurfaceCopy
+    ) -> String {
+        String(
+            format: copyStyle.expenseMetaFormatKey.localized,
+            splitType.title,
+            max(participantCount, 2)
+        )
+    }
+
+    static func debtMeta(_ debt: Debt) -> String {
+        debt.mode.title
+    }
+
     static func debtNetAmountWithoutObligations(
         debt: Debt,
         userId: Int,
@@ -133,6 +244,46 @@ enum MoneyChatPaymentSupport {
         )
     }
 
+    static func pairExpenseShareAmount(
+        expense: Expense,
+        userId: Int,
+        displayAmount: Int
+    ) -> Int? {
+        guard displayAmount > 0 else { return nil }
+
+        if let participants = expense.participants, !participants.isEmpty {
+            if let shareAmount = explicitExpenseShareAmount(expense: expense, userId: userId) {
+                return shareAmount
+            }
+            return displayAmount / participants.count
+        }
+
+        return displayAmount / 2
+    }
+
+    static func groupExpenseShareAmount(
+        expense: Expense,
+        userId: Int,
+        displayAmount: Int,
+        participantUserIds: [Int]
+    ) -> Int? {
+        guard displayAmount > 0 else { return nil }
+
+        let uniqueParticipantIds = Set(MoneyChatParticipantSupport.uniqueUserIds(participantUserIds))
+
+        if let participants = expense.participants, !participants.isEmpty {
+            if let shareAmount = explicitExpenseShareAmount(expense: expense, userId: userId) {
+                return shareAmount
+            }
+
+            guard uniqueParticipantIds.contains(userId) else { return nil }
+            return displayAmount / max(uniqueParticipantIds.count, 2)
+        }
+
+        guard uniqueParticipantIds.contains(userId) || expense.creatorId == userId else { return nil }
+        return displayAmount / max(uniqueParticipantIds.count, 2)
+    }
+
     static func targetedPayDefaults(
         sourceType: ObligationSourceType,
         sourceId: Int,
@@ -167,6 +318,24 @@ enum MoneyChatPaymentSupport {
         )
     }
 
+    static func targetedPayRequest(for expense: Expense, defaultAmount: Int?) -> MoneyChatTargetedPayRequest {
+        targetedPayRequest(
+            sourceType: .expense,
+            sourceId: expense.id,
+            defaultAmount: defaultAmount,
+            currencyCode: expenseCurrencyCode(expense)
+        )
+    }
+
+    static func targetedPayRequest(for debt: Debt, defaultAmount: Int?) -> MoneyChatTargetedPayRequest {
+        targetedPayRequest(
+            sourceType: .debt,
+            sourceId: debt.id,
+            defaultAmount: defaultAmount,
+            currencyCode: debtCurrencyCode(debt)
+        )
+    }
+
     static func targetRemainingAmount(
         options: [PayTargetOption],
         sourceType: ObligationSourceType,
@@ -185,13 +354,19 @@ enum MoneyChatPaymentSupport {
         expense: Expense,
         currentUserId: Int?,
         targetOptions: [PayTargetOption],
-        netAmount: (Expense, Int) -> Int?
+        displayAmount: Int,
+        shareAmount: Int?
     ) -> Int? {
         if let remaining = targetRemainingAmount(options: targetOptions, sourceType: .expense, sourceId: expense.id) {
             return remaining
         }
         guard let currentUserId,
-              let net = netAmount(expense, currentUserId),
+              let net = expenseNetAmount(
+                expense: expense,
+                userId: currentUserId,
+                displayAmount: displayAmount,
+                shareAmount: shareAmount
+              ),
               net < 0 else { return nil }
         return -net
     }
@@ -200,19 +375,29 @@ enum MoneyChatPaymentSupport {
         debt: Debt,
         currentUserId: Int?,
         targetOptions: [PayTargetOption],
-        debtDisplayAmount: () -> Int,
-        netAmount: (Debt, Int) -> Int?
+        totalAmount: Int,
+        allowNonParticipantFallback: Bool
     ) -> Int? {
         if let remaining = targetRemainingAmount(options: targetOptions, sourceType: .debt, sourceId: debt.id) {
             return remaining
         }
         guard let currentUserId,
-              let net = netAmount(debt, currentUserId) else { return nil }
+              let net = debtNetAmount(
+                debt: debt,
+                userId: currentUserId,
+                totalAmount: totalAmount,
+                allowNonParticipantFallback: allowNonParticipantFallback
+              ) else { return nil }
         if net < 0 { return -net }
         if debt.mode == .repayExact, debt.borrowerId == currentUserId {
-            let fallback = debtDisplayAmount()
-            return fallback > 0 ? fallback : nil
+            return totalAmount > 0 ? totalAmount : nil
         }
         return nil
+    }
+
+    private static func explicitExpenseShareAmount(expense: Expense, userId: Int) -> Int? {
+        expense.participants?
+            .first(where: { $0.userId == userId })?
+            .shareAmount
     }
 }

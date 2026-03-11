@@ -32,6 +32,34 @@ enum MoneyChatIntentSupport {
         }
     }
 
+    static func parseAndPresentDraftIntent(
+        draftMessage: String,
+        defaultCounterpartyName: String?,
+        members: [GroupMember]?,
+        currentUserName: String?,
+        dismissKeyboard: () -> Void,
+        pendingIntent: inout ChatIntent?,
+        showIntentSheet: inout Bool,
+        intentError: inout String?
+    ) {
+        guard let parseResult = parseDraftIntent(
+            draftMessage: draftMessage,
+            defaultCounterpartyName: defaultCounterpartyName,
+            members: members,
+            currentUserName: currentUserName
+        ) else {
+            return
+        }
+
+        dismissKeyboard()
+        applyParseResult(
+            parseResult,
+            pendingIntent: &pendingIntent,
+            showIntentSheet: &showIntentSheet,
+            intentError: &intentError
+        )
+    }
+
     static func beginSubmission(
         pendingIntent: ChatIntent?,
         isSubmittingIntent: inout Bool
@@ -58,6 +86,53 @@ enum MoneyChatIntentSupport {
             showIntentSheet: &showIntentSheet,
             intentError: &intentError
         )
+    }
+
+    @discardableResult
+    static func completeSubmission(
+        _ outcome: ChatIntentSubmitOutcome,
+        draftMessage: inout String,
+        pendingIntent: inout ChatIntent?,
+        showIntentSheet: inout Bool,
+        intentError: inout String?,
+        isSubmittingIntent: inout Bool,
+        refreshOnSuccess: () -> Void
+    ) -> Bool {
+        let shouldRefresh = completeSubmission(
+            outcome,
+            draftMessage: &draftMessage,
+            pendingIntent: &pendingIntent,
+            showIntentSheet: &showIntentSheet,
+            intentError: &intentError,
+            isSubmittingIntent: &isSubmittingIntent
+        )
+        if shouldRefresh {
+            refreshOnSuccess()
+        }
+        return shouldRefresh
+    }
+
+    @MainActor
+    @discardableResult
+    static func submitIntent(
+        pendingIntent: ChatIntent?,
+        isSubmittingIntent: inout Bool,
+        executeSubmission: @escaping (ChatIntent) async -> ChatIntentSubmitOutcome,
+        applyOutcome: @escaping @MainActor (ChatIntentSubmitOutcome) -> Void
+    ) -> Task<Void, Never>? {
+        guard let intent = beginSubmission(
+            pendingIntent: pendingIntent,
+            isSubmittingIntent: &isSubmittingIntent
+        ) else {
+            return nil
+        }
+
+        return Task {
+            let outcome = await executeSubmission(intent)
+            await MainActor.run {
+                applyOutcome(outcome)
+            }
+        }
     }
 
     @discardableResult

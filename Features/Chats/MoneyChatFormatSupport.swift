@@ -1,6 +1,47 @@
 import Foundation
 
+enum MoneyChatTimelineItem: Identifiable {
+    case expense(Expense)
+    case debt(Debt)
+    case bundle(ExpenseBundle)
+
+    var id: String {
+        switch self {
+        case .expense(let expense): return "expense-\(expense.id)"
+        case .debt(let debt): return "debt-\(debt.id)"
+        case .bundle(let bundle): return "bundle-\(bundle.id)"
+        }
+    }
+
+    var creatorId: Int {
+        switch self {
+        case .expense(let expense): return expense.creatorId
+        case .debt(let debt): return debt.creatorId
+        case .bundle(let bundle): return bundle.creatorId
+        }
+    }
+
+    var createdAt: String? {
+        switch self {
+        case .expense(let expense): return expense.createdAt
+        case .debt(let debt): return debt.createdAt
+        case .bundle(let bundle): return bundle.createdAt
+        }
+    }
+}
+
 enum MoneyChatFormatSupport {
+    static func timelineItems(
+        expenses: [Expense] = [],
+        debts: [Debt] = [],
+        bundles: [ExpenseBundle] = []
+    ) -> [MoneyChatTimelineItem] {
+        let items = expenses.map(MoneyChatTimelineItem.expense)
+            + debts.map(MoneyChatTimelineItem.debt)
+            + bundles.map(MoneyChatTimelineItem.bundle)
+        return sortedByCreatedAtAscending(items) { $0.createdAt }
+    }
+
     static func cleanedName(_ raw: String?) -> String? {
         guard let raw else { return nil }
         let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)

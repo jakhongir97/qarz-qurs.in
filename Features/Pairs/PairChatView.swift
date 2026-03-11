@@ -73,11 +73,11 @@ struct PairChatView: View {
 
     private var contextHeaderCard: some View {
         MoneyChatContextCard(
-            icon: pairContextIcon,
-            title: pairContextTitle,
-            subtitle: pairContextSubtitle,
-            value: pairContextValue,
-            tone: pairContextTone
+            icon: pairContextSnapshot.icon,
+            title: pairContextSnapshot.title,
+            subtitle: pairContextSnapshot.subtitle,
+            value: pairContextSnapshot.value,
+            tone: pairContextSnapshot.tone
         )
     }
 
@@ -124,7 +124,9 @@ struct PairChatView: View {
             ChatItemSummarySheet(summary: summary)
         }
         .sheet(item: $targetedPayRequest, onDismiss: {
-            refreshPairDetails()
+            MoneyChatPresentationSupport.scheduleRefresh {
+                await refreshPairDetailsNow()
+            }
         }) { request in
             PayFlowView(
                 scope: .pair(pairId),
@@ -152,27 +154,37 @@ struct PairChatView: View {
             }
         }
         .sheet(isPresented: $showPaySheet, onDismiss: {
-            refreshPairDetails()
+            MoneyChatPresentationSupport.scheduleRefresh {
+                await refreshPairDetailsNow()
+            }
         }) {
             PayFlowView(scope: .pair(pairId), allowTargetSelection: true, defaultAmount: max(-pairNetAmount, 0), defaultMode: .all)
         }
         .sheet(isPresented: $showCreateExpenseSheet, onDismiss: {
-            refreshPairDetails()
+            MoneyChatPresentationSupport.scheduleRefresh {
+                await refreshPairDetailsNow()
+            }
         }) {
             CreatePairExpenseView(viewModel: expensesViewModel)
         }
         .sheet(isPresented: $showCreateDebtSheet, onDismiss: {
-            refreshPairDetails()
+            MoneyChatPresentationSupport.scheduleRefresh {
+                await refreshPairDetailsNow()
+            }
         }) {
             CreatePairDebtView(viewModel: debtsViewModel)
         }
         .refreshable { await refreshPairDetailsNow() }
         .onAppear {
-            refreshPairDetails()
+            MoneyChatPresentationSupport.scheduleRefresh {
+                await refreshPairDetailsNow()
+            }
         }
         .onChange(of: scenePhase) { phase in
             if phase == .active {
-                refreshPairDetails()
+                MoneyChatPresentationSupport.scheduleRefresh {
+                    await refreshPairDetailsNow()
+                }
             }
         }
         .alert("chat_error_understand".localized, isPresented: Binding(
@@ -194,138 +206,82 @@ struct PairChatView: View {
                 ForEach(Array(chatItems.enumerated()), id: \.offset) { _, item in
                     switch item {
                     case .expense(let expense):
-                        let outgoing = expense.creatorId == currentUserId
-                        let detail = expenseDetail(for: expense)
-                        Button {
-                            let canFinalize = expense.status == .draft && expense.creatorId == currentUserId
-                            let canPay = expense.status == .finalized && payableAmount(for: expense) != nil
-                            let finalizeAction: (() async -> Bool)? = canFinalize ? {
-                                let success = await expensesViewModel.finalizeExpense(expenseId: expense.id)
-                                if success {
-                                    await refreshPairDetailsNow()
-                                }
-                                return success
-                            } : nil
-                            let payAction: (() -> Void)? = canPay ? {
-                                pendingTargetedPayRequest = makeTargetedPayRequest(for: expense)
-                                selectedSummary = nil
-                            } : nil
-                            selectedSummary = ChatSummaryItem(
-                                id: "expense-\(expense.id)",
-                                type: "type_expense".localized,
-                                title: expense.title,
-                                amount: MoneyCodec.currencyString(fromMinorUnits: expenseDisplayAmount(expense), code: MoneyChatPaymentSupport.expenseCurrencyCode(expense) ?? "UZS"),
-                                status: expense.status.title.uppercased(),
-                                canFinalize: canFinalize,
-                                finalizeTitle: "finalize_expense".localized,
-                                finalizedStatusText: ExpenseStatus.finalized.title.uppercased(),
-                                onFinalize: finalizeAction,
-                                canPay: canPay,
-                                payTitle: "pay_this_expense".localized,
-                                onPay: payAction,
-                                detail: detail?.text,
-                                meta: expenseMeta(for: expense),
-                                sender: outgoing ? "you".localized : titleText,
-                                timestamp: MoneyChatFormatSupport.timeLabel(expense.createdAt, todayLocalizationKey: "today", yesterdayLocalizationKey: "yesterday")
-                            )
-                        } label: {
-                            MoneyChatBubble(
-                                senderLabel: nil,
-                                avatarText: avatarText(isOutgoing: outgoing),
-                                title: expense.title,
-                                amount: MoneyCodec.currencyString(fromMinorUnits: expenseDisplayAmount(expense), code: MoneyChatPaymentSupport.expenseCurrencyCode(expense) ?? "UZS"),
-                                detail: detail,
-                                meta: expenseMeta(for: expense),
-                                status: expense.status.title.uppercased(),
-                                badge: "badge_expense".localized,
-                                cardType: .expense,
-                                cardStatus: MoneyChatCardStatus(expenseStatus: expense.status),
-                                timestamp: MoneyChatFormatSupport.timeLabel(expense.createdAt, todayLocalizationKey: "today", yesterdayLocalizationKey: "yesterday"),
-                                isOutgoing: outgoing
-                            )
-                        }
-                        .buttonStyle(.plain)
+                        MoneyChatInteractiveBubble(
+                            presentation: expensePresentation(for: expense),
+                            finalizeId: expense.id,
+                            performFinalize: expensesViewModel.finalizeExpense(expenseId:),
+                            refreshOnSuccess: refreshPairDetailsNow,
+                            targetedPayRequest: makeTargetedPayRequest(for: expense),
+                            pendingRequest: $pendingTargetedPayRequest,
+                            selectedSummary: $selectedSummary
+                        )
                     case .debt(let debt):
-                        let outgoing = debt.creatorId == currentUserId
-                        let detail = debtDetail(for: debt)
-                        Button {
-                            let canFinalize = debt.status == .draft && debt.creatorId == currentUserId
-                            let canPay = debt.status == .active && payableAmount(for: debt) != nil
-                            let finalizeAction: (() async -> Bool)? = canFinalize ? {
-                                let success = await debtsViewModel.finalizeDebt(debtId: debt.id)
-                                if success {
-                                    await refreshPairDetailsNow()
-                                }
-                                return success
-                            } : nil
-                            let payAction: (() -> Void)? = canPay ? {
-                                pendingTargetedPayRequest = makeTargetedPayRequest(for: debt)
-                                selectedSummary = nil
-                            } : nil
-                            selectedSummary = ChatSummaryItem(
-                                id: "debt-\(debt.id)",
-                                type: "type_debt".localized,
-                                title: debt.title,
-                                amount: MoneyCodec.currencyString(fromMinorUnits: debtDisplayAmount(debt), code: MoneyChatPaymentSupport.debtCurrencyCode(debt) ?? "UZS"),
-                                status: debt.status.title.uppercased(),
-                                canFinalize: canFinalize,
-                                finalizeTitle: "finalize_debt".localized,
-                                finalizedStatusText: DebtStatus.active.title.uppercased(),
-                                onFinalize: finalizeAction,
-                                canPay: canPay,
-                                payTitle: "pay_this_debt".localized,
-                                onPay: payAction,
-                                detail: detail?.text,
-                                meta: debtMeta(for: debt),
-                                sender: outgoing ? "you".localized : titleText,
-                                timestamp: MoneyChatFormatSupport.timeLabel(debt.createdAt, todayLocalizationKey: "today", yesterdayLocalizationKey: "yesterday")
-                            )
-                        } label: {
-                            MoneyChatBubble(
-                                senderLabel: nil,
-                                avatarText: avatarText(isOutgoing: outgoing),
-                                title: debt.title,
-                                amount: MoneyCodec.currencyString(fromMinorUnits: debtDisplayAmount(debt), code: MoneyChatPaymentSupport.debtCurrencyCode(debt) ?? "UZS"),
-                                detail: detail,
-                                meta: debtMeta(for: debt),
-                                status: debt.status.title.uppercased(),
-                                badge: "badge_debt".localized,
-                                cardType: .debt,
-                                cardStatus: MoneyChatCardStatus(debtStatus: debt.status),
-                                timestamp: MoneyChatFormatSupport.timeLabel(debt.createdAt, todayLocalizationKey: "today", yesterdayLocalizationKey: "yesterday"),
-                                isOutgoing: outgoing
-                            )
-                        }
-                        .buttonStyle(.plain)
+                        MoneyChatInteractiveBubble(
+                            presentation: debtPresentation(for: debt),
+                            finalizeId: debt.id,
+                            performFinalize: debtsViewModel.finalizeDebt(debtId:),
+                            refreshOnSuccess: refreshPairDetailsNow,
+                            targetedPayRequest: makeTargetedPayRequest(for: debt),
+                            pendingRequest: $pendingTargetedPayRequest,
+                            selectedSummary: $selectedSummary
+                        )
+                    case .bundle:
+                        EmptyView()
                     }
                 }
             }
         }
     }
 
-    private var chatItems: [PairChatItem] {
-        let items = viewModel.expenses.map(PairChatItem.expense)
-            + viewModel.debts.map(PairChatItem.debt)
-        return MoneyChatFormatSupport.sortedByCreatedAtAscending(items) { $0.createdAt }
+    private var chatItems: [MoneyChatTimelineItem] {
+        MoneyChatFormatSupport.timelineItems(
+            expenses: viewModel.expenses,
+            debts: viewModel.debts
+        )
     }
 
-    private enum PairChatItem: Identifiable {
-        case expense(Expense)
-        case debt(Debt)
+    private func expensePresentation(for expense: Expense) -> MoneyChatItemPresentation {
+        let outgoing = expense.creatorId == currentUserId
+        return MoneyChatPresentationSupport.expensePresentation(
+            expense: expense,
+            currentUserId: currentUserId,
+            displayAmount: expenseDisplayAmount(expense),
+            currencyCode: MoneyChatPaymentSupport.expenseCurrencyCode(expense),
+            detail: expenseDetail(for: expense),
+            meta: expenseMeta(for: expense),
+            sender: outgoing ? "you".localized : titleText,
+            senderLabel: nil,
+            avatarText: avatarText(isOutgoing: outgoing),
+            hasPayableAmount: payableAmount(for: expense) != nil,
+            typeTitle: "type_expense".localized,
+            badgeTitle: "badge_expense".localized,
+            finalizeTitle: "finalize_expense".localized,
+            payTitle: "pay_this_expense".localized,
+            todayLocalizationKey: "today",
+            yesterdayLocalizationKey: "yesterday"
+        )
+    }
 
-        var id: String {
-            switch self {
-            case .expense(let expense): return "expense-\(expense.id)"
-            case .debt(let debt): return "debt-\(debt.id)"
-            }
-        }
-
-        var createdAt: String? {
-            switch self {
-            case .expense(let expense): return expense.createdAt
-            case .debt(let debt): return debt.createdAt
-            }
-        }
+    private func debtPresentation(for debt: Debt) -> MoneyChatItemPresentation {
+        let outgoing = debt.creatorId == currentUserId
+        return MoneyChatPresentationSupport.debtPresentation(
+            debt: debt,
+            currentUserId: currentUserId,
+            displayAmount: debtDisplayAmount(debt),
+            currencyCode: MoneyChatPaymentSupport.debtCurrencyCode(debt),
+            detail: debtDetail(for: debt),
+            meta: debtMeta(for: debt),
+            sender: outgoing ? "you".localized : titleText,
+            senderLabel: nil,
+            avatarText: avatarText(isOutgoing: outgoing),
+            hasPayableAmount: payableAmount(for: debt) != nil,
+            typeTitle: "type_debt".localized,
+            badgeTitle: "badge_debt".localized,
+            finalizeTitle: "finalize_debt".localized,
+            payTitle: "pay_this_debt".localized,
+            todayLocalizationKey: "today",
+            yesterdayLocalizationKey: "yesterday"
+        )
     }
 
     private func expenseDisplayAmount(_ expense: Expense) -> Int {
@@ -340,132 +296,61 @@ struct PairChatView: View {
     }
 
     private func expenseDetail(for expense: Expense) -> MoneyChatDetail? {
-        guard let currentUserId else { return nil }
-        return MoneyChatDetailSupport.draftAwareDetailLine(
-            isDraft: expense.status == .draft,
-            draftTextKey: "finalize_to_calculate",
-            netAmount: netAmount(for: expense, userId: currentUserId),
-            currencyCode: MoneyChatPaymentSupport.expenseCurrencyCode(expense),
-            textConfig: MoneyChatDetailTextConfig(
-                positiveFormatKey: "you_are_owed",
-                negativeFormatKey: "you_owe",
-                settledKey: "settled"
-            )
+        MoneyChatPaymentSupport.expenseDetail(
+            expense: expense,
+            currentUserId: currentUserId,
+            displayAmount: expenseDisplayAmount(expense),
+            shareAmount: currentUserId.flatMap { expenseShareAmount(expense, userId: $0) },
+            copyStyle: .pair
         )
     }
 
     private func debtDetail(for debt: Debt) -> MoneyChatDetail? {
-        guard let currentUserId else { return nil }
-        return MoneyChatDetailSupport.draftAwareDetailLine(
-            isDraft: debt.status == .draft,
-            draftTextKey: "finalize_to_calculate",
-            netAmount: netAmount(for: debt, userId: currentUserId),
-            currencyCode: MoneyChatPaymentSupport.debtCurrencyCode(debt),
-            textConfig: MoneyChatDetailTextConfig(
-                positiveFormatKey: "you_are_owed",
-                negativeFormatKey: "you_owe",
-                settledKey: "settled"
-            )
+        MoneyChatPaymentSupport.debtDetail(
+            debt: debt,
+            currentUserId: currentUserId,
+            totalAmount: debtDisplayAmount(debt),
+            allowNonParticipantFallback: true,
+            copyStyle: .pair
         )
     }
 
     private func expenseMeta(for expense: Expense) -> String? {
-        let count = max(splitParticipantTags(for: expense).count, 2)
-        return String(format: "expense_meta_format".localized, expense.splitType.title, count)
-    }
-
-    private func splitParticipantTags(for expense: Expense) -> [MoneyChatParticipantTag] {
-        if let participants = expense.participants, !participants.isEmpty {
-            return MoneyChatParticipantSupport.deduplicatedParticipantTags(
-                participants.map { participant in
-                    MoneyChatParticipantSupport.participantTag(
-                        userId: participant.userId,
-                        preferredName: participant.fullName,
-                        currentUserId: currentUserId,
-                        fallbackName: participantDisplayName(for:)
-                    )
-                }
-            )
-        }
-
-        if let obligations = expense.obligations, !obligations.isEmpty {
-            return MoneyChatParticipantSupport.participantTags(
-                fromUserIds: MoneyChatPaymentSupport.participantUserIds(from: obligations),
+        let fallbackUserIds: [Int] = [expense.creatorId] + (currentUserId.map { [$0] } ?? [])
+        return MoneyChatPaymentSupport.expenseMeta(
+            splitType: expense.splitType,
+            participantCount: MoneyChatParticipantSupport.expenseParticipantTags(
+                expense: expense,
                 currentUserId: currentUserId,
-                fallbackName: participantDisplayName(for:)
-            )
-        }
-
-        var fallbackIds: [Int] = [expense.creatorId]
-        if let currentUserId {
-            fallbackIds.append(currentUserId)
-        }
-        return MoneyChatParticipantSupport.participantTags(
-            fromUserIds: fallbackIds,
-            currentUserId: currentUserId,
-            fallbackName: participantDisplayName(for:)
+                fallbackName: participantDisplayName(for:),
+                fallbackUserIds: fallbackUserIds,
+                excludeCreatorIfPossible: false
+            ).count,
+            copyStyle: .pair
         )
     }
 
     private func participantDisplayName(for userId: Int) -> String {
-        if let currentUserId, currentUserId == userId {
-            return "label_you_lowercase".localized
-        }
-
-        if let pair = viewModel.pair {
-            if let other = pair.other,
-               other.id == userId,
-               let otherName = MoneyChatFormatSupport.cleanedName(other.fullName) {
-                return otherName
-            }
-
-            if let userName = pair.users?
-                .first(where: { $0.id == userId })?
-                .fullName
-                .flatMap(MoneyChatFormatSupport.cleanedName) {
-                return userName
-            }
-        }
-
-        if let currentUserId, userId != currentUserId {
-            return titleText
-        }
-
-        return String(format: "user_id_format".localized, userId)
+        MoneyChatParticipantSupport.pairDisplayName(
+            for: userId,
+            currentUserId: currentUserId,
+            pair: viewModel.pair,
+            fallbackCounterpartyName: titleText,
+            currentUserLabel: "label_you_lowercase".localized,
+            fallbackFormat: "user_id_format".localized
+        )
     }
 
     private func debtMeta(for debt: Debt) -> String? {
-        return debt.mode.title
-    }
-
-    private func netAmount(for expense: Expense, userId: Int) -> Int? {
-        MoneyChatPaymentSupport.expenseNetAmount(
-            expense: expense,
-            userId: userId,
-            displayAmount: expenseDisplayAmount(expense),
-            shareAmount: expenseShareAmount(expense, userId: userId)
-        )
-    }
-
-    private func netAmount(for debt: Debt, userId: Int) -> Int? {
-        MoneyChatPaymentSupport.debtNetAmount(
-            debt: debt,
-            userId: userId,
-            totalAmount: debtDisplayAmount(debt),
-            allowNonParticipantFallback: true
-        )
+        MoneyChatPaymentSupport.debtMeta(debt)
     }
 
     private func expenseShareAmount(_ expense: Expense, userId: Int) -> Int? {
-        let total = expenseDisplayAmount(expense)
-        guard total > 0 else { return nil }
-        if let participants = expense.participants, !participants.isEmpty {
-            if let match = participants.first(where: { $0.userId == userId }), let share = match.shareAmount {
-                return share
-            }
-            return total / participants.count
-        }
-        return total / 2
+        MoneyChatPaymentSupport.pairExpenseShareAmount(
+            expense: expense,
+            userId: userId,
+            displayAmount: expenseDisplayAmount(expense)
+        )
     }
 
     private func payableAmount(for expense: Expense) -> Int? {
@@ -473,9 +358,8 @@ struct PairChatView: View {
             expense: expense,
             currentUserId: currentUserId,
             targetOptions: payViewModel.targetOptions,
-            netAmount: { expense, userId in
-                netAmount(for: expense, userId: userId)
-            }
+            displayAmount: expenseDisplayAmount(expense),
+            shareAmount: currentUserId.flatMap { expenseShareAmount(expense, userId: $0) }
         )
     }
 
@@ -484,43 +368,26 @@ struct PairChatView: View {
             debt: debt,
             currentUserId: currentUserId,
             targetOptions: payViewModel.targetOptions,
-            debtDisplayAmount: { debtDisplayAmount(debt) },
-            netAmount: { debt, userId in
-                netAmount(for: debt, userId: userId)
-            }
+            totalAmount: debtDisplayAmount(debt),
+            allowNonParticipantFallback: true
         )
     }
 
     private func makeTargetedPayRequest(for expense: Expense) -> MoneyChatTargetedPayRequest {
-        MoneyChatPaymentSupport.targetedPayRequest(
-            sourceType: .expense,
-            sourceId: expense.id,
-            defaultAmount: payableAmount(for: expense),
-            currencyCode: MoneyChatPaymentSupport.expenseCurrencyCode(expense)
-        )
+        MoneyChatPaymentSupport.targetedPayRequest(for: expense, defaultAmount: payableAmount(for: expense))
     }
 
     private func makeTargetedPayRequest(for debt: Debt) -> MoneyChatTargetedPayRequest {
-        MoneyChatPaymentSupport.targetedPayRequest(
-            sourceType: .debt,
-            sourceId: debt.id,
-            defaultAmount: payableAmount(for: debt),
-            currencyCode: MoneyChatPaymentSupport.debtCurrencyCode(debt)
-        )
+        MoneyChatPaymentSupport.targetedPayRequest(for: debt, defaultAmount: payableAmount(for: debt))
     }
 
     private func handleSend() {
-        guard let parseResult = MoneyChatIntentSupport.parseDraftIntent(
+        MoneyChatIntentSupport.parseAndPresentDraftIntent(
             draftMessage: draftMessage,
             defaultCounterpartyName: titleText,
             members: nil,
-            currentUserName: appState.currentUser?.fullName
-        ) else {
-            return
-        }
-        dismissKeyboard()
-        MoneyChatIntentSupport.applyParseResult(
-            parseResult,
+            currentUserName: appState.currentUser?.fullName,
+            dismissKeyboard: dismissKeyboard,
             pendingIntent: &pendingIntent,
             showIntentSheet: &showIntentSheet,
             intentError: &intentError
@@ -528,14 +395,11 @@ struct PairChatView: View {
     }
 
     private func submitIntent() {
-        guard let intent = MoneyChatIntentSupport.beginSubmission(
+        _ = MoneyChatIntentSupport.submitIntent(
             pendingIntent: pendingIntent,
             isSubmittingIntent: &isSubmittingIntent
-        ) else {
-            return
-        }
-        Task {
-            let submissionOutcome = await ChatIntentSubmitCoordinator.submitPair(
+        ) { intent in
+            await ChatIntentSubmitCoordinator.submitPair(
                 intent: intent,
                 defaultFailureMessage: "error_something_wrong".localized,
                 createDebt: { submission in
@@ -565,38 +429,30 @@ struct PairChatView: View {
                     )
                 }
             )
-
-            await MainActor.run {
-                let shouldRefresh = MoneyChatIntentSupport.completeSubmission(
-                    submissionOutcome,
-                    draftMessage: &draftMessage,
-                    pendingIntent: &pendingIntent,
-                    showIntentSheet: &showIntentSheet,
-                    intentError: &intentError,
-                    isSubmittingIntent: &isSubmittingIntent
-                )
-                if shouldRefresh {
-                    refreshPairDetails()
+        } applyOutcome: { submissionOutcome in
+            MoneyChatIntentSupport.completeSubmission(
+                submissionOutcome,
+                draftMessage: &draftMessage,
+                pendingIntent: &pendingIntent,
+                showIntentSheet: &showIntentSheet,
+                intentError: &intentError,
+                isSubmittingIntent: &isSubmittingIntent,
+                refreshOnSuccess: {
+                    MoneyChatPresentationSupport.scheduleRefresh {
+                        await refreshPairDetailsNow()
+                    }
                 }
-            }
+            )
         }
     }
 
     private func avatarText(isOutgoing: Bool) -> String {
-        let name: String
-        if isOutgoing {
-            let current = appState.currentUser?.fullName
-            name = current?.isEmpty == false ? current! : "you".localized
-        } else {
-            name = titleText
-        }
-        return MoneyChatFormatSupport.initials(from: name)
-    }
-
-    private func refreshPairDetails() {
-        Task {
-            await refreshPairDetailsNow()
-        }
+        MoneyChatParticipantSupport.avatarText(
+            isCurrentUser: isOutgoing,
+            preferredName: titleText,
+            currentUserName: appState.currentUser?.fullName,
+            currentUserFallback: "you".localized
+        )
     }
 
     private func refreshPairDetailsNow() async {
@@ -621,85 +477,36 @@ struct PairChatView: View {
     }
 
     private var pairNetByCurrency: [String: Int] {
-        guard let pair = viewModel.pair else { return [:] }
-        return MoneyChatBalanceSupport.netByCurrency(
-            takesByCurrency: pair.currentUserTakesByCurrency ?? [:],
-            owesByCurrency: pair.currentUserOwesByCurrency ?? [:]
+        MoneyChatContextMetricsSupport.netByCurrency(
+            takesByCurrency: viewModel.pair?.currentUserTakesByCurrency ?? [:],
+            owesByCurrency: viewModel.pair?.currentUserOwesByCurrency ?? [:]
         )
     }
 
-    private var pairDisplayNetMinor: Int {
-        MoneyChatBalanceSupport.displayNetMinor(
+    private var pairContextSnapshot: MoneyChatContextSnapshot {
+        MoneyChatContextSupport.snapshot(
+            copyStyle: .pair,
             netAmount: pairNetAmount,
-            netByCurrency: pairNetByCurrency
+            netByCurrency: pairNetByCurrency,
+            summaryCurrencyCode: pairSummaryCurrencyCode,
+            openItemCount: openItemCount
         )
     }
 
     private var pairSummaryCurrencyCode: String? {
-        if let pair = viewModel.pair {
-            let byCurrencyCode = MoneyChatContextMetricsSupport.summaryCurrencyCode(
-                takesByCurrency: pair.currentUserTakesByCurrency ?? [:],
-                owesByCurrency: pair.currentUserOwesByCurrency ?? [:],
-                fallbackCurrencyCode: nil
-            )
-            if let byCurrencyCode {
-                return byCurrencyCode
-            }
-        }
-
-        let expenseCodes = viewModel.expenses.compactMap { MoneyChatPaymentSupport.expenseCurrencyCode($0) }
-        let debtCodes = viewModel.debts.compactMap { MoneyChatPaymentSupport.debtCurrencyCode($0) }
-        return MoneyChatBalanceSupport.uniqueCurrencyCode(from: expenseCodes + debtCodes)
-    }
-
-    private var openItemCount: Int {
-        let openExpenses = viewModel.expenses.filter { $0.status == .draft || $0.status == .finalized }.count
-        let openDebts = viewModel.debts.filter { $0.status == .draft || $0.status == .active }.count
-        return MoneyChatContextMetricsSupport.openItemCount(
-            openExpenses: openExpenses,
-            openDebts: openDebts
+        MoneyChatContextMetricsSupport.summaryCurrencyCode(
+            takesByCurrency: viewModel.pair?.currentUserTakesByCurrency ?? [:],
+            owesByCurrency: viewModel.pair?.currentUserOwesByCurrency ?? [:],
+            fallbackCurrencyCode: nil,
+            fallbackSourceCodes: viewModel.expenses.map { MoneyChatPaymentSupport.expenseCurrencyCode($0) }
+                + viewModel.debts.map { MoneyChatPaymentSupport.debtCurrencyCode($0) }
         )
     }
 
-    private var pairContextTitle: String {
-        if pairDisplayNetMinor > 0 { return "you_are_owed".localized.replacingOccurrences(of: "%@", with: "") }
-        if pairDisplayNetMinor < 0 { return "you_need_to_pay".localized }
-        return "you_are_settled".localized
-    }
-
-    private var pairContextSubtitle: String {
-        let openItemsText: String? = openItemCount > 0
-            ? String(format: "chat_open_items_count".localized, openItemCount)
-            : nil
-
-        if let byCurrencySummary = pairNetByCurrencySummary {
-            if let openItemsText {
-                return "\(openItemsText)\n\(byCurrencySummary)"
-            }
-            return byCurrencySummary
-        }
-
-        if let openItemsText {
-            return openItemsText
-        }
-
-        return "chat_all_settled".localized
-    }
-
-    private var pairContextValue: String {
-        if pairDisplayNetMinor == 0 { return "settled".localized }
-        return MoneyCodec.currencyString(fromMinorUnits: abs(pairDisplayNetMinor), code: pairSummaryCurrencyCode ?? "UZS")
-    }
-
-    private var pairContextTone: MoneyChatContextTone {
-        MoneyChatContextSupport.tone(for: pairDisplayNetMinor)
-    }
-
-    private var pairContextIcon: String {
-        MoneyChatContextSupport.iconName(for: pairDisplayNetMinor)
-    }
-
-    private var pairNetByCurrencySummary: String? {
-        MoneyChatBalanceSupport.byCurrencySummaryText(netByCurrency: pairNetByCurrency)
+    private var openItemCount: Int {
+        return MoneyChatContextMetricsSupport.openItemCount(
+            openExpenses: MoneyChatContextMetricsSupport.openExpenseCount(viewModel.expenses),
+            openDebts: MoneyChatContextMetricsSupport.openDebtCount(viewModel.debts)
+        )
     }
 }
