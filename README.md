@@ -18,13 +18,31 @@ I have generated the Xcode project file for you. You do not need to create a pro
 
 *   **API URL**: Configured through build settings (`API_BASE_URL`) in `project.yml`.
 *   **Legacy Apple Pay Endpoint Flag**: `USE_LEGACY_APPLE_PAY_INTENT_ENDPOINT` defaults to `NO` in `project.yml`.
+*   **Apple Pay Merchant**: Configured through `APPLE_PAY_MERCHANT_IDENTIFIER`,
+    `APPLE_PAY_COUNTRY_CODE`, and `APPLE_PAY_MERCHANT_LABEL` in `project.yml`.
+    The current target merchant identifier is `merchant.uz.qarz-qrus.in`.
 *   **Realtime**: Configurable via Info build settings in `project.yml`:
     `REALTIME_HOST`, `REALTIME_PORT`, `REALTIME_USE_TLS`, `REALTIME_APP_KEY`,
     `REALTIME_BROADCAST_AUTH_URL`, `REALTIME_PRIVATE_CHANNEL_TEMPLATE`, `REALTIME_EVENT_NAME`.
-*   **Push Tokens Endpoint**: `PUSH_TOKENS_PATH` defaults to `/me/push-tokens` in `project.yml`.
-    The app sends:
-    * `POST {PUSH_TOKENS_PATH}` with body `{ token, platform: "ios", provider: "apns", environment, topic }`
-    * `DELETE {PUSH_TOKENS_PATH}` with the same body to unregister on logout/disable.
+*   **Push Device Endpoints**:
+    * `POST /me/devices/register` with `{ device_token, platform: "ios", app_env }`
+    * `POST /me/devices/unregister` with `{ device_token }`
+
+## Apple Pay Runtime Requirements
+
+Native Apple Pay is now integrated in the iOS client, but real payments still depend on live Apple and backend configuration:
+
+*   The Merchant ID in `project.yml` must exist in Apple Developer and be attached to the app's In-App Payments capability.
+*   The provisioning profile used on a physical device must include `com.apple.developer.in-app-payments`.
+*   The backend `/payments/intents` endpoint must return Stripe-backed Apple Pay intent data including:
+    * `client_secret`
+    * `publishable_key`
+    * optional `merchant_label`
+    * optional `country_code`
+*   Real Apple Pay validation requires a physical iPhone with Wallet configured. The simulator can verify build/test coverage, but not a live Apple Pay charge.
+*   Full rollout checklist and backend contract:
+    * `docs/apple-pay-end-to-end-checklist.md`
+    * `docs/apple-pay-backend-laravel-contract.md`
 
 ## API Contract Check
 

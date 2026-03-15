@@ -4,6 +4,12 @@
 <dict>
 	<key>API_BASE_URL</key>
 	<string>$(INFOPLIST_KEY_API_BASE_URL)</string>
+	<key>APPLE_PAY_COUNTRY_CODE</key>
+	<string>$(INFOPLIST_KEY_APPLE_PAY_COUNTRY_CODE)</string>
+	<key>APPLE_PAY_MERCHANT_ID</key>
+	<string>$(INFOPLIST_KEY_APPLE_PAY_MERCHANT_ID)</string>
+	<key>APPLE_PAY_MERCHANT_LABEL</key>
+	<string>$(INFOPLIST_KEY_APPLE_PAY_MERCHANT_LABEL)</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>

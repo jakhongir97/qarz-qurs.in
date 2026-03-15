@@ -1842,6 +1842,7 @@ private struct DebugPayFixtureScreen: View {
                     stage: .review,
                     isLoading: false,
                     isNothingToPayState: false,
+                    executionChannel: .direct,
                     executeActionTitle: PayExecutionChannel.direct.actionTitle,
                     onPreview: {},
                     onExecute: {},

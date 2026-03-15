@@ -419,6 +419,7 @@ struct ChatsView: View {
         [pairsViewModel.errorMessage, groupsViewModel.errorMessage]
             .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
+            .uniquedPreservingOrder()
     }
 
     private var unsettledChatCount: Int {

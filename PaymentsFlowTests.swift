@@ -92,10 +92,61 @@ struct PaymentsFlowTests {
         #expect(intent.sourceCurrencyCode == "UZS")
     }
 
-    @Test("Payment channel picker excludes unfinished Apple Pay path")
-    func testPayExecutionChannelCasesExcludeApplePayIntent() {
-        #expect(PayExecutionChannel.allCases == [.direct, .localRedirectIntent, .cashOffline])
-        #expect(!PayExecutionChannel.allCases.contains(.applePayIntent))
+    @Test("External intent decodes Apple Pay Stripe fields")
+    func testExternalIntentDecodesApplePayStripeFields() throws {
+        let payload: [String: Any] = [
+            "id": "pi_apple_1",
+            "method": "apple_pay",
+            "status": "requires_confirmation",
+            "currency_code": "USD",
+            "provider_intent_id": "pi_stripe_123",
+            "client_secret": "pi_stripe_123_secret_456",
+            "publishable_key": "pk_test_123",
+            "merchant_label": "Qarz Qurs",
+            "country_code": "UZ"
+        ]
+
+        let data = try JSONSerialization.data(withJSONObject: payload)
+        let intent = try JSONDecoder().decode(ExternalPaymentIntent.self, from: data)
+
+        #expect(intent.providerIntentId == "pi_stripe_123")
+        #expect(intent.clientSecret == "pi_stripe_123_secret_456")
+        #expect(intent.publishableKey == "pk_test_123")
+        #expect(intent.merchantLabel == "Qarz Qurs")
+        #expect(intent.countryCode == "UZ")
+    }
+
+    @Test("Payment channel support includes Apple Pay only when available")
+    func testPayExecutionChannelSupportedCases() {
+        #expect(
+            PayExecutionChannel.supportedCases(applePayAvailable: false)
+                == [.direct, .localRedirectIntent, .cashOffline]
+        )
+        #expect(
+            PayExecutionChannel.supportedCases(applePayAvailable: true)
+                == [.direct, .applePayIntent, .localRedirectIntent, .cashOffline]
+        )
+    }
+
+    @Test("Preview decodes pay-currency totals used by Apple Pay")
+    func testPreviewDecodesPayCurrencyTotals() throws {
+        let preview = try decodedPreview(
+            totalAllocated: 15_000,
+            amountLeft: 0,
+            extraFields: [
+                "requested_pay_amount": "150.00",
+                "total_allocated_pay_amount": "150.00",
+                "amount_left_pay_amount": "0.00",
+                "pay_currency_code": "USD",
+                "source_currency_code": "UZS"
+            ]
+        )
+
+        #expect(preview.requestedPayAmount == 15_000)
+        #expect(preview.totalAllocatedPayAmount == 15_000)
+        #expect(preview.amountLeftPayAmount == 0)
+        #expect(preview.payCurrencyCode == "USD")
+        #expect(preview.sourceCurrencyCode == "UZS")
     }
 
     @Test("Execute idempotency key is reused for same fingerprint and reset after clear")
@@ -148,6 +199,9 @@ struct PaymentsFlowTests {
         #expect(ExternalIntentStatusClassifier.isTerminal(" Success "))
         #expect(ExternalIntentStatusClassifier.isTerminal("cancelled"))
         #expect(ExternalIntentStatusClassifier.isTerminal("expired"))
+        #expect(ExternalIntentStatusClassifier.isSucceeded("succeeded"))
+        #expect(ExternalIntentStatusClassifier.isSucceeded(" settled "))
+        #expect(!ExternalIntentStatusClassifier.isSucceeded("failed"))
 
         #expect(!ExternalIntentStatusClassifier.isTerminal("pending"))
         #expect(!ExternalIntentStatusClassifier.isTerminal("processing"))
@@ -361,13 +415,17 @@ struct PaymentsFlowTests {
     private func decodedPreview(
         totalAllocated: Int,
         amountLeft: Int,
-        allocations: [[String: Any]] = []
+        allocations: [[String: Any]] = [],
+        extraFields: [String: Any] = [:]
     ) throws -> PayPreviewResult {
-        let payload: [String: Any] = [
+        var payload: [String: Any] = [
             "allocations": allocations,
             "total_allocated": totalAllocated,
             "amount_left": amountLeft
         ]
+        for (key, value) in extraFields {
+            payload[key] = value
+        }
         let data = try JSONSerialization.data(withJSONObject: payload)
         return try JSONDecoder().decode(PayPreviewResult.self, from: data)
     }

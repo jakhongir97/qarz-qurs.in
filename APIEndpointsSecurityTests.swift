@@ -31,6 +31,17 @@ struct APIEndpointsSecurityTests {
         )
     }
 
+    @Test("Physical-device debug rejects loopback base URL override")
+    func testRejectsLoopbackBaseURLOnPhysicalDeviceDebug() {
+        #expect(
+            APIEndpoints.validatedBaseURL(
+                "http://localhost:8000/api",
+                allowInsecureNetworking: true,
+                allowLoopbackNetworking: false
+            ) == nil
+        )
+    }
+
     @Test("Production host hardening helper catches local hosts")
     func testInsecureHostDetection() {
         #expect(APIEndpoints.isInsecureHostForProduction("localhost"))

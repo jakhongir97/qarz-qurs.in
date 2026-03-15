@@ -1,3 +1,4 @@
+import PassKit
 import SwiftUI
 
 struct PayFlowHeroCard: View {
@@ -110,6 +111,7 @@ struct PayFlowPreferencesCard: View {
     @Binding var payCurrencySelection: String
     @Binding var sourceCurrencySelection: String
     let currencyOptions: [String]
+    let availableExecutionChannels: [PayExecutionChannel]
 
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
@@ -126,7 +128,7 @@ struct PayFlowPreferencesCard: View {
                     .foregroundStyle(.primary)
                 Spacer()
                 Picker("payment_channel".localized, selection: $executionChannel) {
-                    ForEach(PayExecutionChannel.allCases) { channel in
+                    ForEach(availableExecutionChannels) { channel in
                         Text(channel.title).tag(channel)
                     }
                 }
@@ -487,6 +489,7 @@ struct PayFlowBottomActionBar: View {
     let stage: PayFlowStage
     let isLoading: Bool
     let isNothingToPayState: Bool
+    let executionChannel: PayExecutionChannel
     let executeActionTitle: String
     let onPreview: () -> Void
     let onExecute: () -> Void
@@ -531,25 +534,42 @@ struct PayFlowBottomActionBar: View {
                         )
                     }
 
-                    Button(action: onExecute) {
-                        HStack(spacing: 8) {
+                    if executionChannel == .applePayIntent && !isNothingToPayState {
+                        ZStack {
+                            ApplePayCallToActionButton(
+                                colorScheme: colorScheme,
+                                isEnabled: !isLoading
+                            ) {
+                                onExecute()
+                            }
                             if isLoading {
                                 ProgressView()
-                                    .tint(AppColors.background)
+                                    .tint(colorScheme == .dark ? .black : .white)
                             }
-                            Text(isNothingToPayState ? "all_settled".localized : executeActionTitle)
-                                .font(.system(size: 16, weight: .bold))
-                                .foregroundStyle(AppColors.background)
                         }
                         .frame(maxWidth: .infinity)
                         .frame(height: 52)
-                        .background(
-                            AppColors.primary
-                        )
-                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                    } else {
+                        Button(action: onExecute) {
+                            HStack(spacing: 8) {
+                                if isLoading {
+                                    ProgressView()
+                                        .tint(AppColors.background)
+                                }
+                                Text(isNothingToPayState ? "all_settled".localized : executeActionTitle)
+                                    .font(.system(size: 16, weight: .bold))
+                                    .foregroundStyle(AppColors.background)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 52)
+                            .background(
+                                AppColors.primary
+                            )
+                            .clipShape(RoundedRectangle(cornerRadius: 16))
+                        }
+                        .disabled(isLoading || isNothingToPayState)
+                        .opacity(isNothingToPayState ? 0.6 : 1)
                     }
-                    .disabled(isLoading || isNothingToPayState)
-                    .opacity(isNothingToPayState ? 0.6 : 1)
                 }
             }
         }
@@ -563,6 +583,49 @@ struct PayFlowBottomActionBar: View {
                         .frame(height: 1)
                 }
         )
+    }
+}
+
+private struct ApplePayCallToActionButton: UIViewRepresentable {
+    let colorScheme: ColorScheme
+    let isEnabled: Bool
+    let action: () -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(action: action)
+    }
+
+    func makeUIView(context: Context) -> PKPaymentButton {
+        let button = PKPaymentButton(
+            paymentButtonType: .buy,
+            paymentButtonStyle: buttonStyle
+        )
+        button.layer.cornerRadius = 16
+        button.layer.masksToBounds = true
+        button.addTarget(context.coordinator, action: #selector(Coordinator.didTap), for: .touchUpInside)
+        return button
+    }
+
+    func updateUIView(_ uiView: PKPaymentButton, context: Context) {
+        context.coordinator.action = action
+        uiView.isEnabled = isEnabled
+        uiView.alpha = isEnabled ? 1 : 0.6
+    }
+
+    private var buttonStyle: PKPaymentButtonStyle {
+        colorScheme == .dark ? .white : .black
+    }
+
+    final class Coordinator: NSObject {
+        var action: () -> Void
+
+        init(action: @escaping () -> Void) {
+            self.action = action
+        }
+
+        @objc func didTap() {
+            action()
+        }
     }
 }
 

@@ -37,6 +37,9 @@ struct PayPreviewResult: Codable, Hashable {
     let allocations: [PayAllocation]
     let totalAllocated: Int
     let amountLeft: Int
+    let requestedPayAmount: Int?
+    let totalAllocatedPayAmount: Int?
+    let amountLeftPayAmount: Int?
     let sourceCurrencyCode: String?
     let payCurrencyCode: String?
     let fxRate: String?
@@ -45,6 +48,9 @@ struct PayPreviewResult: Codable, Hashable {
         case allocations
         case totalAllocated = "total_allocated"
         case amountLeft = "amount_left"
+        case requestedPayAmount = "requested_pay_amount"
+        case totalAllocatedPayAmount = "total_allocated_pay_amount"
+        case amountLeftPayAmount = "amount_left_pay_amount"
         case sourceCurrencyCode = "source_currency_code"
         case payCurrencyCode = "pay_currency_code"
         case fxRate = "fx_rate"
@@ -55,6 +61,9 @@ struct PayPreviewResult: Codable, Hashable {
         allocations = try container.decodeIfPresent([PayAllocation].self, forKey: .allocations) ?? []
         totalAllocated = try container.decodeMinorUnits(forKey: .totalAllocated)
         amountLeft = try container.decodeMinorUnits(forKey: .amountLeft)
+        requestedPayAmount = try container.decodeMinorUnitsIfPresent(forKey: .requestedPayAmount)
+        totalAllocatedPayAmount = try container.decodeMinorUnitsIfPresent(forKey: .totalAllocatedPayAmount)
+        amountLeftPayAmount = try container.decodeMinorUnitsIfPresent(forKey: .amountLeftPayAmount)
         sourceCurrencyCode = Self.decodeStringOrNumber(container: container, key: .sourceCurrencyCode)
         payCurrencyCode = Self.decodeStringOrNumber(container: container, key: .payCurrencyCode)
         fxRate = Self.decodeStringOrNumber(container: container, key: .fxRate)

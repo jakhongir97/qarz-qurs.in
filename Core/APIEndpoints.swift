@@ -23,6 +23,14 @@ struct APIEndpoints {
 #endif
     }
 
+    static var allowsLoopbackNetworking: Bool {
+#if targetEnvironment(simulator)
+        true
+#else
+        false
+#endif
+    }
+
     static var baseURL: String {
         if let configured = Bundle.main.object(forInfoDictionaryKey: "API_BASE_URL") as? String,
            let normalized = validatedBaseURL(
@@ -57,7 +65,8 @@ struct APIEndpoints {
 
     static func validatedBaseURL(
         _ value: String,
-        allowInsecureNetworking: Bool
+        allowInsecureNetworking: Bool,
+        allowLoopbackNetworking: Bool = allowsLoopbackNetworking
     ) -> String? {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
@@ -68,6 +77,10 @@ struct APIEndpoints {
               let scheme = url.scheme?.lowercased(),
               (scheme == "http" || scheme == "https"),
               let host = url.host?.lowercased() else {
+            return nil
+        }
+
+        if isLoopbackOnlyHost(host) && !allowLoopbackNetworking {
             return nil
         }
 
@@ -86,14 +99,25 @@ struct APIEndpoints {
 
         guard !host.isEmpty else { return true }
 
-        if host == "localhost" || host == "::1" || host == "0.0.0.0" {
-            return true
-        }
-        if host.hasPrefix("127.") || host.hasSuffix(".local") {
+        if isLoopbackOnlyHost(host) || host.hasSuffix(".local") {
             return true
         }
 
         return false
+    }
+
+    static func isLoopbackOnlyHost(_ rawHost: String) -> Bool {
+        let host = rawHost
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+
+        guard !host.isEmpty else { return true }
+
+        if host == "localhost" || host == "::1" || host == "0.0.0.0" {
+            return true
+        }
+
+        return host.hasPrefix("127.")
     }
 
     private static func normalizedEndpointPath(_ value: String) -> String? {

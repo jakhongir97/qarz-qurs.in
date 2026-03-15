@@ -261,10 +261,10 @@
 
 // MARK: - Payment UX
 "pay_channel_direct" = "Direct";
-"pay_channel_apple_pay_intent" = "Apple Pay intent";
+"pay_channel_apple_pay_intent" = "Apple Pay";
 "pay_channel_local_redirect_intent" = "Local redirect intent";
 "pay_channel_cash_offline" = "Cash (offline)";
-"pay_action_create_apple_pay_intent" = "Create Apple Pay intent";
+"pay_action_create_apple_pay_intent" = "Pay with Apple Pay";
 "pay_action_create_redirect_intent" = "Create redirect intent";
 "pay_action_record_cash_payment" = "Record cash payment";
 "label_settlement_strategy" = "Settlement Strategy";
@@ -961,6 +961,11 @@
 "option_backend_default_currency" = "Backend Default";
 "subtitle_payment_currency_backend" = "Applies to pay preview and execute requests.";
 "payment_channel" = "Payment Channel";
+"apple_pay_unavailable_error" = "Apple Pay is not available on this device right now.";
+"apple_pay_missing_merchant_error" = "Apple Pay merchant configuration is missing.";
+"apple_pay_missing_client_secret_error" = "Apple Pay intent is missing a client secret.";
+"apple_pay_missing_publishable_key_error" = "Apple Pay intent is missing a publishable key.";
+"request_in_progress_error" = "A payment request is already in progress.";
 "source_currency_optional" = "Source Currency (optional)";
 "payment_already_paid_title" = "Already Paid";
 "payment_already_paid_subtitle" = "Nothing left to pay for this item.";

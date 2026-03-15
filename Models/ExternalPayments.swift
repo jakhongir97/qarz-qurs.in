@@ -146,6 +146,12 @@ struct ExternalPaymentIntent: Decodable, Hashable, Identifiable {
     let amount: Int?
     let payCurrencyCode: String?
     let sourceCurrencyCode: String?
+    let providerIntentId: String?
+    let clientSecret: String?
+    let publishableKey: String?
+    let merchantLabel: String?
+    let countryCode: String?
+    let failureMessage: String?
     let nextAction: ExternalPaymentNextAction?
 
     enum CodingKeys: String, CodingKey {
@@ -160,6 +166,12 @@ struct ExternalPaymentIntent: Decodable, Hashable, Identifiable {
         case currencyCode = "currency_code"
         case payCurrencyCode = "pay_currency_code"
         case sourceCurrencyCode = "source_currency_code"
+        case providerIntentId = "provider_intent_id"
+        case clientSecret = "client_secret"
+        case publishableKey = "publishable_key"
+        case merchantLabel = "merchant_label"
+        case countryCode = "country_code"
+        case failureMessage = "failure_message"
         case nextAction = "next_action"
     }
 
@@ -187,6 +199,12 @@ struct ExternalPaymentIntent: Decodable, Hashable, Identifiable {
             Self.decodeStringOrNumber(from: container, key: .payCurrencyCode)
             ?? Self.decodeStringOrNumber(from: container, key: .currencyCode)
         sourceCurrencyCode = Self.decodeStringOrNumber(from: container, key: .sourceCurrencyCode)
+        providerIntentId = Self.decodeStringOrNumber(from: container, key: .providerIntentId)
+        clientSecret = Self.decodeStringOrNumber(from: container, key: .clientSecret)
+        publishableKey = Self.decodeStringOrNumber(from: container, key: .publishableKey)
+        merchantLabel = Self.decodeStringOrNumber(from: container, key: .merchantLabel)
+        countryCode = Self.decodeStringOrNumber(from: container, key: .countryCode)
+        failureMessage = Self.decodeStringOrNumber(from: container, key: .failureMessage)
         nextAction = try container.decodeIfPresent(ExternalPaymentNextAction.self, forKey: .nextAction)
     }
 

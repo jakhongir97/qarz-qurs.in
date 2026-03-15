@@ -25,6 +25,9 @@ struct PayViewModelNetworkTests {
                     ],
                     "total_allocated": 7000,
                     "amount_left": 5000,
+                    "requested_pay_amount": 7000,
+                    "total_allocated_pay_amount": 7000,
+                    "amount_left_pay_amount": 5000,
                     "pay_currency_code": "USD"
                 ]
             ]
@@ -46,6 +49,9 @@ struct PayViewModelNetworkTests {
         #expect(success)
         #expect(viewModel.preview?.totalAllocated == 7000)
         #expect(viewModel.preview?.amountLeft == 5000)
+        #expect(viewModel.preview?.requestedPayAmount == 7000)
+        #expect(viewModel.preview?.totalAllocatedPayAmount == 7000)
+        #expect(viewModel.preview?.amountLeftPayAmount == 5000)
 
         let requests = await stub.capturedRequests()
         #expect(requests.count == 1)
@@ -121,7 +127,8 @@ struct PayViewModelNetworkTests {
                 "data": [
                     "id": "pi_123",
                     "method": "apple_pay",
-                    "status": "succeeded"
+                    "status": "succeeded",
+                    "publishable_key": "pk_test_123"
                 ]
             ]
         )
@@ -142,6 +149,7 @@ struct PayViewModelNetworkTests {
 
         #expect(refreshed)
         #expect(viewModel.externalIntent?.status == "succeeded")
+        #expect(viewModel.externalIntent?.publishableKey == "pk_test_123")
 
         let requests = await stub.capturedRequests()
         #expect(requests.count == 1)
@@ -162,6 +170,7 @@ struct PayViewModelNetworkTests {
                     "status": "requires_action",
                     "currency_code": "USD",
                     "source_currency_code": "UZS",
+                    "client_secret": "pi_456_secret_789",
                     "next_action": [
                         "type": "redirect",
                         "url": "https://pay.example.test/checkout/pi_456"
@@ -187,6 +196,7 @@ struct PayViewModelNetworkTests {
         #expect(created)
         #expect(viewModel.externalIntent?.id == "pi_456")
         #expect(viewModel.externalIntent?.payCurrencyCode == "USD")
+        #expect(viewModel.externalIntent?.clientSecret == "pi_456_secret_789")
         #expect(viewModel.externalIntent?.nextAction?.resolvedURLString == "https://pay.example.test/checkout/pi_456")
 
         let requests = await stub.capturedRequests()
@@ -197,6 +207,59 @@ struct PayViewModelNetworkTests {
 
         let body = try requestJSON(from: request)
         #expect(body["method"] as? String == "local_redirect")
+        #expect(body["currency_code"] as? String == "USD")
+        #expect(body["pay_currency_code"] as? String == "USD")
+        #expect(body["source_currency_code"] as? String == "UZS")
+    }
+
+    @Test("createExternalIntentResult posts Apple Pay intent to canonical payments endpoint")
+    func testCreateApplePayIntentUsesCanonicalEndpoint() async throws {
+        let stub = HTTPStub()
+        await stub.enqueue(
+            statusCode: 201,
+            jsonObject: [
+                "data": [
+                    "id": "pi_apple_789",
+                    "method": "apple_pay",
+                    "status": "requires_confirmation",
+                    "currency_code": "USD",
+                    "client_secret": "pi_apple_789_secret_123",
+                    "publishable_key": "pk_live_123",
+                    "merchant_label": "Qarz Qurs",
+                    "country_code": "UZ"
+                ]
+            ]
+        )
+
+        let apiClient = APIClient { request in
+            try await stub.respond(to: request)
+        }
+        let viewModel = PayViewModel(scope: .group(3), apiClient: apiClient)
+
+        let intent = try await viewModel.createExternalIntentResult(
+            amount: 15_000,
+            mode: .target,
+            target: PayTarget(sourceType: .debt, sourceId: 28),
+            payCurrencyCode: "USD",
+            sourceCurrencyCode: "UZS",
+            method: .applePay
+        )
+
+        #expect(intent.id == "pi_apple_789")
+        #expect(intent.clientSecret == "pi_apple_789_secret_123")
+        #expect(intent.publishableKey == "pk_live_123")
+        #expect(intent.merchantLabel == "Qarz Qurs")
+        #expect(intent.countryCode == "UZ")
+        #expect(viewModel.externalIntent?.id == "pi_apple_789")
+
+        let requests = await stub.capturedRequests()
+        #expect(requests.count == 1)
+        let request = try #require(requests.first)
+        #expect(request.httpMethod == "POST")
+        #expect(request.url?.path == "/api/payments/intents")
+
+        let body = try requestJSON(from: request)
+        #expect(body["method"] as? String == "apple_pay")
         #expect(body["currency_code"] as? String == "USD")
         #expect(body["pay_currency_code"] as? String == "USD")
         #expect(body["source_currency_code"] as? String == "UZS")

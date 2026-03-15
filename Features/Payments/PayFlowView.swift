@@ -6,13 +6,12 @@ enum PayExecutionChannel: String, CaseIterable, Identifiable {
     case localRedirectIntent
     case cashOffline
 
-    // Apple Pay stays in the enum for backend/status compatibility, but is hidden
-    // until the app has a real client-side payment sheet implementation.
-    static let allCases: [PayExecutionChannel] = [
-        .direct,
-        .localRedirectIntent,
-        .cashOffline
-    ]
+    static func supportedCases(applePayAvailable: Bool) -> [PayExecutionChannel] {
+        if applePayAvailable {
+            return [.direct, .applePayIntent, .localRedirectIntent, .cashOffline]
+        }
+        return [.direct, .localRedirectIntent, .cashOffline]
+    }
 
     var id: String { rawValue }
 
@@ -109,9 +108,18 @@ struct PayFlowView: View {
     @State private var isIntentStatusAutoRefreshing = false
     @State private var lastOpenedExternalIntentURLKey: String?
     @State private var stage: PayFlowStage = .details
+    @StateObject private var applePayController = ApplePayController()
 
     private var isAmountRequiredForCurrentSelection: Bool {
         mode == .target || executionChannel.requiresAmountForAllMode
+    }
+
+    private var isApplePayAvailable: Bool {
+        ApplePaySupport.isAvailable()
+    }
+
+    private var availableExecutionChannels: [PayExecutionChannel] {
+        PayExecutionChannel.supportedCases(applePayAvailable: isApplePayAvailable)
     }
 
     private var amountGuidance: String? {
@@ -222,7 +230,8 @@ struct PayFlowView: View {
                                 settlementStrategy: $settlementStrategy,
                                 payCurrencySelection: $payCurrencySelection,
                                 sourceCurrencySelection: $sourceCurrencySelection,
-                                currencyOptions: currencyOptions
+                                currencyOptions: currencyOptions,
+                                availableExecutionChannels: availableExecutionChannels
                             )
                         } else if let preview = viewModel.preview {
                             PayFlowReviewSummaryCard(
@@ -293,6 +302,7 @@ struct PayFlowView: View {
                     stage: stage,
                     isLoading: viewModel.isLoading,
                     isNothingToPayState: isNothingToPayState,
+                    executionChannel: executionChannel,
                     executeActionTitle: executionChannel.actionTitle
                 ) {
                     Task { await runPreview() }
@@ -309,6 +319,10 @@ struct PayFlowView: View {
                 }
             }
             .onAppear {
+                if !availableExecutionChannels.contains(executionChannel) {
+                    executionChannel = availableExecutionChannels.first ?? .direct
+                }
+
                 if let defaultAmount {
                     amountText = MoneyCodec.inputString(fromMinorUnits: defaultAmount)
                 }
@@ -370,6 +384,10 @@ struct PayFlowView: View {
             }
             .onChange(of: executionChannel) { _ in
                 invalidateReviewState()
+            }
+            .onChange(of: isApplePayAvailable) { isAvailable in
+                guard !isAvailable, executionChannel == .applePayIntent else { return }
+                executionChannel = .direct
             }
             .onChange(of: selectedTargetOptionId) { _ in
                 invalidateReviewState()
@@ -515,19 +533,56 @@ struct PayFlowView: View {
                 dismiss()
             }
         case .applePayIntent:
+            guard let preview = viewModel.preview else {
+                viewModel.errorMessage = "apple_pay_unavailable_error".localized
+                return
+            }
             guard let requestAmount else {
                 viewModel.errorMessage = "enter_valid_amount".localized
                 return
             }
-            _ = await viewModel.createExternalIntent(
-                amount: requestAmount,
-                mode: mode,
-                target: target,
-                payCurrencyCode: selectedPayCurrencyCode,
-                sourceCurrencyCode: selectedSourceCurrencyCode,
-                method: .applePay,
-                settlementStrategy: settlementStrategy
-            )
+
+            do {
+                let configuration = try ApplePaySupport.buildSheetConfiguration(
+                    preview: preview,
+                    targetTitle: reviewTargetTitle
+                )
+                try applePayController.present(
+                    configuration: configuration,
+                    createIntent: {
+                        try await viewModel.createExternalIntentResult(
+                            amount: requestAmount,
+                            mode: mode,
+                            target: target,
+                            payCurrencyCode: selectedPayCurrencyCode,
+                            sourceCurrencyCode: selectedSourceCurrencyCode,
+                            method: .applePay,
+                            settlementStrategy: settlementStrategy
+                        )
+                    },
+                    completion: { status, _, error in
+                        Task { @MainActor in
+                            switch status {
+                            case .success:
+                                _ = await viewModel.refreshExternalIntentStatus()
+                                if ExternalIntentStatusClassifier.isSucceeded(viewModel.externalIntent?.status) {
+                                    dismiss()
+                                }
+                            case .error:
+                                if let error {
+                                    viewModel.errorMessage = ErrorMessageResolver.readableMessage(for: error)
+                                }
+                            case .userCancellation:
+                                break
+                            @unknown default:
+                                break
+                            }
+                        }
+                    }
+                )
+            } catch {
+                viewModel.errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            }
         case .localRedirectIntent:
             guard let requestAmount else {
                 viewModel.errorMessage = "enter_valid_amount".localized

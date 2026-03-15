@@ -261,10 +261,10 @@
 
 // MARK: - Payment UX
 "pay_channel_direct" = "To'g'ridan-to'g'ri";
-"pay_channel_apple_pay_intent" = "Apple Pay intent";
+"pay_channel_apple_pay_intent" = "Apple Pay";
 "pay_channel_local_redirect_intent" = "Yo'naltirish intent";
 "pay_channel_cash_offline" = "Naqd (oflayn)";
-"pay_action_create_apple_pay_intent" = "Apple Pay intent yaratish";
+"pay_action_create_apple_pay_intent" = "Apple Pay bilan to'lash";
 "pay_action_create_redirect_intent" = "Yo'naltirish intent yaratish";
 "pay_action_record_cash_payment" = "Naqd to'lovni qayd etish";
 "label_settlement_strategy" = "Hisob-kitob strategiyasi";
@@ -739,6 +739,11 @@
 "option_backend_default_currency" = "Backend Standarti";
 "subtitle_payment_currency_backend" = "To'lov preview va execute so'rovlariga qo'llanadi.";
 "payment_channel" = "To'lov kanali";
+"apple_pay_unavailable_error" = "Apple Pay hozir bu qurilmada mavjud emas.";
+"apple_pay_missing_merchant_error" = "Apple Pay merchant sozlamasi topilmadi.";
+"apple_pay_missing_client_secret_error" = "Apple Pay intent client secret qaytarmadi.";
+"apple_pay_missing_publishable_key_error" = "Apple Pay intent publishable key qaytarmadi.";
+"request_in_progress_error" = "To'lov so'rovi allaqachon bajarilmoqda.";
 "source_currency_optional" = "Manba valyutasi (ixtiyoriy)";
 "payment_already_paid_title" = "Allaqachon to'langan";
 "payment_already_paid_subtitle" = "Ushbu element uchun to'lov qolmagan.";

@@ -145,6 +145,10 @@ private enum RealtimeConfig {
            let host = url.host,
            !host.isEmpty {
             let normalized = host.lowercased()
+            if APIEndpoints.isLoopbackOnlyHost(normalized),
+               !APIEndpoints.allowsLoopbackNetworking {
+                return nil
+            }
             if !APIEndpoints.allowsInsecureNetworking,
                APIEndpoints.isInsecureHostForProduction(normalized) {
                 return nil
@@ -159,6 +163,10 @@ private enum RealtimeConfig {
            let host = components.host,
            !host.isEmpty {
             let normalized = host.lowercased()
+            if APIEndpoints.isLoopbackOnlyHost(normalized),
+               !APIEndpoints.allowsLoopbackNetworking {
+                return nil
+            }
             if !APIEndpoints.allowsInsecureNetworking,
                APIEndpoints.isInsecureHostForProduction(normalized) {
                 return nil
@@ -168,6 +176,11 @@ private enum RealtimeConfig {
 
         let fallback = stripped.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !fallback.isEmpty else { return nil }
+
+        if APIEndpoints.isLoopbackOnlyHost(fallback),
+           !APIEndpoints.allowsLoopbackNetworking {
+            return nil
+        }
 
         if !APIEndpoints.allowsInsecureNetworking,
            APIEndpoints.isInsecureHostForProduction(fallback) {
@@ -184,6 +197,11 @@ private enum RealtimeConfig {
               let scheme = url.scheme?.lowercased(),
               (scheme == "http" || scheme == "https"),
               let host = url.host?.lowercased() else {
+            return nil
+        }
+
+        if APIEndpoints.isLoopbackOnlyHost(host),
+           !APIEndpoints.allowsLoopbackNetworking {
             return nil
         }
 

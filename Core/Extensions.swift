@@ -82,6 +82,13 @@ extension View {
     }
 }
 
+extension Sequence where Element: Hashable {
+    func uniquedPreservingOrder() -> [Element] {
+        var seen: Set<Element> = []
+        return filter { seen.insert($0).inserted }
+    }
+}
+
 enum MoneyCodec {
     private static let parserLocale = Locale(identifier: "en_US_POSIX")
     private static let centsPerUnit = Decimal(100)

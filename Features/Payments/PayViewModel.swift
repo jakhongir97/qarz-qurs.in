@@ -189,7 +189,34 @@ class PayViewModel: ObservableObject {
         method: ExternalPaymentMethod,
         settlementStrategy: SettlementStrategy = .simplified
     ) async -> Bool {
-        guard !isLoading else { return false }
+        do {
+            _ = try await createExternalIntentResult(
+                amount: amount,
+                mode: mode,
+                target: target,
+                payCurrencyCode: payCurrencyCode,
+                sourceCurrencyCode: sourceCurrencyCode,
+                method: method,
+                settlementStrategy: settlementStrategy
+            )
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    func createExternalIntentResult(
+        amount: Int,
+        mode: PayMode,
+        target: PayTarget?,
+        payCurrencyCode: String?,
+        sourceCurrencyCode: String?,
+        method: ExternalPaymentMethod,
+        settlementStrategy: SettlementStrategy = .simplified
+    ) async throws -> ExternalPaymentIntent {
+        guard !isLoading else {
+            throw APIError.serverError("request_in_progress_error".localized)
+        }
         isLoading = true
         errorMessage = nil
 
@@ -233,7 +260,7 @@ class PayViewModel: ObservableObject {
                 "pay_external_intent_created",
                 properties: properties
             )
-            return true
+            return response.data
         } catch {
             isLoading = false
             errorMessage = error.localizedDescription
@@ -245,7 +272,7 @@ class PayViewModel: ObservableObject {
                 "pay_external_intent_failed",
                 properties: properties
             )
-            return false
+            throw error
         }
     }
 

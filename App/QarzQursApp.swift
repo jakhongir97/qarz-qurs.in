@@ -16,7 +16,13 @@ struct QarzQursApp: App {
         let arguments = ProcessInfo.processInfo.arguments
         if !arguments.contains("-ui-state-debug") {
             debugSwift.setup()
+#if targetEnvironment(simulator)
             debugSwift.show()
+#else
+            if arguments.contains("-show-debugswift") {
+                debugSwift.show()
+            }
+#endif
         }
 #endif
         AppPreferences.bootstrap()

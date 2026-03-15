@@ -1389,7 +1389,7 @@ struct MoneyChatSupportTests {
             #expect(intent.type == .debt)
             #expect(intent.counterpartyName == "Ali")
         default:
-            #expect(false)
+            #expect(Bool(false))
         }
     }
 
@@ -1546,7 +1546,7 @@ struct MoneyChatSupportTests {
         var pendingIntent = ChatIntent.empty
         pendingIntent.title = "Loan"
 
-        var pendingIntentState: ChatIntent? = pendingIntent
+        let pendingIntentState: ChatIntent? = pendingIntent
         var isSubmittingIntent = false
         var appliedOutcome: ChatIntentSubmitOutcome?
 
