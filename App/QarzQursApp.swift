@@ -52,17 +52,6 @@ struct QarzQursApp: App {
                 ? UIColor.white.withAlphaComponent(0.10)
                 : UIColor.black.withAlphaComponent(0.10)
         }
-        let tabBarBackground = UIColor { traitCollection in
-            traitCollection.userInterfaceStyle == .dark
-                ? .black
-                : .white
-        }
-        let tabBarShadow = UIColor { traitCollection in
-            traitCollection.userInterfaceStyle == .dark
-                ? UIColor.white.withAlphaComponent(0.10)
-                : UIColor.black.withAlphaComponent(0.12)
-        }
-
         let navigationAppearance = UINavigationBarAppearance()
         navigationAppearance.configureWithOpaqueBackground()
         navigationAppearance.backgroundColor = navigationBackground
@@ -76,15 +65,7 @@ struct QarzQursApp: App {
         UINavigationBar.appearance().tintColor = primaryTint
 
         let tabBarAppearance = UITabBarAppearance()
-        if #available(iOS 26.0, *) {
-            tabBarAppearance.configureWithTransparentBackground()
-            tabBarAppearance.backgroundColor = .clear
-            tabBarAppearance.shadowColor = .clear
-        } else {
-            tabBarAppearance.configureWithOpaqueBackground()
-            tabBarAppearance.backgroundColor = tabBarBackground
-            tabBarAppearance.shadowColor = tabBarShadow
-        }
+        tabBarAppearance.configureWithDefaultBackground()
 
         let itemAppearance = UITabBarItemAppearance()
         itemAppearance.normal.iconColor = secondaryTint
@@ -99,8 +80,6 @@ struct QarzQursApp: App {
         UITabBar.appearance().scrollEdgeAppearance = tabBarAppearance
         UITabBar.appearance().tintColor = primaryTint
         UITabBar.appearance().unselectedItemTintColor = secondaryTint
-        UITabBar.appearance().barTintColor = tabBarBackground
-        UITabBar.appearance().isTranslucent = false
         UIView.appearance().tintColor = primaryTint
 
         UITableView.appearance().backgroundColor = .clear
@@ -238,6 +217,7 @@ private struct RootView: View {
             toolbarLogoFrame = frame
         }
         .onAppear {
+            applyWindowInterfaceStyle()
             appState.isLaunchHeroActive = showLaunch
             appState.refreshContactsSyncReminder()
             appLockManager.prepareAtLaunch(
@@ -273,6 +253,9 @@ private struct RootView: View {
         .onChange(of: showLaunch) { _ in
             triggerUnlockIfNeeded()
         }
+        .onChange(of: appThemeRaw) { _ in
+            applyWindowInterfaceStyle()
+        }
     }
 
     private func triggerUnlockIfNeeded() {
@@ -285,6 +268,25 @@ private struct RootView: View {
 
         Task {
             await appLockManager.authenticateIfNeeded()
+        }
+    }
+
+    @MainActor
+    private func applyWindowInterfaceStyle() {
+        let interfaceStyle: UIUserInterfaceStyle
+        switch appTheme {
+        case .system:
+            interfaceStyle = .unspecified
+        case .light:
+            interfaceStyle = .light
+        case .dark:
+            interfaceStyle = .dark
+        }
+
+        for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
+            for window in scene.windows {
+                window.overrideUserInterfaceStyle = interfaceStyle
+            }
         }
     }
 }

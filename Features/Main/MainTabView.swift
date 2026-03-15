@@ -20,7 +20,7 @@ struct MainTabView: View {
                 HomeView(onHomeVisibilityChanged: { _ in })
             }
             .tabItem {
-                Label("tab_home".localized, systemImage: "house")
+                tabLabel(title: "tab_home".localized, systemImage: "house")
             }
             .tag(MainTab.home)
 
@@ -28,7 +28,7 @@ struct MainTabView: View {
                 ChatsView()
             }
             .tabItem {
-                Label("chats_title".localized, systemImage: "bubble.left.and.bubble.right")
+                tabLabel(title: "chats_title".localized, systemImage: "bubble.left.and.bubble.right")
             }
             .tag(MainTab.chat)
 
@@ -36,7 +36,7 @@ struct MainTabView: View {
                 ActivityView()
             }
             .tabItem {
-                Label("activity_title".localized, systemImage: "clock")
+                tabLabel(title: "activity_title".localized, systemImage: "clock")
             }
             .tag(MainTab.activity)
 
@@ -44,12 +44,11 @@ struct MainTabView: View {
                 ProfileView()
             }
             .tabItem {
-                Label("profile_title".localized, systemImage: "person")
+                tabLabel(title: "profile_title".localized, systemImage: "person")
             }
             .tag(MainTab.profile)
         }
         .tint(AppColors.primary)
-        .modifier(TabBarToolbarBackgroundModifier())
         .onAppear {
             activateChatTabIfNeeded()
             applyRuntimeTabBarTint(for: colorScheme)
@@ -82,21 +81,8 @@ struct MainTabView: View {
         let unselectedTint = scheme == .dark
             ? UIColor.white.withAlphaComponent(0.62)
             : UIColor.black.withAlphaComponent(0.62)
-        let tabBarBackground = scheme == .dark ? UIColor.black : UIColor.white
-        let tabBarShadow = scheme == .dark
-            ? UIColor.white.withAlphaComponent(0.10)
-            : UIColor.black.withAlphaComponent(0.12)
-
         let appearance = UITabBarAppearance()
-        if #available(iOS 26.0, *) {
-            appearance.configureWithTransparentBackground()
-            appearance.backgroundColor = .clear
-            appearance.shadowColor = .clear
-        } else {
-            appearance.configureWithOpaqueBackground()
-            appearance.backgroundColor = tabBarBackground
-            appearance.shadowColor = tabBarShadow
-        }
+        appearance.configureWithDefaultBackground()
 
         let itemAppearance = UITabBarItemAppearance()
         itemAppearance.normal.iconColor = unselectedTint
@@ -115,15 +101,6 @@ struct MainTabView: View {
                     tabBar.scrollEdgeAppearance = appearance
                     tabBar.tintColor = selectedTint
                     tabBar.unselectedItemTintColor = unselectedTint
-                    if #available(iOS 26.0, *) {
-                        tabBar.isTranslucent = true
-                        tabBar.backgroundColor = .clear
-                        tabBar.barTintColor = .clear
-                    } else {
-                        tabBar.isTranslucent = false
-                        tabBar.backgroundColor = tabBarBackground
-                        tabBar.barTintColor = tabBarBackground
-                    }
                 }
             }
         }
@@ -147,14 +124,14 @@ struct MainTabView: View {
         guard appState.pendingChatNavigation != nil else { return }
         selectedTab = .chat
     }
-}
 
-private struct TabBarToolbarBackgroundModifier: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.toolbarBackground(.hidden, for: .tabBar)
-        } else {
-            content.toolbarBackground(.visible, for: .tabBar)
+    @ViewBuilder
+    private func tabLabel(title: String, systemImage: String) -> some View {
+        Label {
+            Text(title)
+        } icon: {
+            Image(systemName: systemImage)
+                .symbolVariant(.none)
         }
     }
 }
