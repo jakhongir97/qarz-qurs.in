@@ -88,6 +88,257 @@ struct PushNotificationManagerTests {
 
         #expect(body["app_env"] as? String == "sandbox")
     }
+
+    @Test("Opened notification is buffered until route handler is registered")
+    func testOpenedNotificationRouteIsBufferedUntilHandlerRegistration() {
+        let tokenStore = PushNotificationTokenStoreStub(token: nil)
+        let apiClient = APIClient(tokenStore: tokenStore) { _ in
+            throw APIError.serverError("unexpected_push_network_request")
+        }
+        let manager = PushNotificationManager(
+            tokenStore: tokenStore,
+            apiClient: apiClient,
+            defaults: makePushDefaults(),
+            appEnvironment: "sandbox"
+        )
+
+        manager.handleOpenedNotification(userInfo: [
+            "data": [
+                "type": "expense.created",
+                "scope_type": "group",
+                "scope_id": 42,
+                "entity_type": "expense",
+                "entity_id": 7001
+            ]
+        ])
+
+        var receivedRoute: PushNotificationRoute?
+        manager.setOpenedNotificationHandler { route in
+            receivedRoute = route
+        }
+
+        #expect(receivedRoute?.context == .group(42))
+        #expect(receivedRoute?.eventType == "expense.created")
+        #expect(receivedRoute?.entity?.kind == .expense)
+        #expect(receivedRoute?.entity?.id == 7001)
+    }
+
+    @Test("Opened notification immediately routes when handler already exists")
+    func testOpenedNotificationRoutesImmediatelyWhenHandlerIsRegistered() {
+        let tokenStore = PushNotificationTokenStoreStub(token: nil)
+        let apiClient = APIClient(tokenStore: tokenStore) { _ in
+            throw APIError.serverError("unexpected_push_network_request")
+        }
+        let manager = PushNotificationManager(
+            tokenStore: tokenStore,
+            apiClient: apiClient,
+            defaults: makePushDefaults(),
+            appEnvironment: "sandbox"
+        )
+
+        var receivedRoute: PushNotificationRoute?
+        manager.setOpenedNotificationHandler { route in
+            receivedRoute = route
+        }
+
+        manager.handleOpenedNotification(userInfo: [
+            "data": [
+                "type": "debt.finalized",
+                "scope_type": "pair",
+                "scope_id": 11,
+                "entity_type": "debt",
+                "entity_id": 91
+            ]
+        ])
+
+        #expect(receivedRoute?.context == .pair(11))
+        #expect(receivedRoute?.eventType == "debt.finalized")
+        #expect(receivedRoute?.entity?.kind == .debt)
+        #expect(receivedRoute?.entity?.id == 91)
+    }
+
+    @Test("Opened notification ignores self-authored routes")
+    func testOpenedNotificationIgnoresSelfAuthoredRoutes() {
+        let defaults = makePushDefaults()
+        let tokenStore = PushNotificationTokenStoreStub(token: nil)
+        let apiClient = APIClient(tokenStore: tokenStore) { _ in
+            throw APIError.serverError("unexpected_push_network_request")
+        }
+        let manager = PushNotificationManager(
+            tokenStore: tokenStore,
+            apiClient: apiClient,
+            defaults: defaults,
+            appEnvironment: "sandbox"
+        )
+        manager.syncCurrentUserId(12)
+
+        var receivedRoute: PushNotificationRoute?
+        manager.setOpenedNotificationHandler { route in
+            receivedRoute = route
+        }
+
+        manager.handleOpenedNotification(userInfo: [
+            "data": [
+                "type": "expense.created",
+                "scope_type": "pair",
+                "scope_id": 33,
+                "entity_type": "expense",
+                "entity_id": 71,
+                "actor_id": 12
+            ]
+        ])
+
+        #expect(receivedRoute == nil)
+    }
+
+    @Test("Duplicate opened notifications route only once")
+    func testDuplicateOpenedNotificationRoutesOnlyOnce() {
+        let tokenStore = PushNotificationTokenStoreStub(token: nil)
+        let apiClient = APIClient(tokenStore: tokenStore) { _ in
+            throw APIError.serverError("unexpected_push_network_request")
+        }
+        let manager = PushNotificationManager(
+            tokenStore: tokenStore,
+            apiClient: apiClient,
+            defaults: makePushDefaults(),
+            appEnvironment: "sandbox"
+        )
+
+        var receivedRoutes: [PushNotificationRoute] = []
+        manager.setOpenedNotificationHandler { route in
+            receivedRoutes.append(route)
+        }
+
+        let userInfo: [AnyHashable: Any] = [
+            "data": [
+                "type": "debt.finalized",
+                "scope_type": "pair",
+                "scope_id": 11,
+                "entity_type": "debt",
+                "entity_id": 91,
+                "actor_id": 3,
+                "at": "2026-03-15T18:00:00Z"
+            ]
+        ]
+
+        manager.handleOpenedNotification(userInfo: userInfo)
+        manager.handleOpenedNotification(userInfo: userInfo)
+
+        #expect(receivedRoutes.count == 1)
+    }
+
+    @Test("Foreground notification publishes realtime fallback update")
+    func testForegroundNotificationPublishesRealtimeFallbackUpdate() {
+        let tokenStore = PushNotificationTokenStoreStub(token: nil)
+        let apiClient = APIClient(tokenStore: tokenStore) { _ in
+            throw APIError.serverError("unexpected_push_network_request")
+        }
+        let manager = PushNotificationManager(
+            tokenStore: tokenStore,
+            apiClient: apiClient,
+            defaults: makePushDefaults(),
+            appEnvironment: "sandbox"
+        )
+
+        var capturedEvent: ScopeUpdatedEvent?
+        let observer = NotificationCenter.default.addObserver(
+            forName: .realtimeScopeUpdated,
+            object: nil,
+            queue: nil
+        ) { notification in
+            capturedEvent = notification.object as? ScopeUpdatedEvent
+        }
+        defer {
+            NotificationCenter.default.removeObserver(observer)
+        }
+
+        let options = manager.handleForegroundNotification(userInfo: [
+            "data": [
+                "type": "expense_bundle.finalized",
+                "scope_type": "group",
+                "scope_id": 8,
+                "entity_type": "expense_bundle",
+                "entity_id": 15,
+                "actor_id": 3
+            ]
+        ])
+
+        #expect(options.contains(.banner))
+        #expect(capturedEvent?.scopeType == .group)
+        #expect(capturedEvent?.scopeId == 8)
+        #expect(capturedEvent?.entityType == "expense_bundle")
+        #expect(capturedEvent?.entityId == 15)
+        #expect(capturedEvent?.actorId == 3)
+    }
+
+    @Test("Foreground self-authored notification is suppressed")
+    func testForegroundSelfAuthoredNotificationIsSuppressed() {
+        let defaults = makePushDefaults()
+        let tokenStore = PushNotificationTokenStoreStub(token: nil)
+        let apiClient = APIClient(tokenStore: tokenStore) { _ in
+            throw APIError.serverError("unexpected_push_network_request")
+        }
+        let manager = PushNotificationManager(
+            tokenStore: tokenStore,
+            apiClient: apiClient,
+            defaults: defaults,
+            appEnvironment: "sandbox"
+        )
+        manager.syncCurrentUserId(21)
+
+        var capturedEvent: ScopeUpdatedEvent?
+        let observer = NotificationCenter.default.addObserver(
+            forName: .realtimeScopeUpdated,
+            object: nil,
+            queue: nil
+        ) { notification in
+            capturedEvent = notification.object as? ScopeUpdatedEvent
+        }
+        defer {
+            NotificationCenter.default.removeObserver(observer)
+        }
+
+        let options = manager.handleForegroundNotification(userInfo: [
+            "data": [
+                "type": "expense.created",
+                "scope_type": "pair",
+                "scope_id": 4,
+                "entity_type": "expense",
+                "entity_id": 44,
+                "actor_id": 21
+            ]
+        ])
+
+        #expect(options.isEmpty)
+        #expect(capturedEvent == nil)
+    }
+
+    @Test("Background notification returns new data for non-self route")
+    func testBackgroundNotificationPublishesRealtimeFallbackUpdate() {
+        let tokenStore = PushNotificationTokenStoreStub(token: nil)
+        let apiClient = APIClient(tokenStore: tokenStore) { _ in
+            throw APIError.serverError("unexpected_push_network_request")
+        }
+        let manager = PushNotificationManager(
+            tokenStore: tokenStore,
+            apiClient: apiClient,
+            defaults: makePushDefaults(),
+            appEnvironment: "sandbox"
+        )
+
+        let result = manager.handleBackgroundNotification(userInfo: [
+            "data": [
+                "type": "payment.executed",
+                "scope_type": "group",
+                "scope_id": 99,
+                "entity_type": "payment",
+                "entity_id": 501,
+                "actor_id": 7
+            ]
+        ])
+
+        #expect(result == .newData)
+    }
 }
 
 private actor PushNotificationsHTTPStub {

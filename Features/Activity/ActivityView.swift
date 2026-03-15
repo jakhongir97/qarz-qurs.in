@@ -150,15 +150,19 @@ struct ActivityView: View {
                         Label("button_export_pdf".localized, systemImage: "doc.richtext")
                     }
                 } label: {
-                    if isExporting {
-                        ProgressView()
-                            .tint(.primary)
-                    } else {
-                        Image(systemName: "square.and.arrow.up")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(palette.textSecondary)
+                    Group {
+                        if isExporting {
+                            ProgressView()
+                                .tint(.primary)
+                        } else {
+                            Image(systemName: "square.and.arrow.up")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(palette.textSecondary)
+                        }
                     }
+                    .appToolbarGlassIconStyle()
                 }
+                .buttonStyle(.plain)
                 .disabled(isExporting)
             }
         }

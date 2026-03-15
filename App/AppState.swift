@@ -6,6 +6,9 @@ import Combine
 protocol PushNotificationControlling: AnyObject {
     func handleSessionActivated()
     func handleSessionWillEnd() async
+    func syncCurrentUserId(_ userId: Int?)
+    @MainActor
+    func setOpenedNotificationHandler(_ handler: @escaping (PushNotificationRoute) -> Void)
 }
 
 extension PushNotificationManager: PushNotificationControlling {}
@@ -27,6 +30,8 @@ class AppState: ObservableObject {
     @Published var currentUser: User?
     @Published var isLaunchHeroActive: Bool = false
     @Published var shouldShowContactsSyncReminder: Bool = false
+    @Published private(set) var pendingChatNavigation: PendingChatNavigation?
+    @Published private(set) var activePushRoutingContext: ScopeContext?
 
     private let apiClient: APIClient
     private let tokenStore: SessionTokenStore
@@ -62,6 +67,9 @@ class AppState: ObservableObject {
         }
         self.isOnboardingComplete = defaults.bool(forKey: onboardingCompleteKey)
         refreshContactsSyncReminder()
+        pushManager.setOpenedNotificationHandler { [weak self] route in
+            self?.requestNavigation(to: route)
+        }
 
         if isLoggedIn {
             fetchMe(force: true)
@@ -71,6 +79,7 @@ class AppState: ObservableObject {
     func login(token: String, user: User) {
         tokenStore.saveToken(token)
         startRealtime(for: user, token: token)
+        pushManager.syncCurrentUserId(user.id)
         pushManager.handleSessionActivated()
         resetSessionScopedCaches()
         currentUser = user
@@ -93,6 +102,7 @@ class AppState: ObservableObject {
     
     func logout() async {
         await pushManager.handleSessionWillEnd()
+        pushManager.syncCurrentUserId(nil)
         await stopRealtime()
 
         do {
@@ -110,6 +120,8 @@ class AppState: ObservableObject {
         clearContactsSyncReminder()
         isFetchingMe = false
         lastMeRefreshAt = nil
+        pendingChatNavigation = nil
+        activePushRoutingContext = nil
     }
     
     func updateName(firstName: String, lastName: String) async -> Bool {
@@ -127,6 +139,7 @@ class AppState: ObservableObject {
     func deleteAccount() async -> Bool {
         do {
             await pushManager.handleSessionWillEnd()
+            pushManager.syncCurrentUserId(nil)
             try await apiClient.requestVoid(.deleteAccount, method: "DELETE")
             await stopRealtime()
             tokenStore.clearToken()
@@ -138,6 +151,8 @@ class AppState: ObservableObject {
             clearContactsSyncReminder()
             isFetchingMe = false
             lastMeRefreshAt = nil
+            pendingChatNavigation = nil
+            activePushRoutingContext = nil
             return true
         } catch {
             print("Failed to delete account: \(error)")
@@ -149,12 +164,29 @@ class AppState: ObservableObject {
         do {
             let body = ["token": token]
             let payload = try await apiClient.requestData(.acceptInvite, method: "POST", body: body)
-            let context = InviteAcceptResponseParser.resolveContext(from: payload)
+            let context = ScopeContextResolver.resolveContext(from: payload)
             return InviteAcceptOutcome(success: true, context: context)
         } catch {
             print("Failed to accept invite: \(error)")
             return InviteAcceptOutcome(success: false, context: nil)
         }
+    }
+
+    func requestNavigation(to route: PushNotificationRoute) {
+        pendingChatNavigation = PendingChatNavigation(route: route)
+    }
+
+    func requestNavigation(to context: ScopeContext) {
+        requestNavigation(to: PushNotificationRoute(context: context))
+    }
+
+    func consumePendingChatNavigation(id: UUID) {
+        guard pendingChatNavigation?.id == id else { return }
+        pendingChatNavigation = nil
+    }
+
+    func setActivePushRoutingContext(_ context: ScopeContext?) {
+        activePushRoutingContext = context
     }
     
     func fetchMe(force: Bool = false) {
@@ -255,6 +287,7 @@ class AppState: ObservableObject {
         do {
             let user: User = try await apiClient.request(.me)
             currentUser = user
+            pushManager.syncCurrentUserId(user.id)
             lastMeRefreshAt = Date()
             startRealtime(for: user)
             pushManager.handleSessionActivated()
@@ -273,65 +306,24 @@ struct InviteAcceptOutcome {
     let context: ScopeContext?
 }
 
-private enum InviteAcceptResponseParser {
-    static func resolveContext(from data: Data) -> ScopeContext? {
-        guard !data.isEmpty,
-              let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return nil
-        }
+struct PendingChatNavigation: Equatable, Identifiable {
+    let id: UUID
+    let route: PushNotificationRoute
 
-        if let nested = payload["data"] as? [String: Any],
-           let context = parseContext(from: nested) {
-            return context
-        }
-
-        return parseContext(from: payload)
+    var context: ScopeContext {
+        route.context
     }
 
-    private static func parseContext(from payload: [String: Any]) -> ScopeContext? {
-        if let pairId = intValue(payload["pair_id"]) {
-            return .pair(pairId)
-        }
-        if let groupId = intValue(payload["group_id"]) {
-            return .group(groupId)
-        }
-
-        let contextId = intValue(payload["context_id"]) ?? intValue(payload["scope_id"])
-        let typeRaw = stringValue(payload["context_type"]) ?? stringValue(payload["scope_type"])
-
-        guard let contextId, let typeRaw else { return nil }
-        switch normalizedEnumKey(typeRaw) {
-        case "PAIR":
-            return .pair(contextId)
-        case "GROUP":
-            return .group(contextId)
-        default:
-            return nil
-        }
+    var entity: PushNotificationEntity? {
+        route.entity
     }
 
-    private static func intValue(_ value: Any?) -> Int? {
-        switch value {
-        case let intValue as Int:
-            return intValue
-        case let stringValue as String:
-            return Int(stringValue.trimmingCharacters(in: .whitespacesAndNewlines))
-        case let numberValue as NSNumber:
-            return numberValue.intValue
-        default:
-            return nil
-        }
+    init(id: UUID = UUID(), route: PushNotificationRoute) {
+        self.id = id
+        self.route = route
     }
 
-    private static func stringValue(_ value: Any?) -> String? {
-        guard let value else { return nil }
-        if let stringValue = value as? String {
-            let normalized = stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            return normalized.isEmpty ? nil : normalized
-        }
-        if let numberValue = value as? NSNumber {
-            return numberValue.stringValue
-        }
-        return nil
+    init(id: UUID = UUID(), context: ScopeContext) {
+        self.init(id: id, route: PushNotificationRoute(context: context))
     }
 }

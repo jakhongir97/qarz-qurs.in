@@ -3236,7 +3236,7 @@ private struct DebugChatThreadStateView: View {
             Image(systemName: "ellipsis.circle")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(.primary)
-                .appToolbarIconStyle()
+                .appToolbarGlassIconStyle()
         } contextCard: {
             MoneyChatContextCard(
                 icon: "person.2.fill",
@@ -3331,7 +3331,7 @@ private struct DebugChatKeyboardStateView: View {
             Image(systemName: "ellipsis.circle")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(.primary)
-                .appToolbarIconStyle()
+                .appToolbarGlassIconStyle()
         } contextCard: {
             MoneyChatContextCard(
                 icon: "person.2.fill",
@@ -3429,7 +3429,7 @@ private struct DebugChatModalStateView: View {
             Image(systemName: "ellipsis.circle")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(.primary)
-                .appToolbarIconStyle()
+                .appToolbarGlassIconStyle()
         } contextCard: {
             MoneyChatContextCard(
                 icon: "person.2.fill",
@@ -3540,7 +3540,7 @@ private struct DebugChatLoadingStateView: View {
             Image(systemName: "ellipsis.circle")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(.primary)
-                .appToolbarIconStyle()
+                .appToolbarGlassIconStyle()
         } contextCard: {
             MoneyChatContextCard(
                 icon: "person.2.fill",
@@ -3580,7 +3580,7 @@ private struct DebugChatEmptyThreadStateView: View {
             Image(systemName: "ellipsis.circle")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(.primary)
-                .appToolbarIconStyle()
+                .appToolbarGlassIconStyle()
         } contextCard: {
             MoneyChatContextCard(
                 icon: "person.2.fill",
@@ -3687,7 +3687,7 @@ private struct DebugGroupChatThreadStateView: View {
             Image(systemName: "ellipsis")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(.primary)
-                .appToolbarIconStyle()
+                .appToolbarGlassIconStyle()
         } contextCard: {
             MoneyChatContextCard(
                 icon: "person.3.fill",
@@ -3731,7 +3731,7 @@ private struct DebugGroupChatLoadingStateView: View {
             Image(systemName: "ellipsis")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(.primary)
-                .appToolbarIconStyle()
+                .appToolbarGlassIconStyle()
         } contextCard: {
             MoneyChatContextCard(
                 icon: "person.3.fill",
@@ -3771,7 +3771,7 @@ private struct DebugGroupChatEmptyThreadStateView: View {
             Image(systemName: "ellipsis")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(.primary)
-                .appToolbarIconStyle()
+                .appToolbarGlassIconStyle()
         } contextCard: {
             MoneyChatContextCard(
                 icon: "person.3.fill",
@@ -3819,7 +3819,7 @@ private struct DebugGroupChatKeyboardStateView: View {
             Image(systemName: "ellipsis")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(.primary)
-                .appToolbarIconStyle()
+                .appToolbarGlassIconStyle()
         } contextCard: {
             MoneyChatContextCard(
                 icon: "person.3.fill",
@@ -3866,7 +3866,7 @@ private struct DebugGroupChatModalStateView: View {
             Image(systemName: "ellipsis")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(.primary)
-                .appToolbarIconStyle()
+                .appToolbarGlassIconStyle()
         } contextCard: {
             MoneyChatContextCard(
                 icon: "person.3.fill",

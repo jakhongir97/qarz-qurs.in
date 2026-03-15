@@ -400,8 +400,10 @@ struct CreateExpenseView: View {
                     } label: {
                         Image(systemName: "chevron.left")
                             .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(palette.textSecondary)
+                            .appToolbarGlassIconStyle()
                     }
+                    .buttonStyle(.plain)
                     .accessibilityLabel("cancel".localized)
                 }
             }

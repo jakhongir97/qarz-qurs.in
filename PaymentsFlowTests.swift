@@ -14,7 +14,8 @@ struct PaymentsFlowTests {
             mode: .all,
             target: nil,
             payCurrencyCode: nil,
-            sourceCurrencyCode: nil
+            sourceCurrencyCode: nil,
+            settlementStrategy: .simplified
         )
 
         let json = try encodedJSONObject(from: request)
@@ -23,6 +24,7 @@ struct PaymentsFlowTests {
         #expect(json["scope_id"] as? Int == 42)
         #expect(json["mode"] as? String == "all")
         #expect(json["amount"] == nil)
+        #expect(json["strategy"] as? String == "simplified")
     }
 
     @Test("Unified execute request encodes idempotency key and target")
@@ -68,6 +70,32 @@ struct PaymentsFlowTests {
         #expect(json["scope_type"] as? String == "group")
         #expect(json["mode"] as? String == "target")
         #expect((json["amount"] as? String)?.isEmpty == false)
+        #expect(json["currency_code"] as? String == "USD")
+        #expect(json["pay_currency_code"] as? String == "USD")
+    }
+
+    @Test("External intent decodes backend currency_code fallback")
+    func testExternalIntentDecodesCurrencyCodeFallback() throws {
+        let payload: [String: Any] = [
+            "id": "pi_987",
+            "method": "local_redirect",
+            "status": "requires_action",
+            "currency_code": "USD",
+            "source_currency_code": "UZS"
+        ]
+
+        let data = try JSONSerialization.data(withJSONObject: payload)
+        let intent = try JSONDecoder().decode(ExternalPaymentIntent.self, from: data)
+
+        #expect(intent.id == "pi_987")
+        #expect(intent.payCurrencyCode == "USD")
+        #expect(intent.sourceCurrencyCode == "UZS")
+    }
+
+    @Test("Payment channel picker excludes unfinished Apple Pay path")
+    func testPayExecutionChannelCasesExcludeApplePayIntent() {
+        #expect(PayExecutionChannel.allCases == [.direct, .localRedirectIntent, .cashOffline])
+        #expect(!PayExecutionChannel.allCases.contains(.applePayIntent))
     }
 
     @Test("Execute idempotency key is reused for same fingerprint and reset after clear")
@@ -252,6 +280,65 @@ struct PaymentsFlowTests {
         #expect(visibleError == "validation_failed")
     }
 
+    @Test("Pay flow feedback support keeps payable previews actionable when amount left is zero")
+    func testPayFlowFeedbackSupportDoesNotTreatFullyAllocatedPreviewAsAlreadyPaid() throws {
+        let preview = try decodedPreview(totalAllocated: 15_000, amountLeft: 0)
+
+        #expect(
+            !PayFlowFeedbackSupport.isNothingToPay(
+                preview: preview,
+                errorMessage: nil
+            )
+        )
+    }
+
+    @Test("Pay flow feedback support prefers real allocations over zeroed total_allocated")
+    func testPayFlowFeedbackSupportPrefersAllocationsWhenBackendSummaryIsZero() throws {
+        let preview = try decodedPreview(
+            totalAllocated: 0,
+            amountLeft: 0,
+            allocations: [
+                [
+                    "obligation_id": 28,
+                    "source_type": "debt",
+                    "source_id": 28,
+                    "creditor_id": 5,
+                    "remaining_before": "150.00",
+                    "allocate_amount": "150.00",
+                    "remaining_after": "0.00"
+                ]
+            ]
+        )
+
+        #expect(PayFlowFeedbackSupport.hasExecutableAllocations(preview: preview))
+        #expect(
+            !PayFlowFeedbackSupport.isNothingToPay(
+                preview: preview,
+                errorMessage: nil
+            )
+        )
+    }
+
+    @Test("Pay flow execution support reuses actionable review previews")
+    func testPayFlowExecutionSupportReusesReviewedPreview() throws {
+        let preview = try decodedPreview(totalAllocated: 15_000, amountLeft: 0)
+
+        #expect(
+            !PayFlowExecutionSupport.requiresFreshPreview(
+                stage: .review,
+                preview: preview,
+                errorMessage: nil
+            )
+        )
+        #expect(
+            PayFlowExecutionSupport.requiresFreshPreview(
+                stage: .details,
+                preview: preview,
+                errorMessage: nil
+            )
+        )
+    }
+
     @Test("Pay flow currency support parses and normalizes supported codes")
     func testPayFlowCurrencySupportParsingAndSelection() {
         let parsed = PayFlowCurrencySupport.currencyOptions(from: " usd , UZS,usd,, EUR ")
@@ -271,9 +358,13 @@ struct PaymentsFlowTests {
         return try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
     }
 
-    private func decodedPreview(totalAllocated: Int, amountLeft: Int) throws -> PayPreviewResult {
+    private func decodedPreview(
+        totalAllocated: Int,
+        amountLeft: Int,
+        allocations: [[String: Any]] = []
+    ) throws -> PayPreviewResult {
         let payload: [String: Any] = [
-            "allocations": [],
+            "allocations": allocations,
             "total_allocated": totalAllocated,
             "amount_left": amountLeft
         ]

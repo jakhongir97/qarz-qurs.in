@@ -133,8 +133,9 @@ struct HomeView: View {
                 NavigationLink(destination: ProfileView()) {
                     Image(systemName: "person.crop.circle")
                         .foregroundStyle(palette.textSecondary)
-                        .appToolbarIconStyle()
+                        .appToolbarGlassIconStyle()
                 }
+                .buttonStyle(.plain)
             }
         }
         .onAppear {

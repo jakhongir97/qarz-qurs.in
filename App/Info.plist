@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>API_BASE_URL</key>
+	<string>$(INFOPLIST_KEY_API_BASE_URL)</string>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleDisplayName</key>
+	<string>$(INFOPLIST_KEY_CFBundleDisplayName)</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>NSContactsUsageDescription</key>
+	<string>$(INFOPLIST_KEY_NSContactsUsageDescription)</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>$(INFOPLIST_KEY_NSFaceIDUsageDescription)</string>
+	<key>PUSH_APP_ENV</key>
+	<string>$(INFOPLIST_KEY_PUSH_APP_ENV)</string>
+	<key>REALTIME_APP_KEY</key>
+	<string>$(INFOPLIST_KEY_REALTIME_APP_KEY)</string>
+	<key>REALTIME_BROADCAST_AUTH_URL</key>
+	<string>$(INFOPLIST_KEY_REALTIME_BROADCAST_AUTH_URL)</string>
+	<key>REALTIME_EVENT_NAME</key>
+	<string>$(INFOPLIST_KEY_REALTIME_EVENT_NAME)</string>
+	<key>REALTIME_HOST</key>
+	<string>$(INFOPLIST_KEY_REALTIME_HOST)</string>
+	<key>REALTIME_PORT</key>
+	<string>$(INFOPLIST_KEY_REALTIME_PORT)</string>
+	<key>REALTIME_PRIVATE_CHANNEL_TEMPLATE</key>
+	<string>$(INFOPLIST_KEY_REALTIME_PRIVATE_CHANNEL_TEMPLATE)</string>
+	<key>REALTIME_USE_TLS</key>
+	<string>$(INFOPLIST_KEY_REALTIME_USE_TLS)</string>
+	<key>UILaunchStoryboardName</key>
+	<string>$(INFOPLIST_KEY_UILaunchStoryboardName)</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
+	<key>USE_LEGACY_APPLE_PAY_INTENT_ENDPOINT</key>
+	<string>$(INFOPLIST_KEY_USE_LEGACY_APPLE_PAY_INTENT_ENDPOINT)</string>
+</dict>
+</plist>

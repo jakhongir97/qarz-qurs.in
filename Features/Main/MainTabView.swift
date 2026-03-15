@@ -11,6 +11,7 @@ struct MainTabView: View {
     }
 
     @State private var selectedTab: MainTab = .home
+    @EnvironmentObject private var appState: AppState
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -50,6 +51,7 @@ struct MainTabView: View {
         .tint(AppColors.primary)
         .modifier(TabBarToolbarBackgroundModifier())
         .onAppear {
+            activateChatTabIfNeeded()
             applyRuntimeTabBarTint(for: colorScheme)
             DispatchQueue.main.async {
                 applyRuntimeTabBarTint(for: colorScheme)
@@ -62,6 +64,14 @@ struct MainTabView: View {
             applyRuntimeTabBarTint(for: scheme)
             DispatchQueue.main.async {
                 applyRuntimeTabBarTint(for: scheme)
+            }
+        }
+        .onChange(of: appState.pendingChatNavigation?.id) { _ in
+            activateChatTabIfNeeded()
+        }
+        .onChange(of: selectedTab) { tab in
+            if tab != .chat {
+                appState.setActivePushRoutingContext(nil)
             }
         }
     }
@@ -131,6 +141,11 @@ struct MainTabView: View {
         }
 
         return nil
+    }
+
+    private func activateChatTabIfNeeded() {
+        guard appState.pendingChatNavigation != nil else { return }
+        selectedTab = .chat
     }
 }
 

@@ -6,10 +6,16 @@ struct ChatsView: View {
         let color: Color
     }
 
+    private struct ChatNavigationTarget: Identifiable, Hashable {
+        let id: UUID
+        let route: PushNotificationRoute
+    }
+
     @StateObject private var groupsViewModel: GroupsViewModel
     @StateObject private var pairsViewModel: PairsViewModel
     @State private var showContacts = false
     @State private var showCreateGroup = false
+    @State private var navigationTarget: ChatNavigationTarget?
     @State private var hasLoadedChats = false
     @State private var realtimeReloadTask: Task<Void, Never>?
     @EnvironmentObject private var appState: AppState
@@ -151,8 +157,11 @@ struct ChatsView: View {
                     }
                 } label: {
                     Image(systemName: "plus")
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(palette.textSecondary)
+                        .appToolbarGlassIconStyle()
                 }
+                .buttonStyle(.plain)
             }
         }
         .navigationDestination(isPresented: $showCreateGroup) {
@@ -160,6 +169,18 @@ struct ChatsView: View {
         }
         .navigationDestination(isPresented: $showContacts) {
             ContactsView()
+        }
+        .navigationDestination(
+            isPresented: Binding(
+                get: { navigationTarget != nil },
+                set: { isPresented in
+                    if !isPresented {
+                        navigationTarget = nil
+                    }
+                }
+            )
+        ) {
+            pendingNavigationDestination
         }
         .task {
             guard shouldAutoLoad else { return }
@@ -177,6 +198,8 @@ struct ChatsView: View {
             }
         }
         .onAppear {
+            appState.setActivePushRoutingContext(nil)
+            handlePendingNavigation()
             if hasLoadedChats {
                 scheduleDebouncedReload()
             }
@@ -193,6 +216,9 @@ struct ChatsView: View {
         .onReceive(NotificationCenter.default.publisher(for: .realtimeScopeUpdated)) { _ in
             guard hasLoadedChats else { return }
             scheduleDebouncedReload()
+        }
+        .onChange(of: appState.pendingChatNavigation?.id) { _ in
+            handlePendingNavigation()
         }
     }
 
@@ -212,6 +238,35 @@ struct ChatsView: View {
             }
             if Task.isCancelled { return }
             await loadChats(forceRefresh: true)
+        }
+    }
+
+    private func handlePendingNavigation() {
+        guard let pendingChatNavigation = appState.pendingChatNavigation else { return }
+        guard appState.activePushRoutingContext != pendingChatNavigation.context else { return }
+
+        navigationTarget = ChatNavigationTarget(
+            id: pendingChatNavigation.id,
+            route: pendingChatNavigation.route
+        )
+        appState.consumePendingChatNavigation(id: pendingChatNavigation.id)
+    }
+
+    @ViewBuilder
+    private var pendingNavigationDestination: some View {
+        switch navigationTarget?.route.context {
+        case .pair(let pairId):
+            PairChatView(
+                pairId: pairId,
+                initialPushRoute: navigationTarget?.route
+            )
+        case .group(let groupId):
+            GroupDetailChatView(
+                groupId: groupId,
+                initialPushRoute: navigationTarget?.route
+            )
+        case .none:
+            EmptyView()
         }
     }
 

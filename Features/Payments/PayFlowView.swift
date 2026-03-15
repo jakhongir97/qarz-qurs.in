@@ -6,6 +6,14 @@ enum PayExecutionChannel: String, CaseIterable, Identifiable {
     case localRedirectIntent
     case cashOffline
 
+    // Apple Pay stays in the enum for backend/status compatibility, but is hidden
+    // until the app has a real client-side payment sheet implementation.
+    static let allCases: [PayExecutionChannel] = [
+        .direct,
+        .localRedirectIntent,
+        .cashOffline
+    ]
+
     var id: String { rawValue }
 
     var title: String {
@@ -83,6 +91,7 @@ struct PayFlowView: View {
     @StateObject private var viewModel: PayViewModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.openURL) private var openURL
     @AppStorage(AppPreferenceKey.preferredPayCurrencyCode)
     private var preferredPayCurrencyCode = AppPreferenceDefaults.preferredPayCurrencyCodeFallback
     @AppStorage(AppPreferenceKey.supportedCurrencyCodes)
@@ -98,6 +107,7 @@ struct PayFlowView: View {
     @State private var executionChannel: PayExecutionChannel = .direct
     @State private var intentStatusPollingTask: Task<Void, Never>?
     @State private var isIntentStatusAutoRefreshing = false
+    @State private var lastOpenedExternalIntentURLKey: String?
     @State private var stage: PayFlowStage = .details
 
     private var isAmountRequiredForCurrentSelection: Bool {
@@ -368,10 +378,14 @@ struct PayFlowView: View {
                 invalidateReviewState()
             }
             .onChange(of: viewModel.externalIntent?.id) { _ in
+                maybeOpenExternalPaymentLink()
                 restartExternalIntentStatusPollingIfNeeded()
             }
             .onChange(of: viewModel.externalIntent?.status) { _ in
                 restartExternalIntentStatusPollingIfNeeded()
+            }
+            .onChange(of: viewModel.externalIntent?.nextAction?.resolvedURLString) { _ in
+                maybeOpenExternalPaymentLink()
             }
             .onDisappear {
                 stopExternalIntentStatusPolling()
@@ -450,13 +464,6 @@ struct PayFlowView: View {
         if isNothingToPayState { return }
         let target = makeTargetIfNeeded()
 
-        if mode == .target,
-           let selectedTargetOption,
-           selectedTargetOption.remainingAmount <= 0 {
-            viewModel.errorMessage = "payment_already_paid_subtitle".localized
-            return
-        }
-
         let amountResolution = PayFlowAmountSupport.requestAmount(
             mode: mode,
             amountText: amountText,
@@ -472,16 +479,23 @@ struct PayFlowView: View {
             return
         }
 
-        let previewSucceeded = await viewModel.previewPay(
-            amount: requestAmount,
-            mode: mode,
-            target: target,
-            payCurrencyCode: selectedPayCurrencyCode,
-            sourceCurrencyCode: selectedSourceCurrencyCode,
-            settlementStrategy: settlementStrategy
-        )
-        guard previewSucceeded else { return }
-        if let preview = viewModel.preview, preview.totalAllocated <= 0 {
+        if PayFlowExecutionSupport.requiresFreshPreview(
+            stage: stage,
+            preview: viewModel.preview,
+            errorMessage: viewModel.errorMessage
+        ) {
+            let previewSucceeded = await viewModel.previewPay(
+                amount: requestAmount,
+                mode: mode,
+                target: target,
+                payCurrencyCode: selectedPayCurrencyCode,
+                sourceCurrencyCode: selectedSourceCurrencyCode,
+                settlementStrategy: settlementStrategy
+            )
+            guard previewSucceeded else { return }
+        }
+
+        guard PayFlowFeedbackSupport.hasExecutableAllocations(preview: viewModel.preview) else {
             viewModel.errorMessage = "payment_already_paid_subtitle".localized
             stage = .review
             return
@@ -613,6 +627,23 @@ struct PayFlowView: View {
         isIntentStatusAutoRefreshing = false
     }
 
+    private func maybeOpenExternalPaymentLink() {
+        guard let intent = viewModel.externalIntent,
+              intent.method == .localRedirect,
+              let urlString = intent.nextAction?.resolvedURLString?
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+              !urlString.isEmpty,
+              let url = URL(string: urlString) else {
+            return
+        }
+
+        let urlKey = "\(intent.id)|\(urlString)"
+        guard lastOpenedExternalIntentURLKey != urlKey else { return }
+
+        lastOpenedExternalIntentURLKey = urlKey
+        openURL(url)
+    }
+
     private func invalidateReviewState(clearPreview: Bool = true) {
         if clearPreview {
             viewModel.preview = nil
@@ -620,6 +651,7 @@ struct PayFlowView: View {
         viewModel.execution = nil
         viewModel.externalIntent = nil
         viewModel.errorMessage = nil
+        lastOpenedExternalIntentURLKey = nil
         stage = .details
         stopExternalIntentStatusPolling()
     }

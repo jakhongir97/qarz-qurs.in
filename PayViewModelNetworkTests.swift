@@ -58,6 +58,7 @@ struct PayViewModelNetworkTests {
         #expect(body["scope_id"] as? Int == 55)
         #expect(body["mode"] as? String == "all")
         #expect(body["amount"] == nil)
+        #expect(body["strategy"] as? String == "simplified")
     }
 
     @Test("executePay reuses idempotency key across same-request retry")
@@ -147,6 +148,58 @@ struct PayViewModelNetworkTests {
         let request = try #require(requests.first)
         #expect(request.httpMethod == "GET")
         #expect(request.url?.path == "/api/payments/intents/pi_123")
+    }
+
+    @Test("createExternalIntent posts backend currency_code and decodes returned intent")
+    func testCreateExternalIntentUsesBackendCurrencyCode() async throws {
+        let stub = HTTPStub()
+        await stub.enqueue(
+            statusCode: 201,
+            jsonObject: [
+                "data": [
+                    "id": "pi_456",
+                    "method": "local_redirect",
+                    "status": "requires_action",
+                    "currency_code": "USD",
+                    "source_currency_code": "UZS",
+                    "next_action": [
+                        "type": "redirect",
+                        "url": "https://pay.example.test/checkout/pi_456"
+                    ]
+                ]
+            ]
+        )
+
+        let apiClient = APIClient { request in
+            try await stub.respond(to: request)
+        }
+        let viewModel = PayViewModel(scope: .pair(88), apiClient: apiClient)
+
+        let created = await viewModel.createExternalIntent(
+            amount: 9_900,
+            mode: .target,
+            target: PayTarget(sourceType: .debt, sourceId: 701),
+            payCurrencyCode: "USD",
+            sourceCurrencyCode: "UZS",
+            method: .localRedirect
+        )
+
+        #expect(created)
+        #expect(viewModel.externalIntent?.id == "pi_456")
+        #expect(viewModel.externalIntent?.payCurrencyCode == "USD")
+        #expect(viewModel.externalIntent?.nextAction?.resolvedURLString == "https://pay.example.test/checkout/pi_456")
+
+        let requests = await stub.capturedRequests()
+        #expect(requests.count == 1)
+        let request = try #require(requests.first)
+        #expect(request.httpMethod == "POST")
+        #expect(request.url?.path == "/api/payments/intents")
+
+        let body = try requestJSON(from: request)
+        #expect(body["method"] as? String == "local_redirect")
+        #expect(body["currency_code"] as? String == "USD")
+        #expect(body["pay_currency_code"] as? String == "USD")
+        #expect(body["source_currency_code"] as? String == "UZS")
     }
 
     private func requestJSON(from request: URLRequest) throws -> [String: Any] {

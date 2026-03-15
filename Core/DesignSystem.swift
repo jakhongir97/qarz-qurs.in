@@ -329,6 +329,10 @@ extension View {
         modifier(AppToolbarIconModifier(size: size, fill: fill))
     }
 
+    func appToolbarGlassIconStyle(size: CGFloat = 28) -> some View {
+        modifier(AppToolbarGlassIconModifier(size: size))
+    }
+
     func authFlowCardStyle(cornerRadius: CGFloat = 18) -> some View {
         modifier(AuthFlowCardModifier(cornerRadius: cornerRadius))
     }
@@ -361,14 +365,35 @@ private struct AppToolbarIconModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         let palette = ChatPalette(colorScheme: colorScheme)
-        return content
+        let icon = content
             .frame(width: size, height: size)
-            .background(fill ?? Color.clear)
-            .clipShape(Circle())
-            .overlay(
-                Circle()
-                    .stroke(palette.border, lineWidth: 1)
-            )
+            .contentShape(Circle())
+
+        guard let fill else {
+            return AnyView(icon)
+        }
+
+        return AnyView(
+            icon
+                .background(
+                    Circle()
+                        .fill(fill)
+                )
+                .clipShape(Circle())
+                .overlay(
+                    Circle()
+                        .stroke(palette.border, lineWidth: 1)
+                )
+        )
+    }
+}
+
+private struct AppToolbarGlassIconModifier: ViewModifier {
+    let size: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .frame(width: size, height: size)
             .contentShape(Circle())
     }
 }

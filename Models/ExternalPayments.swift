@@ -68,6 +68,12 @@ struct PaymentIntentRequest: Encodable {
         try container.encodeIfPresent(payCurrencyCode, forKey: .payCurrencyCode)
         try container.encodeIfPresent(sourceCurrencyCode, forKey: .sourceCurrencyCode)
         try container.encodeIfPresent(settlementStrategy, forKey: .settlementStrategy)
+
+        if let payCurrencyCode,
+           let currencyCodeKey = DynamicCodingKey(stringValue: "currency_code") {
+            var compatibilityContainer = encoder.container(keyedBy: DynamicCodingKey.self)
+            try compatibilityContainer.encode(payCurrencyCode, forKey: currencyCodeKey)
+        }
     }
 }
 
@@ -121,6 +127,12 @@ struct ApplePayIntentRequest: Encodable {
         try container.encodeIfPresent(payCurrencyCode, forKey: .payCurrencyCode)
         try container.encodeIfPresent(sourceCurrencyCode, forKey: .sourceCurrencyCode)
         try container.encodeIfPresent(settlementStrategy, forKey: .settlementStrategy)
+
+        if let payCurrencyCode,
+           let currencyCodeKey = DynamicCodingKey(stringValue: "currency_code") {
+            var compatibilityContainer = encoder.container(keyedBy: DynamicCodingKey.self)
+            try compatibilityContainer.encode(payCurrencyCode, forKey: currencyCodeKey)
+        }
     }
 }
 
@@ -145,6 +157,7 @@ struct ExternalPaymentIntent: Decodable, Hashable, Identifiable {
         case scopeType = "scope_type"
         case scopeId = "scope_id"
         case amount
+        case currencyCode = "currency_code"
         case payCurrencyCode = "pay_currency_code"
         case sourceCurrencyCode = "source_currency_code"
         case nextAction = "next_action"
@@ -170,7 +183,9 @@ struct ExternalPaymentIntent: Decodable, Hashable, Identifiable {
         scopeType = try container.decodeIfPresent(PayScopeType.self, forKey: .scopeType)
         scopeId = try container.decodeIfPresent(Int.self, forKey: .scopeId)
         amount = try container.decodeMinorUnitsIfPresent(forKey: .amount)
-        payCurrencyCode = Self.decodeStringOrNumber(from: container, key: .payCurrencyCode)
+        payCurrencyCode =
+            Self.decodeStringOrNumber(from: container, key: .payCurrencyCode)
+            ?? Self.decodeStringOrNumber(from: container, key: .currencyCode)
         sourceCurrencyCode = Self.decodeStringOrNumber(from: container, key: .sourceCurrencyCode)
         nextAction = try container.decodeIfPresent(ExternalPaymentNextAction.self, forKey: .nextAction)
     }

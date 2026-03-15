@@ -5,16 +5,27 @@ import UserNotifications
 final class PushNotificationManager: NSObject, ObservableObject {
     static let shared = PushNotificationManager()
 
+    private enum RouteProcessingChannel {
+        case opened
+        case refresh
+    }
+
     @Published private(set) var authorizationStatus: UNAuthorizationStatus = .notDetermined
 
     private let tokenStore: SessionTokenStore
     private let apiClient: APIClient
     private let defaults: UserDefaults
     private let appEnvironment: String
+    private var openedNotificationHandler: ((PushNotificationRoute) -> Void)?
+    private var pendingOpenedRoute: PushNotificationRoute?
     private let pushPreferenceKey = "pref_push_notifications"
     private let deviceTokenKey = "apns_device_token"
     private let syncedTokenKey = "apns_synced_device_token"
     private let syncedEnvironmentKey = "apns_synced_environment"
+    private let currentUserIdKey = "session_user_id"
+    private let routeDeduplicationWindow: TimeInterval = 2
+    @MainActor private var recentOpenedRouteFingerprints: [String: Date] = [:]
+    @MainActor private var recentRefreshRouteFingerprints: [String: Date] = [:]
 
     init(
         tokenStore: SessionTokenStore = TokenManager.shared,
@@ -38,6 +49,74 @@ final class PushNotificationManager: NSObject, ObservableObject {
 
     var isPushPreferenceEnabled: Bool {
         defaults.object(forKey: pushPreferenceKey) as? Bool ?? true
+    }
+
+    func syncCurrentUserId(_ userId: Int?) {
+        if let userId {
+            defaults.set(userId, forKey: currentUserIdKey)
+        } else {
+            defaults.removeObject(forKey: currentUserIdKey)
+        }
+    }
+
+    @MainActor
+    func setOpenedNotificationHandler(_ handler: @escaping (PushNotificationRoute) -> Void) {
+        openedNotificationHandler = handler
+
+        if let pendingOpenedRoute {
+            self.pendingOpenedRoute = nil
+            handler(pendingOpenedRoute)
+        }
+    }
+
+    @MainActor
+    func handleOpenedNotification(userInfo: [AnyHashable: Any]) {
+        guard let route = resolveProcessableRoute(
+            fromUserInfo: userInfo,
+            channel: .opened
+        ) else {
+            return
+        }
+
+        if let openedNotificationHandler {
+            openedNotificationHandler(route)
+        } else {
+            pendingOpenedRoute = route
+        }
+    }
+
+    @MainActor
+    func handleForegroundNotification(userInfo: [AnyHashable: Any]) -> UNNotificationPresentationOptions {
+        guard let route = resolveProcessableRoute(
+            fromUserInfo: userInfo,
+            channel: .refresh
+        ) else {
+            return []
+        }
+
+        NotificationCenter.default.post(
+            name: .realtimeScopeUpdated,
+            object: route.scopeUpdatedEvent
+        )
+
+        return [.badge, .sound, .banner, .list]
+    }
+
+    @MainActor
+    func handleBackgroundNotification(userInfo: [AnyHashable: Any]) -> UIBackgroundFetchResult {
+        guard let route = resolveProcessableRoute(
+            fromUserInfo: userInfo,
+            channel: .refresh
+        ) else {
+            return .noData
+        }
+
+        NotificationCenter.default.post(
+            name: .realtimeScopeUpdated,
+            object: route.scopeUpdatedEvent
+        )
+
+        return .newData
     }
 
     func configure() {
@@ -264,13 +343,86 @@ final class PushNotificationManager: NSObject, ObservableObject {
             return nil
         }
     }
+
+    @MainActor
+    private func resolveProcessableRoute(
+        fromUserInfo userInfo: [AnyHashable: Any],
+        channel: RouteProcessingChannel
+    ) -> PushNotificationRoute? {
+        guard let route = ScopeContextResolver.resolvePushRoute(fromUserInfo: userInfo) else {
+            return nil
+        }
+
+        guard !isSelfAuthored(route) else {
+            return nil
+        }
+
+        guard registerRouteIfNeeded(route, channel: channel) else {
+            return nil
+        }
+
+        return route
+    }
+
+    private func isSelfAuthored(_ route: PushNotificationRoute) -> Bool {
+        guard let actorId = route.actorId else { return false }
+        return actorId == storedCurrentUserId
+    }
+
+    private var storedCurrentUserId: Int? {
+        switch defaults.object(forKey: currentUserIdKey) {
+        case let value as Int:
+            return value
+        case let value as NSNumber:
+            return value.intValue
+        default:
+            return nil
+        }
+    }
+
+    @MainActor
+    private func registerRouteIfNeeded(
+        _ route: PushNotificationRoute,
+        channel: RouteProcessingChannel,
+        now: Date = Date()
+    ) -> Bool {
+        pruneExpiredRouteFingerprints(now: now)
+
+        let fingerprint = route.notificationFingerprint
+        switch channel {
+        case .opened:
+            if let lastHandledAt = recentOpenedRouteFingerprints[fingerprint],
+               now.timeIntervalSince(lastHandledAt) < routeDeduplicationWindow {
+                return false
+            }
+            recentOpenedRouteFingerprints[fingerprint] = now
+        case .refresh:
+            if let lastHandledAt = recentRefreshRouteFingerprints[fingerprint],
+               now.timeIntervalSince(lastHandledAt) < routeDeduplicationWindow {
+                return false
+            }
+            recentRefreshRouteFingerprints[fingerprint] = now
+        }
+
+        return true
+    }
+
+    @MainActor
+    private func pruneExpiredRouteFingerprints(now: Date) {
+        let cutoff = now.addingTimeInterval(-routeDeduplicationWindow)
+        recentOpenedRouteFingerprints = recentOpenedRouteFingerprints.filter { $0.value >= cutoff }
+        recentRefreshRouteFingerprints = recentRefreshRouteFingerprints.filter { $0.value >= cutoff }
+    }
 }
 
 extension PushNotificationManager: UNUserNotificationCenterDelegate {
     func userNotificationCenter(_ center: UNUserNotificationCenter,
                                 willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        completionHandler([.badge, .sound, .banner, .list])
+        Task { @MainActor [weak self] in
+            let options = self?.handleForegroundNotification(userInfo: notification.request.content.userInfo) ?? []
+            completionHandler(options)
+        }
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter,
@@ -279,6 +431,9 @@ extension PushNotificationManager: UNUserNotificationCenterDelegate {
 #if DEBUG
         print("User tapped notification: \(response.notification.request.identifier)")
 #endif
+        Task { @MainActor [weak self] in
+            self?.handleOpenedNotification(userInfo: response.notification.request.content.userInfo)
+        }
         completionHandler()
     }
 }

@@ -1,10 +1,19 @@
 import Foundation
 
 enum PayFlowFeedbackSupport {
-    static func isNothingToPay(preview: PayPreviewResult?, errorMessage: String?) -> Bool {
-        if let preview, preview.amountLeft <= 0 {
+    static func hasExecutableAllocations(preview: PayPreviewResult?) -> Bool {
+        guard let preview else { return false }
+        if preview.totalAllocated > 0 {
             return true
         }
+        return preview.allocations.contains { $0.allocateAmount > 0 }
+    }
+
+    static func isNothingToPay(preview: PayPreviewResult?, errorMessage: String?) -> Bool {
+        if hasExecutableAllocations(preview: preview) {
+            return false
+        }
+
         if let preview, preview.totalAllocated <= 0 {
             return true
         }
@@ -30,6 +39,20 @@ enum PayFlowFeedbackSupport {
             return nil
         }
         return error
+    }
+}
+
+enum PayFlowExecutionSupport {
+    static func requiresFreshPreview(
+        stage: PayFlowStage,
+        preview: PayPreviewResult?,
+        errorMessage: String?
+    ) -> Bool {
+        guard stage == .review else { return true }
+        guard PayFlowFeedbackSupport.hasExecutableAllocations(preview: preview) else {
+            return true
+        }
+        return PayFlowFeedbackSupport.isNothingToPay(preview: preview, errorMessage: errorMessage)
     }
 }
 

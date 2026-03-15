@@ -398,8 +398,9 @@ struct MoneyChatScreenScaffold<Trailing: View, Context: View, Content: View, Com
                     Image(systemName: "chevron.left")
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(palette.textSecondary)
-                        .appToolbarIconStyle()
+                        .appToolbarGlassIconStyle()
                 }
+                .buttonStyle(.plain)
             }
 
             ToolbarItem(placement: .principal) {

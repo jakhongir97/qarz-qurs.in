@@ -2,7 +2,25 @@ import SwiftUI
 import UIKit
 
 struct GroupDetailChatView: View {
+    private enum DetailNavigationTarget: Identifiable, Hashable {
+        case expense(Int)
+        case debt(Int)
+        case bundle(Int)
+
+        var id: String {
+            switch self {
+            case .expense(let expenseId):
+                return "expense-\(expenseId)"
+            case .debt(let debtId):
+                return "debt-\(debtId)"
+            case .bundle(let bundleId):
+                return "bundle-\(bundleId)"
+            }
+        }
+    }
+
     let groupId: Int
+    let initialPushRoute: PushNotificationRoute?
     @StateObject private var viewModel: GroupDetailViewModel
     @StateObject private var debtsViewModel: DebtsViewModel
     @StateObject private var expensesViewModel: ExpensesViewModel
@@ -30,11 +48,14 @@ struct GroupDetailChatView: View {
     @State private var showCreatedBundleDetail = false
     @State private var isKeyboardVisible = false
     @State private var keyboardScrollAnimation: Animation = .easeOut(duration: 0.25)
+    @State private var detailNavigationTarget: DetailNavigationTarget?
+    @State private var didConsumeInitialPushRoute = false
 
     private let chatBottomAnchorId = "group-chat-bottom-anchor"
 
-    init(groupId: Int) {
+    init(groupId: Int, initialPushRoute: PushNotificationRoute? = nil) {
         self.groupId = groupId
+        self.initialPushRoute = initialPushRoute
         _viewModel = StateObject(wrappedValue: GroupDetailViewModel(groupId: groupId))
         _debtsViewModel = StateObject(wrappedValue: DebtsViewModel(scope: .group(groupId)))
         _expensesViewModel = StateObject(wrappedValue: ExpensesViewModel(scope: .group(groupId)))
@@ -95,8 +116,9 @@ struct GroupDetailChatView: View {
             Image(systemName: "ellipsis")
                 .font(.system(size: 19, weight: .semibold))
                 .foregroundStyle(ChatPalette(colorScheme: colorScheme).textSecondary)
-                .appToolbarIconStyle()
+                .appToolbarGlassIconStyle()
         }
+        .buttonStyle(.plain)
     }
 
     private var contextHeaderCard: some View {
@@ -153,6 +175,18 @@ struct GroupDetailChatView: View {
             presentPendingTargetedPayIfNeeded()
         }) { summary in
             ChatItemSummarySheet(summary: summary)
+        }
+        .navigationDestination(
+            isPresented: Binding(
+                get: { detailNavigationTarget != nil },
+                set: { isPresented in
+                    if !isPresented {
+                        detailNavigationTarget = nil
+                    }
+                }
+            )
+        ) {
+            pendingDetailDestination
         }
         .navigationDestination(isPresented: $showCreatedBundleDetail) {
             if let bundleId = createdBundleDetailId {
@@ -237,6 +271,8 @@ struct GroupDetailChatView: View {
         }
         .refreshable { await refreshGroupDetailsNow() }
         .onAppear {
+            appState.setActivePushRoutingContext(.group(groupId))
+            applyInitialPushRouteIfNeeded()
             MoneyChatPresentationSupport.scheduleRefresh {
                 await refreshGroupDetailsNow()
             }
@@ -252,6 +288,9 @@ struct GroupDetailChatView: View {
             if !isPresented {
                 createdBundleDetailId = nil
             }
+        }
+        .onChange(of: appState.pendingChatNavigation?.id) { _ in
+            handlePendingPushNavigation()
         }
         .alert("alert_understand_error".localized, isPresented: Binding(
             get: { intentError != nil },
@@ -308,6 +347,64 @@ struct GroupDetailChatView: View {
             debts: viewModel.debts,
             bundles: viewModel.bundles
         )
+    }
+
+    @ViewBuilder
+    private var pendingDetailDestination: some View {
+        switch detailNavigationTarget {
+        case .expense(let expenseId):
+            ExpenseDetailView(scope: .group(groupId), expenseId: expenseId)
+        case .debt(let debtId):
+            DebtDetailView(scope: .group(groupId), debtId: debtId)
+        case .bundle(let bundleId):
+            BundleDetailView(groupId: groupId, bundleId: bundleId)
+        case .none:
+            EmptyView()
+        }
+    }
+
+    private func applyInitialPushRouteIfNeeded() {
+        guard !didConsumeInitialPushRoute else { return }
+        didConsumeInitialPushRoute = true
+
+        guard let initialPushRoute else { return }
+        applyPushRoute(initialPushRoute)
+    }
+
+    private func handlePendingPushNavigation() {
+        guard let pendingChatNavigation = appState.pendingChatNavigation else { return }
+        guard pendingChatNavigation.context == .group(groupId) else { return }
+
+        applyPushRoute(pendingChatNavigation.route)
+        appState.consumePendingChatNavigation(id: pendingChatNavigation.id)
+    }
+
+    private func applyPushRoute(_ route: PushNotificationRoute) {
+        guard case .group(let routeGroupId) = route.context, routeGroupId == groupId else {
+            return
+        }
+
+        guard let entity = route.entity, let entityId = entity.id else {
+            MoneyChatPresentationSupport.scheduleRefresh {
+                await refreshGroupDetailsNow()
+            }
+            return
+        }
+
+        switch entity.kind {
+        case .expense:
+            detailNavigationTarget = .expense(entityId)
+        case .debt:
+            detailNavigationTarget = .debt(entityId)
+        case .expenseBundle:
+            detailNavigationTarget = .bundle(entityId)
+        case .payment, .groupMember, .unknown:
+            break
+        }
+
+        MoneyChatPresentationSupport.scheduleRefresh {
+            await refreshGroupDetailsNow()
+        }
     }
 
     private func expensePresentation(for expense: Expense) -> MoneyChatItemPresentation {

@@ -237,6 +237,12 @@ struct UnifiedPayPreviewRequest: Encodable {
         try container.encodeIfPresent(payCurrencyCode, forKey: .payCurrencyCode)
         try container.encodeIfPresent(sourceCurrencyCode, forKey: .sourceCurrencyCode)
         try container.encodeIfPresent(settlementStrategy, forKey: .settlementStrategy)
+
+        if let settlementStrategy,
+           let strategyKey = PaymentCompatibilityCodingKey(stringValue: "strategy") {
+            var compatibilityContainer = encoder.container(keyedBy: PaymentCompatibilityCodingKey.self)
+            try compatibilityContainer.encode(settlementStrategy, forKey: strategyKey)
+        }
     }
 }
 
@@ -299,5 +305,26 @@ struct UnifiedPayExecuteRequest: Encodable {
         try container.encodeIfPresent(settlementStrategy, forKey: .settlementStrategy)
         try container.encodeIfPresent(paymentChannel, forKey: .paymentChannel)
         try container.encodeIfPresent(idempotencyKey, forKey: .idempotencyKey)
+
+        if let settlementStrategy,
+           let strategyKey = PaymentCompatibilityCodingKey(stringValue: "strategy") {
+            var compatibilityContainer = encoder.container(keyedBy: PaymentCompatibilityCodingKey.self)
+            try compatibilityContainer.encode(settlementStrategy, forKey: strategyKey)
+        }
+    }
+}
+
+private struct PaymentCompatibilityCodingKey: CodingKey {
+    let stringValue: String
+    let intValue: Int?
+
+    init?(stringValue: String) {
+        self.stringValue = stringValue
+        intValue = nil
+    }
+
+    init?(intValue: Int) {
+        stringValue = "\(intValue)"
+        self.intValue = intValue
     }
 }

@@ -2,7 +2,22 @@ import SwiftUI
 import UIKit
 
 struct PairChatView: View {
+    private enum DetailNavigationTarget: Identifiable, Hashable {
+        case expense(Int)
+        case debt(Int)
+
+        var id: String {
+            switch self {
+            case .expense(let expenseId):
+                return "expense-\(expenseId)"
+            case .debt(let debtId):
+                return "debt-\(debtId)"
+            }
+        }
+    }
+
     let pairId: Int
+    let initialPushRoute: PushNotificationRoute?
     @StateObject private var viewModel: PairDetailViewModel
     @StateObject private var debtsViewModel: DebtsViewModel
     @StateObject private var expensesViewModel: ExpensesViewModel
@@ -25,11 +40,14 @@ struct PairChatView: View {
     @State private var showCreateDebtSheet = false
     @State private var isKeyboardVisible = false
     @State private var keyboardScrollAnimation: Animation = .easeOut(duration: 0.25)
+    @State private var detailNavigationTarget: DetailNavigationTarget?
+    @State private var didConsumeInitialPushRoute = false
 
     private let chatBottomAnchorId = "pair-chat-bottom-anchor"
 
-    init(pairId: Int) {
+    init(pairId: Int, initialPushRoute: PushNotificationRoute? = nil) {
         self.pairId = pairId
+        self.initialPushRoute = initialPushRoute
         _viewModel = StateObject(wrappedValue: PairDetailViewModel(pairId: pairId))
         _debtsViewModel = StateObject(wrappedValue: DebtsViewModel(scope: .pair(pairId)))
         _expensesViewModel = StateObject(wrappedValue: ExpensesViewModel(scope: .pair(pairId)))
@@ -67,8 +85,9 @@ struct PairChatView: View {
             Image(systemName: "person.crop.circle")
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(ChatPalette(colorScheme: colorScheme).textSecondary)
-                .appToolbarIconStyle()
+                .appToolbarGlassIconStyle()
         }
+        .buttonStyle(.plain)
     }
 
     private var contextHeaderCard: some View {
@@ -174,8 +193,22 @@ struct PairChatView: View {
         }) {
             CreatePairDebtView(viewModel: debtsViewModel)
         }
+        .navigationDestination(
+            isPresented: Binding(
+                get: { detailNavigationTarget != nil },
+                set: { isPresented in
+                    if !isPresented {
+                        detailNavigationTarget = nil
+                    }
+                }
+            )
+        ) {
+            pendingDetailDestination
+        }
         .refreshable { await refreshPairDetailsNow() }
         .onAppear {
+            appState.setActivePushRoutingContext(.pair(pairId))
+            applyInitialPushRouteIfNeeded()
             MoneyChatPresentationSupport.scheduleRefresh {
                 await refreshPairDetailsNow()
             }
@@ -186,6 +219,9 @@ struct PairChatView: View {
                     await refreshPairDetailsNow()
                 }
             }
+        }
+        .onChange(of: appState.pendingChatNavigation?.id) { _ in
+            handlePendingPushNavigation()
         }
         .alert("chat_error_understand".localized, isPresented: Binding(
             get: { intentError != nil },
@@ -238,6 +274,60 @@ struct PairChatView: View {
             expenses: viewModel.expenses,
             debts: viewModel.debts
         )
+    }
+
+    @ViewBuilder
+    private var pendingDetailDestination: some View {
+        switch detailNavigationTarget {
+        case .expense(let expenseId):
+            ExpenseDetailView(scope: .pair(pairId), expenseId: expenseId)
+        case .debt(let debtId):
+            DebtDetailView(scope: .pair(pairId), debtId: debtId)
+        case .none:
+            EmptyView()
+        }
+    }
+
+    private func applyInitialPushRouteIfNeeded() {
+        guard !didConsumeInitialPushRoute else { return }
+        didConsumeInitialPushRoute = true
+
+        guard let initialPushRoute else { return }
+        applyPushRoute(initialPushRoute)
+    }
+
+    private func handlePendingPushNavigation() {
+        guard let pendingChatNavigation = appState.pendingChatNavigation else { return }
+        guard pendingChatNavigation.context == .pair(pairId) else { return }
+
+        applyPushRoute(pendingChatNavigation.route)
+        appState.consumePendingChatNavigation(id: pendingChatNavigation.id)
+    }
+
+    private func applyPushRoute(_ route: PushNotificationRoute) {
+        guard case .pair(let routePairId) = route.context, routePairId == pairId else {
+            return
+        }
+
+        guard let entity = route.entity, let entityId = entity.id else {
+            MoneyChatPresentationSupport.scheduleRefresh {
+                await refreshPairDetailsNow()
+            }
+            return
+        }
+
+        switch entity.kind {
+        case .expense:
+            detailNavigationTarget = .expense(entityId)
+        case .debt:
+            detailNavigationTarget = .debt(entityId)
+        case .expenseBundle, .payment, .groupMember, .unknown:
+            break
+        }
+
+        MoneyChatPresentationSupport.scheduleRefresh {
+            await refreshPairDetailsNow()
+        }
     }
 
     private func expensePresentation(for expense: Expense) -> MoneyChatItemPresentation {

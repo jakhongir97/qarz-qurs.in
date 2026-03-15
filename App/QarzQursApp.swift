@@ -107,6 +107,14 @@ final class QarzQursAppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         PushNotificationManager.shared.configure()
+
+        if application.applicationState != .background,
+           let userInfo = launchOptions?[.remoteNotification] as? [AnyHashable: Any] {
+            Task { @MainActor in
+                PushNotificationManager.shared.handleOpenedNotification(userInfo: userInfo)
+            }
+        }
+
         return true
     }
 
@@ -118,6 +126,15 @@ final class QarzQursAppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFailToRegisterForRemoteNotificationsWithError error: Error) {
         PushNotificationManager.shared.didFailToRegisterForRemoteNotifications(error: error)
+    }
+
+    func application(_ application: UIApplication,
+                     didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+                     fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
+        Task { @MainActor in
+            let result = PushNotificationManager.shared.handleBackgroundNotification(userInfo: userInfo)
+            completionHandler(result)
+        }
     }
 
 }

@@ -133,6 +133,7 @@ private struct AuthHeader: View {
                         .foregroundStyle(.primary)
                         .appToolbarIconStyle(size: metrics.headerButtonSize)
                 }
+                .buttonStyle(.plain)
             } else {
                 Color.clear
                     .frame(width: metrics.headerButtonSize, height: metrics.headerButtonSize)

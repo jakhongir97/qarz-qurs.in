@@ -545,6 +545,10 @@ private final class SessionPushManagerStub: PushNotificationControlling {
     func handleSessionWillEnd() async {
         sessionEndCount += 1
     }
+
+    func syncCurrentUserId(_ userId: Int?) {}
+
+    func setOpenedNotificationHandler(_ handler: @escaping (PushNotificationRoute) -> Void) {}
 }
 
 @MainActor
