@@ -46,6 +46,16 @@ struct QarzQursApp: App {
                 ? UIColor.white.withAlphaComponent(0.10)
                 : UIColor.black.withAlphaComponent(0.10)
         }
+        let tabBarBackground = UIColor { traitCollection in
+            traitCollection.userInterfaceStyle == .dark
+                ? .black
+                : .white
+        }
+        let tabBarShadow = UIColor { traitCollection in
+            traitCollection.userInterfaceStyle == .dark
+                ? UIColor.white.withAlphaComponent(0.10)
+                : UIColor.black.withAlphaComponent(0.12)
+        }
 
         let navigationAppearance = UINavigationBarAppearance()
         navigationAppearance.configureWithOpaqueBackground()
@@ -60,9 +70,15 @@ struct QarzQursApp: App {
         UINavigationBar.appearance().tintColor = primaryTint
 
         let tabBarAppearance = UITabBarAppearance()
-        tabBarAppearance.configureWithTransparentBackground()
-        tabBarAppearance.backgroundColor = .clear
-        tabBarAppearance.shadowColor = .clear
+        if #available(iOS 26.0, *) {
+            tabBarAppearance.configureWithTransparentBackground()
+            tabBarAppearance.backgroundColor = .clear
+            tabBarAppearance.shadowColor = .clear
+        } else {
+            tabBarAppearance.configureWithOpaqueBackground()
+            tabBarAppearance.backgroundColor = tabBarBackground
+            tabBarAppearance.shadowColor = tabBarShadow
+        }
 
         let itemAppearance = UITabBarItemAppearance()
         itemAppearance.normal.iconColor = secondaryTint
@@ -77,8 +93,8 @@ struct QarzQursApp: App {
         UITabBar.appearance().scrollEdgeAppearance = tabBarAppearance
         UITabBar.appearance().tintColor = primaryTint
         UITabBar.appearance().unselectedItemTintColor = secondaryTint
-        UITabBar.appearance().barTintColor = .clear
-        UITabBar.appearance().isTranslucent = true
+        UITabBar.appearance().barTintColor = tabBarBackground
+        UITabBar.appearance().isTranslucent = false
         UIView.appearance().tintColor = primaryTint
 
         UITableView.appearance().backgroundColor = .clear

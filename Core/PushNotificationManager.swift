@@ -10,6 +10,7 @@ final class PushNotificationManager: NSObject, ObservableObject {
     private let tokenStore: SessionTokenStore
     private let apiClient: APIClient
     private let defaults: UserDefaults
+    private let appEnvironment: String
     private let pushPreferenceKey = "pref_push_notifications"
     private let deviceTokenKey = "apns_device_token"
     private let syncedTokenKey = "apns_synced_device_token"
@@ -18,11 +19,17 @@ final class PushNotificationManager: NSObject, ObservableObject {
     init(
         tokenStore: SessionTokenStore = TokenManager.shared,
         apiClient: APIClient = .shared,
-        defaults: UserDefaults = .standard
+        defaults: UserDefaults = .standard,
+        appEnvironment: String? = nil,
+        bundle: Bundle = .main
     ) {
         self.tokenStore = tokenStore
         self.apiClient = apiClient
         self.defaults = defaults
+        self.appEnvironment = Self.resolveAppEnvironment(
+            appEnvironment,
+            bundle: bundle
+        )
         super.init()
         if defaults.object(forKey: pushPreferenceKey) == nil {
             defaults.set(true, forKey: pushPreferenceKey)
@@ -137,7 +144,7 @@ final class PushNotificationManager: NSObject, ObservableObject {
         guard tokenStore.isLoggedIn else { return }
         guard let token = defaults.string(forKey: deviceTokenKey), !token.isEmpty else { return }
 
-        let environment = apnsEnvironment
+        let environment = appEnvironment
         let syncedToken = defaults.string(forKey: syncedTokenKey)
         let syncedEnvironment = defaults.string(forKey: syncedEnvironmentKey)
         if !force, syncedToken == token, syncedEnvironment == environment {
@@ -145,15 +152,13 @@ final class PushNotificationManager: NSObject, ObservableObject {
         }
 
         let body: [String: Any] = [
-            "token": token,
+            "device_token": token,
             "platform": "ios",
-            "provider": "apns",
-            "environment": environment,
-            "topic": Bundle.main.bundleIdentifier ?? ""
+            "app_env": environment
         ]
 
         do {
-            try await apiClient.requestVoid(.pushTokens, method: "POST", body: body)
+            try await apiClient.requestVoid(.registerDevice, method: "POST", body: body)
             defaults.set(token, forKey: syncedTokenKey)
             defaults.set(environment, forKey: syncedEnvironmentKey)
         } catch {
@@ -168,15 +173,11 @@ final class PushNotificationManager: NSObject, ObservableObject {
         guard let token = defaults.string(forKey: deviceTokenKey), !token.isEmpty else { return }
 
         let body: [String: Any] = [
-            "token": token,
-            "platform": "ios",
-            "provider": "apns",
-            "environment": apnsEnvironment,
-            "topic": Bundle.main.bundleIdentifier ?? ""
+            "device_token": token
         ]
 
         do {
-            try await apiClient.requestVoid(.pushTokens, method: "DELETE", body: body)
+            try await apiClient.requestVoid(.unregisterDevice, method: "POST", body: body)
         } catch {
 #if DEBUG
             print("Failed to unregister APNs token: \(error)")
@@ -232,12 +233,36 @@ final class PushNotificationManager: NSObject, ObservableObject {
         }
     }
 
-    private var apnsEnvironment: String {
+    private static func resolveAppEnvironment(_ override: String?, bundle: Bundle) -> String {
+        if let normalizedOverride = normalizeAppEnvironment(override) {
+            return normalizedOverride
+        }
+
+        let infoDictionaryValue = bundle.object(forInfoDictionaryKey: "PUSH_APP_ENV") as? String
+        if let normalizedInfoDictionaryValue = normalizeAppEnvironment(infoDictionaryValue) {
+            return normalizedInfoDictionaryValue
+        }
+
 #if DEBUG
-        "sandbox"
+        return "sandbox"
 #else
-        "production"
+        return "production"
 #endif
+    }
+
+    private static func normalizeAppEnvironment(_ value: String?) -> String? {
+        guard let normalized = value?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() else {
+            return nil
+        }
+
+        switch normalized {
+        case "sandbox", "production":
+            return normalized
+        case "development":
+            return "sandbox"
+        default:
+            return nil
+        }
     }
 }
 

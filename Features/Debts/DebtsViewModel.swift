@@ -312,7 +312,7 @@ class DebtsViewModel: ObservableObject {
                 reasonCode: normalizedReason,
                 reasonNote: trimmedNote
             )
-            try await apiClient.requestVoid(cancelEndpoint(debtId: debtId), method: "POST", body: request)
+            try await apiClient.requestVoid(cancelEndpoint(debtId: debtId), method: "DELETE", body: request)
             await fetchDebtDetails(debtId: debtId)
             await fetchDebts()
             isLoading = false

@@ -48,7 +48,7 @@ struct MainTabView: View {
             .tag(MainTab.profile)
         }
         .tint(AppColors.primary)
-        .toolbarBackground(.hidden, for: .tabBar)
+        .modifier(TabBarToolbarBackgroundModifier())
         .onAppear {
             applyRuntimeTabBarTint(for: colorScheme)
             DispatchQueue.main.async {
@@ -72,11 +72,21 @@ struct MainTabView: View {
         let unselectedTint = scheme == .dark
             ? UIColor.white.withAlphaComponent(0.62)
             : UIColor.black.withAlphaComponent(0.62)
+        let tabBarBackground = scheme == .dark ? UIColor.black : UIColor.white
+        let tabBarShadow = scheme == .dark
+            ? UIColor.white.withAlphaComponent(0.10)
+            : UIColor.black.withAlphaComponent(0.12)
 
         let appearance = UITabBarAppearance()
-        appearance.configureWithTransparentBackground()
-        appearance.backgroundColor = .clear
-        appearance.shadowColor = .clear
+        if #available(iOS 26.0, *) {
+            appearance.configureWithTransparentBackground()
+            appearance.backgroundColor = .clear
+            appearance.shadowColor = .clear
+        } else {
+            appearance.configureWithOpaqueBackground()
+            appearance.backgroundColor = tabBarBackground
+            appearance.shadowColor = tabBarShadow
+        }
 
         let itemAppearance = UITabBarItemAppearance()
         itemAppearance.normal.iconColor = unselectedTint
@@ -95,8 +105,15 @@ struct MainTabView: View {
                     tabBar.scrollEdgeAppearance = appearance
                     tabBar.tintColor = selectedTint
                     tabBar.unselectedItemTintColor = unselectedTint
-                    tabBar.isTranslucent = true
-                    tabBar.backgroundColor = .clear
+                    if #available(iOS 26.0, *) {
+                        tabBar.isTranslucent = true
+                        tabBar.backgroundColor = .clear
+                        tabBar.barTintColor = .clear
+                    } else {
+                        tabBar.isTranslucent = false
+                        tabBar.backgroundColor = tabBarBackground
+                        tabBar.barTintColor = tabBarBackground
+                    }
                 }
             }
         }
@@ -114,5 +131,15 @@ struct MainTabView: View {
         }
 
         return nil
+    }
+}
+
+private struct TabBarToolbarBackgroundModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.toolbarBackground(.hidden, for: .tabBar)
+        } else {
+            content.toolbarBackground(.visible, for: .tabBar)
+        }
     }
 }

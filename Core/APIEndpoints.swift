@@ -55,14 +55,6 @@ struct APIEndpoints {
         return false
     }
 
-    static var pushTokensPath: String {
-        if let configured = Bundle.main.object(forInfoDictionaryKey: "PUSH_TOKENS_PATH") as? String,
-           let normalized = normalizedEndpointPath(configured) {
-            return normalized
-        }
-        return "/me/push-tokens"
-    }
-
     static func validatedBaseURL(
         _ value: String,
         allowInsecureNetworking: Bool
@@ -138,7 +130,8 @@ struct APIEndpoints {
         case contacts
         case syncContacts
         case inviteContact
-        case pushTokens
+        case registerDevice
+        case unregisterDevice
         case acceptInvite
         case groups(page: Int? = nil, perPage: Int? = nil)
         case group(id: Int)
@@ -214,7 +207,8 @@ struct APIEndpoints {
             case .contacts: return "/contacts"
             case .syncContacts: return "/contacts/sync"
             case .inviteContact: return "/contacts/invite"
-            case .pushTokens: return APIEndpoints.pushTokensPath
+            case .registerDevice: return "/me/devices/register"
+            case .unregisterDevice: return "/me/devices/unregister"
             case .acceptInvite: return "/invites/accept"
             case .groups(_, _): return "/groups"
             case .group(let id): return "/groups/\(id)"
@@ -231,7 +225,7 @@ struct APIEndpoints {
             case .createDebt(let groupId): return "/groups/\(groupId)/debts"
             case .debtDetails(let groupId, let debtId): return "/groups/\(groupId)/debts/\(debtId)"
             case .finalizeDebt(let groupId, let debtId): return "/groups/\(groupId)/debts/\(debtId)/finalize"
-            case .cancelDebt(let groupId, let debtId): return "/groups/\(groupId)/debts/\(debtId)/cancel"
+            case .cancelDebt(let groupId, let debtId): return "/groups/\(groupId)/debts/\(debtId)"
             case .listBundles(let groupId, _, _): return "/groups/\(groupId)/expense-bundles"
             case .createBundle(let groupId): return "/groups/\(groupId)/expense-bundles"
             case .bundle(let groupId, let bundleId): return "/groups/\(groupId)/expense-bundles/\(bundleId)"
@@ -253,7 +247,7 @@ struct APIEndpoints {
             case .createPairDebt(let pairId): return "/pairs/\(pairId)/debts"
             case .pairDebt(let pairId, let debtId): return "/pairs/\(pairId)/debts/\(debtId)"
             case .finalizePairDebt(let pairId, let debtId): return "/pairs/\(pairId)/debts/\(debtId)/finalize"
-            case .cancelPairDebt(let pairId, let debtId): return "/pairs/\(pairId)/debts/\(debtId)/cancel"
+            case .cancelPairDebt(let pairId, let debtId): return "/pairs/\(pairId)/debts/\(debtId)"
             case .pairPayPreview(let pairId): return "/pairs/\(pairId)/pay/preview"
             case .pairPayExecute(let pairId): return "/pairs/\(pairId)/pay"
             case .activityExportCSV: return "/activity/export.csv"

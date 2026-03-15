@@ -38,4 +38,16 @@ struct APIEndpointsSecurityTests {
         #expect(APIEndpoints.isInsecureHostForProduction("dev.local"))
         #expect(!APIEndpoints.isInsecureHostForProduction("qarz-qurs.uz"))
     }
+
+    @Test("Push device endpoints match latest backend contract")
+    func testPushDeviceEndpoints() {
+        #expect(APIEndpoints.Path.registerDevice.string == "/me/devices/register")
+        #expect(APIEndpoints.Path.unregisterDevice.string == "/me/devices/unregister")
+    }
+
+    @Test("Debt cancellation routes use latest delete endpoints")
+    func testDebtCancelEndpoints() {
+        #expect(APIEndpoints.Path.cancelDebt(groupId: 7, debtId: 11).string == "/groups/7/debts/11")
+        #expect(APIEndpoints.Path.cancelPairDebt(pairId: 3, debtId: 5).string == "/pairs/3/debts/5")
+    }
 }

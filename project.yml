@@ -13,10 +13,6 @@ targets:
     type: application
     platform: iOS
     deploymentTarget: "16.0"
-    entitlements:
-      path: Qarz-Qurs.entitlements
-      properties:
-        aps-environment: development
     sources:
       - App
       - Core
@@ -49,17 +45,20 @@ targets:
         INFOPLIST_KEY_REALTIME_PORT: 443
         INFOPLIST_KEY_REALTIME_PRIVATE_CHANNEL_TEMPLATE: "private-App.Models.User.%d"
         INFOPLIST_KEY_REALTIME_USE_TLS: YES
-        INFOPLIST_KEY_PUSH_TOKENS_PATH: "/me/push-tokens"
         INFOPLIST_KEY_USE_LEGACY_APPLE_PAY_INTENT_ENDPOINT: NO
         ENABLE_PREVIEWS: YES
         IPHONEOS_DEPLOYMENT_TARGET: "16.0"
       configs:
         Debug:
           INFOPLIST_KEY_API_BASE_URL: "http://localhost:8000/api"
+          INFOPLIST_KEY_PUSH_APP_ENV: "sandbox"
           INFOPLIST_KEY_REALTIME_BROADCAST_AUTH_URL: "http://localhost:8000/api/broadcasting/auth"
+          CODE_SIGN_ENTITLEMENTS: "Qarz-Qurs.entitlements"
         Release:
           INFOPLIST_KEY_API_BASE_URL: "https://qarz-qurs.uz/api"
+          INFOPLIST_KEY_PUSH_APP_ENV: "production"
           INFOPLIST_KEY_REALTIME_BROADCAST_AUTH_URL: "https://qarz-qurs.uz/api/broadcasting/auth"
+          CODE_SIGN_ENTITLEMENTS: "Qarz-Qurs.Release.entitlements"
   Qarz-QursTests:
     type: bundle.unit-test
     platform: iOS
