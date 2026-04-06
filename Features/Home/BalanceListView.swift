@@ -1,25 +1,5 @@
 import SwiftUI
 
-private struct BalanceQuickPayRequest: Identifiable {
-    let id = UUID()
-    let scope: ScopeContext
-    let target: PayTarget?
-    let allowTargetSelection: Bool
-    let defaultAmount: Int?
-    let defaultMode: PayMode
-    let defaultPayCurrencyCode: String?
-    let defaultSourceCurrencyCode: String?
-}
-
-private struct BalancePayAllScopeOption: Identifiable, Hashable {
-    let scope: ScopeContext
-    let title: String
-
-    var id: String {
-        "\(scope.scopeType.rawValue)-\(scope.id)"
-    }
-}
-
 struct BalanceListView: View {
     let type: BalanceType
     @StateObject private var viewModel: BalanceListViewModel
@@ -62,98 +42,19 @@ struct BalanceListView: View {
         type == .receive ? "who_owes_you".localized : "what_you_owe".localized
     }
 
-    private var summaryAmount: Int {
-        type == .receive ? viewModel.totals.receive : viewModel.totals.pay
-    }
-
-    private var summaryByCurrency: [String: Int] {
-        type == .receive ? viewModel.totals.receiveByCurrency : viewModel.totals.payByCurrency
-    }
-
-    private var summaryByCurrencyFromItems: [String: Int] {
-        var aggregated: [String: Int] = [:]
-
-        for item in viewModel.items {
-            guard let currencyCode = MoneyCodec.normalizedCurrencyCode(item.displayCurrencyCode) else {
-                continue
-            }
-            let amount = max(item.remainingAmount ?? item.amount ?? item.totalAmount ?? 0, 0)
-            guard amount > 0 else { continue }
-            aggregated[currencyCode, default: 0] += amount
-        }
-
-        return aggregated
-    }
-
-    private var resolvedSummaryByCurrency: [String: Int] {
-        let fromTotals = summaryByCurrency.filter { $0.value > 0 }
-        if !fromTotals.isEmpty {
-            return fromTotals
-        }
-        return summaryByCurrencyFromItems.filter { $0.value > 0 }
-    }
-
-    private var summaryCurrencyCode: String {
-        MoneyCodec.normalizedCurrencyCode(viewModel.totals.selectedCurrencyCode) ?? "UZS"
-    }
-
     private var summaryAmountText: String {
-        let nonZeroByCurrency = resolvedSummaryByCurrency
-
-        if !nonZeroByCurrency.isEmpty {
-            let sortedAmounts = nonZeroByCurrency
-                .sorted { lhs, rhs in
-                    if lhs.key == "USD" && rhs.key != "USD" { return true }
-                    if lhs.key != "USD" && rhs.key == "USD" { return false }
-                    return lhs.key < rhs.key
-                }
-            if sortedAmounts.count == 1,
-               let single = sortedAmounts.first {
-                return MoneyCodec.currencyString(fromMinorUnits: single.value, code: single.key)
-            }
-
-            let parts = sortedAmounts
-                .map { MoneyCodec.currencyString(fromMinorUnits: $0.value, code: $0.key) }
-
-            return parts.joined(separator: " + ")
-        }
-
-        return MoneyCodec.currencyString(fromMinorUnits: summaryAmount, code: summaryCurrencyCode)
+        BalanceListSupport.summaryAmountText(
+            type: type,
+            totals: viewModel.totals,
+            items: viewModel.items
+        )
     }
 
     private var payAllScopeOptions: [BalancePayAllScopeOption] {
-        guard type == .pay else { return [] }
-
-        var scopes: Set<ScopeContext> = []
-        var titlesByScope: [ScopeContext: String] = [:]
-
-        for item in viewModel.items {
-            guard isPayAllEligible(item),
-                  let scope = scopeContext(from: item) else {
-                continue
-            }
-
-            scopes.insert(scope)
-
-            if titlesByScope[scope] == nil {
-                if let scopeTitle = normalizedText(item.scopeTitle) {
-                    titlesByScope[scope] = scopeTitle
-                } else {
-                    titlesByScope[scope] = "\(scope.scopeType.title) #\(scope.id)"
-                }
-            }
-        }
-
-        return scopes
-            .map { scope in
-                BalancePayAllScopeOption(
-                    scope: scope,
-                    title: titlesByScope[scope] ?? "\(scope.scopeType.title) #\(scope.id)"
-                )
-            }
-            .sorted { lhs, rhs in
-                lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
-            }
+        BalanceListSupport.payAllScopeOptions(
+            for: type,
+            items: viewModel.items
+        )
     }
 
     private var canPayAll: Bool {
@@ -198,7 +99,7 @@ struct BalanceListView: View {
 
                         LazyVStack(spacing: 12) {
                             ForEach(viewModel.items) { item in
-                                let payRequest = type == .pay ? makeQuickPayRequest(from: item) : nil
+                                let payRequest = type == .pay ? BalanceListSupport.quickPayRequest(for: item) : nil
                                 BalanceListRow(
                                     item: item,
                                     type: type,
@@ -303,75 +204,14 @@ struct BalanceListView: View {
     }
 
     private func openPayAll(for scope: ScopeContext) {
-        quickPayRequest = BalanceQuickPayRequest(
-            scope: scope,
-            target: nil,
-            allowTargetSelection: false,
-            defaultAmount: nil,
-            defaultMode: .all,
-            defaultPayCurrencyCode: nil,
-            defaultSourceCurrencyCode: nil
-        )
+        quickPayRequest = BalanceQuickPayRequest.payAll(scope: scope)
     }
 
     private func quickPay(from item: MeBalanceItem) {
-        guard let request = makeQuickPayRequest(from: item) else {
+        guard let request = BalanceListSupport.quickPayRequest(for: item) else {
             viewModel.errorMessage = "error_something_wrong".localized
             return
         }
         quickPayRequest = request
-    }
-
-    private func makeQuickPayRequest(from item: MeBalanceItem) -> BalanceQuickPayRequest? {
-        guard let scopeType = item.scopeType,
-              let scopeId = item.scopeId,
-              let sourceType = item.quickPayResolvedSourceType,
-              let sourceId = item.sourceId else {
-            return nil
-        }
-
-        if let status = item.status,
-           status == .settled || status == .closed {
-            return nil
-        }
-
-        let scope: ScopeContext = scopeType == .group ? .group(scopeId) : .pair(scopeId)
-        let defaultAmount = max(item.remainingAmount ?? item.amount ?? item.totalAmount ?? 0, 0)
-
-        return BalanceQuickPayRequest(
-            scope: scope,
-            target: PayTarget(sourceType: sourceType, sourceId: sourceId),
-            allowTargetSelection: false,
-            defaultAmount: defaultAmount > 0 ? defaultAmount : nil,
-            defaultMode: .target,
-            defaultPayCurrencyCode: item.displayCurrencyCode,
-            defaultSourceCurrencyCode: item.displayCurrencyCode
-        )
-    }
-
-    private func isPayAllEligible(_ item: MeBalanceItem) -> Bool {
-        let amount = max(item.remainingAmount ?? item.amount ?? item.totalAmount ?? 0, 0)
-        guard amount > 0 else { return false }
-
-        if let status = item.status,
-           status == .settled || status == .closed {
-            return false
-        }
-
-        return item.scopeType != nil && item.scopeId != nil
-    }
-
-    private func scopeContext(from item: MeBalanceItem) -> ScopeContext? {
-        guard let scopeType = item.scopeType,
-              let scopeId = item.scopeId else {
-            return nil
-        }
-        return scopeType == .group ? .group(scopeId) : .pair(scopeId)
-    }
-
-    private func normalizedText(_ value: String?) -> String? {
-        guard let value else { return nil }
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
     }
 }

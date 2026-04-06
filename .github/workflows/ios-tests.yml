@@ -26,6 +26,9 @@ jobs:
       - name: Generate Xcode project
         run: ./scripts/xcodegen.sh
 
+      - name: Run architecture guard
+        run: ./scripts/check_architecture_guard.sh
+
       - name: Run test suite
         run: |
           set -euo pipefail

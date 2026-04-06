@@ -27,6 +27,42 @@ struct PaymentsFlowTests {
         #expect(json["strategy"] as? String == "simplified")
     }
 
+    @Test("Pay operation input builds canonical payment requests")
+    func testPayOperationInputBuildsCanonicalRequests() throws {
+        let input = PayOperationInput(
+            scope: .group(42),
+            amount: 12_500,
+            mode: .target,
+            target: PayTarget(sourceType: .expense, sourceId: 99),
+            payCurrencyCode: "USD",
+            sourceCurrencyCode: "UZS",
+            settlementStrategy: .pairwise
+        )
+
+        let previewJSON = try encodedJSONObject(from: input.makePreviewRequest())
+        #expect(previewJSON["scope_type"] as? String == "group")
+        #expect(previewJSON["scope_id"] as? Int == 42)
+        #expect(previewJSON["mode"] as? String == "target")
+        #expect(previewJSON["strategy"] as? String == "pairwise")
+
+        let executeJSON = try encodedJSONObject(
+            from: input.makeExecuteRequest(
+                paymentChannel: .cashOffline,
+                idempotencyKey: "idem-42"
+            )
+        )
+        #expect(executeJSON["payment_channel"] as? String == "cash_offline")
+        #expect(executeJSON["idempotency_key"] as? String == "idem-42")
+
+        let paymentIntentJSON = try encodedJSONObject(from: try #require(input.makePaymentIntentRequest(method: .applePay)))
+        #expect(paymentIntentJSON["method"] as? String == "apple_pay")
+        #expect(paymentIntentJSON["currency_code"] as? String == "USD")
+
+        let legacyApplePayJSON = try encodedJSONObject(from: try #require(input.makeLegacyApplePayIntentRequest()))
+        #expect(legacyApplePayJSON["scope_type"] as? String == "group")
+        #expect(legacyApplePayJSON["currency_code"] as? String == "USD")
+    }
+
     @Test("Unified execute request encodes idempotency key and target")
     func testUnifiedExecuteRequestEncodesIdempotencyKey() throws {
         let request = UnifiedPayExecuteRequest(
@@ -393,6 +429,60 @@ struct PaymentsFlowTests {
         )
     }
 
+    @Test("Pay flow external intent support deduplicates local redirect URLs")
+    func testPayFlowExternalIntentSupportDeduplicatesLocalRedirectURLs() throws {
+        let intent = try decodedExternalIntent(
+            id: "pi_local",
+            method: "local_redirect",
+            status: "requires_action",
+            nextAction: ["url": "https://pay.example.test/checkout/pi_local"]
+        )
+
+        let first = PayFlowExternalIntentSupport.openRequest(
+            intent: intent,
+            lastOpenedURLKey: nil
+        )
+        #expect(first?.url.absoluteString == "https://pay.example.test/checkout/pi_local")
+        #expect(first?.urlKey == "pi_local|https://pay.example.test/checkout/pi_local")
+
+        let duplicate = PayFlowExternalIntentSupport.openRequest(
+            intent: intent,
+            lastOpenedURLKey: first?.urlKey
+        )
+        #expect(duplicate == nil)
+    }
+
+    @Test("Pay flow external intent support auto refreshes only active intents")
+    func testPayFlowExternalIntentSupportAutoRefreshesOnlyActiveIntents() throws {
+        let pendingIntent = try decodedExternalIntent(
+            id: "pi_pending",
+            method: "local_redirect",
+            status: "requires_action",
+            nextAction: ["url": "https://pay.example.test/checkout/pi_pending"]
+        )
+        let terminalIntent = try decodedExternalIntent(
+            id: "pi_done",
+            method: "local_redirect",
+            status: "succeeded"
+        )
+        let applePayIntent = try decodedExternalIntent(
+            id: "pi_apple",
+            method: "apple_pay",
+            status: "requires_confirmation",
+            nextAction: ["url": "https://pay.example.test/checkout/pi_apple"]
+        )
+
+        #expect(PayFlowExternalIntentSupport.shouldAutoRefresh(intent: pendingIntent))
+        #expect(!PayFlowExternalIntentSupport.shouldAutoRefresh(intent: terminalIntent))
+        #expect(!PayFlowExternalIntentSupport.shouldAutoRefresh(intent: nil))
+        #expect(
+            PayFlowExternalIntentSupport.openRequest(
+                intent: applePayIntent,
+                lastOpenedURLKey: nil
+            ) == nil
+        )
+    }
+
     @Test("Pay flow currency support parses and normalizes supported codes")
     func testPayFlowCurrencySupportParsingAndSelection() {
         let parsed = PayFlowCurrencySupport.currencyOptions(from: " usd , UZS,usd,, EUR ")
@@ -405,6 +495,89 @@ struct PaymentsFlowTests {
         #expect(PayFlowCurrencySupport.selectedPayCurrencyCode(from: "usd") == "USD")
         #expect(PayFlowCurrencySupport.selectedSourceCurrencyCode(from: "AUTO") == nil)
         #expect(PayFlowCurrencySupport.selectedSourceCurrencyCode(from: "uzs") == "UZS")
+    }
+
+    @Test("Pay flow form state consolidates defaults and resolved target selection")
+    func testPayFlowFormStateConsolidatesDefaultsAndResolvedTargetSelection() {
+        var state = PayFlowFormState(
+            defaultMode: .all,
+            fixedTarget: PayTarget(sourceType: .debt, sourceId: 30)
+        )
+
+        #expect(state.mode == .target)
+        #expect(state.targetType == .debt)
+
+        state.applyInitialSelections(
+            availableExecutionChannels: [.direct, .localRedirectIntent],
+            defaultAmount: 12_500,
+            defaultPayCurrencyCode: "usd",
+            defaultSourceCurrencyCode: "uzs",
+            preferredPayCurrencyCode: "DEFAULT",
+            currencyOptions: ["USD", "UZS"]
+        )
+
+        #expect(state.amountText == MoneyCodec.inputString(fromMinorUnits: 12_500))
+        #expect(state.selectedPayCurrencyCode == "USD")
+        #expect(state.selectedSourceCurrencyCode == "UZS")
+        #expect(
+            state.resolvedTarget(
+                allowTargetSelection: true,
+                fixedTarget: PayTarget(sourceType: .debt, sourceId: 30),
+                selectedTargetOption: nil
+            ) == PayTarget(sourceType: .debt, sourceId: 30)
+        )
+
+        let selectedOption = PayTargetOption(
+            sourceType: .expense,
+            sourceId: 88,
+            title: "Expense #88",
+            subtitle: nil,
+            remainingAmount: 9_000,
+            createdAt: nil
+        )
+        state.mode = .target
+        #expect(
+            state.resolvedTarget(
+                allowTargetSelection: true,
+                fixedTarget: nil,
+                selectedTargetOption: selectedOption
+            ) == selectedOption.target
+        )
+
+        state.stage = .review
+        state.invalidateReviewStage()
+        #expect(state.stage == .details)
+    }
+
+    @Test("Pay analytics support appends FX metadata consistently")
+    func testPayAnalyticsSupportAppendsFXMetadata() throws {
+        let input = PayOperationInput(
+            scope: .pair(7),
+            amount: nil,
+            mode: .all,
+            target: nil,
+            payCurrencyCode: nil,
+            sourceCurrencyCode: nil,
+            settlementStrategy: .simplified
+        )
+        let preview = try decodedPreview(
+            totalAllocated: 15_000,
+            amountLeft: 0,
+            extraFields: ["fx_rate": "11234.56"]
+        )
+
+        let successProperties = PayAnalyticsSupport.previewSuccessProperties(
+            input: input,
+            preview: preview
+        )
+        #expect(successProperties["mode"] == "all")
+        #expect(successProperties["allocations"] == "0")
+        #expect(successProperties["fx_locked"] == "true")
+        #expect(successProperties["fx_rate"] == "11234.56")
+
+        let failureProperties = PayAnalyticsSupport.previewFailureProperties(input: input)
+        #expect(failureProperties["fx_locked"] == "false")
+        #expect(failureProperties["fx_provider"] == "unknown")
     }
 
     private func encodedJSONObject<T: Encodable>(from value: T) throws -> [String: Any] {
@@ -428,5 +601,23 @@ struct PaymentsFlowTests {
         }
         let data = try JSONSerialization.data(withJSONObject: payload)
         return try JSONDecoder().decode(PayPreviewResult.self, from: data)
+    }
+
+    private func decodedExternalIntent(
+        id: String,
+        method: String,
+        status: String,
+        nextAction: [String: Any]? = nil
+    ) throws -> ExternalPaymentIntent {
+        var payload: [String: Any] = [
+            "id": id,
+            "method": method,
+            "status": status
+        ]
+        if let nextAction {
+            payload["next_action"] = nextAction
+        }
+        let data = try JSONSerialization.data(withJSONObject: payload)
+        return try JSONDecoder().decode(ExternalPaymentIntent.self, from: data)
     }
 }

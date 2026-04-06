@@ -165,9 +165,9 @@ struct User: Codable, Identifiable, Hashable {
         self.status = status
         self.currentPay = currentPay
         self.currentReceive = currentReceive
-        self.currentPayByCurrency = currentPayByCurrency
-        self.currentReceiveByCurrency = currentReceiveByCurrency
-        self.overallByViewCurrency = overallByViewCurrency
+        self.currentPayByCurrency = currentPayByCurrency.flatMap(CurrencyMinorUnitsSupport.normalized(from:))
+        self.currentReceiveByCurrency = currentReceiveByCurrency.flatMap(CurrencyMinorUnitsSupport.normalized(from:))
+        self.overallByViewCurrency = overallByViewCurrency.flatMap(CurrencyMinorUnitsSupport.normalized(from:))
         self.selectedCurrencyCode = MoneyCodec.normalizedCurrencyCode(selectedCurrencyCode)
     }
 

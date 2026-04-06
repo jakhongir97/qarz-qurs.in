@@ -142,23 +142,51 @@ class GroupDetailViewModel: ObservableObject {
 
     private func refreshForRealtimeEvent(_ event: ScopeUpdatedEvent) async {
         switch Self.refreshPlan(for: event.entityType) {
-        case .groupAndExpenses:
-            async let groupTask: AppGroup? = refreshGroupSnapshot()
-            async let expensesTask: Void = fetchExpenses()
-            _ = await (groupTask, expensesTask)
-        case .groupAndDebts:
-            async let groupTask: AppGroup? = refreshGroupSnapshot()
-            async let debtsTask: Void = fetchDebts()
-            _ = await (groupTask, debtsTask)
-        case .groupAndBundles:
-            async let groupTask: AppGroup? = refreshGroupSnapshot()
-            async let bundlesTask: Void = fetchBundles()
-            _ = await (groupTask, bundlesTask)
-        case .groupAndMembers:
-            let fallbackMembers = await refreshGroupSnapshot()?.members ?? []
-            await fetchMembers(fallbackMembers: fallbackMembers)
+        case .partial(let segments):
+            await refreshRealtimeSegments(segments)
         case .fullReload:
             await fetchGroupDetails()
+        }
+    }
+
+    private func refreshRealtimeSegments(_ segments: Set<RealtimeRefreshSegment>) async {
+        let groupSnapshotTask: Task<AppGroup?, Never>? = segments.contains(.scopeSnapshot)
+            ? Task { [weak self] in
+                guard let self else { return nil }
+                return await self.refreshGroupSnapshot()
+            }
+            : nil
+
+        await withTaskGroup(of: Void.self) { group in
+            if segments.contains(.members) {
+                group.addTask { [weak self] in
+                    guard let self else { return }
+                    let fallbackMembers = await groupSnapshotTask?.value?.members ?? []
+                    await self.fetchMembers(fallbackMembers: fallbackMembers)
+                }
+            }
+            if segments.contains(.expenses) {
+                group.addTask { [weak self] in
+                    guard let self else { return }
+                    await self.fetchExpenses()
+                }
+            }
+            if segments.contains(.debts) {
+                group.addTask { [weak self] in
+                    guard let self else { return }
+                    await self.fetchDebts()
+                }
+            }
+            if segments.contains(.bundles) {
+                group.addTask { [weak self] in
+                    guard let self else { return }
+                    await self.fetchBundles()
+                }
+            }
+        }
+
+        if let groupSnapshotTask {
+            _ = await groupSnapshotTask.value
         }
     }
 
@@ -190,32 +218,13 @@ class GroupDetailViewModel: ObservableObject {
         }
     }
 
-    enum RealtimeRefreshPlan: Equatable {
-        case groupAndExpenses
-        case groupAndDebts
-        case groupAndBundles
-        case groupAndMembers
-        case fullReload
-    }
+    typealias RealtimeRefreshPlan = RealtimeDetailRefreshPlan
 
     static func refreshPlan(for rawEntityType: String?) -> RealtimeRefreshPlan {
-        guard let normalized = RealtimeRefreshSupport.normalizedEntityType(rawEntityType) else {
-            return .fullReload
-        }
-
-        if RealtimeRefreshSupport.containsAnyKeyword(normalized, keywords: ["expense_bundle", "bundle"]) {
-            return .groupAndBundles
-        }
-        if RealtimeRefreshSupport.containsAnyKeyword(normalized, keywords: ["expense"]) {
-            return .groupAndExpenses
-        }
-        if RealtimeRefreshSupport.containsAnyKeyword(normalized, keywords: ["debt"]) {
-            return .groupAndDebts
-        }
-        if RealtimeRefreshSupport.containsAnyKeyword(normalized, keywords: ["member", "user", "group"]) {
-            return .groupAndMembers
-        }
-        return .fullReload
+        RealtimeRefreshSupport.detailRefreshPlan(
+            for: .group,
+            rawEntityType: rawEntityType
+        )
     }
 
     private func enrichExpensesIfNeeded(_ summaries: [Expense]) async -> [Expense] {

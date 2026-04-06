@@ -23,11 +23,73 @@ protocol RealtimeControlling: AnyObject {
 
 extension RealtimeService: RealtimeControlling {}
 
+enum AppSessionState: Equatable {
+    case signedOut
+    case onboarding(resumeStep: Int, user: User?)
+    case authenticated(user: User?)
+
+    var isLoggedIn: Bool {
+        switch self {
+        case .signedOut:
+            false
+        case .onboarding, .authenticated:
+            true
+        }
+    }
+
+    var isOnboardingComplete: Bool {
+        switch self {
+        case .authenticated:
+            true
+        case .signedOut, .onboarding:
+            false
+        }
+    }
+
+    var currentUser: User? {
+        switch self {
+        case .signedOut:
+            nil
+        case let .onboarding(_, user), let .authenticated(user):
+            user
+        }
+    }
+
+    var onboardingResumeStep: Int? {
+        switch self {
+        case let .onboarding(resumeStep, _):
+            resumeStep
+        case .signedOut, .authenticated:
+            nil
+        }
+    }
+
+    var shouldShowMainTabs: Bool {
+        isOnboardingComplete
+    }
+
+    var requiresAuthenticatedSession: Bool {
+        isOnboardingComplete
+    }
+
+    func updatingUser(_ user: User?) -> AppSessionState {
+        switch self {
+        case .signedOut:
+            .signedOut
+        case let .onboarding(resumeStep, _):
+            .onboarding(resumeStep: resumeStep, user: user)
+        case .authenticated:
+            .authenticated(user: user)
+        }
+    }
+}
+
 @MainActor
 class AppState: ObservableObject {
-    @Published var isLoggedIn: Bool = false
-    @Published var isOnboardingComplete: Bool = false
-    @Published var currentUser: User?
+    @Published private(set) var sessionState: AppSessionState
+    @Published private(set) var isLoggedIn: Bool = false
+    @Published private(set) var isOnboardingComplete: Bool = false
+    @Published private(set) var currentUser: User?
     @Published var isLaunchHeroActive: Bool = false
     @Published var shouldShowContactsSyncReminder: Bool = false
     @Published private(set) var pendingChatNavigation: PendingChatNavigation?
@@ -39,8 +101,8 @@ class AppState: ObservableObject {
     private let realtimeService: RealtimeControlling
     private let defaults: UserDefaults
 
-    private let onboardingCompleteKey = "onboarding_completed"
-    private let onboardingStepKey = "auth_onboarding_step"
+    private static let onboardingCompleteKey = "onboarding_completed"
+    private static let onboardingStepKey = "auth_onboarding_step"
     private let contactsSyncSkippedKey = "contacts_sync_skipped"
     private let contactsSyncRemindAtKey = "contacts_sync_remind_at"
     private let meRefreshThrottleSeconds: TimeInterval = 6
@@ -54,52 +116,86 @@ class AppState: ObservableObject {
         realtimeService: RealtimeControlling? = nil,
         defaults: UserDefaults = .standard
     ) {
+        let initialSessionState = Self.resolveInitialSessionState(
+            isLoggedIn: tokenStore.isLoggedIn,
+            defaults: defaults
+        )
+
         self.apiClient = apiClient
         self.tokenStore = tokenStore
         self.pushManager = pushManager
         self.realtimeService = realtimeService ?? RealtimeService.shared
         self.defaults = defaults
-        self.isLoggedIn = tokenStore.isLoggedIn
-
-        // Migration: existing logged-in users were already onboarded before this flag existed.
-        if defaults.object(forKey: onboardingCompleteKey) == nil {
-            defaults.set(isLoggedIn, forKey: onboardingCompleteKey)
-        }
-        self.isOnboardingComplete = defaults.bool(forKey: onboardingCompleteKey)
+        self.sessionState = initialSessionState
+        self.isLoggedIn = initialSessionState.isLoggedIn
+        self.isOnboardingComplete = initialSessionState.isOnboardingComplete
+        self.currentUser = initialSessionState.currentUser
         refreshContactsSyncReminder()
         pushManager.setOpenedNotificationHandler { [weak self] route in
             self?.requestNavigation(to: route)
         }
 
-        if isLoggedIn {
+        if initialSessionState.requiresAuthenticatedSession {
             fetchMe(force: true)
         }
     }
-    
+
+    var onboardingResumeStep: Int? {
+        sessionState.onboardingResumeStep
+    }
+
+    var shouldShowMainTabs: Bool {
+        sessionState.shouldShowMainTabs
+    }
+
+    var requiresAuthenticatedSession: Bool {
+        sessionState.requiresAuthenticatedSession
+    }
+
     func login(token: String, user: User) {
         tokenStore.saveToken(token)
         startRealtime(for: user, token: token)
         pushManager.syncCurrentUserId(user.id)
         pushManager.handleSessionActivated()
         resetSessionScopedCaches()
-        currentUser = user
-        isLoggedIn = true
-        setOnboardingComplete(true)
+        applySessionState(.authenticated(user: user))
+        defaults.set(true, forKey: Self.onboardingCompleteKey)
         clearOnboardingProgress()
         refreshContactsSyncReminder()
     }
 
-    func markOnboardingIncomplete(resumeStep: Int) {
-        setOnboardingComplete(false)
-        defaults.set(max(resumeStep, 1), forKey: onboardingStepKey)
-        Analytics.track("auth_onboarding_incomplete", properties: ["resume_step": "\(max(resumeStep, 1))"])
+    func beginOnboardingSession(token: String, user: User, resumeStep: Int) {
+        let normalizedStep = Self.normalizedOnboardingResumeStep(resumeStep)
+        tokenStore.saveToken(token)
+        resetSessionScopedCaches()
+        applySessionState(.onboarding(resumeStep: normalizedStep, user: user))
+        defaults.set(false, forKey: Self.onboardingCompleteKey)
+        defaults.set(normalizedStep, forKey: Self.onboardingStepKey)
+        pendingChatNavigation = nil
+        activePushRoutingContext = nil
+        refreshContactsSyncReminder()
+        Analytics.track("auth_onboarding_incomplete", properties: ["resume_step": "\(normalizedStep)"])
     }
 
     func markOnboardingStep(_ step: Int) {
-        defaults.set(max(step, 1), forKey: onboardingStepKey)
-        Analytics.track("auth_onboarding_step", properties: ["step": "\(max(step, 1))"])
+        let normalizedStep = max(step, 1)
+        defaults.set(normalizedStep, forKey: Self.onboardingStepKey)
+
+        if case .onboarding = sessionState {
+            applySessionState(.onboarding(resumeStep: normalizedStep, user: currentUser))
+        }
+
+        Analytics.track("auth_onboarding_step", properties: ["step": "\(normalizedStep)"])
     }
-    
+
+    func updateSessionUser(_ user: User) {
+        applySessionState(sessionState.updatingUser(user))
+    }
+
+    func debugSeedAuthenticatedSession(user: User) {
+        applySessionState(.authenticated(user: user))
+    }
+
     func logout() async {
         await pushManager.handleSessionWillEnd()
         pushManager.syncCurrentUserId(nil)
@@ -110,25 +206,15 @@ class AppState: ObservableObject {
         } catch {
             print("Logout API failed: \(error)")
         }
-        
-        tokenStore.clearToken()
-        resetSessionScopedCaches()
-        currentUser = nil
-        isLoggedIn = false
-        setOnboardingComplete(false)
-        clearOnboardingProgress()
-        clearContactsSyncReminder()
-        isFetchingMe = false
-        lastMeRefreshAt = nil
-        pendingChatNavigation = nil
-        activePushRoutingContext = nil
+
+        clearLocalSessionState()
     }
-    
+
     func updateName(firstName: String, lastName: String) async -> Bool {
         do {
             let body = ["first_name": firstName, "last_name": lastName]
             let response: APIResponse<User> = try await apiClient.request(.updateName, method: "PUT", body: body)
-            currentUser = response.data
+            updateSessionUser(response.data)
             return true
         } catch {
             print("Failed to update name: \(error)")
@@ -142,17 +228,7 @@ class AppState: ObservableObject {
             pushManager.syncCurrentUserId(nil)
             try await apiClient.requestVoid(.deleteAccount, method: "DELETE")
             await stopRealtime()
-            tokenStore.clearToken()
-            resetSessionScopedCaches()
-            currentUser = nil
-            isLoggedIn = false
-            setOnboardingComplete(false)
-            clearOnboardingProgress()
-            clearContactsSyncReminder()
-            isFetchingMe = false
-            lastMeRefreshAt = nil
-            pendingChatNavigation = nil
-            activePushRoutingContext = nil
+            clearLocalSessionState()
             return true
         } catch {
             print("Failed to delete account: \(error)")
@@ -242,18 +318,33 @@ class AppState: ObservableObject {
         shouldShowContactsSyncReminder = false
     }
 
+    private func applySessionState(_ newState: AppSessionState) {
+        sessionState = newState
+        isLoggedIn = newState.isLoggedIn
+        isOnboardingComplete = newState.isOnboardingComplete
+        currentUser = newState.currentUser
+    }
+
+    private func clearLocalSessionState() {
+        tokenStore.clearToken()
+        resetSessionScopedCaches()
+        applySessionState(.signedOut)
+        defaults.set(false, forKey: Self.onboardingCompleteKey)
+        clearOnboardingProgress()
+        clearContactsSyncReminder()
+        isFetchingMe = false
+        lastMeRefreshAt = nil
+        pendingChatNavigation = nil
+        activePushRoutingContext = nil
+    }
+
     private func resetSessionScopedCaches() {
         GroupsViewModel.clearCache()
         PairsViewModel.clearCache()
     }
 
-    private func setOnboardingComplete(_ value: Bool) {
-        defaults.set(value, forKey: onboardingCompleteKey)
-        isOnboardingComplete = value
-    }
-
     private func clearOnboardingProgress() {
-        defaults.removeObject(forKey: onboardingStepKey)
+        defaults.removeObject(forKey: Self.onboardingStepKey)
     }
 
     private func startRealtime(for user: User, token explicitToken: String? = nil) {
@@ -286,9 +377,14 @@ class AppState: ObservableObject {
 
         do {
             let user: User = try await apiClient.request(.me)
-            currentUser = user
-            pushManager.syncCurrentUserId(user.id)
+            updateSessionUser(user)
             lastMeRefreshAt = Date()
+
+            guard sessionState.requiresAuthenticatedSession else {
+                return
+            }
+
+            pushManager.syncCurrentUserId(user.id)
             startRealtime(for: user)
             pushManager.handleSessionActivated()
         } catch {
@@ -298,6 +394,32 @@ class AppState: ObservableObject {
                 await logout()
             }
         }
+    }
+
+    private static func resolveInitialSessionState(
+        isLoggedIn: Bool,
+        defaults: UserDefaults
+    ) -> AppSessionState {
+        if defaults.object(forKey: onboardingCompleteKey) == nil {
+            defaults.set(isLoggedIn, forKey: onboardingCompleteKey)
+        }
+
+        guard isLoggedIn else {
+            return .signedOut
+        }
+
+        if defaults.bool(forKey: onboardingCompleteKey) {
+            return .authenticated(user: nil)
+        }
+
+        return .onboarding(
+            resumeStep: normalizedOnboardingResumeStep(defaults.integer(forKey: onboardingStepKey)),
+            user: nil
+        )
+    }
+
+    private static func normalizedOnboardingResumeStep(_ step: Int) -> Int {
+        (3...4).contains(step) ? step : 3
     }
 }
 

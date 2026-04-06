@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 struct GroupDetailChatView: View {
-    private enum DetailNavigationTarget: Identifiable, Hashable {
+    enum DetailNavigationTarget: Identifiable, Hashable {
         case expense(Int)
         case debt(Int)
         case bundle(Int)
@@ -71,6 +71,10 @@ struct GroupDetailChatView: View {
         appState.currentUser?.id
     }
 
+    private var scopeContext: ScopeContext {
+        .group(groupId)
+    }
+
     private var suggestionNames: [String] {
         let names = viewModel.members
             .filter { $0.userId != currentUserId }
@@ -83,76 +87,6 @@ struct GroupDetailChatView: View {
         return String(format: "chat_placeholder_try".localized, name)
     }
 
-    private var toolbarMenu: some View {
-        Menu {
-            NavigationLink(destination: GroupDetailView(groupId: groupId)) {
-                Label("label_group_info".localized, systemImage: "person.3")
-            }
-
-            NavigationLink(destination: AddMembersView(groupId: groupId, groupViewModel: viewModel)) {
-                Label("menu_add_members".localized, systemImage: "person.badge.plus")
-            }
-
-            Button {
-                Task {
-                    if await viewModel.archiveGroup() {
-                        dismiss()
-                    }
-                }
-            } label: {
-                Label("menu_archive_group".localized, systemImage: "archivebox")
-            }
-
-            Button(role: .destructive) {
-                Task {
-                    if await viewModel.leaveGroup() {
-                        dismiss()
-                    }
-                }
-            } label: {
-                Label("menu_leave_group".localized, systemImage: "rectangle.portrait.and.arrow.right")
-            }
-        } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 19, weight: .semibold))
-                .foregroundStyle(ChatPalette(colorScheme: colorScheme).textSecondary)
-                .appToolbarGlassIconStyle()
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var contextHeaderCard: some View {
-        MoneyChatContextCard(
-            icon: groupContextSnapshot.icon,
-            title: groupContextSnapshot.title,
-            subtitle: groupContextSnapshot.subtitle,
-            value: groupContextSnapshot.value,
-            tone: groupContextSnapshot.tone
-        )
-    }
-
-    private var composerBar: some View {
-        MoneyChatComposer(
-            text: $draftMessage,
-            menuActions: [
-                MoneyChatComposerAction(id: "expense", title: "menu_new_expense".localized, systemImage: "cart.fill") {
-                    showCreateExpenseSheet = true
-                },
-                MoneyChatComposerAction(id: "debt", title: "menu_new_debt".localized, systemImage: "banknote.fill") {
-                    showCreateDebtSheet = true
-                },
-                MoneyChatComposerAction(id: "bundle", title: "menu_new_bundle".localized, systemImage: "square.stack.3d.up.fill") {
-                    showCreateBundleSheet = true
-                },
-                MoneyChatComposerAction(id: "pay", title: "menu_pay".localized, systemImage: "arrow.up.right.circle.fill") {
-                    showPaySheet = true
-                }
-            ],
-            suggestion: chatSuggestion,
-            onSend: handleSend
-        )
-    }
-
     var body: some View {
         MoneyChatScreenScaffold(
             title: groupTitle,
@@ -163,182 +97,76 @@ struct GroupDetailChatView: View {
             keyboardScrollAnimation: $keyboardScrollAnimation,
             onBack: { dismiss() }
         ) {
-            toolbarMenu
+            GroupDetailChatToolbarMenu(
+                groupId: groupId,
+                groupViewModel: viewModel,
+                colorScheme: colorScheme,
+                archiveGroup: archiveGroupAndDismiss,
+                leaveGroup: leaveGroupAndDismiss
+            )
         } contextCard: {
-            contextHeaderCard
+            GroupDetailChatContextHeaderCard(snapshot: groupContextSnapshot)
         } content: {
-            chatContent
+            GroupDetailChatTimelineContent(
+                groupId: groupId,
+                chatItems: chatItems,
+                expensesViewModel: expensesViewModel,
+                debtsViewModel: debtsViewModel,
+                pendingTargetedPayRequest: $pendingTargetedPayRequest,
+                selectedSummary: $selectedSummary,
+                expensePresentation: expensePresentation(for:),
+                debtPresentation: debtPresentation(for:),
+                bundlePresentation: bundlePresentation(for:),
+                targetedPayRequestForExpense: makeTargetedPayRequest(for:),
+                targetedPayRequestForDebt: makeTargetedPayRequest(for:),
+                refreshOnSuccess: refreshGroupDetailsNow
+            )
         } composer: {
-            composerBar
-        }
-        .sheet(item: $selectedSummary, onDismiss: {
-            presentPendingTargetedPayIfNeeded()
-        }) { summary in
-            ChatItemSummarySheet(summary: summary)
-        }
-        .navigationDestination(
-            isPresented: Binding(
-                get: { detailNavigationTarget != nil },
-                set: { isPresented in
-                    if !isPresented {
-                        detailNavigationTarget = nil
-                    }
-                }
-            )
-        ) {
-            pendingDetailDestination
-        }
-        .navigationDestination(isPresented: $showCreatedBundleDetail) {
-            if let bundleId = createdBundleDetailId {
-                BundleDetailView(groupId: groupId, bundleId: bundleId)
-            }
-        }
-        .sheet(item: $targetedPayRequest, onDismiss: {
-            MoneyChatPresentationSupport.scheduleRefresh {
-                await refreshGroupDetailsNow()
-            }
-        }) { request in
-            PayFlowView(
-                scope: .group(groupId),
-                allowTargetSelection: false,
-                defaultAmount: request.defaultAmount,
-                defaultMode: .target,
-                fixedTarget: request.target,
-                defaultPayCurrencyCode: request.defaultPayCurrencyCode,
-                defaultSourceCurrencyCode: request.defaultSourceCurrencyCode
+            GroupDetailChatComposerBar(
+                draftMessage: $draftMessage,
+                suggestion: chatSuggestion,
+                onCreateExpense: { showCreateExpenseSheet = true },
+                onCreateDebt: { showCreateDebtSheet = true },
+                onCreateBundle: { showCreateBundleSheet = true },
+                onPay: { showPaySheet = true },
+                onSend: handleSend
             )
         }
-        .sheet(isPresented: $showIntentSheet) {
-            if pendingIntent != nil {
-                ChatIntentSheet(
-                    intent: Binding(
-                        get: { pendingIntent ?? ChatIntent.empty },
-                        set: { pendingIntent = $0 }
-                    ),
-                    members: viewModel.members,
-                    currentUserId: currentUserId,
-                    isSubmitting: isSubmittingIntent,
-                    onConfirm: submitIntent,
-                    onCancel: { showIntentSheet = false }
-                )
-            }
-        }
-        .sheet(isPresented: $showPaySheet, onDismiss: {
-            MoneyChatPresentationSupport.scheduleRefresh {
-                await refreshGroupDetailsNow()
-            }
-        }) {
-            PayFlowView(scope: .group(groupId))
-        }
-        .sheet(isPresented: $showCreateExpenseSheet, onDismiss: {
-            MoneyChatPresentationSupport.scheduleRefresh {
-                await refreshGroupDetailsNow()
-            }
-        }) {
-            CreateExpenseView(
-                groupId: groupId,
-                viewModel: expensesViewModel,
-                members: viewModel.members
-            )
-        }
-        .sheet(isPresented: $showCreateDebtSheet, onDismiss: {
-            MoneyChatPresentationSupport.scheduleRefresh {
-                await refreshGroupDetailsNow()
-            }
-        }) {
-            CreateDebtView(
-                groupId: groupId,
-                viewModel: debtsViewModel,
-                members: viewModel.members
-            )
-        }
-        .sheet(isPresented: $showCreateBundleSheet, onDismiss: {
-            MoneyChatPresentationSupport.scheduleRefresh {
-                await refreshGroupDetailsNow()
-            }
-            if let bundleId = pendingCreatedBundleId {
-                pendingCreatedBundleId = nil
-                createdBundleDetailId = bundleId
-                showCreatedBundleDetail = true
-            }
-        }) {
-            CreateBundleView(
-                viewModel: bundlesViewModel,
-                onCreated: { createdBundle in
-                    pendingCreatedBundleId = createdBundle.id
-                }
-            )
-        }
-        .refreshable { await refreshGroupDetailsNow() }
-        .onAppear {
-            appState.setActivePushRoutingContext(.group(groupId))
-            applyInitialPushRouteIfNeeded()
-            MoneyChatPresentationSupport.scheduleRefresh {
-                await refreshGroupDetailsNow()
-            }
-        }
-        .onChange(of: scenePhase) { phase in
-            if phase == .active {
-                MoneyChatPresentationSupport.scheduleRefresh {
-                    await refreshGroupDetailsNow()
-                }
-            }
-        }
-        .onChange(of: showCreatedBundleDetail) { isPresented in
-            if !isPresented {
-                createdBundleDetailId = nil
-            }
-        }
-        .onChange(of: appState.pendingChatNavigation?.id) { _ in
-            handlePendingPushNavigation()
-        }
-        .alert("alert_understand_error".localized, isPresented: Binding(
-            get: { intentError != nil },
-            set: { if !$0 { intentError = nil } }
-        )) {
-            Button("button_ok".localized, role: .cancel) {}
-        } message: {
-            Text(intentError ?? "")
-        }
-    }
-
-    @ViewBuilder
-    private var chatContent: some View {
-        if chatItems.isEmpty {
-            MoneyChatEmptyState(title: "label_no_activity".localized, subtitle: "subtitle_no_activity".localized)
-        } else {
-            LazyVStack(spacing: 14) {
-                ForEach(Array(chatItems.enumerated()), id: \.offset) { _, item in
-                    switch item {
-                    case .expense(let expense):
-                        MoneyChatInteractiveBubble(
-                            presentation: expensePresentation(for: expense),
-                            finalizeId: expense.id,
-                            performFinalize: expensesViewModel.finalizeExpense(expenseId:),
-                            refreshOnSuccess: refreshGroupDetailsNow,
-                            targetedPayRequest: makeTargetedPayRequest(for: expense),
-                            pendingRequest: $pendingTargetedPayRequest,
-                            selectedSummary: $selectedSummary
-                        )
-                    case .debt(let debt):
-                        MoneyChatInteractiveBubble(
-                            presentation: debtPresentation(for: debt),
-                            finalizeId: debt.id,
-                            performFinalize: debtsViewModel.finalizeDebt(debtId:),
-                            refreshOnSuccess: refreshGroupDetailsNow,
-                            targetedPayRequest: makeTargetedPayRequest(for: debt),
-                            pendingRequest: $pendingTargetedPayRequest,
-                            selectedSummary: $selectedSummary
-                        )
-                    case .bundle(let bundle):
-                        MoneyChatNavigationBubble(
-                            presentation: bundlePresentation(for: bundle),
-                            destination: BundleDetailView(groupId: groupId, bundleId: bundle.id)
-                        )
-                    }
-                }
-            }
-        }
+        .groupChatPresentations(
+            groupId: groupId,
+            scopeContext: scopeContext,
+            currentUserId: currentUserId,
+            members: viewModel.members,
+            debtsViewModel: debtsViewModel,
+            expensesViewModel: expensesViewModel,
+            bundlesViewModel: bundlesViewModel,
+            selectedSummary: $selectedSummary,
+            targetedPayRequest: $targetedPayRequest,
+            showIntentSheet: $showIntentSheet,
+            pendingIntent: $pendingIntent,
+            isSubmittingIntent: $isSubmittingIntent,
+            showPaySheet: $showPaySheet,
+            showCreateExpenseSheet: $showCreateExpenseSheet,
+            showCreateDebtSheet: $showCreateDebtSheet,
+            showCreateBundleSheet: $showCreateBundleSheet,
+            pendingCreatedBundleId: $pendingCreatedBundleId,
+            createdBundleDetailId: $createdBundleDetailId,
+            showCreatedBundleDetail: $showCreatedBundleDetail,
+            detailNavigationTarget: $detailNavigationTarget,
+            intentError: $intentError,
+            presentPendingTargetedPayIfNeeded: presentPendingTargetedPayIfNeeded,
+            scheduleRefresh: scheduleRefresh,
+            submitIntent: submitIntent
+        )
+        .moneyChatLifecycle(
+            scenePhase: scenePhase,
+            pendingNavigationID: appState.pendingChatNavigation?.id,
+            activatePushRoutingContext: { appState.setActivePushRoutingContext(scopeContext) },
+            applyInitialPushRouteIfNeeded: applyInitialPushRouteIfNeeded,
+            scheduleRefresh: scheduleRefresh,
+            handlePendingPushNavigation: handlePendingPushNavigation,
+            refreshNow: refreshGroupDetailsNow
+        )
     }
 
     private var chatItems: [MoneyChatTimelineItem] {
@@ -349,62 +177,31 @@ struct GroupDetailChatView: View {
         )
     }
 
-    @ViewBuilder
-    private var pendingDetailDestination: some View {
-        switch detailNavigationTarget {
-        case .expense(let expenseId):
-            ExpenseDetailView(scope: .group(groupId), expenseId: expenseId)
-        case .debt(let debtId):
-            DebtDetailView(scope: .group(groupId), debtId: debtId)
-        case .bundle(let bundleId):
-            BundleDetailView(groupId: groupId, bundleId: bundleId)
-        case .none:
-            EmptyView()
-        }
-    }
-
     private func applyInitialPushRouteIfNeeded() {
-        guard !didConsumeInitialPushRoute else { return }
-        didConsumeInitialPushRoute = true
-
-        guard let initialPushRoute else { return }
-        applyPushRoute(initialPushRoute)
+        MoneyChatWorkflowSupport.applyInitialPushRouteIfNeeded(
+            didConsumeInitialPushRoute: &didConsumeInitialPushRoute,
+            initialPushRoute: initialPushRoute,
+            applyPushRoute: applyPushRoute
+        )
     }
 
     private func handlePendingPushNavigation() {
-        guard let pendingChatNavigation = appState.pendingChatNavigation else { return }
-        guard pendingChatNavigation.context == .group(groupId) else { return }
-
-        applyPushRoute(pendingChatNavigation.route)
-        appState.consumePendingChatNavigation(id: pendingChatNavigation.id)
+        MoneyChatWorkflowSupport.handlePendingPushNavigation(
+            pendingChatNavigation: appState.pendingChatNavigation,
+            expectedContext: scopeContext,
+            consumePendingNavigation: appState.consumePendingChatNavigation(id:),
+            applyPushRoute: applyPushRoute
+        )
     }
 
     private func applyPushRoute(_ route: PushNotificationRoute) {
-        guard case .group(let routeGroupId) = route.context, routeGroupId == groupId else {
-            return
-        }
-
-        guard let entity = route.entity, let entityId = entity.id else {
-            MoneyChatPresentationSupport.scheduleRefresh {
-                await refreshGroupDetailsNow()
-            }
-            return
-        }
-
-        switch entity.kind {
-        case .expense:
-            detailNavigationTarget = .expense(entityId)
-        case .debt:
-            detailNavigationTarget = .debt(entityId)
-        case .expenseBundle:
-            detailNavigationTarget = .bundle(entityId)
-        case .payment, .groupMember, .unknown:
-            break
-        }
-
-        MoneyChatPresentationSupport.scheduleRefresh {
-            await refreshGroupDetailsNow()
-        }
+        MoneyChatWorkflowSupport.applyPushRoute(
+            route,
+            expectedContext: scopeContext,
+            resolveNavigationTarget: resolveDetailNavigationTarget(for:entityId:),
+            navigate: { detailNavigationTarget = $0 },
+            refresh: scheduleRefresh
+        )
     }
 
     private func expensePresentation(for expense: Expense) -> MoneyChatItemPresentation {
@@ -669,19 +466,27 @@ struct GroupDetailChatView: View {
                 }
             )
         } applyOutcome: { submissionOutcome in
-            MoneyChatIntentSupport.completeSubmission(
+            MoneyChatWorkflowSupport.completeIntentSubmission(
                 submissionOutcome,
                 draftMessage: &draftMessage,
                 pendingIntent: &pendingIntent,
                 showIntentSheet: &showIntentSheet,
                 intentError: &intentError,
                 isSubmittingIntent: &isSubmittingIntent,
-                refreshOnSuccess: {
-                    MoneyChatPresentationSupport.scheduleRefresh {
-                        await refreshGroupDetailsNow()
-                    }
-                }
+                refreshOnSuccess: scheduleRefresh
             )
+        }
+    }
+
+    private func archiveGroupAndDismiss() async {
+        if await viewModel.archiveGroup() {
+            dismiss()
+        }
+    }
+
+    private func leaveGroupAndDismiss() async {
+        if await viewModel.leaveGroup() {
+            dismiss()
         }
     }
 
@@ -693,11 +498,33 @@ struct GroupDetailChatView: View {
     }
 
     private func presentPendingTargetedPayIfNeeded() {
-        MoneyChatPresentationSupport.presentPendingTargetedPayIfNeeded(
+        MoneyChatWorkflowSupport.presentPendingTargetedPayIfNeeded(
             pendingRequest: &pendingTargetedPayRequest,
             activeRequest: &targetedPayRequest,
             blockers: [showPaySheet, showIntentSheet, showCreateExpenseSheet, showCreateDebtSheet, showCreateBundleSheet]
         )
+    }
+
+    private func scheduleRefresh() {
+        MoneyChatWorkflowSupport.scheduleRefresh {
+            await refreshGroupDetailsNow()
+        }
+    }
+
+    private func resolveDetailNavigationTarget(
+        for entityKind: PushNotificationEntityKind,
+        entityId: Int
+    ) -> DetailNavigationTarget? {
+        switch entityKind {
+        case .expense:
+            return .expense(entityId)
+        case .debt:
+            return .debt(entityId)
+        case .expenseBundle:
+            return .bundle(entityId)
+        case .payment, .groupMember, .unknown:
+            return nil
+        }
     }
 
     private var groupNetAmount: Int {

@@ -1,0 +1,343 @@
+import Foundation
+
+enum BalanceListRowCardState: Equatable {
+    case draft
+    case open
+    case settled
+    case closed
+}
+
+enum BalanceListRowAccentRole: Equatable {
+    case primary
+    case success
+    case warning
+    case muted
+}
+
+struct BalanceListRowPersonTag: Identifiable, Equatable {
+    let id: String
+    let name: String
+    let isCurrentUser: Bool
+
+    var initials: String {
+        BalanceListRowSupport.initials(from: name)
+    }
+}
+
+struct BalanceListRowProgress: Equatable {
+    let paid: Int
+    let total: Int
+    let text: String
+}
+
+enum BalanceListRowFooter: Equatable {
+    case payNow(amountText: String)
+    case status(text: String)
+}
+
+struct BalanceListRowPresentation: Equatable {
+    let primaryTitle: String
+    let subtitle: String?
+    let amountMinor: Int
+    let amountText: String
+    let currencyCode: String
+    let directionText: String
+    let directionIconName: String
+    let sourceBadge: String?
+    let scopeBadge: String?
+    let participantTags: [BalanceListRowPersonTag]
+    let paymentProgress: BalanceListRowProgress?
+    let statusLabel: String?
+    let cardState: BalanceListRowCardState
+    let accentRole: BalanceListRowAccentRole
+    let createdAtLabel: String?
+    let canPayNow: Bool
+    let footer: BalanceListRowFooter?
+
+    var metaBadges: [String] {
+        [sourceBadge, scopeBadge].compactMap { $0 }
+    }
+}
+
+enum BalanceListRowSupport {
+    static func presentation(
+        for item: MeBalanceItem,
+        type: BalanceType,
+        hasPayNowAction: Bool
+    ) -> BalanceListRowPresentation {
+        let primaryTitle = primaryTitle(for: item)
+        let subtitle = subtitle(for: item)
+        let amountMinor = max(item.remainingAmount ?? item.amount ?? item.totalAmount ?? 0, 0)
+        let currencyCode = item.displayCurrencyCode ?? "UZS"
+        let amountText = MoneyCodec.currencyString(fromMinorUnits: amountMinor, code: currencyCode)
+        let cardState = cardState(for: item)
+        let accentRole = accentRole(for: item, type: type, cardState: cardState)
+        let statusLabel = statusLabel(for: item, cardState: cardState)
+        let participantTags = participantTags(for: item)
+        let paymentProgress = paymentProgress(for: item, currencyCode: currencyCode)
+        let canPayNow = canPayNow(
+            for: item,
+            type: type,
+            amountMinor: amountMinor,
+            cardState: cardState,
+            hasPayNowAction: hasPayNowAction
+        )
+
+        return BalanceListRowPresentation(
+            primaryTitle: primaryTitle,
+            subtitle: subtitle,
+            amountMinor: amountMinor,
+            amountText: amountText,
+            currencyCode: currencyCode,
+            directionText: directionText(for: type),
+            directionIconName: type == .receive ? "arrow.down.left" : "arrow.up.right",
+            sourceBadge: item.quickPayResolvedSourceType?.title,
+            scopeBadge: scopeBadge(for: item),
+            participantTags: participantTags,
+            paymentProgress: paymentProgress,
+            statusLabel: statusLabel,
+            cardState: cardState,
+            accentRole: accentRole,
+            createdAtLabel: DateParser.shortDateLabel(from: item.createdAt),
+            canPayNow: canPayNow,
+            footer: footer(
+                type: type,
+                canPayNow: canPayNow,
+                amountText: amountText,
+                cardState: cardState,
+                statusLabel: statusLabel
+            )
+        )
+    }
+
+    static func initials(from name: String) -> String {
+        let words = name.split(separator: " ")
+        if let first = words.first?.first {
+            if words.count > 1, let second = words.last?.first {
+                return "\(first)\(second)".uppercased()
+            }
+            return String(first).uppercased()
+        }
+        return "?"
+    }
+
+    private static func primaryTitle(for item: MeBalanceItem) -> String {
+        if let explicit = nonEmpty(item.title) {
+            return explicit
+        }
+        if let sourceTitle = nonEmpty(item.sourceTitle) {
+            return sourceTitle
+        }
+        if let sourceType = item.sourceType {
+            return sourceType.title
+        }
+        return "balance_item".localized
+    }
+
+    private static func subtitle(for item: MeBalanceItem) -> String? {
+        if let counterparty = nonEmpty(item.counterpartyFullName) {
+            return counterparty
+        }
+        if let scopeTitle = nonEmpty(item.scopeTitle) {
+            return scopeTitle
+        }
+        if let scopeType = item.scopeType {
+            if let scopeId = item.scopeId {
+                return "\(scopeType.title) #\(scopeId)"
+            }
+            return scopeType.title
+        }
+        if let sourceId = item.sourceId {
+            return "ID #\(sourceId)"
+        }
+        return nil
+    }
+
+    private static func scopeBadge(for item: MeBalanceItem) -> String? {
+        guard let scopeType = item.scopeType else { return nil }
+        if let scopeId = item.scopeId {
+            return "\(scopeType.title) #\(scopeId)"
+        }
+        return scopeType.title
+    }
+
+    private static func directionText(for type: BalanceType) -> String {
+        type == .receive ? "balance_incoming".localized : "balance_outgoing".localized
+    }
+
+    private static func cardState(for item: MeBalanceItem) -> BalanceListRowCardState {
+        if isDraftLike(item) {
+            return .draft
+        }
+
+        guard let status = item.status else { return .open }
+        switch status {
+        case .open:
+            return .open
+        case .settled:
+            return .settled
+        case .closed:
+            return .closed
+        }
+    }
+
+    private static func accentRole(
+        for item: MeBalanceItem,
+        type: BalanceType,
+        cardState: BalanceListRowCardState
+    ) -> BalanceListRowAccentRole {
+        switch cardState {
+        case .draft:
+            return .warning
+        case .open:
+            return sourceTypeAccentRole(for: item.quickPayResolvedSourceType, type: type)
+        case .settled:
+            return .success
+        case .closed:
+            return .muted
+        }
+    }
+
+    private static func sourceTypeAccentRole(
+        for sourceType: ObligationSourceType?,
+        type: BalanceType
+    ) -> BalanceListRowAccentRole {
+        switch sourceType {
+        case .expense:
+            return .warning
+        case .debt:
+            return .primary
+        case .expenseBundle:
+            return .success
+        case .none:
+            return type == .receive ? .success : .warning
+        }
+    }
+
+    private static func statusLabel(
+        for item: MeBalanceItem,
+        cardState: BalanceListRowCardState
+    ) -> String? {
+        switch cardState {
+        case .draft:
+            return "expense_draft".localized
+        case .open:
+            return item.status?.title ?? "obligation_status_open".localized
+        case .settled:
+            return item.status?.title ?? "settled".localized
+        case .closed:
+            return item.status?.title ?? "obligation_status_closed".localized
+        }
+    }
+
+    private static func participantTags(for item: MeBalanceItem) -> [BalanceListRowPersonTag] {
+        var tags: [BalanceListRowPersonTag] = []
+
+        if let name = nonEmpty(item.counterpartyFullName) {
+            let stableId = item.counterpartyUserId.map(String.init) ?? name.lowercased()
+            tags.append(
+                BalanceListRowPersonTag(
+                    id: "counterparty-\(stableId)",
+                    name: name,
+                    isCurrentUser: false
+                )
+            )
+        } else if let counterpartyId = item.counterpartyUserId {
+            tags.append(
+                BalanceListRowPersonTag(
+                    id: "counterparty-\(counterpartyId)",
+                    name: String(format: "user_id_format".localized, counterpartyId),
+                    isCurrentUser: false
+                )
+            )
+        }
+
+        if !tags.isEmpty {
+            tags.append(
+                BalanceListRowPersonTag(
+                    id: "current-user",
+                    name: "label_you_lowercase".localized,
+                    isCurrentUser: true
+                )
+            )
+        }
+
+        return tags
+    }
+
+    private static func paymentProgress(
+        for item: MeBalanceItem,
+        currencyCode: String
+    ) -> BalanceListRowProgress? {
+        guard let total = item.totalAmount, total > 0 else { return nil }
+        let paid = max(min(item.paidAmount ?? 0, total), 0)
+        let paidStr = MoneyCodec.currencyString(fromMinorUnits: paid, code: currencyCode)
+        let totalStr = MoneyCodec.currencyString(fromMinorUnits: total, code: currencyCode)
+        return BalanceListRowProgress(
+            paid: paid,
+            total: total,
+            text: String(format: "payment_progress_format".localized, paidStr, totalStr)
+        )
+    }
+
+    private static func canPayNow(
+        for item: MeBalanceItem,
+        type: BalanceType,
+        amountMinor: Int,
+        cardState: BalanceListRowCardState,
+        hasPayNowAction: Bool
+    ) -> Bool {
+        type == .pay &&
+        hasPayNowAction &&
+        amountMinor > 0 &&
+        hasRequiredPayTargetData(item) &&
+        cardState != .settled &&
+        cardState != .closed &&
+        cardState != .draft
+    }
+
+    private static func footer(
+        type: BalanceType,
+        canPayNow: Bool,
+        amountText: String,
+        cardState: BalanceListRowCardState,
+        statusLabel: String?
+    ) -> BalanceListRowFooter? {
+        guard type == .pay else { return nil }
+        if canPayNow {
+            return .payNow(amountText: amountText)
+        }
+        if (cardState == .settled || cardState == .closed), let statusLabel {
+            return .status(text: statusLabel)
+        }
+        return nil
+    }
+
+    private static func hasRequiredPayTargetData(_ item: MeBalanceItem) -> Bool {
+        item.scopeType != nil &&
+        item.scopeId != nil &&
+        item.quickPayResolvedSourceType != nil &&
+        item.sourceId != nil
+    }
+
+    private static func isDraftLike(_ item: MeBalanceItem) -> Bool {
+        containsDraftKeyword(in: item.title) ||
+        containsDraftKeyword(in: item.sourceTitle) ||
+        containsDraftKeyword(in: item.status?.title)
+    }
+
+    private static func containsDraftKeyword(in text: String?) -> Bool {
+        guard let normalized = nonEmpty(text)?
+            .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+            .lowercased() else {
+            return false
+        }
+        return normalized.contains("draft") || normalized.contains("qoralama")
+    }
+
+    private static func nonEmpty(_ value: String?) -> String? {
+        guard let value else { return nil }
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+}

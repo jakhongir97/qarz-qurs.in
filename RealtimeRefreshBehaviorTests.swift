@@ -7,11 +7,11 @@ import Testing
 struct RealtimeRefreshBehaviorTests {
     @Test("Group realtime plan maps known entity types")
     func testGroupRealtimePlanMapping() {
-        #expect(GroupDetailViewModel.refreshPlan(for: "expense") == .groupAndExpenses)
-        #expect(GroupDetailViewModel.refreshPlan(for: "debt") == .groupAndDebts)
-        #expect(GroupDetailViewModel.refreshPlan(for: "expense_bundle") == .groupAndBundles)
-        #expect(GroupDetailViewModel.refreshPlan(for: "group_member") == .groupAndMembers)
-        #expect(GroupDetailViewModel.refreshPlan(for: "group") == .groupAndMembers)
+        #expect(GroupDetailViewModel.refreshPlan(for: "expense") == .partial([.scopeSnapshot, .expenses]))
+        #expect(GroupDetailViewModel.refreshPlan(for: "debt") == .partial([.scopeSnapshot, .debts]))
+        #expect(GroupDetailViewModel.refreshPlan(for: "expense_bundle") == .partial([.scopeSnapshot, .bundles]))
+        #expect(GroupDetailViewModel.refreshPlan(for: "group_member") == .partial([.scopeSnapshot, .members]))
+        #expect(GroupDetailViewModel.refreshPlan(for: "group") == .partial([.scopeSnapshot, .members]))
     }
 
     @Test("Group realtime plan falls back for unknown entities")
@@ -23,11 +23,11 @@ struct RealtimeRefreshBehaviorTests {
 
     @Test("Pair realtime plan maps known entity types")
     func testPairRealtimePlanMapping() {
-        #expect(PairDetailViewModel.refreshPlan(for: "expense") == .pairExpensesDue)
-        #expect(PairDetailViewModel.refreshPlan(for: "debt") == .pairDebtsDue)
-        #expect(PairDetailViewModel.refreshPlan(for: "payment") == .pairAndDue)
-        #expect(PairDetailViewModel.refreshPlan(for: "obligation") == .pairAndDue)
-        #expect(PairDetailViewModel.refreshPlan(for: "pair") == .pairAndDue)
+        #expect(PairDetailViewModel.refreshPlan(for: "expense") == .partial([.scopeSnapshot, .expenses, .dueSummary]))
+        #expect(PairDetailViewModel.refreshPlan(for: "debt") == .partial([.scopeSnapshot, .debts, .dueSummary]))
+        #expect(PairDetailViewModel.refreshPlan(for: "payment") == .partial([.scopeSnapshot, .dueSummary]))
+        #expect(PairDetailViewModel.refreshPlan(for: "obligation") == .partial([.scopeSnapshot, .dueSummary]))
+        #expect(PairDetailViewModel.refreshPlan(for: "pair") == .partial([.scopeSnapshot, .dueSummary]))
     }
 
     @Test("Pair realtime plan falls back for unknown entities")
@@ -35,6 +35,30 @@ struct RealtimeRefreshBehaviorTests {
         #expect(PairDetailViewModel.refreshPlan(for: "something_else") == .fullReload)
         #expect(PairDetailViewModel.refreshPlan(for: nil) == .fullReload)
         #expect(PairDetailViewModel.refreshPlan(for: "") == .fullReload)
+    }
+
+    @Test("Chat list realtime target maps known scope types")
+    func testChatListRealtimeTargetMapping() {
+        #expect(
+            RealtimeRefreshSupport.chatListRefreshTarget(
+                for: ScopeUpdatedEvent(scopeType: .pair, scopeId: 1, entityType: "payment")
+            ) == .pairs
+        )
+        #expect(
+            RealtimeRefreshSupport.chatListRefreshTarget(
+                for: ScopeUpdatedEvent(scopeType: .group, scopeId: 2, entityType: "expense")
+            ) == .groups
+        )
+    }
+
+    @Test("Chat list realtime target falls back to all lists")
+    func testChatListRealtimeTargetFallback() {
+        #expect(RealtimeRefreshSupport.chatListRefreshTarget(for: nil) == .all)
+        #expect(
+            RealtimeRefreshSupport.chatListRefreshTarget(
+                for: ScopeUpdatedEvent(scopeType: nil, scopeId: 3, entityType: "expense")
+            ) == .all
+        )
     }
 
     @Test("Group realtime debounce coalesces rapid events")

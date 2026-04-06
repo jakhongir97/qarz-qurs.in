@@ -41,6 +41,11 @@ struct LaunchAnimationView: View {
     @State private var dotDistanceFactor: CGFloat = 0.86 // starts closer, moves to 1
     @State private var dotNudge: CGFloat = 0             // tiny move to “separate”
 
+    private var resolvedDisplayScale: CGFloat {
+        guard displayScale.isFinite, displayScale > 0 else { return 1 }
+        return displayScale
+    }
+
     var body: some View {
         GeometryReader { proxy in
             let globalFrame = proxy.frame(in: .global)
@@ -60,7 +65,7 @@ struct LaunchAnimationView: View {
                     dotScale: dotScale,
                     dotDistanceFactor: dotDistanceFactor,
                     dotNudge: dotNudge,
-                    displayScale: displayScale
+                    displayScale: resolvedDisplayScale
                 )
                 .foregroundStyle(AppColors.primary)
                 .scaleEffect(iconZoom)
@@ -194,7 +199,7 @@ struct LaunchAnimationView: View {
                     x: targetCenterGlobal.x - containerFrame.minX,
                     y: targetCenterGlobal.y - containerFrame.minY
                 )
-                let snappedCenter = snap(point: targetCenter, scale: displayScale)
+                let snappedCenter = snap(point: targetCenter, scale: resolvedDisplayScale)
 
                 // Crossfade morph -> hero logo for a clean flight
                 heroScale = iconZoom

@@ -22,6 +22,11 @@ struct QarzQursLogo: View {
     @State private var phase: Phase = .iconOnly
     @State private var didStart = false
 
+    private var resolvedDisplayScale: CGFloat {
+        guard displayScale.isFinite, displayScale > 0 else { return 1 }
+        return displayScale
+    }
+
     var body: some View {
         Group {
             switch variant {
@@ -114,7 +119,7 @@ struct QarzQursLogo: View {
         let Rd = 0.07868 * s          // dot radius
 
         // gap between ring and dot (min 2px so it doesn't look like a thin outline)
-        let gap = max(0.02705 * s, 2.0 / displayScale)
+        let gap = max(0.02705 * s, 2.0 / resolvedDisplayScale)
         let Rcut = Rd + gap           // notch radius
 
         let theta = CGFloat(39.357 * .pi / 180.0)
@@ -155,4 +160,3 @@ struct QarzQursLogo: View {
         .frame(width: s, height: s)
     }
 }
-

@@ -186,18 +186,15 @@ private enum ContactSyncService {
 
         let keys: [CNKeyDescriptor] = [CNContactPhoneNumbersKey as CNKeyDescriptor]
         let request = CNContactFetchRequest(keysToFetch: keys)
-
-        var normalizedPhones: [String] = []
-        var seen = Set<String>()
+        var rawPhones: [String] = []
 
         try store.enumerateContacts(with: request) { contact, _ in
             for phone in contact.phoneNumbers {
-                guard let normalized = normalize(phone.value.stringValue) else { continue }
-                if seen.insert(normalized).inserted {
-                    normalizedPhones.append(normalized)
-                }
+                rawPhones.append(phone.value.stringValue)
             }
         }
+
+        let normalizedPhones = ContactPhoneNormalization.uniqueNormalizedPhones(from: rawPhones)
 
         guard !normalizedPhones.isEmpty else {
             throw SyncError.noPhoneNumbers
@@ -216,40 +213,5 @@ private enum ContactSyncService {
                 continuation.resume(returning: granted)
             }
         }
-    }
-
-    private static func normalize(_ rawPhone: String) -> String? {
-        guard !rawPhone.isEmpty else { return nil }
-
-        let digitsOnly = rawPhone.filter(\.isNumber)
-        guard !digitsOnly.isEmpty else { return nil }
-
-        let withoutInternationalPrefix: String
-        if digitsOnly.hasPrefix("00") {
-            withoutInternationalPrefix = String(digitsOnly.dropFirst(2))
-        } else {
-            withoutInternationalPrefix = digitsOnly
-        }
-
-        if withoutInternationalPrefix.hasPrefix("998"), withoutInternationalPrefix.count == 12 {
-            return withoutInternationalPrefix
-        }
-
-        // Uzbekistan local format without country code.
-        if withoutInternationalPrefix.count == 9 {
-            return "998" + withoutInternationalPrefix
-        }
-
-        // Uzbekistan local format with leading zero.
-        if withoutInternationalPrefix.count == 10, withoutInternationalPrefix.hasPrefix("0") {
-            return "998" + String(withoutInternationalPrefix.dropFirst())
-        }
-
-        // Generic international number fallback.
-        if (10...15).contains(withoutInternationalPrefix.count) {
-            return withoutInternationalPrefix
-        }
-
-        return nil
     }
 }

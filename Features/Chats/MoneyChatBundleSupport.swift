@@ -1,0 +1,69 @@
+import Foundation
+
+struct MoneyChatTargetedPayDefaults {
+    let target: PayTarget
+    let defaultAmount: Int?
+    let defaultPayCurrencyCode: String?
+    let defaultSourceCurrencyCode: String?
+}
+
+struct MoneyChatTargetedPayRequest: Identifiable {
+    let id = UUID()
+    let target: PayTarget
+    let defaultAmount: Int?
+    let defaultPayCurrencyCode: String?
+    let defaultSourceCurrencyCode: String?
+}
+
+enum MoneyChatBundleSupport {
+    static func amountText(_ bundle: ExpenseBundle) -> String {
+        let count = bundle.summary?.expensesCount ?? bundle.expenses?.count ?? 0
+        return String(format: "meta_items_count".localized, count)
+    }
+
+    static func meta(_ bundle: ExpenseBundle, currentUserId: Int?) -> String? {
+        var parts: [String] = []
+
+        if let summary = bundle.summary {
+            parts.append(
+                String(
+                    format: "meta_planned".localized,
+                    MoneyCodec.currencyString(
+                        fromMinorUnits: summary.totalPlannedAmount,
+                        code: currencyCode(bundle) ?? "UZS"
+                    )
+                )
+            )
+        }
+
+        if bundle.status == .draft, bundle.creatorId != currentUserId {
+            parts.append("meta_waiting_finalize".localized)
+        } else if bundle.status == .draft, !canFinalize(bundle, currentUserId: currentUserId) {
+            parts.append("meta_finalize_expenses_first".localized)
+        }
+
+        return parts.isEmpty ? nil : parts.joined(separator: " | ")
+    }
+
+    static func canFinalize(_ bundle: ExpenseBundle, currentUserId: Int?) -> Bool {
+        guard bundle.status == .draft else { return false }
+        guard bundle.creatorId == currentUserId else { return false }
+
+        guard let expenses = bundle.expenses else {
+            let knownCount = bundle.summary?.expensesCount ?? 0
+            return knownCount > 0
+        }
+
+        guard !expenses.isEmpty else { return false }
+        return expenses.allSatisfy { $0.status == .finalized }
+    }
+
+    static func currencyCode(_ bundle: ExpenseBundle) -> String? {
+        if let code = MoneyCodec.normalizedCurrencyCode(bundle.summary?.currencyCode) {
+            return code
+        }
+
+        let codes = Set(bundle.expenses?.compactMap { MoneyCodec.normalizedCurrencyCode($0.currencyCode) } ?? [])
+        return codes.count == 1 ? codes.first : nil
+    }
+}

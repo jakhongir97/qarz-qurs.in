@@ -78,6 +78,124 @@ struct MoneyChatSupportTests {
         #expect(sorted == ["USD", "UZS", "AED", "EUR"])
     }
 
+    @Test("chat list pair row item uses display name and mixed-currency summary")
+    func testChatsListPairRowItemSummary() throws {
+        let pair = try decodePair(
+            [
+                "id": 44,
+                "other": [
+                    "id": 9,
+                    "full_name": "  Nodira Saidova  "
+                ],
+                "current_user_takes_by_currency": [
+                    "usd": 220_000
+                ],
+                "current_user_owes_by_currency": [
+                    "uzs": 150_000_000
+                ]
+            ]
+        )
+
+        let item = ChatsListSupport.makePairRowItem(
+            pair,
+            currentUserId: 1,
+            cachedBalance: nil
+        )
+
+        let oweText = String(
+            format: "you_owe".localized,
+            MoneyCodec.currencyString(fromMinorUnits: 150_000_000, code: "UZS")
+        )
+        let getText = String(
+            format: "you_get_format".localized,
+            MoneyCodec.currencyString(fromMinorUnits: 220_000, code: "USD")
+        )
+
+        #expect(item.id == "pair-44")
+        #expect(item.destination == .pair(44))
+        #expect(item.avatar == "NS")
+        #expect(item.title == "Nodira Saidova")
+        #expect(item.subtitle == "\(oweText) • \(getText)")
+        #expect(item.typeLabel == "type_pair".localized)
+    }
+
+    @Test("chat list group row item falls back to cached balance summary")
+    func testChatsListGroupRowItemCachedBalanceFallback() throws {
+        let group = try decodeGroup(
+            [
+                "id": 12,
+                "title": "Trip Crew",
+                "description": "Weekend plan",
+                "status": GroupStatus.active.rawValue,
+                "owner_id": 4
+            ]
+        )
+
+        let item = ChatsListSupport.makeGroupRowItem(
+            group,
+            cachedBalance: (owes: 500, gets: 2_500)
+        )
+
+        #expect(item.id == "group-12")
+        #expect(item.destination == .group(12))
+        #expect(item.avatar == "TC")
+        #expect(item.title == "Trip Crew")
+        #expect(
+            item.subtitle == String(
+                format: "you_get_format".localized,
+                MoneyCodec.currencyString(fromMinorUnits: 2_000)
+            )
+        )
+        #expect(item.typeLabel == "type_group".localized)
+    }
+
+    @Test("chat list unsettled count uses currency maps and cached balance fallbacks")
+    func testChatsListUnsettledCount() throws {
+        let unsettledPair = try decodePair(
+            [
+                "id": 101,
+                "current_user_takes_by_currency": [
+                    "usd": 50_000
+                ]
+            ]
+        )
+        let settledPair = try decodePair(
+            [
+                "id": 102,
+                "current_user_owes_sum": 700,
+                "current_user_takes_sum": 700
+            ]
+        )
+        let unsettledGroup = try decodeGroup(
+            [
+                "id": 201,
+                "title": "Trip",
+                "status": GroupStatus.active.rawValue,
+                "owner_id": 2
+            ]
+        )
+        let settledGroup = try decodeGroup(
+            [
+                "id": 202,
+                "title": "Food",
+                "status": GroupStatus.active.rawValue,
+                "owner_id": 2
+            ]
+        )
+
+        let count = ChatsListSupport.unsettledChatCount(
+            pairs: [unsettledPair, settledPair],
+            groups: [unsettledGroup, settledGroup],
+            pairBalances: [:],
+            groupBalances: [
+                201: (owes: 400, gets: 1_100),
+                202: (owes: 600, gets: 600)
+            ]
+        )
+
+        #expect(count == 2)
+    }
+
     @Test("chat item sorter uses createdAt and keeps nil dates at start")
     func testSortedByCreatedAtAscending() {
         struct Item {
@@ -92,6 +210,45 @@ struct MoneyChatSupportTests {
         ]
         let sorted = MoneyChatFormatSupport.sortedByCreatedAtAscending(items) { $0.createdAt }
         #expect(sorted.map(\.id) == ["a", "c", "b"])
+    }
+
+    @Test("common presentation intent binding falls back to empty intent and writes through")
+    func testCommonPresentationIntentBinding() {
+        var pendingIntent: ChatIntent?
+        let pendingBinding = Binding<ChatIntent?>(
+            get: { pendingIntent },
+            set: { pendingIntent = $0 }
+        )
+
+        let binding = MoneyChatCommonPresentationSupport.intentBinding(pendingBinding)
+        #expect(binding.wrappedValue.amount == 0)
+        #expect(binding.wrappedValue.currency == "UZS")
+
+        var updated = ChatIntent.empty
+        updated.type = .expense
+        updated.amount = 42_500
+        updated.currency = "USD"
+        binding.wrappedValue = updated
+
+        #expect(pendingIntent?.type == .expense)
+        #expect(pendingIntent?.amount == 42_500)
+        #expect(pendingIntent?.currency == "USD")
+    }
+
+    @Test("common presentation error binding clears optional on dismiss")
+    func testCommonPresentationErrorAlertBinding() {
+        var intentError: String? = "Something went wrong"
+        let errorBinding = Binding<String?>(
+            get: { intentError },
+            set: { intentError = $0 }
+        )
+
+        let alertBinding = MoneyChatCommonPresentationSupport.errorAlertBinding(errorBinding)
+        #expect(alertBinding.wrappedValue)
+
+        alertBinding.wrappedValue = false
+        #expect(intentError == nil)
+        #expect(!alertBinding.wrappedValue)
     }
 
     @Test("timeline item exposes shared metadata and sort order")
@@ -539,6 +696,48 @@ struct MoneyChatSupportTests {
         #expect(events == ["finalize", "refresh"])
     }
 
+    @Test("pending targeted pay helper promotes only unblocked requests")
+    func testPresentPendingTargetedPayIfNeeded() {
+        var pendingRequest: String? = "request-1"
+        var activeRequest: String?
+
+        MoneyChatPresentationSupport.presentPendingTargetedPayIfNeeded(
+            pendingRequest: &pendingRequest,
+            activeRequest: &activeRequest,
+            blockers: [false, false]
+        )
+
+        #expect(pendingRequest == nil)
+        #expect(activeRequest == "request-1")
+    }
+
+    @Test("pending targeted pay helper keeps pending when blocked or active")
+    func testPresentPendingTargetedPayIfNeededBlocked() {
+        var blockedPending: String? = "request-2"
+        var blockedActive: String?
+
+        MoneyChatPresentationSupport.presentPendingTargetedPayIfNeeded(
+            pendingRequest: &blockedPending,
+            activeRequest: &blockedActive,
+            blockers: [false, true]
+        )
+
+        #expect(blockedPending == "request-2")
+        #expect(blockedActive == nil)
+
+        var activePending: String? = "request-3"
+        var activeRequest: String? = "existing"
+
+        MoneyChatPresentationSupport.presentPendingTargetedPayIfNeeded(
+            pendingRequest: &activePending,
+            activeRequest: &activeRequest,
+            blockers: [false]
+        )
+
+        #expect(activePending == "request-3")
+        #expect(activeRequest == "existing")
+    }
+
     @Test("balance helpers compute net display and summary text")
     func testBalanceHelpers() {
         let net = MoneyChatBalanceSupport.netByCurrency(
@@ -907,6 +1106,14 @@ struct MoneyChatSupportTests {
 
         let filtered = MoneyChatParticipantSupport.creatorFilteredTags(tags, creatorId: 8)
         #expect(filtered.map(\.id) == [9])
+
+        let creatorOnly = MoneyChatParticipantSupport.creatorFilteredTags(
+            [MoneyChatParticipantTag(id: 8, name: "Creator", isCurrentUser: true)],
+            creatorId: 8
+        )
+        #expect(creatorOnly.map(\.id) == [8])
+
+        #expect(MoneyChatParticipantSupport.uniqueUserIds([8, 9, 8, 7, 9]) == [8, 9, 7])
     }
 
     @Test("participant helper resolves pair and group preferred names")
@@ -1607,6 +1814,218 @@ struct MoneyChatSupportTests {
         #expect(intentError == "failed")
     }
 
+    @Test("workflow helper consumes initial push route only once")
+    func testWorkflowInitialPushRouteConsumption() throws {
+        let route = PushNotificationRoute(
+            context: .pair(9),
+            eventType: "expense.created",
+            entity: PushNotificationEntity(rawType: "expense", id: 41)
+        )
+        var didConsumeInitialPushRoute = false
+        var appliedRoutes: [PushNotificationRoute] = []
+
+        let firstApplied = MoneyChatWorkflowSupport.applyInitialPushRouteIfNeeded(
+            didConsumeInitialPushRoute: &didConsumeInitialPushRoute,
+            initialPushRoute: route
+        ) { appliedRoutes.append($0) }
+
+        let secondApplied = MoneyChatWorkflowSupport.applyInitialPushRouteIfNeeded(
+            didConsumeInitialPushRoute: &didConsumeInitialPushRoute,
+            initialPushRoute: route
+        ) { appliedRoutes.append($0) }
+
+        #expect(firstApplied == true)
+        #expect(secondApplied == false)
+        #expect(didConsumeInitialPushRoute == true)
+        #expect(appliedRoutes == [route])
+    }
+
+    @Test("workflow helper consumes matching pending push navigation and ignores other scopes")
+    func testWorkflowPendingPushNavigationConsumption() throws {
+        let matchingRoute = PushNotificationRoute(
+            context: .group(7),
+            eventType: "expense_bundle.created",
+            entity: PushNotificationEntity(rawType: "expense_bundle", id: 18)
+        )
+        let matchingNavigation = PendingChatNavigation(id: UUID(), route: matchingRoute)
+
+        var consumedIds: [UUID] = []
+        var appliedRoutes: [PushNotificationRoute] = []
+
+        let ignored = MoneyChatWorkflowSupport.handlePendingPushNavigation(
+            pendingChatNavigation: matchingNavigation,
+            expectedContext: .pair(7),
+            consumePendingNavigation: { consumedIds.append($0) }
+        ) { appliedRoutes.append($0) }
+
+        let handled = MoneyChatWorkflowSupport.handlePendingPushNavigation(
+            pendingChatNavigation: matchingNavigation,
+            expectedContext: .group(7),
+            consumePendingNavigation: { consumedIds.append($0) }
+        ) { appliedRoutes.append($0) }
+
+        #expect(ignored == false)
+        #expect(handled == true)
+        #expect(consumedIds == [matchingNavigation.id])
+        #expect(appliedRoutes == [matchingRoute])
+    }
+
+    @Test("workflow helper maps push route into navigation target and refresh")
+    func testWorkflowApplyPushRoute() throws {
+        let route = PushNotificationRoute(
+            context: .group(21),
+            eventType: "debt.updated",
+            entity: PushNotificationEntity(rawType: "debt", id: 88)
+        )
+        var navigationTarget: String?
+        var refreshCount = 0
+
+        let handled = MoneyChatWorkflowSupport.applyPushRoute(
+            route,
+            expectedContext: .group(21),
+            resolveNavigationTarget: { entityKind, entityId in
+                switch entityKind {
+                case .debt:
+                    return "debt-\(entityId)"
+                default:
+                    return nil
+                }
+            },
+            navigate: { navigationTarget = $0 },
+            refresh: { refreshCount += 1 }
+        )
+
+        #expect(handled == true)
+        #expect(navigationTarget == "debt-88")
+        #expect(refreshCount == 1)
+    }
+
+    @Test("workflow helper refreshes without navigation when route lacks navigable entity")
+    func testWorkflowApplyPushRouteRefreshOnly() throws {
+        let route = PushNotificationRoute(
+            context: .pair(5),
+            eventType: "payment.created",
+            entity: PushNotificationEntity(rawType: "payment", id: 32)
+        )
+        var navigationTarget: String?
+        var refreshCount = 0
+
+        let handled = MoneyChatWorkflowSupport.applyPushRoute(
+            route,
+            expectedContext: .pair(5),
+            resolveNavigationTarget: { _, _ in nil },
+            navigate: { navigationTarget = $0 },
+            refresh: { refreshCount += 1 }
+        )
+
+        #expect(handled == true)
+        #expect(navigationTarget == nil)
+        #expect(refreshCount == 1)
+    }
+
+    @Test("navigation binding mirrors target presence and clears on dismiss")
+    func testDetailNavigationBinding() {
+        var target: String? = "expense-12"
+        let binding = MoneyChatNavigationSupport.detailNavigationBinding(
+            target: Binding(
+                get: { target },
+                set: { target = $0 }
+            )
+        )
+
+        #expect(binding.wrappedValue == true)
+        binding.wrappedValue = false
+        #expect(target == nil)
+        #expect(binding.wrappedValue == false)
+    }
+
+    @Test("created bundle dismiss refreshes and promotes pending bundle detail")
+    func testCreatedBundleDismissPromotion() {
+        var pendingCreatedBundleId: Int? = 42
+        var createdBundleDetailId: Int?
+        var showCreatedBundleDetail = false
+        var refreshCount = 0
+
+        let promotedId = MoneyChatNavigationSupport.handleCreatedBundleDismiss(
+            pendingCreatedBundleId: &pendingCreatedBundleId,
+            createdBundleDetailId: &createdBundleDetailId,
+            showCreatedBundleDetail: &showCreatedBundleDetail,
+            refresh: { refreshCount += 1 }
+        )
+
+        #expect(promotedId == 42)
+        #expect(refreshCount == 1)
+        #expect(pendingCreatedBundleId == nil)
+        #expect(createdBundleDetailId == 42)
+        #expect(showCreatedBundleDetail == true)
+    }
+
+    @Test("created bundle detail id clears only after navigation dismiss")
+    func testCreatedBundleDetailClearing() {
+        var createdBundleDetailId: Int? = 77
+        MoneyChatNavigationSupport.clearCreatedBundleDetailIfNeeded(
+            isPresented: true,
+            createdBundleDetailId: &createdBundleDetailId
+        )
+        #expect(createdBundleDetailId == 77)
+
+        MoneyChatNavigationSupport.clearCreatedBundleDetailIfNeeded(
+            isPresented: false,
+            createdBundleDetailId: &createdBundleDetailId
+        )
+        #expect(createdBundleDetailId == nil)
+    }
+
+    @Test("workflow submission helper refreshes only after success")
+    func testWorkflowSubmissionCompletion() {
+        var draft = "hello"
+        var pendingIntent: ChatIntent? = .empty
+        var showIntentSheet = true
+        var intentError: String?
+        var isSubmittingIntent = true
+        var refreshCount = 0
+
+        let success = MoneyChatWorkflowSupport.completeIntentSubmission(
+            .success,
+            draftMessage: &draft,
+            pendingIntent: &pendingIntent,
+            showIntentSheet: &showIntentSheet,
+            intentError: &intentError,
+            isSubmittingIntent: &isSubmittingIntent,
+            refreshOnSuccess: { refreshCount += 1 }
+        )
+
+        #expect(success == true)
+        #expect(refreshCount == 1)
+        #expect(draft.isEmpty)
+        #expect(pendingIntent == nil)
+        #expect(showIntentSheet == false)
+        #expect(isSubmittingIntent == false)
+
+        draft = "again"
+        pendingIntent = .empty
+        showIntentSheet = true
+        isSubmittingIntent = true
+
+        let failure = MoneyChatWorkflowSupport.completeIntentSubmission(
+            .failure("failed"),
+            draftMessage: &draft,
+            pendingIntent: &pendingIntent,
+            showIntentSheet: &showIntentSheet,
+            intentError: &intentError,
+            isSubmittingIntent: &isSubmittingIntent,
+            refreshOnSuccess: { refreshCount += 1 }
+        )
+
+        #expect(failure == false)
+        #expect(refreshCount == 1)
+        #expect(draft == "again")
+        #expect(pendingIntent != nil)
+        #expect(showIntentSheet == true)
+        #expect(intentError == "failed")
+        #expect(isSubmittingIntent == false)
+    }
+
     @Test("refresh helper runs content and target refresh closures")
     func testRefreshContentAndPayTargets() async {
         actor Probe {
@@ -1622,6 +2041,50 @@ struct MoneyChatSupportTests {
         )
         let snapshot = await probe.snapshot().sorted()
         #expect(snapshot == ["content", "targets"])
+    }
+
+    @Test("keyboard helpers read duration and visibility from notifications")
+    func testKeyboardHelpers() {
+        let visibleNotification = Notification(
+            name: UIResponder.keyboardWillShowNotification,
+            object: nil,
+            userInfo: [
+                UIResponder.keyboardAnimationDurationUserInfoKey: NSNumber(value: 0.4),
+                UIResponder.keyboardFrameEndUserInfoKey: CGRect(
+                    x: 0,
+                    y: UIScreen.main.bounds.height - 120,
+                    width: 320,
+                    height: 120
+                )
+            ]
+        )
+
+        #expect(
+            MoneyChatPresentationSupport.keyboardAnimationDuration(from: visibleNotification) == 0.4
+        )
+        #expect(
+            MoneyChatPresentationSupport.isKeyboardVisibleFromFrame(visibleNotification)
+        )
+
+        let hiddenNotification = Notification(
+            name: UIResponder.keyboardWillHideNotification,
+            object: nil,
+            userInfo: [
+                UIResponder.keyboardFrameEndUserInfoKey: CGRect(
+                    x: 0,
+                    y: UIScreen.main.bounds.height,
+                    width: 320,
+                    height: 120
+                )
+            ]
+        )
+
+        #expect(
+            MoneyChatPresentationSupport.keyboardAnimationDuration(from: hiddenNotification) == 0.25
+        )
+        #expect(
+            !MoneyChatPresentationSupport.isKeyboardVisibleFromFrame(hiddenNotification)
+        )
     }
 
     @Test("time label maps current date to localized today key")
@@ -1739,6 +2202,68 @@ struct MoneyChatSupportTests {
         let debtRequest = MoneyChatPaymentSupport.targetedPayRequest(for: debt, defaultAmount: 2_200)
         #expect(debtRequest.target == PayTarget(sourceType: .debt, sourceId: 27))
         #expect(debtRequest.defaultSourceCurrencyCode == "UZS")
+    }
+
+    @Test("display amount, currency, and targeted pay defaults helpers keep fallback semantics")
+    func testDisplayCurrencyAndTargetedPayDefaultsHelpers() throws {
+        let expense = try decodeExpense(
+            [
+                "id": 55,
+                "creator_id": 1,
+                "planned_amount": 7_000,
+                "total_paid": 8_500,
+                "obligations": [
+                    [
+                        "id": 1,
+                        "creditor_id": 1,
+                        "debtor_id": 2,
+                        "currency_code": "usd",
+                        "amount": 8_500
+                    ]
+                ]
+            ]
+        )
+        let debt = try decodeDebt(
+            [
+                "id": 66,
+                "borrower_id": 3,
+                "per_member_amount": "12.50",
+                "participants": [
+                    [
+                        "user_id": 3,
+                        "status": 1
+                    ],
+                    [
+                        "user_id": 9,
+                        "status": 1
+                    ]
+                ],
+                "obligations": [
+                    [
+                        "id": 1,
+                        "creditor_id": 8,
+                        "debtor_id": 3,
+                        "currency_code": "eur",
+                        "amount": 2_500
+                    ]
+                ]
+            ]
+        )
+
+        let defaults = MoneyChatPaymentSupport.targetedPayDefaults(
+            sourceType: .expense,
+            sourceId: 55,
+            defaultAmount: 8_500,
+            currencyCode: "USD"
+        )
+
+        #expect(MoneyChatPaymentSupport.expenseDisplayAmount(expense) == 8_500)
+        #expect(MoneyChatPaymentSupport.debtDisplayAmount(debt, fallbackAmount: 900) == 2_500)
+        #expect(MoneyChatPaymentSupport.expenseCurrencyCode(expense) == "USD")
+        #expect(MoneyChatPaymentSupport.debtCurrencyCode(debt) == "EUR")
+        #expect(defaults.target == PayTarget(sourceType: .expense, sourceId: 55))
+        #expect(defaults.defaultPayCurrencyCode == "USD")
+        #expect(defaults.defaultSourceCurrencyCode == "USD")
     }
 
     @Test("obligation math resolves currency and net amount")
@@ -1990,6 +2515,11 @@ struct MoneyChatSupportTests {
     private func decodePair(_ payload: [String: Any]) throws -> Pair {
         let data = try JSONSerialization.data(withJSONObject: payload)
         return try JSONDecoder().decode(Pair.self, from: data)
+    }
+
+    private func decodeGroup(_ payload: [String: Any]) throws -> AppGroup {
+        let data = try JSONSerialization.data(withJSONObject: payload)
+        return try JSONDecoder().decode(AppGroup.self, from: data)
     }
 
     private func decodeBundle(_ payload: [String: Any]) throws -> ExpenseBundle {

@@ -1,0 +1,271 @@
+import Foundation
+
+struct DomainMessageError: Error {
+    let message: String
+}
+
+struct DebtGroupCreateInput {
+    let title: String
+    let amountMinor: Int
+    let borrowerId: Int
+    let lenderIds: [Int]
+    let mode: DebtMode
+    let splitType: SplitType
+    let customAmountsByLenderId: [Int: String]
+    let currencyCode: String
+}
+
+struct DebtPairCreateInput {
+    let title: String
+    let amountMinor: Int
+    let mode: DebtMode
+    let currencyCode: String
+}
+
+enum DebtCreationSupport {
+    static func validateGroupInput(
+        title: String,
+        amount: String,
+        borrowerId: Int,
+        lenderIds: [Int],
+        mode: DebtMode,
+        splitType: SplitType,
+        customAmountsByLenderId: [Int: String],
+        currencyCode: String
+    ) -> Result<DebtGroupCreateInput, DomainMessageError> {
+        let normalizedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalizedAmountInput = amount.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalizedTitle.isEmpty, !normalizedAmountInput.isEmpty, !lenderIds.isEmpty else {
+            return .failure(DomainMessageError(message: "title_amount_lender_required".localized))
+        }
+
+        let sanitizedAmount = MoneyCodec.minorUnits(fromMajorString: normalizedAmountInput) ?? 0
+        guard sanitizedAmount > 0 else {
+            return .failure(DomainMessageError(message: "enter_valid_amount".localized))
+        }
+
+        let uniqueLenderIds = Array(Set(lenderIds.filter { $0 != borrowerId })).sorted()
+        guard !uniqueLenderIds.isEmpty else {
+            return .failure(DomainMessageError(message: "borrower_cannot_be_participant".localized))
+        }
+
+        switch splitType {
+        case .equal:
+            if sanitizedAmount < uniqueLenderIds.count {
+                return .failure(DomainMessageError(message: "amount_too_small_equal".localized))
+            }
+            if sanitizedAmount % uniqueLenderIds.count != 0 {
+                return .failure(DomainMessageError(message: "equal_split_divide_evenly".localized))
+            }
+        case .custom:
+            guard !customAmountsByLenderId.isEmpty else {
+                return .failure(DomainMessageError(message: "enter_custom_amounts".localized))
+            }
+
+            var filteredCustomAmounts: [Int: String] = [:]
+            var customSum = 0
+            for lenderId in uniqueLenderIds {
+                let cleaned = customAmountsByLenderId[lenderId]?
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                guard let cleaned,
+                      let parsed = MoneyCodec.minorUnits(fromMajorString: cleaned),
+                      parsed > 0 else {
+                    return .failure(DomainMessageError(message: "custom_amount_invalid".localized))
+                }
+                filteredCustomAmounts[lenderId] = cleaned
+                customSum += parsed
+            }
+
+            guard customSum == sanitizedAmount else {
+                return .failure(DomainMessageError(message: "custom_amounts_total_mismatch".localized))
+            }
+
+            return .success(
+                DebtGroupCreateInput(
+                    title: normalizedTitle,
+                    amountMinor: sanitizedAmount,
+                    borrowerId: borrowerId,
+                    lenderIds: uniqueLenderIds,
+                    mode: mode,
+                    splitType: splitType,
+                    customAmountsByLenderId: filteredCustomAmounts,
+                    currencyCode: MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS"
+                )
+            )
+        }
+
+        return .success(
+            DebtGroupCreateInput(
+                title: normalizedTitle,
+                amountMinor: sanitizedAmount,
+                borrowerId: borrowerId,
+                lenderIds: uniqueLenderIds,
+                mode: mode,
+                splitType: splitType,
+                customAmountsByLenderId: [:],
+                currencyCode: MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS"
+            )
+        )
+    }
+
+    static func validatePairInput(
+        title: String,
+        amount: String,
+        mode: DebtMode,
+        currencyCode: String
+    ) -> Result<DebtPairCreateInput, DomainMessageError> {
+        let normalizedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalizedAmountInput = amount.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalizedTitle.isEmpty, !normalizedAmountInput.isEmpty else {
+            return .failure(DomainMessageError(message: "title_amount_required".localized))
+        }
+
+        let sanitizedAmount = MoneyCodec.minorUnits(fromMajorString: normalizedAmountInput) ?? 0
+        guard sanitizedAmount > 0 else {
+            return .failure(DomainMessageError(message: "enter_valid_amount".localized))
+        }
+
+        return .success(
+            DebtPairCreateInput(
+                title: normalizedTitle,
+                amountMinor: sanitizedAmount,
+                mode: mode,
+                currencyCode: MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS"
+            )
+        )
+    }
+
+    static func buildGroupRequest(from input: DebtGroupCreateInput, note: String?) -> Encodable {
+        if input.splitType == .equal {
+            let count = input.lenderIds.count
+            let perMemberAmount = input.amountMinor / count
+            return CreateDebtEqualRequest(
+                title: input.title,
+                note: trimmedOptional(note),
+                borrowerId: input.borrowerId,
+                mode: input.mode.rawValue,
+                splitType: input.splitType.rawValue,
+                perMemberAmount: MoneyCodec.decimalString(fromMinorUnits: perMemberAmount),
+                currencyCode: input.currencyCode,
+                participants: input.lenderIds
+            )
+        }
+
+        let defaultSplit = distributeAmount(input.amountMinor, across: input.lenderIds)
+        let participants = input.lenderIds.map { userId in
+            let customMinorAmount = input.customAmountsByLenderId[userId]
+                .flatMap { MoneyCodec.minorUnits(fromMajorString: $0) }
+            let plannedAmount = max(customMinorAmount ?? defaultSplit[userId] ?? 0, 1)
+            return DebtPlannedParticipant(
+                userId: userId,
+                plannedAmount: MoneyCodec.decimalString(fromMinorUnits: plannedAmount)
+            )
+        }
+
+        return CreateDebtCustomRequest(
+            title: input.title,
+            note: trimmedOptional(note),
+            borrowerId: input.borrowerId,
+            mode: input.mode.rawValue,
+            splitType: input.splitType.rawValue,
+            currencyCode: input.currencyCode,
+            participants: participants
+        )
+    }
+
+    static func buildPairRequest(from input: DebtPairCreateInput, note: String?) -> CreatePairDebtRequest {
+        CreatePairDebtRequest(
+            title: input.title,
+            amount: MoneyCodec.decimalString(fromMinorUnits: input.amountMinor),
+            note: trimmedOptional(note),
+            currencyCode: input.currencyCode,
+            mode: input.mode.rawValue
+        )
+    }
+
+    static func trimmedOptional(_ value: String?) -> String? {
+        guard let value else { return nil }
+        let cleaned = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return cleaned.isEmpty ? nil : cleaned
+    }
+
+    private static func distributeAmount(_ amount: Int, across participantIds: [Int]) -> [Int: Int] {
+        guard !participantIds.isEmpty else { return [:] }
+        let base = amount / participantIds.count
+        let remainder = amount % participantIds.count
+        var result: [Int: Int] = [:]
+        for (index, userId) in participantIds.enumerated() {
+            result[userId] = base + (index < remainder ? 1 : 0)
+        }
+        return result
+    }
+}
+
+private struct CreateDebtEqualRequest: Encodable {
+    let title: String
+    let note: String?
+    let borrowerId: Int
+    let mode: Int
+    let splitType: Int
+    let perMemberAmount: String
+    let currencyCode: String
+    let participants: [Int]
+
+    enum CodingKeys: String, CodingKey {
+        case title, note, mode, participants
+        case borrowerId = "borrower_id"
+        case splitType = "split_type"
+        case perMemberAmount = "per_member_amount"
+        case currencyCode = "currency_code"
+    }
+}
+
+private struct DebtPlannedParticipant: Encodable {
+    let userId: Int
+    let plannedAmount: String
+
+    enum CodingKeys: String, CodingKey {
+        case userId = "user_id"
+        case plannedAmount = "planned_amount"
+    }
+}
+
+private struct CreateDebtCustomRequest: Encodable {
+    let title: String
+    let note: String?
+    let borrowerId: Int
+    let mode: Int
+    let splitType: Int
+    let currencyCode: String
+    let participants: [DebtPlannedParticipant]
+
+    enum CodingKeys: String, CodingKey {
+        case title, note, mode, participants
+        case borrowerId = "borrower_id"
+        case splitType = "split_type"
+        case currencyCode = "currency_code"
+    }
+}
+
+struct CreatePairDebtRequest: Codable {
+    let title: String
+    let amount: String
+    let note: String?
+    let currencyCode: String
+    let mode: Int
+
+    enum CodingKeys: String, CodingKey {
+        case title, amount, note, mode
+        case currencyCode = "currency_code"
+    }
+}
+
+struct DebtCancellationRequest: Encodable {
+    let reasonCode: String
+    let reasonNote: String?
+
+    enum CodingKeys: String, CodingKey {
+        case reasonCode = "reason_code"
+        case reasonNote = "reason_note"
+    }
+}

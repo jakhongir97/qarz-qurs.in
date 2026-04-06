@@ -4,27 +4,34 @@ import SwiftUI
 
 class LocalizationManager: ObservableObject {
     static let shared = LocalizationManager()
-    
+    private let defaults: UserDefaults
+    private let bundle: Bundle
+
     @Published var language: Language {
         didSet {
-            UserDefaults.standard.set(language.rawValue, forKey: AppPreferenceKey.appLanguage)
+            defaults.set(language.rawValue, forKey: AppPreferenceKey.appLanguage)
         }
     }
-    
-    init() {
-        if let savedLanguage = UserDefaults.standard.string(forKey: AppPreferenceKey.appLanguage),
+
+    init(
+        defaults: UserDefaults = .standard,
+        bundle: Bundle = .main
+    ) {
+        self.defaults = defaults
+        self.bundle = bundle
+
+        if let savedLanguage = defaults.string(forKey: AppPreferenceKey.appLanguage),
            let lang = Language(rawValue: savedLanguage) {
             self.language = lang
         } else {
-            // Default to English
             self.language = .english
         }
     }
-    
+
     enum Language: String, CaseIterable {
         case english = "en"
         case uzbek = "uz"
-        
+
         var displayName: String {
             switch self {
             case .english: return "English"
@@ -32,33 +39,44 @@ class LocalizationManager: ObservableObject {
             }
         }
     }
+
+    func localized(_ key: String) -> String {
+        localized(key: key, language: language.rawValue)
+    }
+
+    private func localized(key: String, language: String) -> String {
+        guard let path = bundle.path(forResource: language, ofType: "lproj"),
+              let languageBundle = Bundle(path: path) else {
+            return englishFallback(forKey: key)
+        }
+
+        let localizedValue = NSLocalizedString(
+            key,
+            tableName: nil,
+            bundle: languageBundle,
+            value: key,
+            comment: ""
+        )
+        if localizedValue != key {
+            return localizedValue
+        }
+
+        return englishFallback(forKey: key)
+    }
+
+    private func englishFallback(forKey key: String) -> String {
+        guard let enPath = bundle.path(forResource: Language.english.rawValue, ofType: "lproj"),
+              let enBundle = Bundle(path: enPath) else {
+            return key
+        }
+
+        return NSLocalizedString(key, tableName: nil, bundle: enBundle, value: key, comment: "")
+    }
 }
 
 // Extension to help with string localization
 extension String {
     var localized: String {
-        let language = LocalizationManager.shared.language.rawValue
-
-        guard let path = Bundle.main.path(forResource: language, ofType: "lproj"),
-              let bundle = Bundle(path: path) else {
-            return englishFallback(forKey: self)
-        }
-
-        let localizedValue = NSLocalizedString(self, tableName: nil, bundle: bundle, value: self, comment: "")
-        if localizedValue != self {
-            return localizedValue
-        }
-
-        return englishFallback(forKey: self)
-    }
-
-    private func englishFallback(forKey key: String) -> String {
-        guard let enPath = Bundle.main.path(forResource: "en", ofType: "lproj"),
-              let enBundle = Bundle(path: enPath) else {
-            return key
-        }
-
-        let englishValue = NSLocalizedString(key, tableName: nil, bundle: enBundle, value: key, comment: "")
-        return englishValue
+        LocalizationManager.shared.localized(self)
     }
 }

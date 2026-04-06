@@ -154,7 +154,7 @@ private struct RootView: View {
     }
 
     private var shouldShowMainTabs: Bool {
-        shouldForceMainTabsInDebug || (appState.isLoggedIn && appState.isOnboardingComplete)
+        shouldForceMainTabsInDebug || appState.shouldShowMainTabs
     }
 
 #if DEBUG
@@ -200,7 +200,7 @@ private struct RootView: View {
             if showLaunch {
                 LaunchAnimationView(
                     heroTargetFrame: $toolbarLogoFrame,
-                    heroEnabled: appState.isLoggedIn && appState.isOnboardingComplete,
+                    heroEnabled: appState.requiresAuthenticatedSession,
                     onFinished: {
                         // remove overlay after it fades out
                         appState.isLaunchHeroActive = false
@@ -221,7 +221,7 @@ private struct RootView: View {
             appState.isLaunchHeroActive = showLaunch
             appState.refreshContactsSyncReminder()
             appLockManager.prepareAtLaunch(
-                isLoggedIn: appState.isLoggedIn,
+                isLoggedIn: appState.requiresAuthenticatedSession,
                 isFaceIDEnabled: isFaceIDEnabled
             )
             triggerUnlockIfNeeded()
@@ -229,14 +229,14 @@ private struct RootView: View {
         .onChange(of: scenePhase) { phase in
             appLockManager.handleScenePhaseChange(
                 phase,
-                isLoggedIn: appState.isLoggedIn,
+                isLoggedIn: appState.requiresAuthenticatedSession,
                 isFaceIDEnabled: isFaceIDEnabled
             )
             if phase == .active {
                 triggerUnlockIfNeeded()
             }
         }
-        .onChange(of: appState.isLoggedIn) { isLoggedIn in
+        .onChange(of: appState.requiresAuthenticatedSession) { isLoggedIn in
             appLockManager.handleSessionChange(
                 isLoggedIn: isLoggedIn,
                 isFaceIDEnabled: isFaceIDEnabled
@@ -246,7 +246,7 @@ private struct RootView: View {
         .onChange(of: isFaceIDEnabled) { enabled in
             appLockManager.handleFaceIDPreferenceChange(
                 isFaceIDEnabled: enabled,
-                isLoggedIn: appState.isLoggedIn
+                isLoggedIn: appState.requiresAuthenticatedSession
             )
             triggerUnlockIfNeeded()
         }
@@ -261,8 +261,7 @@ private struct RootView: View {
     private func triggerUnlockIfNeeded() {
         guard !showLaunch else { return }
         guard scenePhase == .active else { return }
-        guard appState.isLoggedIn else { return }
-        guard appState.isOnboardingComplete else { return }
+        guard appState.requiresAuthenticatedSession else { return }
         guard isFaceIDEnabled else { return }
         guard appLockManager.isLocked else { return }
 

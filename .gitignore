@@ -1,1 +1,10 @@
 Qarz-Qurs.xcodeproj
+.DS_Store
+.venv/
+DerivedData/
+build/
+output/
+tmp/
+*.xcresult
+build*.log
+scripts/__pycache__/

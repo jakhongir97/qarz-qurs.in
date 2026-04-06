@@ -6,8 +6,6 @@ import SwiftUI
 class AuthViewModel: ObservableObject {
     private let apiClient: APIClient
     private let tokenStore: SessionTokenStore
-    private let defaults: UserDefaults
-    private let onboardingStepKey = "auth_onboarding_step"
     
     @Published var phone: String = ""
     @Published var otpCode: String = ""
@@ -25,38 +23,32 @@ class AuthViewModel: ObservableObject {
     ) {
         self.apiClient = apiClient
         self.tokenStore = tokenStore
-        self.defaults = defaults
-        let savedStep = defaults.integer(forKey: onboardingStepKey)
-        if (1...4).contains(savedStep), savedStep != 0 {
-            currentStep = savedStep
-        }
     }
 
     func go(to step: Int) {
         let normalizedStep = min(max(step, 1), 4)
         navDirection = (normalizedStep >= currentStep) ? .forward : .back
         currentStep = normalizedStep
-        defaults.set(normalizedStep, forKey: onboardingStepKey)
     }
 
     func goNext() { go(to: currentStep + 1) }
     func goBack() { go(to: currentStep - 1) }
 
     func bootstrap(appState: AppState) {
-        if appState.isLoggedIn && !appState.isOnboardingComplete {
-            let savedStep = defaults.integer(forKey: onboardingStepKey)
-            let resumeStep = (3...4).contains(savedStep) ? savedStep : 3
+        switch appState.sessionState {
+        case let .onboarding(resumeStep, _):
             if currentStep != resumeStep {
                 go(to: resumeStep)
             }
-        } else if !appState.isLoggedIn {
-            defaults.removeObject(forKey: onboardingStepKey)
+        case .signedOut:
             navDirection = .back
             currentStep = 1
             phone = ""
             otpCode = ""
             fullName = ""
             errorMessage = nil
+        case .authenticated:
+            break
         }
     }
     
@@ -156,20 +148,19 @@ class AuthViewModel: ObservableObject {
             
             isLoading = false
 
-            tokenStore.saveToken(response.token)
-            await MainActor.run {
-                appState.currentUser = response.user
-                appState.markOnboardingIncomplete(resumeStep: 3)
-            }
-
             let hasName = response.user.firstName?.isEmpty == false || response.user.lastName?.isEmpty == false
+            let resumeStep = hasName ? 4 : 3
+            await MainActor.run {
+                appState.beginOnboardingSession(
+                    token: response.token,
+                    user: response.user,
+                    resumeStep: resumeStep
+                )
+            }
             Analytics.track("auth_otp_verified", properties: ["has_name": hasName ? "true" : "false"])
 
             if hasName {
                 fullName = response.user.fullName
-                await MainActor.run {
-                    appState.markOnboardingStep(4)
-                }
                 withAnimation {
                     go(to: 4)
                 }
@@ -217,7 +208,7 @@ class AuthViewModel: ObservableObject {
             
             isLoading = false
             await MainActor.run {
-                appState.currentUser = response.data
+                appState.updateSessionUser(response.data)
                 appState.markOnboardingStep(4)
             }
             Analytics.track("auth_profile_updated")
@@ -239,7 +230,7 @@ class AuthViewModel: ObservableObject {
             let user: User = try await apiClient.request(.me)
             isLoading = false
             await MainActor.run {
-                appState.currentUser = user
+                appState.updateSessionUser(user)
                 appState.markOnboardingStep(4)
             }
             Analytics.track("auth_profile_skipped")

@@ -109,49 +109,23 @@ class ExpensesViewModel: ObservableObject {
         bundleId: Int? = nil,
         currencyCode: String = "UZS"
     ) async -> Bool {
-        let normalizedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let normalizedAmountInput = amount.trimmingCharacters(in: .whitespacesAndNewlines)
-        let sanitizedAmount = MoneyCodec.minorUnits(fromMajorString: normalizedAmountInput) ?? 0
-        guard !normalizedTitle.isEmpty, !normalizedAmountInput.isEmpty else {
-            errorMessage = "title_amount_required".localized
+        let input: ExpenseCreateInput
+        switch ExpenseCreationSupport.validateInput(
+            scope: scope,
+            title: title,
+            amount: amount,
+            splitType: splitType,
+            participants: participants,
+            customSharesByUserId: customSharesByUserId,
+            bundleId: bundleId,
+            currencyCode: currencyCode
+        ) {
+        case .success(let resolvedInput):
+            input = resolvedInput
+        case .failure(let error):
+            errorMessage = error.message
             return false
         }
-        guard sanitizedAmount > 0 else {
-            errorMessage = "enter_valid_amount".localized
-            return false
-        }
-
-        let uniqueParticipants = Array(Set(participants)).sorted()
-
-        if case .group = scope, uniqueParticipants.isEmpty {
-            errorMessage = "select_participant".localized
-            return false
-        }
-
-        var customSharesMinorByUserId: [Int: Int] = [:]
-        if splitType == .custom {
-            guard !customSharesByUserId.isEmpty else {
-                errorMessage = "enter_custom_shares".localized
-                return false
-            }
-            for participantId in uniqueParticipants {
-                guard let raw = customSharesByUserId[participantId],
-                      let parsed = MoneyCodec.minorUnits(fromMajorString: raw),
-                      parsed > 0 else {
-                    errorMessage = "custom_share_invalid".localized
-                    return false
-                }
-                customSharesMinorByUserId[participantId] = parsed
-            }
-
-            let customTotal = customSharesMinorByUserId.values.reduce(0, +)
-            guard customTotal == sanitizedAmount else {
-                errorMessage = "error_custom_shares_total".localized
-                return false
-            }
-        }
-
-        let normalizedCurrencyCode = MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS"
 
         isLoading = true
         errorMessage = nil
@@ -160,15 +134,7 @@ class ExpensesViewModel: ObservableObject {
             var createdExpenseId: Int?
             switch scope {
             case .group(let groupId):
-                let request = buildGroupExpenseRequest(
-                    title: normalizedTitle,
-                    amount: sanitizedAmount,
-                    splitType: splitType,
-                    participants: uniqueParticipants,
-                    customSharesMinorByUserId: customSharesMinorByUserId,
-                    bundleId: bundleId,
-                    currencyCode: normalizedCurrencyCode
-                )
+                let request = ExpenseCreationSupport.buildGroupRequest(from: input)
                 let response: ExpensePayloadResponse = try await apiClient.request(
                     .createExpense(groupId: groupId),
                     method: "POST",
@@ -176,33 +142,29 @@ class ExpensesViewModel: ObservableObject {
                 )
                 createdExpenseId = response.data.id
             case .pair(let pairId):
-                let request = try await buildPairExpenseRequest(
-                    pairId: pairId,
-                    title: normalizedTitle,
-                    amount: sanitizedAmount,
-                    splitType: splitType,
-                    participants: uniqueParticipants,
-                    customSharesMinorByUserId: customSharesMinorByUserId,
-                    currencyCode: normalizedCurrencyCode
-                )
+                let pairUsers = input.splitType == .custom ? try await fetchPairUsers(pairId: pairId) : []
+                let request = try ExpenseCreationSupport.buildPairRequest(from: input, pairUsers: pairUsers)
                 try await apiClient.requestVoid(.createPairExpense(pairId: pairId), method: "POST", body: request)
             }
 
             if case .group = scope,
                let createdExpenseId {
-                participantOverridesByExpenseId[createdExpenseId] = uniqueParticipants
+                participantOverridesByExpenseId[createdExpenseId] = input.participants
             }
 
             await fetchExpenses()
             if case .group = scope,
-               createdExpenseId == nil {
-                registerParticipantOverrideIfNeeded(
-                    requestedParticipants: uniqueParticipants,
-                    title: normalizedTitle,
-                    plannedAmount: sanitizedAmount,
-                    splitType: splitType,
-                    currencyCode: normalizedCurrencyCode
-                )
+               createdExpenseId == nil,
+               let overrideMatch = ExpenseCreationSupport.resolveParticipantOverride(
+                    expenses: expenses,
+                    requestedParticipants: input.participants,
+                    title: input.title,
+                    plannedAmount: input.amountMinor,
+                    splitType: input.splitType,
+                    currencyCode: input.currencyCode,
+                    iso8601Formatter: iso8601Formatter
+               ) {
+                participantOverridesByExpenseId[overrideMatch.expenseId] = overrideMatch.participantIds
             }
             isLoading = false
             return true
@@ -249,112 +211,11 @@ class ExpensesViewModel: ObservableObject {
         }
     }
 
-    private func buildGroupExpenseRequest(
-        title: String,
-        amount: Int,
-        splitType: SplitType,
-        participants: [Int],
-        customSharesMinorByUserId: [Int: Int],
-        bundleId: Int?,
-        currencyCode: String
-    ) -> Encodable {
-        if splitType == .custom {
-            let shareParticipants: [ExpenseShareParticipant] = participants.sorted().compactMap { participantId in
-                guard let shareMinor = customSharesMinorByUserId[participantId] else { return nil }
-                return ExpenseShareParticipant(
-                    userId: participantId,
-                    shareAmount: MoneyCodec.decimalString(fromMinorUnits: shareMinor)
-                )
-            }
-            return CreateExpenseCustomRequest(
-                title: title,
-                note: nil,
-                plannedAmount: MoneyCodec.decimalString(fromMinorUnits: amount),
-                currencyCode: currencyCode,
-                splitType: splitType.rawValue,
-                participants: shareParticipants,
-                bundleId: bundleId
-            )
-        }
-
-        return CreateExpenseEqualRequest(
-            title: title,
-            note: nil,
-            plannedAmount: MoneyCodec.decimalString(fromMinorUnits: amount),
-            currencyCode: currencyCode,
-            splitType: splitType.rawValue,
-            participants: participants,
-            bundleId: bundleId
-        )
-    }
-
-    private func registerParticipantOverrideIfNeeded(
-        requestedParticipants: [Int],
-        title: String,
-        plannedAmount: Int,
-        splitType: SplitType,
-        currencyCode: String
-    ) {
-        guard case .group = scope else { return }
-
-        let normalizedRequested = Array(Set(requestedParticipants)).sorted()
-        guard !normalizedRequested.isEmpty else { return }
-
-        let normalizedTitle = title
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
-        let normalizedCurrency = MoneyCodec.normalizedCurrencyCode(currencyCode)
-
-        let candidate = expenses
-            .filter { expense in
-                guard expense.splitType == splitType else { return false }
-                guard expense.plannedAmount == plannedAmount else { return false }
-                guard expense.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == normalizedTitle else {
-                    return false
-                }
-                if let normalizedCurrency {
-                    return MoneyCodec.normalizedCurrencyCode(expense.currencyCode) == normalizedCurrency
-                }
-                return true
-            }
-            .sorted { lhs, rhs in
-                let lhsDate = isoDate(from: lhs.createdAt)
-                let rhsDate = isoDate(from: rhs.createdAt)
-                if let lhsDate, let rhsDate, lhsDate != rhsDate {
-                    return lhsDate > rhsDate
-                }
-                return lhs.id > rhs.id
-            }
-            .first
-
-        guard let candidate else { return }
-
-        let decodedIds = Set(candidate.participants?.map(\.userId) ?? [])
-        let requestedSet = Set(normalizedRequested)
-        if decodedIds.isSuperset(of: requestedSet) {
-            participantOverridesByExpenseId.removeValue(forKey: candidate.id)
-            return
-        }
-
-        participantOverridesByExpenseId[candidate.id] = normalizedRequested
-    }
-
     private func pruneParticipantOverrides() {
-        guard !participantOverridesByExpenseId.isEmpty else { return }
-
-        let decodedParticipantsByExpenseId = Dictionary(uniqueKeysWithValues: expenses.map { expense in
-            (expense.id, Set(expense.participants?.map(\.userId) ?? []))
-        })
-
-        participantOverridesByExpenseId = participantOverridesByExpenseId.filter { expenseId, overrideIds in
-            guard let decodedIds = decodedParticipantsByExpenseId[expenseId] else { return false }
-            return decodedIds.isEmpty || !decodedIds.isSuperset(of: Set(overrideIds))
-        }
-    }
-
-    private func isoDate(from value: String?) -> Date? {
-        guard let value, !value.isEmpty else { return nil }
-        return iso8601Formatter.date(from: value)
+        participantOverridesByExpenseId = ExpenseCreationSupport.prunedParticipantOverrides(
+            overrides: participantOverridesByExpenseId,
+            expenses: expenses
+        )
     }
 
     func fetchGroupMembers() async throws -> [GroupMember] {
@@ -366,128 +227,18 @@ class ExpensesViewModel: ObservableObject {
     func fetchPairParticipants() async -> [PairUser] {
         guard case .pair(let pairId) = scope else { return [] }
         do {
-            let pairResponse: PairEnvelope = try await apiClient.request(.pair(id: pairId))
-            return pairResponse.pair.users ?? []
+            return try await fetchPairUsers(pairId: pairId)
         } catch {
             errorMessage = error.localizedDescription
             return []
         }
     }
 
-    private func buildPairExpenseRequest(
-        pairId: Int,
-        title: String,
-        amount: Int,
-        splitType: SplitType,
-        participants: [Int],
-        customSharesMinorByUserId: [Int: Int],
-        currencyCode: String
-    ) async throws -> Encodable {
-        if splitType == .equal {
-            return CreatePairExpenseRequest(
-                title: title,
-                amount: MoneyCodec.decimalString(fromMinorUnits: amount),
-                note: nil,
-                currencyCode: currencyCode,
-                splitType: splitType.rawValue
-            )
-        }
-
+    private func fetchPairUsers(pairId: Int) async throws -> [PairUser] {
         let pairResponse: PairEnvelope = try await apiClient.request(.pair(id: pairId))
-        let userIds = Array(Set((pairResponse.pair.users ?? []).map(\.id))).sorted()
-        let pairUsers = (pairResponse.pair.users ?? []).reduce((PairUser?, PairUser?)(nil, nil)) { (acc, user) in
-            if acc.0 == nil { return (user, acc.1) }
-            if acc.1 == nil { return (acc.0, user) }
-            return acc
-        }
-        guard let u1 = pairUsers.0, let u2 = pairUsers.1 else {
-            throw NSError(
-                domain: "ExpensesViewModel",
-                code: 400,
-                userInfo: [NSLocalizedDescriptionKey: "pair_split_both".localized]
-            )
-        }
-        
-        let shares: [Int: Int]
-        if customSharesMinorByUserId.isEmpty {
-            shares = distributeAmount(amount, across: userIds)
-        } else {
-            guard customSharesMinorByUserId.keys.contains(u1.id) && customSharesMinorByUserId.keys.contains(u2.id) else {
-                throw NSError(
-                    domain: "ExpensesViewModel",
-                    code: 400,
-                    userInfo: [NSLocalizedDescriptionKey: "pair_split_inclusive".localized]
-                )
-            }
-            
-            var parsed: [Int: Int] = [:]
-            var totalCustom = 0
-            for (uid, val) in customSharesMinorByUserId {
-                guard val > 0 else {
-                    throw NSError(
-                        domain: "ExpensesViewModel",
-                        code: 400,
-                        userInfo: [NSLocalizedDescriptionKey: "custom_share_invalid".localized]
-                    )
-                }
-                parsed[uid] = val
-                totalCustom += val
-            }
-            if totalCustom != amount {
-                throw NSError(
-                    domain: "ExpensesViewModel",
-                    code: 400,
-                    userInfo: [NSLocalizedDescriptionKey: "custom_share_sum_mismatch".localized]
-                )
-            }
-            shares = parsed
-        }
-
-        let shareParticipants = userIds.map {
-            ExpenseShareParticipant(
-                userId: $0,
-                shareAmount: MoneyCodec.decimalString(fromMinorUnits: shares[$0] ?? 0)
-            )
-        }
-
-        return CreatePairExpenseCustomRequest(
-                title: title,
-                amount: MoneyCodec.decimalString(fromMinorUnits: amount),
-                note: nil,
-                currencyCode: currencyCode,
-                splitType: splitType.rawValue,
-                participants: shareParticipants
-            )
+        return pairResponse.pair.users ?? []
     }
 
-    private func distributeAmount(_ amount: Int, across participants: [Int]) -> [Int: Int] {
-        guard !participants.isEmpty else { return [:] }
-        let base = amount / participants.count
-        let remainder = amount % participants.count
-        var result: [Int: Int] = [:]
-        for (index, userId) in participants.enumerated() {
-            result[userId] = base + (index < remainder ? 1 : 0)
-        }
-        return result
-    }
-
-}
-
-private struct ExpensePayloadResponse: Decodable {
-    let data: Expense
-
-    private enum CodingKeys: String, CodingKey {
-        case data
-    }
-
-    init(from decoder: Decoder) throws {
-        if let container = try? decoder.container(keyedBy: CodingKeys.self),
-           container.contains(.data) {
-            data = try container.decode(Expense.self, forKey: .data)
-        } else {
-            data = try Expense(from: decoder)
-        }
-    }
 }
 
 #if DEBUG
@@ -505,78 +256,3 @@ extension ExpensesViewModel {
     }
 }
 #endif
-
-private struct CreateExpenseEqualRequest: Encodable {
-    let title: String
-    let note: String?
-    let plannedAmount: String
-    let currencyCode: String
-    let splitType: Int
-    let participants: [Int]
-    let bundleId: Int?
-
-    enum CodingKeys: String, CodingKey {
-        case title, note, participants
-        case plannedAmount = "planned_amount"
-        case currencyCode = "currency_code"
-        case splitType = "split_type"
-        case bundleId = "bundle_id"
-    }
-}
-
-private struct ExpenseShareParticipant: Encodable {
-    let userId: Int
-    let shareAmount: String
-
-    enum CodingKeys: String, CodingKey {
-        case userId = "user_id"
-        case shareAmount = "share_amount"
-    }
-}
-
-private struct CreateExpenseCustomRequest: Encodable {
-    let title: String
-    let note: String?
-    let plannedAmount: String
-    let currencyCode: String
-    let splitType: Int
-    let participants: [ExpenseShareParticipant]
-    let bundleId: Int?
-
-    enum CodingKeys: String, CodingKey {
-        case title, note, participants
-        case plannedAmount = "planned_amount"
-        case currencyCode = "currency_code"
-        case splitType = "split_type"
-        case bundleId = "bundle_id"
-    }
-}
-
-private struct CreatePairExpenseRequest: Encodable {
-    let title: String
-    let amount: String
-    let note: String?
-    let currencyCode: String
-    let splitType: Int
-
-    enum CodingKeys: String, CodingKey {
-        case title, amount, note
-        case currencyCode = "currency_code"
-        case splitType = "split_type"
-    }
-}
-
-private struct CreatePairExpenseCustomRequest: Encodable {
-    let title: String
-    let amount: String
-    let note: String?
-    let currencyCode: String
-    let splitType: Int
-    let participants: [ExpenseShareParticipant]
-
-    enum CodingKeys: String, CodingKey {
-        case title, amount, note, participants
-        case currencyCode = "currency_code"
-        case splitType = "split_type"
-    }
-}

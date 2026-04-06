@@ -1,5 +1,98 @@
 import Foundation
 
+struct PayTargetOption: Identifiable, Hashable {
+    let sourceType: ObligationSourceType
+    let sourceId: Int
+    let title: String
+    let subtitle: String?
+    let remainingAmount: Int
+    let createdAt: String?
+
+    var id: String { "\(sourceType.rawValue)-\(sourceId)" }
+
+    var target: PayTarget {
+        PayTarget(sourceType: sourceType, sourceId: sourceId)
+    }
+}
+
+struct PayOperationInput: Hashable {
+    let scope: ScopeContext
+    let amount: Int?
+    let mode: PayMode
+    let target: PayTarget?
+    let payCurrencyCode: String?
+    let sourceCurrencyCode: String?
+    let settlementStrategy: SettlementStrategy
+
+    var scopeType: PayScopeType {
+        PayScopeType(scope: scope)
+    }
+
+    var scopeId: Int {
+        scope.id
+    }
+
+    func makePreviewRequest() -> UnifiedPayPreviewRequest {
+        UnifiedPayPreviewRequest(
+            scopeType: scopeType,
+            scopeId: scopeId,
+            amount: amount,
+            mode: mode,
+            target: target,
+            payCurrencyCode: payCurrencyCode,
+            sourceCurrencyCode: sourceCurrencyCode,
+            settlementStrategy: settlementStrategy
+        )
+    }
+
+    func makeExecuteRequest(
+        paymentChannel: PaymentChannel,
+        idempotencyKey: String
+    ) -> UnifiedPayExecuteRequest {
+        UnifiedPayExecuteRequest(
+            scopeType: scopeType,
+            scopeId: scopeId,
+            amount: amount,
+            mode: mode,
+            target: target,
+            payCurrencyCode: payCurrencyCode,
+            sourceCurrencyCode: sourceCurrencyCode,
+            settlementStrategy: settlementStrategy,
+            paymentChannel: paymentChannel,
+            idempotencyKey: idempotencyKey
+        )
+    }
+
+    func makePaymentIntentRequest(method: ExternalPaymentMethod) -> PaymentIntentRequest? {
+        guard let amount else { return nil }
+        return PaymentIntentRequest(
+            method: method,
+            scopeType: scopeType,
+            scopeId: scopeId,
+            amount: amount,
+            mode: mode,
+            target: target,
+            payCurrencyCode: payCurrencyCode,
+            sourceCurrencyCode: sourceCurrencyCode,
+            settlementStrategy: settlementStrategy
+        )
+    }
+
+    func makeLegacyApplePayIntentRequest() -> ApplePayIntentRequest? {
+        guard let amount else { return nil }
+        return ApplePayIntentRequest(
+            scopeType: scopeType,
+            scopeId: scopeId,
+            amount: amount,
+            mode: mode,
+            target: target,
+            payCurrencyCode: payCurrencyCode,
+            sourceCurrencyCode: sourceCurrencyCode,
+            settlementStrategy: settlementStrategy
+        )
+    }
+}
+
 struct ExecuteRequestFingerprint: Hashable {
     let scope: ScopeContext
     let amount: Int?
@@ -9,6 +102,21 @@ struct ExecuteRequestFingerprint: Hashable {
     let sourceCurrencyCode: String?
     let settlementStrategy: SettlementStrategy
     let paymentChannel: PaymentChannel
+}
+
+extension ExecuteRequestFingerprint {
+    init(input: PayOperationInput, paymentChannel: PaymentChannel) {
+        self.init(
+            scope: input.scope,
+            amount: input.amount,
+            mode: input.mode,
+            target: input.target,
+            payCurrencyCode: input.payCurrencyCode,
+            sourceCurrencyCode: input.sourceCurrencyCode,
+            settlementStrategy: input.settlementStrategy,
+            paymentChannel: paymentChannel
+        )
+    }
 }
 
 struct ExecuteIdempotencyStore {
@@ -30,6 +138,80 @@ struct ExecuteIdempotencyStore {
     mutating func clear() {
         pendingRequestFingerprint = nil
         pendingIdempotencyKey = nil
+    }
+}
+
+enum PayAnalyticsSupport {
+    static func previewSuccessProperties(
+        input: PayOperationInput,
+        preview: PayPreviewResult
+    ) -> [String: String] {
+        properties(
+            base: [
+                "mode": input.mode.rawValue,
+                "allocations": "\(preview.allocations.count)",
+                "settlement_strategy": input.settlementStrategy.rawValue
+            ],
+            fxRate: preview.fxRate
+        )
+    }
+
+    static func previewFailureProperties(input: PayOperationInput) -> [String: String] {
+        properties(
+            base: [
+                "mode": input.mode.rawValue,
+                "settlement_strategy": input.settlementStrategy.rawValue
+            ],
+            fxRate: nil
+        )
+    }
+
+    static func executionProperties(
+        input: PayOperationInput,
+        paymentChannel: PaymentChannel,
+        fxRate: String?
+    ) -> [String: String] {
+        properties(
+            base: [
+                "mode": input.mode.rawValue,
+                "settlement_strategy": input.settlementStrategy.rawValue,
+                "payment_channel": paymentChannel.rawValue
+            ],
+            fxRate: fxRate
+        )
+    }
+
+    static func externalIntentProperties(
+        method: ExternalPaymentMethod,
+        settlementStrategy: SettlementStrategy,
+        fxRate: String?
+    ) -> [String: String] {
+        properties(
+            base: [
+                "method": method.rawValue,
+                "settlement_strategy": settlementStrategy.rawValue
+            ],
+            fxRate: fxRate
+        )
+    }
+
+    private static func properties(
+        base: [String: String],
+        fxRate: String?
+    ) -> [String: String] {
+        let normalizedRate = fxRate?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .nonEmpty
+
+        var properties = base
+        properties["fx_locked"] = normalizedRate == nil ? "false" : "true"
+        properties["fx_provider"] = "unknown"
+
+        if let normalizedRate {
+            properties["fx_rate"] = normalizedRate
+        }
+
+        return properties
     }
 }
 
@@ -128,5 +310,11 @@ enum ExternalIntentEndpointSupport {
         method _: ExternalPaymentMethod?
     ) -> APIEndpoints.Path {
         .paymentIntent(paymentId: paymentId)
+    }
+}
+
+private extension String {
+    var nonEmpty: String? {
+        isEmpty ? nil : self
     }
 }

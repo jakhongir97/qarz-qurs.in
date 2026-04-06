@@ -9,26 +9,21 @@ struct CreatePairDebtView: View {
     @AppStorage(AppPreferenceKey.supportedCurrencyCodes)
     private var supportedCurrencyCodesStorage = AppPreferenceDefaults.supportedCurrencyCodes
 
-    @State private var title = ""
-    @State private var amount = ""
-    @State private var currencyCode: String = CurrencyPreferences.defaultSelectionFromDefaults()
-    @State private var mode: DebtMode = .repayExact
+    @State private var draft = CreatePairDebtDraft()
     @State private var showDiscardDialog = false
 
     private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
 
     private var isFormValid: Bool {
-        !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && (MoneyCodec.minorUnits(fromMajorString: amount) ?? 0) > 0
+        draft.isFormValid
     }
 
     private var currencyOptions: [String] {
-        CurrencyPreferences.parseSupportedCodes(supportedCurrencyCodesStorage)
+        CurrencySelectionSupport.options(from: supportedCurrencyCodesStorage)
     }
 
     private var hasUnsavedChanges: Bool {
-        !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
-        !amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        draft.hasUnsavedChanges
     }
 
     var body: some View {
@@ -68,13 +63,13 @@ struct CreatePairDebtView: View {
                             pairDraftField(
                                 title: "title".localized,
                                 placeholder: "placeholder_borrowed_rent".localized,
-                                text: $title
+                                text: $draft.title
                             )
 
                             pairDraftField(
                                 title: "label_amount".localized,
                                 placeholder: "0",
-                                text: $amount,
+                                text: $draft.amount,
                                 keyboard: .decimalPad,
                                 showCurrency: true
                             )
@@ -95,7 +90,7 @@ struct CreatePairDebtView: View {
                                     .font(.system(size: 12, weight: .semibold))
                                     .foregroundStyle(palette.textSecondary)
 
-                                Picker("mode".localized, selection: $mode) {
+                                Picker("mode".localized, selection: $draft.mode) {
                                     ForEach(DebtMode.allCases, id: \.self) { option in
                                         Text(option.title).tag(option)
                                     }
@@ -126,11 +121,15 @@ struct CreatePairDebtView: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 Button {
                     Task {
+                        guard let submission = draft.submission() else {
+                            return
+                        }
+
                         if await viewModel.createPairDebt(
-                            title: title.trimmingCharacters(in: .whitespacesAndNewlines),
-                            amount: amount,
-                            mode: mode,
-                            currencyCode: currencyCode
+                            title: submission.title,
+                            amount: submission.amount,
+                            mode: submission.mode,
+                            currencyCode: submission.currencyCode
                         ) {
                             dismiss()
                         }
@@ -182,7 +181,7 @@ struct CreatePairDebtView: View {
         .onChange(of: preferredPayCurrencyCode) { _ in
             ensureValidCurrency()
         }
-        .onChange(of: currencyCode) { newValue in
+        .onChange(of: draft.currencyCode) { newValue in
             preferredPayCurrencyCode = MoneyCodec.normalizedCurrencyCode(newValue) ?? "DEFAULT"
         }
         .onAppear {
@@ -196,14 +195,14 @@ struct CreatePairDebtView: View {
     @ViewBuilder
     private var currencyPicker: some View {
         if currencyOptions.count <= 3 {
-            Picker("label_currency".localized, selection: $currencyCode) {
+            Picker("label_currency".localized, selection: $draft.currencyCode) {
                 ForEach(currencyOptions, id: \.self) { code in
                     Text(code).tag(code)
                 }
             }
             .pickerStyle(.segmented)
         } else {
-            Picker("label_currency".localized, selection: $currencyCode) {
+            Picker("label_currency".localized, selection: $draft.currencyCode) {
                 ForEach(currencyOptions, id: \.self) { code in
                     Text(code).tag(code)
                 }
@@ -213,13 +212,11 @@ struct CreatePairDebtView: View {
     }
 
     private func ensureValidCurrency() {
-        let options = currencyOptions
-        if !options.contains(currencyCode) {
-            currencyCode = CurrencyPreferences.defaultSelection(
-                preferredRaw: preferredPayCurrencyCode,
-                supportedRaw: supportedCurrencyCodesStorage
-            )
-        }
+        draft.currencyCode = CurrencySelectionSupport.validatedSelection(
+            current: draft.currencyCode,
+            preferredRaw: preferredPayCurrencyCode,
+            supportedRaw: supportedCurrencyCodesStorage
+        )
     }
 
     private func handleDismiss() {
@@ -231,7 +228,7 @@ struct CreatePairDebtView: View {
     }
 
     private var currencyBadge: some View {
-        Text(currencyCode)
+        Text(draft.currencyCode)
             .font(.system(size: 11, weight: .bold, design: .rounded))
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
@@ -248,7 +245,7 @@ struct CreatePairDebtView: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                Text(title.replacingOccurrences(of: "UZS", with: currencyCode))
+                Text(title.replacingOccurrences(of: "UZS", with: draft.currencyCode))
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(palette.textSecondary)
                 if showCurrency {

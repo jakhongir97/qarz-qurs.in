@@ -31,6 +31,9 @@ extension Color {
 
 extension View {
     func keyboardToolbar() -> some View {
+        #if targetEnvironment(simulator)
+        self
+        #else
         self.toolbar {
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
@@ -39,6 +42,7 @@ extension View {
                 }
             }
         }
+        #endif
     }
 
     func discardChangesDialog(

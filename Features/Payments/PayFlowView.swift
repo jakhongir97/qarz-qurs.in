@@ -1,82 +1,5 @@
 import SwiftUI
 
-enum PayExecutionChannel: String, CaseIterable, Identifiable {
-    case direct
-    case applePayIntent
-    case localRedirectIntent
-    case cashOffline
-
-    static func supportedCases(applePayAvailable: Bool) -> [PayExecutionChannel] {
-        if applePayAvailable {
-            return [.direct, .applePayIntent, .localRedirectIntent, .cashOffline]
-        }
-        return [.direct, .localRedirectIntent, .cashOffline]
-    }
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .direct:
-            return "pay_channel_direct".localized
-        case .applePayIntent:
-            return "pay_channel_apple_pay_intent".localized
-        case .localRedirectIntent:
-            return "pay_channel_local_redirect_intent".localized
-        case .cashOffline:
-            return "pay_channel_cash_offline".localized
-        }
-    }
-
-    var actionTitle: String {
-        switch self {
-        case .direct:
-            return "button_pay_now".localized
-        case .applePayIntent:
-            return "pay_action_create_apple_pay_intent".localized
-        case .localRedirectIntent:
-            return "pay_action_create_redirect_intent".localized
-        case .cashOffline:
-            return "pay_action_record_cash_payment".localized
-        }
-    }
-
-    var requiresAmountForAllMode: Bool {
-        switch self {
-        case .direct:
-            return false
-        case .applePayIntent, .localRedirectIntent, .cashOffline:
-            return true
-        }
-    }
-
-    var paymentChannel: PaymentChannel {
-        switch self {
-        case .direct:
-            return .direct
-        case .applePayIntent:
-            return .applePay
-        case .localRedirectIntent:
-            return .localRedirect
-        case .cashOffline:
-            return .cashOffline
-        }
-    }
-}
-
-enum PayFlowStage {
-    case details
-    case review
-}
-
-struct PayFlowDebugSeed {
-    let autoFocusAmountField: Bool
-
-    init(autoFocusAmountField: Bool = false) {
-        self.autoFocusAmountField = autoFocusAmountField
-    }
-}
-
 struct PayFlowView: View {
     let scope: ScopeContext
     let allowTargetSelection: Bool
@@ -96,23 +19,11 @@ struct PayFlowView: View {
     @AppStorage(AppPreferenceKey.supportedCurrencyCodes)
     private var supportedCurrencyCodesStorage = AppPreferenceDefaults.supportedCurrencyCodes
 
-    @State private var amountText: String = ""
-    @State private var mode: PayMode
-    @State private var targetType: ObligationSourceType = .expense
-    @State private var selectedTargetOptionId: String?
-    @State private var payCurrencySelection: String = "DEFAULT"
-    @State private var sourceCurrencySelection: String = "AUTO"
-    @State private var settlementStrategy: SettlementStrategy = .simplified
-    @State private var executionChannel: PayExecutionChannel = .direct
+    @State private var form: PayFlowFormState
     @State private var intentStatusPollingTask: Task<Void, Never>?
     @State private var isIntentStatusAutoRefreshing = false
     @State private var lastOpenedExternalIntentURLKey: String?
-    @State private var stage: PayFlowStage = .details
     @StateObject private var applePayController = ApplePayController()
-
-    private var isAmountRequiredForCurrentSelection: Bool {
-        mode == .target || executionChannel.requiresAmountForAllMode
-    }
 
     private var isApplePayAvailable: Bool {
         ApplePaySupport.isAvailable()
@@ -120,14 +31,6 @@ struct PayFlowView: View {
 
     private var availableExecutionChannels: [PayExecutionChannel] {
         PayExecutionChannel.supportedCases(applePayAvailable: isApplePayAvailable)
-    }
-
-    private var amountGuidance: String? {
-        guard mode == .all else { return nil }
-        if executionChannel.requiresAmountForAllMode {
-            return "pay_amount_required_external_hint".localized
-        }
-        return "pay_amount_optional_all_hint".localized
     }
 
     private var isNothingToPayState: Bool {
@@ -167,310 +70,121 @@ struct PayFlowView: View {
         self.defaultSourceCurrencyCode = defaultSourceCurrencyCode
         self.debugSeed = debugSeed
         _viewModel = StateObject(wrappedValue: PayViewModel(scope: scope))
-        _mode = State(initialValue: fixedTarget == nil ? defaultMode : .target)
-        if let fixedTarget {
-            _targetType = State(initialValue: fixedTarget.sourceType)
-        }
+        _form = State(initialValue: PayFlowFormState(defaultMode: defaultMode, fixedTarget: fixedTarget))
     }
 
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-        NavigationStack {
-            ZStack {
-                ChatBackground()
-
-                ScrollView {
-                    VStack(spacing: 20) {
-                        PayFlowHeroCard(
-                            colorScheme: colorScheme,
-                            isNothingToPayState: isNothingToPayState,
-                            hasFixedTarget: fixedTarget != nil
-                        )
-                        if stage == .details {
-                            PayFlowAmountCard(
-                                colorScheme: colorScheme,
-                                amountText: $amountText,
-                                isAmountRequired: isAmountRequiredForCurrentSelection,
-                                guidance: amountGuidance,
-                                autoFocusAmountField: debugSeed?.autoFocusAmountField == true
-                            )
-
-                            Text(fixedTarget == nil
-                                 ? "desc_auto_allocate".localized
-                                 : "desc_target_payment".localized)
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(.secondary)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(12)
-                                .chatCardStyle(cornerRadius: 14)
-
-                            if allowTargetSelection && fixedTarget == nil {
-                                PayFlowModeCard(colorScheme: colorScheme, mode: $mode)
-                            }
-
-                            if allowTargetSelection && fixedTarget == nil && mode == .target {
-                                PayFlowTargetCard(
-                                    colorScheme: colorScheme,
-                                    targetType: $targetType,
-                                    isLoadingTargets: viewModel.isLoadingTargets,
-                                    filteredTargetOptions: filteredTargetOptions,
-                                    selectedTargetOptionId: $selectedTargetOptionId,
-                                    targetLoadError: viewModel.targetLoadError,
-                                    amountText: { amount in
-                                        formatCurrency(amount)
-                                    }
-                                ) { _ in
-                                    viewModel.errorMessage = nil
-                                }
-                            }
-
-                            PayFlowPreferencesCard(
-                                colorScheme: colorScheme,
-                                executionChannel: $executionChannel,
-                                settlementStrategy: $settlementStrategy,
-                                payCurrencySelection: $payCurrencySelection,
-                                sourceCurrencySelection: $sourceCurrencySelection,
-                                currencyOptions: currencyOptions,
-                                availableExecutionChannels: availableExecutionChannels
-                            )
-                        } else if let preview = viewModel.preview {
-                            PayFlowReviewSummaryCard(
-                                colorScheme: colorScheme,
-                                modeTitle: mode == .all ? "mode_all".localized : "mode_target".localized,
-                                targetTitle: reviewTargetTitle,
-                                executionChannelTitle: executionChannel.title,
-                                settlementStrategyTitle: settlementStrategy.title,
-                                payCurrencyCode: selectedPayCurrencyCode ?? defaultDisplayCurrencyCode,
-                                sourceCurrencyCode: selectedSourceCurrencyCode
-                            )
-
-                            if isNothingToPayState {
-                                HStack(spacing: 10) {
-                                    Image(systemName: "checkmark.seal.fill")
-                                        .font(.system(size: 16, weight: .bold))
-                                        .foregroundStyle(AppColors.success)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text("payment_already_paid_title".localized)
-                                            .font(.system(size: 14, weight: .bold))
-                                            .foregroundStyle(.primary)
-                                        Text("payment_already_paid_subtitle".localized)
-                                            .font(.system(size: 12, weight: .medium))
-                                            .foregroundStyle(palette.textSecondary)
-                                    }
-                                    Spacer(minLength: 8)
-                                }
-                                .padding(14)
-                                .chatCardStyle(cornerRadius: 16)
-                            }
-
-                            PayFlowPreviewCard(
-                                colorScheme: colorScheme,
-                                preview: preview,
-                                allocationLabel: label(for:)
-                            )
-                        }
-
-                        if let intent = viewModel.externalIntent {
-                            PayFlowExternalIntentCard(
-                                colorScheme: colorScheme,
-                                intent: intent,
-                                isAutoRefreshing: isIntentStatusAutoRefreshing,
-                                isLoadingIntentStatus: viewModel.isLoadingIntentStatus
-                            ) {
-                                Task { await viewModel.refreshExternalIntentStatus() }
-                            }
-                        }
-
-                        if let error = visibleErrorMessage {
-                            Text(error)
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(AppColors.error)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                    }
-                    .padding(24)
-                    .padding(.bottom, 110)
-                }
-            }
-            .navigationTitle("title_send_payment".localized)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(.hidden, for: .navigationBar)
-            .toolbarColorScheme(colorScheme, for: .navigationBar)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                PayFlowBottomActionBar(
-                    colorScheme: colorScheme,
-                    stage: stage,
-                    isLoading: viewModel.isLoading,
-                    isNothingToPayState: isNothingToPayState,
-                    executionChannel: executionChannel,
-                    executeActionTitle: executionChannel.actionTitle
-                ) {
-                    Task { await runPreview() }
-                } onExecute: {
-                    Task { await runExecute() }
-                } onEditDetails: {
-                    invalidateReviewState(clearPreview: false)
-                }
-            }
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("close".localized) { dismiss() }
-                        .foregroundStyle(palette.textSecondary)
-                }
-            }
-            .onAppear {
-                if !availableExecutionChannels.contains(executionChannel) {
-                    executionChannel = availableExecutionChannels.first ?? .direct
-                }
-
-                if let defaultAmount {
-                    amountText = MoneyCodec.inputString(fromMinorUnits: defaultAmount)
-                }
-
-                if let forcedPayCurrency = MoneyCodec.normalizedCurrencyCode(defaultPayCurrencyCode),
-                   currencyOptions.contains(forcedPayCurrency) {
-                    payCurrencySelection = forcedPayCurrency
-                } else {
-                    let preferred = MoneyCodec.normalizedCurrencyCode(preferredPayCurrencyCode)
-                    if preferredPayCurrencyCode == "DEFAULT" || preferred == nil {
-                        payCurrencySelection = "DEFAULT"
-                    } else if let preferred {
-                        payCurrencySelection = currencyOptions.contains(preferred) ? preferred : "DEFAULT"
-                    }
-                }
-
-                if let forcedSourceCurrency = MoneyCodec.normalizedCurrencyCode(defaultSourceCurrencyCode),
-                   currencyOptions.contains(forcedSourceCurrency) {
-                    sourceCurrencySelection = forcedSourceCurrency
-                } else {
-                    sourceCurrencySelection = "AUTO"
-                }
-
-                if fixedTarget != nil {
-                    mode = .target
-                }
-                if allowTargetSelection, fixedTarget == nil {
-                    Task {
-                        await viewModel.fetchTargetOptions()
-                        syncSelectedTargetOption()
-                    }
-                }
-            }
-            .onChange(of: targetType) { _ in
-                invalidateReviewState()
-                syncSelectedTargetOption()
-            }
-            .onChange(of: mode) { _ in
-                invalidateReviewState()
-                if mode == .target {
-                    if allowTargetSelection, fixedTarget == nil {
-                        Task { await viewModel.fetchTargetOptions(forceRefresh: viewModel.targetOptions.isEmpty) }
-                    }
-                    syncSelectedTargetOption()
-                }
-            }
-            .onChange(of: viewModel.targetOptions) { _ in
-                syncSelectedTargetOption()
-            }
-            .onChange(of: payCurrencySelection) { newValue in
-                invalidateReviewState()
-                preferredPayCurrencyCode = newValue
-            }
-            .onChange(of: sourceCurrencySelection) { _ in
-                invalidateReviewState()
-            }
-            .onChange(of: settlementStrategy) { _ in
-                invalidateReviewState()
-            }
-            .onChange(of: executionChannel) { _ in
-                invalidateReviewState()
-            }
-            .onChange(of: isApplePayAvailable) { isAvailable in
-                guard !isAvailable, executionChannel == .applePayIntent else { return }
-                executionChannel = .direct
-            }
-            .onChange(of: selectedTargetOptionId) { _ in
-                invalidateReviewState()
-            }
-            .onChange(of: amountText) { _ in
-                invalidateReviewState()
-            }
-            .onChange(of: viewModel.externalIntent?.id) { _ in
-                maybeOpenExternalPaymentLink()
-                restartExternalIntentStatusPollingIfNeeded()
-            }
-            .onChange(of: viewModel.externalIntent?.status) { _ in
-                restartExternalIntentStatusPollingIfNeeded()
-            }
-            .onChange(of: viewModel.externalIntent?.nextAction?.resolvedURLString) { _ in
-                maybeOpenExternalPaymentLink()
-            }
-            .onDisappear {
-                stopExternalIntentStatusPolling()
-            }
-        }
+        PayFlowScreen(
+            colorScheme: colorScheme,
+            allowTargetSelection: allowTargetSelection,
+            fixedTarget: fixedTarget,
+            defaultDisplayCurrencyCode: defaultDisplayCurrencyCode,
+            availableExecutionChannels: availableExecutionChannels,
+            currencyOptions: currencyOptions,
+            filteredTargetOptions: filteredTargetOptions,
+            reviewTargetTitle: reviewTargetTitle,
+            isNothingToPayState: isNothingToPayState,
+            visibleErrorMessage: visibleErrorMessage,
+            isIntentStatusAutoRefreshing: isIntentStatusAutoRefreshing,
+            debugSeed: debugSeed,
+            form: $form,
+            viewModel: viewModel,
+            onClose: { dismiss() },
+            onPreview: { Task { await runPreview() } },
+            onExecute: { Task { await runExecute() } },
+            onEditDetails: { invalidateReviewState(clearPreview: false) },
+            onRefreshExternalIntent: { Task { await viewModel.refreshExternalIntentStatus() } },
+            onSelectTargetOption: { _ in
+                viewModel.errorMessage = nil
+            },
+            amountText: { amount in
+                formatCurrency(amount)
+            },
+            allocationLabel: label(for:)
+        )
+        .payFlowLifecycle(
+            form: $form,
+            preferredPayCurrencyCode: $preferredPayCurrencyCode,
+            availableExecutionChannels: availableExecutionChannels,
+            defaultAmount: defaultAmount,
+            defaultPayCurrencyCode: defaultPayCurrencyCode,
+            defaultSourceCurrencyCode: defaultSourceCurrencyCode,
+            currencyOptions: currencyOptions,
+            allowTargetSelection: allowTargetSelection,
+            fixedTarget: fixedTarget,
+            targetOptions: viewModel.targetOptions,
+            isApplePayAvailable: isApplePayAvailable,
+            externalIntentID: viewModel.externalIntent?.id,
+            externalIntentStatus: viewModel.externalIntent?.status,
+            externalIntentURLString: viewModel.externalIntent?.nextAction?.resolvedURLString,
+            onFetchTargetOptions: scheduleTargetOptionsFetch(forceRefresh:),
+            onSyncSelectedTargetOption: syncSelectedTargetOption,
+            onInvalidateReviewState: { invalidateReviewState() },
+            onExternalIntentIdentityChanged: handleExternalIntentIdentityChanged,
+            onExternalIntentStatusChanged: restartExternalIntentStatusPollingIfNeeded,
+            onExternalIntentURLChanged: maybeOpenExternalPaymentLink,
+            onStopExternalIntentPolling: stopExternalIntentStatusPolling
+        )
     }
 
     private var filteredTargetOptions: [PayTargetOption] {
         PayFlowTargetSupport.filteredOptions(
             targetOptions: viewModel.targetOptions,
-            targetType: targetType
+            targetType: form.targetType
         )
     }
 
     private var selectedTargetOption: PayTargetOption? {
-        guard let selectedTargetOptionId else { return nil }
+        guard let selectedTargetOptionId = form.selectedTargetOptionId else { return nil }
         return viewModel.targetOptions.first { $0.id == selectedTargetOptionId }
     }
 
     private var reviewTargetTitle: String? {
-        if mode == .all {
-            return fixedTarget == nil ? nil : "desc_target_payment".localized
-        }
-        if let selectedTargetOption {
-            return selectedTargetOption.title
-        }
-        if fixedTarget != nil {
-            return "desc_target_payment".localized
-        }
-        return nil
+        form.reviewTargetTitle(
+            selectedTargetOption: selectedTargetOption,
+            fixedTarget: fixedTarget
+        )
     }
 
     private var defaultDisplayCurrencyCode: String {
-        selectedPayCurrencyCode
-        ?? selectedSourceCurrencyCode
-        ?? MoneyCodec.normalizedCurrencyCode(defaultPayCurrencyCode)
-        ?? "UZS"
+        form.defaultDisplayCurrencyCode(defaultPayCurrencyCode: defaultPayCurrencyCode)
     }
 
     private func syncSelectedTargetOption() {
-        selectedTargetOptionId = PayFlowTargetSupport.syncedSelectedTargetOptionId(
-            selectedTargetOptionId: selectedTargetOptionId,
-            filteredTargetOptions: filteredTargetOptions
-        )
+        form.syncSelectedTargetOption(filteredTargetOptions: filteredTargetOptions)
+    }
+
+    private func scheduleTargetOptionsFetch(forceRefresh: Bool) {
+        Task {
+            await viewModel.fetchTargetOptions(forceRefresh: forceRefresh)
+            syncSelectedTargetOption()
+        }
     }
 
     private func runPreview() async {
         guard !viewModel.isLoading else { return }
-        let target = makeTargetIfNeeded()
+        let target = resolvedTarget()
         let amountResolution = PayFlowAmountSupport.requestAmount(
-            mode: mode,
-            amountText: amountText,
+            mode: form.mode,
+            amountText: form.amountText,
             target: target,
-            requiresAmountForAllMode: executionChannel.requiresAmountForAllMode
+            requiresAmountForAllMode: form.executionChannel.requiresAmountForAllMode
         )
         switch amountResolution {
         case .value(let requestAmount):
             let previewSucceeded = await viewModel.previewPay(
-                amount: requestAmount,
-                mode: mode,
-                target: target,
-                payCurrencyCode: selectedPayCurrencyCode,
-                sourceCurrencyCode: selectedSourceCurrencyCode,
-                settlementStrategy: settlementStrategy
+                input: PayOperationInput(
+                    scope: scope,
+                    amount: requestAmount,
+                    mode: form.mode,
+                    target: target,
+                    payCurrencyCode: form.selectedPayCurrencyCode,
+                    sourceCurrencyCode: form.selectedSourceCurrencyCode,
+                    settlementStrategy: form.settlementStrategy
+                )
             )
             if previewSucceeded {
-                stage = .review
+                form.stage = .review
             }
         case .invalid(let messageKey):
             viewModel.errorMessage = messageKey.localized
@@ -480,13 +194,13 @@ struct PayFlowView: View {
     private func runExecute() async {
         guard !viewModel.isLoading else { return }
         if isNothingToPayState { return }
-        let target = makeTargetIfNeeded()
+        let target = resolvedTarget()
 
         let amountResolution = PayFlowAmountSupport.requestAmount(
-            mode: mode,
-            amountText: amountText,
+            mode: form.mode,
+            amountText: form.amountText,
             target: target,
-            requiresAmountForAllMode: executionChannel.requiresAmountForAllMode
+            requiresAmountForAllMode: form.executionChannel.requiresAmountForAllMode
         )
         let requestAmount: Int?
         switch amountResolution {
@@ -498,37 +212,45 @@ struct PayFlowView: View {
         }
 
         if PayFlowExecutionSupport.requiresFreshPreview(
-            stage: stage,
+            stage: form.stage,
             preview: viewModel.preview,
             errorMessage: viewModel.errorMessage
         ) {
             let previewSucceeded = await viewModel.previewPay(
-                amount: requestAmount,
-                mode: mode,
-                target: target,
-                payCurrencyCode: selectedPayCurrencyCode,
-                sourceCurrencyCode: selectedSourceCurrencyCode,
-                settlementStrategy: settlementStrategy
+                input: PayOperationInput(
+                    scope: scope,
+                    amount: requestAmount,
+                    mode: form.mode,
+                    target: target,
+                    payCurrencyCode: form.selectedPayCurrencyCode,
+                    sourceCurrencyCode: form.selectedSourceCurrencyCode,
+                    settlementStrategy: form.settlementStrategy
+                )
             )
             guard previewSucceeded else { return }
         }
 
         guard PayFlowFeedbackSupport.hasExecutableAllocations(preview: viewModel.preview) else {
             viewModel.errorMessage = "payment_already_paid_subtitle".localized
-            stage = .review
+            form.stage = .review
             return
         }
 
-        switch executionChannel {
+        let operationInput = PayOperationInput(
+            scope: scope,
+            amount: requestAmount,
+            mode: form.mode,
+            target: target,
+            payCurrencyCode: form.selectedPayCurrencyCode,
+            sourceCurrencyCode: form.selectedSourceCurrencyCode,
+            settlementStrategy: form.settlementStrategy
+        )
+
+        switch form.executionChannel {
         case .direct:
             if await viewModel.executePay(
-                amount: requestAmount,
-                mode: mode,
-                target: target,
-                payCurrencyCode: selectedPayCurrencyCode,
-                sourceCurrencyCode: selectedSourceCurrencyCode,
-                settlementStrategy: settlementStrategy,
-                paymentChannel: executionChannel.paymentChannel
+                input: operationInput,
+                paymentChannel: form.executionChannel.paymentChannel
             ) {
                 dismiss()
             }
@@ -537,7 +259,7 @@ struct PayFlowView: View {
                 viewModel.errorMessage = "apple_pay_unavailable_error".localized
                 return
             }
-            guard let requestAmount else {
+            guard operationInput.amount != nil else {
                 viewModel.errorMessage = "enter_valid_amount".localized
                 return
             }
@@ -550,15 +272,7 @@ struct PayFlowView: View {
                 try applePayController.present(
                     configuration: configuration,
                     createIntent: {
-                        try await viewModel.createExternalIntentResult(
-                            amount: requestAmount,
-                            mode: mode,
-                            target: target,
-                            payCurrencyCode: selectedPayCurrencyCode,
-                            sourceCurrencyCode: selectedSourceCurrencyCode,
-                            method: .applePay,
-                            settlementStrategy: settlementStrategy
-                        )
+                        try await viewModel.createExternalIntentResult(input: operationInput, method: .applePay)
                     },
                     completion: { status, _, error in
                         Task { @MainActor in
@@ -584,27 +298,14 @@ struct PayFlowView: View {
                 viewModel.errorMessage = ErrorMessageResolver.readableMessage(for: error)
             }
         case .localRedirectIntent:
-            guard let requestAmount else {
+            guard operationInput.amount != nil else {
                 viewModel.errorMessage = "enter_valid_amount".localized
                 return
             }
-            _ = await viewModel.createExternalIntent(
-                amount: requestAmount,
-                mode: mode,
-                target: target,
-                payCurrencyCode: selectedPayCurrencyCode,
-                sourceCurrencyCode: selectedSourceCurrencyCode,
-                method: .localRedirect,
-                settlementStrategy: settlementStrategy
-            )
+            _ = await viewModel.createExternalIntent(input: operationInput, method: .localRedirect)
         case .cashOffline:
             if await viewModel.executePay(
-                amount: requestAmount,
-                mode: mode,
-                target: target,
-                payCurrencyCode: selectedPayCurrencyCode,
-                sourceCurrencyCode: selectedSourceCurrencyCode,
-                settlementStrategy: settlementStrategy,
+                input: operationInput,
                 paymentChannel: .cashOffline
             ) {
                 dismiss()
@@ -612,13 +313,12 @@ struct PayFlowView: View {
         }
     }
 
-    private func makeTargetIfNeeded() -> PayTarget? {
-        if let fixedTarget {
-            return fixedTarget
-        }
-        guard allowTargetSelection, mode == .target else { return nil }
-        guard let selectedTargetOption else { return nil }
-        return selectedTargetOption.target
+    private func resolvedTarget() -> PayTarget? {
+        form.resolvedTarget(
+            allowTargetSelection: allowTargetSelection,
+            fixedTarget: fixedTarget,
+            selectedTargetOption: selectedTargetOption
+        )
     }
 
     private func formatCurrency(_ amount: Int, code: String = "UZS") -> String {
@@ -629,19 +329,15 @@ struct PayFlowView: View {
         PayFlowTargetSupport.targetDescription(for: allocation)
     }
 
-    private var selectedPayCurrencyCode: String? {
-        PayFlowCurrencySupport.selectedPayCurrencyCode(from: payCurrencySelection)
-    }
-
-    private var selectedSourceCurrencyCode: String? {
-        PayFlowCurrencySupport.selectedSourceCurrencyCode(from: sourceCurrencySelection)
+    private func handleExternalIntentIdentityChanged() {
+        maybeOpenExternalPaymentLink()
+        restartExternalIntentStatusPollingIfNeeded()
     }
 
     private func restartExternalIntentStatusPollingIfNeeded() {
         intentStatusPollingTask?.cancel()
 
-        guard viewModel.externalIntent != nil,
-              !ExternalIntentStatusClassifier.isTerminal(viewModel.externalIntent?.status) else {
+        guard PayFlowExternalIntentSupport.shouldAutoRefresh(intent: viewModel.externalIntent) else {
             isIntentStatusAutoRefreshing = false
             intentStatusPollingTask = nil
             return
@@ -654,10 +350,9 @@ struct PayFlowView: View {
                 intentStatusPollingTask = nil
             }
 
-            let pollDelaysInSeconds: [UInt64] = [1, 2, 3, 5, 8]
             let secondsToNanoseconds: UInt64 = 1_000_000_000
 
-            for delay in pollDelaysInSeconds {
+            for delay in PayFlowExternalIntentSupport.autoRefreshDelaysInSeconds {
                 do {
                     try await Task.sleep(nanoseconds: delay * secondsToNanoseconds)
                 } catch {
@@ -683,31 +378,19 @@ struct PayFlowView: View {
     }
 
     private func maybeOpenExternalPaymentLink() {
-        guard let intent = viewModel.externalIntent,
-              intent.method == .localRedirect,
-              let urlString = intent.nextAction?.resolvedURLString?
-                .trimmingCharacters(in: .whitespacesAndNewlines),
-              !urlString.isEmpty,
-              let url = URL(string: urlString) else {
-            return
-        }
+        guard let request = PayFlowExternalIntentSupport.openRequest(
+            intent: viewModel.externalIntent,
+            lastOpenedURLKey: lastOpenedExternalIntentURLKey
+        ) else { return }
 
-        let urlKey = "\(intent.id)|\(urlString)"
-        guard lastOpenedExternalIntentURLKey != urlKey else { return }
-
-        lastOpenedExternalIntentURLKey = urlKey
-        openURL(url)
+        lastOpenedExternalIntentURLKey = request.urlKey
+        openURL(request.url)
     }
 
     private func invalidateReviewState(clearPreview: Bool = true) {
-        if clearPreview {
-            viewModel.preview = nil
-        }
-        viewModel.execution = nil
-        viewModel.externalIntent = nil
-        viewModel.errorMessage = nil
+        viewModel.resetTransientState(clearPreview: clearPreview)
         lastOpenedExternalIntentURLKey = nil
-        stage = .details
+        form.invalidateReviewStage()
         stopExternalIntentStatusPolling()
     }
 }

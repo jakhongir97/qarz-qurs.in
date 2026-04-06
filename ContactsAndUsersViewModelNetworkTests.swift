@@ -243,6 +243,33 @@ struct AppStateSessionDependencyTests {
         #expect(appState.isOnboardingComplete)
     }
 
+    @Test("pending onboarding bootstrap keeps the session staged and skips authenticated dependencies")
+    func testPendingOnboardingBootstrapSkipsAuthenticatedDependencies() {
+        let tokenStore = SessionTokenStoreStub()
+        tokenStore.token = "pending-token"
+        let pushManager = SessionPushManagerStub()
+        let realtimeService = SessionRealtimeServiceStub()
+        let defaults = makeIsolatedDefaults(prefix: "AppState")
+        defaults.set(false, forKey: "onboarding_completed")
+        defaults.set(4, forKey: "auth_onboarding_step")
+
+        let appState = AppState(
+            apiClient: APIClient { _ in throw APIError.serverError("unexpected_request") },
+            tokenStore: tokenStore,
+            pushManager: pushManager,
+            realtimeService: realtimeService,
+            defaults: defaults
+        )
+
+        #expect(appState.sessionState == .onboarding(resumeStep: 4, user: nil))
+        #expect(appState.isLoggedIn)
+        #expect(!appState.isOnboardingComplete)
+        #expect(!appState.shouldShowMainTabs)
+        #expect(!appState.requiresAuthenticatedSession)
+        #expect(pushManager.activationCount == 0)
+        #expect(realtimeService.startCalls.isEmpty)
+    }
+
     @Test("logout posts endpoint and clears local session state")
     func testLogoutUsesInjectedDependencies() async throws {
         let stub = SessionHTTPStub()
@@ -263,8 +290,7 @@ struct AppStateSessionDependencyTests {
             defaults: defaults
         )
 
-        tokenStore.token = "session-token"
-        appState.currentUser = User(
+        let user = User(
             id: 8,
             phone: "998900001122",
             firstName: "Test",
@@ -272,7 +298,7 @@ struct AppStateSessionDependencyTests {
             role: nil,
             status: nil
         )
-        appState.isLoggedIn = true
+        appState.login(token: "session-token", user: user)
 
         await appState.logout()
 
@@ -286,6 +312,52 @@ struct AppStateSessionDependencyTests {
         let request = try #require(await stub.capturedRequests().first)
         #expect(request.httpMethod == "POST")
         #expect(request.url?.path == "/api/logout")
+    }
+
+    @Test("fetchMe during onboarding updates the user without activating realtime or push")
+    func testFetchMeDuringOnboardingSkipsAuthenticatedDependencies() async throws {
+        let stub = SessionHTTPStub()
+        await stub.enqueue(
+            statusCode: 200,
+            jsonObject: [
+                "id": 77,
+                "phone": "998901112233",
+                "first_name": "Dilshod",
+                "last_name": "Karimov"
+            ]
+        )
+
+        let tokenStore = SessionTokenStoreStub()
+        tokenStore.token = "token-77"
+        let pushManager = SessionPushManagerStub()
+        let realtimeService = SessionRealtimeServiceStub()
+        let defaults = makeIsolatedDefaults(prefix: "AppState")
+        defaults.set(false, forKey: "onboarding_completed")
+        defaults.set(3, forKey: "auth_onboarding_step")
+        let apiClient = APIClient { request in
+            try await stub.respond(to: request)
+        }
+        let appState = AppState(
+            apiClient: apiClient,
+            tokenStore: tokenStore,
+            pushManager: pushManager,
+            realtimeService: realtimeService,
+            defaults: defaults
+        )
+
+        appState.fetchMe(force: true)
+        await waitUntil {
+            appState.currentUser?.id == 77
+        }
+
+        #expect(appState.currentUser?.id == 77)
+        #expect(appState.sessionState == .onboarding(resumeStep: 3, user: appState.currentUser))
+        #expect(pushManager.activationCount == 0)
+        #expect(realtimeService.startCalls.isEmpty)
+
+        let request = try #require(await stub.capturedRequests().first)
+        #expect(request.httpMethod == "GET")
+        #expect(request.url?.path == "/api/me")
     }
 
     @Test("fetchMe uses injected API client then activates realtime and push")
@@ -302,6 +374,7 @@ struct AppStateSessionDependencyTests {
         )
 
         let tokenStore = SessionTokenStoreStub()
+        tokenStore.token = "token-77"
         let pushManager = SessionPushManagerStub()
         let realtimeService = SessionRealtimeServiceStub()
         let defaults = makeIsolatedDefaults(prefix: "AppState")
@@ -315,9 +388,6 @@ struct AppStateSessionDependencyTests {
             realtimeService: realtimeService,
             defaults: defaults
         )
-        tokenStore.token = "token-77"
-
-        appState.fetchMe(force: true)
         await waitUntil {
             appState.currentUser?.id == 77 &&
             pushManager.activationCount == 1 &&
@@ -390,7 +460,7 @@ struct AuthViewModelDependencyBehaviorTests {
         let authDefaults = makeIsolatedDefaults(prefix: "Auth")
         let appState = AppState(
             apiClient: APIClient { _ in throw APIError.serverError("unexpected_request") },
-            tokenStore: SessionTokenStoreStub(),
+            tokenStore: tokenStore,
             pushManager: SessionPushManagerStub(),
             realtimeService: SessionRealtimeServiceStub(),
             defaults: makeIsolatedDefaults(prefix: "AppState")
@@ -411,6 +481,8 @@ struct AuthViewModelDependencyBehaviorTests {
         #expect(tokenStore.savedTokens == ["jwt-123"])
         #expect(appState.currentUser?.id == 18)
         #expect(!appState.isOnboardingComplete)
+        #expect(appState.sessionState == .onboarding(resumeStep: 3, user: appState.currentUser))
+        #expect(!appState.requiresAuthenticatedSession)
         #expect(viewModel.currentStep == 3)
         #expect(viewModel.errorMessage == nil)
 
@@ -420,6 +492,52 @@ struct AuthViewModelDependencyBehaviorTests {
         let body = try decodeRequestJSON(request)
         #expect(body["phone"] as? String == "998901234567")
         #expect(body["code"] as? String == "123456")
+    }
+
+    @Test("verifyOTP resumes at contacts step when the backend user already has a name")
+    func testVerifyOTPWithExistingNameMovesToContactsStep() async throws {
+        let stub = SessionHTTPStub()
+        await stub.enqueue(
+            statusCode: 200,
+            jsonObject: [
+                "token": "jwt-456",
+                "user": [
+                    "id": 29,
+                    "phone": "998901234567",
+                    "first_name": "Laylo",
+                    "last_name": "Karimova"
+                ]
+            ]
+        )
+
+        let tokenStore = SessionTokenStoreStub()
+        let appState = AppState(
+            apiClient: APIClient { _ in throw APIError.serverError("unexpected_request") },
+            tokenStore: tokenStore,
+            pushManager: SessionPushManagerStub(),
+            realtimeService: SessionRealtimeServiceStub(),
+            defaults: makeIsolatedDefaults(prefix: "AppState")
+        )
+        let apiClient = APIClient { request in
+            try await stub.respond(to: request)
+        }
+        let viewModel = AuthViewModel(
+            apiClient: apiClient,
+            tokenStore: tokenStore,
+            defaults: makeIsolatedDefaults(prefix: "Auth")
+        )
+        viewModel.phone = "901234567"
+        viewModel.otpCode = "123456"
+
+        await viewModel.verifyOTP(appState: appState)
+
+        #expect(tokenStore.savedTokens == ["jwt-456"])
+        #expect(appState.currentUser?.id == 29)
+        #expect(appState.sessionState == .onboarding(resumeStep: 4, user: appState.currentUser))
+        #expect(!appState.requiresAuthenticatedSession)
+        #expect(viewModel.currentStep == 4)
+        #expect(viewModel.fullName == "Laylo Karimova")
+        #expect(viewModel.errorMessage == nil)
     }
 
     @Test("completeAuth fetches user with injected client and activates app session")
@@ -461,6 +579,9 @@ struct AuthViewModelDependencyBehaviorTests {
 
         #expect(appState.isLoggedIn)
         #expect(appState.currentUser?.id == 55)
+        #expect(appState.sessionState == .authenticated(user: appState.currentUser))
+        #expect(appState.requiresAuthenticatedSession)
+        #expect(appState.shouldShowMainTabs)
         #expect(pushManager.activationCount == 1)
         #expect(realtimeService.startCalls == [.init(userId: 55, token: "session-55")])
         #expect(viewModel.errorMessage == nil)

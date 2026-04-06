@@ -106,22 +106,44 @@ class PairDetailViewModel: ObservableObject {
 
     private func refreshForRealtimeEvent(_ event: ScopeUpdatedEvent) async {
         switch Self.refreshPlan(for: event.entityType) {
-        case .pairExpensesDue:
-            async let pairTask: Bool = refreshPairSnapshot()
-            async let expensesTask: Bool = refreshExpensesSnapshot()
-            async let dueTask: Bool = refreshDueSummarySnapshot()
-            _ = await (pairTask, expensesTask, dueTask)
-        case .pairDebtsDue:
-            async let pairTask: Bool = refreshPairSnapshot()
-            async let debtsTask: Bool = refreshDebtsSnapshot()
-            async let dueTask: Bool = refreshDueSummarySnapshot()
-            _ = await (pairTask, debtsTask, dueTask)
-        case .pairAndDue:
-            async let pairTask: Bool = refreshPairSnapshot()
-            async let dueTask: Bool = refreshDueSummarySnapshot()
-            _ = await (pairTask, dueTask)
+        case .partial(let segments):
+            await refreshRealtimeSegments(segments)
         case .fullReload:
             await fetchPairDetails()
+        }
+    }
+
+    private func refreshRealtimeSegments(_ segments: Set<RealtimeRefreshSegment>) async {
+        let pairSnapshotTask: Task<Bool, Never>? = segments.contains(.scopeSnapshot)
+            ? Task { [weak self] in
+                guard let self else { return false }
+                return await self.refreshPairSnapshot()
+            }
+            : nil
+
+        await withTaskGroup(of: Void.self) { group in
+            if segments.contains(.expenses) {
+                group.addTask { [weak self] in
+                    guard let self else { return }
+                    _ = await self.refreshExpensesSnapshot()
+                }
+            }
+            if segments.contains(.debts) {
+                group.addTask { [weak self] in
+                    guard let self else { return }
+                    _ = await self.refreshDebtsSnapshot()
+                }
+            }
+            if segments.contains(.dueSummary) {
+                group.addTask { [weak self] in
+                    guard let self else { return }
+                    _ = await self.refreshDueSummarySnapshot()
+                }
+            }
+        }
+
+        if let pairSnapshotTask {
+            _ = await pairSnapshotTask.value
         }
     }
 
@@ -167,31 +189,13 @@ class PairDetailViewModel: ObservableObject {
         }
     }
 
-    enum RealtimeRefreshPlan: Equatable {
-        case pairExpensesDue
-        case pairDebtsDue
-        case pairAndDue
-        case fullReload
-    }
+    typealias RealtimeRefreshPlan = RealtimeDetailRefreshPlan
 
     static func refreshPlan(for rawEntityType: String?) -> RealtimeRefreshPlan {
-        guard let normalized = RealtimeRefreshSupport.normalizedEntityType(rawEntityType) else {
-            return .fullReload
-        }
-
-        if RealtimeRefreshSupport.containsAnyKeyword(normalized, keywords: ["expense"]) {
-            return .pairExpensesDue
-        }
-        if RealtimeRefreshSupport.containsAnyKeyword(normalized, keywords: ["debt"]) {
-            return .pairDebtsDue
-        }
-        if RealtimeRefreshSupport.containsAnyKeyword(
-            normalized,
-            keywords: ["payment", "pay", "obligation", "settlement", "pair"]
-        ) {
-            return .pairAndDue
-        }
-        return .fullReload
+        RealtimeRefreshSupport.detailRefreshPlan(
+            for: .pair,
+            rawEntityType: rawEntityType
+        )
     }
 
     private func requestResult<T>(
