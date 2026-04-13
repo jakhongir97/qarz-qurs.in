@@ -1,0 +1,51 @@
+{
+  "originHash" : "2a2ddea587819faccf094e948f3c35a09abc28083ec178984cafc09fcc7963f4",
+  "pins" : [
+    {
+      "identity" : "debugswift",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/DebugSwift/DebugSwift",
+      "state" : {
+        "revision" : "e249df5fc515b4cf711538a21d6aac241306bf81",
+        "version" : "1.10.3"
+      }
+    },
+    {
+      "identity" : "nwwebsocket",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/pusher/NWWebSocket.git",
+      "state" : {
+        "revision" : "501c6bd6063628e1d50661a3742311d812ba6546",
+        "version" : "0.5.9"
+      }
+    },
+    {
+      "identity" : "pusher-websocket-swift",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/pusher/pusher-websocket-swift",
+      "state" : {
+        "revision" : "abcdff7c2b42b9f159b2a387b82f67aac59c5f85",
+        "version" : "10.1.9"
+      }
+    },
+    {
+      "identity" : "stripe-ios-spm",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/stripe/stripe-ios-spm",
+      "state" : {
+        "revision" : "9b55adb7cd19a43cdad10288b0776132bd8a0b56",
+        "version" : "25.7.1"
+      }
+    },
+    {
+      "identity" : "tweetnacl-swiftwrap",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/pusher/tweetnacl-swiftwrap",
+      "state" : {
+        "revision" : "92375f83c3af1b8af011d3c0af1001929844b936",
+        "version" : "1.2.0"
+      }
+    }
+  ],
+  "version" : 3
+}
