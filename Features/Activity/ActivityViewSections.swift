@@ -345,6 +345,8 @@ private struct ActivityRowCard: View {
             return "creditcard.fill"
         case .expenseBundle:
             return "square.stack.3d.up.fill"
+        case .consolidation:
+            return "arrow.triangle.merge"
         }
     }
 
@@ -356,6 +358,8 @@ private struct ActivityRowCard: View {
             return AppColors.primary
         case .expenseBundle:
             return AppColors.success
+        case .consolidation:
+            return AppColors.primary
         }
     }
 

@@ -225,6 +225,7 @@ struct PayFlowTargetCard: View {
                 Text("type_debt".localized).tag(ObligationSourceType.debt)
                 Text("type_expense".localized).tag(ObligationSourceType.expense)
                 Text("type_bundle".localized).tag(ObligationSourceType.expenseBundle)
+                Text("Consolidation").tag(ObligationSourceType.consolidation)
             }
             .pickerStyle(.segmented)
             .padding(4)

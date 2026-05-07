@@ -40,6 +40,7 @@
 		2477ACCE92994FA6E649215E /* ProfileViewSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FD48F93335B9F47744F0285 /* ProfileViewSupport.swift */; };
 		2557A2F58C5E2CE90127CBBE /* CurrencyDisplaySupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18DD45966610D12AA858F644 /* CurrencyDisplaySupport.swift */; };
 		26399D83317403E91BAA23FE /* StripeApplePay in Frameworks */ = {isa = PBXBuildFile; productRef = CB6308472BBE4FB64EE49CEC /* StripeApplePay */; };
+		289F7C0F9F7D4D68B4C56A11 /* MyIdSDK in Frameworks */ = {isa = PBXBuildFile; productRef = 9B7A4B15D08C4C9EA77B1C4D /* MyIdSDK */; };
 		292A6ECFB7FD211E5A30C88B /* ChatIntentSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FA4DDB9FCD5EAD60F36538C /* ChatIntentSheet.swift */; };
 		2E956D4441686F81C8F3C2AC /* CreateDebtLenderSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37DBC8A8699BA9E2C892595F /* CreateDebtLenderSelection.swift */; };
 		2EFA2EBBE4531ECE4632987E /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 428CA2C73512ED07EED9CFAD /* Localizable.strings */; };
@@ -126,6 +127,7 @@
 		978BAE4C8C1E290F1329FAB4 /* MoneyChatLifecycleModifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB11673FDE0F1F15F778F715 /* MoneyChatLifecycleModifier.swift */; };
 		97FCB592475C19F1380D5B6B /* ChatIntentSubmitCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9ACC0A6CB3CDBD1C1C5E37F8 /* ChatIntentSubmitCoordinator.swift */; };
 		9884EFFE6228408BC1FC17C1 /* APIEndpoints.swift in Sources */ = {isa = PBXBuildFile; fileRef = 927F8EF89FA11A34C26F0E15 /* APIEndpoints.swift */; };
+		0D6E1C5F9A4B83D27C1E640B /* AuthMyIDDetailsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D6E1C5F9A4B83D27C1E640A /* AuthMyIDDetailsView.swift */; };
 		9C0B0DED6CA5E0FBBF8AF1CE /* AuthScaffold.swift in Sources */ = {isa = PBXBuildFile; fileRef = 250F0E95AB3D7ABCC5D8F9A2 /* AuthScaffold.swift */; };
 		9E9A0A024DCDF62552CE7A05 /* DebugSwift in Frameworks */ = {isa = PBXBuildFile; productRef = 91943D12BC2CCC871E242A9B /* DebugSwift */; };
 		A060A45EDCB958E09A54A3D7 /* CreateDebtSectionSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B7F927D282C9453D7FD182D /* CreateDebtSectionSupport.swift */; };
@@ -249,6 +251,7 @@
 		3B700EB963068DE5EB10FE0D /* MeBalanceItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeBalanceItem.swift; sourceTree = "<group>"; };
 		3CF6AB26A1A2A9E8B4243579 /* GroupDetailSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupDetailSupport.swift; sourceTree = "<group>"; };
 		3D8659079261F717F0F9BAE4 /* AuthVerifyOTPView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthVerifyOTPView.swift; sourceTree = "<group>"; };
+		0D6E1C5F9A4B83D27C1E640A /* AuthMyIDDetailsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthMyIDDetailsView.swift; sourceTree = "<group>"; };
 		3E0D9DE48016B492843D1A1A /* ChatIntentSubmissionResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatIntentSubmissionResolver.swift; sourceTree = "<group>"; };
 		3F2859A7078276D5BC08CFCA /* QarzQursLogo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QarzQursLogo.swift; sourceTree = "<group>"; };
 		40809C34526988115CD2EAC1 /* GroupsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupsViewModel.swift; sourceTree = "<group>"; };
@@ -408,6 +411,7 @@
 				FEF70945836372BB44995089 /* PusherSwift in Frameworks */,
 				26399D83317403E91BAA23FE /* StripeApplePay in Frameworks */,
 				D9A3E2F41FB83E0A94710633 /* StripePayments in Frameworks */,
+				289F7C0F9F7D4D68B4C56A11 /* MyIdSDK in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -749,6 +753,7 @@
 				3A07D0DBFDD4C062C8D3D30C /* AuthErrorText.swift */,
 				0E257FF7E9073A298102B6F3 /* AuthFieldLabel.swift */,
 				9DBE2408F39722841C8D22E6 /* AuthHeroBadge.swift */,
+				0D6E1C5F9A4B83D27C1E640A /* AuthMyIDDetailsView.swift */,
 				250F0E95AB3D7ABCC5D8F9A2 /* AuthScaffold.swift */,
 				4F2B78CC8897AAEB3073B539 /* AuthStep1PhoneView.swift */,
 				E13E444ED3A1CA3783483A25 /* AuthSyncedContactRow.swift */,
@@ -785,6 +790,7 @@
 				E93458587FB0A5232A6FA1E9 /* PusherSwift */,
 				CB6308472BBE4FB64EE49CEC /* StripeApplePay */,
 				885710E4AED297EEE49990F2 /* StripePayments */,
+				9B7A4B15D08C4C9EA77B1C4D /* MyIdSDK */,
 			);
 			productName = "Qarz-Qurs";
 			productReference = B976BEA01AC7DFA2AB97FFFA /* Qarz-Qurs.app */;
@@ -819,6 +825,7 @@
 				ABEB4DD07F222D868E30A956 /* XCRemoteSwiftPackageReference "DebugSwift" */,
 				74F09CE9CAC9E0F32251CC7D /* XCRemoteSwiftPackageReference "pusher-websocket-swift" */,
 				3DDB931903AEF9F1A50D7FC4 /* XCRemoteSwiftPackageReference "stripe-ios-spm" */,
+				83B1F6A78D9F49E8B2F391C5 /* XCRemoteSwiftPackageReference "myid-ios-sdk" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = D400D8E011BB2CC6558521F1 /* Products */;
@@ -868,6 +875,7 @@
 				1775F140B69E3E0BA2332646 /* AuthErrorText.swift in Sources */,
 				3E22D7288DCE6D22C262C6C2 /* AuthFieldLabel.swift in Sources */,
 				418A7E445AA72762EBB9AE10 /* AuthHeroBadge.swift in Sources */,
+				0D6E1C5F9A4B83D27C1E640B /* AuthMyIDDetailsView.swift in Sources */,
 				9C0B0DED6CA5E0FBBF8AF1CE /* AuthScaffold.swift in Sources */,
 				CE6C28FBEB758B07DAA5DA9E /* AuthStep1PhoneView.swift in Sources */,
 				5361EE2ECADBED5849E6D529 /* AuthSyncedContactRow.swift in Sources */,
@@ -1129,7 +1137,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = App/Info.plist;
-				INFOPLIST_KEY_API_BASE_URL = "https://qarz-qurs.uz/api";
+				INFOPLIST_KEY_API_BASE_URL = "https://dev.qarz-qurs.uz/api";
 				INFOPLIST_KEY_APPLE_PAY_COUNTRY_CODE = UZ;
 				INFOPLIST_KEY_APPLE_PAY_MERCHANT_ID = "$(APPLE_PAY_MERCHANT_IDENTIFIER)";
 				INFOPLIST_KEY_APPLE_PAY_MERCHANT_LABEL = "Qarz Qurs";
@@ -1139,7 +1147,7 @@
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Qarz-Qurs uses Face ID to protect your data inside the app.";
 				INFOPLIST_KEY_PUSH_APP_ENV = sandbox;
 				INFOPLIST_KEY_REALTIME_APP_KEY = miJ2um4aaHMpH5ENRaqq;
-				INFOPLIST_KEY_REALTIME_BROADCAST_AUTH_URL = "https://qarz-qurs.uz/api/broadcasting/auth";
+				INFOPLIST_KEY_REALTIME_BROADCAST_AUTH_URL = "https://dev.qarz-qurs.uz/api/broadcasting/auth";
 				INFOPLIST_KEY_REALTIME_EVENT_NAME = scope.updated;
 				INFOPLIST_KEY_REALTIME_HOST = "ws-a11764e5-b16b-42e9-8ca2-716c97bd7556-reverb.laravel.cloud";
 				INFOPLIST_KEY_REALTIME_PORT = 443;
@@ -1228,7 +1236,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = App/Info.plist;
-				INFOPLIST_KEY_API_BASE_URL = "https://qarz-qurs.uz/api";
+				INFOPLIST_KEY_API_BASE_URL = "https://dev.qarz-qurs.uz/api";
 				INFOPLIST_KEY_APPLE_PAY_COUNTRY_CODE = UZ;
 				INFOPLIST_KEY_APPLE_PAY_MERCHANT_ID = "$(APPLE_PAY_MERCHANT_IDENTIFIER)";
 				INFOPLIST_KEY_APPLE_PAY_MERCHANT_LABEL = "Qarz Qurs";
@@ -1238,7 +1246,7 @@
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Qarz-Qurs uses Face ID to protect your data inside the app.";
 				INFOPLIST_KEY_PUSH_APP_ENV = production;
 				INFOPLIST_KEY_REALTIME_APP_KEY = miJ2um4aaHMpH5ENRaqq;
-				INFOPLIST_KEY_REALTIME_BROADCAST_AUTH_URL = "https://qarz-qurs.uz/api/broadcasting/auth";
+				INFOPLIST_KEY_REALTIME_BROADCAST_AUTH_URL = "https://dev.qarz-qurs.uz/api/broadcasting/auth";
 				INFOPLIST_KEY_REALTIME_EVENT_NAME = scope.updated;
 				INFOPLIST_KEY_REALTIME_HOST = "ws-a11764e5-b16b-42e9-8ca2-716c97bd7556-reverb.laravel.cloud";
 				INFOPLIST_KEY_REALTIME_PORT = 443;
@@ -1298,6 +1306,14 @@
 				minimumVersion = 10.1.9;
 			};
 		};
+		83B1F6A78D9F49E8B2F391C5 /* XCRemoteSwiftPackageReference "myid-ios-sdk" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://gitlab.myid.uz/myid-public-code/myid-ios-sdk.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 3.1.3;
+			};
+		};
 		ABEB4DD07F222D868E30A956 /* XCRemoteSwiftPackageReference "DebugSwift" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/DebugSwift/DebugSwift";
@@ -1318,6 +1334,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = ABEB4DD07F222D868E30A956 /* XCRemoteSwiftPackageReference "DebugSwift" */;
 			productName = DebugSwift;
+		};
+		9B7A4B15D08C4C9EA77B1C4D /* MyIdSDK */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 83B1F6A78D9F49E8B2F391C5 /* XCRemoteSwiftPackageReference "myid-ios-sdk" */;
+			productName = MyIdSDK;
 		};
 		CB6308472BBE4FB64EE49CEC /* StripeApplePay */ = {
 			isa = XCSwiftPackageProductDependency;

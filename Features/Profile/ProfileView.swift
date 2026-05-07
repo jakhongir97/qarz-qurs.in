@@ -60,10 +60,6 @@ struct ProfileView: View {
             )
             ProfileSecuritySection(faceID: $faceID)
 
-#if DEBUG
-            ProfileDebugToolsSection()
-#endif
-
             ProfileActionsSection(logout: logout, deleteAccount: deleteAccount)
             ProfileVersionSection(versionString: versionString)
         }

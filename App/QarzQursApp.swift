@@ -14,15 +14,10 @@ struct QarzQursApp: App {
     init() {
 #if DEBUG
         let arguments = ProcessInfo.processInfo.arguments
-        if !arguments.contains("-ui-state-debug") {
+        if arguments.contains("-show-debugswift"),
+           !arguments.contains("-ui-state-debug") {
             debugSwift.setup()
-#if targetEnvironment(simulator)
             debugSwift.show()
-#else
-            if arguments.contains("-show-debugswift") {
-                debugSwift.show()
-            }
-#endif
         }
 #endif
         AppPreferences.bootstrap()
@@ -195,7 +190,8 @@ private struct RootView: View {
             AppColors.background.ignoresSafeArea()
 
             rootContent
-            .environmentObject(appState)
+                .environmentObject(appState)
+                .environment(\.authLaunchAnimationActive, showLaunch)
 
             if showLaunch {
                 LaunchAnimationView(
@@ -209,6 +205,13 @@ private struct RootView: View {
                 )
                 .transition(.opacity)
                 .zIndex(10)
+            }
+
+            if appState.requiresLegalAcceptance && !showLaunch {
+                LegalReacceptanceView()
+                    .environmentObject(appState)
+                    .transition(.opacity)
+                    .zIndex(20)
             }
         }
         .preferredColorScheme(appTheme.colorScheme)
@@ -287,5 +290,127 @@ private struct RootView: View {
                 window.overrideUserInterfaceStyle = interfaceStyle
             }
         }
+    }
+}
+
+private struct LegalReacceptanceView: View {
+    @EnvironmentObject private var appState: AppState
+    @State private var hasAccepted = false
+
+    var body: some View {
+        ZStack {
+            AppColors.background.ignoresSafeArea()
+
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Image(systemName: "doc.text.magnifyingglass")
+                                .font(.system(size: 28, weight: .bold))
+                                .foregroundStyle(AppColors.primary)
+
+                            Text("Updated terms")
+                                .font(.system(size: 28, weight: .bold, design: .rounded))
+                                .foregroundStyle(.primary)
+
+                            Text("Review and accept the latest Qarz-Qurs terms before continuing.")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+
+                        VStack(spacing: 12) {
+                            ForEach(appState.requiredLegalDocuments) { document in
+                                LegalDocumentReviewCard(document: document)
+                            }
+                        }
+
+                        Toggle(isOn: $hasAccepted) {
+                            Text(appState.requiredLegalDocuments.first?.acceptanceText ?? "I have read and accept the required terms.")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(.primary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .toggleStyle(.switch)
+
+                        if let error = appState.legalAcceptanceError {
+                            Text(error)
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(AppColors.error)
+                        }
+                    }
+                    .padding(24)
+                    .padding(.top, 28)
+                    .padding(.bottom, 110)
+                }
+
+                Button {
+                    Task { await appState.acceptRequiredLegalDocuments() }
+                } label: {
+                    ZStack {
+                        if appState.isAcceptingLegalDocuments {
+                            ProgressView()
+                                .tint(AppColors.background)
+                        } else {
+                            Text("Accept and continue")
+                                .font(.system(size: 16, weight: .bold, design: .rounded))
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 54)
+                    .background(AppColors.primary)
+                    .foregroundStyle(AppColors.background)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .opacity(hasAccepted ? 1 : 0.5)
+                }
+                .disabled(!hasAccepted || appState.isAcceptingLegalDocuments)
+                .padding(20)
+                .background(.ultraThinMaterial)
+            }
+        }
+    }
+}
+
+private struct LegalDocumentReviewCard: View {
+    let document: LegalDocument
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(document.title)
+                .font(.system(size: 17, weight: .bold, design: .rounded))
+                .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if let summary = document.summary, !summary.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(summary, id: \.self) { item in
+                        Text("- \(item)")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+
+            if let body = document.body?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !body.isEmpty {
+                DisclosureGroup("Full text") {
+                    Text(body)
+                        .font(.system(size: 12, weight: .regular))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                        .padding(.top, 8)
+                }
+                .font(.system(size: 13, weight: .semibold))
+            }
+        }
+        .padding(16)
+        .background(.regularMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(Color.primary.opacity(0.10), lineWidth: 1)
+        )
     }
 }

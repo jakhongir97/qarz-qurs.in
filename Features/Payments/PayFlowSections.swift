@@ -13,6 +13,7 @@ struct PayFlowScreen: View {
     let visibleErrorMessage: String?
     let isIntentStatusAutoRefreshing: Bool
     let debugSeed: PayFlowDebugSeed?
+    let currentUserId: Int?
     @Binding var form: PayFlowFormState
     @ObservedObject var viewModel: PayViewModel
     let onClose: () -> Void
@@ -21,6 +22,9 @@ struct PayFlowScreen: View {
     let onEditDetails: () -> Void
     let onRefreshExternalIntent: () -> Void
     let onSelectTargetOption: (PayTargetOption) -> Void
+    let onConfirmCashRequest: (Int) -> Void
+    let onCancelCashRequest: (Int) -> Void
+    let onDisputeCashRequest: (Int) -> Void
     let amountText: (Int) -> String
     let allocationLabel: (PayAllocation) -> String
 
@@ -79,6 +83,19 @@ struct PayFlowScreen: View {
                             )
                         }
 
+                        if let execution = viewModel.execution {
+                            PayFlowExecutionResultCard(
+                                colorScheme: colorScheme,
+                                execution: execution,
+                                currentUserId: currentUserId,
+                                isLoading: viewModel.isLoading,
+                                onConfirm: onConfirmCashRequest,
+                                onCancel: onCancelCashRequest,
+                                onDispute: onDisputeCashRequest,
+                                amountText: amountText
+                            )
+                        }
+
                         if let error = visibleErrorMessage {
                             Text(error)
                                 .font(.system(size: 13, weight: .medium))
@@ -114,6 +131,111 @@ struct PayFlowScreen: View {
                 }
             }
         }
+    }
+}
+
+private struct PayFlowExecutionResultCard: View {
+    let colorScheme: ColorScheme
+    let execution: PayExecutionResult
+    let currentUserId: Int?
+    let isLoading: Bool
+    let onConfirm: (Int) -> Void
+    let onCancel: (Int) -> Void
+    let onDispute: (Int) -> Void
+    let amountText: (Int) -> String
+
+    var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+        let requests = execution.cashPaymentRequests ?? []
+
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                Image(systemName: requests.isEmpty ? "checkmark.circle.fill" : "clock.badge.checkmark")
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(requests.isEmpty ? AppColors.success : AppColors.warning)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(requests.isEmpty ? "Payment recorded" : "Cash confirmation pending")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(.primary)
+                    Text(requests.isEmpty ? "The backend accepted this payment." : "The receiver must confirm before the ledger is settled.")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(palette.textSecondary)
+                }
+
+                Spacer(minLength: 8)
+            }
+
+            if !requests.isEmpty {
+                VStack(spacing: 8) {
+                    ForEach(requests) { request in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Request #\(request.id)")
+                                    .font(.system(size: 13, weight: .bold))
+                                    .foregroundStyle(.primary)
+                                if let status = request.status {
+                                    Text(status.uppercased())
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .foregroundStyle(palette.textSecondary)
+                                }
+                            }
+                            Spacer()
+                            if let amount = request.amount {
+                                Text(amountText(amount))
+                                    .font(.system(size: 13, weight: .bold))
+                                    .foregroundStyle(.primary)
+                            }
+                        }
+                        .padding(12)
+                        .background(palette.surfaceAlt)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                        let actions = cashActions(for: request)
+                        if !actions.isEmpty {
+                            HStack(spacing: 8) {
+                                ForEach(actions, id: \.title) { action in
+                                    Button(action.title) {
+                                        action.handler(request.id)
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .disabled(isLoading)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .padding(16)
+        .chatCardStyle(cornerRadius: 18)
+    }
+
+    private func cashActions(for request: CashPaymentRequest) -> [CashRequestAction] {
+        let normalizedStatus = request.status?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        guard normalizedStatus == nil || normalizedStatus == "pending" || normalizedStatus == "1" else {
+            return []
+        }
+
+        let canConfirm = currentUserId == nil || request.receiverId == currentUserId || request.receiverId == nil
+        let canCancel = currentUserId == nil || request.payerId == currentUserId || request.payerId == nil
+
+        var actions: [CashRequestAction] = []
+        if canConfirm {
+            actions.append(CashRequestAction(title: "Confirm", handler: onConfirm))
+            actions.append(CashRequestAction(title: "Dispute", handler: onDispute))
+        }
+        if canCancel {
+            actions.append(CashRequestAction(title: "Cancel", handler: onCancel))
+        }
+        return actions
+    }
+
+    private struct CashRequestAction {
+        let title: String
+        let handler: (Int) -> Void
     }
 }
 

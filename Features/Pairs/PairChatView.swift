@@ -38,6 +38,8 @@ struct PairChatView: View {
     @State private var targetedPayRequest: MoneyChatTargetedPayRequest?
     @State private var showCreateExpenseSheet = false
     @State private var showCreateDebtSheet = false
+    @State private var showBorrowRequestSheet = false
+    @State private var showConsolidationSheet = false
     @State private var isKeyboardVisible = false
     @State private var keyboardScrollAnimation: Animation = .easeOut(duration: 0.25)
     @State private var detailNavigationTarget: DetailNavigationTarget?
@@ -82,7 +84,7 @@ struct PairChatView: View {
         MoneyChatScreenScaffold(
             title: titleText,
             isInitialLoading: viewModel.isLoading && viewModel.pair == nil,
-            itemCount: chatItems.count,
+            itemCount: chatItems.count + viewModel.borrowRequests.count + (viewModel.latestConsolidationProposal == nil ? 0 : 1),
             bottomAnchorId: chatBottomAnchorId,
             isKeyboardVisible: $isKeyboardVisible,
             keyboardScrollAnimation: $keyboardScrollAnimation,
@@ -99,6 +101,9 @@ struct PairChatView: View {
         } content: {
             PairChatTimelineContent(
                 chatItems: chatItems,
+                borrowRequests: viewModel.borrowRequests,
+                latestConsolidationProposal: viewModel.latestConsolidationProposal,
+                currentUserId: currentUserId,
                 expensesViewModel: expensesViewModel,
                 debtsViewModel: debtsViewModel,
                 pendingTargetedPayRequest: $pendingTargetedPayRequest,
@@ -107,6 +112,8 @@ struct PairChatView: View {
                 debtPresentation: debtPresentation(for:),
                 targetedPayRequestForExpense: makeTargetedPayRequest(for:),
                 targetedPayRequestForDebt: makeTargetedPayRequest(for:),
+                performBorrowAction: performBorrowAction(_:for:),
+                performConsolidationDecision: performConsolidationDecision(_:for:),
                 refreshOnSuccess: refreshPairDetailsNow
             )
         } composer: {
@@ -115,6 +122,9 @@ struct PairChatView: View {
                 suggestion: chatSuggestion,
                 onCreateExpense: { showCreateExpenseSheet = true },
                 onCreateDebt: { showCreateDebtSheet = true },
+                onBorrowRequest: { showBorrowRequestSheet = true },
+                canConsolidate: canCurrentUserConsolidate,
+                onConsolidate: { showConsolidationSheet = true },
                 onPay: { showPaySheet = true },
                 onSend: handleSend
             )
@@ -134,6 +144,9 @@ struct PairChatView: View {
             showPaySheet: $showPaySheet,
             showCreateExpenseSheet: $showCreateExpenseSheet,
             showCreateDebtSheet: $showCreateDebtSheet,
+            showBorrowRequestSheet: $showBorrowRequestSheet,
+            showConsolidationSheet: $showConsolidationSheet,
+            pairDetailViewModel: viewModel,
             detailNavigationTarget: $detailNavigationTarget,
             intentError: $intentError,
             presentPendingTargetedPayIfNeeded: presentPendingTargetedPayIfNeeded,
@@ -339,6 +352,55 @@ struct PairChatView: View {
         )
     }
 
+    private func performBorrowAction(_ action: PairBorrowRequestAction, for request: BorrowRequest) {
+        Task {
+            let success: Bool
+            switch action {
+            case .accept:
+                success = await viewModel.decideBorrowRequest(id: request.id, decision: .accept)
+            case .reject:
+                success = await viewModel.decideBorrowRequest(id: request.id, decision: .reject)
+            case .startCash:
+                success = await viewModel.startBorrowRequestCashDisbursement(id: request.id)
+            case .markCashHandedOver:
+                success = await viewModel.markBorrowRequestCashHandedOver(id: request.id)
+            case .confirmReceipt:
+                success = await viewModel.confirmBorrowRequestCashReceipt(id: request.id)
+            case .disputeReceipt:
+                success = await viewModel.disputeBorrowRequestCashReceipt(id: request.id)
+            case .cancelDisbursement:
+                success = await viewModel.cancelBorrowRequestDisbursement(id: request.id)
+            }
+
+            if success {
+                await refreshPairDetailsNow()
+            }
+        }
+    }
+
+    private func performConsolidationDecision(
+        _ decision: ConsolidationDecisionValue,
+        for proposal: ConsolidationProposal
+    ) {
+        Task {
+            let request: ConsolidationDecisionRequest
+            switch decision {
+            case .accept:
+                guard let documentHash = proposal.acceptanceDocument?.contentHash else {
+                    viewModel.errorMessage = "Missing consolidation document hash."
+                    return
+                }
+                request = .accept(documentHash: documentHash)
+            case .reject:
+                request = .reject(reason: nil)
+            }
+
+            if await viewModel.decideConsolidation(id: proposal.id, request: request) {
+                await refreshPairDetailsNow()
+            }
+        }
+    }
+
     private func submitIntent() {
         _ = MoneyChatIntentSupport.submitIntent(
             pendingIntent: pendingIntent,
@@ -407,7 +469,14 @@ struct PairChatView: View {
         MoneyChatWorkflowSupport.presentPendingTargetedPayIfNeeded(
             pendingRequest: &pendingTargetedPayRequest,
             activeRequest: &targetedPayRequest,
-            blockers: [showPaySheet, showIntentSheet, showCreateExpenseSheet, showCreateDebtSheet]
+            blockers: [
+                showPaySheet,
+                showIntentSheet,
+                showCreateExpenseSheet,
+                showCreateDebtSheet,
+                showBorrowRequestSheet,
+                showConsolidationSheet
+            ]
         )
     }
 
@@ -462,6 +531,10 @@ struct PairChatView: View {
             fallbackSourceCodes: viewModel.expenses.map { MoneyChatPaymentSupport.expenseCurrencyCode($0) }
                 + viewModel.debts.map { MoneyChatPaymentSupport.debtCurrencyCode($0) }
         )
+    }
+
+    private var canCurrentUserConsolidate: Bool {
+        pairNetAmount < 0 && openItemCount > 0
     }
 
     private var openItemCount: Int {

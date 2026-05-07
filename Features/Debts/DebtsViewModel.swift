@@ -70,7 +70,9 @@ class DebtsViewModel: ObservableObject {
         splitType: SplitType = .custom,
         customAmountsByLenderId: [Int: String] = [:],
         note: String? = "Created from app",
-        currencyCode: String = "UZS"
+        currencyCode: String = "UZS",
+        period: String? = nil,
+        dueDate: String? = nil
     ) async -> Bool {
         guard case .group(let groupId) = scope else {
             errorMessage = "group_debt_only_in_groups".localized
@@ -86,7 +88,9 @@ class DebtsViewModel: ObservableObject {
             mode: mode,
             splitType: splitType,
             customAmountsByLenderId: customAmountsByLenderId,
-            currencyCode: currencyCode
+            currencyCode: currencyCode,
+            period: period,
+            dueDate: dueDate
         ) {
         case .success(let resolvedInput):
             input = resolvedInput
@@ -121,7 +125,9 @@ class DebtsViewModel: ObservableObject {
         amount: String,
         mode: DebtMode = .repayExact,
         note: String? = nil,
-        currencyCode: String = "UZS"
+        currencyCode: String = "UZS",
+        period: String? = nil,
+        dueDate: String? = nil
     ) async -> Bool {
         guard case .pair(let pairId) = scope else {
             errorMessage = "pair_debt_only_in_pairs".localized
@@ -133,7 +139,9 @@ class DebtsViewModel: ObservableObject {
             title: title,
             amount: amount,
             mode: mode,
-            currencyCode: currencyCode
+            currencyCode: currencyCode,
+            period: period,
+            dueDate: dueDate
         ) {
         case .success(let resolvedInput):
             input = resolvedInput
@@ -171,6 +179,26 @@ class DebtsViewModel: ObservableObject {
         do {
             try await apiClient.requestVoid(finalizeEndpoint(debtId: debtId), method: "POST")
             await fetchDebtDetails(debtId: debtId)
+            await fetchDebts()
+            isLoading = false
+            return true
+        } catch {
+            isLoading = false
+            errorMessage = error.localizedDescription
+            return false
+        }
+    }
+
+    func decideDebtParticipant(debtId: Int, request: ParticipantDecisionRequest) async -> Bool {
+        isLoading = true
+        errorMessage = nil
+        do {
+            let response: APIResponse<Debt> = try await apiClient.request(
+                participantDecisionEndpoint(debtId: debtId),
+                method: "POST",
+                body: request
+            )
+            selectedDebt = response.data
             await fetchDebts()
             isLoading = false
             return true
@@ -298,6 +326,15 @@ class DebtsViewModel: ObservableObject {
             return .finalizeDebt(groupId: groupId, debtId: debtId)
         case .pair(let pairId):
             return .finalizePairDebt(pairId: pairId, debtId: debtId)
+        }
+    }
+
+    private func participantDecisionEndpoint(debtId: Int) -> APIEndpoints.Path {
+        switch scope {
+        case .group(let groupId):
+            return .debtParticipantDecision(groupId: groupId, debtId: debtId)
+        case .pair(let pairId):
+            return .pairDebtParticipantDecision(pairId: pairId, debtId: debtId)
         }
     }
 

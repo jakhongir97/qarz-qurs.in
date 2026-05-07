@@ -49,6 +49,14 @@ enum PaymentChannel: String, Codable {
     case cashOffline = "cash_offline"
 }
 
+enum PaymentMethod: String, Codable {
+    case cash
+
+    init(channel _: PaymentChannel?) {
+        self = .cash
+    }
+}
+
 enum PayScopeType: String, Codable {
     case group
     case pair
@@ -151,6 +159,7 @@ struct PayExecuteRequest: Encodable {
         case payCurrencyCode = "pay_currency_code"
         case sourceCurrencyCode = "source_currency_code"
         case settlementStrategy = "settlement_strategy"
+        case paymentMethod = "payment_method"
         case paymentChannel = "payment_channel"
         case idempotencyKey = "idempotency_key"
     }
@@ -183,7 +192,7 @@ struct PayExecuteRequest: Encodable {
         try container.encodeIfPresent(payCurrencyCode, forKey: .payCurrencyCode)
         try container.encodeIfPresent(sourceCurrencyCode, forKey: .sourceCurrencyCode)
         try container.encodeIfPresent(settlementStrategy, forKey: .settlementStrategy)
-        try container.encodeIfPresent(paymentChannel, forKey: .paymentChannel)
+        try container.encode(PaymentMethod(channel: paymentChannel), forKey: .paymentMethod)
         try container.encodeIfPresent(idempotencyKey, forKey: .idempotencyKey)
     }
 }
@@ -265,6 +274,7 @@ struct UnifiedPayExecuteRequest: Encodable {
         case payCurrencyCode = "pay_currency_code"
         case sourceCurrencyCode = "source_currency_code"
         case settlementStrategy = "settlement_strategy"
+        case paymentMethod = "payment_method"
         case paymentChannel = "payment_channel"
         case idempotencyKey = "idempotency_key"
     }
@@ -303,7 +313,7 @@ struct UnifiedPayExecuteRequest: Encodable {
         try container.encodeIfPresent(payCurrencyCode, forKey: .payCurrencyCode)
         try container.encodeIfPresent(sourceCurrencyCode, forKey: .sourceCurrencyCode)
         try container.encodeIfPresent(settlementStrategy, forKey: .settlementStrategy)
-        try container.encodeIfPresent(paymentChannel, forKey: .paymentChannel)
+        try container.encode(PaymentMethod(channel: paymentChannel), forKey: .paymentMethod)
         try container.encodeIfPresent(idempotencyKey, forKey: .idempotencyKey)
 
         if let settlementStrategy,

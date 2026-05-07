@@ -25,7 +25,7 @@ class BundlesViewModel: ObservableObject {
             isLoading = false
         } catch {
             isLoading = false
-            errorMessage = error.localizedDescription
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
         }
     }
 
@@ -40,7 +40,7 @@ class BundlesViewModel: ObservableObject {
             return response.data
         } catch {
             isLoading = false
-            errorMessage = error.localizedDescription
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
             return nil
         }
     }
@@ -53,7 +53,7 @@ class BundlesViewModel: ObservableObject {
             isLoading = false
         } catch {
             isLoading = false
-            errorMessage = error.localizedDescription
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
         }
     }
 
@@ -67,7 +67,7 @@ class BundlesViewModel: ObservableObject {
             return true
         } catch {
             isLoading = false
-            errorMessage = error.localizedDescription
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
             return false
         }
     }
@@ -87,7 +87,7 @@ class BundlesViewModel: ObservableObject {
             return true
         } catch {
             isLoading = false
-            errorMessage = error.localizedDescription
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
             return false
         }
     }
@@ -100,7 +100,7 @@ class BundlesViewModel: ObservableObject {
             isLoading = false
         } catch {
             isLoading = false
-            errorMessage = error.localizedDescription
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
         }
     }
 }

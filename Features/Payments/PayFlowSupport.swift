@@ -207,6 +207,7 @@ enum PayFlowTargetSupport {
         case .debt: return String(format: "format_debt_id".localized, allocation.sourceId)
         case .expense: return String(format: "format_expense_id".localized, allocation.sourceId)
         case .expenseBundle: return String(format: "format_bundle_id".localized, allocation.sourceId)
+        case .consolidation: return "Consolidation #\(allocation.sourceId)"
         }
     }
 

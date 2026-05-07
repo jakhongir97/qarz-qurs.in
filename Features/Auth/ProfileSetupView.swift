@@ -8,7 +8,7 @@ struct ProfileSetupView: View {
     var autoFocusNameField = false
 
     var body: some View {
-        AuthScaffold(step: 3, totalSteps: 4, showBackButton: true, onBack: { viewModel.goBack() }) { metrics in
+        AuthScaffold(step: 5, totalSteps: 6, showBackButton: true, onBack: { viewModel.goBack() }) { metrics in
             VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
                 AuthHeroBadge(icon: "person.crop.circle.badge.plus", metrics: metrics)
 

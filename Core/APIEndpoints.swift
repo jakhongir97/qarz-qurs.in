@@ -13,7 +13,7 @@ enum ActivityExportContextType: String, Codable, Hashable, CaseIterable {
 }
 
 struct APIEndpoints {
-    private static let productionBaseURL = "https://qarz-qurs.uz/api"
+    private static let productionBaseURL = "https://dev.qarz-qurs.uz/api"
 
     static var allowsInsecureNetworking: Bool {
 #if DEBUG
@@ -137,6 +137,10 @@ struct APIEndpoints {
     enum Path {
         case requestOTP
         case verifyOTP
+        case legalRequired(context: String = "auth")
+        case legalAcceptances
+        case myIDSession
+        case myIDComplete(verificationId: String)
         case enums
         case systemDBReset
         case logout
@@ -167,11 +171,13 @@ struct APIEndpoints {
         case createExpense(groupId: Int)
         case expense(groupId: Int, expenseId: Int)
         case finalizeExpense(groupId: Int, expenseId: Int)
+        case expenseParticipantDecision(groupId: Int, expenseId: Int)
         case closeExpense(groupId: Int, expenseId: Int)
         case listDebts(groupId: Int, page: Int? = nil, perPage: Int? = nil)
         case createDebt(groupId: Int)
         case debtDetails(groupId: Int, debtId: Int)
         case finalizeDebt(groupId: Int, debtId: Int)
+        case debtParticipantDecision(groupId: Int, debtId: Int)
         case cancelDebt(groupId: Int, debtId: Int)
         case listBundles(groupId: Int, page: Int? = nil, perPage: Int? = nil)
         case createBundle(groupId: Int)
@@ -189,12 +195,27 @@ struct APIEndpoints {
         case createPairExpense(pairId: Int)
         case pairExpense(pairId: Int, expenseId: Int)
         case finalizePairExpense(pairId: Int, expenseId: Int)
+        case pairExpenseParticipantDecision(pairId: Int, expenseId: Int)
         case closePairExpense(pairId: Int, expenseId: Int)
         case listPairDebts(pairId: Int, page: Int? = nil, perPage: Int? = nil)
         case createPairDebt(pairId: Int)
         case pairDebt(pairId: Int, debtId: Int)
         case finalizePairDebt(pairId: Int, debtId: Int)
+        case pairDebtParticipantDecision(pairId: Int, debtId: Int)
         case cancelPairDebt(pairId: Int, debtId: Int)
+        case listBorrowRequests(pairId: Int, page: Int? = nil, perPage: Int? = nil)
+        case createBorrowRequest(pairId: Int)
+        case borrowRequest(pairId: Int, borrowRequestId: Int)
+        case borrowRequestDecision(pairId: Int, borrowRequestId: Int)
+        case borrowRequestDisbursements(pairId: Int, borrowRequestId: Int)
+        case cancelBorrowRequestDisbursement(pairId: Int, borrowRequestId: Int)
+        case borrowRequestCashHandover(pairId: Int, borrowRequestId: Int)
+        case borrowRequestCashReceipt(pairId: Int, borrowRequestId: Int)
+        case borrowRequestCashDispute(pairId: Int, borrowRequestId: Int)
+        case pairConsolidationPreview(pairId: Int)
+        case pairConsolidations(pairId: Int)
+        case pairConsolidation(pairId: Int, proposalId: Int)
+        case pairConsolidationDecision(pairId: Int, proposalId: Int)
         case pairPayPreview(pairId: Int)
         case pairPayExecute(pairId: Int)
         case activityExportCSV(
@@ -211,6 +232,10 @@ struct APIEndpoints {
         )
         case unifiedPayPreview
         case unifiedPayExecute
+        case cashPaymentRequest(id: Int)
+        case confirmCashPaymentRequest(id: Int)
+        case cancelCashPaymentRequest(id: Int)
+        case disputeCashPaymentRequest(id: Int)
         case createPaymentIntent
         case paymentIntent(paymentId: String)
         case createApplePayIntent
@@ -220,6 +245,10 @@ struct APIEndpoints {
             switch self {
             case .requestOTP: return "/auth/request-otp"
             case .verifyOTP: return "/auth/verify-otp"
+            case .legalRequired: return "/legal/required"
+            case .legalAcceptances: return "/legal/acceptances"
+            case .myIDSession: return "/auth/myid/session"
+            case .myIDComplete(let verificationId): return "/auth/myid/verifications/\(verificationId)/complete"
             case .enums: return "/enums"
             case .systemDBReset: return "/system/db-reset"
             case .logout: return "/logout"
@@ -244,11 +273,13 @@ struct APIEndpoints {
             case .createExpense(let groupId): return "/groups/\(groupId)/expenses"
             case .expense(let groupId, let expenseId): return "/groups/\(groupId)/expenses/\(expenseId)"
             case .finalizeExpense(let groupId, let expenseId): return "/groups/\(groupId)/expenses/\(expenseId)/finalize"
+            case .expenseParticipantDecision(let groupId, let expenseId): return "/groups/\(groupId)/expenses/\(expenseId)/participant-decision"
             case .closeExpense(let groupId, let expenseId): return "/groups/\(groupId)/expenses/\(expenseId)/close"
             case .listDebts(let groupId, _, _): return "/groups/\(groupId)/debts"
             case .createDebt(let groupId): return "/groups/\(groupId)/debts"
             case .debtDetails(let groupId, let debtId): return "/groups/\(groupId)/debts/\(debtId)"
             case .finalizeDebt(let groupId, let debtId): return "/groups/\(groupId)/debts/\(debtId)/finalize"
+            case .debtParticipantDecision(let groupId, let debtId): return "/groups/\(groupId)/debts/\(debtId)/participant-decision"
             case .cancelDebt(let groupId, let debtId): return "/groups/\(groupId)/debts/\(debtId)"
             case .listBundles(let groupId, _, _): return "/groups/\(groupId)/expense-bundles"
             case .createBundle(let groupId): return "/groups/\(groupId)/expense-bundles"
@@ -266,18 +297,37 @@ struct APIEndpoints {
             case .createPairExpense(let pairId): return "/pairs/\(pairId)/expenses"
             case .pairExpense(let pairId, let expenseId): return "/pairs/\(pairId)/expenses/\(expenseId)"
             case .finalizePairExpense(let pairId, let expenseId): return "/pairs/\(pairId)/expenses/\(expenseId)/finalize"
+            case .pairExpenseParticipantDecision(let pairId, let expenseId): return "/pairs/\(pairId)/expenses/\(expenseId)/participant-decision"
             case .closePairExpense(let pairId, let expenseId): return "/pairs/\(pairId)/expenses/\(expenseId)/close"
             case .listPairDebts(let pairId, _, _): return "/pairs/\(pairId)/debts"
             case .createPairDebt(let pairId): return "/pairs/\(pairId)/debts"
             case .pairDebt(let pairId, let debtId): return "/pairs/\(pairId)/debts/\(debtId)"
             case .finalizePairDebt(let pairId, let debtId): return "/pairs/\(pairId)/debts/\(debtId)/finalize"
+            case .pairDebtParticipantDecision(let pairId, let debtId): return "/pairs/\(pairId)/debts/\(debtId)/participant-decision"
             case .cancelPairDebt(let pairId, let debtId): return "/pairs/\(pairId)/debts/\(debtId)"
+            case .listBorrowRequests(let pairId, _, _): return "/pairs/\(pairId)/borrow-requests"
+            case .createBorrowRequest(let pairId): return "/pairs/\(pairId)/borrow-requests"
+            case .borrowRequest(let pairId, let borrowRequestId): return "/pairs/\(pairId)/borrow-requests/\(borrowRequestId)"
+            case .borrowRequestDecision(let pairId, let borrowRequestId): return "/pairs/\(pairId)/borrow-requests/\(borrowRequestId)/decision"
+            case .borrowRequestDisbursements(let pairId, let borrowRequestId): return "/pairs/\(pairId)/borrow-requests/\(borrowRequestId)/disbursements"
+            case .cancelBorrowRequestDisbursement(let pairId, let borrowRequestId): return "/pairs/\(pairId)/borrow-requests/\(borrowRequestId)/disbursements/cancel"
+            case .borrowRequestCashHandover(let pairId, let borrowRequestId): return "/pairs/\(pairId)/borrow-requests/\(borrowRequestId)/cash/handover"
+            case .borrowRequestCashReceipt(let pairId, let borrowRequestId): return "/pairs/\(pairId)/borrow-requests/\(borrowRequestId)/cash/receipt"
+            case .borrowRequestCashDispute(let pairId, let borrowRequestId): return "/pairs/\(pairId)/borrow-requests/\(borrowRequestId)/cash/dispute"
+            case .pairConsolidationPreview(let pairId): return "/pairs/\(pairId)/obligation-consolidations/preview"
+            case .pairConsolidations(let pairId): return "/pairs/\(pairId)/obligation-consolidations"
+            case .pairConsolidation(let pairId, let proposalId): return "/pairs/\(pairId)/obligation-consolidations/\(proposalId)"
+            case .pairConsolidationDecision(let pairId, let proposalId): return "/pairs/\(pairId)/obligation-consolidations/\(proposalId)/decision"
             case .pairPayPreview(let pairId): return "/pairs/\(pairId)/pay/preview"
             case .pairPayExecute(let pairId): return "/pairs/\(pairId)/pay"
             case .activityExportCSV: return "/activity/export.csv"
             case .activityExportPDF: return "/activity/export.pdf"
             case .unifiedPayPreview: return "/pay/preview"
             case .unifiedPayExecute: return "/pay"
+            case .cashPaymentRequest(let id): return "/cash-payment-requests/\(id)"
+            case .confirmCashPaymentRequest(let id): return "/cash-payment-requests/\(id)/confirm"
+            case .cancelCashPaymentRequest(let id): return "/cash-payment-requests/\(id)/cancel"
+            case .disputeCashPaymentRequest(let id): return "/cash-payment-requests/\(id)/dispute"
             case .createPaymentIntent: return "/payments/intents"
             case .paymentIntent(let paymentId): return "/payments/intents/\(paymentId)"
             case .createApplePayIntent: return "/apple-pay/intents"
@@ -298,6 +348,9 @@ struct APIEndpoints {
             }
 
             switch self {
+            case .legalRequired(let context):
+                let normalized = context.trimmingCharacters(in: .whitespacesAndNewlines)
+                return [URLQueryItem(name: "context", value: normalized.isEmpty ? "auth" : normalized)]
             case .meBalances(let type, let sourceType, let sourceId, let page, let perPage):
                 var items = [URLQueryItem(name: "type", value: type.rawValue)]
                 if let sourceType {
@@ -326,6 +379,8 @@ struct APIEndpoints {
             case .listPairExpenses(_, let page, let perPage):
                 return paginationQueryItems(page: page, perPage: perPage)
             case .listPairDebts(_, let page, let perPage):
+                return paginationQueryItems(page: page, perPage: perPage)
+            case .listBorrowRequests(_, let page, let perPage):
                 return paginationQueryItems(page: page, perPage: perPage)
             case .activityExportCSV(let contextType, let contextId, let dateFrom, let dateTo),
                  .activityExportPDF(let contextType, let contextId, let dateFrom, let dateTo):

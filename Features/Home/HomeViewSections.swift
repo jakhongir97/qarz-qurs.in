@@ -400,6 +400,7 @@ private struct HomeRecentActivityRow: View {
         case .expense: return "bag.fill"
         case .debt: return "creditcard.fill"
         case .expenseBundle: return "square.stack.3d.up.fill"
+        case .consolidation: return "arrow.triangle.merge"
         }
     }
 

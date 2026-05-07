@@ -209,6 +209,8 @@ enum BalanceListRowSupport {
             return .primary
         case .expenseBundle:
             return .success
+        case .consolidation:
+            return .primary
         case .none:
             return type == .receive ? .success : .warning
         }

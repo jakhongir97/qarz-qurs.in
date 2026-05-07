@@ -73,7 +73,7 @@ class GroupsViewModel: ObservableObject {
             isLoading = false
         } catch {
             isLoading = false
-            errorMessage = error.localizedDescription
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
         }
     }
     
@@ -104,7 +104,7 @@ class GroupsViewModel: ObservableObject {
             return true
         } catch {
             isLoading = false
-            errorMessage = error.localizedDescription
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
             return false
         }
     }

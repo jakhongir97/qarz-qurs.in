@@ -6,6 +6,8 @@ struct CreateGroupDebtDraft {
     var splitType: SplitType = .equal
     var currencyCode: String = CurrencyPreferences.defaultSelectionFromDefaults()
     var perMemberAmount: String = ""
+    var period: String = ""
+    var dueDate: String = ""
     var selectedMemberIds: Set<Int> = []
     var customAmountInputs: [Int: String] = [:]
 
@@ -20,6 +22,8 @@ struct CreateGroupDebtDraft {
     var hasUnsavedChanges: Bool {
         !normalizedTitle.isEmpty ||
         !perMemberAmount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+        !period.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+        !dueDate.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
         !selectedMemberIds.isEmpty ||
         !customAmountInputs.isEmpty
     }
@@ -94,7 +98,9 @@ struct CreateGroupDebtDraft {
             mode: mode,
             splitType: splitType,
             customAmountsByLenderId: filteredCustomAmountsByLenderId,
-            currencyCode: MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS"
+            currencyCode: MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS",
+            period: period.trimmingCharacters(in: .whitespacesAndNewlines),
+            dueDate: dueDate.trimmingCharacters(in: .whitespacesAndNewlines)
         )
     }
 }
@@ -108,12 +114,16 @@ struct CreateGroupDebtSubmission {
     let splitType: SplitType
     let customAmountsByLenderId: [Int: String]
     let currencyCode: String
+    let period: String
+    let dueDate: String
 }
 
 struct CreatePairDebtDraft {
     var title: String = ""
     var amount: String = ""
     var currencyCode: String = CurrencyPreferences.defaultSelectionFromDefaults()
+    var period: String = ""
+    var dueDate: String = ""
     var mode: DebtMode = .repayExact
 
     var normalizedTitle: String {
@@ -135,7 +145,9 @@ struct CreatePairDebtDraft {
 
     var hasUnsavedChanges: Bool {
         !normalizedTitle.isEmpty ||
-        !amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+        !period.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+        !dueDate.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     func submission() -> CreatePairDebtSubmission? {
@@ -148,7 +160,9 @@ struct CreatePairDebtDraft {
             title: normalizedTitle,
             amount: MoneyCodec.decimalString(fromMinorUnits: amountMinor),
             mode: mode,
-            currencyCode: MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS"
+            currencyCode: MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS",
+            period: period.trimmingCharacters(in: .whitespacesAndNewlines),
+            dueDate: dueDate.trimmingCharacters(in: .whitespacesAndNewlines)
         )
     }
 }
@@ -158,4 +172,6 @@ struct CreatePairDebtSubmission {
     let amount: String
     let mode: DebtMode
     let currencyCode: String
+    let period: String
+    let dueDate: String
 }

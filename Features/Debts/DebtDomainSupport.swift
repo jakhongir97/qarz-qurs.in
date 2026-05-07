@@ -13,6 +13,8 @@ struct DebtGroupCreateInput {
     let splitType: SplitType
     let customAmountsByLenderId: [Int: String]
     let currencyCode: String
+    let period: String?
+    let dueDate: String?
 }
 
 struct DebtPairCreateInput {
@@ -20,6 +22,8 @@ struct DebtPairCreateInput {
     let amountMinor: Int
     let mode: DebtMode
     let currencyCode: String
+    let period: String?
+    let dueDate: String?
 }
 
 enum DebtCreationSupport {
@@ -31,7 +35,9 @@ enum DebtCreationSupport {
         mode: DebtMode,
         splitType: SplitType,
         customAmountsByLenderId: [Int: String],
-        currencyCode: String
+        currencyCode: String,
+        period: String? = nil,
+        dueDate: String? = nil
     ) -> Result<DebtGroupCreateInput, DomainMessageError> {
         let normalizedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let normalizedAmountInput = amount.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -89,7 +95,9 @@ enum DebtCreationSupport {
                     mode: mode,
                     splitType: splitType,
                     customAmountsByLenderId: filteredCustomAmounts,
-                    currencyCode: MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS"
+                    currencyCode: MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS",
+                    period: trimmedOptional(period),
+                    dueDate: trimmedOptional(dueDate)
                 )
             )
         }
@@ -103,7 +111,9 @@ enum DebtCreationSupport {
                 mode: mode,
                 splitType: splitType,
                 customAmountsByLenderId: [:],
-                currencyCode: MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS"
+                currencyCode: MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS",
+                period: trimmedOptional(period),
+                dueDate: trimmedOptional(dueDate)
             )
         )
     }
@@ -112,7 +122,9 @@ enum DebtCreationSupport {
         title: String,
         amount: String,
         mode: DebtMode,
-        currencyCode: String
+        currencyCode: String,
+        period: String? = nil,
+        dueDate: String? = nil
     ) -> Result<DebtPairCreateInput, DomainMessageError> {
         let normalizedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let normalizedAmountInput = amount.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -130,7 +142,9 @@ enum DebtCreationSupport {
                 title: normalizedTitle,
                 amountMinor: sanitizedAmount,
                 mode: mode,
-                currencyCode: MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS"
+                currencyCode: MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS",
+                period: trimmedOptional(period),
+                dueDate: trimmedOptional(dueDate)
             )
         )
     }
@@ -147,6 +161,8 @@ enum DebtCreationSupport {
                 splitType: input.splitType.rawValue,
                 perMemberAmount: MoneyCodec.decimalString(fromMinorUnits: perMemberAmount),
                 currencyCode: input.currencyCode,
+                period: input.period,
+                dueDate: input.dueDate,
                 participants: input.lenderIds
             )
         }
@@ -169,6 +185,8 @@ enum DebtCreationSupport {
             mode: input.mode.rawValue,
             splitType: input.splitType.rawValue,
             currencyCode: input.currencyCode,
+            period: input.period,
+            dueDate: input.dueDate,
             participants: participants
         )
     }
@@ -179,6 +197,8 @@ enum DebtCreationSupport {
             amount: MoneyCodec.decimalString(fromMinorUnits: input.amountMinor),
             note: trimmedOptional(note),
             currencyCode: input.currencyCode,
+            period: input.period,
+            dueDate: input.dueDate,
             mode: input.mode.rawValue
         )
     }
@@ -209,10 +229,13 @@ private struct CreateDebtEqualRequest: Encodable {
     let splitType: Int
     let perMemberAmount: String
     let currencyCode: String
+    let period: String?
+    let dueDate: String?
     let participants: [Int]
 
     enum CodingKeys: String, CodingKey {
-        case title, note, mode, participants
+        case title, note, mode, period, participants
+        case dueDate = "due_date"
         case borrowerId = "borrower_id"
         case splitType = "split_type"
         case perMemberAmount = "per_member_amount"
@@ -237,10 +260,13 @@ private struct CreateDebtCustomRequest: Encodable {
     let mode: Int
     let splitType: Int
     let currencyCode: String
+    let period: String?
+    let dueDate: String?
     let participants: [DebtPlannedParticipant]
 
     enum CodingKeys: String, CodingKey {
-        case title, note, mode, participants
+        case title, note, mode, period, participants
+        case dueDate = "due_date"
         case borrowerId = "borrower_id"
         case splitType = "split_type"
         case currencyCode = "currency_code"
@@ -252,10 +278,13 @@ struct CreatePairDebtRequest: Codable {
     let amount: String
     let note: String?
     let currencyCode: String
+    let period: String?
+    let dueDate: String?
     let mode: Int
 
     enum CodingKeys: String, CodingKey {
-        case title, amount, note, mode
+        case title, amount, note, period, mode
+        case dueDate = "due_date"
         case currencyCode = "currency_code"
     }
 }

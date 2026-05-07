@@ -8,9 +8,14 @@ struct Expense: Codable, Identifiable, Hashable {
     let scopeType: ScopeType?
     let scopeId: Int
     let creatorId: Int
+    let paidByUserId: Int?
     let bundleId: Int?
     let title: String
     let note: String?
+    let period: String?
+    let dueDate: String?
+    let overdue: OverdueMetadata?
+    let acceptanceDocument: ObligationAcceptanceDocument?
     let currencyCode: String?
     let status: ExpenseStatus
     let splitType: SplitType
@@ -26,13 +31,16 @@ struct Expense: Codable, Identifiable, Hashable {
     var groupId: Int { scopeId }
 
     enum CodingKeys: String, CodingKey {
-        case id, title, note, status, participants, obligations
+        case id, title, note, period, status, participants, obligations, overdue
+        case dueDate = "due_date"
+        case acceptanceDocument = "acceptance_document"
         case shares
         case participantIds = "participant_ids"
         case scopeType = "scope_type"
         case scopeId = "scope_id"
         case groupId = "group_id"
         case creatorId = "creator_id"
+        case paidByUserId = "paid_by_user_id"
         case bundleId = "bundle_id"
         case currencyCode = "currency_code"
         case splitType = "split_type"
@@ -52,9 +60,14 @@ struct Expense: Codable, Identifiable, Hashable {
             ?? container.decodeIfPresent(Int.self, forKey: .groupId)
             ?? 0
         creatorId = try container.decodeIfPresent(Int.self, forKey: .creatorId) ?? 0
+        paidByUserId = try container.decodeIfPresent(Int.self, forKey: .paidByUserId)
         bundleId = try container.decodeIfPresent(Int.self, forKey: .bundleId)
         title = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
         note = try container.decodeIfPresent(String.self, forKey: .note)
+        period = try container.decodeIfPresent(String.self, forKey: .period)
+        dueDate = try container.decodeIfPresent(String.self, forKey: .dueDate)
+        overdue = try container.decodeIfPresent(OverdueMetadata.self, forKey: .overdue)
+        acceptanceDocument = try container.decodeIfPresent(ObligationAcceptanceDocument.self, forKey: .acceptanceDocument)
         currencyCode = MoneyCodec.normalizedCurrencyCode(try container.decodeIfPresent(String.self, forKey: .currencyCode))
         status = try container.decodeIfPresent(ExpenseStatus.self, forKey: .status) ?? .draft
         splitType = try container.decodeIfPresent(SplitType.self, forKey: .splitType) ?? .equal
@@ -74,9 +87,14 @@ struct Expense: Codable, Identifiable, Hashable {
         try container.encodeIfPresent(scopeType, forKey: .scopeType)
         try container.encode(scopeId, forKey: .scopeId)
         try container.encode(creatorId, forKey: .creatorId)
+        try container.encodeIfPresent(paidByUserId, forKey: .paidByUserId)
         try container.encodeIfPresent(bundleId, forKey: .bundleId)
         try container.encode(title, forKey: .title)
         try container.encodeIfPresent(note, forKey: .note)
+        try container.encodeIfPresent(period, forKey: .period)
+        try container.encodeIfPresent(dueDate, forKey: .dueDate)
+        try container.encodeIfPresent(overdue, forKey: .overdue)
+        try container.encodeIfPresent(acceptanceDocument, forKey: .acceptanceDocument)
         try container.encodeIfPresent(currencyCode, forKey: .currencyCode)
         try container.encode(status, forKey: .status)
         try container.encode(splitType, forKey: .splitType)

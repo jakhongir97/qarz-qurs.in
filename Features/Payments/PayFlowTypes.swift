@@ -7,10 +7,7 @@ enum PayExecutionChannel: String, CaseIterable, Identifiable {
     case cashOffline
 
     static func supportedCases(applePayAvailable: Bool) -> [PayExecutionChannel] {
-        if applePayAvailable {
-            return [.direct, .applePayIntent, .localRedirectIntent, .cashOffline]
-        }
-        return [.direct, .localRedirectIntent, .cashOffline]
+        [.cashOffline]
     }
 
     var id: String { rawValue }
@@ -46,7 +43,7 @@ enum PayExecutionChannel: String, CaseIterable, Identifiable {
         case .direct:
             return false
         case .applePayIntent, .localRedirectIntent, .cashOffline:
-            return true
+            return false
         }
     }
 

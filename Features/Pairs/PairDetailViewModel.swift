@@ -5,7 +5,9 @@ class PairDetailViewModel: ObservableObject {
     @Published var pair: Pair?
     @Published var expenses: [Expense] = []
     @Published var debts: [Debt] = []
+    @Published var borrowRequests: [BorrowRequest] = []
     @Published var dueSummary: PairDueSummary?
+    @Published var latestConsolidationProposal: ConsolidationProposal?
     @Published var isLoading: Bool = false
     @Published var errorMessage: String?
 
@@ -58,6 +60,9 @@ class PairDetailViewModel: ObservableObject {
             async let debtsResult: Result<[Debt], Error> = requestResult {
                 try await self.fetchAllPairDebts()
             }
+            async let borrowRequestsResult: Result<[BorrowRequest], Error> = requestResult {
+                try await self.fetchAllBorrowRequests()
+            }
             async let dueResult: Result<APIResponse<PairDueSummary>, Error> = requestResult {
                 try await self.apiClient.request(.pairDue(pairId: self.pairId))
             }
@@ -83,6 +88,13 @@ class PairDetailViewModel: ObservableObject {
                 debts = fetchedDebts
             case .failure(let error):
                 collectedErrors.append(ErrorMessageResolver.readableMessage(for: error))
+            }
+
+            switch await borrowRequestsResult {
+            case .success(let fetchedBorrowRequests):
+                borrowRequests = fetchedBorrowRequests
+            case .failure:
+                borrowRequests = []
             }
 
             switch await dueResult {
@@ -134,6 +146,12 @@ class PairDetailViewModel: ObservableObject {
                     _ = await self.refreshDebtsSnapshot()
                 }
             }
+            if segments.contains(.scopeSnapshot) {
+                group.addTask { [weak self] in
+                    guard let self else { return }
+                    _ = await self.refreshBorrowRequestsSnapshot()
+                }
+            }
             if segments.contains(.dueSummary) {
                 group.addTask { [weak self] in
                     guard let self else { return }
@@ -174,6 +192,16 @@ class PairDetailViewModel: ObservableObject {
             return true
         } catch {
             print("Failed to refresh pair debts: \(error)")
+            return false
+        }
+    }
+
+    private func refreshBorrowRequestsSnapshot() async -> Bool {
+        do {
+            borrowRequests = try await fetchAllBorrowRequests()
+            return true
+        } catch {
+            print("Failed to refresh pair borrow requests: \(error)")
             return false
         }
     }
@@ -229,6 +257,185 @@ class PairDetailViewModel: ObservableObject {
                 items: response.data,
                 pagination: response.pagination
             )
+        }
+    }
+
+    private func fetchAllBorrowRequests() async throws -> [BorrowRequest] {
+        try await PaginationSupport.collectAllPages(pageSize: pageSize, maxPages: maxPages) { page, perPage in
+            let response: BorrowRequestListResponse = try await apiClient.request(
+                .listBorrowRequests(pairId: pairId, page: page, perPage: perPage)
+            )
+            return PaginationSupport.Page(
+                items: response.data,
+                pagination: response.pagination
+            )
+        }
+    }
+
+    func createBorrowRequest(title: String, amount: String, note: String?, currencyCode: String) async -> Bool {
+        let normalizedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalizedAmount = amount.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalizedTitle.isEmpty,
+              MoneyCodec.minorUnits(fromMajorString: normalizedAmount) ?? 0 > 0 else {
+            errorMessage = "Enter a title and valid amount."
+            return false
+        }
+
+        isLoading = true
+        errorMessage = nil
+        do {
+            let request = CreateBorrowRequestRequest(
+                title: normalizedTitle,
+                amount: normalizedAmount,
+                note: note?.trimmingCharacters(in: .whitespacesAndNewlines),
+                currencyCode: MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS"
+            )
+            let response: BorrowRequestPayloadResponse = try await apiClient.request(
+                .createBorrowRequest(pairId: pairId),
+                method: "POST",
+                body: request
+            )
+            borrowRequests.insert(response.data, at: 0)
+            isLoading = false
+            return true
+        } catch {
+            isLoading = false
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            return false
+        }
+    }
+
+    func decideBorrowRequest(id: Int, decision: BorrowRequestDecisionValue) async -> Bool {
+        await mutateBorrowRequest(
+            endpoint: .borrowRequestDecision(pairId: pairId, borrowRequestId: id),
+            body: BorrowRequestDecisionRequest(decision: decision)
+        )
+    }
+
+    func startBorrowRequestCashDisbursement(id: Int) async -> Bool {
+        await mutateBorrowRequest(
+            endpoint: .borrowRequestDisbursements(pairId: pairId, borrowRequestId: id),
+            body: BorrowRequestDisbursementRequest(method: .cash)
+        )
+    }
+
+    func markBorrowRequestCashHandedOver(id: Int) async -> Bool {
+        await mutateBorrowRequest(endpoint: .borrowRequestCashHandover(pairId: pairId, borrowRequestId: id))
+    }
+
+    func confirmBorrowRequestCashReceipt(id: Int) async -> Bool {
+        await mutateBorrowRequest(endpoint: .borrowRequestCashReceipt(pairId: pairId, borrowRequestId: id))
+    }
+
+    func disputeBorrowRequestCashReceipt(id: Int) async -> Bool {
+        await mutateBorrowRequest(endpoint: .borrowRequestCashDispute(pairId: pairId, borrowRequestId: id))
+    }
+
+    func cancelBorrowRequestDisbursement(id: Int) async -> Bool {
+        await mutateBorrowRequest(endpoint: .cancelBorrowRequestDisbursement(pairId: pairId, borrowRequestId: id))
+    }
+
+    func previewConsolidation(
+        targetCurrencyCode: String,
+        obligationIds: [Int]? = nil,
+        dueDate: String? = nil
+    ) async -> ConsolidationProposal? {
+        await requestConsolidation(
+            endpoint: .pairConsolidationPreview(pairId: pairId),
+            targetCurrencyCode: targetCurrencyCode,
+            obligationIds: obligationIds,
+            dueDate: dueDate
+        )
+    }
+
+    func createConsolidation(
+        targetCurrencyCode: String,
+        obligationIds: [Int]? = nil,
+        dueDate: String? = nil
+    ) async -> ConsolidationProposal? {
+        await requestConsolidation(
+            endpoint: .pairConsolidations(pairId: pairId),
+            targetCurrencyCode: targetCurrencyCode,
+            obligationIds: obligationIds,
+            dueDate: dueDate
+        )
+    }
+
+    func decideConsolidation(id: Int, request: ConsolidationDecisionRequest) async -> Bool {
+        isLoading = true
+        errorMessage = nil
+
+        do {
+            let response: ConsolidationProposalPayloadResponse = try await apiClient.request(
+                .pairConsolidationDecision(pairId: pairId, proposalId: id),
+                method: "POST",
+                body: request
+            )
+            latestConsolidationProposal = response.data
+            await fetchPairDetails()
+            isLoading = false
+            return true
+        } catch {
+            isLoading = false
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            return false
+        }
+    }
+
+    private func mutateBorrowRequest(endpoint: APIEndpoints.Path, body: Encodable? = nil) async -> Bool {
+        isLoading = true
+        errorMessage = nil
+        do {
+            let response: BorrowRequestPayloadResponse = try await apiClient.request(
+                endpoint,
+                method: "POST",
+                body: body
+            )
+            upsertBorrowRequest(response.data)
+            _ = await refreshPairSnapshot()
+            isLoading = false
+            return true
+        } catch {
+            isLoading = false
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            return false
+        }
+    }
+
+    private func requestConsolidation(
+        endpoint: APIEndpoints.Path,
+        targetCurrencyCode: String,
+        obligationIds: [Int]?,
+        dueDate: String?
+    ) async -> ConsolidationProposal? {
+        isLoading = true
+        errorMessage = nil
+        do {
+            let request = ConsolidationPreviewRequest(
+                targetCurrencyCode: MoneyCodec.normalizedCurrencyCode(targetCurrencyCode) ?? "UZS",
+                obligationIds: obligationIds?.isEmpty == false ? obligationIds : nil,
+                dueDate: dueDate?.trimmingCharacters(in: .whitespacesAndNewlines)
+            )
+            let response: ConsolidationProposalPayloadResponse = try await apiClient.request(
+                endpoint,
+                method: "POST",
+                body: request
+            )
+            latestConsolidationProposal = response.data
+            isLoading = false
+            return response.data
+        } catch {
+            isLoading = false
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            return nil
+        }
+    }
+
+    private func upsertBorrowRequest(_ borrowRequest: BorrowRequest) {
+        if let index = borrowRequests.firstIndex(where: { $0.id == borrowRequest.id }) {
+            borrowRequests[index] = borrowRequest
+        } else {
+            borrowRequests.insert(borrowRequest, at: 0)
         }
     }
 

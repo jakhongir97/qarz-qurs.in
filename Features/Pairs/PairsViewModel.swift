@@ -70,7 +70,7 @@ class PairsViewModel: ObservableObject {
             isLoading = false
         } catch {
             isLoading = false
-            errorMessage = error.localizedDescription
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
         }
     }
 
@@ -100,7 +100,7 @@ class PairsViewModel: ObservableObject {
             return pairs.first(where: { $0.id == response.pair.id })
         } catch {
             isLoading = false
-            errorMessage = error.localizedDescription
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
             return nil
         }
     }

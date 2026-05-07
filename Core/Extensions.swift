@@ -2,6 +2,17 @@
 import Foundation
 import SwiftUI
 
+private struct AuthLaunchAnimationActiveKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var authLaunchAnimationActive: Bool {
+        get { self[AuthLaunchAnimationActiveKey.self] }
+        set { self[AuthLaunchAnimationActiveKey.self] = newValue }
+    }
+}
+
 extension Color {
     init(hex: String) {
         let hex = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)

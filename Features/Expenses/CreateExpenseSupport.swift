@@ -4,6 +4,8 @@ struct CreateGroupExpenseDraft {
     var title: String = ""
     var amount: String = ""
     var currencyCode: String = CurrencyPreferences.defaultSelectionFromDefaults()
+    var period: String = ""
+    var dueDate: String = ""
     var splitType: SplitType = .equal
     var selectedMemberIds: Set<Int> = []
     var customShareInputs: [Int: String] = [:]
@@ -24,6 +26,8 @@ struct CreateGroupExpenseDraft {
     var hasUnsavedChanges: Bool {
         !normalizedTitle.isEmpty ||
         !amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+        !period.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+        !dueDate.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
         !selectedMemberIds.isEmpty ||
         !customShareInputs.isEmpty
     }
@@ -117,7 +121,9 @@ struct CreateGroupExpenseDraft {
             splitType: splitType,
             participants: participants,
             customSharesByUserId: splitType == .custom ? filteredCustomShares : [Int: String](),
-            currencyCode: MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS"
+            currencyCode: MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS",
+            period: period.trimmingCharacters(in: .whitespacesAndNewlines),
+            dueDate: dueDate.trimmingCharacters(in: .whitespacesAndNewlines)
         )
     }
 }
@@ -129,12 +135,16 @@ struct CreateGroupExpenseSubmission {
     let participants: [Int]
     let customSharesByUserId: [Int: String]
     let currencyCode: String
+    let period: String
+    let dueDate: String
 }
 
 struct CreatePairExpenseDraft {
     var title: String = ""
     var amount: String = ""
     var currencyCode: String = CurrencyPreferences.defaultSelectionFromDefaults()
+    var period: String = ""
+    var dueDate: String = ""
     var splitType: SplitType = .equal
     var customShareInputs: [Int: String] = [:]
 
@@ -154,6 +164,8 @@ struct CreatePairExpenseDraft {
     var hasUnsavedChanges: Bool {
         !normalizedTitle.isEmpty ||
         !amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+        !period.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+        !dueDate.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
         !customShareInputs.isEmpty
     }
 
@@ -220,7 +232,9 @@ struct CreatePairExpenseDraft {
             splitType: splitType,
             participants: uniqueParticipantIds,
             customSharesByUserId: splitType == .custom ? filteredCustomShares : [Int: String](),
-            currencyCode: MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS"
+            currencyCode: MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS",
+            period: period.trimmingCharacters(in: .whitespacesAndNewlines),
+            dueDate: dueDate.trimmingCharacters(in: .whitespacesAndNewlines)
         )
     }
 }
@@ -232,4 +246,6 @@ struct CreatePairExpenseSubmission {
     let participants: [Int]
     let customSharesByUserId: [Int: String]
     let currencyCode: String
+    let period: String
+    let dueDate: String
 }

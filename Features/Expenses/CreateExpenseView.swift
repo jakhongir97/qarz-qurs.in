@@ -10,6 +10,8 @@ struct CreateExpenseView: View {
         let title: String
         let amount: String
         let currencyCode: String
+        let period: String
+        let dueDate: String
         let splitType: SplitType
         let selectedMemberIds: Set<Int>
         let customShareInputs: [Int: String]
@@ -19,6 +21,8 @@ struct CreateExpenseView: View {
             title: String = "",
             amount: String = "",
             currencyCode: String = CurrencyPreferences.defaultSelectionFromDefaults(),
+            period: String = "",
+            dueDate: String = "",
             splitType: SplitType = .equal,
             selectedMemberIds: Set<Int> = [],
             customShareInputs: [Int: String] = [:],
@@ -27,6 +31,8 @@ struct CreateExpenseView: View {
             self.title = title
             self.amount = amount
             self.currencyCode = currencyCode
+            self.period = period
+            self.dueDate = dueDate
             self.splitType = splitType
             self.selectedMemberIds = selectedMemberIds
             self.customShareInputs = customShareInputs
@@ -116,6 +122,8 @@ struct CreateExpenseView: View {
                     title: debugSeed.title,
                     amount: debugSeed.amount,
                     currencyCode: debugSeed.currencyCode,
+                    period: debugSeed.period,
+                    dueDate: debugSeed.dueDate,
                     splitType: debugSeed.splitType,
                     selectedMemberIds: debugSeed.selectedMemberIds,
                     customShareInputs: debugSeed.customShareInputs
@@ -190,7 +198,9 @@ struct CreateExpenseView: View {
                             splitType: submission.splitType,
                             participants: submission.participants,
                             customSharesByUserId: submission.customSharesByUserId,
-                            currencyCode: submission.currencyCode
+                            currencyCode: submission.currencyCode,
+                            period: submission.period,
+                            dueDate: submission.dueDate
                         ) {
                             dismiss()
                         }

@@ -12,6 +12,8 @@ struct CreateDebtView: View {
         let splitType: SplitType
         let currencyCode: String
         let perMemberAmount: String
+        let period: String
+        let dueDate: String
         let selectedMemberIds: Set<Int>
         let customAmountInputs: [Int: String]
         let showDiscardDialog: Bool
@@ -22,6 +24,8 @@ struct CreateDebtView: View {
             splitType: SplitType = .equal,
             currencyCode: String = CurrencyPreferences.defaultSelectionFromDefaults(),
             perMemberAmount: String = "",
+            period: String = "",
+            dueDate: String = "",
             selectedMemberIds: Set<Int> = [],
             customAmountInputs: [Int: String] = [:],
             showDiscardDialog: Bool = false
@@ -31,6 +35,8 @@ struct CreateDebtView: View {
             self.splitType = splitType
             self.currencyCode = currencyCode
             self.perMemberAmount = perMemberAmount
+            self.period = period
+            self.dueDate = dueDate
             self.selectedMemberIds = selectedMemberIds
             self.customAmountInputs = customAmountInputs
             self.showDiscardDialog = showDiscardDialog
@@ -99,6 +105,8 @@ struct CreateDebtView: View {
                     splitType: debugSeed.splitType,
                     currencyCode: debugSeed.currencyCode,
                     perMemberAmount: debugSeed.perMemberAmount,
+                    period: debugSeed.period,
+                    dueDate: debugSeed.dueDate,
                     selectedMemberIds: debugSeed.selectedMemberIds,
                     customAmountInputs: debugSeed.customAmountInputs
                 )
@@ -178,7 +186,9 @@ struct CreateDebtView: View {
                             mode: submission.mode,
                             splitType: submission.splitType,
                             customAmountsByLenderId: submission.customAmountsByLenderId,
-                            currencyCode: submission.currencyCode
+                            currencyCode: submission.currencyCode,
+                            period: submission.period,
+                            dueDate: submission.dueDate
                         ) {
                             dismiss()
                         }

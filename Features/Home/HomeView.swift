@@ -186,7 +186,7 @@ struct HomeView: View {
         viewModel.updateStats(currentUser: appState.currentUser)
 
         guard shouldAutoLoadData else { return }
-        appState.fetchMe(force: true)
+        appState.fetchMe(force: false)
 
         Task {
             await loadHomeContent(forceRefresh: false)
@@ -317,6 +317,6 @@ struct HomeView: View {
     }
 
     private func isPayableSourceType(_ sourceType: ObligationSourceType) -> Bool {
-        sourceType == .expense || sourceType == .debt
+        sourceType == .expense || sourceType == .debt || sourceType == .consolidation
     }
 }

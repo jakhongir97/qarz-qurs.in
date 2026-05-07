@@ -11,17 +11,17 @@ struct AuthMetrics {
     var isCompactHeight: Bool { size.height < 760 }
 
     var horizontalPadding: CGFloat { isCompactWidth ? 18 : 24 }
-    var contentWidth: CGFloat { max(0, min(size.width - horizontalPadding * 2, 560)) }
+    var contentWidth: CGFloat { max(1, min(size.width - horizontalPadding * 2, 560)) }
 
     var headerTopPadding: CGFloat { 8 }
-    var headerBottomPadding: CGFloat { isCompactHeight ? 10 : 14 }
+    var headerBottomPadding: CGFloat { isCompactHeight ? 8 : 12 }
     var headerButtonSize: CGFloat { 44 }
     var headerHeight: CGFloat { headerTopPadding + headerButtonSize + headerBottomPadding }
 
-    var sectionSpacing: CGFloat { isCompactHeight ? 16 : 22 }
-    var contentTopInset: CGFloat { isCompactHeight ? 12 : 20 }
+    var sectionSpacing: CGFloat { isCompactHeight ? 14 : 20 }
+    var contentTopInset: CGFloat { isCompactHeight ? 8 : 16 }
 
-    var titleSize: CGFloat { isCompactHeight ? 30 : 36 }
+    var titleSize: CGFloat { isCompactHeight ? 28 : 34 }
     var subtitleSize: CGFloat { isCompactHeight ? 14 : 16 }
 
     var fieldHeight: CGFloat { isCompactHeight ? 58 : 66 }
@@ -49,6 +49,7 @@ struct AuthScaffold<Content: View, Bottom: View>: View {
     let showBackButton: Bool
     let onBack: (() -> Void)?
     let showLogo: Bool
+    let showsBottomSurface: Bool
 
     @ViewBuilder var content: (AuthMetrics) -> Content
     @ViewBuilder var bottom: (AuthMetrics) -> Bottom
@@ -58,6 +59,7 @@ struct AuthScaffold<Content: View, Bottom: View>: View {
         totalSteps: Int,
         showBackButton: Bool,
         showLogo: Bool = true,
+        showsBottomSurface: Bool = true,
         onBack: (() -> Void)?,
         @ViewBuilder content: @escaping (AuthMetrics) -> Content,
         @ViewBuilder bottom: @escaping (AuthMetrics) -> Bottom
@@ -66,6 +68,7 @@ struct AuthScaffold<Content: View, Bottom: View>: View {
         self.totalSteps = totalSteps
         self.showBackButton = showBackButton
         self.showLogo = showLogo
+        self.showsBottomSurface = showsBottomSurface
         self.onBack = onBack
         self.content = content
         self.bottom = bottom
@@ -73,41 +76,50 @@ struct AuthScaffold<Content: View, Bottom: View>: View {
 
     var body: some View {
         GeometryReader { geo in
-            let metrics = AuthMetrics(
-                size: geo.size,
-                safeAreaTop: geo.safeAreaInsets.top,
-                safeAreaBottom: geo.safeAreaInsets.bottom
-            )
-
-            ZStack(alignment: .top) {
-                ChatBackground()
-
-                ScrollView(showsIndicators: false) {
-                    VStack(spacing: metrics.sectionSpacing) {
-                        content(metrics)
-                    }
-                    .frame(maxWidth: metrics.contentWidth, alignment: .leading)
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .padding(.horizontal, metrics.horizontalPadding)
-                    .padding(.top, metrics.contentTopInset)
-                    .padding(.bottom, metrics.sectionSpacing)
-                }
-                .scrollDismissesKeyboard(.interactively)
-            }
-            .safeAreaInset(edge: .top, spacing: 0) {
-                AuthHeader(
-                    step: step,
-                    totalSteps: totalSteps,
-                    showBackButton: showBackButton,
-                    showLogo: showLogo,
-                    onBack: onBack,
-                    metrics: metrics
+            if geo.size.width.isFinite,
+               geo.size.height.isFinite,
+               geo.size.width > 1,
+               geo.size.height > 1 {
+                let metrics = AuthMetrics(
+                    size: geo.size,
+                    safeAreaTop: geo.safeAreaInsets.top,
+                    safeAreaBottom: geo.safeAreaInsets.bottom
                 )
-            }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                AuthBottomSurface(metrics: metrics) {
-                    bottom(metrics)
+
+                ZStack(alignment: .top) {
+                    ChatBackground()
+
+                    ScrollView(showsIndicators: false) {
+                        VStack(spacing: metrics.sectionSpacing) {
+                            content(metrics)
+                        }
+                        .frame(maxWidth: metrics.contentWidth, alignment: .leading)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.horizontal, metrics.horizontalPadding)
+                        .padding(.top, metrics.contentTopInset)
+                        .padding(.bottom, metrics.sectionSpacing)
+                    }
+                    .scrollDismissesKeyboard(.interactively)
                 }
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    AuthHeader(
+                        step: step,
+                        totalSteps: totalSteps,
+                        showBackButton: showBackButton,
+                        showLogo: showLogo,
+                        onBack: onBack,
+                        metrics: metrics
+                    )
+                }
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if showsBottomSurface {
+                        AuthBottomSurface(metrics: metrics) {
+                            bottom(metrics)
+                        }
+                    }
+                }
+            } else {
+                ChatBackground()
             }
         }
     }
@@ -145,7 +157,7 @@ private struct AuthHeader: View {
         }
         .overlay {
             if showLogo {
-                QarzQursLogo(size: metrics.isCompactHeight ? 24 : 28, variant: .lockup, animateWordmark: false)
+                QarzQursLogo(size: metrics.isCompactHeight ? 24 : 28, variant: .lockup, animateWordmark: true)
                     .foregroundStyle(.primary)
             }
         }

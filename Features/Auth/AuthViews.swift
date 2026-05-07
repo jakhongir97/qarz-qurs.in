@@ -12,9 +12,15 @@ struct RequestOTPView: View {
                     Step1PhoneView(viewModel: viewModel)
                         .transition(.authSlide(viewModel.navDirection, reduceMotion: reduceMotion))
                 } else if viewModel.currentStep == 2 {
-                    VerifyOTPView(viewModel: viewModel)
+                    Step2PhoneCodeView(viewModel: viewModel)
                         .transition(.authSlide(viewModel.navDirection, reduceMotion: reduceMotion))
                 } else if viewModel.currentStep == 3 {
+                    AuthMyIDDetailsView(viewModel: viewModel)
+                        .transition(.authSlide(viewModel.navDirection, reduceMotion: reduceMotion))
+                } else if viewModel.currentStep == 4 {
+                    VerifyOTPView(viewModel: viewModel)
+                        .transition(.authSlide(viewModel.navDirection, reduceMotion: reduceMotion))
+                } else if viewModel.currentStep == 5 {
                     ProfileSetupView(viewModel: viewModel)
                         .transition(.authSlide(viewModel.navDirection, reduceMotion: reduceMotion))
                 } else {

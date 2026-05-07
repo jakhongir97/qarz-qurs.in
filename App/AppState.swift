@@ -92,6 +92,8 @@ class AppState: ObservableObject {
     @Published private(set) var currentUser: User?
     @Published var isLaunchHeroActive: Bool = false
     @Published var shouldShowContactsSyncReminder: Bool = false
+    @Published private(set) var isAcceptingLegalDocuments: Bool = false
+    @Published private(set) var legalAcceptanceError: String?
     @Published private(set) var pendingChatNavigation: PendingChatNavigation?
     @Published private(set) var activePushRoutingContext: ScopeContext?
 
@@ -108,6 +110,9 @@ class AppState: ObservableObject {
     private let meRefreshThrottleSeconds: TimeInterval = 6
     private var isFetchingMe = false
     private var lastMeRefreshAt: Date?
+    private var activatedPushUserId: Int?
+    private var realtimeStartedUserId: Int?
+    private var realtimeStartedToken: String?
     
     init(
         apiClient: APIClient = .shared,
@@ -135,7 +140,7 @@ class AppState: ObservableObject {
             self?.requestNavigation(to: route)
         }
 
-        if initialSessionState.requiresAuthenticatedSession {
+        if initialSessionState.isLoggedIn {
             fetchMe(force: true)
         }
     }
@@ -152,13 +157,20 @@ class AppState: ObservableObject {
         sessionState.requiresAuthenticatedSession
     }
 
+    var requiredLegalDocuments: [LegalDocument] {
+        currentUser?.legal?.requiredDocuments ?? []
+    }
+
+    var requiresLegalAcceptance: Bool {
+        currentUser?.legal?.acceptanceRequired == true && !requiredLegalDocuments.isEmpty
+    }
+
     func login(token: String, user: User) {
         tokenStore.saveToken(token)
-        startRealtime(for: user, token: token)
-        pushManager.syncCurrentUserId(user.id)
-        pushManager.handleSessionActivated()
+        activateSessionServices(for: user, token: token)
         resetSessionScopedCaches()
         applySessionState(.authenticated(user: user))
+        lastMeRefreshAt = Date()
         defaults.set(true, forKey: Self.onboardingCompleteKey)
         clearOnboardingProgress()
         refreshContactsSyncReminder()
@@ -167,8 +179,10 @@ class AppState: ObservableObject {
     func beginOnboardingSession(token: String, user: User, resumeStep: Int) {
         let normalizedStep = Self.normalizedOnboardingResumeStep(resumeStep)
         tokenStore.saveToken(token)
+        activateSessionServices(for: user, token: token)
         resetSessionScopedCaches()
         applySessionState(.onboarding(resumeStep: normalizedStep, user: user))
+        lastMeRefreshAt = Date()
         defaults.set(false, forKey: Self.onboardingCompleteKey)
         defaults.set(normalizedStep, forKey: Self.onboardingStepKey)
         pendingChatNavigation = nil
@@ -190,6 +204,29 @@ class AppState: ObservableObject {
 
     func updateSessionUser(_ user: User) {
         applySessionState(sessionState.updatingUser(user))
+    }
+
+    func acceptRequiredLegalDocuments() async -> Bool {
+        let documents = requiredLegalDocuments
+        guard !documents.isEmpty else { return false }
+
+        isAcceptingLegalDocuments = true
+        legalAcceptanceError = nil
+        defer { isAcceptingLegalDocuments = false }
+
+        do {
+            let request = LegalAcceptanceRequest(
+                acceptedLegalDocuments: documents.map(\.acceptedRequest)
+            )
+            try await apiClient.requestVoid(.legalAcceptances, method: "POST", body: request)
+            await fetchMeNow(force: true)
+            Analytics.track("legal_reacceptance_completed")
+            return true
+        } catch {
+            legalAcceptanceError = ErrorMessageResolver.readableMessage(for: error)
+            Analytics.track("legal_reacceptance_failed")
+            return false
+        }
     }
 
     func debugSeedAuthenticatedSession(user: User) {
@@ -334,6 +371,9 @@ class AppState: ObservableObject {
         clearContactsSyncReminder()
         isFetchingMe = false
         lastMeRefreshAt = nil
+        activatedPushUserId = nil
+        realtimeStartedUserId = nil
+        realtimeStartedToken = nil
         pendingChatNavigation = nil
         activePushRoutingContext = nil
     }
@@ -347,6 +387,18 @@ class AppState: ObservableObject {
         defaults.removeObject(forKey: Self.onboardingStepKey)
     }
 
+    private func activateSessionServices(for user: User, token explicitToken: String? = nil) {
+        pushManager.syncCurrentUserId(user.id)
+        startRealtime(for: user, token: explicitToken)
+
+        guard activatedPushUserId != user.id else {
+            return
+        }
+
+        activatedPushUserId = user.id
+        pushManager.handleSessionActivated()
+    }
+
     private func startRealtime(for user: User, token explicitToken: String? = nil) {
         let resolvedToken = (explicitToken ?? tokenStore.getToken())?
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -354,11 +406,19 @@ class AppState: ObservableObject {
             return
         }
 
+        guard realtimeStartedUserId != user.id || realtimeStartedToken != token else {
+            return
+        }
+
+        realtimeStartedUserId = user.id
+        realtimeStartedToken = token
         realtimeService.start(userId: user.id, token: token)
     }
 
     private func stopRealtime() async {
         realtimeService.stop()
+        realtimeStartedUserId = nil
+        realtimeStartedToken = nil
     }
 
     private func fetchMeNow(force: Bool) async {
@@ -380,13 +440,11 @@ class AppState: ObservableObject {
             updateSessionUser(user)
             lastMeRefreshAt = Date()
 
-            guard sessionState.requiresAuthenticatedSession else {
+            guard sessionState.isLoggedIn else {
                 return
             }
 
-            pushManager.syncCurrentUserId(user.id)
-            startRealtime(for: user)
-            pushManager.handleSessionActivated()
+            activateSessionServices(for: user)
         } catch {
             print("Failed to fetch user: \(error)")
             // If unauthorized, token might be invalid.
@@ -419,7 +477,7 @@ class AppState: ObservableObject {
     }
 
     private static func normalizedOnboardingResumeStep(_ step: Int) -> Int {
-        (3...4).contains(step) ? step : 3
+        (5...6).contains(step) ? step : 5
     }
 }
 

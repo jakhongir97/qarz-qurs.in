@@ -193,7 +193,7 @@ enum ActivityQuickPaySupport {
     }
 
     private static func isPayableSourceType(_ sourceType: ObligationSourceType) -> Bool {
-        sourceType == .expense || sourceType == .debt
+        sourceType == .expense || sourceType == .debt || sourceType == .consolidation
     }
 
     private static func signedMinorUnits(from obligation: Obligation) -> Int {

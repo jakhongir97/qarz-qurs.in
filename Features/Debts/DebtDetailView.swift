@@ -86,6 +86,21 @@ struct DebtDetailView: View {
             Task {
                 _ = await viewModel.finalizeDebt(debtId: debtId)
             }
+        case .accept:
+            Task {
+                guard let documentHash = viewModel.selectedDebt?.acceptanceDocument?.contentHash else { return }
+                _ = await viewModel.decideDebtParticipant(
+                    debtId: debtId,
+                    request: .accept(documentHash: documentHash)
+                )
+            }
+        case .reject:
+            Task {
+                _ = await viewModel.decideDebtParticipant(
+                    debtId: debtId,
+                    request: .reject()
+                )
+            }
         case .pay:
             showPaymentSheet = true
         }

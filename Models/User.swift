@@ -3,14 +3,233 @@ import Foundation
 
 // MARK: - Auth
 
-struct LoginResponse: Codable {
-    let token: String
-    let user: User
+struct OTPRequest: Codable, Hashable {
+    let phone: String
 }
 
-struct OTPRequestResponse: Codable {
-    let message: String
-    let phone: String?
+struct OTPRequestPayload: Codable, Hashable {
+    let phone: String
+    let expiresAt: String?
+
+    enum CodingKeys: String, CodingKey {
+        case phone
+        case expiresAt = "expires_at"
+    }
+}
+
+struct OTPVerificationRequest: Codable, Hashable {
+    let phone: String
+    let code: String
+}
+
+struct OTPVerificationPayload: Codable, Hashable {
+    let phone: String
+    let phoneConfirmed: Bool
+    let phoneConfirmationToken: String
+    let expiresAt: String?
+
+    enum CodingKeys: String, CodingKey {
+        case phone
+        case phoneConfirmed = "phone_confirmed"
+        case phoneConfirmationToken = "phone_confirmation_token"
+        case expiresAt = "expires_at"
+    }
+}
+
+struct AcceptedLegalDocumentRequest: Codable, Hashable {
+    let code: String
+    let version: String
+    let contentHash: String
+
+    enum CodingKeys: String, CodingKey {
+        case code, version
+        case contentHash = "content_hash"
+    }
+}
+
+struct LegalAcceptanceRequest: Codable, Hashable {
+    let acceptedLegalDocuments: [AcceptedLegalDocumentRequest]
+
+    enum CodingKeys: String, CodingKey {
+        case acceptedLegalDocuments = "accepted_legal_documents"
+    }
+}
+
+struct LegalRequiredPayload: Codable, Hashable {
+    let context: String
+    let acceptanceRequired: Bool
+    let requiredDocuments: [LegalDocument]
+
+    enum CodingKeys: String, CodingKey {
+        case context
+        case acceptanceRequired = "acceptance_required"
+        case requiredDocuments = "required_documents"
+    }
+}
+
+struct LegalDocument: Codable, Identifiable, Hashable {
+    let code: String
+    let type: String?
+    let version: String
+    let title: String
+    let acceptanceText: String?
+    let summary: [String]?
+    let bodyFormat: String?
+    let body: String?
+    let contentHash: String
+    let requiresReacceptance: Bool?
+    let effectiveAt: String?
+    let publishedAt: String?
+
+    var id: String { "\(code)-\(version)-\(contentHash)" }
+
+    enum CodingKeys: String, CodingKey {
+        case code, type, version, title, summary, body
+        case acceptanceText = "acceptance_text"
+        case bodyFormat = "body_format"
+        case contentHash = "content_hash"
+        case requiresReacceptance = "requires_reacceptance"
+        case effectiveAt = "effective_at"
+        case publishedAt = "published_at"
+    }
+
+    var acceptedRequest: AcceptedLegalDocumentRequest {
+        AcceptedLegalDocumentRequest(code: code, version: version, contentHash: contentHash)
+    }
+}
+
+struct AcceptedLegalDocument: Codable, Hashable {
+    let code: String
+    let version: String
+    let title: String?
+    let contentHash: String
+    let acceptedAt: String?
+    let context: String?
+
+    enum CodingKeys: String, CodingKey {
+        case code, version, title, context
+        case contentHash = "content_hash"
+        case acceptedAt = "accepted_at"
+    }
+}
+
+struct LegalAcceptanceSnapshot: Codable, Hashable {
+    let acceptedDocuments: [AcceptedLegalDocument]
+
+    enum CodingKeys: String, CodingKey {
+        case acceptedDocuments = "accepted_documents"
+    }
+}
+
+struct MyIDSessionRequest: Codable, Hashable {
+    let acceptedLegalDocuments: [AcceptedLegalDocumentRequest]
+    let phoneNumber: String?
+    let phoneConfirmationToken: String?
+    let birthDate: String?
+    let deviceId: String?
+    let appVersion: String?
+    let locale: String?
+    let isResident: Bool?
+    let passData: String?
+    let threshold: Double?
+
+    enum CodingKeys: String, CodingKey {
+        case locale, threshold
+        case acceptedLegalDocuments = "accepted_legal_documents"
+        case phoneNumber = "phone_number"
+        case phoneConfirmationToken = "phone_confirmation_token"
+        case birthDate = "birth_date"
+        case deviceId = "device_id"
+        case appVersion = "app_version"
+        case isResident = "is_resident"
+        case passData = "pass_data"
+    }
+
+    init(
+        acceptedLegalDocuments: [AcceptedLegalDocumentRequest],
+        phoneNumber: String? = nil,
+        phoneConfirmationToken: String? = nil,
+        birthDate: String? = nil,
+        deviceId: String? = nil,
+        appVersion: String? = nil,
+        locale: String? = nil,
+        isResident: Bool? = nil,
+        passData: String? = nil,
+        threshold: Double? = nil
+    ) {
+        self.acceptedLegalDocuments = acceptedLegalDocuments
+        self.phoneNumber = phoneNumber
+        self.phoneConfirmationToken = phoneConfirmationToken
+        self.birthDate = birthDate
+        self.deviceId = deviceId
+        self.appVersion = appVersion
+        self.locale = locale
+        self.isResident = isResident
+        self.passData = passData
+        self.threshold = threshold
+    }
+}
+
+struct MyIDSessionPayload: Codable, Hashable {
+    let verificationId: String
+    let provider: String?
+    let status: Int?
+    let requestedAt: String?
+    let legal: LegalAcceptanceSnapshot?
+    let sdk: MyIDSDKSession
+
+    enum CodingKeys: String, CodingKey {
+        case provider, status, legal, sdk
+        case verificationId = "verification_id"
+        case requestedAt = "requested_at"
+    }
+}
+
+struct MyIDSDKSession: Codable, Hashable {
+    let provider: String?
+    let sessionId: String
+    let clientHash: String?
+    let clientHashId: String?
+    let environment: String?
+    let flow: String?
+    let expiresInSeconds: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case provider, flow, environment
+        case sessionId = "session_id"
+        case clientHash = "client_hash"
+        case clientHashId = "client_hash_id"
+        case expiresInSeconds = "expires_in_seconds"
+    }
+}
+
+struct MyIDCompleteRequest: Codable, Hashable {
+    let code: String
+}
+
+struct MyIDCompletionResponse: Codable, Hashable {
+    let token: String
+    let user: User
+    let verification: MyIDVerificationSnapshot?
+}
+
+struct MyIDVerificationSnapshot: Codable, Hashable {
+    let id: String?
+    let provider: String?
+    let status: Int?
+    let resultCode: String?
+    let comparisonValue: String?
+    let completedAt: String?
+    let consentAt: String?
+    let legal: LegalAcceptanceSnapshot?
+
+    enum CodingKeys: String, CodingKey {
+        case id, provider, status, legal
+        case resultCode = "result_code"
+        case comparisonValue = "comparison_value"
+        case completedAt = "completed_at"
+        case consentAt = "consent_at"
+    }
 }
 
 // MARK: - User
@@ -20,8 +239,11 @@ struct User: Codable, Identifiable, Hashable {
     let phone: String?
     let firstName: String?
     let lastName: String?
+    let middleName: String?
     let role: String?
     let status: UserStatus?
+    let identification: UserIdentificationSnapshot?
+    let legal: UserLegalSnapshot?
     let currentPay: Int?
     let currentReceive: Int?
     let currentPayByCurrency: [String: Int]?
@@ -33,6 +255,9 @@ struct User: Codable, Identifiable, Hashable {
         case id, phone, role, status
         case firstName = "first_name"
         case lastName = "last_name"
+        case middleName = "middle_name"
+        case identification
+        case legal
         case currentPay = "current_pay"
         case currentReceive = "current_receive"
         case currentPayByCurrency = "current_pay_by_currency"
@@ -48,8 +273,11 @@ struct User: Codable, Identifiable, Hashable {
         phone = try container.decodeIfPresent(String.self, forKey: .phone)
         firstName = try container.decodeIfPresent(String.self, forKey: .firstName)
         lastName = try container.decodeIfPresent(String.self, forKey: .lastName)
+        middleName = try container.decodeIfPresent(String.self, forKey: .middleName)
         role = try container.decodeIfPresent(String.self, forKey: .role)
         status = try container.decodeIfPresent(UserStatus.self, forKey: .status)
+        identification = try container.decodeIfPresent(UserIdentificationSnapshot.self, forKey: .identification)
+        legal = try container.decodeIfPresent(UserLegalSnapshot.self, forKey: .legal)
         let balanceSnapshot = try container.decodeIfPresent(BalanceSnapshot.self, forKey: .balance)
 
         let directCurrentPay = try container.decodeMinorUnitsIfPresent(forKey: .currentPay)
@@ -90,8 +318,11 @@ struct User: Codable, Identifiable, Hashable {
         try container.encodeIfPresent(phone, forKey: .phone)
         try container.encodeIfPresent(firstName, forKey: .firstName)
         try container.encodeIfPresent(lastName, forKey: .lastName)
+        try container.encodeIfPresent(middleName, forKey: .middleName)
         try container.encodeIfPresent(role, forKey: .role)
         try container.encodeIfPresent(status, forKey: .status)
+        try container.encodeIfPresent(identification, forKey: .identification)
+        try container.encodeIfPresent(legal, forKey: .legal)
         try container.encodeMinorUnitsIfPresent(currentPay, forKey: .currentPay)
         try container.encodeMinorUnitsIfPresent(currentReceive, forKey: .currentReceive)
         try container.encodeIfPresent(currentPayByCurrency, forKey: .currentPayByCurrency)
@@ -148,8 +379,11 @@ struct User: Codable, Identifiable, Hashable {
         phone: String?,
         firstName: String?,
         lastName: String?,
+        middleName: String? = nil,
         role: String?,
         status: UserStatus?,
+        identification: UserIdentificationSnapshot? = nil,
+        legal: UserLegalSnapshot? = nil,
         currentPay: Int? = nil,
         currentReceive: Int? = nil,
         currentPayByCurrency: [String: Int]? = nil,
@@ -161,8 +395,11 @@ struct User: Codable, Identifiable, Hashable {
         self.phone = phone
         self.firstName = firstName
         self.lastName = lastName
+        self.middleName = middleName
         self.role = role
         self.status = status
+        self.identification = identification
+        self.legal = legal
         self.currentPay = currentPay
         self.currentReceive = currentReceive
         self.currentPayByCurrency = currentPayByCurrency.flatMap(CurrencyMinorUnitsSupport.normalized(from:))
@@ -330,4 +567,31 @@ struct User: Codable, Identifiable, Hashable {
 struct UserListResponse: Codable {
     let data: [User]
     let total: Int
+}
+
+struct UserIdentificationSnapshot: Codable, Hashable {
+    let status: Int?
+    let provider: String?
+    let pinfl: String?
+    let dateOfBirth: String?
+    let gender: String?
+    let identifiedAt: String?
+    let requiresIdentification: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case status, provider, pinfl, gender
+        case dateOfBirth = "date_of_birth"
+        case identifiedAt = "identified_at"
+        case requiresIdentification = "requires_identification"
+    }
+}
+
+struct UserLegalSnapshot: Codable, Hashable {
+    let acceptanceRequired: Bool?
+    let requiredDocuments: [LegalDocument]?
+
+    enum CodingKeys: String, CodingKey {
+        case acceptanceRequired = "acceptance_required"
+        case requiredDocuments = "required_documents"
+    }
 }

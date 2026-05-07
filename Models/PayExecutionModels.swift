@@ -109,12 +109,36 @@ struct PayExecutionResult: Codable, Hashable {
     let amountLeft: Int?
     let allocations: [PayAllocation]?
     let executed: [PaymentExecution]?
+    let cashPaymentRequests: [CashPaymentRequest]?
 
     enum CodingKeys: String, CodingKey {
         case success, status, message, allocations, executed
+        case cashPaymentRequests = "cash_payment_requests"
         case requestedAmount = "requested_amount"
         case totalAllocated = "total_allocated"
         case amountLeft = "amount_left"
+    }
+
+    init(
+        success: Bool?,
+        status: String?,
+        message: String?,
+        requestedAmount: Int?,
+        totalAllocated: Int?,
+        amountLeft: Int?,
+        allocations: [PayAllocation]?,
+        executed: [PaymentExecution]?,
+        cashPaymentRequests: [CashPaymentRequest]?
+    ) {
+        self.success = success
+        self.status = status
+        self.message = message
+        self.requestedAmount = requestedAmount
+        self.totalAllocated = totalAllocated
+        self.amountLeft = amountLeft
+        self.allocations = allocations
+        self.executed = executed
+        self.cashPaymentRequests = cashPaymentRequests
     }
 
     init(from decoder: Decoder) throws {
@@ -127,6 +151,85 @@ struct PayExecutionResult: Codable, Hashable {
         amountLeft = try container.decodeMinorUnitsIfPresent(forKey: .amountLeft)
         allocations = try container.decodeIfPresent([PayAllocation].self, forKey: .allocations)
         executed = try container.decodeIfPresent([PaymentExecution].self, forKey: .executed)
+        cashPaymentRequests = try container.decodeIfPresent([CashPaymentRequest].self, forKey: .cashPaymentRequests)
+    }
+
+    func replacingCashPaymentRequests(_ requests: [CashPaymentRequest]) -> PayExecutionResult {
+        PayExecutionResult(
+            success: success,
+            status: status,
+            message: message,
+            requestedAmount: requestedAmount,
+            totalAllocated: totalAllocated,
+            amountLeft: amountLeft,
+            allocations: allocations,
+            executed: executed,
+            cashPaymentRequests: requests
+        )
+    }
+}
+
+struct CashPaymentRequest: Codable, Identifiable, Hashable {
+    let id: Int
+    let status: String?
+    let payerId: Int?
+    let receiverId: Int?
+    let amount: Int?
+    let currencyCode: String?
+    let scopeType: PayScopeType?
+    let scopeId: Int?
+    let createdAt: String?
+    let updatedAt: String?
+    let confirmedAt: String?
+    let cancelledAt: String?
+    let disputedAt: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, status, amount
+        case payerId = "payer_id"
+        case receiverId = "receiver_id"
+        case currencyCode = "currency_code"
+        case scopeType = "scope_type"
+        case scopeId = "scope_id"
+        case createdAt = "created_at"
+        case updatedAt = "updated_at"
+        case confirmedAt = "confirmed_at"
+        case cancelledAt = "cancelled_at"
+        case disputedAt = "disputed_at"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(Int.self, forKey: .id)
+        status = try container.decodeFlexibleStringIfPresent(forKey: .status)
+        payerId = try container.decodeIfPresent(Int.self, forKey: .payerId)
+        receiverId = try container.decodeIfPresent(Int.self, forKey: .receiverId)
+        amount = try container.decodeMinorUnitsIfPresent(forKey: .amount)
+        currencyCode = MoneyCodec.normalizedCurrencyCode(try container.decodeIfPresent(String.self, forKey: .currencyCode))
+        scopeType = try container.decodeIfPresent(PayScopeType.self, forKey: .scopeType)
+        scopeId = try container.decodeIfPresent(Int.self, forKey: .scopeId)
+        createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
+        updatedAt = try container.decodeIfPresent(String.self, forKey: .updatedAt)
+        confirmedAt = try container.decodeIfPresent(String.self, forKey: .confirmedAt)
+        cancelledAt = try container.decodeIfPresent(String.self, forKey: .cancelledAt)
+        disputedAt = try container.decodeIfPresent(String.self, forKey: .disputedAt)
+    }
+}
+
+struct CashPaymentRequestResponse: Decodable {
+    let data: CashPaymentRequest
+
+    private enum CodingKeys: String, CodingKey {
+        case data
+    }
+
+    init(from decoder: Decoder) throws {
+        if let container = try? decoder.container(keyedBy: CodingKeys.self),
+           container.contains(.data) {
+            data = try container.decode(CashPaymentRequest.self, forKey: .data)
+        } else {
+            data = try CashPaymentRequest(from: decoder)
+        }
     }
 }
 
@@ -169,5 +272,33 @@ struct PaymentExecution: Codable, Hashable, Identifiable {
         obligationRemaining = try container.decodeMinorUnitsIfPresent(forKey: .obligationRemaining)
         obligationStatus = try container.decodeIfPresent(Int.self, forKey: .obligationStatus)
         idempotencyKey = try container.decodeIfPresent(String.self, forKey: .idempotencyKey)
+    }
+}
+
+private extension KeyedDecodingContainer {
+    func decodeFlexibleStringIfPresent(forKey key: Key) throws -> String? {
+        if let value = try decodeIfPresent(String.self, forKey: key) {
+            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed
+        }
+        if let value = try decodeIfPresent(Int.self, forKey: key) {
+            return String(value)
+        }
+        if let value = try decodeIfPresent(Double.self, forKey: key) {
+            return PayPreviewResultDecodeSupport.formattedNumberString(from: value)
+        }
+        return nil
+    }
+}
+
+private enum PayPreviewResultDecodeSupport {
+    static func formattedNumberString(from value: Double) -> String {
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.numberStyle = .decimal
+        formatter.usesGroupingSeparator = false
+        formatter.minimumFractionDigits = 0
+        formatter.maximumFractionDigits = 12
+        return formatter.string(from: NSNumber(value: value)) ?? String(value)
     }
 }

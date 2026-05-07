@@ -234,6 +234,8 @@ enum PayTargetOptionsSupport {
                 fallbackTitle = String(format: "format_expense_id".localized, sourceId)
             case .expenseBundle:
                 fallbackTitle = String(format: "format_bundle_id".localized, sourceId)
+            case .consolidation:
+                fallbackTitle = "Consolidation #\(sourceId)"
             }
 
             let title = nonEmpty(item.title)

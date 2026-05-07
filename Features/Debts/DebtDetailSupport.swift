@@ -2,6 +2,8 @@ import Foundation
 
 enum DebtDetailAction: Equatable {
     case finalize
+    case accept
+    case reject
     case pay
 }
 
@@ -70,6 +72,10 @@ struct DebtDetailSnapshot {
     let progress: DebtDetailProgressSnapshot?
     let participants: [DebtDetailParticipantPresentation]
     let nextStep: DebtDetailNextStep?
+    let period: String?
+    let dueDate: String?
+    let overdueBucket: String?
+    let acceptanceDocument: ObligationAcceptanceDocument?
     let suggestedPayAmount: Int?
     let canCancel: Bool
     let informationalMessage: String?
@@ -90,6 +96,10 @@ struct DebtDetailSnapshot {
                 currentUserId: currentUserId,
                 suggestedPayAmount: suggestedPayAmount
             ),
+            period: debt.period,
+            dueDate: debt.dueDate,
+            overdueBucket: debt.overdue?.bucket,
+            acceptanceDocument: debt.acceptanceDocument,
             suggestedPayAmount: suggestedPayAmount,
             canCancel: resolveCanCancel(debt: debt, currentUserId: currentUserId),
             informationalMessage: resolveInformationalMessage(
@@ -152,6 +162,13 @@ struct DebtDetailSnapshot {
             )
 
         case .active:
+            if debt.acceptanceDocument != nil {
+                return DebtDetailNextStep(
+                    subtitle: "Review the obligation terms before obligations are created for you.",
+                    buttonTitle: "Accept terms",
+                    action: .accept
+                )
+            }
             guard suggestedPayAmount != nil else { return nil }
             return DebtDetailNextStep(
                 subtitle: "record_repayment_desc".localized,

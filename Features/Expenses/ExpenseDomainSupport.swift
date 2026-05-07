@@ -9,6 +9,9 @@ struct ExpenseCreateInput {
     let selectedCustomSharesMinorByUserId: [Int: Int]
     let bundleId: Int?
     let currencyCode: String
+    let period: String?
+    let dueDate: String?
+    let paidByUserId: Int?
 }
 
 struct ExpenseParticipantOverrideMatch {
@@ -25,7 +28,10 @@ enum ExpenseCreationSupport {
         participants: [Int],
         customSharesByUserId: [Int: String],
         bundleId: Int?,
-        currencyCode: String
+        currencyCode: String,
+        period: String? = nil,
+        dueDate: String? = nil,
+        paidByUserId: Int? = nil
     ) -> Result<ExpenseCreateInput, DomainMessageError> {
         let normalizedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let normalizedAmountInput = amount.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -79,7 +85,10 @@ enum ExpenseCreationSupport {
                 customSharesByUserId: cleanedCustomShares,
                 selectedCustomSharesMinorByUserId: selectedCustomSharesMinorByUserId,
                 bundleId: bundleId,
-                currencyCode: MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS"
+                currencyCode: MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS",
+                period: trimmedOptional(period),
+                dueDate: trimmedOptional(dueDate),
+                paidByUserId: paidByUserId
             )
         )
     }
@@ -100,7 +109,10 @@ enum ExpenseCreationSupport {
                 currencyCode: input.currencyCode,
                 splitType: input.splitType.rawValue,
                 participants: shareParticipants,
-                bundleId: input.bundleId
+                bundleId: input.bundleId,
+                period: input.period,
+                dueDate: input.dueDate,
+                paidByUserId: input.paidByUserId
             )
         }
 
@@ -111,7 +123,10 @@ enum ExpenseCreationSupport {
             currencyCode: input.currencyCode,
             splitType: input.splitType.rawValue,
             participants: input.participants,
-            bundleId: input.bundleId
+            bundleId: input.bundleId,
+            period: input.period,
+            dueDate: input.dueDate,
+            paidByUserId: input.paidByUserId
         )
     }
 
@@ -125,7 +140,10 @@ enum ExpenseCreationSupport {
                 amount: MoneyCodec.decimalString(fromMinorUnits: input.amountMinor),
                 note: nil,
                 currencyCode: input.currencyCode,
-                splitType: input.splitType.rawValue
+                splitType: input.splitType.rawValue,
+                period: input.period,
+                dueDate: input.dueDate,
+                paidByUserId: input.paidByUserId
             )
         }
 
@@ -171,7 +189,10 @@ enum ExpenseCreationSupport {
             note: nil,
             currencyCode: input.currencyCode,
             splitType: input.splitType.rawValue,
-            participants: shareParticipants
+            participants: shareParticipants,
+            period: input.period,
+            dueDate: input.dueDate,
+            paidByUserId: input.paidByUserId
         )
     }
 
@@ -265,6 +286,12 @@ enum ExpenseCreationSupport {
             userInfo: [NSLocalizedDescriptionKey: description]
         )
     }
+
+    private static func trimmedOptional(_ value: String?) -> String? {
+        guard let value else { return nil }
+        let cleaned = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return cleaned.isEmpty ? nil : cleaned
+    }
 }
 
 struct ExpensePayloadResponse: Decodable {
@@ -292,13 +319,18 @@ private struct CreateExpenseEqualRequest: Encodable {
     let splitType: Int
     let participants: [Int]
     let bundleId: Int?
+    let period: String?
+    let dueDate: String?
+    let paidByUserId: Int?
 
     enum CodingKeys: String, CodingKey {
-        case title, note, participants
+        case title, note, period, participants
         case plannedAmount = "planned_amount"
         case currencyCode = "currency_code"
         case splitType = "split_type"
         case bundleId = "bundle_id"
+        case dueDate = "due_date"
+        case paidByUserId = "paid_by_user_id"
     }
 }
 
@@ -320,13 +352,18 @@ private struct CreateExpenseCustomRequest: Encodable {
     let splitType: Int
     let participants: [ExpenseShareParticipant]
     let bundleId: Int?
+    let period: String?
+    let dueDate: String?
+    let paidByUserId: Int?
 
     enum CodingKeys: String, CodingKey {
-        case title, note, participants
+        case title, note, period, participants
         case plannedAmount = "planned_amount"
         case currencyCode = "currency_code"
         case splitType = "split_type"
         case bundleId = "bundle_id"
+        case dueDate = "due_date"
+        case paidByUserId = "paid_by_user_id"
     }
 }
 
@@ -336,11 +373,16 @@ private struct CreatePairExpenseRequest: Encodable {
     let note: String?
     let currencyCode: String
     let splitType: Int
+    let period: String?
+    let dueDate: String?
+    let paidByUserId: Int?
 
     enum CodingKeys: String, CodingKey {
-        case title, amount, note
+        case title, amount, note, period
         case currencyCode = "currency_code"
         case splitType = "split_type"
+        case dueDate = "due_date"
+        case paidByUserId = "paid_by_user_id"
     }
 }
 
@@ -351,10 +393,15 @@ private struct CreatePairExpenseCustomRequest: Encodable {
     let currencyCode: String
     let splitType: Int
     let participants: [ExpenseShareParticipant]
+    let period: String?
+    let dueDate: String?
+    let paidByUserId: Int?
 
     enum CodingKeys: String, CodingKey {
-        case title, amount, note, participants
+        case title, amount, note, period, participants
         case currencyCode = "currency_code"
         case splitType = "split_type"
+        case dueDate = "due_date"
+        case paidByUserId = "paid_by_user_id"
     }
 }

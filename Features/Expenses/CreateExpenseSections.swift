@@ -67,6 +67,25 @@ struct CreateExpenseFormSection: View {
                 palette: palette
             )
 
+            CreateExpenseDraftField(
+                title: "Period",
+                placeholder: "April 2026",
+                text: $draft.period,
+                currencyCode: draft.currencyCode,
+                palette: palette,
+                focusedField: focusedField
+            )
+
+            CreateExpenseDraftField(
+                title: "Due date",
+                placeholder: "YYYY-MM-DD",
+                text: $draft.dueDate,
+                currencyCode: draft.currencyCode,
+                palette: palette,
+                keyboard: .numbersAndPunctuation,
+                focusedField: focusedField
+            )
+
             CreateExpenseSplitPicker(
                 selection: $draft.splitType,
                 palette: palette

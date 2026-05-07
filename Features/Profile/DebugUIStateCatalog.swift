@@ -4313,7 +4313,6 @@ private enum DebugUIStateFixtures {
     static func authPhoneEmptyViewModel() -> AuthViewModel {
         let viewModel = AuthViewModel()
         viewModel.currentStep = 1
-        viewModel.setPhoneDigits(from: "")
         viewModel.errorMessage = nil
         return viewModel
     }
@@ -4322,8 +4321,8 @@ private enum DebugUIStateFixtures {
     static func authPhoneErrorViewModel() -> AuthViewModel {
         let viewModel = AuthViewModel()
         viewModel.currentStep = 1
-        viewModel.setPhoneDigits(from: "90123")
-        viewModel.errorMessage = "ui_state_auth_phone_error_message".localized
+        viewModel.setPhoneDigits(from: "901234567")
+        viewModel.errorMessage = "Unable to send code. Try again."
         return viewModel
     }
 
@@ -4340,9 +4339,10 @@ private enum DebugUIStateFixtures {
     @MainActor
     static func authOTPViewModel() -> AuthViewModel {
         let viewModel = AuthViewModel()
-        viewModel.currentStep = 2
-        viewModel.phone = "901234567"
-        viewModel.setOTPCode(from: "123456")
+        viewModel.currentStep = 4
+        viewModel.myIDSessionId = "debug-session-id"
+        viewModel.myIDVerificationId = "debug-verification-id"
+        viewModel.myIDSDKSession = sampleMyIDSDKSession()
         viewModel.errorMessage = nil
         return viewModel
     }
@@ -4350,9 +4350,11 @@ private enum DebugUIStateFixtures {
     @MainActor
     static func authOTPEmptyViewModel() -> AuthViewModel {
         let viewModel = AuthViewModel()
-        viewModel.currentStep = 2
-        viewModel.phone = "901234567"
-        viewModel.setOTPCode(from: "")
+        viewModel.currentStep = 4
+        viewModel.myIDSessionId = "debug-session-id"
+        viewModel.myIDVerificationId = "debug-verification-id"
+        viewModel.myIDSDKSession = sampleMyIDSDKSession()
+        viewModel.setMyIDCode(from: "")
         viewModel.errorMessage = nil
         return viewModel
     }
@@ -4360,28 +4362,62 @@ private enum DebugUIStateFixtures {
     @MainActor
     static func authOTPErrorViewModel() -> AuthViewModel {
         let viewModel = AuthViewModel()
-        viewModel.currentStep = 2
-        viewModel.phone = "901234567"
-        viewModel.setOTPCode(from: "1234")
-        viewModel.errorMessage = "ui_state_auth_otp_error_message".localized
+        viewModel.currentStep = 4
+        viewModel.myIDSessionId = "debug-session-id"
+        viewModel.myIDVerificationId = "debug-verification-id"
+        viewModel.myIDSDKSession = sampleMyIDSDKSession()
+        viewModel.errorMessage = "MyID verification was cancelled."
         return viewModel
     }
 
     @MainActor
     static func authOTPLoadingViewModel() -> AuthViewModel {
         let viewModel = AuthViewModel()
-        viewModel.currentStep = 2
-        viewModel.phone = "901234567"
-        viewModel.setOTPCode(from: "123456")
+        viewModel.currentStep = 4
+        viewModel.myIDSessionId = "debug-session-id"
+        viewModel.myIDVerificationId = "debug-verification-id"
+        viewModel.myIDSDKSession = sampleMyIDSDKSession()
         viewModel.isLoading = true
         viewModel.errorMessage = nil
         return viewModel
     }
 
+    private static func sampleLegalDocument() -> LegalDocument {
+        LegalDocument(
+            code: "qarz_qurs_terms",
+            type: "public_offer",
+            version: "2026-05-02",
+            title: "Qarz-Qurs Public Offer and Personal Data Consent",
+            acceptanceText: "By continuing, I confirm that I have read and agree to the Qarz-Qurs terms.",
+            summary: [
+                "I agree to the Qarz-Qurs public offer and app terms.",
+                "I agree that Qarz-Qurs may process identity and liveness data for verification."
+            ],
+            bodyFormat: "markdown",
+            body: nil,
+            contentHash: "debug-content-hash",
+            requiresReacceptance: true,
+            effectiveAt: nil,
+            publishedAt: "2026-05-02T10:00:00+05:00"
+        )
+    }
+
+    private static func sampleMyIDSDKSession() -> MyIDSDKSession {
+        MyIDSDKSession(
+            provider: "myid",
+            sessionId: "debug-session-id",
+            clientHash: nil,
+            clientHashId: nil,
+            environment: "debug",
+            flow: "mobile_sdk",
+            expiresInSeconds: 600
+        )
+    }
+
     @MainActor
     static func authProfileSetupViewModel() -> AuthViewModel {
         let viewModel = AuthViewModel()
-        viewModel.currentStep = 3
+        viewModel.currentStep = 5
         viewModel.fullName = "Kamola Rasulova"
         viewModel.errorMessage = nil
         return viewModel
@@ -4390,7 +4426,7 @@ private enum DebugUIStateFixtures {
     @MainActor
     static func authProfileSetupEmptyViewModel() -> AuthViewModel {
         let viewModel = AuthViewModel()
-        viewModel.currentStep = 3
+        viewModel.currentStep = 5
         viewModel.fullName = ""
         viewModel.errorMessage = nil
         return viewModel
@@ -4399,7 +4435,7 @@ private enum DebugUIStateFixtures {
     @MainActor
     static func authProfileSetupErrorViewModel() -> AuthViewModel {
         let viewModel = AuthViewModel()
-        viewModel.currentStep = 3
+        viewModel.currentStep = 5
         viewModel.fullName = "Kamola Rasulova"
         viewModel.errorMessage = "error_update_profile".localized
         return viewModel
@@ -4408,7 +4444,7 @@ private enum DebugUIStateFixtures {
     @MainActor
     static func authProfileSetupLoadingViewModel() -> AuthViewModel {
         let viewModel = AuthViewModel()
-        viewModel.currentStep = 3
+        viewModel.currentStep = 5
         viewModel.fullName = "Kamola Rasulova"
         viewModel.isLoading = true
         viewModel.errorMessage = nil
@@ -4418,7 +4454,7 @@ private enum DebugUIStateFixtures {
     @MainActor
     static func authContactsSyncViewModel() -> AuthViewModel {
         let viewModel = AuthViewModel()
-        viewModel.currentStep = 4
+        viewModel.currentStep = 6
         viewModel.fullName = "Kamola Rasulova"
         viewModel.errorMessage = nil
         return viewModel
@@ -4436,7 +4472,7 @@ private enum DebugUIStateFixtures {
     @MainActor
     static func authContactsSyncPendingViewModel() -> AuthViewModel {
         let viewModel = AuthViewModel()
-        viewModel.currentStep = 4
+        viewModel.currentStep = 6
         viewModel.fullName = "Kamola Rasulova"
         viewModel.isLoading = true
         viewModel.errorMessage = nil
@@ -4767,6 +4803,8 @@ private enum DebugUIStateFixtures {
             return "Expense #\(allocation.sourceId)"
         case .expenseBundle:
             return "Bundle #\(allocation.sourceId)"
+        case .consolidation:
+            return "Consolidation #\(allocation.sourceId)"
         }
     }
 

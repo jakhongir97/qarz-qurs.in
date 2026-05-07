@@ -85,6 +85,19 @@ struct CreatePairDebtView: View {
                                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                             }
 
+                            pairDraftField(
+                                title: "Period",
+                                placeholder: "3 months",
+                                text: $draft.period
+                            )
+
+                            pairDraftField(
+                                title: "Due date",
+                                placeholder: "YYYY-MM-DD",
+                                text: $draft.dueDate,
+                                keyboard: .numbersAndPunctuation
+                            )
+
                             VStack(alignment: .leading, spacing: 8) {
                                 Text("mode".localized)
                                     .font(.system(size: 12, weight: .semibold))
@@ -129,7 +142,9 @@ struct CreatePairDebtView: View {
                             title: submission.title,
                             amount: submission.amount,
                             mode: submission.mode,
-                            currencyCode: submission.currencyCode
+                            currencyCode: submission.currencyCode,
+                            period: submission.period,
+                            dueDate: submission.dueDate
                         ) {
                             dismiss()
                         }

@@ -14,6 +14,7 @@ struct PayFlowView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openURL) private var openURL
+    @EnvironmentObject private var appState: AppState
     @AppStorage(AppPreferenceKey.preferredPayCurrencyCode)
     private var preferredPayCurrencyCode = AppPreferenceDefaults.preferredPayCurrencyCodeFallback
     @AppStorage(AppPreferenceKey.supportedCurrencyCodes)
@@ -87,6 +88,7 @@ struct PayFlowView: View {
             visibleErrorMessage: visibleErrorMessage,
             isIntentStatusAutoRefreshing: isIntentStatusAutoRefreshing,
             debugSeed: debugSeed,
+            currentUserId: appState.currentUser?.id,
             form: $form,
             viewModel: viewModel,
             onClose: { dismiss() },
@@ -96,6 +98,15 @@ struct PayFlowView: View {
             onRefreshExternalIntent: { Task { await viewModel.refreshExternalIntentStatus() } },
             onSelectTargetOption: { _ in
                 viewModel.errorMessage = nil
+            },
+            onConfirmCashRequest: { id in
+                Task { _ = await viewModel.confirmCashPaymentRequest(id: id) }
+            },
+            onCancelCashRequest: { id in
+                Task { _ = await viewModel.cancelCashPaymentRequest(id: id) }
+            },
+            onDisputeCashRequest: { id in
+                Task { _ = await viewModel.disputeCashPaymentRequest(id: id) }
             },
             amountText: { amount in
                 formatCurrency(amount)
@@ -252,7 +263,7 @@ struct PayFlowView: View {
                 input: operationInput,
                 paymentChannel: form.executionChannel.paymentChannel
             ) {
-                dismiss()
+                dismissIfLedgerSettledImmediately()
             }
         case .applePayIntent:
             guard let preview = viewModel.preview else {
@@ -308,9 +319,17 @@ struct PayFlowView: View {
                 input: operationInput,
                 paymentChannel: .cashOffline
             ) {
-                dismiss()
+                dismissIfLedgerSettledImmediately()
             }
         }
+    }
+
+    private func dismissIfLedgerSettledImmediately() {
+        if viewModel.execution?.cashPaymentRequests?.isEmpty == false {
+            form.stage = .review
+            return
+        }
+        dismiss()
     }
 
     private func resolvedTarget() -> PayTarget? {

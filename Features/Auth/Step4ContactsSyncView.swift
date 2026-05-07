@@ -21,7 +21,7 @@ struct Step4ContactsSyncView: View {
     }
 
     var body: some View {
-        AuthScaffold(step: 4, totalSteps: 4, showBackButton: true, onBack: { viewModel.goBack() }) { metrics in
+        AuthScaffold(step: 6, totalSteps: 6, showBackButton: true, onBack: { viewModel.goBack() }) { metrics in
             VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
                 AuthHeroBadge(icon: "person.2.fill", metrics: metrics)
 

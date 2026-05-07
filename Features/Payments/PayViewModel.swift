@@ -93,7 +93,7 @@ class PayViewModel: ObservableObject {
             return true
         } catch {
             isLoading = false
-            errorMessage = error.localizedDescription
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
             Analytics.track(
                 "pay_preview_failed",
                 properties: PayAnalyticsSupport.previewFailureProperties(input: input)
@@ -157,7 +157,7 @@ class PayViewModel: ObservableObject {
             return true
         } catch {
             isLoading = false
-            errorMessage = error.localizedDescription
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
             Analytics.track(
                 "pay_execute_failed",
                 properties: PayAnalyticsSupport.executionProperties(
@@ -266,7 +266,7 @@ class PayViewModel: ObservableObject {
             return response.data
         } catch {
             isLoading = false
-            errorMessage = error.localizedDescription
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
             Analytics.track(
                 "pay_external_intent_failed",
                 properties: PayAnalyticsSupport.externalIntentProperties(
@@ -300,10 +300,52 @@ class PayViewModel: ObservableObject {
             return true
         } catch {
             isLoadingIntentStatus = false
-            errorMessage = error.localizedDescription
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
             Analytics.track("pay_external_intent_status_failed", properties: ["method": methodValue])
             return false
         }
+    }
+
+    func confirmCashPaymentRequest(id: Int) async -> Bool {
+        await mutateCashPaymentRequest(endpoint: .confirmCashPaymentRequest(id: id))
+    }
+
+    func cancelCashPaymentRequest(id: Int) async -> Bool {
+        await mutateCashPaymentRequest(endpoint: .cancelCashPaymentRequest(id: id))
+    }
+
+    func disputeCashPaymentRequest(id: Int) async -> Bool {
+        await mutateCashPaymentRequest(endpoint: .disputeCashPaymentRequest(id: id))
+    }
+
+    private func mutateCashPaymentRequest(endpoint: APIEndpoints.Path) async -> Bool {
+        guard !isLoading else { return false }
+        isLoading = true
+        errorMessage = nil
+
+        do {
+            let response: CashPaymentRequestResponse = try await apiClient.request(endpoint, method: "POST")
+            upsertCashPaymentRequest(response.data)
+            isLoading = false
+            Analytics.track("cash_payment_request_updated")
+            return true
+        } catch {
+            isLoading = false
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            Analytics.track("cash_payment_request_update_failed")
+            return false
+        }
+    }
+
+    private func upsertCashPaymentRequest(_ request: CashPaymentRequest) {
+        guard let execution else { return }
+        var requests = execution.cashPaymentRequests ?? []
+        if let index = requests.firstIndex(where: { $0.id == request.id }) {
+            requests[index] = request
+        } else {
+            requests.append(request)
+        }
+        self.execution = execution.replacingCashPaymentRequests(requests)
     }
 }
 

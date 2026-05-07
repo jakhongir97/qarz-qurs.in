@@ -101,7 +101,15 @@ struct DebtDetailContent: View {
                 DebtDetailParticipantsSection(participants: snapshot.participants)
             }
 
-            if let nextStep = snapshot.nextStep {
+            if let document = snapshot.acceptanceDocument {
+                DebtAcceptanceDocumentCard(
+                    document: document,
+                    isLoading: isLoading,
+                    onAccept: { onNextStep(.accept) },
+                    onReject: { onNextStep(.reject) }
+                )
+                .padding(.horizontal, 24)
+            } else if let nextStep = snapshot.nextStep {
                 MoneyNextStepCard(
                     title: "next_step".localized,
                     subtitle: nextStep.subtitle,
@@ -132,6 +140,73 @@ struct DebtDetailContent: View {
 
             Spacer(minLength: 16)
         }
+    }
+}
+
+private struct DebtAcceptanceDocumentCard: View {
+    let document: ObligationAcceptanceDocument
+    let isLoading: Bool
+    let onAccept: () -> Void
+    let onReject: () -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Obligation terms")
+                .font(.system(size: 11, weight: .bold))
+                .tracking(1.5)
+                .foregroundStyle(AppColors.muted)
+
+            if let acceptanceText = document.acceptanceText {
+                Text(acceptanceText)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.primary)
+            }
+
+            if let summary = document.summary, !summary.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(summary, id: \.self) { item in
+                        Text("• \(item)")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(palette.textSecondary)
+                    }
+                }
+            }
+
+            if let legalNote = document.legalNote {
+                Text(legalNote)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(palette.textSecondary)
+            }
+
+            HStack(spacing: 10) {
+                Button(role: .destructive, action: onReject) {
+                    Text("Reject")
+                        .font(.system(size: 14, weight: .bold))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 42)
+                }
+                .buttonStyle(.bordered)
+                .disabled(isLoading)
+
+                Button(action: onAccept) {
+                    Text(document.checkboxLabel ?? "Accept terms")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(AppColors.background)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 42)
+                        .background(AppColors.primary)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .disabled(isLoading)
+            }
+        }
+        .padding(18)
+        .chatCardStyle(cornerRadius: 22)
     }
 }
 

@@ -1,5 +1,5 @@
 {
-  "originHash" : "2a2ddea587819faccf094e948f3c35a09abc28083ec178984cafc09fcc7963f4",
+  "originHash" : "18a8ee47f57c8dee4e9aa7df9c7988c90214220979fd4447e35f39fc96034e1a",
   "pins" : [
     {
       "identity" : "debugswift",
@@ -8,6 +8,15 @@
       "state" : {
         "revision" : "e249df5fc515b4cf711538a21d6aac241306bf81",
         "version" : "1.10.3"
+      }
+    },
+    {
+      "identity" : "myid-ios-sdk",
+      "kind" : "remoteSourceControl",
+      "location" : "https://gitlab.myid.uz/myid-public-code/myid-ios-sdk.git",
+      "state" : {
+        "revision" : "f8dfa1fe171e89e8ab31197d742bb4b1adaeb9cd",
+        "version" : "3.1.3"
       }
     },
     {

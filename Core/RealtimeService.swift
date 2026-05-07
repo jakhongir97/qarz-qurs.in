@@ -8,7 +8,7 @@ private enum RealtimeConfig {
     private static let defaultPort = 443
     private static let defaultUseTLS = true
     private static let defaultAppKey = "miJ2um4aaHMpH5ENRaqq"
-    private static let defaultBroadcastAuthURL = "https://qarz-qurs.uz/api/broadcasting/auth"
+    private static let defaultBroadcastAuthURL = "https://dev.qarz-qurs.uz/api/broadcasting/auth"
     private static let defaultPrivateChannelTemplate = "private-App.Models.User.%d"
     private static let defaultEventName = "scope.updated"
 

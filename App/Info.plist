@@ -32,6 +32,8 @@
 	<false/>
 	<key>NSContactsUsageDescription</key>
 	<string>$(INFOPLIST_KEY_NSContactsUsageDescription)</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Required for document and facial capture during MyID identity verification</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>$(INFOPLIST_KEY_NSFaceIDUsageDescription)</string>
 	<key>PUSH_APP_ENV</key>

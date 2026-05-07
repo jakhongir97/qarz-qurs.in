@@ -69,6 +69,25 @@ struct CreateDebtFormSection: View {
                 palette: palette
             )
 
+            CreateDebtDraftField(
+                title: "Period",
+                placeholder: "April 2026",
+                text: $draft.period,
+                currencyCode: draft.currencyCode,
+                palette: palette,
+                focusedField: focusedField
+            )
+
+            CreateDebtDraftField(
+                title: "Due date",
+                placeholder: "YYYY-MM-DD",
+                text: $draft.dueDate,
+                currencyCode: draft.currencyCode,
+                palette: palette,
+                keyboard: .numbersAndPunctuation,
+                focusedField: focusedField
+            )
+
             if draft.splitType == .equal {
                 CreateDebtDraftField(
                     title: "per_member_amount".localized,

@@ -99,12 +99,44 @@ struct ExpenseDetailView: View {
                                         .foregroundStyle(.primary)
                                 }
                             }
+
+                            if let period = currentExpense.period?.trimmingCharacters(in: .whitespacesAndNewlines),
+                               !period.isEmpty {
+                                detailRow(title: "Period", value: period)
+                            }
+
+                            if let dueDate = currentExpense.dueDate?.trimmingCharacters(in: .whitespacesAndNewlines),
+                               !dueDate.isEmpty {
+                                detailRow(title: "Due date", value: dueDate)
+                            }
                         }
                         .padding(20)
                         .chatCardStyle(cornerRadius: 24)
                         .padding(.horizontal, 24)
 
-                        if let nextStep = expenseNextStep(for: currentExpense.status) {
+                        if let document = currentExpense.acceptanceDocument {
+                            ExpenseAcceptanceDocumentCard(
+                                document: document,
+                                isLoading: viewModel.isLoading,
+                                onAccept: {
+                                    Task {
+                                        _ = await viewModel.decideExpenseParticipant(
+                                            expenseId: currentExpense.id,
+                                            request: .accept(documentHash: document.contentHash)
+                                        )
+                                    }
+                                },
+                                onReject: {
+                                    Task {
+                                        _ = await viewModel.decideExpenseParticipant(
+                                            expenseId: currentExpense.id,
+                                            request: .reject()
+                                        )
+                                    }
+                                }
+                            )
+                            .padding(.horizontal, 24)
+                        } else if let nextStep = expenseNextStep(for: currentExpense.status) {
                             MoneyNextStepCard(
                                 title: "next_step".localized,
                                 subtitle: nextStep.subtitle,
@@ -221,6 +253,18 @@ struct ExpenseDetailView: View {
         }
     }
 
+    private func detailRow(title: String, value: String) -> some View {
+        HStack {
+            Text(title + ":")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(AppColors.muted)
+            Spacer()
+            Text(value)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.primary)
+        }
+    }
+
     private var suggestedPayAmount: Int? {
         guard let currentExpense else { return nil }
         guard let currentUserId else { return nil }
@@ -233,5 +277,66 @@ struct ExpenseDetailView: View {
             return partial + max(outstanding, 0)
         }
         return remaining > 0 ? remaining : nil
+    }
+}
+
+private struct ExpenseAcceptanceDocumentCard: View {
+    let document: ObligationAcceptanceDocument
+    let isLoading: Bool
+    let onAccept: () -> Void
+    let onReject: () -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Obligation terms")
+                .font(.system(size: 11, weight: .bold))
+                .tracking(1.5)
+                .foregroundStyle(AppColors.muted)
+
+            if let acceptanceText = document.acceptanceText {
+                Text(acceptanceText)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.primary)
+            }
+
+            if let summary = document.summary, !summary.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(summary, id: \.self) { item in
+                        Text("• \(item)")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(palette.textSecondary)
+                    }
+                }
+            }
+
+            HStack(spacing: 10) {
+                Button(role: .destructive, action: onReject) {
+                    Text("Reject")
+                        .font(.system(size: 14, weight: .bold))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 42)
+                }
+                .buttonStyle(.bordered)
+                .disabled(isLoading)
+
+                Button(action: onAccept) {
+                    Text(document.checkboxLabel ?? "Accept terms")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(AppColors.background)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 42)
+                        .background(AppColors.primary)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .disabled(isLoading)
+            }
+        }
+        .padding(18)
+        .chatCardStyle(cornerRadius: 22)
     }
 }

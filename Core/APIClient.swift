@@ -147,6 +147,10 @@ class APIClient: ObservableObject {
         if let payload = try? JSONDecoder().decode(ServerErrorPayload.self, from: data) {
             let message = payload.message?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let code = payload.code?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let validationMessage = payload.validationMessage
+            if !message.isEmpty, let validationMessage {
+                return "\(message) \(validationMessage)"
+            }
             if !message.isEmpty && !code.isEmpty {
                 return "\(message) [\(code)]"
             }
@@ -291,6 +295,18 @@ struct DynamicKey: CodingKey {
 private struct ServerErrorPayload: Decodable {
     let message: String?
     let code: String?
+    let errors: [String: [String]]?
+
+    var validationMessage: String? {
+        guard let errors, !errors.isEmpty else { return nil }
+        let messages = errors
+            .sorted { $0.key < $1.key }
+            .flatMap { field, messages in
+                messages.map { "\(field): \($0)" }
+            }
+        guard !messages.isEmpty else { return nil }
+        return messages.joined(separator: " ")
+    }
 }
 enum APIError: Error, LocalizedError {
     case invalidURL

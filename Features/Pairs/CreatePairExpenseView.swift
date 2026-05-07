@@ -95,6 +95,19 @@ struct CreatePairExpenseView: View {
                                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                             }
 
+                            pairDraftField(
+                                title: "Period",
+                                placeholder: "April 2026",
+                                text: $draft.period
+                            )
+
+                            pairDraftField(
+                                title: "Due date",
+                                placeholder: "YYYY-MM-DD",
+                                text: $draft.dueDate,
+                                keyboard: .numbersAndPunctuation
+                            )
+
                             VStack(alignment: .leading, spacing: 8) {
                                 Text("split_type".localized)
                                     .font(.system(size: 12, weight: .semibold))
@@ -197,7 +210,9 @@ struct CreatePairExpenseView: View {
                             splitType: submission.splitType,
                             participants: submission.participants,
                             customSharesByUserId: submission.customSharesByUserId,
-                            currencyCode: submission.currencyCode
+                            currencyCode: submission.currencyCode,
+                            period: submission.period,
+                            dueDate: submission.dueDate
                         ) {
                             dismiss()
                         }

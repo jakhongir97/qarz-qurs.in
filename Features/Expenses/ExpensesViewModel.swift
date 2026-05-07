@@ -84,6 +84,27 @@ class ExpensesViewModel: ObservableObject {
         }
     }
 
+    func decideExpenseParticipant(expenseId: Int, request: ParticipantDecisionRequest) async -> Bool {
+        isLoading = true
+        errorMessage = nil
+
+        do {
+            let response: ExpensePayloadResponse = try await apiClient.request(
+                participantDecisionEndpoint(expenseId: expenseId),
+                method: "POST",
+                body: request
+            )
+            selectedExpense = response.data
+            await fetchExpenses()
+            isLoading = false
+            return true
+        } catch {
+            isLoading = false
+            errorMessage = error.localizedDescription
+            return false
+        }
+    }
+
     func closeExpense(expenseId: Int) async -> Bool {
         isLoading = true
 
@@ -107,7 +128,10 @@ class ExpensesViewModel: ObservableObject {
         participants: [Int],
         customSharesByUserId: [Int: String] = [:],
         bundleId: Int? = nil,
-        currencyCode: String = "UZS"
+        currencyCode: String = "UZS",
+        period: String? = nil,
+        dueDate: String? = nil,
+        paidByUserId: Int? = nil
     ) async -> Bool {
         let input: ExpenseCreateInput
         switch ExpenseCreationSupport.validateInput(
@@ -118,7 +142,10 @@ class ExpensesViewModel: ObservableObject {
             participants: participants,
             customSharesByUserId: customSharesByUserId,
             bundleId: bundleId,
-            currencyCode: currencyCode
+            currencyCode: currencyCode,
+            period: period,
+            dueDate: dueDate,
+            paidByUserId: paidByUserId
         ) {
         case .success(let resolvedInput):
             input = resolvedInput
@@ -199,6 +226,15 @@ class ExpensesViewModel: ObservableObject {
             return .finalizeExpense(groupId: groupId, expenseId: expenseId)
         case .pair(let pairId):
             return .finalizePairExpense(pairId: pairId, expenseId: expenseId)
+        }
+    }
+
+    private func participantDecisionEndpoint(expenseId: Int) -> APIEndpoints.Path {
+        switch scope {
+        case .group(let groupId):
+            return .expenseParticipantDecision(groupId: groupId, expenseId: expenseId)
+        case .pair(let pairId):
+            return .pairExpenseParticipantDecision(pairId: pairId, expenseId: expenseId)
         }
     }
 

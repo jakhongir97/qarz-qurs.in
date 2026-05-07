@@ -24,6 +24,8 @@ final class PushNotificationManager: NSObject, ObservableObject {
     private let syncedEnvironmentKey = "apns_synced_environment"
     private let currentUserIdKey = "session_user_id"
     private let routeDeduplicationWindow: TimeInterval = 2
+    private let tokenSyncLock = NSLock()
+    private var inFlightTokenSyncKey: String?
     @MainActor private var recentOpenedRouteFingerprints: [String: Date] = [:]
     @MainActor private var recentRefreshRouteFingerprints: [String: Date] = [:]
 
@@ -151,7 +153,6 @@ final class PushNotificationManager: NSObject, ObservableObject {
         guard isPushPreferenceEnabled else { return }
         Task {
             await enablePushFlow(userInitiated: false)
-            await syncTokenWithBackendIfNeeded(force: false)
         }
     }
 
@@ -167,10 +168,16 @@ final class PushNotificationManager: NSObject, ObservableObject {
         let token = deviceToken.map { String(format: "%02x", $0) }.joined()
         guard !token.isEmpty else { return }
 
+        let previousToken = defaults.string(forKey: deviceTokenKey)
+        let syncedToken = defaults.string(forKey: syncedTokenKey)
+        let syncedEnvironment = defaults.string(forKey: syncedEnvironmentKey)
         defaults.set(token, forKey: deviceTokenKey)
+        let needsForcedSync = previousToken != token ||
+            syncedToken != token ||
+            syncedEnvironment != appEnvironment
 
         Task {
-            await syncTokenWithBackendIfNeeded(force: true)
+            await syncTokenWithBackendIfNeeded(force: needsForcedSync)
         }
     }
 
@@ -192,7 +199,6 @@ final class PushNotificationManager: NSObject, ObservableObject {
         switch settings.authorizationStatus {
         case .authorized, .provisional, .ephemeral:
             await registerForRemoteNotifications()
-            await syncTokenWithBackendIfNeeded(force: false)
         case .notDetermined:
             guard userInitiated || tokenStore.isLoggedIn else { return }
             let granted = await requestAuthorization()
@@ -201,7 +207,6 @@ final class PushNotificationManager: NSObject, ObservableObject {
 
             guard granted else { return }
             await registerForRemoteNotifications()
-            await syncTokenWithBackendIfNeeded(force: false)
         case .denied:
             guard userInitiated else { return }
             await openAppSettings()
@@ -230,6 +235,12 @@ final class PushNotificationManager: NSObject, ObservableObject {
             return
         }
 
+        let syncKey = "\(environment)|\(token)"
+        guard beginTokenSyncIfNeeded(syncKey) else {
+            return
+        }
+        defer { finishTokenSync(syncKey) }
+
         let body: [String: Any] = [
             "device_token": token,
             "platform": "ios",
@@ -238,8 +249,10 @@ final class PushNotificationManager: NSObject, ObservableObject {
 
         do {
             try await apiClient.requestVoid(.registerDevice, method: "POST", body: body)
-            defaults.set(token, forKey: syncedTokenKey)
-            defaults.set(environment, forKey: syncedEnvironmentKey)
+            if defaults.string(forKey: deviceTokenKey) == token {
+                defaults.set(token, forKey: syncedTokenKey)
+                defaults.set(environment, forKey: syncedEnvironmentKey)
+            }
         } catch {
 #if DEBUG
             print("Failed to sync APNs token: \(error)")
@@ -341,6 +354,27 @@ final class PushNotificationManager: NSObject, ObservableObject {
             return "sandbox"
         default:
             return nil
+        }
+    }
+
+    private func beginTokenSyncIfNeeded(_ syncKey: String) -> Bool {
+        tokenSyncLock.lock()
+        defer { tokenSyncLock.unlock() }
+
+        guard inFlightTokenSyncKey != syncKey else {
+            return false
+        }
+
+        inFlightTokenSyncKey = syncKey
+        return true
+    }
+
+    private func finishTokenSync(_ syncKey: String) {
+        tokenSyncLock.lock()
+        defer { tokenSyncLock.unlock() }
+
+        if inFlightTokenSyncKey == syncKey {
+            inFlightTokenSyncKey = nil
         }
     }
 
