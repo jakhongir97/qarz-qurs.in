@@ -15,6 +15,7 @@
 		07E5A654259861DEF08B8C46 /* AppPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7F3F6C79CD8F9481C79895D /* AppPreferences.swift */; };
 		097BEF7A84EE0EAB4B11C13F /* MoneyChatNavigationSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E15E83887AC502256C3F130 /* MoneyChatNavigationSupport.swift */; };
 		0A870618F8D08AA962E1C3E0 /* APIResponse.swift in Sources */ = {isa = PBXBuildFile; fileRef = 049B4477E01FC7BD9EFA375F /* APIResponse.swift */; };
+		0D6E1C5F9A4B83D27C1E640B /* AuthMyIDDetailsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D6E1C5F9A4B83D27C1E640A /* AuthMyIDDetailsView.swift */; };
 		0E5357F71E510D279E6F7445 /* ApplePaySupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CF5250DA63F66B3654686FF /* ApplePaySupport.swift */; };
 		0FE8793CD5F7F999AF55E5E0 /* BalanceListRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEC52F265B9C9AFDB619CE28 /* BalanceListRow.swift */; };
 		11C457787EA66611CBEE81BD /* CreateExpenseSectionSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = B66F5C4234D5D0F5FF138163 /* CreateExpenseSectionSupport.swift */; };
@@ -127,7 +128,6 @@
 		978BAE4C8C1E290F1329FAB4 /* MoneyChatLifecycleModifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB11673FDE0F1F15F778F715 /* MoneyChatLifecycleModifier.swift */; };
 		97FCB592475C19F1380D5B6B /* ChatIntentSubmitCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9ACC0A6CB3CDBD1C1C5E37F8 /* ChatIntentSubmitCoordinator.swift */; };
 		9884EFFE6228408BC1FC17C1 /* APIEndpoints.swift in Sources */ = {isa = PBXBuildFile; fileRef = 927F8EF89FA11A34C26F0E15 /* APIEndpoints.swift */; };
-		0D6E1C5F9A4B83D27C1E640B /* AuthMyIDDetailsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D6E1C5F9A4B83D27C1E640A /* AuthMyIDDetailsView.swift */; };
 		9C0B0DED6CA5E0FBBF8AF1CE /* AuthScaffold.swift in Sources */ = {isa = PBXBuildFile; fileRef = 250F0E95AB3D7ABCC5D8F9A2 /* AuthScaffold.swift */; };
 		9E9A0A024DCDF62552CE7A05 /* DebugSwift in Frameworks */ = {isa = PBXBuildFile; productRef = 91943D12BC2CCC871E242A9B /* DebugSwift */; };
 		A060A45EDCB958E09A54A3D7 /* CreateDebtSectionSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B7F927D282C9453D7FD182D /* CreateDebtSectionSupport.swift */; };
@@ -214,6 +214,7 @@
 		0B5DCE84190B0C0C4F5861D2 /* ScopeContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScopeContext.swift; sourceTree = "<group>"; };
 		0C4A587C081E1F93B8A0B72B /* QarzQursApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QarzQursApp.swift; sourceTree = "<group>"; };
 		0D38D5C46C28113841351400 /* BalanceLoadingCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BalanceLoadingCard.swift; sourceTree = "<group>"; };
+		0D6E1C5F9A4B83D27C1E640A /* AuthMyIDDetailsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthMyIDDetailsView.swift; sourceTree = "<group>"; };
 		0E257FF7E9073A298102B6F3 /* AuthFieldLabel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthFieldLabel.swift; sourceTree = "<group>"; };
 		0E84792C94A686E4D3D644D7 /* AuthViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthViews.swift; sourceTree = "<group>"; };
 		0E8501673D23AB77A68E5DE5 /* PairChatSections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairChatSections.swift; sourceTree = "<group>"; };
@@ -251,7 +252,6 @@
 		3B700EB963068DE5EB10FE0D /* MeBalanceItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeBalanceItem.swift; sourceTree = "<group>"; };
 		3CF6AB26A1A2A9E8B4243579 /* GroupDetailSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupDetailSupport.swift; sourceTree = "<group>"; };
 		3D8659079261F717F0F9BAE4 /* AuthVerifyOTPView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthVerifyOTPView.swift; sourceTree = "<group>"; };
-		0D6E1C5F9A4B83D27C1E640A /* AuthMyIDDetailsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthMyIDDetailsView.swift; sourceTree = "<group>"; };
 		3E0D9DE48016B492843D1A1A /* ChatIntentSubmissionResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatIntentSubmissionResolver.swift; sourceTree = "<group>"; };
 		3F2859A7078276D5BC08CFCA /* QarzQursLogo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QarzQursLogo.swift; sourceTree = "<group>"; };
 		40809C34526988115CD2EAC1 /* GroupsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupsViewModel.swift; sourceTree = "<group>"; };
@@ -347,7 +347,7 @@
 		B66F5C4234D5D0F5FF138163 /* CreateExpenseSectionSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CreateExpenseSectionSupport.swift; sourceTree = "<group>"; };
 		B68B98ECEF0C4062334B8DCC /* CreatePairDebtView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CreatePairDebtView.swift; sourceTree = "<group>"; };
 		B85D74A73321E02EE820B9DD /* ContactPhoneNormalization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactPhoneNormalization.swift; sourceTree = "<group>"; };
-		B976BEA01AC7DFA2AB97FFFA /* Qarz-Qurs.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "Qarz-Qurs.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		B976BEA01AC7DFA2AB97FFFA /* Qarz-Qurs.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Qarz-Qurs.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		B99F1392697D044CAA71FB5E /* ContactsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactsViewModel.swift; sourceTree = "<group>"; };
 		BBDED266558371A50A62BDCD /* uz */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = uz; path = uz.lproj/Localizable.strings; sourceTree = "<group>"; };
 		BC0784A4AA319A671DEB1E4A /* MoneyChatWorkflowSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoneyChatWorkflowSupport.swift; sourceTree = "<group>"; };
@@ -1126,20 +1126,20 @@
 		C388DDE21CCFB7DDE3265B70 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				APPLE_PAY_MERCHANT_IDENTIFIER = "merchant.uz.qarz-qrus.in";
+				APPLE_PAY_MERCHANT_IDENTIFIER = "";
 				ASSETCATALOG_COMPILER_APPICON_NAME = Icon;
 				CODE_SIGN_ALLOW_ENTITLEMENTS_MODIFICATION = YES;
 				CODE_SIGN_ENTITLEMENTS = "Qarz-Qurs.entitlements";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 24;
+				CURRENT_PROJECT_VERSION = 26;
 				DEVELOPMENT_TEAM = 7A9V4SQ8LR;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = App/Info.plist;
 				INFOPLIST_KEY_API_BASE_URL = "https://dev.qarz-qurs.uz/api";
 				INFOPLIST_KEY_APPLE_PAY_COUNTRY_CODE = UZ;
-				INFOPLIST_KEY_APPLE_PAY_MERCHANT_ID = "$(APPLE_PAY_MERCHANT_IDENTIFIER)";
+				INFOPLIST_KEY_APPLE_PAY_MERCHANT_ID = "";
 				INFOPLIST_KEY_APPLE_PAY_MERCHANT_LABEL = "Qarz Qurs";
 				INFOPLIST_KEY_CFBundleDisplayName = "Qarz-Qurs";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
@@ -1225,20 +1225,20 @@
 		EBCE520643B0FF4A38F703A4 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				APPLE_PAY_MERCHANT_IDENTIFIER = "merchant.uz.qarz-qrus.in";
+				APPLE_PAY_MERCHANT_IDENTIFIER = "";
 				ASSETCATALOG_COMPILER_APPICON_NAME = Icon;
 				CODE_SIGN_ALLOW_ENTITLEMENTS_MODIFICATION = YES;
 				CODE_SIGN_ENTITLEMENTS = "Qarz-Qurs.Release.entitlements";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 24;
+				CURRENT_PROJECT_VERSION = 26;
 				DEVELOPMENT_TEAM = 7A9V4SQ8LR;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = App/Info.plist;
 				INFOPLIST_KEY_API_BASE_URL = "https://dev.qarz-qurs.uz/api";
 				INFOPLIST_KEY_APPLE_PAY_COUNTRY_CODE = UZ;
-				INFOPLIST_KEY_APPLE_PAY_MERCHANT_ID = "$(APPLE_PAY_MERCHANT_IDENTIFIER)";
+				INFOPLIST_KEY_APPLE_PAY_MERCHANT_ID = "";
 				INFOPLIST_KEY_APPLE_PAY_MERCHANT_LABEL = "Qarz Qurs";
 				INFOPLIST_KEY_CFBundleDisplayName = "Qarz-Qurs";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
