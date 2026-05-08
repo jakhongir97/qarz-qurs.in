@@ -779,6 +779,7 @@
 				54F9E18CF7A7D7D3E75EEC9D /* Sources */,
 				0B2FD6352C16A60A13360CDA /* Resources */,
 				98E550B946AA157286333B73 /* Frameworks */,
+				A9247D1C3D06499CA6C19A7A /* Generate MyIdSDK dSYM */,
 			);
 			buildRules = (
 			);
@@ -850,6 +851,29 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		A9247D1C3D06499CA6C19A7A /* Generate MyIdSDK dSYM */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(BUILT_PRODUCTS_DIR)/MyIdSDK.framework/MyIdSDK",
+			);
+			name = "Generate MyIdSDK dSYM";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(DWARF_DSYM_FOLDER_PATH)/MyIdSDK.framework.dSYM",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "sh \"$SRCROOT/Scripts/generate-myid-dsym.sh\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		54F9E18CF7A7D7D3E75EEC9D /* Sources */ = {
@@ -1132,7 +1156,7 @@
 				CODE_SIGN_ENTITLEMENTS = "Qarz-Qurs.entitlements";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 26;
+				CURRENT_PROJECT_VERSION = 27;
 				DEVELOPMENT_TEAM = 7A9V4SQ8LR;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -1231,7 +1255,7 @@
 				CODE_SIGN_ENTITLEMENTS = "Qarz-Qurs.Release.entitlements";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 26;
+				CURRENT_PROJECT_VERSION = 27;
 				DEVELOPMENT_TEAM = 7A9V4SQ8LR;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;

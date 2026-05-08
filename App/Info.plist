@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
 	<key>API_BASE_URL</key>
@@ -30,10 +30,10 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
-	<key>NSContactsUsageDescription</key>
-	<string>$(INFOPLIST_KEY_NSContactsUsageDescription)</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Required for document and facial capture during MyID identity verification</string>
+	<key>NSContactsUsageDescription</key>
+	<string>$(INFOPLIST_KEY_NSContactsUsageDescription)</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>$(INFOPLIST_KEY_NSFaceIDUsageDescription)</string>
 	<key>PUSH_APP_ENV</key>
@@ -52,11 +52,22 @@
 	<string>$(INFOPLIST_KEY_REALTIME_PRIVATE_CHANNEL_TEMPLATE)</string>
 	<key>REALTIME_USE_TLS</key>
 	<string>$(INFOPLIST_KEY_REALTIME_USE_TLS)</string>
-	<key>UILaunchStoryboardName</key>
-	<string>$(INFOPLIST_KEY_UILaunchStoryboardName)</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>
+	</array>
+	<key>UILaunchStoryboardName</key>
+	<string>$(INFOPLIST_KEY_UILaunchStoryboardName)</string>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
 	</array>
 	<key>USE_LEGACY_APPLE_PAY_INTENT_ENDPOINT</key>
 	<string>$(INFOPLIST_KEY_USE_LEGACY_APPLE_PAY_INTENT_ENDPOINT)</string>
