@@ -84,7 +84,7 @@ struct PairChatView: View {
         MoneyChatScreenScaffold(
             title: titleText,
             isInitialLoading: viewModel.isLoading && viewModel.pair == nil,
-            itemCount: chatItems.count + viewModel.borrowRequests.count + (viewModel.latestConsolidationProposal == nil ? 0 : 1),
+            itemCount: timelineItemCount,
             bottomAnchorId: chatBottomAnchorId,
             isKeyboardVisible: $isKeyboardVisible,
             keyboardScrollAnimation: $keyboardScrollAnimation,
@@ -100,6 +100,7 @@ struct PairChatView: View {
             PairChatContextHeaderCard(snapshot: pairContextSnapshot)
         } content: {
             PairChatTimelineContent(
+                historyItems: viewModel.historyItems,
                 chatItems: chatItems,
                 borrowRequests: viewModel.borrowRequests,
                 latestConsolidationProposal: viewModel.latestConsolidationProposal,
@@ -114,6 +115,7 @@ struct PairChatView: View {
                 targetedPayRequestForDebt: makeTargetedPayRequest(for:),
                 performBorrowAction: performBorrowAction(_:for:),
                 performConsolidationDecision: performConsolidationDecision(_:for:),
+                onOpenHistoryItem: openHistoryItem(_:),
                 refreshOnSuccess: refreshPairDetailsNow
             )
         } composer: {
@@ -169,6 +171,13 @@ struct PairChatView: View {
             expenses: viewModel.expenses,
             debts: viewModel.debts
         )
+    }
+
+    private var timelineItemCount: Int {
+        let contentCount = viewModel.historyItems.isEmpty
+            ? chatItems.count + viewModel.borrowRequests.count
+            : viewModel.historyItems.count
+        return contentCount + (viewModel.latestConsolidationProposal == nil ? 0 : 1)
     }
 
     private func applyInitialPushRouteIfNeeded() {
@@ -378,6 +387,17 @@ struct PairChatView: View {
         }
     }
 
+    private func openHistoryItem(_ item: PairHistoryItem) {
+        switch item.normalizedType {
+        case "expense":
+            detailNavigationTarget = .expense(item.id)
+        case "debt":
+            detailNavigationTarget = .debt(item.id)
+        default:
+            break
+        }
+    }
+
     private func performConsolidationDecision(
         _ decision: ConsolidationDecisionValue,
         for proposal: ConsolidationProposal
@@ -528,16 +548,21 @@ struct PairChatView: View {
             takesByCurrency: viewModel.pair?.currentUserTakesByCurrency ?? [:],
             owesByCurrency: viewModel.pair?.currentUserOwesByCurrency ?? [:],
             fallbackCurrencyCode: nil,
-            fallbackSourceCodes: viewModel.expenses.map { MoneyChatPaymentSupport.expenseCurrencyCode($0) }
+            fallbackSourceCodes: viewModel.historyItems.compactMap(\.currencyCode)
+                + viewModel.expenses.map { MoneyChatPaymentSupport.expenseCurrencyCode($0) }
                 + viewModel.debts.map { MoneyChatPaymentSupport.debtCurrencyCode($0) }
         )
     }
 
     private var canCurrentUserConsolidate: Bool {
-        pairNetAmount < 0 && openItemCount > 0
+        pairNetAmount < 0 && (openItemCount > 0 || !viewModel.historyItems.isEmpty)
     }
 
     private var openItemCount: Int {
+        if !viewModel.historyItems.isEmpty {
+            return viewModel.historyItems.count
+        }
+
         return MoneyChatContextMetricsSupport.openItemCount(
             openExpenses: MoneyChatContextMetricsSupport.openExpenseCount(viewModel.expenses),
             openDebts: MoneyChatContextMetricsSupport.openDebtCount(viewModel.debts)

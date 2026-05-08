@@ -191,6 +191,7 @@ struct APIEndpoints {
         case pair(id: Int)
         case pairWith(userId: Int)
         case pairDue(pairId: Int)
+        case pairHistory(pairId: Int, cursor: String? = nil, limit: Int? = nil)
         case listPairExpenses(pairId: Int, page: Int? = nil, perPage: Int? = nil)
         case createPairExpense(pairId: Int)
         case pairExpense(pairId: Int, expenseId: Int)
@@ -293,6 +294,7 @@ struct APIEndpoints {
             case .pair(let id): return "/pairs/\(id)"
             case .pairWith(let userId): return "/pairs/with/\(userId)"
             case .pairDue(let pairId): return "/pairs/\(pairId)/due"
+            case .pairHistory(let pairId, _, _): return "/pairs/\(pairId)/history"
             case .listPairExpenses(let pairId, _, _): return "/pairs/\(pairId)/expenses"
             case .createPairExpense(let pairId): return "/pairs/\(pairId)/expenses"
             case .pairExpense(let pairId, let expenseId): return "/pairs/\(pairId)/expenses/\(expenseId)"
@@ -376,6 +378,16 @@ struct APIEndpoints {
                 return paginationQueryItems(page: page, perPage: perPage)
             case .pairs(let page, let perPage):
                 return paginationQueryItems(page: page, perPage: perPage)
+            case .pairHistory(_, let cursor, let limit):
+                var items: [URLQueryItem] = []
+                if let cursor,
+                   !cursor.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    items.append(URLQueryItem(name: "cursor", value: cursor))
+                }
+                if let limit, (1...100).contains(limit) {
+                    items.append(URLQueryItem(name: "limit", value: "\(limit)"))
+                }
+                return items
             case .listPairExpenses(_, let page, let perPage):
                 return paginationQueryItems(page: page, perPage: perPage)
             case .listPairDebts(_, let page, let perPage):

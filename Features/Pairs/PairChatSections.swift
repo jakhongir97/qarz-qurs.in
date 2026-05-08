@@ -104,6 +104,7 @@ struct PairChatComposerBar: View {
 }
 
 struct PairChatTimelineContent: View {
+    let historyItems: [PairHistoryItem]
     let chatItems: [MoneyChatTimelineItem]
     let borrowRequests: [BorrowRequest]
     let latestConsolidationProposal: ConsolidationProposal?
@@ -118,11 +119,12 @@ struct PairChatTimelineContent: View {
     let targetedPayRequestForDebt: (Debt) -> MoneyChatTargetedPayRequest
     let performBorrowAction: (PairBorrowRequestAction, BorrowRequest) -> Void
     let performConsolidationDecision: (ConsolidationDecisionValue, ConsolidationProposal) -> Void
+    let onOpenHistoryItem: (PairHistoryItem) -> Void
     let refreshOnSuccess: () async -> Void
 
     @ViewBuilder
     var body: some View {
-        if chatItems.isEmpty && borrowRequests.isEmpty && latestConsolidationProposal == nil {
+        if historyItems.isEmpty && chatItems.isEmpty && borrowRequests.isEmpty && latestConsolidationProposal == nil {
             MoneyChatEmptyState(
                 title: "chat_no_activity".localized,
                 subtitle: "chat_no_activity_desc".localized
@@ -137,38 +139,56 @@ struct PairChatTimelineContent: View {
                     )
                 }
 
-                if !borrowRequests.isEmpty {
-                    PairBorrowRequestsSection(
-                        requests: borrowRequests,
-                        currentUserId: currentUserId,
-                        performAction: performBorrowAction
-                    )
-                }
+                if !historyItems.isEmpty {
+                    ForEach(historyItems, id: \.stableId) { item in
+                        if item.normalizedType == "borrow_request",
+                           let request = borrowRequests.first(where: { $0.id == item.id }) {
+                            PairBorrowRequestCard(
+                                request: request,
+                                currentUserId: currentUserId,
+                                performAction: performBorrowAction
+                            )
+                        } else {
+                            PairHistoryItemCard(
+                                item: item,
+                                onOpen: { onOpenHistoryItem(item) }
+                            )
+                        }
+                    }
+                } else {
+                    if !borrowRequests.isEmpty {
+                        PairBorrowRequestsSection(
+                            requests: borrowRequests,
+                            currentUserId: currentUserId,
+                            performAction: performBorrowAction
+                        )
+                    }
 
-                ForEach(Array(chatItems.enumerated()), id: \.offset) { _, item in
-                    switch item {
-                    case .expense(let expense):
-                        MoneyChatInteractiveBubble(
-                            presentation: expensePresentation(expense),
-                            finalizeId: expense.id,
-                            performFinalize: expensesViewModel.finalizeExpense(expenseId:),
-                            refreshOnSuccess: refreshOnSuccess,
-                            targetedPayRequest: targetedPayRequestForExpense(expense),
-                            pendingRequest: $pendingTargetedPayRequest,
-                            selectedSummary: $selectedSummary
-                        )
-                    case .debt(let debt):
-                        MoneyChatInteractiveBubble(
-                            presentation: debtPresentation(debt),
-                            finalizeId: debt.id,
-                            performFinalize: debtsViewModel.finalizeDebt(debtId:),
-                            refreshOnSuccess: refreshOnSuccess,
-                            targetedPayRequest: targetedPayRequestForDebt(debt),
-                            pendingRequest: $pendingTargetedPayRequest,
-                            selectedSummary: $selectedSummary
-                        )
-                    case .bundle:
-                        EmptyView()
+                    ForEach(Array(chatItems.enumerated()), id: \.offset) { _, item in
+                        switch item {
+                        case .expense(let expense):
+                            MoneyChatInteractiveBubble(
+                                presentation: expensePresentation(expense),
+                                finalizeId: expense.id,
+                                performFinalize: expensesViewModel.finalizeExpense(expenseId:),
+                                refreshOnSuccess: refreshOnSuccess,
+                                targetedPayRequest: targetedPayRequestForExpense(expense),
+                                pendingRequest: $pendingTargetedPayRequest,
+                                selectedSummary: $selectedSummary
+                            )
+                        case .debt(let debt):
+                            MoneyChatInteractiveBubble(
+                                presentation: debtPresentation(debt),
+                                finalizeId: debt.id,
+                                performFinalize: debtsViewModel.finalizeDebt(debtId:),
+                                refreshOnSuccess: refreshOnSuccess,
+                                targetedPayRequest: targetedPayRequestForDebt(debt),
+                                pendingRequest: $pendingTargetedPayRequest,
+                                selectedSummary: $selectedSummary
+                            )
+                        case .bundle:
+                            EmptyView()
+                        }
                     }
                 }
             }
@@ -209,6 +229,153 @@ enum PairBorrowRequestAction: String, CaseIterable, Identifiable {
         case .disputeReceipt: return "exclamationmark.triangle.fill"
         case .cancelDisbursement: return "arrow.uturn.backward.circle.fill"
         }
+    }
+}
+
+private struct PairHistoryItemCard: View {
+    let item: PairHistoryItem
+    let onOpen: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        Group {
+            if item.canOpenDetail {
+                Button(action: onOpen) {
+                    content
+                }
+                .buttonStyle(.plain)
+            } else {
+                content
+            }
+        }
+    }
+
+    private var content: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        return HStack(alignment: .top, spacing: 10) {
+            Image(systemName: iconName)
+                .font(.system(size: 16, weight: .bold))
+                .foregroundStyle(toneColor)
+                .frame(width: 28, height: 28)
+                .background(palette.surfaceAlt)
+                .clipShape(Circle())
+
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 6) {
+                    Text(typeTitle)
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(toneColor)
+                        .textCase(.uppercase)
+
+                    if let eventLabel {
+                        Text(eventLabel)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(palette.textSecondary)
+                    }
+                }
+
+                Text(item.title.isEmpty ? fallbackTitle : item.title)
+                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .foregroundStyle(.primary)
+
+                if let statusText {
+                    Text(statusText)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(palette.textSecondary)
+                }
+            }
+
+            Spacer(minLength: 8)
+
+            VStack(alignment: .trailing, spacing: 6) {
+                if let amount = item.amount {
+                    Text(MoneyCodec.currencyString(fromMinorUnits: amount, code: item.currencyCode ?? "UZS"))
+                        .font(.system(size: 14, weight: .bold, design: .rounded))
+                        .foregroundStyle(.primary)
+                }
+
+                if item.canOpenDetail {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(palette.textSecondary)
+                }
+            }
+        }
+        .padding(14)
+        .chatCardStyle(cornerRadius: 18)
+    }
+
+    private var typeTitle: String {
+        switch item.normalizedType {
+        case "expense":
+            return "Expense"
+        case "debt":
+            return "Debt"
+        case "borrow_request":
+            return "Borrow request"
+        case "obligation_consolidation":
+            return "Consolidation"
+        case "cash_payment_request":
+            return "Cash payment"
+        default:
+            return item.type.replacingOccurrences(of: "_", with: " ").capitalized
+        }
+    }
+
+    private var fallbackTitle: String {
+        "\(typeTitle) #\(item.id)"
+    }
+
+    private var iconName: String {
+        switch item.normalizedType {
+        case "expense":
+            return "cart.fill"
+        case "debt":
+            return "banknote.fill"
+        case "borrow_request":
+            return "hand.raised.fill"
+        case "obligation_consolidation":
+            return "square.stack.3d.down.right.fill"
+        case "cash_payment_request":
+            return "checkmark.seal.fill"
+        default:
+            return "circle.grid.2x2.fill"
+        }
+    }
+
+    private var toneColor: Color {
+        switch item.normalizedType {
+        case "expense":
+            return AppColors.primary
+        case "debt":
+            return AppColors.warning
+        case "borrow_request", "cash_payment_request":
+            return AppColors.success
+        case "obligation_consolidation":
+            return .indigo
+        default:
+            return .secondary
+        }
+    }
+
+    private var statusText: String? {
+        if let label = item.statusLabel?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !label.isEmpty {
+            return label
+        }
+        if let status = item.status {
+            return "Status \(status)"
+        }
+        return nil
+    }
+
+    private var eventLabel: String? {
+        MoneyChatFormatSupport.timeLabel(
+            item.eventAt,
+            todayLocalizationKey: "today",
+            yesterdayLocalizationKey: "yesterday"
+        )
     }
 }
 

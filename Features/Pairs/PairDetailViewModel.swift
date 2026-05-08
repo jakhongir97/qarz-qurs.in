@@ -3,6 +3,8 @@ import Foundation
 @MainActor
 class PairDetailViewModel: ObservableObject {
     @Published var pair: Pair?
+    @Published var historyItems: [PairHistoryItem] = []
+    @Published var historyPagination: PairHistoryPagination?
     @Published var expenses: [Expense] = []
     @Published var debts: [Debt] = []
     @Published var borrowRequests: [BorrowRequest] = []
@@ -18,6 +20,7 @@ class PairDetailViewModel: ObservableObject {
     var onRealtimeRefreshOverride: ((ScopeUpdatedEvent) async -> Void)?
     private let apiClient: APIClient
     private let pageSize = 40
+    private let historyPageSize = 50
     private let maxPages = 20
 
     init(
@@ -51,61 +54,77 @@ class PairDetailViewModel: ObservableObject {
                 isLoading = false
             }
         ) {
-            async let pairResult: Result<PairEnvelope, Error> = requestResult {
-                try await self.apiClient.request(.pair(id: self.pairId))
-            }
-            async let expensesResult: Result<[Expense], Error> = requestResult {
-                try await self.fetchAllPairExpenses()
-            }
-            async let debtsResult: Result<[Debt], Error> = requestResult {
-                try await self.fetchAllPairDebts()
-            }
-            async let borrowRequestsResult: Result<[BorrowRequest], Error> = requestResult {
-                try await self.fetchAllBorrowRequests()
-            }
-            async let dueResult: Result<APIResponse<PairDueSummary>, Error> = requestResult {
-                try await self.apiClient.request(.pairDue(pairId: self.pairId))
+            do {
+                try await self.refreshPairHistorySnapshot()
+                errorMessage = nil
+                return
+            } catch {
+                historyItems = []
+                historyPagination = nil
+#if DEBUG
+                print("Pair history endpoint failed, falling back to legacy pair lists: \(error)")
+#endif
             }
 
-            var collectedErrors: [String] = []
-
-            switch await pairResult {
-            case .success(let pairEnvelope):
-                pair = pairEnvelope.pair
-            case .failure(let error):
-                collectedErrors.append(ErrorMessageResolver.readableMessage(for: error))
-            }
-
-            switch await expensesResult {
-            case .success(let fetchedExpenses):
-                expenses = fetchedExpenses
-            case .failure(let error):
-                collectedErrors.append(ErrorMessageResolver.readableMessage(for: error))
-            }
-
-            switch await debtsResult {
-            case .success(let fetchedDebts):
-                debts = fetchedDebts
-            case .failure(let error):
-                collectedErrors.append(ErrorMessageResolver.readableMessage(for: error))
-            }
-
-            switch await borrowRequestsResult {
-            case .success(let fetchedBorrowRequests):
-                borrowRequests = fetchedBorrowRequests
-            case .failure:
-                borrowRequests = []
-            }
-
-            switch await dueResult {
-            case .success(let dueEnvelope):
-                dueSummary = dueEnvelope.data
-            case .failure(let error):
-                collectedErrors.append(ErrorMessageResolver.readableMessage(for: error))
-            }
-
-            errorMessage = collectedErrors.first
+            await fetchLegacyPairDetails()
         }
+    }
+
+    private func fetchLegacyPairDetails() async {
+        async let pairResult: Result<PairEnvelope, Error> = requestResult {
+            try await self.apiClient.request(.pair(id: self.pairId))
+        }
+        async let expensesResult: Result<[Expense], Error> = requestResult {
+            try await self.fetchAllPairExpenses()
+        }
+        async let debtsResult: Result<[Debt], Error> = requestResult {
+            try await self.fetchAllPairDebts()
+        }
+        async let borrowRequestsResult: Result<[BorrowRequest], Error> = requestResult {
+            try await self.fetchAllBorrowRequests()
+        }
+        async let dueResult: Result<APIResponse<PairDueSummary>, Error> = requestResult {
+            try await self.apiClient.request(.pairDue(pairId: self.pairId))
+        }
+
+        var collectedErrors: [String] = []
+
+        switch await pairResult {
+        case .success(let pairEnvelope):
+            pair = pairEnvelope.pair
+        case .failure(let error):
+            collectedErrors.append(ErrorMessageResolver.readableMessage(for: error))
+        }
+
+        switch await expensesResult {
+        case .success(let fetchedExpenses):
+            expenses = fetchedExpenses
+        case .failure(let error):
+            collectedErrors.append(ErrorMessageResolver.readableMessage(for: error))
+        }
+
+        switch await debtsResult {
+        case .success(let fetchedDebts):
+            debts = fetchedDebts
+        case .failure(let error):
+            collectedErrors.append(ErrorMessageResolver.readableMessage(for: error))
+        }
+
+        switch await borrowRequestsResult {
+        case .success(let fetchedBorrowRequests):
+            borrowRequests = fetchedBorrowRequests
+        case .failure:
+            borrowRequests = []
+        }
+
+        switch await dueResult {
+        case .success(let dueEnvelope):
+            dueSummary = dueEnvelope.data
+        case .failure(let error):
+            collectedErrors.append(ErrorMessageResolver.readableMessage(for: error))
+        }
+
+        errorMessage = collectedErrors.first
     }
 
     private func handleRealtimeEvent(_ event: ScopeUpdatedEvent) async {
@@ -126,6 +145,15 @@ class PairDetailViewModel: ObservableObject {
     }
 
     private func refreshRealtimeSegments(_ segments: Set<RealtimeRefreshSegment>) async {
+        do {
+            try await refreshPairHistorySnapshot()
+            return
+        } catch {
+#if DEBUG
+            print("Failed to refresh pair history after realtime event: \(error)")
+#endif
+        }
+
         let pairSnapshotTask: Task<Bool, Never>? = segments.contains(.scopeSnapshot)
             ? Task { [weak self] in
                 guard let self else { return false }
@@ -197,6 +225,17 @@ class PairDetailViewModel: ObservableObject {
     }
 
     private func refreshBorrowRequestsSnapshot() async -> Bool {
+        if !historyItems.isEmpty {
+            do {
+                try await refreshPairHistorySnapshot()
+                return true
+            } catch {
+#if DEBUG
+                print("Failed to refresh pair history for borrow requests: \(error)")
+#endif
+            }
+        }
+
         do {
             borrowRequests = try await fetchAllBorrowRequests()
             return true
@@ -234,6 +273,55 @@ class PairDetailViewModel: ObservableObject {
         } catch {
             return .failure(error)
         }
+    }
+
+    @discardableResult
+    private func refreshPairHistorySnapshot() async throws -> Bool {
+        let response: PairHistoryResponse = try await apiClient.request(
+            .pairHistory(pairId: pairId, cursor: nil, limit: historyPageSize)
+        )
+
+        if let responsePair = response.pair {
+            pair = responsePair
+        } else if pair == nil {
+            _ = await refreshPairSnapshot()
+        }
+        if let responseDue = response.due {
+            dueSummary = responseDue
+        } else if dueSummary == nil {
+            _ = await refreshDueSummarySnapshot()
+        }
+        historyItems = response.data
+        historyPagination = response.pagination
+        expenses = []
+        debts = []
+        borrowRequests = await fetchBorrowRequestDetails(for: response.data)
+        return true
+    }
+
+    private func fetchBorrowRequestDetails(for historyItems: [PairHistoryItem]) async -> [BorrowRequest] {
+        let borrowRequestIds = historyItems
+            .filter { $0.normalizedType == "borrow_request" }
+            .map(\.id)
+            .filter { $0 > 0 }
+            .uniquedPreservingOrder()
+
+        guard !borrowRequestIds.isEmpty else { return [] }
+
+        var requests: [BorrowRequest] = []
+        for id in borrowRequestIds {
+            do {
+                let response: BorrowRequestPayloadResponse = try await apiClient.request(
+                    .borrowRequest(pairId: pairId, borrowRequestId: id)
+                )
+                requests.append(response.data)
+            } catch {
+#if DEBUG
+                print("Failed to fetch borrow request detail \(id): \(error)")
+#endif
+            }
+        }
+        return requests
     }
 
     private func fetchAllPairExpenses() async throws -> [Expense] {
@@ -296,6 +384,7 @@ class PairDetailViewModel: ObservableObject {
                 body: request
             )
             borrowRequests.insert(response.data, at: 0)
+            _ = try? await refreshPairHistorySnapshot()
             isLoading = false
             return true
         } catch {
@@ -392,7 +481,9 @@ class PairDetailViewModel: ObservableObject {
                 body: body
             )
             upsertBorrowRequest(response.data)
-            _ = await refreshPairSnapshot()
+            if (try? await refreshPairHistorySnapshot()) == nil {
+                _ = await refreshPairSnapshot()
+            }
             isLoading = false
             return true
         } catch {

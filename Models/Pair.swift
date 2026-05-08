@@ -135,3 +135,160 @@ struct PairDueSummary: Codable, Hashable {
         totalDue = try container.decodeMinorUnits(forKey: .totalDue)
     }
 }
+
+struct PairHistoryResponse: Decodable {
+    let pair: Pair?
+    let due: PairDueSummary?
+    let data: [PairHistoryItem]
+    let pagination: PairHistoryPagination?
+
+    private enum CodingKeys: String, CodingKey {
+        case pair
+        case due
+        case data
+        case pagination
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        pair = try? container.decodeIfPresent(Pair.self, forKey: .pair)
+        due = try? container.decodeIfPresent(PairDueSummary.self, forKey: .due)
+        data = (try? container.decodeIfPresent([PairHistoryItem].self, forKey: .data)) ?? []
+        pagination = try? container.decodeIfPresent(PairHistoryPagination.self, forKey: .pagination)
+    }
+}
+
+struct PairHistoryPagination: Decodable, Hashable {
+    let limit: Int?
+    let nextCursor: String?
+    let hasMore: Bool
+    let total: Int?
+
+    private enum CodingKeys: String, CodingKey {
+        case limit
+        case nextCursor = "next_cursor"
+        case hasMore = "has_more"
+        case total
+        case hasMorePages = "has_more_pages"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        limit = Self.decodeIntIfPresent(from: container, forKey: .limit)
+        nextCursor = try container.decodeIfPresent(String.self, forKey: .nextCursor)
+        total = Self.decodeIntIfPresent(from: container, forKey: .total)
+        hasMore = Self.decodeBoolIfPresent(from: container, forKey: .hasMore)
+            ?? Self.decodeBoolIfPresent(from: container, forKey: .hasMorePages)
+            ?? (nextCursor?.isEmpty == false)
+    }
+
+    private static func decodeIntIfPresent<K: CodingKey>(
+        from container: KeyedDecodingContainer<K>,
+        forKey key: K
+    ) -> Int? {
+        if let intValue = try? container.decodeIfPresent(Int.self, forKey: key) {
+            return intValue
+        }
+        if let stringValue = try? container.decodeIfPresent(String.self, forKey: key) {
+            return Int(stringValue.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        if let doubleValue = try? container.decodeIfPresent(Double.self, forKey: key) {
+            return Int(doubleValue)
+        }
+        return nil
+    }
+
+    private static func decodeBoolIfPresent<K: CodingKey>(
+        from container: KeyedDecodingContainer<K>,
+        forKey key: K
+    ) -> Bool? {
+        if let boolValue = try? container.decodeIfPresent(Bool.self, forKey: key) {
+            return boolValue
+        }
+        if let intValue = try? container.decodeIfPresent(Int.self, forKey: key) {
+            return intValue != 0
+        }
+        if let stringValue = try? container.decodeIfPresent(String.self, forKey: key) {
+            switch stringValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+            case "1", "true", "yes":
+                return true
+            case "0", "false", "no":
+                return false
+            default:
+                return nil
+            }
+        }
+        return nil
+    }
+}
+
+struct PairHistoryItem: Decodable, Identifiable, Hashable {
+    let type: String
+    let id: Int
+    let pairId: Int?
+    let eventAt: String?
+    let detailUrl: String?
+    let title: String
+    let amount: Int?
+    let currencyCode: String?
+    let status: Int?
+    let statusLabel: String?
+
+    var stableId: String { "\(normalizedType)-\(id)-\(eventAt ?? "")" }
+
+    var normalizedType: String {
+        type
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "-", with: "_")
+            .lowercased()
+    }
+
+    var canOpenDetail: Bool {
+        normalizedType == "expense" || normalizedType == "debt"
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case type
+        case id
+        case pairId = "pair_id"
+        case eventAt = "event_at"
+        case detailUrl = "detail_url"
+        case title
+        case amount
+        case currencyCode = "currency_code"
+        case status
+        case statusLabel = "status_label"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        type = try container.decodeIfPresent(String.self, forKey: .type) ?? "unknown"
+        id = try container.decodeIfPresent(Int.self, forKey: .id) ?? 0
+        pairId = try container.decodeIfPresent(Int.self, forKey: .pairId)
+        eventAt = try container.decodeIfPresent(String.self, forKey: .eventAt)
+        detailUrl = try container.decodeIfPresent(String.self, forKey: .detailUrl)
+        title = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
+        amount = try container.decodeMinorUnitsIfPresent(forKey: .amount)
+        currencyCode = MoneyCodec.normalizedCurrencyCode(
+            try container.decodeIfPresent(String.self, forKey: .currencyCode)
+        )
+        status = Self.decodeFlexibleIntIfPresent(from: container, forKey: .status)
+        statusLabel = try container.decodeIfPresent(String.self, forKey: .statusLabel)
+    }
+
+    private static func decodeFlexibleIntIfPresent<K: CodingKey>(
+        from container: KeyedDecodingContainer<K>,
+        forKey key: K
+    ) -> Int? {
+        if let intValue = try? container.decodeIfPresent(Int.self, forKey: key) {
+            return intValue
+        }
+        if let stringValue = try? container.decodeIfPresent(String.self, forKey: key) {
+            return Int(stringValue.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        if let doubleValue = try? container.decodeIfPresent(Double.self, forKey: key) {
+            return Int(doubleValue)
+        }
+        return nil
+    }
+}
