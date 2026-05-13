@@ -91,6 +91,82 @@ struct ActivitySummaryCounts {
     }
 }
 
+struct ActivityItemPresentation {
+    let title: String
+    let subtitle: String
+    let detail: String?
+    let progress: String?
+}
+
+enum ActivityItemPresentationSupport {
+    static func make(
+        obligation: Obligation,
+        item: MeBalanceItem?
+    ) -> ActivityItemPresentation {
+        let title = normalizedText(item?.sourceTitle)
+            ?? normalizedText(item?.title)
+            ?? obligation.sourceType.title
+        let subtitle = [obligation.sourceType.title, obligation.status.title]
+            .filter { !$0.isEmpty }
+            .joined(separator: " - ")
+
+        return ActivityItemPresentation(
+            title: title,
+            subtitle: subtitle,
+            detail: detailText(for: item),
+            progress: progressText(for: item, fallbackCurrencyCode: obligation.currencyCode)
+        )
+    }
+
+    private static func detailText(for item: MeBalanceItem?) -> String? {
+        guard let item else { return nil }
+
+        var parts: [String] = []
+        if let counterparty = normalizedText(item.counterpartyFullName) {
+            switch item.balanceType {
+            case .pay:
+                parts.append(String(format: "activity_detail_you_owe".localized, counterparty))
+            case .receive:
+                parts.append(String(format: "activity_detail_owes_you".localized, counterparty))
+            case .none:
+                parts.append(String(format: "activity_detail_with".localized, counterparty))
+            }
+        }
+
+        if let scopeTitle = normalizedText(item.scopeTitle),
+           scopeTitle != normalizedText(item.counterpartyFullName) {
+            parts.append(String(format: "activity_detail_in_scope".localized, scopeTitle))
+        }
+
+        return parts.isEmpty ? nil : parts.joined(separator: " - ")
+    }
+
+    private static func progressText(
+        for item: MeBalanceItem?,
+        fallbackCurrencyCode: String?
+    ) -> String? {
+        guard let item,
+              let paidAmount = item.paidAmount,
+              let totalAmount = item.totalAmount,
+              totalAmount > 0,
+              paidAmount > 0 || item.status != .open else {
+            return nil
+        }
+
+        let currencyCode = item.displayCurrencyCode
+            ?? MoneyCodec.normalizedCurrencyCode(fallbackCurrencyCode)
+            ?? "UZS"
+        let paidText = MoneyCodec.currencyString(fromMinorUnits: paidAmount, code: currencyCode)
+        let totalText = MoneyCodec.currencyString(fromMinorUnits: totalAmount, code: currencyCode)
+        return String(format: "activity_detail_paid_of".localized, paidText, totalText)
+    }
+
+    private static func normalizedText(_ value: String?) -> String? {
+        let normalized = value?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return normalized?.isEmpty == false ? normalized : nil
+    }
+}
+
 struct ActivityQuickPayRequest: Identifiable {
     let id = UUID()
     let scope: ScopeContext

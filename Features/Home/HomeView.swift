@@ -16,6 +16,7 @@ struct HomeView: View {
     @StateObject private var pairsViewModel: PairsViewModel
     @State private var quickPayRequest: HomeQuickPayRequest?
     @State private var showDebugQuickPaySheet = false
+    @State private var hasLoadedHomeContent = false
 
     private let shouldAutoLoadData: Bool
     private let debugSeed: DebugSeed?
@@ -57,6 +58,7 @@ struct HomeView: View {
         Array(viewModel.obligations.prefix(6)).map { obligation in
             HomeRecentActivityEntry(
                 obligation: obligation,
+                item: viewModel.balanceItem(for: obligation.id),
                 payRequest: makePayRequest(for: obligation)
             )
         }
@@ -126,28 +128,16 @@ struct HomeView: View {
                 await refreshHome()
             }
         }
-        .overlay(alignment: .topTrailing) {
-            NavigationLink(destination: ProfileView(showsBackButton: true)) {
-                Image(systemName: "person.fill")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(palette.textSecondary)
-                    .appToolbarGlassIconStyle()
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("profile_title".localized)
-            .padding(.trailing, 20)
-            .padding(.top, 6)
-            .offset(y: -8)
-        }
-        .overlay(alignment: .topLeading) {
-            ZStack {
-                Color.clear
-                    .appToolbarGlassIconStyle()
-
-                QarzQursLogo(size: 28, variant: .icon, animateWordmark: false)
-                    .foregroundStyle(Color.black)
-                    .allowsHitTesting(false)
-            }
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbarColorScheme(colorScheme, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarLeading) {
+                ZStack {
+                    QarzQursLogo(size: 28, variant: .icon, animateWordmark: false)
+                        .foregroundStyle(Color.black)
+                        .allowsHitTesting(false)
+                }
                 .frame(width: 44, height: 44)
                 .background(
                     GeometryReader { proxy in
@@ -159,13 +149,19 @@ struct HomeView: View {
                     }
                 )
                 .opacity(appState.isLaunchHeroActive ? 0 : 1)
-                .padding(.leading, 20)
-                .padding(.top, 6)
-                .offset(y: -8)
+            }
+
+            ToolbarItem(placement: .navigationBarTrailing) {
+                NavigationLink(destination: ProfileView(showsBackButton: true)) {
+                    Image(systemName: "person.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(palette.textSecondary)
+                        .appToolbarGlassIconStyle()
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("profile_title".localized)
+            }
         }
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(colorScheme, for: .navigationBar)
         .onAppear(perform: handleAppear)
         .onDisappear {
             onHomeVisibilityChanged(false)
@@ -194,6 +190,8 @@ struct HomeView: View {
         guard shouldAutoLoadData else { return }
         appState.fetchMe(force: false)
 
+        guard !hasLoadedHomeContent else { return }
+        hasLoadedHomeContent = true
         Task {
             await loadHomeContent(forceRefresh: false)
         }

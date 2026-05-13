@@ -139,16 +139,17 @@ struct PairChatTimelineContent: View {
                     )
                 }
 
+                if !borrowRequests.isEmpty {
+                    PairBorrowRequestsSection(
+                        requests: borrowRequests,
+                        currentUserId: currentUserId,
+                        performAction: performBorrowAction
+                    )
+                }
+
                 if !historyItems.isEmpty {
                     ForEach(historyItems, id: \.stableId) { item in
-                        if item.normalizedType == "borrow_request",
-                           let request = borrowRequests.first(where: { $0.id == item.id }) {
-                            PairBorrowRequestCard(
-                                request: request,
-                                currentUserId: currentUserId,
-                                performAction: performBorrowAction
-                            )
-                        } else {
+                        if shouldRenderHistoryItem(item) {
                             PairHistoryItemCard(
                                 item: item,
                                 onOpen: { onOpenHistoryItem(item) }
@@ -156,14 +157,6 @@ struct PairChatTimelineContent: View {
                         }
                     }
                 } else {
-                    if !borrowRequests.isEmpty {
-                        PairBorrowRequestsSection(
-                            requests: borrowRequests,
-                            currentUserId: currentUserId,
-                            performAction: performBorrowAction
-                        )
-                    }
-
                     ForEach(Array(chatItems.enumerated()), id: \.offset) { _, item in
                         switch item {
                         case .expense(let expense):
@@ -193,6 +186,13 @@ struct PairChatTimelineContent: View {
                 }
             }
         }
+    }
+
+    private func shouldRenderHistoryItem(_ item: PairHistoryItem) -> Bool {
+        guard item.normalizedType == "borrow_request" else {
+            return true
+        }
+        return !borrowRequests.contains { $0.id == item.id }
     }
 }
 

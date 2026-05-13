@@ -175,6 +175,11 @@
 "settled" = "To'langan";
 "no_activity" = "Hozircha faoliyat yo'q";
 "no_activity_desc" = "Yangiliklar tasmasi faollashganda, so'nggi to'lovlar va majburiyatlar shu yerda paydo bo'ladi.";
+"activity_detail_you_owe" = "Siz %@ ga qarzdorsiz";
+"activity_detail_owes_you" = "%@ sizga qarzdor";
+"activity_detail_with" = "%@ bilan";
+"activity_detail_in_scope" = "%@ ichida";
+"activity_detail_paid_of" = "%@ / %@ to'langan";
 "today" = "Bugun";
 "yesterday" = "Kecha";
 

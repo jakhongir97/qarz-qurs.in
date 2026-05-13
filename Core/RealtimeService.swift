@@ -59,7 +59,8 @@ private enum RealtimeConfig {
     }
 
     static var socketOrigin: String? {
-        guard let url = URL(string: broadcastAuthURL),
+        guard let configured = infoString("REALTIME_SOCKET_ORIGIN"),
+              let url = URL(string: configured),
               let scheme = url.scheme,
               let host = url.host else {
             return nil

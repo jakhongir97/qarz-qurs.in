@@ -65,6 +65,9 @@ struct ActivityView: View {
                         isLoading: viewModel.isLoading,
                         filteredSections: filteredSections,
                         isLoadingMore: viewModel.isLoadingMore,
+                        itemForObligation: { obligation in
+                            viewModel.item(for: obligation.id)
+                        },
                         makePayRequest: { obligation in
                             makePayRequest(for: obligation)
                         },
@@ -81,23 +84,22 @@ struct ActivityView: View {
                 .padding(.bottom, 24)
             }
         }
-        .overlay(alignment: .topTrailing) {
-            ActivityExportToolbarButton(
-                isExporting: isExporting,
-                onExportCSV: {
-                    Task { await exportActivity(.csv) }
-                },
-                onExportPDF: {
-                    Task { await exportActivity(.pdf) }
-                }
-            )
-            .padding(.trailing, 20)
-            .padding(.top, 6)
-            .offset(y: -56)
-        }
         .navigationTitle("activity_title".localized)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarColorScheme(colorScheme, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                ActivityExportToolbarButton(
+                    isExporting: isExporting,
+                    onExportCSV: {
+                        Task { await exportActivity(.csv) }
+                    },
+                    onExportPDF: {
+                        Task { await exportActivity(.pdf) }
+                    }
+                )
+            }
+        }
         .task {
             await fetchIfNeeded()
         }

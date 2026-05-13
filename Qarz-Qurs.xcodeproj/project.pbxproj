@@ -156,6 +156,8 @@
 		BD6CF3281E4270AD13CA8195 /* MoneyConversationBubble.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2019433D0688D72FCEBD2E9 /* MoneyConversationBubble.swift */; };
 		BE6989E551ED5FDBE534EA61 /* Step4ContactsSyncView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64297991154A58F0BE51B554 /* Step4ContactsSyncView.swift */; };
 		C02EA1D16AB55EF3C9FC7A9B /* MoneyChatBundleSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2AE50D124CFD73DD059001A /* MoneyChatBundleSupport.swift */; };
+		C11D0E0A111B222C333D444F /* GroupSnapshotRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11D0E0A111B222C333D444E /* GroupSnapshotRepository.swift */; };
+		C22D0E0A111B222C333D444F /* PairSnapshotRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = C22D0E0A111B222C333D444E /* PairSnapshotRepository.swift */; };
 		C5F703B01B4BB9E5F0728FAA /* BalancePayAllButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAFDEE47703771B3675715B9 /* BalancePayAllButton.swift */; };
 		CA080E0B7E486F838359C0A6 /* Icon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 904AB14AAAEBECE71F27D52B /* Icon.icon */; };
 		CA6C14795070D3B950F4AD38 /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5524CEDF6AB5DC91C9116B52 /* AppState.swift */; };
@@ -358,7 +360,9 @@
 		BEC52F265B9C9AFDB619CE28 /* BalanceListRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BalanceListRow.swift; sourceTree = "<group>"; };
 		BFAD9CEC10D038102F2FEAD1 /* Obligation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Obligation.swift; sourceTree = "<group>"; };
 		BFAF3BD53CFD68F473211496 /* MoneyChatParticipantCollectionSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoneyChatParticipantCollectionSupport.swift; sourceTree = "<group>"; };
+		C11D0E0A111B222C333D444E /* GroupSnapshotRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupSnapshotRepository.swift; sourceTree = "<group>"; };
 		C1E279B138AF24FF47268CEC /* ActivityViewSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityViewSupport.swift; sourceTree = "<group>"; };
+		C22D0E0A111B222C333D444E /* PairSnapshotRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairSnapshotRepository.swift; sourceTree = "<group>"; };
 		C39D7FB27666F8268EB28EB6 /* BalanceListRowSections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BalanceListRowSections.swift; sourceTree = "<group>"; };
 		C8C4F8FCB57368EB2E769D9E /* AuthTitleBlock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthTitleBlock.swift; sourceTree = "<group>"; };
 		C9EAD3123840391C605146B0 /* MoneyChatPaymentSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoneyChatPaymentSupport.swift; sourceTree = "<group>"; };
@@ -430,6 +434,7 @@
 				3CF6AB26A1A2A9E8B4243579 /* GroupDetailSupport.swift */,
 				A06E1F606CF264CFEF777973 /* GroupDetailView.swift */,
 				DB9E2F18AB0D6B6EF1CB1D71 /* GroupDetailViewModel.swift */,
+				C11D0E0A111B222C333D444E /* GroupSnapshotRepository.swift */,
 				40809C34526988115CD2EAC1 /* GroupsViewModel.swift */,
 			);
 			path = Groups;
@@ -499,6 +504,7 @@
 				0E8501673D23AB77A68E5DE5 /* PairChatSections.swift */,
 				84248D9C297AC4F2DDCA9341 /* PairChatView.swift */,
 				105D572EE0529C06B4FCFE33 /* PairDetailViewModel.swift */,
+				C22D0E0A111B222C333D444E /* PairSnapshotRepository.swift */,
 				4C8BDACCFE9B155E771D2E7C /* PairsViewModel.swift */,
 				02FA39CE13AAC36670DAB588 /* PairUserInfoView.swift */,
 			);
@@ -984,6 +990,7 @@
 				86F2281FE9F536F8573199AB /* GroupDetailSupport.swift in Sources */,
 				87B870F48B16A4D1F0C34251 /* GroupDetailView.swift in Sources */,
 				FA023DBD96465FF3C5E0CC8A /* GroupDetailViewModel.swift in Sources */,
+				C11D0E0A111B222C333D444F /* GroupSnapshotRepository.swift in Sources */,
 				3DC1E034028B4AAF68427C7F /* GroupsViewModel.swift in Sources */,
 				BB35CEED90950DD6F5F6259D /* HomeView.swift in Sources */,
 				E38281EEB93DB182114272B9 /* HomeViewModel.swift in Sources */,
@@ -1033,6 +1040,7 @@
 				F7D477BFA9574BA33237612F /* PairChatSections.swift in Sources */,
 				ED2B25E9BCD9F320B91AA273 /* PairChatView.swift in Sources */,
 				FE3119AF89B8DA0B45FC9902 /* PairDetailViewModel.swift in Sources */,
+				C22D0E0A111B222C333D444F /* PairSnapshotRepository.swift in Sources */,
 				33B79A1B2453A2B85F145725 /* PairUserInfoView.swift in Sources */,
 				E7C97DD3F52B42DC76639938 /* PairsViewModel.swift in Sources */,
 				A14A44C34F8C4FCF83CA408C /* PayDomainSupport.swift in Sources */,
@@ -1156,7 +1164,7 @@
 				CODE_SIGN_ENTITLEMENTS = "Qarz-Qurs.entitlements";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 27;
+				CURRENT_PROJECT_VERSION = 28;
 				DEVELOPMENT_TEAM = 7A9V4SQ8LR;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -1255,7 +1263,7 @@
 				CODE_SIGN_ENTITLEMENTS = "Qarz-Qurs.Release.entitlements";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 27;
+				CURRENT_PROJECT_VERSION = 28;
 				DEVELOPMENT_TEAM = 7A9V4SQ8LR;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;

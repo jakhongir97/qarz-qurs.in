@@ -92,25 +92,24 @@ struct ProfileView: View {
         .navigationTitle("profile_title".localized)
         .navigationBarTitleDisplayMode(.large)
         .navigationBarBackButtonHidden(showsBackButton)
-        .overlay(alignment: .topLeading) {
-            if showsBackButton {
-                Button {
-                    dismiss()
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(palette.textSecondary)
-                        .appToolbarGlassIconStyle()
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("back".localized)
-                .padding(.leading, 20)
-                .padding(.top, 6)
-                .offset(y: -114)
-            }
-        }
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarColorScheme(colorScheme, for: .navigationBar)
+        .toolbar {
+            if showsBackButton {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(palette.textSecondary)
+                            .appToolbarGlassIconStyle()
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("back".localized)
+                }
+            }
+        }
         .task {
             applyStoredPreferences()
         }

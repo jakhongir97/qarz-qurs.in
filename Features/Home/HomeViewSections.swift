@@ -248,6 +248,7 @@ struct HomeRecentActivitiesSection: View {
                     ForEach(items) { item in
                         HomeRecentActivityRow(
                             obligation: item.obligation,
+                            item: item.item,
                             onPayNow: item.payRequest.map { request in
                                 { onPayNow(request) }
                             }
@@ -418,11 +419,16 @@ private struct HomeBentoCard: View {
 
 private struct HomeRecentActivityRow: View {
     let obligation: Obligation
+    let item: MeBalanceItem?
     let onPayNow: (() -> Void)?
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
+        let presentation = ActivityItemPresentationSupport.make(
+            obligation: obligation,
+            item: item
+        )
 
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
@@ -437,13 +443,15 @@ private struct HomeRecentActivityRow: View {
                 }
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(obligation.sourceType.title)
+                    Text(presentation.title)
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(.primary)
+                        .lineLimit(2)
 
-                    Text(obligation.status.title)
+                    Text(presentation.subtitle)
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(palette.textSecondary)
+                        .lineLimit(2)
                 }
 
                 Spacer(minLength: 10)
@@ -457,6 +465,24 @@ private struct HomeRecentActivityRow: View {
                         .font(.system(size: 10, weight: .bold))
                         .tracking(0.8)
                         .foregroundStyle(palette.textSecondary)
+                }
+            }
+
+            if presentation.detail != nil || presentation.progress != nil {
+                VStack(alignment: .leading, spacing: 6) {
+                    if let detail = presentation.detail {
+                        Text(detail)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(palette.textSecondary)
+                            .lineLimit(2)
+                    }
+
+                    if let progress = presentation.progress {
+                        Text(progress)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(palette.textSecondary)
+                            .lineLimit(2)
+                    }
                 }
             }
 

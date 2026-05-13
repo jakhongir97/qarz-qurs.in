@@ -113,8 +113,11 @@ class PairDetailViewModel: ObservableObject {
         switch await borrowRequestsResult {
         case .success(let fetchedBorrowRequests):
             borrowRequests = fetchedBorrowRequests
-        case .failure:
-            borrowRequests = []
+        case .failure(let error):
+#if DEBUG
+            print("Failed to fetch pair borrow requests, keeping current snapshot: \(error)")
+#endif
+            break
         }
 
         switch await dueResult {
@@ -280,6 +283,11 @@ class PairDetailViewModel: ObservableObject {
         let response: PairHistoryResponse = try await apiClient.request(
             .pairHistory(pairId: pairId, cursor: nil, limit: historyPageSize)
         )
+        let nextHistoryItems = response.data
+        let nextBorrowRequests = await fetchBorrowRequestsSnapshot(
+            for: nextHistoryItems,
+            preserving: borrowRequests
+        )
 
         if let responsePair = response.pair {
             pair = responsePair
@@ -291,15 +299,40 @@ class PairDetailViewModel: ObservableObject {
         } else if dueSummary == nil {
             _ = await refreshDueSummarySnapshot()
         }
-        historyItems = response.data
+        historyItems = nextHistoryItems
         historyPagination = response.pagination
         expenses = []
         debts = []
-        borrowRequests = await fetchBorrowRequestDetails(for: response.data)
+        borrowRequests = nextBorrowRequests
         return true
     }
 
-    private func fetchBorrowRequestDetails(for historyItems: [PairHistoryItem]) async -> [BorrowRequest] {
+    private func fetchBorrowRequestsSnapshot(
+        for historyItems: [PairHistoryItem],
+        preserving existingRequests: [BorrowRequest]
+    ) async -> [BorrowRequest] {
+        let detailedRequests = await fetchBorrowRequestDetails(
+            for: historyItems,
+            preserving: existingRequests
+        )
+
+        do {
+            let listedRequests = try await fetchAllBorrowRequests()
+            return mergeBorrowRequests(detailedRequests, with: listedRequests)
+        } catch {
+#if DEBUG
+            print("Failed to fetch pair borrow request list, keeping available snapshot: \(error)")
+#endif
+            return detailedRequests.isEmpty
+                ? existingRequests
+                : mergeBorrowRequests(detailedRequests, with: existingRequests)
+        }
+    }
+
+    private func fetchBorrowRequestDetails(
+        for historyItems: [PairHistoryItem],
+        preserving existingRequests: [BorrowRequest] = []
+    ) async -> [BorrowRequest] {
         let borrowRequestIds = historyItems
             .filter { $0.normalizedType == "borrow_request" }
             .map(\.id)
@@ -308,6 +341,10 @@ class PairDetailViewModel: ObservableObject {
 
         guard !borrowRequestIds.isEmpty else { return [] }
 
+        let existingById = Dictionary(
+            existingRequests.map { ($0.id, $0) },
+            uniquingKeysWith: { current, _ in current }
+        )
         var requests: [BorrowRequest] = []
         for id in borrowRequestIds {
             do {
@@ -319,9 +356,26 @@ class PairDetailViewModel: ObservableObject {
 #if DEBUG
                 print("Failed to fetch borrow request detail \(id): \(error)")
 #endif
+                if let existingRequest = existingById[id] {
+                    requests.append(existingRequest)
+                }
             }
         }
         return requests
+    }
+
+    private func mergeBorrowRequests(
+        _ primary: [BorrowRequest],
+        with secondary: [BorrowRequest]
+    ) -> [BorrowRequest] {
+        var seenIds = Set<Int>()
+        var merged: [BorrowRequest] = []
+
+        for request in primary + secondary where seenIds.insert(request.id).inserted {
+            merged.append(request)
+        }
+
+        return merged
     }
 
     private func fetchAllPairExpenses() async throws -> [Expense] {

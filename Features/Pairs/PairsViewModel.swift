@@ -15,17 +15,27 @@ class PairsViewModel: ObservableObject {
     private let maxPages = 20
     private let apiClient: APIClient
     private let tokenStore: SessionTokenStore
+    private let snapshotRepository: PairSnapshotRepository
+    private let minimumForcedRefreshInterval: TimeInterval = 1.5
+    private var isFetchingPairs = false
+    private var queuedForcedRefresh = false
+    private var lastFetchFinishedAt: Date?
 
     static func clearCache() {
         cache.clear()
+        Task {
+            await PairSnapshotRepository.shared.clear()
+        }
     }
 
     init(
         apiClient: APIClient = .shared,
-        tokenStore: SessionTokenStore = TokenManager.shared
+        tokenStore: SessionTokenStore = TokenManager.shared,
+        snapshotRepository: PairSnapshotRepository = .shared
     ) {
         self.apiClient = apiClient
         self.tokenStore = tokenStore
+        self.snapshotRepository = snapshotRepository
         if let cached = SessionScopedListCacheSupport.restoredValue(
             from: Self.cache,
             tokenStore: tokenStore,
@@ -39,6 +49,26 @@ class PairsViewModel: ObservableObject {
     }
 
     func fetchPairs(forceRefresh: Bool = false) async {
+        if isFetchingPairs {
+            queuedForcedRefresh = queuedForcedRefresh || forceRefresh
+            return
+        }
+
+        var nextForceRefresh = forceRefresh
+        repeat {
+            queuedForcedRefresh = false
+            isFetchingPairs = true
+            await performFetchPairs(forceRefresh: nextForceRefresh)
+            isFetchingPairs = false
+            nextForceRefresh = queuedForcedRefresh
+        } while queuedForcedRefresh
+    }
+
+    private func performFetchPairs(forceRefresh: Bool) async {
+        if shouldThrottleForcedRefresh(forceRefresh) {
+            return
+        }
+
         if SessionScopedListCacheSupport.shouldSkipFetch(
             forceRefresh: forceRefresh,
             hasLoaded: hasLoaded,
@@ -52,7 +82,10 @@ class PairsViewModel: ObservableObject {
         errorMessage = nil
         do {
             let allPairs = try await fetchAllPairs()
-            let hydratedPairs = await enrichPairsWithDetailBalancesIfNeeded(allPairs)
+            let hydratedPairs = await enrichPairsWithDetailBalancesIfNeeded(
+                allPairs,
+                forceRefresh: forceRefresh
+            )
             let balances = SessionScopedListBalanceSupport.buildById(
                 from: hydratedPairs,
                 id: \.id,
@@ -68,6 +101,7 @@ class PairsViewModel: ObservableObject {
                 tokenStore: tokenStore
             )
             isLoading = false
+            lastFetchFinishedAt = Date()
         } catch {
             isLoading = false
             errorMessage = ErrorMessageResolver.readableMessage(for: error)
@@ -118,7 +152,7 @@ class PairsViewModel: ObservableObject {
     }
 
     private func hydrateMissingPairBalancesIfNeeded() async {
-        let hydratedPairs = await enrichPairsWithDetailBalancesIfNeeded(pairs)
+        let hydratedPairs = await enrichPairsWithDetailBalancesIfNeeded(pairs, forceRefresh: false)
         guard hydratedPairs != pairs else { return }
 
         let balances = SessionScopedListBalanceSupport.buildById(
@@ -136,7 +170,10 @@ class PairsViewModel: ObservableObject {
         )
     }
 
-    private func enrichPairsWithDetailBalancesIfNeeded(_ sourcePairs: [Pair]) async -> [Pair] {
+    private func enrichPairsWithDetailBalancesIfNeeded(
+        _ sourcePairs: [Pair],
+        forceRefresh: Bool
+    ) async -> [Pair] {
         let missingPairIds = Array(
             Set(
                 sourcePairs
@@ -147,7 +184,7 @@ class PairsViewModel: ObservableObject {
 
         guard !missingPairIds.isEmpty else { return sourcePairs }
 
-        let apiClient = self.apiClient
+        let snapshotRepository = self.snapshotRepository
         let batchSize = 8
         var detailsById: [Int: Pair] = [:]
 
@@ -158,10 +195,10 @@ class PairsViewModel: ObservableObject {
             await withTaskGroup(of: (Int, Pair?).self) { group in
                 for pairId in batch {
                     group.addTask {
-                        do {
-                            let response: PairEnvelope = try await apiClient.request(.pair(id: pairId))
-                            return (pairId, response.pair)
-                        } catch {
+                        switch await snapshotRepository.fetchPair(id: pairId, forceRefresh: forceRefresh) {
+                        case .success(let pair):
+                            return (pairId, pair)
+                        case .failure:
                             return (pairId, nil)
                         }
                     }
@@ -177,6 +214,15 @@ class PairsViewModel: ObservableObject {
 
         guard !detailsById.isEmpty else { return sourcePairs }
         return sourcePairs.map { detailsById[$0.id] ?? $0 }
+    }
+
+    private func shouldThrottleForcedRefresh(_ forceRefresh: Bool) -> Bool {
+        guard forceRefresh,
+              hasLoaded,
+              let lastFetchFinishedAt else {
+            return false
+        }
+        return Date().timeIntervalSince(lastFetchFinishedAt) < minimumForcedRefreshInterval
     }
 
     private func needsBalanceHydration(for pair: Pair) -> Bool {

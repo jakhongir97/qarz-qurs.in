@@ -35,6 +35,7 @@ struct HomeContactSummary: Identifiable {
 
 struct HomeRecentActivityEntry: Identifiable {
     let obligation: Obligation
+    let item: MeBalanceItem?
     let payRequest: HomeQuickPayRequest?
 
     var id: Int { obligation.id }

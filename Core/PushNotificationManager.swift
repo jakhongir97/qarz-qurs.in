@@ -23,6 +23,7 @@ final class PushNotificationManager: NSObject, ObservableObject {
     private let syncedTokenKey = "apns_synced_device_token"
     private let syncedEnvironmentKey = "apns_synced_environment"
     private let currentUserIdKey = "session_user_id"
+    private let foregroundPresentationMarkerKey = "qq_foreground_presentation"
     private let routeDeduplicationWindow: TimeInterval = 2
     private let tokenSyncLock = NSLock()
     private var inFlightTokenSyncKey: String?
@@ -89,6 +90,10 @@ final class PushNotificationManager: NSObject, ObservableObject {
 
     @MainActor
     func handleForegroundNotification(userInfo: [AnyHashable: Any]) -> UNNotificationPresentationOptions {
+        if isForegroundPresentationNotification(userInfo) {
+            return [.badge, .sound, .banner, .list]
+        }
+
         guard let route = resolveProcessableRoute(
             fromUserInfo: userInfo,
             channel: .refresh
@@ -100,6 +105,14 @@ final class PushNotificationManager: NSObject, ObservableObject {
             name: .realtimeScopeUpdated,
             object: route.scopeUpdatedEvent
         )
+
+        if let presentation = PushNotificationPresentationResolver.makePresentation(
+            fromUserInfo: userInfo,
+            route: route
+        ) {
+            presentForegroundNotification(presentation, originalUserInfo: userInfo)
+            return []
+        }
 
         return [.badge, .sound, .banner, .list]
     }
@@ -441,11 +454,607 @@ final class PushNotificationManager: NSObject, ObservableObject {
         return true
     }
 
+    private func isForegroundPresentationNotification(_ userInfo: [AnyHashable: Any]) -> Bool {
+        switch userInfo[foregroundPresentationMarkerKey] {
+        case let value as Bool:
+            return value
+        case let value as NSNumber:
+            return value.boolValue
+        case let value as String:
+            return ["1", "true", "yes"].contains(value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+        default:
+            return false
+        }
+    }
+
+    private func presentForegroundNotification(
+        _ presentation: PushNotificationPresentation,
+        originalUserInfo: [AnyHashable: Any]
+    ) {
+        let content = UNMutableNotificationContent()
+        content.title = presentation.title
+        content.body = presentation.body
+        content.sound = .default
+
+        var userInfo = originalUserInfo
+        userInfo[foregroundPresentationMarkerKey] = true
+        content.userInfo = userInfo
+
+        let request = UNNotificationRequest(
+            identifier: "foreground-\(UUID().uuidString)",
+            content: content,
+            trigger: UNTimeIntervalNotificationTrigger(timeInterval: 0.1, repeats: false)
+        )
+        UNUserNotificationCenter.current().add(request)
+    }
+
     @MainActor
     private func pruneExpiredRouteFingerprints(now: Date) {
         let cutoff = now.addingTimeInterval(-routeDeduplicationWindow)
         recentOpenedRouteFingerprints = recentOpenedRouteFingerprints.filter { $0.value >= cutoff }
         recentRefreshRouteFingerprints = recentRefreshRouteFingerprints.filter { $0.value >= cutoff }
+    }
+}
+
+private struct PushNotificationPresentation {
+    let title: String
+    let body: String
+}
+
+private enum PushNotificationPresentationResolver {
+    static func makePresentation(
+        fromUserInfo userInfo: [AnyHashable: Any],
+        route: PushNotificationRoute
+    ) -> PushNotificationPresentation? {
+        let reader = PushNotificationPayloadReader(userInfo: userInfo)
+
+        if let explicitBody = reader.firstString([
+            "notification_body",
+            "push_body",
+            "body",
+            "message",
+            "detail"
+        ]),
+           !isGenericActivityText(explicitBody) {
+            return PushNotificationPresentation(
+                title: notificationTitle(reader: reader, route: route),
+                body: explicitBody
+            )
+        }
+
+        guard let body = synthesizedBody(reader: reader, route: route) else {
+            return nil
+        }
+
+        return PushNotificationPresentation(
+            title: synthesizedTitle(reader: reader, route: route),
+            body: body
+        )
+    }
+
+    private static func synthesizedTitle(
+        reader: PushNotificationPayloadReader,
+        route: PushNotificationRoute
+    ) -> String {
+        let action = actionKind(reader: reader, route: route)
+        let noun = entityNoun(route: route, reader: reader)
+
+        switch action {
+        case .created:
+            return "\(noun.capitalized) created"
+        case .updated:
+            return "\(noun.capitalized) updated"
+        case .finalized:
+            return "\(noun.capitalized) finalized"
+        case .settled:
+            return "\(noun.capitalized) settled"
+        case .paid:
+            return "Payment recorded"
+        case .accepted:
+            return "\(noun.capitalized) accepted"
+        case .rejected:
+            return "\(noun.capitalized) rejected"
+        case .added:
+            return "Member added"
+        case .removed:
+            return "Member removed"
+        case .cancelled:
+            return "\(noun.capitalized) cancelled"
+        case .disputed:
+            return "\(noun.capitalized) disputed"
+        case .unknown:
+            return "\(noun.capitalized) updated"
+        }
+    }
+
+    private static func notificationTitle(
+        reader: PushNotificationPayloadReader,
+        route: PushNotificationRoute
+    ) -> String {
+        if let title = reader.firstString([
+            "notification_title",
+            "push_title",
+            "alert_title"
+        ]),
+           !isGenericActivityText(title) {
+            return title
+        }
+
+        return synthesizedTitle(reader: reader, route: route)
+    }
+
+    private static func synthesizedBody(
+        reader: PushNotificationPayloadReader,
+        route: PushNotificationRoute
+    ) -> String? {
+        let action = actionKind(reader: reader, route: route)
+        let actor = actorName(reader: reader)
+        let noun = entityNoun(route: route, reader: reader)
+        let title = entityTitle(reader: reader)
+        let amount = amountText(reader: reader)
+        let target = title ?? scopeTitle(reader: reader)
+        guard actor != nil || target != nil || amount != nil else {
+            return nil
+        }
+
+        switch action {
+        case .created:
+            return actionBody(
+                actor: actor,
+                verb: "created",
+                noun: noun,
+                target: target,
+                amount: amount.map { "for \($0)" }
+            )
+        case .updated:
+            return actionBody(
+                actor: actor,
+                verb: "updated",
+                noun: noun,
+                target: target,
+                amount: amount
+            )
+        case .finalized:
+            return actionBody(
+                actor: actor,
+                verb: "finalized",
+                noun: noun,
+                target: target,
+                amount: amount
+            )
+        case .settled:
+            return actionBody(
+                actor: actor,
+                verb: "settled",
+                noun: noun,
+                target: target,
+                amount: amount
+            )
+        case .paid:
+            return paymentBody(actor: actor, target: target, amount: amount)
+        case .accepted:
+            return actionBody(
+                actor: actor,
+                verb: "accepted",
+                noun: noun,
+                target: target,
+                amount: nil
+            )
+        case .rejected:
+            return actionBody(
+                actor: actor,
+                verb: "rejected",
+                noun: noun,
+                target: target,
+                amount: nil
+            )
+        case .added:
+            return membershipBody(actor: actor, verb: "added", target: scopeTitle(reader: reader) ?? target)
+        case .removed:
+            return membershipBody(actor: actor, verb: "removed", target: scopeTitle(reader: reader) ?? target)
+        case .cancelled:
+            return actionBody(
+                actor: actor,
+                verb: "cancelled",
+                noun: noun,
+                target: target,
+                amount: nil
+            )
+        case .disputed:
+            return actionBody(
+                actor: actor,
+                verb: "disputed",
+                noun: noun,
+                target: target,
+                amount: amount
+            )
+        case .unknown:
+            guard target != nil || amount != nil else { return nil }
+            return actionBody(
+                actor: actor,
+                verb: "updated",
+                noun: noun,
+                target: target,
+                amount: amount
+            )
+        }
+    }
+
+    private static func actionBody(
+        actor: String?,
+        verb: String,
+        noun: String,
+        target: String?,
+        amount: String?
+    ) -> String {
+        var parts: [String] = []
+        if let actor {
+            parts.append(actor)
+        }
+        parts.append(verb)
+        parts.append(nounWithTarget(noun: noun, target: target))
+        if let amount {
+            parts.append(amount)
+        }
+        return parts.joined(separator: " ")
+    }
+
+    private static func paymentBody(
+        actor: String?,
+        target: String?,
+        amount: String?
+    ) -> String? {
+        guard actor != nil || target != nil || amount != nil else { return nil }
+
+        var parts: [String] = []
+        if let actor {
+            parts.append(actor)
+        }
+        parts.append("paid")
+        if let amount {
+            parts.append(amount)
+        }
+        if let target {
+            parts.append("for \(target)")
+        }
+        return parts.joined(separator: " ")
+    }
+
+    private static func membershipBody(actor: String?, verb: String, target: String?) -> String? {
+        guard actor != nil || target != nil else { return nil }
+
+        var parts: [String] = []
+        if let actor {
+            parts.append(actor)
+        }
+        parts.append(verb)
+        parts.append("a member")
+        if let target {
+            parts.append("in \(target)")
+        }
+        return parts.joined(separator: " ")
+    }
+
+    private static func nounWithTarget(noun: String, target: String?) -> String {
+        guard let target else { return noun }
+        return "\(noun) \(target)"
+    }
+
+    private static func actorName(reader: PushNotificationPayloadReader) -> String? {
+        reader.firstString([
+            "actor_name",
+            "actor_full_name",
+            "actor_username",
+            "created_by_name",
+            "creator_name",
+            "user_name",
+            "username"
+        ]) ??
+        reader.firstNestedString(containerKeys: ["actor", "user", "creator"], valueKeys: [
+            "full_name",
+            "name",
+            "username",
+            "display_name"
+        ])
+    }
+
+    private static func entityTitle(reader: PushNotificationPayloadReader) -> String? {
+        reader.firstString([
+            "entity_title",
+            "source_title",
+            "expense_title",
+            "debt_title",
+            "bundle_title",
+            "payment_title"
+        ]) ??
+        reader.firstNestedString(containerKeys: [
+            "entity",
+            "source",
+            "expense",
+            "debt",
+            "bundle",
+            "payment",
+            "activity"
+        ], valueKeys: [
+            "title",
+            "name",
+            "label"
+        ])
+    }
+
+    private static func scopeTitle(reader: PushNotificationPayloadReader) -> String? {
+        reader.firstString([
+            "scope_title",
+            "context_title",
+            "group_title",
+            "pair_title"
+        ]) ??
+        reader.firstNestedString(containerKeys: ["scope", "context", "group", "pair"], valueKeys: [
+            "title",
+            "name",
+            "full_name"
+        ])
+    }
+
+    private static func amountText(reader: PushNotificationPayloadReader) -> String? {
+        let amount = reader.firstAmount([
+            "amount",
+            "total_amount",
+            "paid_amount",
+            "remaining_amount",
+            "payment_amount"
+        ]) ?? reader.firstNestedAmount(containerKeys: ["amounts", "payment", "entity", "source"], valueKeys: [
+            "amount",
+            "total",
+            "paid",
+            "remaining"
+        ])
+
+        guard let amount else { return nil }
+        let currencyCode = reader.firstString([
+            "currency_code",
+            "source_currency_code",
+            "pay_currency_code"
+        ]) ?? reader.firstNestedString(containerKeys: ["amounts", "payment", "entity", "source"], valueKeys: [
+            "currency_code",
+            "source_currency_code",
+            "pay_currency_code"
+        ]) ?? "UZS"
+
+        return MoneyCodec.currencyString(fromMinorUnits: amount, code: currencyCode)
+    }
+
+    private static func entityNoun(
+        route: PushNotificationRoute,
+        reader: PushNotificationPayloadReader
+    ) -> String {
+        if let entity = route.entity {
+            switch entity.kind {
+            case .expense:
+                return "expense"
+            case .debt:
+                return "debt"
+            case .expenseBundle:
+                return "bundle"
+            case .payment:
+                return "payment"
+            case .groupMember:
+                return "member"
+            case .unknown(let rawValue):
+                return normalizedNoun(rawValue) ?? "activity"
+            }
+        }
+
+        if let raw = reader.firstString(["entity_type", "source_type", "activity_type"]),
+           let noun = normalizedNoun(raw) {
+            return noun
+        }
+
+        return "activity"
+    }
+
+    private static func normalizedNoun(_ rawValue: String) -> String? {
+        let normalized = rawValue
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "-", with: "_")
+            .lowercased()
+        guard !normalized.isEmpty else { return nil }
+
+        if normalized.contains("expense_bundle") || normalized == "bundle" {
+            return "bundle"
+        }
+        if normalized.contains("expense") {
+            return "expense"
+        }
+        if normalized.contains("debt") || normalized.contains("loan") {
+            return "debt"
+        }
+        if normalized.contains("payment") || normalized.contains("pay") || normalized.contains("obligation") {
+            return "payment"
+        }
+        if normalized.contains("member") || normalized.contains("user") {
+            return "member"
+        }
+        return normalized.replacingOccurrences(of: "_", with: " ")
+    }
+
+    private static func actionKind(
+        reader: PushNotificationPayloadReader,
+        route: PushNotificationRoute
+    ) -> PushNotificationActionKind {
+        let actionText = [
+            reader.firstString(["action", "verb", "event", "event_type", "type"]),
+            route.eventType
+        ]
+            .compactMap { $0 }
+            .joined(separator: " ")
+            .replacingOccurrences(of: "-", with: "_")
+            .lowercased()
+
+        if actionText.contains("finaliz") {
+            return .finalized
+        }
+        if actionText.contains("settle") || actionText.contains("closed") || actionText.contains("close") {
+            return .settled
+        }
+        if actionText.contains("paid") || actionText.contains("payment") || actionText.contains("pay_") {
+            return .paid
+        }
+        if actionText.contains("accept") || actionText.contains("approve") {
+            return .accepted
+        }
+        if actionText.contains("reject") || actionText.contains("decline") {
+            return .rejected
+        }
+        if actionText.contains("member_added") || actionText.contains("added_member") || actionText.contains("joined") {
+            return .added
+        }
+        if actionText.contains("member_removed") || actionText.contains("removed_member") || actionText.contains("left") {
+            return .removed
+        }
+        if actionText.contains("cancel") {
+            return .cancelled
+        }
+        if actionText.contains("dispute") {
+            return .disputed
+        }
+        if actionText.contains("creat") || actionText.contains("added") || actionText.contains("new") {
+            return .created
+        }
+        if actionText.contains("updat") || actionText.contains("chang") {
+            return .updated
+        }
+        return .unknown
+    }
+
+    private static func isGenericActivityText(_ value: String) -> Bool {
+        let normalized = value
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        guard !normalized.isEmpty else { return true }
+
+        return normalized.contains("some activity") ||
+            normalized.contains("an activity") ||
+            normalized.contains("created activity") ||
+            normalized.contains("created a new activity") ||
+            normalized.contains("created new activity")
+    }
+}
+
+private enum PushNotificationActionKind {
+    case created
+    case updated
+    case finalized
+    case settled
+    case paid
+    case accepted
+    case rejected
+    case added
+    case removed
+    case cancelled
+    case disputed
+    case unknown
+}
+
+private struct PushNotificationPayloadReader {
+    private let roots: [[String: Any]]
+
+    init(userInfo: [AnyHashable: Any]) {
+        let root = ScopeContextResolver.dictionaryValue(userInfo) ?? [:]
+        var roots = [root]
+
+        if let data = ScopeContextResolver.dictionaryValue(root["data"]) {
+            roots.append(data)
+
+            if let payload = ScopeContextResolver.dictionaryValue(data["payload"]) {
+                roots.append(payload)
+            }
+        }
+
+        if let payload = ScopeContextResolver.dictionaryValue(root["payload"]) {
+            roots.append(payload)
+        }
+
+        self.roots = roots
+    }
+
+    func firstString(_ keys: [String]) -> String? {
+        for root in roots {
+            if let value = firstString(in: root, keys: keys) {
+                return value
+            }
+        }
+        return nil
+    }
+
+    func firstAmount(_ keys: [String]) -> Int? {
+        for root in roots {
+            for key in keys {
+                if let amount = amountValue(root[key]) {
+                    return amount
+                }
+            }
+        }
+        return nil
+    }
+
+    func firstNestedString(containerKeys: [String], valueKeys: [String]) -> String? {
+        for root in roots {
+            for containerKey in containerKeys {
+                guard let container = ScopeContextResolver.dictionaryValue(root[containerKey]) else {
+                    continue
+                }
+                if let value = firstString(in: container, keys: valueKeys) {
+                    return value
+                }
+            }
+        }
+        return nil
+    }
+
+    func firstNestedAmount(containerKeys: [String], valueKeys: [String]) -> Int? {
+        for root in roots {
+            for containerKey in containerKeys {
+                guard let container = ScopeContextResolver.dictionaryValue(root[containerKey]) else {
+                    continue
+                }
+                for valueKey in valueKeys {
+                    if let amount = amountValue(container[valueKey]) {
+                        return amount
+                    }
+                }
+            }
+        }
+        return nil
+    }
+
+    private func firstString(in dictionary: [String: Any], keys: [String]) -> String? {
+        for key in keys {
+            if let value = ScopeContextResolver.stringValue(dictionary[key]) {
+                return value
+            }
+        }
+        return nil
+    }
+
+    private func amountValue(_ value: Any?) -> Int? {
+        switch value {
+        case let value as Int:
+            return value
+        case let value as NSNumber:
+            return value.intValue
+        case let value as Double:
+            return MoneyCodec.minorUnits(fromMajorDecimal: Decimal(value))
+        case let value as String:
+            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return nil }
+            if trimmed.range(of: #"^-?\d+$"#, options: .regularExpression) != nil {
+                return Int(trimmed)
+            }
+            return MoneyCodec.minorUnits(fromMajorString: trimmed)
+        default:
+            return nil
+        }
     }
 }
 

@@ -17,17 +17,27 @@ class GroupsViewModel: ObservableObject {
     private let maxPages = 20
     private let apiClient: APIClient
     private let tokenStore: SessionTokenStore
+    private let snapshotRepository: GroupSnapshotRepository
+    private let minimumForcedRefreshInterval: TimeInterval = 1.5
+    private var isFetchingGroups = false
+    private var queuedForcedRefresh = false
+    private var lastFetchFinishedAt: Date?
 
     static func clearCache() {
         cache.clear()
+        Task {
+            await GroupSnapshotRepository.shared.clear()
+        }
     }
 
     init(
         apiClient: APIClient = .shared,
-        tokenStore: SessionTokenStore = TokenManager.shared
+        tokenStore: SessionTokenStore = TokenManager.shared,
+        snapshotRepository: GroupSnapshotRepository = .shared
     ) {
         self.apiClient = apiClient
         self.tokenStore = tokenStore
+        self.snapshotRepository = snapshotRepository
         if let cached = SessionScopedListCacheSupport.restoredValue(
             from: Self.cache,
             tokenStore: tokenStore,
@@ -41,6 +51,26 @@ class GroupsViewModel: ObservableObject {
     }
     
     func fetchGroups(forceRefresh: Bool = false) async {
+        if isFetchingGroups {
+            queuedForcedRefresh = queuedForcedRefresh || forceRefresh
+            return
+        }
+
+        var nextForceRefresh = forceRefresh
+        repeat {
+            queuedForcedRefresh = false
+            isFetchingGroups = true
+            await performFetchGroups(forceRefresh: nextForceRefresh)
+            isFetchingGroups = false
+            nextForceRefresh = queuedForcedRefresh
+        } while queuedForcedRefresh
+    }
+
+    private func performFetchGroups(forceRefresh: Bool) async {
+        if shouldThrottleForcedRefresh(forceRefresh) {
+            return
+        }
+
         if SessionScopedListCacheSupport.shouldSkipFetch(
             forceRefresh: forceRefresh,
             hasLoaded: hasLoaded,
@@ -55,7 +85,10 @@ class GroupsViewModel: ObservableObject {
         
         do {
             let fetchedGroups = try await fetchAllGroups()
-            let hydratedGroups = await enrichGroupsWithDetailBalancesIfNeeded(fetchedGroups)
+            let hydratedGroups = await enrichGroupsWithDetailBalancesIfNeeded(
+                fetchedGroups,
+                forceRefresh: forceRefresh
+            )
             let balances = SessionScopedListBalanceSupport.buildById(
                 from: hydratedGroups,
                 id: \.id,
@@ -71,6 +104,7 @@ class GroupsViewModel: ObservableObject {
                 tokenStore: tokenStore
             )
             isLoading = false
+            lastFetchFinishedAt = Date()
         } catch {
             isLoading = false
             errorMessage = ErrorMessageResolver.readableMessage(for: error)
@@ -130,7 +164,7 @@ class GroupsViewModel: ObservableObject {
     }
 
     private func hydrateMissingGroupBalancesIfNeeded() async {
-        let hydratedGroups = await enrichGroupsWithDetailBalancesIfNeeded(groups)
+        let hydratedGroups = await enrichGroupsWithDetailBalancesIfNeeded(groups, forceRefresh: false)
         guard hydratedGroups != groups else { return }
 
         let balances = SessionScopedListBalanceSupport.buildById(
@@ -148,7 +182,10 @@ class GroupsViewModel: ObservableObject {
         )
     }
 
-    private func enrichGroupsWithDetailBalancesIfNeeded(_ sourceGroups: [AppGroup]) async -> [AppGroup] {
+    private func enrichGroupsWithDetailBalancesIfNeeded(
+        _ sourceGroups: [AppGroup],
+        forceRefresh: Bool
+    ) async -> [AppGroup] {
         let missingGroupIds = Array(
             Set(
                 sourceGroups
@@ -159,7 +196,7 @@ class GroupsViewModel: ObservableObject {
 
         guard !missingGroupIds.isEmpty else { return sourceGroups }
 
-        let apiClient = self.apiClient
+        let snapshotRepository = self.snapshotRepository
         let batchSize = 8
         var detailsById: [Int: AppGroup] = [:]
 
@@ -170,10 +207,10 @@ class GroupsViewModel: ObservableObject {
             await withTaskGroup(of: (Int, AppGroup?).self) { group in
                 for groupId in batch {
                     group.addTask {
-                        do {
-                            let response: GroupResponse = try await apiClient.request(.group(id: groupId))
-                            return (groupId, response.data)
-                        } catch {
+                        switch await snapshotRepository.fetchGroup(id: groupId, forceRefresh: forceRefresh) {
+                        case .success(let detailedGroup):
+                            return (groupId, detailedGroup)
+                        case .failure:
                             return (groupId, nil)
                         }
                     }
@@ -189,6 +226,15 @@ class GroupsViewModel: ObservableObject {
 
         guard !detailsById.isEmpty else { return sourceGroups }
         return sourceGroups.map { detailsById[$0.id] ?? $0 }
+    }
+
+    private func shouldThrottleForcedRefresh(_ forceRefresh: Bool) -> Bool {
+        guard forceRefresh,
+              hasLoaded,
+              let lastFetchFinishedAt else {
+            return false
+        }
+        return Date().timeIntervalSince(lastFetchFinishedAt) < minimumForcedRefreshInterval
     }
 
     private func needsBalanceHydration(for group: AppGroup) -> Bool {

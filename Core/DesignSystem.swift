@@ -700,45 +700,10 @@ private struct AppToolbarIconModifier: ViewModifier {
 
 private struct AppToolbarGlassIconModifier: ViewModifier {
     let size: CGFloat
-    @Environment(\.colorScheme) private var colorScheme
 
-    @ViewBuilder
     func body(content: Content) -> some View {
-        let base = content
+        content
             .frame(width: size, height: size)
             .contentShape(Circle())
-
-        if #available(iOS 26.0, *) {
-            base
-                .glassEffect(
-                    .regular
-                        .tint(AppColors.surface.opacity(colorScheme == .dark ? 0.18 : 0.30))
-                        .interactive(),
-                    in: .circle
-                )
-                .overlay(
-                    Circle()
-                        .stroke(AppColors.border.opacity(colorScheme == .dark ? 0.70 : 0.55), lineWidth: 0.8)
-                )
-                .shadow(
-                    color: Color.black.opacity(colorScheme == .dark ? 0.18 : 0.05),
-                    radius: 8,
-                    x: 0,
-                    y: 4
-                )
-        } else {
-            base
-                .background(.ultraThinMaterial, in: Circle())
-                .overlay(
-                    Circle()
-                        .stroke(AppColors.border.opacity(colorScheme == .dark ? 0.70 : 0.55), lineWidth: 0.8)
-                )
-                .shadow(
-                    color: Color.black.opacity(colorScheme == .dark ? 0.18 : 0.05),
-                    radius: 8,
-                    x: 0,
-                    y: 4
-                )
-        }
     }
 }

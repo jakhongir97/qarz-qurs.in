@@ -1,0 +1,88 @@
+import Foundation
+
+actor GroupSnapshotRepository {
+    static let shared = GroupSnapshotRepository()
+
+    private struct CacheEntry {
+        let group: AppGroup
+        let timestamp: Date
+    }
+
+    private var cache: [Int: CacheEntry] = [:]
+    private var inFlight: [Int: Task<Result<AppGroup, Error>, Never>] = [:]
+    private var cachedToken: String?
+    private let apiClient: APIClient
+    private let tokenStore: SessionTokenStore
+    private let cacheTTL: TimeInterval
+
+    init(
+        apiClient: APIClient = .shared,
+        tokenStore: SessionTokenStore = TokenManager.shared,
+        cacheTTL: TimeInterval = 30
+    ) {
+        self.apiClient = apiClient
+        self.tokenStore = tokenStore
+        self.cacheTTL = cacheTTL
+    }
+
+    func clear() {
+        for task in inFlight.values {
+            task.cancel()
+        }
+        inFlight.removeAll()
+        cache.removeAll()
+        cachedToken = nil
+    }
+
+    func fetchGroup(id: Int, forceRefresh: Bool = false) async -> Result<AppGroup, Error> {
+        resetIfSessionChanged()
+
+        let now = Date()
+        if !forceRefresh,
+           let cached = cache[id],
+           now.timeIntervalSince(cached.timestamp) < cacheTTL {
+            return .success(cached.group)
+        }
+
+        if let task = inFlight[id] {
+            return await task.value
+        }
+
+        let task = Task<Result<AppGroup, Error>, Never> {
+            do {
+                let response: GroupResponse = try await self.apiClient.request(.group(id: id))
+                return .success(response.data)
+            } catch {
+                return .failure(error)
+            }
+        }
+
+        inFlight[id] = task
+        let result = await task.value
+        inFlight[id] = nil
+
+        switch result {
+        case .success(let group):
+            cache[id] = CacheEntry(group: group, timestamp: Date())
+            return .success(group)
+        case .failure(let error):
+            if let stale = cache[id] {
+                return .success(stale.group)
+            }
+            return .failure(error)
+        }
+    }
+
+    private func resetIfSessionChanged() {
+        let token = tokenStore.getToken()?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard cachedToken != token else { return }
+
+        for task in inFlight.values {
+            task.cancel()
+        }
+        inFlight.removeAll()
+        cache.removeAll()
+        cachedToken = token
+    }
+}

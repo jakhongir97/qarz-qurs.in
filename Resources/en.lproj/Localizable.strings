@@ -175,6 +175,11 @@
 "settled" = "Settled";
 "no_activity" = "No activity yet";
 "no_activity_desc" = "Recent payments and obligations will appear here once the feed is enabled.";
+"activity_detail_you_owe" = "You owe %@";
+"activity_detail_owes_you" = "%@ owes you";
+"activity_detail_with" = "With %@";
+"activity_detail_in_scope" = "in %@";
+"activity_detail_paid_of" = "%@ paid of %@";
 "today" = "Today";
 "yesterday" = "Yesterday";
 

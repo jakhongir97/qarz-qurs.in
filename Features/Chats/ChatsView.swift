@@ -14,7 +14,12 @@ struct ChatsView: View {
     @State private var hasLoadedChats = false
     @State private var realtimeReloadTask: Task<Void, Never>?
     @State private var pendingRealtimeReloadTargets: RealtimeListRefreshTarget = []
+    @State private var isLoadingChats = false
+    @State private var queuedReloadTargets: RealtimeListRefreshTarget = []
+    @State private var queuedForceRefresh = false
+    @State private var lastChatsLoadFinishedAt: Date?
     private let shouldAutoLoad: Bool
+    private let automaticReloadThrottle: TimeInterval = 1.5
 
     private var overviewSubtitle: String {
         totalChatCount == 0
@@ -124,34 +129,33 @@ struct ChatsView: View {
                 .padding(.bottom, 24)
             }
         }
-        .overlay(alignment: .topTrailing) {
-            Menu {
-                Button {
-                    presentContacts()
-                } label: {
-                    Label("new_direct_chat".localized, systemImage: "person.crop.circle.badge.plus")
-                }
-
-                Button {
-                    presentCreateGroup()
-                } label: {
-                    Label("new_group_chat".localized, systemImage: "person.3.fill")
-                }
-            } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(palette.textSecondary)
-                    .appToolbarGlassIconStyle()
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("create_group_button".localized)
-            .padding(.trailing, 20)
-            .padding(.top, 6)
-            .offset(y: -56)
-        }
         .navigationTitle("chats_title".localized)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarColorScheme(colorScheme, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Menu {
+                    Button {
+                        presentContacts()
+                    } label: {
+                        Label("new_direct_chat".localized, systemImage: "person.crop.circle.badge.plus")
+                    }
+
+                    Button {
+                        presentCreateGroup()
+                    } label: {
+                        Label("new_group_chat".localized, systemImage: "person.3.fill")
+                    }
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(palette.textSecondary)
+                        .appToolbarGlassIconStyle()
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("create_group_button".localized)
+            }
+        }
         .navigationDestination(isPresented: $showCreateGroup) {
             CreateGroupView(viewModel: groupsViewModel)
         }
@@ -234,7 +238,7 @@ struct ChatsView: View {
 
     private func handleScenePhaseChange(_ phase: ScenePhase) {
         if phase == .active, hasLoadedChats {
-            Task { await refreshAllChats() }
+            scheduleDebouncedReload(targets: .all)
         }
     }
 
@@ -252,18 +256,46 @@ struct ChatsView: View {
     ) async {
         guard !targets.isEmpty else { return }
 
-        await withTaskGroup(of: Void.self) { group in
-            if targets.contains(.groups) {
-                group.addTask {
-                    await groupsViewModel.fetchGroups(forceRefresh: forceRefresh)
-                }
-            }
-            if targets.contains(.pairs) {
-                group.addTask {
-                    await pairsViewModel.fetchPairs(forceRefresh: forceRefresh)
-                }
-            }
+        if isLoadingChats {
+            queuedReloadTargets.formUnion(targets)
+            queuedForceRefresh = queuedForceRefresh || forceRefresh
+            return
         }
+
+        var nextTargets = targets
+        var nextForceRefresh = forceRefresh
+
+        repeat {
+            queuedReloadTargets = []
+            queuedForceRefresh = false
+
+            if shouldThrottleReload(forceRefresh: nextForceRefresh) {
+                nextTargets = queuedReloadTargets
+                nextForceRefresh = queuedForceRefresh
+                continue
+            }
+
+            let loadTargets = nextTargets
+            let loadForceRefresh = nextForceRefresh
+            isLoadingChats = true
+            await withTaskGroup(of: Void.self) { group in
+                if loadTargets.contains(.groups) {
+                    group.addTask {
+                        await groupsViewModel.fetchGroups(forceRefresh: loadForceRefresh)
+                    }
+                }
+                if loadTargets.contains(.pairs) {
+                    group.addTask {
+                        await pairsViewModel.fetchPairs(forceRefresh: loadForceRefresh)
+                    }
+                }
+            }
+            isLoadingChats = false
+            lastChatsLoadFinishedAt = Date()
+
+            nextTargets = queuedReloadTargets
+            nextForceRefresh = queuedForceRefresh
+        } while !nextTargets.isEmpty
     }
 
     @MainActor
@@ -281,6 +313,15 @@ struct ChatsView: View {
             pendingRealtimeReloadTargets = []
             await loadChats(forceRefresh: true, targets: targetsToReload)
         }
+    }
+
+    private func shouldThrottleReload(forceRefresh: Bool) -> Bool {
+        guard forceRefresh,
+              hasLoadedChats,
+              let lastChatsLoadFinishedAt else {
+            return false
+        }
+        return Date().timeIntervalSince(lastChatsLoadFinishedAt) < automaticReloadThrottle
     }
 
     private func handlePendingNavigation() {

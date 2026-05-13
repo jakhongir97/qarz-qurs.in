@@ -65,6 +65,7 @@ struct ActivityContentSection: View {
     let isLoading: Bool
     let filteredSections: [ActivityViewModel.ActivitySection]
     let isLoadingMore: Bool
+    let itemForObligation: (Obligation) -> MeBalanceItem?
     let makePayRequest: (Obligation) -> ActivityQuickPayRequest?
     let onSelectPayRequest: (ActivityQuickPayRequest) -> Void
     let onItemVisible: (Int) -> Void
@@ -82,6 +83,7 @@ struct ActivityContentSection: View {
             ActivityListSection(
                 filteredSections: filteredSections,
                 isLoadingMore: isLoadingMore,
+                itemForObligation: itemForObligation,
                 makePayRequest: makePayRequest,
                 onSelectPayRequest: onSelectPayRequest,
                 onItemVisible: onItemVisible
@@ -187,6 +189,7 @@ private struct ActivityStatusBanner: View {
 private struct ActivityListSection: View {
     let filteredSections: [ActivityViewModel.ActivitySection]
     let isLoadingMore: Bool
+    let itemForObligation: (Obligation) -> MeBalanceItem?
     let makePayRequest: (Obligation) -> ActivityQuickPayRequest?
     let onSelectPayRequest: (ActivityQuickPayRequest) -> Void
     let onItemVisible: (Int) -> Void
@@ -204,16 +207,18 @@ private struct ActivityListSection: View {
                         .foregroundStyle(palette.textSecondary)
 
                     LazyVStack(spacing: 10) {
-                        ForEach(section.items) { item in
-                            let payRequest = makePayRequest(item)
+                        ForEach(section.items) { obligation in
+                            let balanceItem = itemForObligation(obligation)
+                            let payRequest = makePayRequest(obligation)
                             ActivityRowCard(
-                                obligation: item,
+                                obligation: obligation,
+                                item: balanceItem,
                                 onPayNow: payRequest.map { request in
                                     { onSelectPayRequest(request) }
                                 }
                             )
                             .onAppear {
-                                onItemVisible(item.id)
+                                onItemVisible(obligation.id)
                             }
                         }
                     }
@@ -270,6 +275,7 @@ private struct ActivityEmptyState: View {
 
 private struct ActivityRowCard: View {
     let obligation: Obligation
+    let item: MeBalanceItem?
     let onPayNow: (() -> Void)?
     @Environment(\.colorScheme) private var colorScheme
     private static let fallbackAmountFormatter: NumberFormatter = {
@@ -281,6 +287,10 @@ private struct ActivityRowCard: View {
 
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
+        let presentation = ActivityItemPresentationSupport.make(
+            obligation: obligation,
+            item: item
+        )
 
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
@@ -295,13 +305,15 @@ private struct ActivityRowCard: View {
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(obligation.sourceType.title)
+                    Text(presentation.title)
                         .font(.headline)
                         .foregroundStyle(.primary)
+                        .lineLimit(2)
 
-                    Text(obligation.status.title)
+                    Text(presentation.subtitle)
                         .font(.subheadline)
                         .foregroundStyle(palette.textSecondary)
+                        .lineLimit(2)
                 }
 
                 Spacer(minLength: 8)
@@ -315,6 +327,24 @@ private struct ActivityRowCard: View {
                     Text(formatHeaderDate(obligation.createdAt))
                         .font(.caption)
                         .foregroundStyle(palette.textSecondary)
+                }
+            }
+
+            if presentation.detail != nil || presentation.progress != nil {
+                VStack(alignment: .leading, spacing: 6) {
+                    if let detail = presentation.detail {
+                        Text(detail)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(palette.textSecondary)
+                            .lineLimit(2)
+                    }
+
+                    if let progress = presentation.progress {
+                        Text(progress)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(palette.textSecondary)
+                            .lineLimit(2)
+                    }
                 }
             }
 
