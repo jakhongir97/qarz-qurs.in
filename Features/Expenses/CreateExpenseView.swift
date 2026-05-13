@@ -239,19 +239,20 @@ struct CreateExpenseView: View {
             .toolbarBackground(.hidden, for: .navigationBar)
             .toolbarColorScheme(colorScheme, for: .navigationBar)
             .navigationBarBackButtonHidden(true)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        handleDismiss()
-                    } label: {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(palette.textSecondary)
-                            .appToolbarGlassIconStyle()
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("cancel".localized)
+            .overlay(alignment: .topLeading) {
+                Button {
+                    handleDismiss()
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(palette.textSecondary)
+                        .appToolbarGlassIconStyle()
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("cancel".localized)
+                .padding(.leading, 20)
+                .padding(.top, 6)
+                .offset(y: -56)
             }
             .task {
                 await loadMembersIfNeeded()

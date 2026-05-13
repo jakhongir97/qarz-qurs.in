@@ -68,11 +68,11 @@ struct ChatsOverviewCard: View {
         HStack(spacing: 12) {
             ZStack {
                 Circle()
-                    .fill(palette.surfaceAlt)
+                    .fill(AppColors.primarySoft)
                     .frame(width: 44, height: 44)
                     .overlay(
                         Circle()
-                            .stroke(palette.border, lineWidth: 1)
+                            .stroke(AppColors.primary.opacity(0.26), lineWidth: 1)
                     )
                 Image(systemName: "bubble.left.and.bubble.right.fill")
                     .font(.system(size: 17, weight: .bold))
@@ -96,11 +96,11 @@ struct ChatsOverviewCard: View {
                 .foregroundStyle(metricColor)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
-                .background(palette.surfaceAlt)
+                .background(metricColor.opacity(colorScheme == .dark ? 0.18 : 0.11))
                 .clipShape(Capsule())
                 .overlay(
                     Capsule()
-                        .stroke(palette.border, lineWidth: 1)
+                        .stroke(metricColor.opacity(0.26), lineWidth: 1)
                 )
         }
         .padding(14)
@@ -155,7 +155,7 @@ private struct ChatsEmptyCard: View {
                     Text(buttonTitle)
                         .font(.system(size: 14, weight: .bold))
                 }
-                .foregroundStyle(AppColors.background)
+                .foregroundStyle(AppColors.onPrimary)
                 .frame(height: 40)
                 .padding(.horizontal, 16)
                 .background(AppColors.primary)

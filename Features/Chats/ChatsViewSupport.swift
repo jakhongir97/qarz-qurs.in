@@ -45,7 +45,7 @@ enum ChatsListSupport {
             subtitle: summary.text,
             subtitleColor: summary.color,
             typeLabel: "type_pair".localized,
-            typeColor: AppColors.primary
+            typeColor: AppColors.pairAccent
         )
     }
 
@@ -62,7 +62,7 @@ enum ChatsListSupport {
             subtitle: summary.text,
             subtitleColor: summary.color,
             typeLabel: "type_group".localized,
-            typeColor: AppColors.primary
+            typeColor: AppColors.groupAccent
         )
     }
 
@@ -168,13 +168,13 @@ enum ChatsListSupport {
         if net > 0 {
             return ChatListSummary(
                 text: String(format: "you_get_format".localized, formatMinorCurrency(net)),
-                color: AppColors.success
+                color: AppColors.moneyPositive
             )
         }
         if net < 0 {
             return ChatListSummary(
                 text: String(format: "you_owe".localized, formatMinorCurrency(-net)),
-                color: AppColors.error
+                color: AppColors.moneyNegative
             )
         }
         return ChatListSummary(text: "settled".localized, color: .secondary)
@@ -202,14 +202,14 @@ enum ChatsListSupport {
         if negatives.isEmpty {
             return ChatListSummary(
                 text: String(format: "you_get_format".localized, unsignedCurrencySummary(from: positives)),
-                color: AppColors.success
+                color: AppColors.moneyPositive
             )
         }
 
         if positives.isEmpty {
             return ChatListSummary(
                 text: String(format: "you_owe".localized, unsignedCurrencySummary(from: negatives)),
-                color: AppColors.error
+                color: AppColors.moneyNegative
             )
         }
 
@@ -224,7 +224,7 @@ enum ChatsListSupport {
 
         return ChatListSummary(
             text: "\(oweText) • \(getText)",
-            color: AppColors.error
+            color: AppColors.moneyNegative
         )
     }
 

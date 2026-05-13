@@ -15,7 +15,7 @@ struct ActivityHeaderSection: View {
             HStack(spacing: 12) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(palette.surfaceAlt)
+                        .fill(AppColors.primarySoft)
                         .frame(width: 46, height: 46)
 
                     Image(systemName: "waveform.path.ecg")
@@ -24,6 +24,10 @@ struct ActivityHeaderSection: View {
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
+                    Text("activity_title".localized)
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(.primary)
+
                     Text("activity_header_subtitle".localized)
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(palette.textSecondary)
@@ -114,6 +118,8 @@ struct ActivityExportToolbarButton: View {
                         .foregroundStyle(palette.textSecondary)
                 }
             }
+            .frame(width: 44, height: 44)
+            .contentShape(Circle())
             .appToolbarGlassIconStyle()
         }
         .buttonStyle(.plain)
@@ -161,11 +167,8 @@ private struct ActivityFilterBar: View {
 private struct ActivityStatusBanner: View {
     let systemImage: String
     let message: String
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-
         HStack(spacing: 8) {
             Image(systemName: systemImage)
                 .font(.system(size: 12, weight: .semibold))
@@ -176,7 +179,7 @@ private struct ActivityStatusBanner: View {
         .foregroundStyle(AppColors.error)
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
-        .background(palette.surfaceAlt)
+        .background(AppColors.errorSoft)
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }
@@ -241,12 +244,12 @@ private struct ActivityEmptyState: View {
         VStack(spacing: 14) {
             ZStack {
                 Circle()
-                    .fill(palette.surfaceAlt)
+                    .fill(AppColors.primarySoft)
                     .frame(width: 72, height: 72)
 
                 Image(systemName: "clock.fill")
                     .font(.system(size: 28, weight: .semibold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(AppColors.primary)
             }
 
             Text("no_activity".localized)
@@ -283,7 +286,7 @@ private struct ActivityRowCard: View {
             HStack(spacing: 12) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 12)
-                        .fill(palette.surfaceAlt)
+                        .fill(accentColor.opacity(colorScheme == .dark ? 0.18 : 0.12))
                         .frame(width: 44, height: 44)
 
                     Image(systemName: iconName)
@@ -307,7 +310,7 @@ private struct ActivityRowCard: View {
                     Text(formatAmountString(obligation.amount))
                         .font(.headline)
                         .monospacedDigit()
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(accentColor)
 
                     Text(formatHeaderDate(obligation.createdAt))
                         .font(.caption)
@@ -324,7 +327,7 @@ private struct ActivityRowCard: View {
                             .font(.system(size: 13, weight: .bold))
                         Spacer()
                     }
-                    .foregroundStyle(AppColors.background)
+                    .foregroundStyle(AppColors.onPrimary)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 10)
                     .background(AppColors.primary)
@@ -353,13 +356,13 @@ private struct ActivityRowCard: View {
     private var accentColor: Color {
         switch obligation.sourceType {
         case .expense:
-            return AppColors.warning
+            return AppColors.expenseAccent
         case .debt:
-            return AppColors.primary
+            return AppColors.debtAccent
         case .expenseBundle:
-            return AppColors.success
+            return AppColors.bundleAccent
         case .consolidation:
-            return AppColors.primary
+            return AppColors.consolidationAccent
         }
     }
 

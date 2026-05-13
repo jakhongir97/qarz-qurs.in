@@ -15,14 +15,18 @@ struct ProfileAccountSection: View {
 struct ProfileAppearanceSection: View {
     let appTheme: AppTheme
     let appThemeBinding: Binding<AppTheme>
+    let appAppearance: AppAppearance
+    let appAppearanceBinding: Binding<AppAppearance>
     let languageBinding: Binding<LocalizationManager.Language>
 
     var body: some View {
         Section("section_appearance".localized) {
-            LabeledContent("theme_title".localized) {
-                Picker("theme_title".localized, selection: appThemeBinding) {
-                    ForEach(AppTheme.allCases) { theme in
-                        Text(theme.title).tag(theme)
+            ThemePreviewPicker(selection: appThemeBinding)
+
+            LabeledContent("appearance_title".localized) {
+                Picker("appearance_title".localized, selection: appAppearanceBinding) {
+                    ForEach(AppAppearance.allCases) { appearance in
+                        Label(appearance.title, systemImage: appearance.iconName).tag(appearance)
                     }
                 }
                 .labelsHidden()
@@ -42,7 +46,81 @@ struct ProfileAppearanceSection: View {
             Text(appTheme.subtitle)
                 .font(.footnote)
                 .foregroundStyle(AppColors.textSecondary)
+
+            Text(appAppearance.subtitle)
+                .font(.footnote)
+                .foregroundStyle(AppColors.textSecondary)
         }
+    }
+}
+
+private struct ThemePreviewPicker: View {
+    @Binding var selection: AppTheme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("theme_title".localized)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(AppColors.textSecondary)
+
+            HStack(spacing: 8) {
+                ForEach(AppTheme.allCases) { theme in
+                    Button {
+                        selection = theme
+                    } label: {
+                        ThemePreviewTile(
+                            theme: theme,
+                            isSelected: selection == theme
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(theme.title)
+                    .accessibilityValue(selection == theme ? "selected".localized : "")
+                }
+            }
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+private struct ThemePreviewTile: View {
+    let theme: AppTheme
+    let isSelected: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 4) {
+                ForEach(Array(theme.previewSwatches.enumerated()), id: \.offset) { _, swatch in
+                    Circle()
+                        .fill(swatch)
+                        .frame(width: 13, height: 13)
+                        .overlay(
+                            Circle()
+                                .stroke(AppColors.border, lineWidth: 0.7)
+                        )
+                }
+
+                Spacer(minLength: 0)
+
+                Image(systemName: isSelected ? "checkmark.circle.fill" : theme.iconName)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(isSelected ? AppColors.primary : AppColors.textSecondary)
+            }
+
+            Text(theme.title)
+                .font(.system(size: 12, weight: .bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .foregroundStyle(isSelected ? AppColors.primary : .primary)
+        }
+        .frame(maxWidth: .infinity, minHeight: 66, alignment: .topLeading)
+        .padding(10)
+        .background(isSelected ? AppColors.primarySoft : AppColors.surfaceHighlight)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(isSelected ? AppColors.primary.opacity(0.42) : AppColors.border, lineWidth: 1)
+        )
     }
 }
 
@@ -95,7 +173,7 @@ struct ProfilePreferencesSection: View {
                     icon: "eye.slash.fill",
                     title: "pref_privacy".localized,
                     subtitle: "subtitle_privacy".localized,
-                    iconColor: AppColors.primary
+                    iconColor: AppColors.privacyAccent
                 )
             }
             .tint(AppColors.primary)
@@ -113,7 +191,7 @@ struct ProfileSecuritySection: View {
                     icon: "faceid",
                     title: "pref_face_id".localized,
                     subtitle: "subtitle_face_id".localized,
-                    iconColor: AppColors.primary
+                    iconColor: AppColors.securityAccent
                 )
             }
             .tint(AppColors.primary)
@@ -157,12 +235,16 @@ private struct ProfileAccountRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Circle()
-                .fill(AppColors.primary)
+                .fill(AppColors.primarySoft)
                 .frame(width: 56, height: 56)
+                .overlay(
+                    Circle()
+                        .stroke(AppColors.primary.opacity(0.28), lineWidth: 1)
+                )
                 .overlay {
                     Text(presentation.initials)
                         .font(.system(size: 20, weight: .bold))
-                        .foregroundStyle(AppColors.background)
+                        .foregroundStyle(AppColors.primary)
                 }
 
             VStack(alignment: .leading, spacing: 4) {
@@ -192,12 +274,12 @@ private struct SettingsLabelRow: View {
         HStack(spacing: 11) {
             ZStack {
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(iconColor)
+                    .fill(iconColor.opacity(0.16))
                     .frame(width: 28, height: 28)
 
                 Image(systemName: icon)
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(AppColors.background)
+                    .foregroundStyle(iconColor)
             }
 
             VStack(alignment: .leading, spacing: subtitle == nil ? 0 : 2) {

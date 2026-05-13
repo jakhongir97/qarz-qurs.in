@@ -6,18 +6,45 @@ struct HomeHeroBalanceSection: View {
     let activityMetrics: HomeActivityMetrics
     @Environment(\.colorScheme) private var colorScheme
 
+    private var balanceAccent: Color {
+        let normalizedBalance = totalBalanceText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if normalizedBalance.hasPrefix("-") {
+            return AppColors.moneyNegative
+        }
+        if normalizedBalance.hasPrefix("0") && activityMetrics.oweMeCount == 0 && activityMetrics.iOweCount == 0 {
+            return AppColors.primary
+        }
+        return AppColors.moneyPositive
+    }
+
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        VStack(spacing: 14) {
-            Text("total_balance".localized.uppercased())
-                .font(.system(size: 11, weight: .bold))
-                .tracking(2)
-                .foregroundStyle(palette.textSecondary)
+        VStack(spacing: 16) {
+            HStack {
+                Label {
+                    Text("total_balance".localized.uppercased())
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(palette.textSecondary)
+                } icon: {
+                    Image(systemName: "wallet.pass.fill")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(balanceAccent)
+                }
+
+                Spacer(minLength: 0)
+
+                Image(systemName: "chart.line.uptrend.xyaxis")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(balanceAccent)
+                    .frame(width: 34, height: 34)
+                    .background(balanceAccent.opacity(colorScheme == .dark ? 0.18 : 0.12))
+                    .clipShape(Circle())
+            }
 
             Text(totalBalanceText)
                 .font(.system(size: 50, weight: .heavy, design: .rounded))
-                .foregroundStyle(.primary)
+                .foregroundStyle(balanceAccent)
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
 
@@ -42,14 +69,38 @@ struct HomeHeroBalanceSection: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 26)
+        .padding(.vertical, 24)
         .padding(.horizontal, 18)
-        .background(palette.surface)
+        .background(
+            RoundedRectangle(cornerRadius: 34, style: .continuous)
+                .fill(palette.surface)
+                .overlay {
+                    if !AppColors.usesFlatSurfaces {
+                        RoundedRectangle(cornerRadius: 34, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        Color.clear,
+                                        balanceAccent.opacity(colorScheme == .dark ? 0.15 : 0.08)
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                    }
+                }
+        )
         .clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 34, style: .continuous)
                 .stroke(palette.border, lineWidth: 1)
         )
+        .overlay(alignment: .top) {
+            Capsule()
+                .fill(balanceAccent)
+                .frame(width: 82, height: 4)
+                .padding(.top, 0)
+        }
     }
 }
 
@@ -124,7 +175,8 @@ struct HomeBalanceBentoSection: View {
                 HomeBentoCard(
                     icon: "arrow.down.left",
                     title: "button_receive".localized,
-                    value: receiveSummaryText
+                    value: receiveSummaryText,
+                    accentColor: AppColors.moneyPositive
                 )
             }
             .buttonStyle(.plain)
@@ -133,7 +185,8 @@ struct HomeBalanceBentoSection: View {
                 HomeBentoCard(
                     icon: "arrow.up.right",
                     title: "button_pay".localized,
-                    value: paySummaryText
+                    value: paySummaryText,
+                    accentColor: AppColors.moneyNegative
                 )
             }
             .buttonStyle(.plain)
@@ -272,12 +325,16 @@ private struct HomeContactBubble: View {
         VStack(spacing: 8) {
             ZStack {
                 Circle()
-                    .fill(color)
+                    .fill(color.opacity(0.16))
                     .frame(width: 54, height: 54)
+                    .overlay(
+                        Circle()
+                            .stroke(color.opacity(0.36), lineWidth: 1)
+                    )
 
                 Text(initials)
                     .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(AppColors.primary)
+                    .foregroundStyle(color)
             }
 
             Text(displayName)
@@ -293,6 +350,7 @@ private struct HomeBentoCard: View {
     let icon: String
     let title: String
     let value: String
+    let accentColor: Color
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -301,12 +359,12 @@ private struct HomeBentoCard: View {
         VStack(alignment: .leading, spacing: 18) {
             ZStack {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(palette.surfaceAlt)
+                    .fill(accentColor.opacity(colorScheme == .dark ? 0.18 : 0.12))
                     .frame(width: 40, height: 40)
 
                 Image(systemName: icon)
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(accentColor)
             }
 
             VStack(alignment: .leading, spacing: 4) {
@@ -318,14 +376,43 @@ private struct HomeBentoCard: View {
 
                 Text(value)
                     .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(accentColor)
                     .lineLimit(1)
                     .minimumScaleFactor(0.72)
             }
         }
         .frame(maxWidth: .infinity, minHeight: 150, alignment: .leading)
         .padding(16)
-        .chatCardStyle(cornerRadius: 28)
+        .background(
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .fill(palette.surface)
+                .overlay {
+                    if !AppColors.usesFlatSurfaces {
+                        RoundedRectangle(cornerRadius: 28, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        Color.clear,
+                                        accentColor.opacity(colorScheme == .dark ? 0.13 : 0.07)
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                    }
+                }
+                .overlay(
+                    RoundedRectangle(cornerRadius: 28, style: .continuous)
+                        .stroke(palette.border, lineWidth: 1)
+                )
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .shadow(
+            color: Color.black.opacity(colorScheme == .dark ? 0.28 : 0.07),
+            radius: colorScheme == .dark ? 12 : 8,
+            x: 0,
+            y: 5
+        )
     }
 }
 
@@ -346,7 +433,7 @@ private struct HomeRecentActivityRow: View {
 
                     Image(systemName: iconName)
                         .font(.system(size: 19, weight: .semibold))
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(accentColor)
                 }
 
                 VStack(alignment: .leading, spacing: 3) {
@@ -382,7 +469,7 @@ private struct HomeRecentActivityRow: View {
                             .font(.system(size: 13, weight: .bold))
                         Spacer()
                     }
-                    .foregroundStyle(AppColors.background)
+                    .foregroundStyle(AppColors.onPrimary)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 10)
                     .background(AppColors.primary)
@@ -401,6 +488,19 @@ private struct HomeRecentActivityRow: View {
         case .debt: return "creditcard.fill"
         case .expenseBundle: return "square.stack.3d.up.fill"
         case .consolidation: return "arrow.triangle.merge"
+        }
+    }
+
+    private var accentColor: Color {
+        switch obligation.sourceType {
+        case .expense:
+            return AppColors.expenseAccent
+        case .debt:
+            return AppColors.debtAccent
+        case .expenseBundle:
+            return AppColors.bundleAccent
+        case .consolidation:
+            return AppColors.consolidationAccent
         }
     }
 

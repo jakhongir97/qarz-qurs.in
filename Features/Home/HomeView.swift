@@ -8,6 +8,7 @@ struct HomeView: View {
 
     @EnvironmentObject private var appState: AppState
     @Environment(\.colorScheme) private var colorScheme
+    @AppStorage(AppPreferenceKey.appTheme) private var appThemeRaw = AppPreferenceDefaults.appTheme
 
     let onHomeVisibilityChanged: (Bool) -> Void
 
@@ -18,13 +19,6 @@ struct HomeView: View {
 
     private let shouldAutoLoadData: Bool
     private let debugSeed: DebugSeed?
-    private let pairBubbleColors: [Color] = [
-        AppColors.primary.opacity(0.22),
-        AppColors.primary.opacity(0.20),
-        AppColors.zinc500.opacity(0.28),
-        AppColors.zinc400.opacity(0.24)
-    ]
-
     private var totalBalanceText: String {
         MoneyCodec.currencyString(
             fromMinorUnits: viewModel.stats.totalBalanceDisplayMinorUnits,
@@ -125,41 +119,53 @@ struct HomeView: View {
                     )
                 }
                 .padding(.horizontal, 20)
-                .padding(.top, 16)
+                .padding(.top, 64)
                 .padding(.bottom, 24)
             }
             .refreshable {
                 await refreshHome()
             }
         }
+        .overlay(alignment: .topTrailing) {
+            NavigationLink(destination: ProfileView(showsBackButton: true)) {
+                Image(systemName: "person.fill")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(palette.textSecondary)
+                    .appToolbarGlassIconStyle()
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("profile_title".localized)
+            .padding(.trailing, 20)
+            .padding(.top, 6)
+            .offset(y: -8)
+        }
+        .overlay(alignment: .topLeading) {
+            ZStack {
+                Color.clear
+                    .appToolbarGlassIconStyle()
+
+                QarzQursLogo(size: 28, variant: .icon, animateWordmark: false)
+                    .foregroundStyle(Color.black)
+                    .allowsHitTesting(false)
+            }
+                .frame(width: 44, height: 44)
+                .background(
+                    GeometryReader { proxy in
+                        Color.clear
+                            .preference(
+                                key: ToolbarLogoFrameKey.self,
+                                value: proxy.frame(in: .global)
+                            )
+                    }
+                )
+                .opacity(appState.isLaunchHeroActive ? 0 : 1)
+                .padding(.leading, 20)
+                .padding(.top, 6)
+                .offset(y: -8)
+        }
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarColorScheme(colorScheme, for: .navigationBar)
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                QarzQursLogo(size: 28, variant: .icon, animateWordmark: false)
-                    .foregroundStyle(.primary)
-                    .background(
-                        GeometryReader { proxy in
-                            Color.clear
-                                .preference(
-                                    key: ToolbarLogoFrameKey.self,
-                                    value: proxy.frame(in: .global)
-                                )
-                        }
-                    )
-                    .opacity(appState.isLaunchHeroActive ? 0 : 1)
-            }
-
-            ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink(destination: ProfileView()) {
-                    Image(systemName: "person.crop.circle")
-                        .foregroundStyle(palette.textSecondary)
-                        .appToolbarGlassIconStyle()
-                }
-                .buttonStyle(.plain)
-            }
-        }
         .onAppear(perform: handleAppear)
         .onDisappear {
             onHomeVisibilityChanged(false)
@@ -249,8 +255,7 @@ struct HomeView: View {
     }
 
     private func color(for pair: Pair) -> Color {
-        let index = abs(pair.id) % pairBubbleColors.count
-        return pairBubbleColors[index]
+        AppColors.contactAccent(for: pair.id)
     }
 
     private func minorUnits(from obligation: Obligation) -> Int {

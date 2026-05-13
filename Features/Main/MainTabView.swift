@@ -13,6 +13,7 @@ struct MainTabView: View {
     @State private var selectedTab: MainTab = .home
     @EnvironmentObject private var appState: AppState
     @Environment(\.colorScheme) private var colorScheme
+    @AppStorage(AppPreferenceKey.appTheme) private var appThemeRaw = AppPreferenceDefaults.appTheme
 
     var body: some View {
         TabView(selection: $selectedTab) {
@@ -65,6 +66,12 @@ struct MainTabView: View {
                 applyRuntimeTabBarTint(for: scheme)
             }
         }
+        .onChange(of: appThemeRaw) { _ in
+            applyRuntimeTabBarTint(for: colorScheme)
+            DispatchQueue.main.async {
+                applyRuntimeTabBarTint(for: colorScheme)
+            }
+        }
         .onChange(of: appState.pendingChatNavigation?.id) { _ in
             activateChatTabIfNeeded()
         }
@@ -77,10 +84,8 @@ struct MainTabView: View {
 
     @MainActor
     private func applyRuntimeTabBarTint(for scheme: ColorScheme) {
-        let selectedTint = UIColor.label
-        let unselectedTint = scheme == .dark
-            ? UIColor.white.withAlphaComponent(0.62)
-            : UIColor.black.withAlphaComponent(0.62)
+        let selectedTint = UIColor(AppColors.primary)
+        let unselectedTint = UIColor(AppColors.textSecondary)
         let appearance = UITabBarAppearance()
         appearance.configureWithDefaultBackground()
 

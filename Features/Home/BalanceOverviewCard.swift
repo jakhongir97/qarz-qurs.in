@@ -16,15 +16,15 @@ struct BalanceOverviewCard: View {
             HStack(spacing: 12) {
                 ZStack {
                     Circle()
-                        .fill(palette.surfaceAlt)
+                        .fill(accentColor.opacity(colorScheme == .dark ? 0.18 : 0.12))
                         .frame(width: 46, height: 46)
                         .overlay(
                             Circle()
-                                .stroke(palette.border, lineWidth: 1)
+                                .stroke(accentColor.opacity(0.30), lineWidth: 1)
                         )
                     Image(systemName: icon)
                         .font(.system(size: 19, weight: .bold))
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(accentColor)
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
@@ -43,12 +43,12 @@ struct BalanceOverviewCard: View {
                     .font(.system(size: 10, weight: .bold))
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
-                    .foregroundStyle(.primary)
-                    .background(palette.surfaceAlt)
+                    .foregroundStyle(accentColor)
+                    .background(accentColor.opacity(colorScheme == .dark ? 0.18 : 0.10))
                     .clipShape(Capsule())
                     .overlay(
                         Capsule()
-                            .stroke(palette.border, lineWidth: 1)
+                            .stroke(accentColor.opacity(0.25), lineWidth: 1)
                     )
             }
 
@@ -63,6 +63,21 @@ struct BalanceOverviewCard: View {
         .background(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .fill(palette.surface)
+                .overlay {
+                    if !AppColors.usesFlatSurfaces {
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        Color.clear,
+                                        accentColor.opacity(colorScheme == .dark ? 0.13 : 0.07)
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                    }
+                }
                 .overlay(
                     RoundedRectangle(cornerRadius: 22, style: .continuous)
                         .stroke(palette.border, lineWidth: 1)

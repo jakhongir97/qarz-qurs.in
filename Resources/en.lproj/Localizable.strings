@@ -49,6 +49,7 @@
 
 // MARK: - Common
 "loading" = "Loading...";
+"selected" = "Selected";
 
 // MARK: - Expenses
 "no_expenses" = "No Expenses";
@@ -70,6 +71,7 @@
 "error_custom_shares_total" = "Custom shares must add up to the planned amount.";
 "create_expense_button" = "Create Expense";
 "cancel" = "Cancel";
+"back" = "Back";
 "pay_expense" = "Pay Expense";
 "amount_uzs" = "AMOUNT (UZS)";
 "confirm_payment" = "Confirm Payment";
@@ -623,12 +625,19 @@
 "delete_account" = "Delete Account";
 "profile_title" = "Profile";
 "theme_title" = "Theme";
-"theme_system" = "System";
-"theme_light" = "Light";
-"theme_dark" = "Dark";
-"theme_system_subtitle" = "Match device appearance";
-"theme_light_subtitle" = "Always use light mode";
-"theme_dark_subtitle" = "Always use dark mode";
+"theme_classic" = "Classic";
+"theme_colorful" = "Color";
+"theme_pulse" = "Atelier";
+"theme_classic_subtitle" = "Original black and white style";
+"theme_colorful_subtitle" = "Rich money colors and softer surfaces";
+"theme_pulse_subtitle" = "Flat ink, cobalt, mineral green, and ember accents";
+"appearance_title" = "Appearance";
+"appearance_system" = "System";
+"appearance_light" = "Light";
+"appearance_dark" = "Dark";
+"appearance_system_subtitle" = "Match device appearance";
+"appearance_light_subtitle" = "Always use light mode";
+"appearance_dark_subtitle" = "Always use dark mode";
 "language_title" = "Language";
 "edit_name_title" = "Edit Name";
 "edit_name_subtitle" = "Update your display name";

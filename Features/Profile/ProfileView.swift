@@ -3,7 +3,9 @@ import SwiftUI
 struct ProfileView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dismiss) private var dismiss
     @AppStorage(AppPreferenceKey.appTheme) private var appThemeRaw = AppPreferenceDefaults.appTheme
+    @AppStorage(AppPreferenceKey.appAppearance) private var appAppearanceRaw = AppPreferenceDefaults.appAppearance
     @AppStorage(AppPreferenceKey.preferredPayCurrencyCode)
     private var preferredPayCurrencyCode = AppPreferenceDefaults.preferredPayCurrencyCodeFallback
     @AppStorage(AppPreferenceKey.supportedCurrencyCodes)
@@ -13,6 +15,11 @@ struct ProfileView: View {
     @AppStorage(AppPreferenceKey.faceIDEnabled) private var faceID = true
     @StateObject private var pushNotificationManager = PushNotificationManager.shared
     @State private var currencyOptions = ProfileCurrencySupport.defaultCurrencyCodes
+    let showsBackButton: Bool
+
+    init(showsBackButton: Bool = false) {
+        self.showsBackButton = showsBackButton
+    }
 
     private var versionString: String {
         ProfileVersionSupport.versionString()
@@ -30,13 +37,24 @@ struct ProfileView: View {
     }
 
     private var appTheme: AppTheme {
-        AppTheme(rawValue: appThemeRaw) ?? .system
+        AppTheme(rawValue: appThemeRaw) ?? .classic
     }
 
     private var appThemeBinding: Binding<AppTheme> {
         Binding(
-            get: { AppTheme(rawValue: appThemeRaw) ?? .system },
+            get: { AppTheme(rawValue: appThemeRaw) ?? .classic },
             set: { appThemeRaw = $0.rawValue }
+        )
+    }
+
+    private var appAppearance: AppAppearance {
+        AppAppearance(rawValue: appAppearanceRaw) ?? .system
+    }
+
+    private var appAppearanceBinding: Binding<AppAppearance> {
+        Binding(
+            get: { AppAppearance(rawValue: appAppearanceRaw) ?? .system },
+            set: { appAppearanceRaw = $0.rawValue }
         )
     }
 
@@ -47,6 +65,8 @@ struct ProfileView: View {
             ProfileAppearanceSection(
                 appTheme: appTheme,
                 appThemeBinding: appThemeBinding,
+                appAppearance: appAppearance,
+                appAppearanceBinding: appAppearanceBinding,
                 languageBinding: languageBinding
             )
             ProfilePaymentCurrencySection(
@@ -71,6 +91,24 @@ struct ProfileView: View {
         .listRowSeparatorTint(palette.border)
         .navigationTitle("profile_title".localized)
         .navigationBarTitleDisplayMode(.large)
+        .navigationBarBackButtonHidden(showsBackButton)
+        .overlay(alignment: .topLeading) {
+            if showsBackButton {
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(palette.textSecondary)
+                        .appToolbarGlassIconStyle()
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("back".localized)
+                .padding(.leading, 20)
+                .padding(.top, 6)
+                .offset(y: -114)
+            }
+        }
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarColorScheme(colorScheme, for: .navigationBar)
         .task {

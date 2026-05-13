@@ -7,6 +7,7 @@ struct ActivityView: View {
     @State private var isExporting = false
     @State private var exportItem: ActivityExportShareItem?
     @Environment(\.colorScheme) private var colorScheme
+    @AppStorage(AppPreferenceKey.appTheme) private var appThemeRaw = AppPreferenceDefaults.appTheme
     private let shouldAutoFetch: Bool
 
     private var summaryCounts: ActivitySummaryCounts {
@@ -80,22 +81,23 @@ struct ActivityView: View {
                 .padding(.bottom, 24)
             }
         }
+        .overlay(alignment: .topTrailing) {
+            ActivityExportToolbarButton(
+                isExporting: isExporting,
+                onExportCSV: {
+                    Task { await exportActivity(.csv) }
+                },
+                onExportPDF: {
+                    Task { await exportActivity(.pdf) }
+                }
+            )
+            .padding(.trailing, 20)
+            .padding(.top, 6)
+            .offset(y: -56)
+        }
         .navigationTitle("activity_title".localized)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarColorScheme(colorScheme, for: .navigationBar)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                ActivityExportToolbarButton(
-                    isExporting: isExporting,
-                    onExportCSV: {
-                        Task { await exportActivity(.csv) }
-                    },
-                    onExportPDF: {
-                        Task { await exportActivity(.pdf) }
-                    }
-                )
-            }
-        }
         .task {
             await fetchIfNeeded()
         }

@@ -14,7 +14,7 @@ struct PairChatToolbarProfileButton: View {
                 displayCurrencyCode: displayCurrencyCode
             )
         ) {
-            Image(systemName: "person.crop.circle")
+            Image(systemName: "person.fill")
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(ChatPalette(colorScheme: colorScheme).textSecondary)
                 .appToolbarGlassIconStyle()

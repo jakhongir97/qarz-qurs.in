@@ -3,6 +3,49 @@ import SwiftUI
 import UIKit
 
 enum AppTheme: String, CaseIterable, Identifiable {
+    case classic
+    case colorful
+    case pulse
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .classic: return "theme_classic".localized
+        case .colorful: return "theme_colorful".localized
+        case .pulse: return "theme_pulse".localized
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .classic: return "theme_classic_subtitle".localized
+        case .colorful: return "theme_colorful_subtitle".localized
+        case .pulse: return "theme_pulse_subtitle".localized
+        }
+    }
+
+    var iconName: String {
+        switch self {
+        case .classic: return "circle.lefthalf.filled"
+        case .colorful: return "paintpalette.fill"
+        case .pulse: return "diamond.fill"
+        }
+    }
+
+    var previewSwatches: [Color] {
+        switch self {
+        case .classic:
+            return [.black, .white, Color(hex: "737373")]
+        case .colorful:
+            return [Color(hex: "0F766E"), Color(hex: "16A34A"), Color(hex: "E11D48")]
+        case .pulse:
+            return [Color(hex: "3157D6"), Color(hex: "0F8B73"), Color(hex: "C7542F")]
+        }
+    }
+}
+
+enum AppAppearance: String, CaseIterable, Identifiable {
     case system
     case light
     case dark
@@ -11,17 +54,17 @@ enum AppTheme: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .system: return "theme_system".localized
-        case .light: return "theme_light".localized
-        case .dark: return "theme_dark".localized
+        case .system: return "appearance_system".localized
+        case .light: return "appearance_light".localized
+        case .dark: return "appearance_dark".localized
         }
     }
 
     var subtitle: String {
         switch self {
-        case .system: return "theme_system_subtitle".localized
-        case .light: return "theme_light_subtitle".localized
-        case .dark: return "theme_dark_subtitle".localized
+        case .system: return "appearance_system_subtitle".localized
+        case .light: return "appearance_light_subtitle".localized
+        case .dark: return "appearance_dark_subtitle".localized
         }
     }
 
@@ -75,71 +118,316 @@ struct AuthFlowPalette {
 }
 
 struct AppColors {
-    // Keep the shared palette compact (max 7 explicit colors).
-    private static let statusGreen = Color(hex: "22C55E")
-    private static let statusAmber = Color(hex: "F59E0B")
-    private static let statusRed = Color(hex: "DC2626")
-    private static let neutral500Base = Color(hex: "737373")
-    private static let neutral400Base = Color(hex: "A3A3A3")
+    // Theme-aware design tokens shared by every feature.
+    private static func uiColor(_ hex: Int, alpha: CGFloat = 1) -> UIColor {
+        UIColor(
+            red: CGFloat((hex >> 16) & 0xFF) / 255,
+            green: CGFloat((hex >> 8) & 0xFF) / 255,
+            blue: CGFloat(hex & 0xFF) / 255,
+            alpha: alpha
+        )
+    }
 
-    private static func dynamicColor(light: UIColor, dark: UIColor) -> Color {
+    private static func themedColor(
+        classicLight: UIColor,
+        classicDark: UIColor,
+        colorfulLight: UIColor,
+        colorfulDark: UIColor,
+        pulseLight: UIColor,
+        pulseDark: UIColor
+    ) -> Color {
         Color(
             UIColor { traitCollection in
-                traitCollection.userInterfaceStyle == .dark ? dark : light
+                let isDark = traitCollection.userInterfaceStyle == .dark
+                switch currentTheme {
+                case .classic:
+                    return isDark ? classicDark : classicLight
+                case .colorful:
+                    return isDark ? colorfulDark : colorfulLight
+                case .pulse:
+                    return isDark ? pulseDark : pulseLight
+                }
             }
         )
     }
 
+    private static var currentTheme: AppTheme {
+        let rawValue = UserDefaults.standard.string(forKey: AppPreferenceKey.appTheme)
+        return AppTheme(rawValue: rawValue ?? AppPreferenceDefaults.appTheme) ?? .classic
+    }
+
+    private static var isClassic: Bool {
+        currentTheme == .classic
+    }
+
+    static var usesFlatSurfaces: Bool {
+        currentTheme == .pulse
+    }
+
     // Global foundations
-    static let background = dynamicColor(light: .white, dark: .black)
-    static let secondaryBackground = dynamicColor(
-        light: UIColor(white: 0.97, alpha: 1.0),
-        dark: UIColor(white: 0.04, alpha: 1.0)
-    )
-    static let tertiaryBackground = dynamicColor(
-        light: UIColor(white: 0.94, alpha: 1.0),
-        dark: UIColor(white: 0.07, alpha: 1.0)
-    )
+    static var background: Color {
+        themedColor(
+            classicLight: .white,
+            classicDark: .black,
+            colorfulLight: uiColor(0xF7FAF8),
+            colorfulDark: uiColor(0x050807),
+            pulseLight: uiColor(0xF6F7F1),
+            pulseDark: uiColor(0x0E1110)
+        )
+    }
+
+    static var secondaryBackground: Color {
+        themedColor(
+            classicLight: UIColor(white: 0.97, alpha: 1.0),
+            classicDark: UIColor(white: 0.04, alpha: 1.0),
+            colorfulLight: uiColor(0xEEF4F1),
+            colorfulDark: uiColor(0x0B100F),
+            pulseLight: uiColor(0xEEF1EA),
+            pulseDark: uiColor(0x151917)
+        )
+    }
+
+    static var tertiaryBackground: Color {
+        themedColor(
+            classicLight: UIColor(white: 0.94, alpha: 1.0),
+            classicDark: UIColor(white: 0.07, alpha: 1.0),
+            colorfulLight: uiColor(0xE5ECE9),
+            colorfulDark: uiColor(0x151B19),
+            pulseLight: uiColor(0xE3E9DE),
+            pulseDark: uiColor(0x1D2420)
+        )
+    }
     
     // Text
-    static let textPrimary = dynamicColor(light: .black, dark: .white)
-    static let textSecondary = dynamicColor(
-        light: UIColor.black.withAlphaComponent(0.62),
-        dark: UIColor.white.withAlphaComponent(0.72)
-    )
+    static var textPrimary: Color {
+        themedColor(
+            classicLight: .black,
+            classicDark: .white,
+            colorfulLight: uiColor(0x111827),
+            colorfulDark: uiColor(0xF8FAFC),
+            pulseLight: uiColor(0x151915),
+            pulseDark: uiColor(0xF6F8F2)
+        )
+    }
+
+    static var textSecondary: Color {
+        themedColor(
+            classicLight: UIColor.black.withAlphaComponent(0.62),
+            classicDark: UIColor.white.withAlphaComponent(0.72),
+            colorfulLight: uiColor(0x52635D),
+            colorfulDark: uiColor(0xB7C4BF),
+            pulseLight: uiColor(0x596157),
+            pulseDark: uiColor(0xBBC5B8)
+        )
+    }
     
-    // Monochrome primary tint (clean/minimal style)
-    static let primary = dynamicColor(light: .black, dark: .white)
-    static let accent = primary
+    // Product tint
+    static var primary: Color {
+        themedColor(
+            classicLight: .black,
+            classicDark: .white,
+            colorfulLight: uiColor(0x0F766E),
+            colorfulDark: uiColor(0x5EEAD4),
+            pulseLight: uiColor(0x3157D6),
+            pulseDark: uiColor(0x9BAEFF)
+        )
+    }
+
+    static var accent: Color { primary }
+
+    static var onPrimary: Color {
+        themedColor(
+            classicLight: .white,
+            classicDark: .black,
+            colorfulLight: .white,
+            colorfulDark: .black,
+            pulseLight: .white,
+            pulseDark: .black
+        )
+    }
+
+    static var primarySoft: Color {
+        themedColor(
+            classicLight: UIColor.black.withAlphaComponent(0.055),
+            classicDark: UIColor.white.withAlphaComponent(0.095),
+            colorfulLight: uiColor(0xDDF5EE),
+            colorfulDark: uiColor(0x123D38),
+            pulseLight: uiColor(0xE4E9FF),
+            pulseDark: uiColor(0x1E2948)
+        )
+    }
     
     // Semantic colors
-    static let error = statusRed
-    static let success = statusGreen
-    static let warning = statusAmber
-    static let info = primary
+    static var error: Color {
+        themedColor(
+            classicLight: uiColor(0xDC2626),
+            classicDark: uiColor(0xF87171),
+            colorfulLight: uiColor(0xE11D48),
+            colorfulDark: uiColor(0xFB7185),
+            pulseLight: uiColor(0xC7542F),
+            pulseDark: uiColor(0xFF9A7F)
+        )
+    }
+
+    static var success: Color {
+        themedColor(
+            classicLight: uiColor(0x22C55E),
+            classicDark: uiColor(0x4ADE80),
+            colorfulLight: uiColor(0x16A34A),
+            colorfulDark: uiColor(0x86EFAC),
+            pulseLight: uiColor(0x0F8B73),
+            pulseDark: uiColor(0x75D8C0)
+        )
+    }
+
+    static var warning: Color {
+        themedColor(
+            classicLight: uiColor(0xF59E0B),
+            classicDark: uiColor(0xFBBF24),
+            colorfulLight: uiColor(0xD97706),
+            colorfulDark: uiColor(0xFCD34D),
+            pulseLight: uiColor(0xBE7A17),
+            pulseDark: uiColor(0xF0B869)
+        )
+    }
+
+    static var info: Color {
+        themedColor(
+            classicLight: .black,
+            classicDark: .white,
+            colorfulLight: uiColor(0x2563EB),
+            colorfulDark: uiColor(0x93C5FD),
+            pulseLight: uiColor(0x3B6ACD),
+            pulseDark: uiColor(0xA8B8FF)
+        )
+    }
+
+    static var successSoft: Color {
+        themedColor(
+            classicLight: UIColor.black.withAlphaComponent(0.055),
+            classicDark: UIColor.white.withAlphaComponent(0.095),
+            colorfulLight: uiColor(0xDCFCE7),
+            colorfulDark: uiColor(0x102A1A),
+            pulseLight: uiColor(0xDFF2EC),
+            pulseDark: uiColor(0x102A25)
+        )
+    }
+
+    static var warningSoft: Color {
+        themedColor(
+            classicLight: UIColor.black.withAlphaComponent(0.055),
+            classicDark: UIColor.white.withAlphaComponent(0.095),
+            colorfulLight: uiColor(0xFEF3C7),
+            colorfulDark: uiColor(0x33240A),
+            pulseLight: uiColor(0xF4E7D2),
+            pulseDark: uiColor(0x332414)
+        )
+    }
+
+    static var errorSoft: Color {
+        themedColor(
+            classicLight: UIColor.black.withAlphaComponent(0.055),
+            classicDark: UIColor.white.withAlphaComponent(0.095),
+            colorfulLight: uiColor(0xFFE4E6),
+            colorfulDark: uiColor(0x3B111B),
+            pulseLight: uiColor(0xF1DED8),
+            pulseDark: uiColor(0x351B15)
+        )
+    }
+
+    // Money and content accents keep Classic monochrome while colorful themes feel alive.
+    static var moneyPositive: Color { isClassic ? primary : success }
+    static var moneyNegative: Color { isClassic ? primary : error }
+    static var pairAccent: Color { isClassic ? primary : primary }
+    static var groupAccent: Color { isClassic ? primary : info }
+    static var expenseAccent: Color { isClassic ? primary : warning }
+    static var debtAccent: Color { primary }
+    static var bundleAccent: Color { isClassic ? primary : success }
+    static var consolidationAccent: Color { isClassic ? primary : info }
+    static var positiveStateAccent: Color { isClassic ? primary : success }
+    static var attentionAccent: Color { isClassic ? primary : warning }
+    static var privacyAccent: Color { isClassic ? primary : warning }
+    static var securityAccent: Color { isClassic ? primary : success }
     
     // Theme-adaptive surfaces
-    static let surface = dynamicColor(
-        light: UIColor.black.withAlphaComponent(0.035),
-        dark: UIColor.white.withAlphaComponent(0.055)
-    )
-    static let surfaceHighlight = dynamicColor(
-        light: UIColor.black.withAlphaComponent(0.055),
-        dark: UIColor.white.withAlphaComponent(0.095)
-    )
-    static let muted = textSecondary
-    static let cardDark = Color.white.opacity(0.06)
-    static let mutedDark = Color.white.opacity(0.78)
-    static let backgroundDark = Color.black
+    static var surface: Color {
+        themedColor(
+            classicLight: UIColor.black.withAlphaComponent(0.035),
+            classicDark: UIColor.white.withAlphaComponent(0.055),
+            colorfulLight: .white,
+            colorfulDark: uiColor(0x111816),
+            pulseLight: .white,
+            pulseDark: uiColor(0x171C19)
+        )
+    }
+
+    static var surfaceHighlight: Color {
+        themedColor(
+            classicLight: UIColor.black.withAlphaComponent(0.055),
+            classicDark: UIColor.white.withAlphaComponent(0.095),
+            colorfulLight: uiColor(0xE8F0ED),
+            colorfulDark: uiColor(0x1A2421),
+            pulseLight: uiColor(0xEEF1EA),
+            pulseDark: uiColor(0x222A25)
+        )
+    }
+
+    static var border: Color {
+        themedColor(
+            classicLight: UIColor.black.withAlphaComponent(0.10),
+            classicDark: UIColor.white.withAlphaComponent(0.16),
+            colorfulLight: uiColor(0xC8D4CF),
+            colorfulDark: uiColor(0x2A3834),
+            pulseLight: uiColor(0xD2DACF),
+            pulseDark: uiColor(0x34423A)
+        )
+    }
+
+    static var backgroundTint: Color {
+        themedColor(
+            classicLight: .clear,
+            classicDark: .clear,
+            colorfulLight: uiColor(0x0F766E, alpha: 0.035),
+            colorfulDark: uiColor(0x5EEAD4, alpha: 0.05),
+            pulseLight: uiColor(0x3157D6, alpha: 0.02),
+            pulseDark: uiColor(0x9BAEFF, alpha: 0.025)
+        )
+    }
+
+    static var muted: Color { textSecondary }
+    static var cardDark: Color { Color.white.opacity(0.06) }
+    static var mutedDark: Color { Color.white.opacity(0.78) }
+    static var backgroundDark: Color {
+        themedColor(
+            classicLight: .black,
+            classicDark: .black,
+            colorfulLight: uiColor(0x050807),
+            colorfulDark: uiColor(0x050807),
+            pulseLight: uiColor(0x0E1110),
+            pulseDark: uiColor(0x0E1110)
+        )
+    }
     
     // Neutrals
-    static let zinc500 = neutral500Base
-    static let zinc400 = neutral400Base
+    static var zinc500: Color { Color(hex: "737373") }
+    static var zinc400: Color { Color(hex: "A3A3A3") }
+
+    static func contactAccent(for index: Int) -> Color {
+        let normalizedIndex = abs(index) % 4
+        switch currentTheme {
+        case .classic:
+            return [primary, zinc500, zinc400, primary][normalizedIndex]
+        case .colorful:
+            return [primary, success, warning, info][normalizedIndex]
+        case .pulse:
+            return [primary, success, warning, error][normalizedIndex]
+        }
+    }
 }
 
 extension Color {
-    static let zinc500 = AppColors.zinc500
-    static let zinc400 = AppColors.zinc400
+    static var zinc500: Color { AppColors.zinc500 }
+    static var zinc400: Color { AppColors.zinc400 }
 }
 
 struct ChatPalette {
@@ -162,11 +450,11 @@ struct ChatPalette {
     }
 
     var border: Color {
-        colorScheme == .dark ? Color.white.opacity(0.16) : Color.black.opacity(0.10)
+        AppColors.border
     }
 
     var chipFill: Color {
-        surfaceAlt
+        AppColors.primarySoft
     }
 
     var chipStroke: Color {
@@ -186,7 +474,7 @@ struct ChatPalette {
     }
 
     var backgroundTint: Color {
-        Color.clear
+        AppColors.backgroundTint
     }
 }
 
@@ -196,8 +484,21 @@ struct ChatBackground: View {
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
         ZStack {
-            palette.background
-            palette.backgroundTint
+            if AppColors.usesFlatSurfaces {
+                palette.background
+            } else {
+                LinearGradient(
+                    colors: [palette.background, palette.backgroundAlt],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+
+                LinearGradient(
+                    colors: [palette.backgroundTint, Color.clear],
+                    startPoint: .topLeading,
+                    endPoint: .center
+                )
+            }
         }
         .ignoresSafeArea()
     }
@@ -206,24 +507,19 @@ struct ChatBackground: View {
 struct AuthFlowBackground: View {
     var body: some View {
         ZStack {
-            LinearGradient(
-                colors: [AuthFlowPalette.background, AuthFlowPalette.backgroundAlt],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .ignoresSafeArea()
-
-            Circle()
-                .fill(Color.white.opacity(0.07))
-                .frame(width: 280, height: 280)
-                .blur(radius: 90)
-                .offset(x: 120, y: -220)
-
-            Circle()
-                .fill(Color.white.opacity(0.04))
-                .frame(width: 240, height: 240)
-                .blur(radius: 86)
-                .offset(x: -120, y: 300)
+            if AppColors.usesFlatSurfaces {
+                AuthFlowPalette.background
+            } else {
+                LinearGradient(
+                    colors: [
+                        AuthFlowPalette.background,
+                        AuthFlowPalette.backgroundAlt,
+                        AuthFlowPalette.background
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
         }
         .ignoresSafeArea()
     }
@@ -236,7 +532,10 @@ struct ChatCardModifier: ViewModifier {
     func body(content: Content) -> some View {
         let palette = ChatPalette(colorScheme: colorScheme)
         return content
-            .background(palette.surface)
+            .background(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(palette.surface)
+            )
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .stroke(palette.border, lineWidth: 1)
@@ -279,10 +578,21 @@ struct LiquidCardModifier: ViewModifier {
             .background(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .fill(palette.surface)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                            .fill(palette.surfaceAlt.opacity(colorScheme == .dark ? 0.44 : 0.58))
-                    )
+                    .overlay {
+                        if !AppColors.usesFlatSurfaces {
+                            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                                .fill(
+                                    LinearGradient(
+                                        colors: [
+                                            Color.clear,
+                                            accent.opacity(colorScheme == .dark ? 0.16 : 0.09)
+                                        ],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
+                        }
+                    }
                     .overlay(
                         RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                             .stroke(palette.border, lineWidth: 1)
@@ -329,7 +639,7 @@ extension View {
         modifier(AppToolbarIconModifier(size: size, fill: fill))
     }
 
-    func appToolbarGlassIconStyle(size: CGFloat = 28) -> some View {
+    func appToolbarGlassIconStyle(size: CGFloat = 44) -> some View {
         modifier(AppToolbarGlassIconModifier(size: size))
     }
 
@@ -390,10 +700,45 @@ private struct AppToolbarIconModifier: ViewModifier {
 
 private struct AppToolbarGlassIconModifier: ViewModifier {
     let size: CGFloat
+    @Environment(\.colorScheme) private var colorScheme
 
+    @ViewBuilder
     func body(content: Content) -> some View {
-        content
+        let base = content
             .frame(width: size, height: size)
             .contentShape(Circle())
+
+        if #available(iOS 26.0, *) {
+            base
+                .glassEffect(
+                    .regular
+                        .tint(AppColors.surface.opacity(colorScheme == .dark ? 0.18 : 0.30))
+                        .interactive(),
+                    in: .circle
+                )
+                .overlay(
+                    Circle()
+                        .stroke(AppColors.border.opacity(colorScheme == .dark ? 0.70 : 0.55), lineWidth: 0.8)
+                )
+                .shadow(
+                    color: Color.black.opacity(colorScheme == .dark ? 0.18 : 0.05),
+                    radius: 8,
+                    x: 0,
+                    y: 4
+                )
+        } else {
+            base
+                .background(.ultraThinMaterial, in: Circle())
+                .overlay(
+                    Circle()
+                        .stroke(AppColors.border.opacity(colorScheme == .dark ? 0.70 : 0.55), lineWidth: 0.8)
+                )
+                .shadow(
+                    color: Color.black.opacity(colorScheme == .dark ? 0.18 : 0.05),
+                    radius: 8,
+                    x: 0,
+                    y: 4
+                )
+        }
     }
 }

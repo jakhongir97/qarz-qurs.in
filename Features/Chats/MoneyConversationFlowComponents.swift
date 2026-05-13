@@ -81,15 +81,15 @@ struct MoneyConversationListRow: View {
         HStack(spacing: 12) {
             ZStack {
                 Circle()
-                    .fill(palette.surfaceAlt)
+                    .fill(typeColor.opacity(colorScheme == .dark ? 0.20 : 0.13))
                     .frame(width: 44, height: 44)
                     .overlay(
                         Circle()
-                            .stroke(palette.border, lineWidth: 1)
+                            .stroke(typeColor.opacity(0.34), lineWidth: 1)
                     )
                 Text(avatar)
                     .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(typeColor)
             }
 
             VStack(alignment: .leading, spacing: 5) {
@@ -111,12 +111,12 @@ struct MoneyConversationListRow: View {
                 .tracking(1.2)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 5)
-                .foregroundStyle(.primary)
-                .background(palette.surfaceAlt)
+                .foregroundStyle(typeColor)
+                .background(typeColor.opacity(colorScheme == .dark ? 0.18 : 0.10))
                 .clipShape(Capsule())
                 .overlay(
                     Capsule()
-                        .stroke(palette.border, lineWidth: 1)
+                        .stroke(typeColor.opacity(0.28), lineWidth: 1)
                 )
         }
         .padding(14)

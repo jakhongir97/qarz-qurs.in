@@ -49,6 +49,7 @@
 
 // MARK: - Common
 "loading" = "Yuklanmoqda...";
+"selected" = "Tanlangan";
 
 // MARK: - Expenses
 "no_expenses" = "Xarajatlar yo'q";
@@ -70,6 +71,7 @@
 "error_custom_shares_total" = "Maxsus uluslar rejalashtirilgan summaga teng bo'lishi kerak.";
 "create_expense_button" = "Xarajat Yaratish";
 "cancel" = "Bekor qilish";
+"back" = "Orqaga";
 "pay_expense" = "Xarajatni To'lash";
 "amount_uzs" = "SUMMA (UZS)";
 "confirm_payment" = "To'lovni Tasdiqlash";
@@ -401,12 +403,19 @@
 "delete_account" = "Hisobni O'chirish";
 "profile_title" = "Profil";
 "theme_title" = "Mavzu";
-"theme_system" = "Qurilma";
-"theme_light" = "Yorug'";
-"theme_dark" = "Qorong'i";
-"theme_system_subtitle" = "Qurilma ko'rinishiga moslashadi";
-"theme_light_subtitle" = "Har doim yorug' rejim";
-"theme_dark_subtitle" = "Har doim qorong'i rejim";
+"theme_classic" = "Klassik";
+"theme_colorful" = "Rangli";
+"theme_pulse" = "Atelier";
+"theme_classic_subtitle" = "Avvalgi qora-oq uslub";
+"theme_colorful_subtitle" = "Pul holatlari uchun boy ranglar va yumshoq yuzalar";
+"theme_pulse_subtitle" = "Tekis ink, kobalt, mineral yashil va ember aksentlari";
+"appearance_title" = "Ko'rinish";
+"appearance_system" = "Qurilma";
+"appearance_light" = "Yorug'";
+"appearance_dark" = "Qorong'i";
+"appearance_system_subtitle" = "Qurilma ko'rinishiga moslashadi";
+"appearance_light_subtitle" = "Har doim yorug' rejim";
+"appearance_dark_subtitle" = "Har doim qorong'i rejim";
 "language_title" = "Til";
 "edit_name_title" = "Ismni Tahrirlash";
 "edit_name_subtitle" = "Ko'rsatiladigan ismingizni yangilang";

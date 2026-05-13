@@ -96,29 +96,33 @@ struct MoneyChatScreenScaffold<Trailing: View, Context: View, Content: View, Com
                 }
             }
         }
+        .overlay(alignment: .topLeading) {
+            Button(action: onBack) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(palette.textSecondary)
+                    .appToolbarGlassIconStyle()
+            }
+            .buttonStyle(.plain)
+            .padding(.leading, 20)
+            .padding(.top, 6)
+            .offset(y: -56)
+        }
+        .overlay(alignment: .topTrailing) {
+            trailing
+                .padding(.trailing, 20)
+                .padding(.top, 6)
+                .offset(y: -56)
+        }
         .navigationBarBackButtonHidden(true)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarColorScheme(colorScheme, for: .navigationBar)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button(action: onBack) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(palette.textSecondary)
-                        .appToolbarGlassIconStyle()
-                }
-                .buttonStyle(.plain)
-            }
-
             ToolbarItem(placement: .principal) {
                 Text(title)
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(.primary)
-            }
-
-            ToolbarItem(placement: .topBarTrailing) {
-                trailing
             }
         }
         .toolbar(.hidden, for: .tabBar)

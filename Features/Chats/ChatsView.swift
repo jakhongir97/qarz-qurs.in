@@ -4,6 +4,7 @@ struct ChatsView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
+    @AppStorage(AppPreferenceKey.appTheme) private var appThemeRaw = AppPreferenceDefaults.appTheme
 
     @StateObject private var groupsViewModel: GroupsViewModel
     @StateObject private var pairsViewModel: PairsViewModel
@@ -28,7 +29,7 @@ struct ChatsView: View {
     }
 
     private var overviewMetricColor: Color {
-        unsettledChatCount == 0 ? AppColors.success : AppColors.warning
+        unsettledChatCount == 0 ? AppColors.positiveStateAccent : AppColors.attentionAccent
     }
 
     private var pairItems: [ChatsConversationRowItem] {
@@ -123,32 +124,34 @@ struct ChatsView: View {
                 .padding(.bottom, 24)
             }
         }
+        .overlay(alignment: .topTrailing) {
+            Menu {
+                Button {
+                    presentContacts()
+                } label: {
+                    Label("new_direct_chat".localized, systemImage: "person.crop.circle.badge.plus")
+                }
+
+                Button {
+                    presentCreateGroup()
+                } label: {
+                    Label("new_group_chat".localized, systemImage: "person.3.fill")
+                }
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(palette.textSecondary)
+                    .appToolbarGlassIconStyle()
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("create_group_button".localized)
+            .padding(.trailing, 20)
+            .padding(.top, 6)
+            .offset(y: -56)
+        }
         .navigationTitle("chats_title".localized)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarColorScheme(colorScheme, for: .navigationBar)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Button {
-                        presentContacts()
-                    } label: {
-                        Label("new_direct_chat".localized, systemImage: "person.crop.circle.badge.plus")
-                    }
-
-                    Button {
-                        presentCreateGroup()
-                    } label: {
-                        Label("new_group_chat".localized, systemImage: "person.3.fill")
-                    }
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(palette.textSecondary)
-                        .appToolbarGlassIconStyle()
-                }
-                .buttonStyle(.plain)
-            }
-        }
         .navigationDestination(isPresented: $showCreateGroup) {
             CreateGroupView(viewModel: groupsViewModel)
         }

@@ -21,7 +21,7 @@ struct BalanceListView: View {
     }
 
     private var accentColor: Color {
-        type == .receive ? AppColors.success : AppColors.warning
+        type == .receive ? AppColors.moneyPositive : AppColors.moneyNegative
     }
 
     private var headerSubtitle: String {

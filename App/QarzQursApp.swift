@@ -30,34 +30,24 @@ struct QarzQursApp: App {
         }
     }
 
-    private static func configureGlobalAppearance() {
-        let primaryTint = UIColor.label
-        let secondaryTint = UIColor { traitCollection in
-            traitCollection.userInterfaceStyle == .dark
-                ? UIColor.white.withAlphaComponent(0.62)
-                : UIColor.black.withAlphaComponent(0.62)
-        }
-        let navigationBackground = UIColor { traitCollection in
-            traitCollection.userInterfaceStyle == .dark
-                ? .black
-                : .white
-        }
-        let navigationShadow = UIColor { traitCollection in
-            traitCollection.userInterfaceStyle == .dark
-                ? UIColor.white.withAlphaComponent(0.10)
-                : UIColor.black.withAlphaComponent(0.10)
-        }
+    static func configureGlobalAppearance() {
+        let primaryTint = UIColor(AppColors.primary)
+        let secondaryTint = UIColor(AppColors.textSecondary)
+        let navigationBackground = UIColor(AppColors.background)
+        let navigationShadow = UIColor(AppColors.border)
         let navigationAppearance = UINavigationBarAppearance()
         navigationAppearance.configureWithOpaqueBackground()
         navigationAppearance.backgroundColor = navigationBackground
         navigationAppearance.shadowColor = navigationShadow
         navigationAppearance.titleTextAttributes = [.foregroundColor: UIColor.label]
         navigationAppearance.largeTitleTextAttributes = [.foregroundColor: UIColor.label]
+        clearBarButtonBackgrounds(on: navigationAppearance)
 
         UINavigationBar.appearance().standardAppearance = navigationAppearance
         UINavigationBar.appearance().compactAppearance = navigationAppearance
         UINavigationBar.appearance().scrollEdgeAppearance = navigationAppearance
         UINavigationBar.appearance().tintColor = primaryTint
+        clearGlobalBarButtonBackgrounds()
 
         let tabBarAppearance = UITabBarAppearance()
         tabBarAppearance.configureWithDefaultBackground()
@@ -80,6 +70,61 @@ struct QarzQursApp: App {
         UITableView.appearance().backgroundColor = .clear
         UITableViewCell.appearance().backgroundColor = .clear
         UICollectionView.appearance().backgroundColor = .clear
+    }
+
+    private static func clearBarButtonBackgrounds(on appearance: UINavigationBarAppearance) {
+        let buttonAppearance = UIBarButtonItemAppearance(style: .plain)
+        let prominentAppearance = UIBarButtonItemAppearance(style: .plain)
+        let doneAppearance = UIBarButtonItemAppearance(style: .done)
+        let backAppearance = UIBarButtonItemAppearance(style: .plain)
+
+        [
+            buttonAppearance,
+            prominentAppearance,
+            doneAppearance,
+            backAppearance
+        ].forEach(clearBarButtonBackground)
+
+        appearance.buttonAppearance = buttonAppearance
+        appearance.prominentButtonAppearance = prominentAppearance
+        appearance.doneButtonAppearance = doneAppearance
+        appearance.backButtonAppearance = backAppearance
+    }
+
+    private static func clearBarButtonBackground(_ appearance: UIBarButtonItemAppearance) {
+        let transparentImage = transparentBarButtonImage
+        [
+            appearance.normal,
+            appearance.highlighted,
+            appearance.disabled,
+            appearance.focused
+        ].forEach { state in
+            state.backgroundImage = transparentImage
+            state.backgroundImagePositionAdjustment = .zero
+        }
+    }
+
+    private static func clearGlobalBarButtonBackgrounds() {
+        let transparentImage = transparentBarButtonImage
+        let appearance = UIBarButtonItem.appearance()
+        [
+            UIControl.State.normal,
+            .highlighted,
+            .disabled,
+            .selected
+        ].forEach { state in
+            appearance.setBackgroundImage(transparentImage, for: state, barMetrics: .default)
+            appearance.setBackgroundImage(transparentImage, for: state, style: .plain, barMetrics: .default)
+            appearance.setBackgroundImage(transparentImage, for: state, style: .done, barMetrics: .default)
+        }
+    }
+
+    private static var transparentBarButtonImage: UIImage {
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1))
+        return renderer.image { context in
+            UIColor.clear.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 1, height: 1))
+        }
     }
 }
 
@@ -121,6 +166,7 @@ final class QarzQursAppDelegate: NSObject, UIApplicationDelegate {
 
 private struct RootView: View {
     @AppStorage(AppPreferenceKey.appTheme) private var appThemeRaw = AppPreferenceDefaults.appTheme
+    @AppStorage(AppPreferenceKey.appAppearance) private var appAppearanceRaw = AppPreferenceDefaults.appAppearance
     @AppStorage(AppPreferenceKey.faceIDEnabled) private var isFaceIDEnabled = true
     @StateObject private var appState = AppState()
     @StateObject private var appLockManager = AppLockManager.shared
@@ -137,7 +183,11 @@ private struct RootView: View {
     }
 
     private var appTheme: AppTheme {
-        AppTheme(rawValue: appThemeRaw) ?? .system
+        AppTheme(rawValue: appThemeRaw) ?? .classic
+    }
+
+    private var appAppearance: AppAppearance {
+        AppAppearance(rawValue: appAppearanceRaw) ?? .system
     }
 
     private var shouldForceMainTabsInDebug: Bool {
@@ -214,7 +264,7 @@ private struct RootView: View {
                     .zIndex(20)
             }
         }
-        .preferredColorScheme(appTheme.colorScheme)
+        .preferredColorScheme(appAppearance.colorScheme)
         .tint(AppColors.primary)
         .onPreferenceChange(ToolbarLogoFrameKey.self) { frame in
             toolbarLogoFrame = frame
@@ -257,6 +307,11 @@ private struct RootView: View {
             triggerUnlockIfNeeded()
         }
         .onChange(of: appThemeRaw) { _ in
+            QarzQursApp.configureGlobalAppearance()
+            applyWindowInterfaceStyle()
+        }
+        .onChange(of: appAppearanceRaw) { _ in
+            QarzQursApp.configureGlobalAppearance()
             applyWindowInterfaceStyle()
         }
     }
@@ -276,7 +331,7 @@ private struct RootView: View {
     @MainActor
     private func applyWindowInterfaceStyle() {
         let interfaceStyle: UIUserInterfaceStyle
-        switch appTheme {
+        switch appAppearance {
         case .system:
             interfaceStyle = .unspecified
         case .light:
