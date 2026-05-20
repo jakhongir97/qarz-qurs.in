@@ -12,8 +12,8 @@ struct ChatsConversationSection: View {
     let emptyAction: () -> Void
 
     var body: some View {
-        VStack(spacing: 12) {
-            ChatsSectionHeader(title: title, subtitle: subtitle)
+        VStack(spacing: AppSpacing.medium) {
+            ChatsSectionHeader(title: title, subtitle: subtitle, count: items.count)
 
             if isLoading && items.isEmpty {
                 ChatsLoadingCard(title: loadingTitle)
@@ -25,21 +25,31 @@ struct ChatsConversationSection: View {
                     action: emptyAction
                 )
             } else {
-                LazyVStack(spacing: 12) {
-                    ForEach(items) { item in
-                        NavigationLink(destination: destinationView(for: item.destination)) {
-                            MoneyConversationListRow(
-                                avatar: item.avatar,
-                                title: item.title,
-                                subtitle: item.subtitle,
-                                subtitleColor: item.subtitleColor,
-                                typeLabel: item.typeLabel,
-                                typeColor: item.typeColor
-                            )
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                        VStack(spacing: 0) {
+                            NavigationLink(destination: destinationView(for: item.destination)) {
+                                MoneyConversationListRow(
+                                    avatar: item.avatar,
+                                    title: item.title,
+                                    subtitle: item.subtitle,
+                                    subtitleColor: item.subtitleColor,
+                                    typeLabel: item.typeLabel,
+                                    typeIcon: item.typeIcon,
+                                    typeColor: item.typeColor
+                                )
+                            }
+                            .buttonStyle(.plain)
+
+                            if index < items.count - 1 {
+                                Divider()
+                                    .padding(.leading, 68)
+                                    .padding(.trailing, AppSpacing.medium)
+                            }
                         }
-                        .buttonStyle(.plain)
                     }
                 }
+                .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
             }
         }
     }
@@ -65,26 +75,23 @@ struct ChatsOverviewCard: View {
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        HStack(spacing: 12) {
+        HStack(spacing: AppSpacing.medium) {
             ZStack {
                 Circle()
                     .fill(AppColors.primarySoft)
-                    .frame(width: 44, height: 44)
-                    .overlay(
-                        Circle()
-                            .stroke(AppColors.primary.opacity(0.26), lineWidth: 1)
-                    )
-                Image(systemName: "bubble.left.and.bubble.right.fill")
-                    .font(.system(size: 17, weight: .bold))
+                    .frame(width: AppIconSize.medium, height: AppIconSize.medium)
+
+                Image(systemName: "bubble.left.and.bubble.right")
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(AppColors.primary)
             }
 
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.primary)
                 Text(subtitle)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(palette.textSecondary)
                     .lineLimit(2)
             }
@@ -92,40 +99,52 @@ struct ChatsOverviewCard: View {
             Spacer(minLength: 10)
 
             Text(metric)
-                .font(.system(size: 12, weight: .bold))
+                .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(metricColor)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
                 .background(metricColor.opacity(colorScheme == .dark ? 0.18 : 0.11))
                 .clipShape(Capsule())
-                .overlay(
-                    Capsule()
-                        .stroke(metricColor.opacity(0.26), lineWidth: 1)
-                )
         }
-        .padding(14)
-        .chatCardStyle(cornerRadius: 20)
+        .padding(AppSpacing.medium)
+        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
     }
 }
 
 private struct ChatsSectionHeader: View {
     let title: String
     let subtitle: String
+    let count: Int
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(.system(size: 17, weight: .bold))
-                .foregroundStyle(.primary)
-            Text(subtitle)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(palette.textSecondary)
+        HStack(alignment: .firstTextBaseline, spacing: AppSpacing.small) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.primary)
+
+                Text(subtitle)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(palette.textSecondary)
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: AppSpacing.small)
+
+            if count > 0 {
+                Text("\(count)")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(palette.textSecondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(AppColors.surfaceHighlight)
+                    .clipShape(Capsule())
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, 4)
     }
 }
 
@@ -139,9 +158,9 @@ private struct ChatsEmptyCard: View {
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: AppSpacing.medium) {
             Text(title)
-                .font(.system(size: 16, weight: .bold))
+                .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(.primary)
 
             Text(subtitle)
@@ -153,7 +172,7 @@ private struct ChatsEmptyCard: View {
                     Image(systemName: "plus.circle.fill")
                         .font(.system(size: 16, weight: .semibold))
                     Text(buttonTitle)
-                        .font(.system(size: 14, weight: .bold))
+                        .font(.system(size: 14, weight: .semibold))
                 }
                 .foregroundStyle(AppColors.onPrimary)
                 .frame(height: 40)
@@ -162,9 +181,9 @@ private struct ChatsEmptyCard: View {
                 .clipShape(Capsule())
             }
         }
-        .padding(16)
+        .padding(AppSpacing.large)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .chatCardStyle(cornerRadius: 20)
+        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
     }
 }
 
@@ -183,9 +202,9 @@ private struct ChatsLoadingCard: View {
                 .foregroundStyle(palette.textSecondary)
             Spacer(minLength: 0)
         }
-        .padding(16)
+        .padding(AppSpacing.large)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .chatCardStyle(cornerRadius: 20)
+        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
     }
 }
 
@@ -208,8 +227,13 @@ struct ChatsStatusCard: View {
                 .foregroundStyle(palette.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(16)
+        .padding(AppSpacing.large)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .chatCardStyle(cornerRadius: 20)
+        .appSurface(
+            cornerRadius: AppRadius.medium,
+            shadow: .none,
+            fill: palette.surfaceAlt,
+            border: palette.border
+        )
     }
 }

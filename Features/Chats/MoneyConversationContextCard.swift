@@ -28,23 +28,23 @@ struct MoneyChatContextCard: View {
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        HStack(spacing: 12) {
+        HStack(spacing: AppSpacing.medium) {
             ZStack {
                 Circle()
                     .fill(palette.surfaceAlt)
-                    .frame(width: 44, height: 44)
+                    .frame(width: AppIconSize.medium, height: AppIconSize.medium)
                     .overlay(
                         Circle()
                             .stroke(palette.border, lineWidth: 1)
                     )
                 Image(systemName: icon)
-                    .font(.system(size: 18, weight: .bold))
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(.primary)
             }
 
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(title)
-                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
                     .foregroundStyle(.primary)
                 Text(subtitle)
                     .font(.system(size: 12, weight: .medium))
@@ -55,20 +55,17 @@ struct MoneyChatContextCard: View {
             Spacer(minLength: 10)
 
             Text(value)
-                .font(.system(size: 16, weight: .heavy, design: .rounded))
+                .font(.system(size: 15, weight: .bold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(tone.accent)
                 .multilineTextAlignment(.trailing)
         }
-        .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(palette.surface)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .stroke(palette.border, lineWidth: 1)
-                )
+        .padding(AppSpacing.medium)
+        .appSurface(
+            cornerRadius: AppRadius.large,
+            shadow: .subtle,
+            fill: palette.surface,
+            border: palette.border
         )
-        .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.25 : 0.12), radius: 12, x: 0, y: 8)
     }
 }

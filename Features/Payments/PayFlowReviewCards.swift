@@ -12,13 +12,12 @@ struct PayFlowPreviewCard: View {
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: AppSpacing.medium) {
             Text("title_preview".localized)
-                .font(.system(size: 11, weight: .bold))
-                .tracking(1.5)
-                .foregroundStyle(palette.textSecondary)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.primary)
 
-            VStack(spacing: 10) {
+            VStack(spacing: AppSpacing.small) {
                 ForEach(preview.allocations) { allocation in
                     HStack {
                         Text(allocationLabel(allocation))
@@ -36,13 +35,8 @@ struct PayFlowPreviewCard: View {
                         .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(.primary)
                     }
-                    .padding(14)
-                    .background(palette.surfaceAlt)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .stroke(palette.border, lineWidth: 1)
-                    )
+                    .padding(AppSpacing.medium)
+                    .appSurface(cornerRadius: AppRadius.small, shadow: .none, fill: palette.surfaceAlt)
                 }
             }
 
@@ -50,8 +44,8 @@ struct PayFlowPreviewCard: View {
                 PayFlowSummaryRowView(row: row, palette: palette)
             }
         }
-        .padding(14)
-        .chatCardStyle(cornerRadius: 18)
+        .padding(AppSpacing.large)
+        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
     }
 }
 
@@ -78,11 +72,10 @@ struct PayFlowReviewSummaryCard: View {
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: AppSpacing.medium) {
             Text("title_review".localized)
-                .font(.system(size: 11, weight: .bold))
-                .tracking(1.5)
-                .foregroundStyle(palette.textSecondary)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.primary)
 
             ForEach(summaryRows) { row in
                 PayFlowSummaryRowView(
@@ -92,8 +85,8 @@ struct PayFlowReviewSummaryCard: View {
                 )
             }
         }
-        .padding(14)
-        .chatCardStyle(cornerRadius: 18)
+        .padding(AppSpacing.large)
+        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
     }
 }
 

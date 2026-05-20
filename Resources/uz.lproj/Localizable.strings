@@ -208,7 +208,7 @@
 "incoming" = "Kiruvchi";
 "outgoing" = "Chiquvchi";
 "paid_format" = "%@ dan %@ to'landi";
-"total_balance" = "UMUMIY BALANS";
+"total_balance" = "Umumiy balans";
 "home_balance_by_currency" = "Valyuta bo'yicha: %@";
 "home_balance_overall_converted" = "Umumiy (konvertatsiya): %@";
 "home_receive_count" = "Olish %d";
@@ -336,6 +336,8 @@
 
 // MARK: - Chats
 "message" = "Xabar";
+"new_chat_accessibility" = "Yangi chat";
+"send_message_accessibility" = "Xabar yuborish";
 "review" = "Ko'rib chiqish";
 "label_amount" = "Summa";
 "label_type" = "Tur";
@@ -355,25 +357,25 @@
 "status_creating" = "Yaratilmoqda...";
 "button_create" = "Yaratish";
 "not_selected" = "Tanlanmagan";
-"money_chats_title" = "Moliyaviy Chatlar";
+"money_chats_title" = "Moliyaviy chatlar";
 "start_chat_hint" = "To'g'ridan-to'g'ri chatdan boshlang yoki guruh yarating.";
 "chats_status_format" = "%d faol chatlar • %d e'tibor talab qiladi";
 "all_settled" = "Hammasi hisob-kitob qilingan";
-"open_chats_count" = "%d Ochiq";
+"open_chats_count" = "%d ochiq";
 "section_direct_messages" = "To'g'ridan-to'g'ri Xabarlar";
 "direct_messages_subtitle" = "Yakkama-yakka hisob-kitoblar";
 "loading_direct_chats" = "To'g'ridan-to'g'ri chatlar yuklanmoqda...";
 "no_direct_chats" = "Hozircha to'g'ridan-to'g'ri chatlar yo'q";
 "start_chat_desc" = "Kontakt bilan pul suhbatini boshlang.";
 "start_chat_button" = "Chat Boshlash";
-"type_pair" = "JUFTLIK";
+"type_pair" = "Juftlik";
 "section_group_chats" = "Guruh Chatlari";
 "group_chats_subtitle" = "Umumiy xarajatlar va qarzlar";
 "loading_group_chats" = "Guruh chatlari yuklanmoqda...";
 "no_groups_yet" = "Hozircha guruhlar yo'q";
 "create_group_desc" = "Pul suhbatlarini boshlash uchun guruh yarating.";
 "create_group_button" = "Guruh Yaratish";
-"type_group" = "GURUH";
+"type_group" = "Guruh";
 "chats_title" = "Chatlar";
 "new_direct_chat" = "Yangi To'g'ridan-to'g'ri Chat";
 "new_group_chat" = "Yangi Guruh Chat";
@@ -408,10 +410,10 @@
 "delete_account" = "Hisobni O'chirish";
 "profile_title" = "Profil";
 "theme_title" = "Mavzu";
-"theme_classic" = "Klassik";
+"theme_classic" = "Toza";
 "theme_colorful" = "Rangli";
 "theme_pulse" = "Atelier";
-"theme_classic_subtitle" = "Avvalgi qora-oq uslub";
+"theme_classic_subtitle" = "Minimal yorug' yuzalar va aniq kontrast";
 "theme_colorful_subtitle" = "Pul holatlari uchun boy ranglar va yumshoq yuzalar";
 "theme_pulse_subtitle" = "Tekis ink, kobalt, mineral yashil va ember aksentlari";
 "appearance_title" = "Ko'rinish";
@@ -472,7 +474,7 @@
 "label_pay_mode" = "TO'LOV REJIMI";
 "mode_all" = "Hammasi";
 "mode_target" = "Maqsadli";
-"label_target" = "MAQSAD";
+"label_target" = "Maqsad";
 "type_debt" = "Qarz";
 "type_expense" = "Xarajat";
 "type_bundle" = "To'plam";
@@ -510,7 +512,7 @@
 "loading_users" = "Foydalanuvchilar yuklanmoqda...";
 
 // MARK: - Pay Flow & Bundles
-"title_preview" = "KO'RIB CHIQISH";
+"title_preview" = "Ko'rib chiqish";
 "label_allocated" = "Ajratilgan";
 "label_left" = "Qolgan";
 "error_select_target" = "Yaroqli qabul qiluvchini tanlang";

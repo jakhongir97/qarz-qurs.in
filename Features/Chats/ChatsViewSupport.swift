@@ -23,6 +23,7 @@ struct ChatsConversationRowItem: Identifiable {
     let subtitle: String
     let subtitleColor: Color
     let typeLabel: String
+    let typeIcon: String
     let typeColor: Color
 }
 
@@ -45,6 +46,7 @@ enum ChatsListSupport {
             subtitle: summary.text,
             subtitleColor: summary.color,
             typeLabel: "type_pair".localized,
+            typeIcon: "person",
             typeColor: AppColors.pairAccent
         )
     }
@@ -62,6 +64,7 @@ enum ChatsListSupport {
             subtitle: summary.text,
             subtitleColor: summary.color,
             typeLabel: "type_group".localized,
+            typeIcon: "person.3",
             typeColor: AppColors.groupAccent
         )
     }

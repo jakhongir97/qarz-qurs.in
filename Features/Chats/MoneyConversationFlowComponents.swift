@@ -21,9 +21,8 @@ struct MoneyFlowTimeline: View {
                         .fill(dotColor(for: step))
                         .frame(width: 9, height: 9)
 
-                    Text(step.title.uppercased())
-                        .font(.system(size: 9, weight: .bold))
-                        .tracking(1.1)
+                    Text(step.title)
+                        .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(labelColor(for: step))
                         .multilineTextAlignment(.center)
                         .lineLimit(2)
@@ -39,13 +38,13 @@ struct MoneyFlowTimeline: View {
                 }
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(palette.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(palette.border, lineWidth: 1)
+        .padding(.horizontal, AppSpacing.medium)
+        .padding(.vertical, AppSpacing.small)
+        .appSurface(
+            cornerRadius: AppRadius.medium,
+            shadow: .none,
+            fill: palette.surface,
+            border: palette.border
         )
     }
 
@@ -72,66 +71,51 @@ struct MoneyConversationListRow: View {
     let subtitle: String
     let subtitleColor: Color
     let typeLabel: String
+    let typeIcon: String
     let typeColor: Color
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-
         HStack(spacing: 12) {
             ZStack {
                 Circle()
                     .fill(typeColor.opacity(colorScheme == .dark ? 0.20 : 0.13))
-                    .frame(width: 44, height: 44)
+                    .frame(width: AppIconSize.medium, height: AppIconSize.medium)
                     .overlay(
                         Circle()
-                            .stroke(typeColor.opacity(0.34), lineWidth: 1)
+                            .stroke(typeColor.opacity(0.26), lineWidth: 1)
                     )
                 Text(avatar)
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(typeColor)
             }
 
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(title)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
 
                 Text(subtitle)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(subtitleColor)
                     .lineLimit(2)
             }
 
             Spacer()
 
-            Text(typeLabel)
-                .font(.system(size: 9, weight: .bold))
-                .tracking(1.2)
+            Label(typeLabel, systemImage: typeIcon)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(typeColor)
+                .labelStyle(.titleAndIcon)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 5)
-                .foregroundStyle(typeColor)
-                .background(typeColor.opacity(colorScheme == .dark ? 0.18 : 0.10))
+                .background(typeColor.opacity(colorScheme == .dark ? 0.16 : 0.09))
                 .clipShape(Capsule())
-                .overlay(
-                    Capsule()
-                        .stroke(typeColor.opacity(0.28), lineWidth: 1)
-                )
         }
-        .padding(14)
-        .background(palette.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(palette.border, lineWidth: 1)
-        )
-        .shadow(
-            color: Color.black.opacity(colorScheme == .dark ? 0.35 : 0.08),
-            radius: colorScheme == .dark ? 12 : 8,
-            x: 0,
-            y: 6
-        )
+        .padding(.horizontal, AppSpacing.medium)
+        .padding(.vertical, AppSpacing.medium)
+        .contentShape(Rectangle())
     }
 }
 
@@ -189,9 +173,8 @@ struct MoneyNextStepCard: View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
         VStack(alignment: .leading, spacing: 10) {
-            Text(title.uppercased())
-                .font(.system(size: 10, weight: .bold))
-                .tracking(1.2)
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(palette.textSecondary)
 
             Text(subtitle)

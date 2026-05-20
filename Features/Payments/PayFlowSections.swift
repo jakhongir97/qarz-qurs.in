@@ -36,7 +36,7 @@ struct PayFlowScreen: View {
                 ChatBackground()
 
                 ScrollView {
-                    VStack(spacing: 20) {
+                    VStack(spacing: AppSpacing.large) {
                         PayFlowHeroCard(
                             colorScheme: colorScheme,
                             isNothingToPayState: isNothingToPayState,
@@ -103,8 +103,9 @@ struct PayFlowScreen: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
-                    .padding(24)
-                    .padding(.bottom, 110)
+                    .padding(.horizontal, AppSpacing.xLarge)
+                    .padding(.top, AppSpacing.medium)
+                    .padding(.bottom, 96)
                 }
             }
             .navigationTitle("title_send_payment".localized)
@@ -148,18 +149,18 @@ private struct PayFlowExecutionResultCard: View {
         let palette = ChatPalette(colorScheme: colorScheme)
         let requests = execution.cashPaymentRequests ?? []
 
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: AppSpacing.medium) {
+            HStack(spacing: AppSpacing.medium) {
                 Image(systemName: requests.isEmpty ? "checkmark.circle.fill" : "clock.badge.checkmark")
                     .font(.system(size: 17, weight: .bold))
                     .foregroundStyle(requests.isEmpty ? AppColors.success : AppColors.warning)
 
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 3) {
                     Text(requests.isEmpty ? "Payment recorded" : "Cash confirmation pending")
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(.primary)
                     Text(requests.isEmpty ? "The backend accepted this payment." : "The receiver must confirm before the ledger is settled.")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 12, weight: .regular))
                         .foregroundStyle(palette.textSecondary)
                 }
 
@@ -167,17 +168,15 @@ private struct PayFlowExecutionResultCard: View {
             }
 
             if !requests.isEmpty {
-                VStack(spacing: 8) {
+                VStack(spacing: AppSpacing.small) {
                     ForEach(requests) { request in
                         HStack {
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: 4) {
                                 Text("Request #\(request.id)")
-                                    .font(.system(size: 13, weight: .bold))
+                                    .font(.system(size: 13, weight: .semibold))
                                     .foregroundStyle(.primary)
                                 if let status = request.status {
-                                    Text(status.uppercased())
-                                        .font(.system(size: 11, weight: .semibold))
-                                        .foregroundStyle(palette.textSecondary)
+                                    AppStatusPill(status, systemImage: "clock", tint: palette.textSecondary)
                                 }
                             }
                             Spacer()
@@ -187,13 +186,12 @@ private struct PayFlowExecutionResultCard: View {
                                     .foregroundStyle(.primary)
                             }
                         }
-                        .padding(12)
-                        .background(palette.surfaceAlt)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .padding(AppSpacing.medium)
+                        .appSurface(cornerRadius: AppRadius.small, shadow: .none, fill: palette.surfaceAlt)
 
                         let actions = cashActions(for: request)
                         if !actions.isEmpty {
-                            HStack(spacing: 8) {
+                            HStack(spacing: AppSpacing.small) {
                                 ForEach(actions, id: \.title) { action in
                                     Button(action.title) {
                                         action.handler(request.id)
@@ -207,8 +205,8 @@ private struct PayFlowExecutionResultCard: View {
                 }
             }
         }
-        .padding(16)
-        .chatCardStyle(cornerRadius: 18)
+        .padding(AppSpacing.large)
+        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
     }
 
     private func cashActions(for request: CashPaymentRequest) -> [CashRequestAction] {
@@ -254,7 +252,7 @@ private struct PayFlowDetailsStageContent: View {
     let amountText: (Int) -> String
 
     var body: some View {
-        VStack(spacing: 20) {
+        VStack(spacing: AppSpacing.large) {
             PayFlowAmountCard(
                 colorScheme: colorScheme,
                 amountText: $form.amountText,
@@ -308,7 +306,7 @@ private struct PayFlowReviewStageContent: View {
     let allocationLabel: (PayAllocation) -> String
 
     var body: some View {
-        VStack(spacing: 20) {
+        VStack(spacing: AppSpacing.large) {
             PayFlowReviewSummaryCard(
                 colorScheme: colorScheme,
                 modeTitle: mode == .all ? "mode_all".localized : "mode_target".localized,
@@ -342,8 +340,8 @@ private struct PayFlowModeDescriptionCard: View {
             .font(.system(size: 12, weight: .medium))
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .chatCardStyle(cornerRadius: 14)
+            .padding(AppSpacing.medium)
+            .appSurface(cornerRadius: AppRadius.medium, shadow: .none)
     }
 }
 
@@ -353,21 +351,21 @@ private struct PayFlowNothingToPayCard: View {
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        HStack(spacing: 10) {
+        HStack(spacing: AppSpacing.medium) {
             Image(systemName: "checkmark.seal.fill")
                 .font(.system(size: 16, weight: .bold))
                 .foregroundStyle(AppColors.success)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text("payment_already_paid_title".localized)
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(.primary)
                 Text("payment_already_paid_subtitle".localized)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: 12, weight: .regular))
                     .foregroundStyle(palette.textSecondary)
             }
             Spacer(minLength: 8)
         }
-        .padding(14)
-        .chatCardStyle(cornerRadius: 16)
+        .padding(AppSpacing.large)
+        .appSurface(cornerRadius: AppRadius.medium, shadow: .none, fill: palette.surfaceAlt)
     }
 }

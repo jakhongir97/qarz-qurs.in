@@ -208,7 +208,7 @@
 "incoming" = "Incoming";
 "outgoing" = "Outgoing";
 "paid_format" = "Paid %@ of %@";
-"total_balance" = "TOTAL BALANCE";
+"total_balance" = "Total balance";
 "home_balance_by_currency" = "By currency: %@";
 "home_balance_overall_converted" = "Overall (converted): %@";
 "home_receive_count" = "Receive %d";
@@ -558,6 +558,8 @@
 
 // MARK: - Chats
 "message" = "Message";
+"new_chat_accessibility" = "New chat";
+"send_message_accessibility" = "Send message";
 "review" = "Review";
 "label_amount" = "Amount";
 "label_type" = "Type";
@@ -577,25 +579,25 @@
 "status_creating" = "Creating...";
 "button_create" = "Create";
 "not_selected" = "Not selected";
-"money_chats_title" = "Money Chats";
+"money_chats_title" = "Money chats";
 "start_chat_hint" = "Start with a direct chat or create a group.";
 "chats_status_format" = "%d active chats • %d need attention";
-"all_settled" = "All Settled";
-"open_chats_count" = "%d Open";
+"all_settled" = "All settled";
+"open_chats_count" = "%d open";
 "section_direct_messages" = "Direct Messages";
 "direct_messages_subtitle" = "One-on-one settlements";
 "loading_direct_chats" = "Loading direct chats...";
 "no_direct_chats" = "No direct chats yet";
 "start_chat_desc" = "Start a money conversation with a contact.";
 "start_chat_button" = "Start Chat";
-"type_pair" = "PAIR";
+"type_pair" = "Pair";
 "section_group_chats" = "Group Chats";
 "group_chats_subtitle" = "Shared expenses and debts";
 "loading_group_chats" = "Loading group chats...";
 "no_groups_yet" = "No groups yet";
 "create_group_desc" = "Create a group to start money conversations.";
 "create_group_button" = "Create Group";
-"type_group" = "GROUP";
+"type_group" = "Group";
 "chats_title" = "Chats";
 "new_direct_chat" = "New Direct Chat";
 "new_group_chat" = "New Group Chat";
@@ -630,10 +632,10 @@
 "delete_account" = "Delete Account";
 "profile_title" = "Profile";
 "theme_title" = "Theme";
-"theme_classic" = "Classic";
+"theme_classic" = "Clean";
 "theme_colorful" = "Color";
 "theme_pulse" = "Atelier";
-"theme_classic_subtitle" = "Original black and white style";
+"theme_classic_subtitle" = "Minimal light surfaces with crisp contrast";
 "theme_colorful_subtitle" = "Rich money colors and softer surfaces";
 "theme_pulse_subtitle" = "Flat ink, cobalt, mineral green, and ember accents";
 "appearance_title" = "Appearance";
@@ -694,7 +696,7 @@
 "label_pay_mode" = "PAY MODE";
 "mode_all" = "All";
 "mode_target" = "Target";
-"label_target" = "TARGET";
+"label_target" = "Target";
 "type_debt" = "Debt";
 "type_expense" = "Expense";
 "type_bundle" = "Bundle";
@@ -732,7 +734,7 @@
 "loading_users" = "Loading users...";
 
 // MARK: - Pay Flow & Bundles
-"title_preview" = "PREVIEW";
+"title_preview" = "Preview";
 "label_allocated" = "Allocated";
 "label_left" = "Left";
 "error_select_target" = "Select a valid target";

@@ -4,6 +4,7 @@ DerivedData/
 build/
 output/
 tmp/
+DesignScreenshots/
 *.xcresult
 *.xcuserstate
 xcuserdata/

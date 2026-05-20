@@ -10,7 +10,7 @@ struct GroupDetailContent: View {
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        VStack(spacing: 16) {
+        VStack(spacing: AppSpacing.xLarge) {
             GroupProfileHeaderCard(snapshot: snapshot)
 
             if isRefreshing {
@@ -51,28 +51,35 @@ struct GroupDetailContent: View {
             )
 
             if members.isEmpty {
-                VStack(spacing: 10) {
+                VStack(spacing: AppSpacing.small) {
                     Image(systemName: "person.3")
-                        .font(.system(size: 22, weight: .bold))
+                        .font(.system(size: 20, weight: .semibold))
                         .foregroundStyle(palette.textSecondary)
                     Text("label_no_members".localized)
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(.primary)
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 24)
-                .chatCardStyle(cornerRadius: 20)
+                .padding(.vertical, AppSpacing.xxLarge)
+                .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
             } else {
-                LazyVStack(spacing: 10) {
-                    ForEach(members) { member in
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(members.enumerated()), id: \.element.id) { index, member in
                         GroupProfileMemberRow(member: member)
+
+                        if index < members.count - 1 {
+                            Divider()
+                                .padding(.leading, 64)
+                                .padding(.trailing, AppSpacing.medium)
+                        }
                     }
                 }
+                .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 14)
-        .padding(.bottom, 24)
+        .padding(.horizontal, AppSpacing.large)
+        .padding(.top, AppSpacing.medium)
+        .padding(.bottom, AppSpacing.xxLarge)
     }
 
     private func netTone(for netAmountMinorUnits: Int) -> MoneyChatContextTone {
@@ -97,7 +104,7 @@ private struct GroupProfileStatusCard: View {
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        HStack(alignment: .center, spacing: 10) {
+        HStack(alignment: .center, spacing: AppSpacing.small) {
             if showsProgress {
                 ProgressView()
                     .tint(tint)
@@ -112,13 +119,13 @@ private struct GroupProfileStatusCard: View {
                 .foregroundStyle(.primary)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(12)
-        .background(palette.surfaceAlt)
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(palette.border, lineWidth: 1)
+        .padding(AppSpacing.medium)
+        .appSurface(
+            cornerRadius: AppRadius.medium,
+            shadow: .none,
+            fill: palette.surfaceAlt,
+            border: palette.border
         )
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
 
@@ -129,23 +136,23 @@ private struct GroupProfileHeaderCard: View {
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .top, spacing: AppSpacing.medium) {
             ZStack {
                 Circle()
                     .fill(palette.surfaceAlt)
-                    .frame(width: 56, height: 56)
+                    .frame(width: AppIconSize.control, height: AppIconSize.control)
                     .overlay(
                         Circle()
                             .stroke(palette.border, lineWidth: 1)
                     )
                 Text(snapshot.initials)
-                    .font(.system(size: 18, weight: .bold))
+                    .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(.primary)
             }
 
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(snapshot.title)
-                    .font(.system(size: 20, weight: .bold))
+                    .font(.system(size: 18, weight: .bold))
                     .foregroundStyle(.primary)
                     .lineLimit(2)
 
@@ -161,21 +168,14 @@ private struct GroupProfileHeaderCard: View {
 
             Spacer(minLength: 8)
 
-            Text(snapshot.statusText.uppercased())
-                .font(.system(size: 9, weight: .bold))
-                .tracking(1)
-                .foregroundStyle(snapshot.isArchived ? Color.secondary : AppColors.success)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 5)
-                .background(palette.surfaceAlt)
-                .clipShape(Capsule())
-                .overlay(
-                    Capsule()
-                        .stroke(palette.border, lineWidth: 1)
-                )
+            AppStatusPill(
+                snapshot.statusText,
+                systemImage: snapshot.isArchived ? "archivebox" : "checkmark.circle",
+                tint: snapshot.isArchived ? Color.secondary : AppColors.success
+            )
         }
-        .padding(16)
-        .chatCardStyle(cornerRadius: 22)
+        .padding(AppSpacing.large)
+        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
     }
 }
 
@@ -191,19 +191,22 @@ private struct GroupProfileStatGrid: View {
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+        LazyVGrid(
+            columns: [GridItem(.flexible(), spacing: AppSpacing.medium), GridItem(.flexible(), spacing: AppSpacing.medium)],
+            spacing: AppSpacing.medium
+        ) {
             ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(item.title)
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(palette.textSecondary)
                     Text(item.value)
-                        .font(.system(size: 18, weight: .bold))
+                        .font(.system(size: 17, weight: .bold))
                         .foregroundStyle(.primary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(12)
-                .chatCardStyle(cornerRadius: 16)
+                .padding(AppSpacing.medium)
+                .appSurface(cornerRadius: AppRadius.medium, shadow: .none)
             }
         }
     }
@@ -218,10 +221,10 @@ private struct GroupProfileOverviewCard: View {
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: AppSpacing.medium) {
             HStack {
                 Text("label_overview".localized)
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.primary)
                 Spacer()
             }
@@ -246,8 +249,8 @@ private struct GroupProfileOverviewCard: View {
                     .foregroundStyle(netTone.accent)
             }
         }
-        .padding(14)
-        .chatCardStyle(cornerRadius: 20)
+        .padding(AppSpacing.large)
+        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
     }
 }
 
@@ -258,14 +261,13 @@ private struct GroupProfileSectionHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
-                .font(.system(size: 17, weight: .bold))
+                .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(.primary)
             Text(subtitle)
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, 4)
     }
 }
 
@@ -277,10 +279,10 @@ private struct GroupProfileMemberRow: View {
         let palette = ChatPalette(colorScheme: colorScheme)
         let presentation = GroupMemberPresentation(member: member)
 
-        HStack(spacing: 12) {
+        HStack(spacing: AppSpacing.medium) {
             Circle()
                 .fill(palette.surfaceAlt)
-                .frame(width: 40, height: 40)
+                .frame(width: AppIconSize.medium, height: AppIconSize.medium)
                 .overlay(
                     Text(presentation.initials)
                         .font(.system(size: 13, weight: .bold))
@@ -298,26 +300,20 @@ private struct GroupProfileMemberRow: View {
 
             Spacer(minLength: 8)
 
-            VStack(alignment: .trailing, spacing: 4) {
-                Text(presentation.roleText)
-                    .font(.system(size: 9, weight: .bold))
-                    .tracking(1)
-                    .foregroundStyle(.primary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(palette.surfaceAlt)
-                    .clipShape(Capsule())
-                    .overlay(
-                        Capsule()
-                            .stroke(palette.border, lineWidth: 1)
-                    )
+            VStack(alignment: .trailing, spacing: 3) {
+                AppStatusPill(
+                    presentation.roleText,
+                    systemImage: presentation.roleText.localizedCaseInsensitiveContains("admin") ? "crown" : "person",
+                    tint: .primary
+                )
 
                 Text(presentation.statusText)
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(palette.textSecondary)
             }
         }
-        .padding(14)
-        .chatCardStyle(cornerRadius: 18)
+        .padding(.horizontal, AppSpacing.medium)
+        .padding(.vertical, AppSpacing.medium)
+        .contentShape(Rectangle())
     }
 }

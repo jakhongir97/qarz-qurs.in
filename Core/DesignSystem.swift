@@ -36,7 +36,7 @@ enum AppTheme: String, CaseIterable, Identifiable {
     var previewSwatches: [Color] {
         switch self {
         case .classic:
-            return [.black, .white, Color(hex: "737373")]
+            return [Color(hex: "111111"), Color(hex: "F3F4F6"), Color(hex: "FFCC00")]
         case .colorful:
             return [Color(hex: "0F766E"), Color(hex: "16A34A"), Color(hex: "E11D48")]
         case .pulse:
@@ -82,6 +82,100 @@ enum AppAppearance: String, CaseIterable, Identifiable {
         case .light: return .light
         case .dark: return .dark
         }
+    }
+}
+
+enum AppRadius {
+    static let small: CGFloat = 12
+    static let medium: CGFloat = 16
+    static let large: CGFloat = 20
+    static let xLarge: CGFloat = 24
+}
+
+enum AppSpacing {
+    static let xSmall: CGFloat = 6
+    static let small: CGFloat = 8
+    static let medium: CGFloat = 12
+    static let large: CGFloat = 16
+    static let xLarge: CGFloat = 20
+    static let xxLarge: CGFloat = 24
+}
+
+enum AppIconSize {
+    static let small: CGFloat = 32
+    static let medium: CGFloat = 40
+    static let control: CGFloat = 44
+    static let large: CGFloat = 56
+}
+
+struct AppShadowMetrics {
+    let opacity: Double
+    let radius: CGFloat
+    let x: CGFloat
+    let y: CGFloat
+}
+
+enum AppSurfaceShadow {
+    case none
+    case subtle
+    case raised
+    case modal
+
+    func metrics(for colorScheme: ColorScheme) -> AppShadowMetrics {
+        switch self {
+        case .none:
+            return AppShadowMetrics(opacity: 0, radius: 0, x: 0, y: 0)
+        case .subtle:
+            return AppShadowMetrics(
+                opacity: colorScheme == .dark ? 0.18 : 0.025,
+                radius: colorScheme == .dark ? 8 : 6,
+                x: 0,
+                y: 2
+            )
+        case .raised:
+            return AppShadowMetrics(
+                opacity: colorScheme == .dark ? 0.22 : 0.04,
+                radius: colorScheme == .dark ? 10 : 8,
+                x: 0,
+                y: 3
+            )
+        case .modal:
+            return AppShadowMetrics(
+                opacity: colorScheme == .dark ? 0.35 : 0.12,
+                radius: colorScheme == .dark ? 18 : 16,
+                x: 0,
+                y: 8
+            )
+        }
+    }
+}
+
+struct AppStatusPill: View {
+    let title: String
+    let systemImage: String?
+    let tint: Color
+
+    init(_ title: String, systemImage: String? = nil, tint: Color = .secondary) {
+        self.title = title
+        self.systemImage = systemImage
+        self.tint = tint
+    }
+
+    var body: some View {
+        Label {
+            Text(title.localizedCapitalized)
+        } icon: {
+            if let systemImage {
+                Image(systemName: systemImage)
+            }
+        }
+        .font(.system(size: 11, weight: .semibold))
+        .labelStyle(.titleAndIcon)
+        .foregroundStyle(tint)
+        .padding(.horizontal, AppSpacing.small)
+        .padding(.vertical, AppSpacing.xSmall)
+        .background(tint.opacity(0.09))
+        .clipShape(Capsule())
     }
 }
 
@@ -160,15 +254,13 @@ struct AppColors {
         currentTheme == .classic
     }
 
-    static var usesFlatSurfaces: Bool {
-        currentTheme == .pulse
-    }
+    static var usesFlatSurfaces: Bool { true }
 
     // Global foundations
     static var background: Color {
         themedColor(
-            classicLight: .white,
-            classicDark: .black,
+            classicLight: uiColor(0xF3F4F6),
+            classicDark: uiColor(0x080808),
             colorfulLight: uiColor(0xF7FAF8),
             colorfulDark: uiColor(0x050807),
             pulseLight: uiColor(0xF6F7F1),
@@ -178,8 +270,8 @@ struct AppColors {
 
     static var secondaryBackground: Color {
         themedColor(
-            classicLight: UIColor(white: 0.97, alpha: 1.0),
-            classicDark: UIColor(white: 0.04, alpha: 1.0),
+            classicLight: uiColor(0xF8F8F8),
+            classicDark: uiColor(0x111111),
             colorfulLight: uiColor(0xEEF4F1),
             colorfulDark: uiColor(0x0B100F),
             pulseLight: uiColor(0xEEF1EA),
@@ -189,8 +281,8 @@ struct AppColors {
 
     static var tertiaryBackground: Color {
         themedColor(
-            classicLight: UIColor(white: 0.94, alpha: 1.0),
-            classicDark: UIColor(white: 0.07, alpha: 1.0),
+            classicLight: uiColor(0xECEEF1),
+            classicDark: uiColor(0x1A1A1A),
             colorfulLight: uiColor(0xE5ECE9),
             colorfulDark: uiColor(0x151B19),
             pulseLight: uiColor(0xE3E9DE),
@@ -212,8 +304,8 @@ struct AppColors {
 
     static var textSecondary: Color {
         themedColor(
-            classicLight: UIColor.black.withAlphaComponent(0.62),
-            classicDark: UIColor.white.withAlphaComponent(0.72),
+            classicLight: UIColor.black.withAlphaComponent(0.58),
+            classicDark: UIColor.white.withAlphaComponent(0.68),
             colorfulLight: uiColor(0x52635D),
             colorfulDark: uiColor(0xB7C4BF),
             pulseLight: uiColor(0x596157),
@@ -282,8 +374,8 @@ struct AppColors {
 
     static var warning: Color {
         themedColor(
-            classicLight: uiColor(0xF59E0B),
-            classicDark: uiColor(0xFBBF24),
+            classicLight: uiColor(0xFFCC00),
+            classicDark: uiColor(0xFFD84D),
             colorfulLight: uiColor(0xD97706),
             colorfulDark: uiColor(0xFCD34D),
             pulseLight: uiColor(0xBE7A17),
@@ -335,12 +427,12 @@ struct AppColors {
         )
     }
 
-    // Money and content accents keep Classic monochrome while colorful themes feel alive.
-    static var moneyPositive: Color { isClassic ? primary : success }
-    static var moneyNegative: Color { isClassic ? primary : error }
+    // Money state colors stay semantic even in the clean theme.
+    static var moneyPositive: Color { success }
+    static var moneyNegative: Color { error }
     static var pairAccent: Color { isClassic ? primary : primary }
     static var groupAccent: Color { isClassic ? primary : info }
-    static var expenseAccent: Color { isClassic ? primary : warning }
+    static var expenseAccent: Color { warning }
     static var debtAccent: Color { primary }
     static var bundleAccent: Color { isClassic ? primary : success }
     static var consolidationAccent: Color { isClassic ? primary : info }
@@ -352,8 +444,8 @@ struct AppColors {
     // Theme-adaptive surfaces
     static var surface: Color {
         themedColor(
-            classicLight: UIColor.black.withAlphaComponent(0.035),
-            classicDark: UIColor.white.withAlphaComponent(0.055),
+            classicLight: .white,
+            classicDark: uiColor(0x151515),
             colorfulLight: .white,
             colorfulDark: uiColor(0x111816),
             pulseLight: .white,
@@ -363,8 +455,8 @@ struct AppColors {
 
     static var surfaceHighlight: Color {
         themedColor(
-            classicLight: UIColor.black.withAlphaComponent(0.055),
-            classicDark: UIColor.white.withAlphaComponent(0.095),
+            classicLight: uiColor(0xF1F2F4),
+            classicDark: uiColor(0x202020),
             colorfulLight: uiColor(0xE8F0ED),
             colorfulDark: uiColor(0x1A2421),
             pulseLight: uiColor(0xEEF1EA),
@@ -374,8 +466,8 @@ struct AppColors {
 
     static var border: Color {
         themedColor(
-            classicLight: UIColor.black.withAlphaComponent(0.10),
-            classicDark: UIColor.white.withAlphaComponent(0.16),
+            classicLight: uiColor(0xDDE1E7),
+            classicDark: UIColor.white.withAlphaComponent(0.12),
             colorfulLight: uiColor(0xC8D4CF),
             colorfulDark: uiColor(0x2A3834),
             pulseLight: uiColor(0xD2DACF),
@@ -387,10 +479,10 @@ struct AppColors {
         themedColor(
             classicLight: .clear,
             classicDark: .clear,
-            colorfulLight: uiColor(0x0F766E, alpha: 0.035),
-            colorfulDark: uiColor(0x5EEAD4, alpha: 0.05),
-            pulseLight: uiColor(0x3157D6, alpha: 0.02),
-            pulseDark: uiColor(0x9BAEFF, alpha: 0.025)
+            colorfulLight: .clear,
+            colorfulDark: .clear,
+            pulseLight: .clear,
+            pulseDark: .clear
         )
     }
 
@@ -416,7 +508,7 @@ struct AppColors {
         let normalizedIndex = abs(index) % 4
         switch currentTheme {
         case .classic:
-            return [primary, zinc500, zinc400, primary][normalizedIndex]
+            return [primary, warning, success, error][normalizedIndex]
         case .colorful:
             return [primary, success, warning, info][normalizedIndex]
         case .pulse:
@@ -525,6 +617,31 @@ struct AuthFlowBackground: View {
     }
 }
 
+struct AppSurfaceModifier: ViewModifier {
+    let cornerRadius: CGFloat
+    let shadow: AppSurfaceShadow
+    let fill: Color?
+    let border: Color?
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let shadowMetrics = shadow.metrics(for: colorScheme)
+
+        return content
+            .background(shape.fill(fill ?? palette.surface))
+            .overlay(shape.stroke(border ?? palette.border, lineWidth: 1))
+            .clipShape(shape)
+            .shadow(
+                color: Color.black.opacity(shadowMetrics.opacity),
+                radius: shadowMetrics.radius,
+                x: shadowMetrics.x,
+                y: shadowMetrics.y
+            )
+    }
+}
+
 struct ChatCardModifier: ViewModifier {
     let cornerRadius: CGFloat
     @Environment(\.colorScheme) private var colorScheme
@@ -532,20 +649,11 @@ struct ChatCardModifier: ViewModifier {
     func body(content: Content) -> some View {
         let palette = ChatPalette(colorScheme: colorScheme)
         return content
-            .background(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(palette.surface)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .stroke(palette.border, lineWidth: 1)
-            )
-            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .shadow(
-                color: Color.black.opacity(colorScheme == .dark ? 0.35 : 0.08),
-                radius: colorScheme == .dark ? 12 : 8,
-                x: 0,
-                y: 6
+            .appSurface(
+                cornerRadius: cornerRadius,
+                shadow: .raised,
+                fill: palette.surface,
+                border: palette.border
             )
     }
 }
@@ -574,6 +682,8 @@ struct LiquidCardModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         let palette = ChatPalette(colorScheme: colorScheme)
+        let shadowMetrics = AppSurfaceShadow.raised.metrics(for: colorScheme)
+
         content
             .background(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
@@ -600,10 +710,10 @@ struct LiquidCardModifier: ViewModifier {
             )
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
             .shadow(
-                color: Color.black.opacity(colorScheme == .dark ? 0.28 : 0.06),
-                radius: colorScheme == .dark ? 12 : 8,
-                x: 0,
-                y: 4
+                color: Color.black.opacity(shadowMetrics.opacity),
+                radius: shadowMetrics.radius,
+                x: shadowMetrics.x,
+                y: shadowMetrics.y
             )
     }
 }
@@ -613,37 +723,53 @@ struct AuthFlowCardModifier: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
 
     func body(content: Content) -> some View {
-        content
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let shadowMetrics = AppSurfaceShadow.raised.metrics(for: colorScheme)
+
+        return content
             .background(AuthFlowPalette.card)
             .overlay(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .stroke(AuthFlowPalette.cardFocus, lineWidth: 1)
+                shape.stroke(AuthFlowPalette.cardFocus, lineWidth: 1)
             )
-            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .clipShape(shape)
             .shadow(
-                color: Color.black.opacity(colorScheme == .dark ? 0.35 : 0.08),
-                radius: colorScheme == .dark ? 12 : 8,
-                x: 0,
-                y: colorScheme == .dark ? 7 : 4
+                color: Color.black.opacity(shadowMetrics.opacity),
+                radius: shadowMetrics.radius,
+                x: shadowMetrics.x,
+                y: shadowMetrics.y
             )
     }
 }
 
 extension View {
-    func appMinimumHitTarget(_ size: CGFloat = 44) -> some View {
+    func appSurface(
+        cornerRadius: CGFloat = AppRadius.medium,
+        shadow: AppSurfaceShadow = .subtle,
+        fill: Color? = nil,
+        border: Color? = nil
+    ) -> some View {
+        modifier(AppSurfaceModifier(
+            cornerRadius: cornerRadius,
+            shadow: shadow,
+            fill: fill,
+            border: border
+        ))
+    }
+
+    func appMinimumHitTarget(_ size: CGFloat = AppIconSize.control) -> some View {
         frame(minWidth: size, minHeight: size)
             .contentShape(Rectangle())
     }
 
-    func appToolbarIconStyle(size: CGFloat = 44, fill: Color? = nil) -> some View {
+    func appToolbarIconStyle(size: CGFloat = AppIconSize.control, fill: Color? = nil) -> some View {
         modifier(AppToolbarIconModifier(size: size, fill: fill))
     }
 
-    func appToolbarGlassIconStyle(size: CGFloat = 44) -> some View {
+    func appToolbarGlassIconStyle(size: CGFloat = AppIconSize.control) -> some View {
         modifier(AppToolbarGlassIconModifier(size: size))
     }
 
-    func authFlowCardStyle(cornerRadius: CGFloat = 18) -> some View {
+    func authFlowCardStyle(cornerRadius: CGFloat = AppRadius.medium) -> some View {
         modifier(AuthFlowCardModifier(cornerRadius: cornerRadius))
     }
 
@@ -651,11 +777,11 @@ extension View {
         background(AuthFlowBackground())
     }
 
-    func liquidCardStyle(accent: Color = .accentColor, cornerRadius: CGFloat = 18) -> some View {
+    func liquidCardStyle(accent: Color = .accentColor, cornerRadius: CGFloat = AppRadius.medium) -> some View {
         modifier(LiquidCardModifier(accent: accent, cornerRadius: cornerRadius))
     }
 
-    func chatCardStyle(cornerRadius: CGFloat = 18) -> some View {
+    func chatCardStyle(cornerRadius: CGFloat = AppRadius.medium) -> some View {
         modifier(ChatCardModifier(cornerRadius: cornerRadius))
     }
 

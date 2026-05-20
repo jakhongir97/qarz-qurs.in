@@ -8,27 +8,27 @@ struct PayFlowHeroCard: View {
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: AppSpacing.medium) {
+            HStack(spacing: AppSpacing.medium) {
                 ZStack {
                     Circle()
                         .fill(palette.surfaceAlt)
-                        .frame(width: 42, height: 42)
+                        .frame(width: AppIconSize.control, height: AppIconSize.control)
                         .overlay(
                             Circle()
                                 .stroke(palette.border, lineWidth: 1)
                         )
                     Image(systemName: isNothingToPayState ? "checkmark.seal.fill" : "arrow.up.right.circle.fill")
-                        .font(.system(size: 18, weight: .bold))
+                        .font(.system(size: 18, weight: .semibold))
                         .foregroundStyle(.primary)
                 }
 
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 3) {
                     Text("title_send_payment".localized)
-                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .font(.system(size: 19, weight: .semibold, design: .rounded))
                         .foregroundStyle(.primary)
                     Text(hasFixedTarget ? "desc_pay_mode_target".localized : "desc_pay_mode_all".localized)
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 12, weight: .regular))
                         .foregroundStyle(palette.textSecondary)
                 }
             }
@@ -45,15 +45,8 @@ struct PayFlowHeroCard: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(palette.surface)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .stroke(palette.border, lineWidth: 1)
-                )
-        )
+        .padding(AppSpacing.large)
+        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
     }
 }
 
@@ -69,19 +62,17 @@ struct PayFlowAmountCard: View {
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: AppSpacing.small) {
             Text(isAmountRequired ? "label_amount".localized : "label_amount_optional".localized)
-                .font(.system(size: 11, weight: .bold))
-                .tracking(1.5)
-                .foregroundStyle(palette.textSecondary)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.primary)
 
             TextField("0", text: $amountText)
-                .font(.system(size: 30, weight: .bold, design: .rounded))
+                .font(.system(size: 28, weight: .semibold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(.primary)
-                .padding(16)
-                .background(palette.surface)
-                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .padding(AppSpacing.large)
+                .appSurface(cornerRadius: AppRadius.medium, shadow: .none, fill: palette.surfaceAlt)
                 .keyboardType(.decimalPad)
                 .focused($isAmountFieldFocused)
 
@@ -91,8 +82,8 @@ struct PayFlowAmountCard: View {
                     .foregroundStyle(palette.textSecondary)
             }
         }
-        .padding(14)
-        .chatCardStyle(cornerRadius: 18)
+        .padding(AppSpacing.large)
+        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
         .onAppear {
             guard autoFocusAmountField else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
@@ -112,13 +103,10 @@ struct PayFlowPreferencesCard: View {
     let availableExecutionChannels: [PayExecutionChannel]
 
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-
-        VStack(alignment: .leading, spacing: 12) {
-            Text("section_preferences".localized.uppercased())
-                .font(.system(size: 11, weight: .bold))
-                .tracking(1.5)
-                .foregroundStyle(palette.textSecondary)
+        VStack(alignment: .leading, spacing: AppSpacing.medium) {
+            Text("section_preferences".localized)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.primary)
 
             PayFlowMenuPreferenceRow(
                 colorScheme: colorScheme,
@@ -170,8 +158,8 @@ struct PayFlowPreferencesCard: View {
                 .pickerStyle(.menu)
             }
         }
-        .padding(14)
-        .chatCardStyle(cornerRadius: 18)
+        .padding(AppSpacing.large)
+        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
     }
 }
 
@@ -182,23 +170,22 @@ struct PayFlowModeCard: View {
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: AppSpacing.medium) {
             Text("label_pay_mode".localized)
-                .font(.system(size: 11, weight: .bold))
-                .tracking(1.5)
-                .foregroundStyle(palette.textSecondary)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.primary)
 
             Picker("label_mode".localized, selection: $mode) {
                 Text("mode_all".localized).tag(PayMode.all)
                 Text("mode_target".localized).tag(PayMode.target)
             }
             .pickerStyle(.segmented)
-            .padding(4)
+            .padding(3)
             .background(palette.surfaceAlt)
-            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .clipShape(RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
         }
-        .padding(14)
-        .chatCardStyle(cornerRadius: 18)
+        .padding(AppSpacing.large)
+        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
     }
 }
 
@@ -215,11 +202,10 @@ struct PayFlowTargetCard: View {
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: AppSpacing.medium) {
             Text("label_target".localized)
-                .font(.system(size: 11, weight: .bold))
-                .tracking(1.5)
-                .foregroundStyle(palette.textSecondary)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.primary)
 
             Picker("label_type".localized, selection: $targetType) {
                 Text("type_debt".localized).tag(ObligationSourceType.debt)
@@ -228,9 +214,9 @@ struct PayFlowTargetCard: View {
                 Text("Consolidation").tag(ObligationSourceType.consolidation)
             }
             .pickerStyle(.segmented)
-            .padding(4)
+            .padding(3)
             .background(palette.surfaceAlt)
-            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .clipShape(RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
 
             PayFlowTargetContent(
                 palette: palette,
@@ -248,8 +234,8 @@ struct PayFlowTargetCard: View {
                     .foregroundStyle(AppColors.error)
             }
         }
-        .padding(14)
-        .chatCardStyle(cornerRadius: 18)
+        .padding(AppSpacing.large)
+        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
     }
 }
 
@@ -269,9 +255,7 @@ private struct PayFlowMenuPreferenceRow<Content: View>: View {
     }
 
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-
-        VStack(spacing: 0) {
+        VStack(spacing: AppSpacing.small) {
             HStack {
                 Text(title)
                     .font(.system(size: 13, weight: .semibold))
@@ -279,9 +263,7 @@ private struct PayFlowMenuPreferenceRow<Content: View>: View {
                 Spacer()
                 content
             }
-
-            Divider()
-                .overlay(palette.border)
+            .frame(minHeight: 36)
         }
     }
 }
@@ -304,19 +286,17 @@ private struct PayFlowTargetContent: View {
                     .foregroundStyle(palette.textSecondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .background(palette.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(AppSpacing.medium)
+            .appSurface(cornerRadius: AppRadius.small, shadow: .none, fill: palette.surfaceAlt)
         } else if filteredTargetOptions.isEmpty {
             Text("no_pay_items".localized)
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(palette.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(12)
-                .background(palette.surface)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .padding(AppSpacing.medium)
+                .appSurface(cornerRadius: AppRadius.small, shadow: .none, fill: palette.surfaceAlt)
         } else {
-            VStack(spacing: 10) {
+            VStack(spacing: AppSpacing.small) {
                 ForEach(filteredTargetOptions) { option in
                     PayFlowTargetOptionButton(
                         option: option,
@@ -369,13 +349,16 @@ private struct PayFlowTargetOptionButton: View {
                         .foregroundStyle(isSelected ? AppColors.primary : palette.textSecondary)
                 }
             }
-            .padding(12)
-            .background(palette.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(AppSpacing.medium)
+            .background(
+                RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                    .fill(isSelected ? AppColors.primary.opacity(0.08) : palette.surfaceAlt)
+            )
             .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
                     .stroke(isSelected ? AppColors.primary : palette.border, lineWidth: 1)
             )
+            .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
         }
         .buttonStyle(.plain)
     }

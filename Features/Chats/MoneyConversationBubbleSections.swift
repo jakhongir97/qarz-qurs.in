@@ -99,13 +99,12 @@ struct MoneyChatBubbleCard: View {
         VStack(alignment: isOutgoing ? .trailing : .leading, spacing: 5) {
             if let senderLabel, !isOutgoing {
                 Text(senderLabel)
-                    .font(.system(size: 9, weight: .bold))
-                    .tracking(1.1)
+                    .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(colors.palette.textSecondary)
                     .padding(.horizontal, 6)
             }
 
-            VStack(alignment: .leading, spacing: 9) {
+            VStack(alignment: .leading, spacing: AppSpacing.small) {
                 if badge != nil || status != nil {
                     MoneyChatBubbleChipRow(
                         badge: badge,
@@ -119,7 +118,7 @@ struct MoneyChatBubbleCard: View {
                     .foregroundStyle(colors.contentPrimary)
 
                 Text(amount)
-                    .font(.system(size: 20, weight: .black))
+                    .font(.system(size: 18, weight: .bold))
                     .monospacedDigit()
                     .foregroundStyle(colors.amount)
 
@@ -155,19 +154,13 @@ struct MoneyChatBubbleCard: View {
                         .foregroundStyle(colors.contentTertiary)
                 }
             }
-            .padding(.horizontal, 13)
-            .padding(.vertical, 12)
-            .background(colors.bubbleFill)
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(colors.bubbleBorder, lineWidth: 1)
-            )
-            .shadow(
-                color: Color.black.opacity(colors.colorScheme == .dark ? 0.24 : 0.05),
-                radius: colors.colorScheme == .dark ? 12 : 8,
-                x: 0,
-                y: 4
+            .padding(.horizontal, AppSpacing.medium)
+            .padding(.vertical, AppSpacing.medium)
+            .appSurface(
+                cornerRadius: AppRadius.large,
+                shadow: .subtle,
+                fill: colors.bubbleFill,
+                border: colors.bubbleBorder
             )
         }
     }
@@ -198,9 +191,8 @@ private struct MoneyChatBubbleChip: View {
     let colors: MoneyChatBubbleColors
 
     var body: some View {
-        Text(title)
-            .font(.system(size: 9, weight: .bold))
-            .tracking(1.1)
+        Text(displayTitle)
+            .font(.system(size: 10, weight: .semibold))
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .foregroundStyle(colors.chipText)
@@ -210,6 +202,10 @@ private struct MoneyChatBubbleChip: View {
                     .stroke(colors.palette.border, lineWidth: 0.8)
             )
             .clipShape(Capsule())
+    }
+
+    private var displayTitle: String {
+        title.localizedCapitalized
     }
 }
 

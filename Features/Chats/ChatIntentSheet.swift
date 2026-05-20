@@ -72,46 +72,57 @@ struct ChatIntentSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                ChatIntentReviewSection(
-                    intent: $intent,
-                    members: members,
-                    currencyOptions: currencyOptions,
-                    amountBinding: amountBinding
-                )
+            ZStack {
+                ChatBackground()
 
-                ChatIntentPeopleSection(
-                    intentType: intent.type,
-                    nonCurrentMembers: nonCurrentMembers,
-                    memberOptions: memberOptions,
-                    debtParticipantOptions: debtParticipantOptions,
-                    selectionBinding: selectionBinding,
-                    borrowerLabel: borrowerLabel,
-                    counterpartyLabel: counterpartyLabel,
-                    participantBinding: participantBinding(for:)
-                )
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: AppSpacing.large) {
+                        ChatIntentReviewSection(
+                            intent: $intent,
+                            members: members,
+                            currencyOptions: currencyOptions,
+                            amountBinding: amountBinding
+                        )
 
-                if intent.debtSplitType == .custom && !customAmountParticipantOptions.isEmpty {
-                    ChatIntentCustomAmountsSection(
-                        options: customAmountParticipantOptions,
-                        showsExpenseTotalError: intent.type == .expense && !expenseCustomShareTotalMatches,
-                        customAmountBinding: customAmountBinding(for:)
-                    )
+                        ChatIntentPeopleSection(
+                            intentType: intent.type,
+                            nonCurrentMembers: nonCurrentMembers,
+                            memberOptions: memberOptions,
+                            debtParticipantOptions: debtParticipantOptions,
+                            selectionBinding: selectionBinding,
+                            borrowerLabel: borrowerLabel,
+                            counterpartyLabel: counterpartyLabel,
+                            participantBinding: participantBinding(for:)
+                        )
+
+                        if intent.debtSplitType == .custom && !customAmountParticipantOptions.isEmpty {
+                            ChatIntentCustomAmountsSection(
+                                options: customAmountParticipantOptions,
+                                showsExpenseTotalError: intent.type == .expense && !expenseCustomShareTotalMatches,
+                                customAmountBinding: customAmountBinding(for:)
+                            )
+                        }
+
+                        ChatIntentOriginalMessageSection(rawText: intent.rawText)
+                    }
+                    .padding(AppSpacing.large)
+                    .padding(.bottom, 84)
                 }
-
-                ChatIntentOriginalMessageSection(rawText: intent.rawText)
             }
-            .scrollContentBackground(.hidden)
-            .background(ChatBackground())
             .navigationTitle("review_draft_title".localized)
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                ChatIntentSheetBottomBar(
+                    isSubmitting: isSubmitting,
+                    canSubmit: canSubmit,
+                    onConfirm: onConfirm
+                )
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("cancel".localized, action: onCancel)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(isSubmitting ? "status_creating".localized : "button_create".localized, action: onConfirm)
-                        .disabled(!canSubmit || isSubmitting)
+                        .foregroundStyle(.secondary)
                 }
             }
             .onAppear(perform: handleAppear)
@@ -123,6 +134,45 @@ struct ChatIntentSheet: View {
             .onChange(of: intent.amount) { _ in handleCustomAmountsChange() }
             .onChange(of: supportedCurrencyCodesStorage) { _ in handleSupportedCurrenciesChange() }
             .onChange(of: intent.currency) { newValue in handleCurrencyChange(newValue) }
+        }
+    }
+
+    private struct ChatIntentSheetBottomBar: View {
+        let isSubmitting: Bool
+        let canSubmit: Bool
+        let onConfirm: () -> Void
+        @Environment(\.colorScheme) private var colorScheme
+
+        var body: some View {
+            let palette = ChatPalette(colorScheme: colorScheme)
+
+            Button(action: onConfirm) {
+                HStack(spacing: AppSpacing.small) {
+                    if isSubmitting {
+                        ProgressView()
+                            .tint(AppColors.background)
+                    }
+                    Text(isSubmitting ? "status_creating".localized : "button_create".localized)
+                        .font(.system(size: 15, weight: .semibold))
+                }
+                .foregroundStyle(AppColors.background)
+                .frame(maxWidth: .infinity)
+                .frame(height: 48)
+                .background(AppColors.primary)
+                .clipShape(RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
+            }
+            .disabled(!canSubmit || isSubmitting)
+            .opacity((!canSubmit || isSubmitting) ? 0.55 : 1)
+            .padding(.horizontal, AppSpacing.large)
+            .padding(.vertical, AppSpacing.small)
+            .background(
+                palette.background
+                    .overlay(alignment: .top) {
+                        Rectangle()
+                            .fill(palette.border.opacity(0.9))
+                            .frame(height: 1)
+                    }
+            )
         }
     }
 

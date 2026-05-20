@@ -73,9 +73,9 @@ struct MoneyChatComposer: View {
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        VStack(spacing: 8) {
+        VStack(spacing: AppSpacing.small) {
             if let suggestion, trimmed.isEmpty {
-                HStack(spacing: 6) {
+                HStack(spacing: AppSpacing.xSmall) {
                     Image(systemName: "sparkles")
                         .font(.system(size: 10, weight: .bold))
                     Text(suggestion)
@@ -84,18 +84,19 @@ struct MoneyChatComposer: View {
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(palette.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 10)
+                .padding(.horizontal, AppSpacing.small)
                 .padding(.vertical, 6)
             }
 
-            HStack(spacing: 12) {
+            HStack(spacing: AppSpacing.small) {
                 if menuActions.count == 1, let action = menuActions.first {
                     Button(action: action.action) {
                         Image(systemName: "plus")
-                            .font(.system(size: 16, weight: .bold))
+                            .font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(.primary)
-                            .appToolbarIconStyle(size: 44, fill: palette.surfaceAlt)
+                            .appToolbarIconStyle(size: AppIconSize.medium, fill: palette.surfaceAlt)
                     }
+                    .accessibilityLabel(action.title)
                 } else {
                     Menu {
                         ForEach(menuActions) { item in
@@ -105,17 +106,18 @@ struct MoneyChatComposer: View {
                         }
                     } label: {
                         Image(systemName: "plus")
-                            .font(.system(size: 16, weight: .bold))
+                            .font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(.primary)
-                            .appToolbarIconStyle(size: 44, fill: palette.surfaceAlt)
+                            .appToolbarIconStyle(size: AppIconSize.medium, fill: palette.surfaceAlt)
                     }
+                    .accessibilityLabel("new_chat_accessibility".localized)
                 }
 
                 ZStack(alignment: .leading) {
                     if text.isEmpty {
                         Text("message".localized)
                             .font(.caption)
-                            .fontWeight(.bold)
+                            .fontWeight(.semibold)
                             .foregroundStyle(Color.secondary)
                     }
 
@@ -134,24 +136,25 @@ struct MoneyChatComposer: View {
 
                 Button(action: onSend) {
                     Image(systemName: "arrow.up")
-                        .font(.system(size: 15, weight: .black))
+                        .font(.system(size: 15, weight: .bold))
                         .foregroundStyle(AppColors.background)
-                        .appToolbarIconStyle(size: 44, fill: AppColors.primary)
+                        .appToolbarIconStyle(size: AppIconSize.medium, fill: AppColors.primary)
                 }
                 .disabled(trimmed.isEmpty)
                 .opacity(trimmed.isEmpty ? 0.5 : 1)
+                .accessibilityLabel("send_message_accessibility".localized)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
+            .padding(.horizontal, AppSpacing.small)
+            .padding(.vertical, AppSpacing.small)
             .background(palette.composerFill)
-            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: AppRadius.xLarge, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 26, style: .continuous)
+                RoundedRectangle(cornerRadius: AppRadius.xLarge, style: .continuous)
                     .stroke(palette.composerStroke, lineWidth: 1)
             )
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
+        .padding(.horizontal, AppSpacing.large)
+        .padding(.vertical, AppSpacing.small)
         .background(Color.clear)
         .onAppear {
             guard autoFocusTextField else { return }

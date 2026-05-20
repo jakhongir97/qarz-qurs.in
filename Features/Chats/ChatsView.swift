@@ -84,7 +84,7 @@ struct ChatsView: View {
             ChatBackground()
 
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 20) {
+                VStack(spacing: AppSpacing.xLarge) {
                     ChatsOverviewCard(
                         title: "money_chats_title".localized,
                         subtitle: overviewSubtitle,
@@ -124,9 +124,9 @@ struct ChatsView: View {
                         emptyAction: presentCreateGroup
                     )
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 14)
-                .padding(.bottom, 24)
+                .padding(.horizontal, AppSpacing.large)
+                .padding(.top, AppSpacing.medium)
+                .padding(.bottom, AppSpacing.xxLarge)
             }
         }
         .navigationTitle("chats_title".localized)
@@ -153,7 +153,7 @@ struct ChatsView: View {
                         .appToolbarGlassIconStyle()
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("create_group_button".localized)
+                .accessibilityLabel("new_chat_accessibility".localized)
             }
         }
         .navigationDestination(isPresented: $showCreateGroup) {

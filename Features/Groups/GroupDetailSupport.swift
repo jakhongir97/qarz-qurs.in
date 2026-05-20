@@ -95,7 +95,7 @@ struct GroupMemberPresentation {
         self.displayName = displayName
         initials = Self.initials(from: displayName)
         userIdText = String(format: "label_user_id".localized, member.userId)
-        roleText = member.role.title.uppercased()
+        roleText = member.role.title
         statusText = Self.statusText(for: member.status)
     }
 

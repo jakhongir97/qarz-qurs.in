@@ -20,40 +20,42 @@ struct HomeHeroBalanceSection: View {
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        VStack(spacing: 16) {
-            HStack {
-                Label {
-                    Text("total_balance".localized.uppercased())
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(palette.textSecondary)
-                } icon: {
-                    Image(systemName: "wallet.pass.fill")
-                        .font(.system(size: 12, weight: .bold))
+        VStack(alignment: .leading, spacing: AppSpacing.medium) {
+            HStack(alignment: .top, spacing: AppSpacing.medium) {
+                VStack(alignment: .leading, spacing: AppSpacing.small) {
+                    Label {
+                        Text("total_balance".localized)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(palette.textSecondary)
+                    } icon: {
+                        Image(systemName: "wallet.pass")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(balanceAccent)
+                    }
+
+                    Text(totalBalanceText)
+                        .font(.system(size: 36, weight: .bold, design: .rounded))
                         .foregroundStyle(balanceAccent)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+
+                    if let totalBalanceSecondaryText, !totalBalanceSecondaryText.isEmpty {
+                        Text(totalBalanceSecondaryText)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(palette.textSecondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
                 }
 
                 Spacer(minLength: 0)
 
-                Image(systemName: "chart.line.uptrend.xyaxis")
-                    .font(.system(size: 16, weight: .bold))
+                Image(systemName: "chart.bar.xaxis")
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(balanceAccent)
-                    .frame(width: 34, height: 34)
-                    .background(balanceAccent.opacity(colorScheme == .dark ? 0.18 : 0.12))
+                    .frame(width: AppIconSize.medium, height: AppIconSize.medium)
+                    .background(balanceAccent.opacity(colorScheme == .dark ? 0.16 : 0.10))
                     .clipShape(Circle())
-            }
-
-            Text(totalBalanceText)
-                .font(.system(size: 50, weight: .heavy, design: .rounded))
-                .foregroundStyle(balanceAccent)
-                .lineLimit(1)
-                .minimumScaleFactor(0.72)
-
-            if let totalBalanceSecondaryText, !totalBalanceSecondaryText.isEmpty {
-                Text(totalBalanceSecondaryText)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(palette.textSecondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
             }
 
             HStack(spacing: 8) {
@@ -69,38 +71,13 @@ struct HomeHeroBalanceSection: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 24)
-        .padding(.horizontal, 18)
-        .background(
-            RoundedRectangle(cornerRadius: 34, style: .continuous)
-                .fill(palette.surface)
-                .overlay {
-                    if !AppColors.usesFlatSurfaces {
-                        RoundedRectangle(cornerRadius: 34, style: .continuous)
-                            .fill(
-                                LinearGradient(
-                                    colors: [
-                                        Color.clear,
-                                        balanceAccent.opacity(colorScheme == .dark ? 0.15 : 0.08)
-                                    ],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
-                    }
-                }
+        .padding(AppSpacing.large)
+        .appSurface(
+            cornerRadius: AppRadius.large,
+            shadow: .subtle,
+            fill: palette.surface,
+            border: palette.border
         )
-        .clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 34, style: .continuous)
-                .stroke(palette.border, lineWidth: 1)
-        )
-        .overlay(alignment: .top) {
-            Capsule()
-                .fill(balanceAccent)
-                .frame(width: 82, height: 4)
-                .padding(.top, 0)
-        }
     }
 }
 
@@ -113,7 +90,7 @@ struct HomeFrequentContactsSection: View {
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: AppSpacing.medium) {
             HomeSectionLabel(title: "section_direct_messages".localized)
 
             if isLoading && contacts.isEmpty {
@@ -126,7 +103,7 @@ struct HomeFrequentContactsSection: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(14)
-                .chatCardStyle(cornerRadius: 22)
+                .appSurface(cornerRadius: AppRadius.medium, shadow: .subtle)
             } else if let errorMessage, contacts.isEmpty {
                 HomeStatusCard(
                     icon: "exclamationmark.triangle.fill",
@@ -139,10 +116,10 @@ struct HomeFrequentContactsSection: View {
                     .foregroundStyle(palette.textSecondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(14)
-                    .chatCardStyle(cornerRadius: 22)
+                    .appSurface(cornerRadius: AppRadius.medium, shadow: .subtle)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: 12) {
+                    LazyHStack(alignment: .top, spacing: AppSpacing.large) {
                         ForEach(contacts) { contact in
                             NavigationLink(destination: PairChatView(pairId: contact.pairId)) {
                                 HomeContactBubble(
@@ -168,9 +145,9 @@ struct HomeBalanceBentoSection: View {
     let paySummaryText: String
 
     var body: some View {
-        let columns = Array(repeating: GridItem(.flexible(), spacing: 12), count: 2)
+        let columns = Array(repeating: GridItem(.flexible(), spacing: AppSpacing.medium), count: 2)
 
-        return LazyVGrid(columns: columns, spacing: 12) {
+        return LazyVGrid(columns: columns, spacing: AppSpacing.medium) {
             NavigationLink(destination: BalanceListView(type: .receive)) {
                 HomeBentoCard(
                     icon: "arrow.down.left",
@@ -204,15 +181,14 @@ struct HomeRecentActivitiesSection: View {
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: AppSpacing.medium) {
             HStack {
                 HomeSectionLabel(title: "recent_activity".localized)
                 Spacer()
 
                 NavigationLink(destination: ActivityView()) {
-                    Text("view_all".localized.uppercased())
-                        .font(.system(size: 10, weight: .bold))
-                        .tracking(1.1)
+                    Text("view_all".localized)
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(palette.textSecondary)
                 }
             }
@@ -222,7 +198,7 @@ struct HomeRecentActivitiesSection: View {
                     .tint(.primary)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 22)
-                    .chatCardStyle(cornerRadius: 22)
+                    .appSurface(cornerRadius: AppRadius.medium, shadow: .subtle)
             } else if let errorMessage, items.isEmpty {
                 HomeStatusCard(
                     icon: "exclamationmark.triangle.fill",
@@ -240,11 +216,11 @@ struct HomeRecentActivitiesSection: View {
                         .multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 22)
-                .padding(.horizontal, 14)
-                .chatCardStyle(cornerRadius: 22)
+                .padding(.vertical, AppSpacing.xLarge)
+                .padding(.horizontal, AppSpacing.large)
+                .appSurface(cornerRadius: AppRadius.medium, shadow: .subtle)
             } else {
-                LazyVStack(spacing: 10) {
+                LazyVStack(spacing: AppSpacing.medium) {
                     ForEach(items) { item in
                         HomeRecentActivityRow(
                             obligation: item.obligation,
@@ -279,14 +255,14 @@ private struct HomeStatusCard: View {
                 .foregroundStyle(.primary)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(14)
+        .padding(AppSpacing.medium)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(palette.surfaceAlt)
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(palette.border, lineWidth: 1)
+        .appSurface(
+            cornerRadius: AppRadius.medium,
+            shadow: .none,
+            fill: palette.surfaceAlt,
+            border: palette.border
         )
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 }
 
@@ -294,10 +270,9 @@ private struct HomeSectionLabel: View {
     let title: String
 
     var body: some View {
-        Text(title.uppercased())
-            .font(.system(size: 11, weight: .bold))
-            .tracking(1.4)
-            .foregroundStyle(.secondary)
+        Text(title)
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(.primary)
     }
 }
 
@@ -306,9 +281,8 @@ private struct HomeBalanceChip: View {
     let foreground: Color
 
     var body: some View {
-        Text(title.uppercased())
-            .font(.system(size: 10, weight: .bold))
-            .tracking(1)
+        Text(title)
+            .font(.system(size: 12, weight: .semibold))
             .foregroundStyle(foreground)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
@@ -323,27 +297,27 @@ private struct HomeContactBubble: View {
     let color: Color
 
     var body: some View {
-        VStack(spacing: 8) {
-            ZStack {
-                Circle()
-                    .fill(color.opacity(0.16))
-                    .frame(width: 54, height: 54)
-                    .overlay(
-                        Circle()
-                            .stroke(color.opacity(0.36), lineWidth: 1)
-                    )
-
-                Text(initials)
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(color)
-            }
+        VStack(spacing: AppSpacing.small) {
+            Circle()
+                .fill(color.opacity(0.13))
+                .frame(width: AppIconSize.control, height: AppIconSize.control)
+                .overlay(
+                    Circle()
+                        .stroke(color.opacity(0.26), lineWidth: 1)
+                )
+                .overlay {
+                    Text(initials)
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(color)
+                }
 
             Text(displayName)
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-                .frame(width: 64)
+                .frame(width: 68)
         }
+        .frame(width: 72)
     }
 }
 
@@ -357,11 +331,11 @@ private struct HomeBentoCard: View {
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        VStack(alignment: .leading, spacing: 18) {
+        HStack(spacing: AppSpacing.medium) {
             ZStack {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
                     .fill(accentColor.opacity(colorScheme == .dark ? 0.18 : 0.12))
-                    .frame(width: 40, height: 40)
+                    .frame(width: AppIconSize.medium, height: AppIconSize.medium)
 
                 Image(systemName: icon)
                     .font(.system(size: 16, weight: .semibold))
@@ -370,49 +344,27 @@ private struct HomeBentoCard: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(palette.textSecondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
 
                 Text(value)
-                    .font(.system(size: 18, weight: .bold))
+                    .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(accentColor)
                     .lineLimit(1)
                     .minimumScaleFactor(0.72)
             }
+
+            Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, minHeight: 150, alignment: .leading)
-        .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .fill(palette.surface)
-                .overlay {
-                    if !AppColors.usesFlatSurfaces {
-                        RoundedRectangle(cornerRadius: 28, style: .continuous)
-                            .fill(
-                                LinearGradient(
-                                    colors: [
-                                        Color.clear,
-                                        accentColor.opacity(colorScheme == .dark ? 0.13 : 0.07)
-                                    ],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
-                    }
-                }
-                .overlay(
-                    RoundedRectangle(cornerRadius: 28, style: .continuous)
-                        .stroke(palette.border, lineWidth: 1)
-                )
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .shadow(
-            color: Color.black.opacity(colorScheme == .dark ? 0.28 : 0.07),
-            radius: colorScheme == .dark ? 12 : 8,
-            x: 0,
-            y: 5
+        .frame(maxWidth: .infinity, minHeight: 88, alignment: .leading)
+        .padding(AppSpacing.medium)
+        .appSurface(
+            cornerRadius: AppRadius.large,
+            shadow: .subtle,
+            fill: palette.surface,
+            border: palette.border
         )
     }
 }
@@ -430,15 +382,15 @@ private struct HomeRecentActivityRow: View {
             item: item
         )
 
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: AppSpacing.medium) {
             HStack(spacing: 12) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 12)
+                    RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
                         .fill(palette.surfaceAlt)
-                        .frame(width: 46, height: 46)
+                        .frame(width: AppIconSize.medium, height: AppIconSize.medium)
 
                     Image(systemName: iconName)
-                        .font(.system(size: 19, weight: .semibold))
+                        .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(accentColor)
                 }
 
@@ -454,7 +406,7 @@ private struct HomeRecentActivityRow: View {
                         .lineLimit(2)
                 }
 
-                Spacer(minLength: 10)
+                Spacer(minLength: AppSpacing.small)
 
                 VStack(alignment: .trailing, spacing: 3) {
                     Text(formatAmountString(obligation.amount))
@@ -490,22 +442,22 @@ private struct HomeRecentActivityRow: View {
                 Button(action: onPayNow) {
                     HStack(spacing: 8) {
                         Image(systemName: "creditcard.fill")
-                            .font(.system(size: 13, weight: .bold))
+                            .font(.system(size: 12, weight: .bold))
                         Text("button_pay_now".localized)
-                            .font(.system(size: 13, weight: .bold))
-                        Spacer()
+                            .font(.system(size: 12, weight: .bold))
                     }
                     .foregroundStyle(AppColors.onPrimary)
                     .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
+                    .padding(.vertical, 8)
                     .background(AppColors.primary)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .clipShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
-        .padding(14)
-        .chatCardStyle(cornerRadius: 22)
+        .padding(AppSpacing.medium)
+        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
     }
 
     private var iconName: String {

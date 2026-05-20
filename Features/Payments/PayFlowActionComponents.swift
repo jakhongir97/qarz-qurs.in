@@ -27,7 +27,7 @@ struct PayFlowBottomActionBar: View {
 
         Group {
             if presentation.showsEditDetails {
-                HStack(spacing: 12) {
+                HStack(spacing: AppSpacing.medium) {
                     editDetailsButton(palette: palette)
                     primaryActionView
                 }
@@ -35,8 +35,8 @@ struct PayFlowBottomActionBar: View {
                 primaryActionView
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 10)
+        .padding(.horizontal, AppSpacing.xLarge)
+        .padding(.vertical, AppSpacing.small)
         .background(
             palette.background
                 .overlay(alignment: .top) {
@@ -52,19 +52,19 @@ struct PayFlowBottomActionBar: View {
         switch presentation.primaryAction {
         case .review(let title, let isDisabled):
             Button(action: onPreview) {
-                HStack(spacing: 8) {
+                HStack(spacing: AppSpacing.small) {
                     if presentation.isLoading {
                         ProgressView()
                             .tint(AppColors.background)
                     }
                     Text(title)
-                        .font(.system(size: 16, weight: .bold))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(AppColors.background)
                 }
                 .frame(maxWidth: .infinity)
-                .frame(height: 52)
+                .frame(height: 48)
                 .background(AppColors.primary)
-                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .clipShape(RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
             }
             .disabled(isDisabled)
         case .applePay(let isEnabled):
@@ -81,22 +81,22 @@ struct PayFlowBottomActionBar: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 52)
+            .frame(height: 48)
         case .execute(let title, let isDisabled, let isDimmed):
             Button(action: onExecute) {
-                HStack(spacing: 8) {
+                HStack(spacing: AppSpacing.small) {
                     if presentation.isLoading {
                         ProgressView()
                             .tint(AppColors.background)
                     }
                     Text(title)
-                        .font(.system(size: 16, weight: .bold))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(AppColors.background)
                 }
                 .frame(maxWidth: .infinity)
-                .frame(height: 52)
+                .frame(height: 48)
                 .background(AppColors.primary)
-                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .clipShape(RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
             }
             .disabled(isDisabled)
             .opacity(isDimmed ? 0.6 : 1)
@@ -105,17 +105,17 @@ struct PayFlowBottomActionBar: View {
 
     private func editDetailsButton(palette: ChatPalette) -> some View {
         Button(action: onEditDetails) {
-            HStack(spacing: 8) {
+            HStack(spacing: AppSpacing.small) {
                 Text("button_edit_details".localized)
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.primary)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 52)
+            .frame(height: 48)
             .background(palette.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .clipShape(RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous)
                     .stroke(palette.border, lineWidth: 1)
             )
         }
@@ -136,7 +136,7 @@ private struct ApplePayCallToActionButton: UIViewRepresentable {
             paymentButtonType: .buy,
             paymentButtonStyle: buttonStyle
         )
-        button.layer.cornerRadius = 16
+        button.layer.cornerRadius = AppRadius.medium
         button.layer.masksToBounds = true
         button.addTarget(context.coordinator, action: #selector(Coordinator.didTap), for: .touchUpInside)
         return button
@@ -183,11 +183,10 @@ struct PayFlowExternalIntentCard: View {
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: AppSpacing.medium) {
             Text("section_external_intent".localized)
-                .font(.system(size: 11, weight: .bold))
-                .tracking(1.5)
-                .foregroundStyle(palette.textSecondary)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.primary)
 
             ForEach(presentation.detailRows) { row in
                 PayFlowSummaryRowView(row: row, palette: palette)
@@ -209,7 +208,7 @@ struct PayFlowExternalIntentCard: View {
             }
 
             Button(action: onRefresh) {
-                HStack(spacing: 8) {
+                HStack(spacing: AppSpacing.small) {
                     if isLoadingIntentStatus {
                         ProgressView()
                             .tint(.primary)
@@ -221,12 +220,12 @@ struct PayFlowExternalIntentCard: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: 44)
                 .background(palette.surfaceAlt)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
             }
             .buttonStyle(.plain)
             .disabled(isLoadingIntentStatus)
         }
-        .padding(14)
-        .chatCardStyle(cornerRadius: 18)
+        .padding(AppSpacing.large)
+        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
     }
 }

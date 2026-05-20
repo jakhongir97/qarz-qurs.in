@@ -95,7 +95,7 @@ struct HomeView: View {
             ChatBackground()
 
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 24) {
+                VStack(spacing: AppSpacing.xLarge) {
                     HomeHeroBalanceSection(
                         totalBalanceText: totalBalanceText,
                         totalBalanceSecondaryText: totalBalanceSecondaryText,
@@ -120,9 +120,9 @@ struct HomeView: View {
                         onPayNow: presentQuickPay
                     )
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 64)
-                .padding(.bottom, 24)
+                .padding(.horizontal, AppSpacing.large)
+                .padding(.top, AppSpacing.xLarge)
+                .padding(.bottom, AppSpacing.xxLarge)
             }
             .refreshable {
                 await refreshHome()
@@ -153,7 +153,7 @@ struct HomeView: View {
 
             ToolbarItem(placement: .navigationBarTrailing) {
                 NavigationLink(destination: ProfileView(showsBackButton: true)) {
-                    Image(systemName: "person.fill")
+                    Image(systemName: "person.crop.circle")
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(palette.textSecondary)
                         .appToolbarGlassIconStyle()
