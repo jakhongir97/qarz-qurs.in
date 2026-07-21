@@ -6,6 +6,7 @@ struct PayTargetOption: Identifiable, Hashable {
     let title: String
     let subtitle: String?
     let remainingAmount: Int
+    let currencyCode: String
     let createdAt: String?
 
     var id: String { "\(sourceType.rawValue)-\(sourceId)" }
@@ -22,7 +23,6 @@ struct PayOperationInput: Hashable {
     let target: PayTarget?
     let payCurrencyCode: String?
     let sourceCurrencyCode: String?
-    let settlementStrategy: SettlementStrategy
 
     var scopeType: PayScopeType {
         PayScopeType(scope: scope)
@@ -40,14 +40,14 @@ struct PayOperationInput: Hashable {
             mode: mode,
             target: target,
             payCurrencyCode: payCurrencyCode,
-            sourceCurrencyCode: sourceCurrencyCode,
-            settlementStrategy: settlementStrategy
+            sourceCurrencyCode: sourceCurrencyCode
         )
     }
 
     func makeExecuteRequest(
         paymentChannel: PaymentChannel,
-        idempotencyKey: String
+        idempotencyKey: String,
+        reviewToken: String
     ) -> UnifiedPayExecuteRequest {
         UnifiedPayExecuteRequest(
             scopeType: scopeType,
@@ -57,39 +57,67 @@ struct PayOperationInput: Hashable {
             target: target,
             payCurrencyCode: payCurrencyCode,
             sourceCurrencyCode: sourceCurrencyCode,
-            settlementStrategy: settlementStrategy,
             paymentChannel: paymentChannel,
-            idempotencyKey: idempotencyKey
+            idempotencyKey: idempotencyKey,
+            reviewToken: reviewToken
         )
     }
 
-    func makePaymentIntentRequest(method: ExternalPaymentMethod) -> PaymentIntentRequest? {
-        guard let amount else { return nil }
-        return PaymentIntentRequest(
-            method: method,
-            scopeType: scopeType,
-            scopeId: scopeId,
-            amount: amount,
-            mode: mode,
-            target: target,
-            payCurrencyCode: payCurrencyCode,
-            sourceCurrencyCode: sourceCurrencyCode,
-            settlementStrategy: settlementStrategy
-        )
+}
+
+struct PayPreviewRequestRevision: Hashable {
+    let revision: Int
+    let input: PayOperationInput
+}
+
+struct PayReviewedSnapshot: Hashable {
+    let revision: Int
+    let input: PayOperationInput
+    let preview: PayPreviewResult
+    let reviewToken: String
+}
+
+struct PayReviewState: Equatable {
+    private(set) var revision = 0
+    private(set) var reviewedSnapshot: PayReviewedSnapshot?
+
+    mutating func beginPreview(for input: PayOperationInput) -> PayPreviewRequestRevision {
+        advanceRevision()
+        reviewedSnapshot = nil
+        return PayPreviewRequestRevision(revision: revision, input: input)
     }
 
-    func makeLegacyApplePayIntentRequest() -> ApplePayIntentRequest? {
-        guard let amount else { return nil }
-        return ApplePayIntentRequest(
-            scopeType: scopeType,
-            scopeId: scopeId,
-            amount: amount,
-            mode: mode,
-            target: target,
-            payCurrencyCode: payCurrencyCode,
-            sourceCurrencyCode: sourceCurrencyCode,
-            settlementStrategy: settlementStrategy
+    mutating func invalidate() {
+        advanceRevision()
+        reviewedSnapshot = nil
+    }
+
+    func isCurrent(_ request: PayPreviewRequestRevision) -> Bool {
+        request.revision == revision
+    }
+
+    mutating func accept(
+        _ preview: PayPreviewResult,
+        for request: PayPreviewRequestRevision
+    ) -> PayReviewedSnapshot? {
+        guard isCurrent(request) else { return nil }
+        let snapshot = PayReviewedSnapshot(
+            revision: request.revision,
+            input: request.input,
+            preview: preview,
+            reviewToken: preview.reviewToken
         )
+        reviewedSnapshot = snapshot
+        return snapshot
+    }
+
+    func executableSnapshot(matching input: PayOperationInput) -> PayReviewedSnapshot? {
+        guard let reviewedSnapshot, reviewedSnapshot.input == input else { return nil }
+        return reviewedSnapshot
+    }
+
+    private mutating func advanceRevision() {
+        revision &+= 1
     }
 }
 
@@ -100,7 +128,6 @@ struct ExecuteRequestFingerprint: Hashable {
     let target: PayTarget?
     let payCurrencyCode: String?
     let sourceCurrencyCode: String?
-    let settlementStrategy: SettlementStrategy
     let paymentChannel: PaymentChannel
 }
 
@@ -113,7 +140,6 @@ extension ExecuteRequestFingerprint {
             target: input.target,
             payCurrencyCode: input.payCurrencyCode,
             sourceCurrencyCode: input.sourceCurrencyCode,
-            settlementStrategy: input.settlementStrategy,
             paymentChannel: paymentChannel
         )
     }
@@ -149,8 +175,7 @@ enum PayAnalyticsSupport {
         properties(
             base: [
                 "mode": input.mode.rawValue,
-                "allocations": "\(preview.allocations.count)",
-                "settlement_strategy": input.settlementStrategy.rawValue
+                "allocations": "\(preview.allocations.count)"
             ],
             fxRate: preview.fxRate
         )
@@ -158,10 +183,7 @@ enum PayAnalyticsSupport {
 
     static func previewFailureProperties(input: PayOperationInput) -> [String: String] {
         properties(
-            base: [
-                "mode": input.mode.rawValue,
-                "settlement_strategy": input.settlementStrategy.rawValue
-            ],
+            base: ["mode": input.mode.rawValue],
             fxRate: nil
         )
     }
@@ -174,22 +196,7 @@ enum PayAnalyticsSupport {
         properties(
             base: [
                 "mode": input.mode.rawValue,
-                "settlement_strategy": input.settlementStrategy.rawValue,
                 "payment_channel": paymentChannel.rawValue
-            ],
-            fxRate: fxRate
-        )
-    }
-
-    static func externalIntentProperties(
-        method: ExternalPaymentMethod,
-        settlementStrategy: SettlementStrategy,
-        fxRate: String?
-    ) -> [String: String] {
-        properties(
-            base: [
-                "method": method.rawValue,
-                "settlement_strategy": settlementStrategy.rawValue
             ],
             fxRate: fxRate
         )
@@ -225,22 +232,11 @@ enum PayTargetOptionsSupport {
 
             let remainingAmount = max(item.remainingAmount ?? item.amount ?? item.totalAmount ?? 0, 0)
             guard remainingAmount > 0 else { continue }
-
-            let fallbackTitle: String
-            switch sourceType {
-            case .debt:
-                fallbackTitle = String(format: "format_debt_id".localized, sourceId)
-            case .expense:
-                fallbackTitle = String(format: "format_expense_id".localized, sourceId)
-            case .expenseBundle:
-                fallbackTitle = String(format: "format_bundle_id".localized, sourceId)
-            case .consolidation:
-                fallbackTitle = "Consolidation #\(sourceId)"
-            }
+            guard let currencyCode = item.displayCurrencyCode else { continue }
 
             let title = nonEmpty(item.title)
                 ?? nonEmpty(item.sourceTitle)
-                ?? fallbackTitle
+                ?? sourceType.title
 
             let subtitle = nonEmpty(item.counterpartyFullName)
                 ?? nonEmpty(item.scopeTitle)
@@ -252,6 +248,7 @@ enum PayTargetOptionsSupport {
                 title: title,
                 subtitle: subtitle,
                 remainingAmount: remainingAmount,
+                currencyCode: currencyCode,
                 createdAt: item.createdAt
             )
 
@@ -303,15 +300,6 @@ enum PayTargetOptionsSupport {
         case .pair(let pairId):
             return itemScopeType == .pair && itemScopeId == pairId
         }
-    }
-}
-
-enum ExternalIntentEndpointSupport {
-    static func statusEndpoint(
-        paymentId: String,
-        method _: ExternalPaymentMethod?
-    ) -> APIEndpoints.Path {
-        .paymentIntent(paymentId: paymentId)
     }
 }
 

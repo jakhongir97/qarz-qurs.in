@@ -6,35 +6,13 @@ struct ActivityHeaderSection: View {
     let summaryCounts: ActivitySummaryCounts
     let errorMessage: String?
     let exportErrorMessage: String?
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(AppColors.primarySoft)
-                        .frame(width: 46, height: 46)
-
-                    Image(systemName: "waveform.path.ecg")
-                        .font(.system(size: 20, weight: .bold))
-                        .foregroundStyle(AppColors.primary)
-                }
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("activity_title".localized)
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(.primary)
-
-                    Text("activity_header_subtitle".localized)
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(palette.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-            }
+        VStack(alignment: .leading, spacing: AppSpacing.large) {
+            Text("activity_header_subtitle".localized)
+                .font(.body)
+                .foregroundStyle(AppColors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
 
             ActivityFilterBar(
                 selectedFilter: $selectedFilter,
@@ -56,8 +34,134 @@ struct ActivityHeaderSection: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(18)
-        .chatCardStyle(cornerRadius: 26)
+    }
+}
+
+struct ActivityPendingCashSection: View {
+    let requests: [CashPaymentRequest]
+    let currentUserId: Int?
+    let actionRequestID: Int?
+    let isBusy: Bool
+    let errorMessage: String?
+    let onAction: (CashPaymentRequestUserAction, CashPaymentRequest) -> Void
+    @State private var pendingAction: CashPaymentRequestUserAction?
+    @State private var pendingRequest: CashPaymentRequest?
+    @Environment(\.colorScheme) private var colorScheme
+
+    @ViewBuilder
+    var body: some View {
+        if !requests.isEmpty || errorMessage?.isEmpty == false {
+            let palette = ChatPalette(colorScheme: colorScheme)
+
+            VStack(alignment: .leading, spacing: 0) {
+                if !requests.isEmpty {
+                    HStack(alignment: .top) {
+                        Image(systemName: "banknote.fill")
+                            .font(.system(size: 20, weight: .bold))
+                            .foregroundStyle(AppColors.primary)
+                            .frame(width: 52, height: 52)
+                            .background(AppColors.onPrimary)
+                            .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
+
+                        Spacer(minLength: AppSpacing.large)
+
+                        Text("\(requests.count)")
+                            .font(.subheadline.bold())
+                            .monospacedDigit()
+                            .foregroundStyle(AppColors.primary)
+                            .frame(minWidth: 34, minHeight: 34)
+                            .background(AppColors.onPrimary, in: Capsule())
+                    }
+
+                    Text("pay_cash_confirmation_pending".localized)
+                        .font(.title2.bold())
+                        .foregroundStyle(AppColors.onPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, AppSpacing.large)
+
+                    Text("pay_cash_confirmation_desc".localized)
+                        .font(.subheadline)
+                        .foregroundStyle(AppColors.onPrimary.opacity(0.68))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, AppSpacing.xSmall)
+                        .padding(.bottom, AppSpacing.large)
+
+                    VStack(spacing: 0) {
+                        ForEach(Array(requests.enumerated()), id: \.element.id) { index, request in
+                            ActivityPendingCashRow(
+                                request: request,
+                                currentUserId: currentUserId,
+                                isPerforming: actionRequestID == request.id,
+                                actionsDisabled: isBusy || actionRequestID != nil,
+                                usesInverseStyle: true,
+                                onSelectAction: { action in
+                                    pendingAction = action
+                                    pendingRequest = request
+                                }
+                            )
+
+                            if index < requests.count - 1 {
+                                Divider()
+                                    .overlay(AppColors.onPrimary.opacity(0.16))
+                            }
+                        }
+                    }
+                }
+
+                if let errorMessage, !errorMessage.isEmpty {
+                    if !requests.isEmpty {
+                        Divider()
+                            .overlay(AppColors.onPrimary.opacity(0.16))
+                            .padding(.vertical, AppSpacing.medium)
+                    }
+                    ActivityStatusBanner(
+                        systemImage: "exclamationmark.triangle.fill",
+                        message: errorMessage
+                    )
+                }
+            }
+            .padding(AppSpacing.xLarge)
+            .appSurface(
+                cornerRadius: AppRadius.large,
+                shadow: .raised,
+                fill: requests.isEmpty ? palette.surface : AppColors.primary,
+                border: requests.isEmpty ? palette.border : AppColors.primary
+            )
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .confirmationDialog(
+                pendingAction?.confirmationTitle ?? "",
+                isPresented: confirmationPresented,
+                titleVisibility: .visible
+            ) {
+                if let action = pendingAction {
+                    Button(action.title, role: action == .confirm ? nil : .destructive) {
+                        performConfirmedAction(action)
+                    }
+                }
+                Button("cancel".localized, role: .cancel) {}
+            } message: {
+                Text(pendingAction?.confirmationMessage ?? "")
+            }
+        }
+    }
+
+    private var confirmationPresented: Binding<Bool> {
+        Binding(
+            get: { pendingAction != nil && pendingRequest != nil },
+            set: { presented in
+                if !presented {
+                    pendingAction = nil
+                    pendingRequest = nil
+                }
+            }
+        )
+    }
+
+    private func performConfirmedAction(_ action: CashPaymentRequestUserAction) {
+        guard let request = pendingRequest else { return }
+        pendingAction = nil
+        pendingRequest = nil
+        onAction(action, request)
     }
 }
 
@@ -65,6 +169,7 @@ struct ActivityContentSection: View {
     let isLoading: Bool
     let filteredSections: [ActivityViewModel.ActivitySection]
     let isLoadingMore: Bool
+    let showsEmptyState: Bool
     let itemForObligation: (Obligation) -> MeBalanceItem?
     let makePayRequest: (Obligation) -> ActivityQuickPayRequest?
     let onSelectPayRequest: (ActivityQuickPayRequest) -> Void
@@ -73,11 +178,17 @@ struct ActivityContentSection: View {
     @ViewBuilder
     var body: some View {
         if isLoading {
-            ProgressView()
-                .tint(.primary)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 24)
-        } else if filteredSections.isEmpty {
+            HStack(spacing: AppSpacing.small) {
+                ProgressView()
+                    .tint(.primary)
+                Text("loading".localized)
+                    .font(.subheadline)
+                    .foregroundStyle(AppColors.textSecondary)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, AppSpacing.xLarge)
+            .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+        } else if filteredSections.isEmpty, showsEmptyState {
             ActivityEmptyState()
         } else {
             ActivityListSection(
@@ -92,24 +203,141 @@ struct ActivityContentSection: View {
     }
 }
 
+private struct ActivityPendingCashRow: View {
+    let request: CashPaymentRequest
+    let currentUserId: Int?
+    let isPerforming: Bool
+    let actionsDisabled: Bool
+    let usesInverseStyle: Bool
+    let onSelectAction: (CashPaymentRequestUserAction) -> Void
+
+    private var primaryTextColor: Color {
+        usesInverseStyle ? AppColors.onPrimary : AppColors.textPrimary
+    }
+
+    private var secondaryTextColor: Color {
+        usesInverseStyle ? AppColors.onPrimary.opacity(0.68) : AppColors.textSecondary
+    }
+
+    private var actions: [CashPaymentRequestUserAction] {
+        CashPaymentRequestActionSupport.availableActions(
+            for: request,
+            currentUserId: currentUserId
+        )
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.medium) {
+            HStack(alignment: .firstTextBaseline, spacing: AppSpacing.small) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("type_cash_payment".localized)
+                        .font(.headline)
+                        .foregroundStyle(primaryTextColor)
+
+                    if let scopeText {
+                        Text(scopeText)
+                            .font(.caption.bold())
+                            .foregroundStyle(usesInverseStyle ? AppColors.primary : AppColors.textSecondary)
+                            .padding(.horizontal, AppSpacing.small)
+                            .padding(.vertical, AppSpacing.xSmall)
+                            .background(usesInverseStyle ? AppColors.onPrimary : AppColors.secondaryBackground)
+                            .clipShape(Capsule())
+                    }
+                }
+
+                Spacer(minLength: AppSpacing.small)
+
+                if isPerforming {
+                    ProgressView().controlSize(.small)
+                } else if let amountText {
+                    Text(amountText)
+                        .font(.title3.bold())
+                        .monospacedDigit()
+                        .foregroundStyle(primaryTextColor)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                }
+            }
+
+            if let roleHint {
+                Text(roleHint)
+                    .font(.subheadline)
+                    .foregroundStyle(secondaryTextColor)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if !actions.isEmpty {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: AppSpacing.small) {
+                        actionButtons(expand: false)
+                    }
+
+                    VStack(spacing: AppSpacing.small) {
+                        actionButtons(expand: true)
+                    }
+                }
+            }
+        }
+        .padding(.vertical, AppSpacing.large)
+        .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder
+    private func actionButtons(expand: Bool) -> some View {
+        ForEach(actions) { action in
+            Button {
+                onSelectAction(action)
+            } label: {
+                Text(action.title)
+                    .font(.subheadline.bold())
+                    .foregroundStyle(action == .confirm ? AppColors.primary : primaryTextColor)
+                    .frame(maxWidth: expand ? .infinity : nil)
+                    .frame(minHeight: 44)
+                    .padding(.horizontal, AppSpacing.large)
+                    .background(
+                        action == .confirm
+                            ? AppColors.onPrimary
+                            : (usesInverseStyle ? AppColors.onPrimary.opacity(0.14) : AppColors.secondaryBackground)
+                    )
+                    .clipShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(actionsDisabled)
+        }
+    }
+
+    private var amountText: String? {
+        PayFlowComponentSupport.cashRequestAmountText(
+            request,
+            fallbackCurrencyCode: request.currencyCode ?? "UZS"
+        )
+    }
+
+    private var scopeText: String? {
+        guard let scopeType = request.scopeType else { return nil }
+        return scopeType == .group ? "scope_group".localized : "scope_pair".localized
+    }
+
+    private var roleHint: String? {
+        if request.receiverId == currentUserId {
+            return "activity_cash_receiver_hint".localized
+        }
+        if request.payerId == currentUserId {
+            return "activity_cash_payer_hint".localized
+        }
+        return nil
+    }
+}
+
 struct ActivityExportToolbarButton: View {
     let isExporting: Bool
-    let onExportCSV: () -> Void
-    let onExportPDF: () -> Void
+    let onExport: () -> Void
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        Menu {
-            Button(action: onExportCSV) {
-                Label("button_export_csv".localized, systemImage: "tablecells")
-            }
-
-            Button(action: onExportPDF) {
-                Label("button_export_pdf".localized, systemImage: "doc.richtext")
-            }
-        } label: {
+        Button(action: onExport) {
             Group {
                 if isExporting {
                     ProgressView()
@@ -120,12 +348,9 @@ struct ActivityExportToolbarButton: View {
                         .foregroundStyle(palette.textSecondary)
                 }
             }
-            .frame(width: 44, height: 44)
-            .contentShape(Circle())
-            .appToolbarGlassIconStyle()
         }
-        .buttonStyle(.plain)
         .disabled(isExporting)
+        .accessibilityLabel("button_export_csv".localized)
     }
 }
 
@@ -144,14 +369,40 @@ private struct ActivityFilterBar: View {
     let summaryCounts: ActivitySummaryCounts
 
     var body: some View {
-        Picker("activity_title".localized, selection: $selectedFilter) {
+        HStack(spacing: AppSpacing.xSmall) {
             ForEach(ActivityFilter.allCases) { filter in
-                Text("\(filter.title) \(count(for: filter))")
-                    .tag(filter)
+                Button {
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        selectedFilter = filter
+                    }
+                } label: {
+                    VStack(spacing: 2) {
+                        Text("\(count(for: filter))")
+                            .font(.headline)
+                            .monospacedDigit()
+                        Text(filter.title)
+                            .font(.caption.weight(.semibold))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(selectedFilter == filter ? AppColors.onPrimary : AppColors.textSecondary)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: 54)
+                    .background {
+                        if selectedFilter == filter {
+                            RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                                .fill(AppColors.primary)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selectedFilter == filter ? .isSelected : [])
             }
         }
-        .pickerStyle(.segmented)
-        .labelsHidden()
+        .padding(AppSpacing.xSmall)
+        .background(AppColors.secondaryBackground)
+        .clipShape(RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
+        .accessibilityElement(children: .contain)
     }
 
     private func count(for filter: ActivityFilter) -> Int {
@@ -175,14 +426,11 @@ private struct ActivityStatusBanner: View {
             Image(systemName: systemImage)
                 .font(.system(size: 12, weight: .semibold))
             Text(message)
-                .font(.system(size: 12, weight: .semibold))
-                .lineLimit(2)
+                .font(.footnote)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .foregroundStyle(AppColors.error)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(AppColors.errorSoft)
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -196,18 +444,15 @@ private struct ActivityListSection: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-
-        LazyVStack(alignment: .leading, spacing: 16) {
+        LazyVStack(alignment: .leading, spacing: AppSpacing.xxLarge) {
             ForEach(filteredSections) { section in
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(section.title.uppercased())
-                        .font(.system(size: 11, weight: .bold))
-                        .tracking(1.4)
-                        .foregroundStyle(palette.textSecondary)
+                VStack(alignment: .leading, spacing: AppSpacing.medium) {
+                    Text(section.title)
+                        .font(.title3.bold())
+                        .foregroundStyle(.primary)
 
-                    LazyVStack(spacing: 10) {
-                        ForEach(section.items) { obligation in
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(section.items.enumerated()), id: \.element.id) { index, obligation in
                             let balanceItem = itemForObligation(obligation)
                             let payRequest = makePayRequest(obligation)
                             ActivityRowCard(
@@ -220,8 +465,20 @@ private struct ActivityListSection: View {
                             .onAppear {
                                 onItemVisible(obligation.id)
                             }
+
+                            if index < section.items.count - 1 {
+                                Divider()
+                                    .padding(.leading, 72)
+                            }
                         }
                     }
+                    .padding(.horizontal, AppSpacing.large)
+                    .appSurface(
+                        cornerRadius: AppRadius.large,
+                        shadow: .subtle,
+                        fill: ChatPalette(colorScheme: colorScheme).surface,
+                        border: ChatPalette(colorScheme: colorScheme).border
+                    )
                 }
             }
 
@@ -230,8 +487,8 @@ private struct ActivityListSection: View {
                     ProgressView()
                         .tint(.primary)
                     Text("loading".localized)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(palette.textSecondary)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
@@ -241,35 +498,29 @@ private struct ActivityListSection: View {
 }
 
 private struct ActivityEmptyState: View {
-    @Environment(\.colorScheme) private var colorScheme
-
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-
-        VStack(spacing: 14) {
-            ZStack {
-                Circle()
-                    .fill(AppColors.primarySoft)
-                    .frame(width: 72, height: 72)
-
-                Image(systemName: "clock.fill")
-                    .font(.system(size: 28, weight: .semibold))
-                    .foregroundStyle(AppColors.primary)
-            }
+        VStack(spacing: AppSpacing.large) {
+            Image(systemName: "clock.arrow.circlepath")
+                .font(.system(size: 26, weight: .bold))
+                .foregroundStyle(AppColors.onPrimary)
+                .frame(width: 60, height: 60)
+                .background(AppColors.primary)
+                .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
 
             Text("no_activity".localized)
-                .font(.headline)
+                .font(.title2.bold())
                 .foregroundStyle(.primary)
 
             Text("no_activity_desc".localized)
                 .font(.subheadline)
-                .foregroundStyle(palette.textSecondary)
+                .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-                .padding(.horizontal, 32)
+                .frame(maxWidth: 320)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 30)
-        .chatCardStyle(cornerRadius: 22)
+        .padding(AppSpacing.xLarge)
+        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -277,7 +528,6 @@ private struct ActivityRowCard: View {
     let obligation: Obligation
     let item: MeBalanceItem?
     let onPayNow: (() -> Void)?
-    @Environment(\.colorScheme) private var colorScheme
     private static let fallbackAmountFormatter: NumberFormatter = {
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
@@ -286,88 +536,73 @@ private struct ActivityRowCard: View {
     }()
 
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
         let presentation = ActivityItemPresentationSupport.make(
             obligation: obligation,
             item: item
         )
 
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 12)
-                        .fill(accentColor.opacity(colorScheme == .dark ? 0.18 : 0.12))
-                        .frame(width: 44, height: 44)
+        HStack(alignment: .top, spacing: AppSpacing.medium) {
+            ZStack {
+                RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                    .fill(AppColors.primary)
+                    .frame(width: 48, height: 48)
 
-                    Image(systemName: iconName)
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(accentColor)
-                }
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(presentation.title)
-                        .font(.headline)
-                        .foregroundStyle(.primary)
-                        .lineLimit(2)
-
-                    Text(presentation.subtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(palette.textSecondary)
-                        .lineLimit(2)
-                }
-
-                Spacer(minLength: 8)
-
-                VStack(alignment: .trailing, spacing: 4) {
-                    Text(formatAmountString(obligation.amount))
-                        .font(.headline)
-                        .monospacedDigit()
-                        .foregroundStyle(accentColor)
-
-                    Text(formatHeaderDate(obligation.createdAt))
-                        .font(.caption)
-                        .foregroundStyle(palette.textSecondary)
-                }
-            }
-
-            if presentation.detail != nil || presentation.progress != nil {
-                VStack(alignment: .leading, spacing: 6) {
-                    if let detail = presentation.detail {
-                        Text(detail)
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(palette.textSecondary)
-                            .lineLimit(2)
-                    }
-
-                    if let progress = presentation.progress {
-                        Text(progress)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(palette.textSecondary)
-                            .lineLimit(2)
-                    }
-                }
-            }
-
-            if let onPayNow {
-                Button(action: onPayNow) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "creditcard.fill")
-                            .font(.system(size: 13, weight: .bold))
-                        Text("button_pay_now".localized)
-                            .font(.system(size: 13, weight: .bold))
-                        Spacer()
-                    }
+                Image(systemName: iconName)
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(AppColors.onPrimary)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
-                    .background(AppColors.primary)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+
+            VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+                Text(presentation.title)
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                    .lineLimit(2)
+
+                Text(presentation.subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(AppColors.textSecondary)
+                    .lineLimit(2)
+
+                if let detail = presentation.detail {
+                    Text(detail)
+                        .font(.footnote)
+                        .foregroundStyle(AppColors.textSecondary)
+                        .lineLimit(2)
                 }
-                .buttonStyle(.plain)
+
+                if let progress = presentation.progress {
+                    Text(progress)
+                        .font(.footnote)
+                        .foregroundStyle(AppColors.textSecondary)
+                        .lineLimit(2)
+                }
+            }
+
+            Spacer(minLength: AppSpacing.small)
+
+            VStack(alignment: .trailing, spacing: AppSpacing.small) {
+                Text(formatAmountString(obligation.amount))
+                    .font(.headline)
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+
+                if let onPayNow {
+                    Button(action: onPayNow) {
+                        Text("button_pay_now".localized)
+                            .font(.caption.bold())
+                            .foregroundStyle(AppColors.onPrimary)
+                            .padding(.horizontal, AppSpacing.medium)
+                            .frame(minHeight: 36)
+                            .background(AppColors.primary, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
             }
         }
-        .padding(14)
-        .chatCardStyle(cornerRadius: 18)
+        .padding(.vertical, AppSpacing.large)
+        .contentShape(Rectangle())
     }
 
     private var iconName: String {
@@ -378,26 +613,11 @@ private struct ActivityRowCard: View {
             return "creditcard.fill"
         case .expenseBundle:
             return "square.stack.3d.up.fill"
+        case .borrowRequest:
+            return "arrow.down.left.circle.fill"
         case .consolidation:
             return "arrow.triangle.merge"
         }
-    }
-
-    private var accentColor: Color {
-        switch obligation.sourceType {
-        case .expense:
-            return AppColors.expenseAccent
-        case .debt:
-            return AppColors.debtAccent
-        case .expenseBundle:
-            return AppColors.bundleAccent
-        case .consolidation:
-            return AppColors.consolidationAccent
-        }
-    }
-
-    private func formatHeaderDate(_ isoString: String) -> String {
-        DateParser.shortDateLabel(from: isoString) ?? "—"
     }
 
     private func formatAmountString(_ amount: String) -> String {

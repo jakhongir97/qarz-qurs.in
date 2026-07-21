@@ -4,6 +4,7 @@ struct PayAllocation: Codable, Identifiable, Hashable {
     let obligationId: Int
     let sourceType: ObligationSourceType
     let sourceId: Int
+    let sourceTitle: String?
     let creditorId: Int
     let remainingBefore: Int
     let allocateAmount: Int
@@ -15,6 +16,7 @@ struct PayAllocation: Codable, Identifiable, Hashable {
         case obligationId = "obligation_id"
         case sourceType = "source_type"
         case sourceId = "source_id"
+        case sourceTitle = "source_title"
         case creditorId = "creditor_id"
         case remainingBefore = "remaining_before"
         case allocateAmount = "allocate_amount"
@@ -26,6 +28,7 @@ struct PayAllocation: Codable, Identifiable, Hashable {
         obligationId = try container.decode(Int.self, forKey: .obligationId)
         sourceType = try container.decode(ObligationSourceType.self, forKey: .sourceType)
         sourceId = try container.decode(Int.self, forKey: .sourceId)
+        sourceTitle = try container.decodeIfPresent(String.self, forKey: .sourceTitle)
         creditorId = try container.decode(Int.self, forKey: .creditorId)
         remainingBefore = try container.decodeMinorUnits(forKey: .remainingBefore)
         allocateAmount = try container.decodeMinorUnits(forKey: .allocateAmount)
@@ -43,6 +46,8 @@ struct PayPreviewResult: Codable, Hashable {
     let sourceCurrencyCode: String?
     let payCurrencyCode: String?
     let fxRate: String?
+    let reviewToken: String
+    let reviewExpiresAt: String
 
     enum CodingKeys: String, CodingKey {
         case allocations
@@ -54,6 +59,8 @@ struct PayPreviewResult: Codable, Hashable {
         case sourceCurrencyCode = "source_currency_code"
         case payCurrencyCode = "pay_currency_code"
         case fxRate = "fx_rate"
+        case reviewToken = "review_token"
+        case reviewExpiresAt = "review_expires_at"
     }
 
     init(from decoder: Decoder) throws {
@@ -67,6 +74,8 @@ struct PayPreviewResult: Codable, Hashable {
         sourceCurrencyCode = Self.decodeStringOrNumber(container: container, key: .sourceCurrencyCode)
         payCurrencyCode = Self.decodeStringOrNumber(container: container, key: .payCurrencyCode)
         fxRate = Self.decodeStringOrNumber(container: container, key: .fxRate)
+        reviewToken = try container.decode(String.self, forKey: .reviewToken)
+        reviewExpiresAt = try container.decode(String.self, forKey: .reviewExpiresAt)
     }
 
     private static func decodeStringOrNumber(
@@ -176,6 +185,9 @@ struct CashPaymentRequest: Codable, Identifiable, Hashable {
     let receiverId: Int?
     let amount: Int?
     let currencyCode: String?
+    let tenderAmount: Int?
+    let tenderCurrencyCode: String?
+    let reviewedFxRate: String?
     let scopeType: PayScopeType?
     let scopeId: Int?
     let createdAt: String?
@@ -189,6 +201,9 @@ struct CashPaymentRequest: Codable, Identifiable, Hashable {
         case payerId = "payer_id"
         case receiverId = "receiver_id"
         case currencyCode = "currency_code"
+        case tenderAmount = "tender_amount"
+        case tenderCurrencyCode = "tender_currency_code"
+        case reviewedFxRate = "reviewed_fx_rate"
         case scopeType = "scope_type"
         case scopeId = "scope_id"
         case createdAt = "created_at"
@@ -206,6 +221,11 @@ struct CashPaymentRequest: Codable, Identifiable, Hashable {
         receiverId = try container.decodeIfPresent(Int.self, forKey: .receiverId)
         amount = try container.decodeMinorUnitsIfPresent(forKey: .amount)
         currencyCode = MoneyCodec.normalizedCurrencyCode(try container.decodeIfPresent(String.self, forKey: .currencyCode))
+        tenderAmount = try container.decodeMinorUnitsIfPresent(forKey: .tenderAmount)
+        tenderCurrencyCode = MoneyCodec.normalizedCurrencyCode(
+            try container.decodeIfPresent(String.self, forKey: .tenderCurrencyCode)
+        )
+        reviewedFxRate = try container.decodeFlexibleStringIfPresent(forKey: .reviewedFxRate)
         scopeType = try container.decodeIfPresent(PayScopeType.self, forKey: .scopeType)
         scopeId = try container.decodeIfPresent(Int.self, forKey: .scopeId)
         createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
@@ -277,14 +297,14 @@ struct PaymentExecution: Codable, Hashable, Identifiable {
 
 private extension KeyedDecodingContainer {
     func decodeFlexibleStringIfPresent(forKey key: Key) throws -> String? {
-        if let value = try decodeIfPresent(String.self, forKey: key) {
+        if let value = try? decodeIfPresent(String.self, forKey: key) {
             let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
             return trimmed.isEmpty ? nil : trimmed
         }
-        if let value = try decodeIfPresent(Int.self, forKey: key) {
+        if let value = try? decodeIfPresent(Int.self, forKey: key) {
             return String(value)
         }
-        if let value = try decodeIfPresent(Double.self, forKey: key) {
+        if let value = try? decodeIfPresent(Double.self, forKey: key) {
             return PayPreviewResultDecodeSupport.formattedNumberString(from: value)
         }
         return nil

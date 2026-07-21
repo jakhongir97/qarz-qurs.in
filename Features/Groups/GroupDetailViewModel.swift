@@ -112,7 +112,9 @@ class GroupDetailViewModel: ObservableObject {
             let summaries = try await fetchAllGroupExpenses()
             self.expenses = await enrichExpensesIfNeeded(summaries)
         } catch {
+#if DEBUG
             print("Failed to fetch expenses: \(error)")
+#endif
         }
     }
     
@@ -120,7 +122,9 @@ class GroupDetailViewModel: ObservableObject {
         do {
             self.debts = try await fetchAllGroupDebts()
         } catch {
+#if DEBUG
             print("Failed to fetch debts: \(error)")
+#endif
         }
     }
     
@@ -128,7 +132,9 @@ class GroupDetailViewModel: ObservableObject {
         do {
             self.bundles = try await fetchAllGroupBundles()
         } catch {
+#if DEBUG
             print("Failed to fetch bundles: \(error)")
+#endif
         }
     }
 
@@ -201,7 +207,9 @@ class GroupDetailViewModel: ObservableObject {
         do {
             return try await fetchGroupSnapshot()
         } catch {
+#if DEBUG
             print("Failed to refresh group snapshot: \(error)")
+#endif
             return group
         }
     }
@@ -214,7 +222,9 @@ class GroupDetailViewModel: ObservableObject {
             if members.isEmpty, !fallbackMembers.isEmpty {
                 members = fallbackMembers
             }
+#if DEBUG
             print("Failed to fetch group members: \(error)")
+#endif
         }
     }
 
@@ -244,7 +254,9 @@ class GroupDetailViewModel: ObservableObject {
                         )
                         return (expenseId, response.data)
                     } catch {
+#if DEBUG
                         print("Failed to fetch expense detail \(expenseId): \(error)")
+#endif
                         return (expenseId, nil)
                     }
                 }

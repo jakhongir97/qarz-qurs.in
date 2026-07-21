@@ -118,7 +118,7 @@ struct BundleAddItemsView: View {
 
                                                 Spacer()
 
-                                                Text(MoneyCodec.currencyString(fromMinorUnits: expense.totalPaid))
+                                                Text(ExpenseAmountPresentationSupport.primaryAmountText(for: expense))
                                                     .font(.system(size: 14, weight: .bold))
                                                     .foregroundStyle(.primary)
 
@@ -174,7 +174,7 @@ struct BundleAddItemsView: View {
                                 HStack(spacing: 8) {
                                     if bundleViewModel.isLoading {
                                         ProgressView()
-                                            .tint(AppColors.background)
+                                            .tint(AppColors.onPrimary)
                                     } else {
                                         Image(systemName: "plus.circle.fill")
                                             .font(.system(size: 18, weight: .bold))
@@ -182,7 +182,7 @@ struct BundleAddItemsView: View {
                                             .font(.system(size: 16, weight: .bold))
                                     }
                                 }
-                                .foregroundStyle(AppColors.background)
+                                .foregroundStyle(AppColors.onPrimary)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 52)
                                 .background(AppColors.primary)
@@ -198,8 +198,6 @@ struct BundleAddItemsView: View {
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(.hidden, for: .navigationBar)
-            .toolbarColorScheme(colorScheme, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("close".localized) { dismiss() }

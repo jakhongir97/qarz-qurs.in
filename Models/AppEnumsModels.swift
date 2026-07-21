@@ -89,6 +89,13 @@ enum APIEnumValue: Decodable, Hashable {
         return nil
     }
 
+    var boolValue: Bool? {
+        if case .bool(let value) = self {
+            return value
+        }
+        return nil
+    }
+
     func currencyCodeCandidates() -> [String] {
         var result = Set<String>()
         collectCurrencyCodeCandidates(into: &result)
@@ -171,6 +178,62 @@ enum APIEnumValue: Decodable, Hashable {
     }
 }
 
+struct AppCapabilities: Decodable, Equatable {
+    let paymentsDirectEnabled: Bool
+    let obligationConsolidationEnabled: Bool
+    let activityCSVExportEnabled: Bool
+
+    static let unavailable = AppCapabilities(
+        paymentsDirectEnabled: false,
+        obligationConsolidationEnabled: false,
+        activityCSVExportEnabled: false
+    )
+
+    private enum CodingKeys: String, CodingKey {
+        case payments
+        case obligationConsolidation = "obligation_consolidation"
+        case activityExport = "activity_export"
+    }
+
+    private struct PaymentFeatures: Decodable {
+        let directEnabled: Bool?
+
+        private enum CodingKeys: String, CodingKey {
+            case directEnabled = "direct_enabled"
+        }
+    }
+
+    private struct ToggleFeature: Decodable {
+        let enabled: Bool?
+    }
+
+    private struct ActivityExportFeatures: Decodable {
+        let csvEnabled: Bool?
+
+        private enum CodingKeys: String, CodingKey {
+            case csvEnabled = "csv_enabled"
+        }
+    }
+
+    init(
+        paymentsDirectEnabled: Bool,
+        obligationConsolidationEnabled: Bool,
+        activityCSVExportEnabled: Bool
+    ) {
+        self.paymentsDirectEnabled = paymentsDirectEnabled
+        self.obligationConsolidationEnabled = obligationConsolidationEnabled
+        self.activityCSVExportEnabled = activityCSVExportEnabled
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        paymentsDirectEnabled = try container.decodeIfPresent(PaymentFeatures.self, forKey: .payments)?.directEnabled ?? false
+        obligationConsolidationEnabled = try container.decodeIfPresent(ToggleFeature.self, forKey: .obligationConsolidation)?.enabled ?? false
+        let activityExport = try container.decodeIfPresent(ActivityExportFeatures.self, forKey: .activityExport)
+        activityCSVExportEnabled = activityExport?.csvEnabled ?? false
+    }
+}
+
 struct AppEnumsResponse: Decodable {
     let shared: [String: APIEnumValue]?
     let debts: [String: APIEnumValue]?
@@ -180,15 +243,33 @@ struct AppEnumsResponse: Decodable {
     let expenseBundles: [String: APIEnumValue]?
     let payments: [String: APIEnumValue]?
     let users: [String: APIEnumValue]?
+    let features: AppCapabilities?
 
     enum CodingKeys: String, CodingKey {
-        case shared, debts, expenses, groups, payments, users
+        case shared, debts, expenses, groups, payments, users, features
         case scopeType = "scope_type"
         case expenseBundles = "expense_bundles"
     }
 }
 
 extension AppEnumsResponse {
+    var resolvedCapabilities: AppCapabilities {
+        if let features {
+            return features
+        }
+
+        guard case .object(let paymentFeatures) = payments?["features"],
+              let directEnabled = paymentFeatures["direct_enabled"]?.boolValue else {
+            return .unavailable
+        }
+
+        return AppCapabilities(
+            paymentsDirectEnabled: directEnabled,
+            obligationConsolidationEnabled: false,
+            activityCSVExportEnabled: false
+        )
+    }
+
     var currencyCodes: [String] {
         if let currencyNode = shared?["currency_code"] {
             let directCodes = currencyNode.currencyCodeCandidates()

@@ -6,8 +6,9 @@ struct ExpenseDetailView: View {
     private let seedExpense: Expense?
     @StateObject private var viewModel: ExpensesViewModel
     @EnvironmentObject private var appState: AppState
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dismiss) private var dismiss
     @State private var showPaymentSheet = false
+    @State private var showDeleteConfirmation = false
 
     init(scope: ScopeContext, expense: Expense) {
         self.init(scope: scope, expenseId: expense.id, seedExpense: expense)
@@ -29,8 +30,6 @@ struct ExpenseDetailView: View {
     }
 
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-
         ZStack {
             ChatBackground()
 
@@ -39,141 +38,43 @@ struct ExpenseDetailView: View {
                     .tint(.primary)
             } else if let currentExpense {
                 ScrollView {
-                    VStack(spacing: 24) {
-                        VStack(spacing: 12) {
-                            Text(currentExpense.title)
-                                .font(.system(size: 28, weight: .bold))
-                                .foregroundStyle(.primary)
-
-                            Text(MoneyCodec.currencyString(fromMinorUnits: currentExpense.totalPaid))
-                                .font(.system(size: 42, weight: .bold))
-                                .foregroundStyle(.primary)
-
-                            Text(currentExpense.status.title.uppercased())
-                                .font(.system(size: 11, weight: .bold))
-                                .tracking(1.5)
-                                .foregroundStyle(statusColor(currentExpense.status))
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .background(palette.surfaceAlt)
-                                .clipShape(RoundedRectangle(cornerRadius: 8))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .stroke(palette.border, lineWidth: 1)
+                    ExpenseDetailContent(
+                        expense: currentExpense,
+                        nextStep: expenseNextStep(for: currentExpense.status),
+                        canDelete: canDeleteDraftExpense(currentExpense),
+                        isLoading: viewModel.isLoading,
+                        informationalMessage: expenseInformationalMessage(currentExpense),
+                        errorMessage: viewModel.errorMessage,
+                        onAccept: { document in
+                            Task {
+                                _ = await viewModel.decideExpenseParticipant(
+                                    expenseId: currentExpense.id,
+                                    request: .accept(documentHash: document.contentHash)
                                 )
-                        }
-                        .padding(.top, 20)
-
-                        MoneyFlowTimeline(steps: expenseFlowSteps(for: currentExpense.status))
-                            .padding(.horizontal, 24)
-
-                        VStack(alignment: .leading, spacing: 16) {
-                            HStack {
-                                Text("split_type".localized + ":")
-                                    .font(.system(size: 13, weight: .bold))
-                                    .foregroundStyle(AppColors.muted)
-                                Spacer()
-                                Text(currentExpense.splitType.title)
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .foregroundStyle(.primary)
                             }
-
-                            HStack {
-                                Text("planned_amount_label".localized + ":")
-                                    .font(.system(size: 13, weight: .bold))
-                                    .foregroundStyle(AppColors.muted)
-                                Spacer()
-                                Text(MoneyCodec.currencyString(fromMinorUnits: currentExpense.plannedAmount))
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .foregroundStyle(.primary)
+                        },
+                        onReject: {
+                            Task {
+                                _ = await viewModel.decideExpenseParticipant(
+                                    expenseId: currentExpense.id,
+                                    request: .reject()
+                                )
                             }
-
-                            if let remaining = currentExpense.remainingAmount {
-                                HStack {
-                                    Text("remaining".localized)
-                                        .font(.system(size: 13, weight: .bold))
-                                        .foregroundStyle(AppColors.muted)
-                                    Spacer()
-                                    Text(MoneyCodec.currencyString(fromMinorUnits: remaining))
-                                        .font(.system(size: 15, weight: .semibold))
-                                        .foregroundStyle(.primary)
-                                }
-                            }
-
-                            if let period = currentExpense.period?.trimmingCharacters(in: .whitespacesAndNewlines),
-                               !period.isEmpty {
-                                detailRow(title: "Period", value: period)
-                            }
-
-                            if let dueDate = currentExpense.dueDate?.trimmingCharacters(in: .whitespacesAndNewlines),
-                               !dueDate.isEmpty {
-                                detailRow(title: "Due date", value: dueDate)
-                            }
-                        }
-                        .padding(20)
-                        .chatCardStyle(cornerRadius: 24)
-                        .padding(.horizontal, 24)
-
-                        if let document = currentExpense.acceptanceDocument {
-                            ExpenseAcceptanceDocumentCard(
-                                document: document,
-                                isLoading: viewModel.isLoading,
-                                onAccept: {
-                                    Task {
-                                        _ = await viewModel.decideExpenseParticipant(
-                                            expenseId: currentExpense.id,
-                                            request: .accept(documentHash: document.contentHash)
-                                        )
-                                    }
-                                },
-                                onReject: {
-                                    Task {
-                                        _ = await viewModel.decideExpenseParticipant(
-                                            expenseId: currentExpense.id,
-                                            request: .reject()
-                                        )
-                                    }
-                                }
-                            )
-                            .padding(.horizontal, 24)
-                        } else if let nextStep = expenseNextStep(for: currentExpense.status) {
-                            MoneyNextStepCard(
-                                title: "next_step".localized,
-                                subtitle: nextStep.subtitle,
-                                buttonTitle: nextStep.buttonTitle,
-                                isLoading: viewModel.isLoading,
-                                action: nextStep.action
-                            )
-                            .padding(.horizontal, 24)
-                        }
-
-                        if currentExpense.status == .finalized && suggestedPayAmount == nil {
-                            Text("no_open_obligations".localized)
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, 24)
-                        }
-
-                        if currentExpense.status == .closed {
-                            Text("expense_closed".localized)
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, 24)
-                        }
-
-                        Spacer(minLength: 16)
-                    }
+                        },
+                        onDelete: { showDeleteConfirmation = true }
+                    )
+                }
+                .refreshable {
+                    await viewModel.fetchExpenseDetails(expenseId: expenseId)
                 }
             } else {
                 Text("expense_details".localized)
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.body)
                     .foregroundStyle(.secondary)
             }
         }
         .navigationTitle("expense_details".localized)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(colorScheme, for: .navigationBar)
         .sheet(isPresented: $showPaymentSheet, onDismiss: {
             Task {
                 await viewModel.fetchExpenseDetails(expenseId: expenseId)
@@ -185,83 +86,84 @@ struct ExpenseDetailView: View {
                     allowTargetSelection: false,
                     defaultAmount: suggestedPayAmount,
                     defaultMode: .target,
-                    fixedTarget: PayTarget(sourceType: .expense, sourceId: currentExpense.id)
+                    fixedTarget: PayTarget(sourceType: .expense, sourceId: currentExpense.id),
+                    defaultPayCurrencyCode: currentExpense.currencyCode,
+                    defaultSourceCurrencyCode: currentExpense.currencyCode
                 )
             }
+        }
+        .confirmationDialog(
+            "expense_delete_draft_confirmation".localized,
+            isPresented: $showDeleteConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("expense_delete_draft".localized, role: .destructive) {
+                Task { await deleteDraftExpense() }
+            }
+            Button("cancel".localized, role: .cancel) {}
         }
         .task {
             await viewModel.fetchExpenseDetails(expenseId: expenseId)
         }
     }
 
-    private func statusColor(_ status: ExpenseStatus) -> Color {
-        switch status {
-        case .draft: return AppColors.warning
-        case .finalized: return AppColors.primary
-        case .settled: return AppColors.success
-        case .closed: return .gray
-        }
-    }
-
-    private func expenseFlowSteps(for status: ExpenseStatus) -> [MoneyFlowStep] {
-        let stage: Int
-        switch status {
-        case .draft: stage = 0
-        case .finalized: stage = 1
-        case .settled: stage = 2
-        case .closed: stage = 3
-        }
-
-        let labels = ["status_drafted".localized, "status_finalized".localized, "status_settled".localized, "status_closed".localized]
-        return labels.enumerated().map { index, label in
-            MoneyFlowStep(
-                id: label,
-                title: label,
-                isDone: index < stage || status == .closed,
-                isCurrent: status != .closed && index == stage
-            )
-        }
-    }
-
-    private func expenseNextStep(for status: ExpenseStatus) -> (subtitle: String, buttonTitle: String, action: () -> Void)? {
+    private func expenseNextStep(for status: ExpenseStatus) -> ExpenseDetailNextStep? {
         guard let currentExpense else { return nil }
 
         switch status {
         case .draft:
             guard currentExpense.creatorId == currentUserId else { return nil }
-            return (
-                "finalize_desc".localized,
-                "finalize_expense".localized,
-                { Task { _ = await viewModel.finalizeExpense(expenseId: currentExpense.id) } }
+            return ExpenseDetailNextStep(
+                subtitle: "finalize_desc".localized,
+                buttonTitle: "finalize_expense".localized,
+                action: { Task { _ = await viewModel.finalizeExpense(expenseId: currentExpense.id) } }
             )
         case .finalized:
             guard suggestedPayAmount != nil else { return nil }
-            return (
-                "make_payment_desc".localized,
-                "make_payment".localized,
-                { showPaymentSheet = true }
+            return ExpenseDetailNextStep(
+                subtitle: "make_payment_desc".localized,
+                buttonTitle: "make_payment".localized,
+                action: { showPaymentSheet = true }
             )
+        case .partiallyAccepted:
+            guard suggestedPayAmount != nil else { return nil }
+            return ExpenseDetailNextStep(
+                subtitle: "make_payment_desc".localized,
+                buttonTitle: "make_payment".localized,
+                action: { showPaymentSheet = true }
+            )
+        case .approvalPending, .rejected:
+            return nil
         case .settled:
             guard currentExpense.creatorId == currentUserId else { return nil }
-            return (
-                "close_desc".localized,
-                "close_expense".localized,
-                { Task { _ = await viewModel.closeExpense(expenseId: currentExpense.id) } }
+            return ExpenseDetailNextStep(
+                subtitle: "close_desc".localized,
+                buttonTitle: "close_expense".localized,
+                action: { Task { _ = await viewModel.closeExpense(expenseId: currentExpense.id) } }
             )
         case .closed:
             return nil
         }
     }
 
-    private func detailRow(title: String, value: String) -> some View {
-        HStack {
-            Text(title + ":")
-                .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(AppColors.muted)
-            Spacer()
-            Text(value)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.primary)
+    private func expenseInformationalMessage(_ expense: Expense) -> String? {
+        if expense.status == .finalized && suggestedPayAmount == nil {
+            return "no_open_obligations".localized
+        }
+        if expense.status == .closed {
+            return "expense_closed_message".localized
+        }
+        return nil
+    }
+
+    private func canDeleteDraftExpense(_ expense: Expense) -> Bool {
+        expense.status == .draft && expense.creatorId == currentUserId
+    }
+
+    private func deleteDraftExpense() async {
+        guard let currentExpense, canDeleteDraftExpense(currentExpense) else { return }
+        if await viewModel.deleteDraftExpense(expenseId: currentExpense.id) {
+            dismiss()
         }
     }
 
@@ -280,63 +182,480 @@ struct ExpenseDetailView: View {
     }
 }
 
+private struct ExpenseDetailNextStep {
+    let subtitle: String
+    let buttonTitle: String
+    let action: () -> Void
+}
+
+private struct ExpenseDetailContent: View {
+    let expense: Expense
+    let nextStep: ExpenseDetailNextStep?
+    let canDelete: Bool
+    let isLoading: Bool
+    let informationalMessage: String?
+    let errorMessage: String?
+    let onAccept: (ObligationAcceptanceDocument) -> Void
+    let onReject: () -> Void
+    let onDelete: () -> Void
+
+    var body: some View {
+        VStack(spacing: AppSpacing.xxLarge) {
+            ExpenseDetailHeroCard(expense: expense)
+
+            ExpenseDetailFactsSection(expense: expense)
+
+            if let participants = expense.participants, !participants.isEmpty {
+                ExpenseDetailParticipantsSection(participants: participants, currencyCode: expense.currencyCode)
+            }
+
+            if let obligations = expense.obligations, !obligations.isEmpty {
+                ExpenseDetailPaymentsSection(obligations: obligations, fallbackCurrencyCode: expense.currencyCode)
+            }
+
+            if let document = expense.acceptanceDocument {
+                ExpenseAcceptanceDocumentCard(
+                    document: document,
+                    isLoading: isLoading,
+                    onAccept: { onAccept(document) },
+                    onReject: onReject
+                )
+            } else if let nextStep {
+                ExpenseNextStepSection(nextStep: nextStep, isLoading: isLoading)
+            }
+
+            if let informationalMessage {
+                Label(informationalMessage, systemImage: "checkmark.circle.fill")
+                    .font(.body)
+                    .foregroundStyle(AppColors.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            if let errorMessage,
+               !errorMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Label(errorMessage, systemImage: "exclamationmark.circle.fill")
+                    .font(.body)
+                    .foregroundStyle(AppColors.error)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            if canDelete {
+                Button(role: .destructive, action: onDelete) {
+                    Text("expense_delete_draft".localized)
+                        .font(.headline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .frame(minHeight: AppIconSize.control)
+                }
+                .buttonStyle(.plain)
+                .disabled(isLoading)
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, AppSpacing.medium)
+        .padding(.bottom, 40)
+    }
+}
+
+private struct ExpenseDetailHeroCard: View {
+    let expense: Expense
+
+    @ScaledMetric(relativeTo: .largeTitle) private var amountFontSize: CGFloat = 46
+
+    private var paidText: String {
+        ExpenseAmountPresentationSupport.amountText(expense.totalPaid, currencyCode: expense.currencyCode)
+    }
+
+    private var remainingText: String {
+        ExpenseAmountPresentationSupport.amountText(
+            expense.remainingAmount ?? max(expense.plannedAmount - expense.totalPaid, 0),
+            currencyCode: expense.currencyCode
+        )
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.xLarge) {
+            HStack(spacing: AppSpacing.medium) {
+                Label(expense.status.title, systemImage: statusIcon)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(expense.status == .rejected ? AppColors.error : AppColors.primary)
+                    .padding(.horizontal, AppSpacing.medium)
+                    .padding(.vertical, AppSpacing.small)
+                    .background(AppColors.onPrimary, in: Capsule())
+
+                Spacer(minLength: AppSpacing.small)
+
+                Image(systemName: "receipt.fill")
+                    .font(.headline)
+                    .foregroundStyle(AppColors.primary)
+                    .frame(width: AppIconSize.control, height: AppIconSize.control)
+                    .background(AppColors.onPrimary, in: RoundedRectangle(cornerRadius: AppRadius.small))
+            }
+
+            VStack(alignment: .leading, spacing: AppSpacing.small) {
+                Text(expense.title)
+                    .font(.title.weight(.bold))
+                    .foregroundStyle(AppColors.onPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Text(ExpenseAmountPresentationSupport.primaryAmountText(for: expense))
+                    .font(.system(size: amountFontSize, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(AppColors.onPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.62)
+                    .accessibilityLabel("planned_amount_label".localized)
+            }
+
+            Divider()
+                .overlay(AppColors.onPrimary.opacity(0.24))
+
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: AppSpacing.large) {
+                    ExpenseHeroStat(title: "label_paid".localized, value: paidText)
+                    ExpenseHeroStat(
+                        title: "remaining".localized.trimmingCharacters(in: CharacterSet(charactersIn: ":")),
+                        value: remainingText
+                    )
+                }
+
+                VStack(alignment: .leading, spacing: AppSpacing.medium) {
+                    ExpenseHeroStat(title: "label_paid".localized, value: paidText)
+                    ExpenseHeroStat(
+                        title: "remaining".localized.trimmingCharacters(in: CharacterSet(charactersIn: ":")),
+                        value: remainingText
+                    )
+                }
+            }
+        }
+        .padding(AppSpacing.xLarge)
+        .appSurface(
+            cornerRadius: AppRadius.xLarge,
+            shadow: .raised,
+            fill: AppColors.primary,
+            border: AppColors.primary
+        )
+    }
+
+    private var statusIcon: String {
+        switch expense.status {
+        case .draft: return "pencil"
+        case .finalized, .partiallyAccepted, .approvalPending: return "clock.fill"
+        case .settled: return "checkmark"
+        case .closed: return "lock.fill"
+        case .rejected: return "xmark"
+        }
+    }
+}
+
+private struct ExpenseHeroStat: View {
+    let title: String
+    let value: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(AppColors.onPrimary.opacity(0.68))
+
+            Text(value)
+                .font(.headline.weight(.bold))
+                .monospacedDigit()
+                .foregroundStyle(AppColors.onPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct ExpenseDetailFactsSection: View {
+    let expense: Expense
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.medium) {
+            Text("expense_details".localized)
+                .font(.title2.weight(.bold))
+                .padding(.horizontal, AppSpacing.xSmall)
+
+            VStack(spacing: 0) {
+                DetailFactRow(title: "split_type".localized, value: expense.splitType.title)
+
+                if let period = cleaned(expense.period) {
+                    Divider()
+                    DetailFactRow(title: "label_period".localized, value: period)
+                }
+
+                if let dueDate = cleaned(expense.dueDate) {
+                    Divider()
+                    DetailFactRow(title: "label_due_date".localized, value: dueDate)
+                }
+            }
+            .padding(.horizontal, AppSpacing.large)
+            .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+        }
+    }
+
+    private func cleaned(_ value: String?) -> String? {
+        guard let value else { return nil }
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+}
+
+private struct DetailFactRow: View {
+    let title: String
+    let value: String
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: AppSpacing.large) {
+                label
+                Spacer(minLength: AppSpacing.large)
+                detail
+                    .multilineTextAlignment(.trailing)
+            }
+
+            VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+                label
+                detail
+                    .multilineTextAlignment(.leading)
+            }
+        }
+        .padding(.vertical, AppSpacing.large)
+    }
+
+    private var label: some View {
+        Text(title)
+            .font(.subheadline)
+            .foregroundStyle(AppColors.textSecondary)
+    }
+
+    private var detail: some View {
+        Text(value)
+            .font(.body.weight(.semibold))
+            .foregroundStyle(.primary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+private struct ExpenseDetailParticipantsSection: View {
+    let participants: [ExpenseParticipant]
+    let currencyCode: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.medium) {
+            Text("participants".localized)
+                .font(.title2.weight(.bold))
+                .padding(.horizontal, AppSpacing.xSmall)
+
+            VStack(spacing: 0) {
+                ForEach(Array(participants.enumerated()), id: \.element.id) { index, participant in
+                    ExpenseParticipantRow(participant: participant, currencyCode: currencyCode)
+                    if index < participants.count - 1 {
+                        Divider().padding(.leading, 62)
+                    }
+                }
+            }
+            .padding(.horizontal, AppSpacing.medium)
+            .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+        }
+    }
+}
+
+private struct ExpenseParticipantRow: View {
+    let participant: ExpenseParticipant
+    let currencyCode: String?
+
+    var body: some View {
+        HStack(spacing: AppSpacing.medium) {
+            Image(systemName: "person.fill")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(AppColors.onPrimary)
+                .frame(width: AppIconSize.medium, height: AppIconSize.medium)
+                .background(AppColors.primary, in: RoundedRectangle(cornerRadius: AppRadius.small))
+
+            Text(displayName)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Spacer(minLength: AppSpacing.small)
+
+            if let shareAmount = participant.shareAmount {
+                Text(ExpenseAmountPresentationSupport.amountText(shareAmount, currencyCode: currencyCode))
+                    .font(.body.weight(.bold))
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.72)
+            }
+        }
+        .padding(.vertical, AppSpacing.medium)
+    }
+
+    private var displayName: String {
+        let name = participant.fullName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return name.isEmpty ? "member".localized : name
+    }
+}
+
+private struct ExpenseDetailPaymentsSection: View {
+    let obligations: [ObligationSnapshot]
+    let fallbackCurrencyCode: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.medium) {
+            Text("payments".localized.localizedCapitalized)
+                .font(.title2.weight(.bold))
+                .padding(.horizontal, AppSpacing.xSmall)
+
+            VStack(spacing: 0) {
+                ForEach(Array(obligations.enumerated()), id: \.element.id) { index, obligation in
+                    ExpensePaymentRow(
+                        sequence: index + 1,
+                        obligation: obligation,
+                        fallbackCurrencyCode: fallbackCurrencyCode
+                    )
+                    if index < obligations.count - 1 {
+                        Divider().padding(.leading, 62)
+                    }
+                }
+            }
+            .padding(.horizontal, AppSpacing.medium)
+            .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+        }
+    }
+}
+
+private struct ExpensePaymentRow: View {
+    let sequence: Int
+    let obligation: ObligationSnapshot
+    let fallbackCurrencyCode: String?
+
+    var body: some View {
+        HStack(spacing: AppSpacing.medium) {
+            Image(systemName: obligation.status == .open ? "arrow.up.right" : "checkmark")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(AppColors.onPrimary)
+                .frame(width: AppIconSize.medium, height: AppIconSize.medium)
+                .background(AppColors.primary, in: RoundedRectangle(cornerRadius: AppRadius.small))
+
+            VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+                Text("\("payment".localized) \(sequence)")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.primary)
+                Text(obligation.status.title)
+                    .font(.subheadline)
+                    .foregroundStyle(AppColors.textSecondary)
+            }
+
+            Spacer(minLength: AppSpacing.small)
+
+            Text(amountText)
+                .font(.body.weight(.bold))
+                .monospacedDigit()
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
+        }
+        .padding(.vertical, AppSpacing.medium)
+    }
+
+    private var amountText: String {
+        ExpenseAmountPresentationSupport.amountText(
+            obligation.remainingAmount ?? obligation.amount,
+            currencyCode: obligation.currencyCode ?? fallbackCurrencyCode
+        )
+    }
+}
+
+private struct ExpenseNextStepSection: View {
+    let nextStep: ExpenseDetailNextStep
+    let isLoading: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.medium) {
+            Text(nextStep.subtitle)
+                .font(.body)
+                .foregroundStyle(AppColors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Button(action: nextStep.action) {
+                HStack(spacing: AppSpacing.small) {
+                    if isLoading {
+                        ProgressView().tint(AppColors.onPrimary)
+                    }
+                    Text(nextStep.buttonTitle)
+                        .font(.headline.weight(.semibold))
+                }
+                .foregroundStyle(AppColors.onPrimary)
+                .frame(maxWidth: .infinity)
+                .frame(height: 56)
+                .background(AppColors.primary, in: RoundedRectangle(cornerRadius: AppRadius.medium))
+            }
+            .buttonStyle(.plain)
+            .disabled(isLoading)
+        }
+    }
+}
+
 private struct ExpenseAcceptanceDocumentCard: View {
     let document: ObligationAcceptanceDocument
     let isLoading: Bool
     let onAccept: () -> Void
     let onReject: () -> Void
 
-    @Environment(\.colorScheme) private var colorScheme
-
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Obligation terms")
-                .font(.system(size: 11, weight: .bold))
-                .tracking(1.5)
-                .foregroundStyle(AppColors.muted)
+        VStack(alignment: .leading, spacing: AppSpacing.large) {
+            Text("obligation_terms".localized)
+                .font(.title2.weight(.bold))
+                .foregroundStyle(.primary)
 
             if let acceptanceText = document.acceptanceText {
                 Text(acceptanceText)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.primary)
+                    .font(.body)
+                    .foregroundStyle(AppColors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             if let summary = document.summary, !summary.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: AppSpacing.medium) {
                     ForEach(summary, id: \.self) { item in
-                        Text("• \(item)")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(palette.textSecondary)
+                        Label(item, systemImage: "checkmark")
+                            .font(.subheadline)
+                            .foregroundStyle(AppColors.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
 
-            HStack(spacing: 10) {
-                Button(role: .destructive, action: onReject) {
-                    Text("Reject")
-                        .font(.system(size: 14, weight: .bold))
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 42)
+            Button(action: onAccept) {
+                HStack(spacing: AppSpacing.small) {
+                    if isLoading {
+                        ProgressView().tint(AppColors.onPrimary)
+                    }
+                    Text(document.checkboxLabel ?? "button_accept_terms".localized)
+                        .font(.headline.weight(.semibold))
+                        .foregroundStyle(AppColors.onPrimary)
                 }
-                .buttonStyle(.bordered)
-                .disabled(isLoading)
-
-                Button(action: onAccept) {
-                    Text(document.checkboxLabel ?? "Accept terms")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(AppColors.background)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 42)
-                        .background(AppColors.primary)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .disabled(isLoading)
+                .frame(maxWidth: .infinity)
+                .frame(minHeight: 56)
+                .padding(.horizontal, AppSpacing.medium)
+                .background(AppColors.primary, in: RoundedRectangle(cornerRadius: AppRadius.medium))
             }
+            .buttonStyle(.plain)
+            .disabled(isLoading)
+
+            Button(role: .destructive, action: onReject) {
+                Text("button_reject".localized)
+                    .font(.headline.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: AppIconSize.control)
+            }
+            .buttonStyle(.plain)
+            .disabled(isLoading)
         }
-        .padding(18)
-        .chatCardStyle(cornerRadius: 22)
+        .padding(AppSpacing.xLarge)
+        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
     }
 }

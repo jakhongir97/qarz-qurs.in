@@ -36,9 +36,7 @@ struct GroupDetailChatToolbarMenu: View {
             Image(systemName: "ellipsis")
                 .font(.system(size: 19, weight: .semibold))
                 .foregroundStyle(ChatPalette(colorScheme: colorScheme).textSecondary)
-                .appToolbarGlassIconStyle()
         }
-        .buttonStyle(.plain)
     }
 }
 
@@ -56,46 +54,40 @@ struct GroupDetailChatContextHeaderCard: View {
     }
 }
 
-struct GroupDetailChatComposerBar: View {
-    @Binding var draftMessage: String
-    let suggestion: String
+struct GroupDetailChatActionBar: View {
     let onCreateExpense: () -> Void
     let onCreateDebt: () -> Void
     let onCreateBundle: () -> Void
     let onPay: () -> Void
-    let onSend: () -> Void
 
     var body: some View {
-        MoneyChatComposer(
-            text: $draftMessage,
-            menuActions: [
-                MoneyChatComposerAction(
+        MoneyChatTransactionActions(
+            actions: [
+                MoneyChatTransactionAction(
                     id: "expense",
                     title: "menu_new_expense".localized,
                     systemImage: "cart.fill",
                     action: onCreateExpense
                 ),
-                MoneyChatComposerAction(
+                MoneyChatTransactionAction(
                     id: "debt",
                     title: "menu_new_debt".localized,
                     systemImage: "banknote.fill",
                     action: onCreateDebt
                 ),
-                MoneyChatComposerAction(
+                MoneyChatTransactionAction(
                     id: "bundle",
                     title: "menu_new_bundle".localized,
                     systemImage: "square.stack.3d.up.fill",
                     action: onCreateBundle
                 ),
-                MoneyChatComposerAction(
+                MoneyChatTransactionAction(
                     id: "pay",
                     title: "menu_pay".localized,
                     systemImage: "arrow.up.right.circle.fill",
                     action: onPay
                 )
-            ],
-            suggestion: suggestion,
-            onSend: onSend
+            ]
         )
     }
 }

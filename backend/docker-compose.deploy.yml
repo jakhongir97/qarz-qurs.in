@@ -1,0 +1,135 @@
+x-app-image: &app-image "${APP_IMAGE:-qarz-qurs-app}:${APP_IMAGE_TAG:-latest}"
+x-web-image: &web-image "${WEB_IMAGE:-qarz-qurs-web}:${APP_IMAGE_TAG:-latest}"
+x-app-build: &app-build
+  context: .
+  dockerfile: Dockerfile.deploy
+  target: app
+
+services:
+  web:
+    image: *web-image
+    build:
+      context: .
+      dockerfile: Dockerfile.deploy
+      target: web
+    restart: unless-stopped
+    ports:
+      - "${HTTP_BIND_ADDRESS:-127.0.0.1}:${HTTP_PORT:-8000}:80"
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1/robots.txt"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  app:
+    image: *app-image
+    build: *app-build
+    env_file:
+      - ${APP_RUNTIME_ENV_FILE:-.env}
+    volumes:
+      - app_storage:/var/www/html/storage
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "php -r '$$socket = @fsockopen(\"127.0.0.1\", 9000); if (! $$socket) { exit(1); } fclose($$socket);' && php artisan about --only=environment --no-ansi >/dev/null",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    depends_on:
+      pgsql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  queue:
+    image: *app-image
+    env_file:
+      - ${APP_RUNTIME_ENV_FILE:-.env}
+    volumes:
+      - app_storage:/var/www/html/storage
+    restart: unless-stopped
+    command: php artisan queue:work redis --sleep=1 --timeout=60 --tries=3
+    depends_on:
+      app:
+        condition: service_healthy
+
+  scheduler:
+    image: *app-image
+    env_file:
+      - ${APP_RUNTIME_ENV_FILE:-.env}
+    volumes:
+      - app_storage:/var/www/html/storage
+    restart: unless-stopped
+    command: php artisan schedule:work
+    depends_on:
+      app:
+        condition: service_healthy
+
+  reverb:
+    image: *app-image
+    env_file:
+      - ${APP_RUNTIME_ENV_FILE:-.env}
+    volumes:
+      - app_storage:/var/www/html/storage
+    restart: unless-stopped
+    command: php artisan reverb:start --host=0.0.0.0 --port=8080
+    ports:
+      - "${REVERB_BIND_ADDRESS:-127.0.0.1}:${REVERB_HOST_PORT:-8080}:8080"
+    depends_on:
+      app:
+        condition: service_healthy
+
+  pgsql:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    ports:
+      - "${POSTGRES_HOST_PORT:-127.0.0.1:5433}:5432"
+    environment:
+      POSTGRES_DB: "${DB_DATABASE}"
+      POSTGRES_USER: "${DB_USERNAME}"
+      POSTGRES_PASSWORD: "${DB_PASSWORD}"
+    volumes:
+      - pgsql:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -q -d \"$${POSTGRES_DB}\" -U \"$${POSTGRES_USER}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: "${REDIS_PASSWORD:-}"
+    command:
+      - sh
+      - -c
+      - |
+        if [ -n "$$REDIS_PASSWORD" ] && [ "$$REDIS_PASSWORD" != "null" ]; then
+          exec redis-server --requirepass "$$REDIS_PASSWORD"
+        fi
+        exec redis-server
+    volumes:
+      - redis:/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "if [ -n \"$$REDIS_PASSWORD\" ] && [ \"$$REDIS_PASSWORD\" != \"null\" ]; then redis-cli --no-auth-warning -a \"$$REDIS_PASSWORD\" ping; else redis-cli ping; fi",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  app_storage:
+  pgsql:
+  redis:

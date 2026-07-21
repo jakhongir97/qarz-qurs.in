@@ -5,10 +5,20 @@ struct ProfileSetupView: View {
     @EnvironmentObject var appState: AppState
     @FocusState private var isNameFocused: Bool
     var shouldFetchCurrentUser = true
-    var autoFocusNameField = false
+    var autoFocusNameField = true
+
+    private var hasValidName: Bool {
+        !viewModel.fullName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 
     var body: some View {
-        AuthScaffold(step: 5, totalSteps: 6, showBackButton: true, onBack: { viewModel.goBack() }) { metrics in
+        AuthScaffold(
+            step: 5,
+            totalSteps: 6,
+            showBackButton: false,
+            focusedContent: isNameFocused ? .profileName : nil,
+            onBack: nil
+        ) { metrics in
             VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
                 AuthHeroBadge(icon: "person.crop.circle.badge.plus", metrics: metrics)
 
@@ -20,41 +30,44 @@ struct ProfileSetupView: View {
 
                 AuthCard(metrics: metrics) {
                     VStack(alignment: .leading, spacing: 8) {
-                        AuthFieldLabel("full_name".localized)
+                        AuthFieldCaption("full_name".localized)
 
                         TextField(
                             "",
                             text: $viewModel.fullName,
-                            prompt: Text("enter_full_name".localized).foregroundColor(OnboardingColors.textSecondary)
+                            prompt: Text("enter_full_name".localized).foregroundColor(OnboardingColors.textSecondary),
+                            axis: .vertical
                         )
-                        .font(.system(size: 19, weight: .semibold, design: .rounded))
+                        .font(.title3.weight(.semibold))
                         .foregroundStyle(OnboardingColors.textPrimary)
                         .tint(OnboardingColors.textPrimary)
                         .textInputAutocapitalization(.words)
                         .textContentType(.name)
                         .submitLabel(.done)
                         .focused($isNameFocused)
+                        .onSubmit(dismissNameFocus)
+                        .lineLimit(1...2)
+                        .frame(minHeight: 44)
                     }
                 }
+                .id(AuthScrollTarget.profileName)
 
                 AuthErrorText(viewModel.errorMessage)
-            }
-            .onAppear(perform: handleAppear)
-            .onTapGesture(perform: dismissNameFocus)
-        } bottom: { metrics in
-            VStack(spacing: metrics.bottomSpacing) {
-                AuthPrimaryButton(
-                    title: "continue".localized,
-                    isLoading: viewModel.isLoading,
-                    isEnabled: !viewModel.fullName.isEmpty,
-                    metrics: metrics,
-                    action: continueProfileSetup
-                )
 
                 AuthSecondaryButton(title: "skip_for_now".localized, metrics: metrics, action: skipProfileSetup)
+                    .disabled(viewModel.isLoading)
+                    .opacity(viewModel.isLoading ? 0.55 : 1)
             }
+            .onAppear(perform: handleAppear)
+        } bottom: { metrics in
+            AuthPrimaryButton(
+                title: "continue".localized,
+                isLoading: viewModel.isLoading,
+                isEnabled: hasValidName,
+                metrics: metrics,
+                action: continueProfileSetup
+            )
         }
-        .keyboardToolbar()
     }
 
     private func handleAppear() {
@@ -62,7 +75,8 @@ struct ProfileSetupView: View {
             Task { await viewModel.fetchCurrentUser() }
         }
         if autoFocusNameField {
-            DispatchQueue.main.async {
+            Task { @MainActor in
+                await Task.yield()
                 isNameFocused = true
             }
         }
@@ -70,13 +84,16 @@ struct ProfileSetupView: View {
 
     private func dismissNameFocus() {
         isNameFocused = false
+        dismissKeyboard()
     }
 
     private func continueProfileSetup() {
+        dismissNameFocus()
         Task { await viewModel.updateProfile(appState: appState) }
     }
 
     private func skipProfileSetup() {
+        dismissNameFocus()
         Task { await viewModel.skipProfileSetup(appState: appState) }
     }
 }

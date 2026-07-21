@@ -4,26 +4,80 @@ struct ProfileAccountSection: View {
     let presentation: ProfileAccountPresentation
 
     var body: some View {
-        Section {
-            NavigationLink(destination: EditNameView()) {
-                ProfileAccountRow(presentation: presentation)
+        NavigationLink(destination: EditNameView()) {
+            VStack(alignment: .leading, spacing: AppSpacing.large) {
+                HStack(alignment: .top) {
+                    RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous)
+                        .fill(AppColors.onPrimary)
+                        .frame(width: 76, height: 76)
+                        .overlay {
+                            Text(presentation.initials)
+                                .font(.title2.bold())
+                                .foregroundStyle(AppColors.primary)
+                        }
+                        .accessibilityHidden(true)
+
+                    Spacer(minLength: AppSpacing.large)
+
+                    Image(systemName: "pencil")
+                        .font(.body.bold())
+                        .foregroundStyle(AppColors.primary)
+                        .frame(width: 44, height: 44)
+                        .background(AppColors.onPrimary)
+                        .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
+                        .accessibilityHidden(true)
+                }
+
+                VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+                    Text(presentation.displayName)
+                        .font(.title.bold())
+                        .foregroundStyle(AppColors.onPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Text(presentation.phoneText)
+                        .font(.body)
+                        .foregroundStyle(AppColors.onPrimary.opacity(0.68))
+                }
+
+                Text("\(presentation.roleText) • \(presentation.statusText)")
+                    .font(.caption.bold())
+                    .foregroundStyle(AppColors.primary)
+                    .padding(.horizontal, AppSpacing.medium)
+                    .padding(.vertical, AppSpacing.small)
+                    .background(AppColors.onPrimary, in: Capsule())
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(AppSpacing.xLarge)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .appSurface(
+            cornerRadius: AppRadius.large,
+            shadow: .raised,
+            fill: AppColors.primary,
+            border: AppColors.primary
+        )
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("action_edit_name".localized)
     }
 }
 
 struct ProfileAppearanceSection: View {
-    let appTheme: AppTheme
-    let appThemeBinding: Binding<AppTheme>
     let appAppearance: AppAppearance
     let appAppearanceBinding: Binding<AppAppearance>
     let languageBinding: Binding<LocalizationManager.Language>
 
     var body: some View {
-        Section("section_appearance".localized) {
-            ThemePreviewPicker(selection: appThemeBinding)
+        VStack(spacing: 0) {
+            HStack(spacing: AppSpacing.medium) {
+                SettingsLabelRow(
+                    icon: appAppearance.iconName,
+                    title: "appearance_title".localized,
+                    subtitle: appAppearance.subtitle
+                )
 
-            LabeledContent("appearance_title".localized) {
+                Spacer(minLength: AppSpacing.small)
+
                 Picker("appearance_title".localized, selection: appAppearanceBinding) {
                     ForEach(AppAppearance.allCases) { appearance in
                         Label(appearance.title, systemImage: appearance.iconName).tag(appearance)
@@ -31,9 +85,22 @@ struct ProfileAppearanceSection: View {
                 }
                 .labelsHidden()
                 .pickerStyle(.menu)
+                .tint(AppColors.primary)
             }
+            .padding(.vertical, AppSpacing.large)
 
-            LabeledContent("language_title".localized) {
+            Divider()
+                .padding(.leading, 56)
+
+            HStack(spacing: AppSpacing.medium) {
+                SettingsLabelRow(
+                    icon: "globe",
+                    title: "language_title".localized,
+                    subtitle: nil
+                )
+
+                Spacer(minLength: AppSpacing.small)
+
                 Picker("language_title".localized, selection: languageBinding) {
                     ForEach(LocalizationManager.Language.allCases, id: \.self) { language in
                         Text(language.displayName).tag(language)
@@ -41,86 +108,10 @@ struct ProfileAppearanceSection: View {
                 }
                 .labelsHidden()
                 .pickerStyle(.menu)
+                .tint(AppColors.primary)
             }
-
-            Text(appTheme.subtitle)
-                .font(.footnote)
-                .foregroundStyle(AppColors.textSecondary)
-
-            Text(appAppearance.subtitle)
-                .font(.footnote)
-                .foregroundStyle(AppColors.textSecondary)
+            .padding(.vertical, AppSpacing.large)
         }
-    }
-}
-
-private struct ThemePreviewPicker: View {
-    @Binding var selection: AppTheme
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("theme_title".localized)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(AppColors.textSecondary)
-
-            HStack(spacing: 8) {
-                ForEach(AppTheme.allCases) { theme in
-                    Button {
-                        selection = theme
-                    } label: {
-                        ThemePreviewTile(
-                            theme: theme,
-                            isSelected: selection == theme
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(theme.title)
-                    .accessibilityValue(selection == theme ? "selected".localized : "")
-                }
-            }
-        }
-        .padding(.vertical, 4)
-    }
-}
-
-private struct ThemePreviewTile: View {
-    let theme: AppTheme
-    let isSelected: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 4) {
-                ForEach(Array(theme.previewSwatches.enumerated()), id: \.offset) { _, swatch in
-                    Circle()
-                        .fill(swatch)
-                        .frame(width: 13, height: 13)
-                        .overlay(
-                            Circle()
-                                .stroke(AppColors.border, lineWidth: 0.7)
-                        )
-                }
-
-                Spacer(minLength: 0)
-
-                Image(systemName: isSelected ? "checkmark.circle.fill" : theme.iconName)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(isSelected ? AppColors.primary : AppColors.textSecondary)
-            }
-
-            Text(theme.title)
-                .font(.system(size: 12, weight: .bold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .foregroundStyle(isSelected ? AppColors.primary : .primary)
-        }
-        .frame(maxWidth: .infinity, minHeight: 66, alignment: .topLeading)
-        .padding(10)
-        .background(isSelected ? AppColors.primarySoft : AppColors.surfaceHighlight)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(isSelected ? AppColors.primary.opacity(0.42) : AppColors.border, lineWidth: 1)
-        )
     }
 }
 
@@ -129,55 +120,42 @@ struct ProfilePaymentCurrencySection: View {
     let preferredPayCurrencyCode: Binding<String>
 
     var body: some View {
-        Section("section_payment_currency".localized) {
-            LabeledContent("label_default_pay_currency".localized) {
-                Picker("label_default_pay_currency".localized, selection: preferredPayCurrencyCode) {
-                    Text("option_backend_default_currency".localized).tag("DEFAULT")
-                    ForEach(currencyOptions, id: \.self) { code in
-                        Text(code).tag(code)
-                    }
-                }
-                .labelsHidden()
-                .pickerStyle(.menu)
-            }
+        HStack(spacing: AppSpacing.medium) {
+            SettingsLabelRow(
+                icon: "banknote",
+                title: "label_default_pay_currency".localized,
+                subtitle: "subtitle_payment_currency_backend".localized
+            )
 
-            Text("subtitle_payment_currency_backend".localized)
-                .font(.footnote)
-                .foregroundStyle(AppColors.textSecondary)
+            Spacer(minLength: AppSpacing.small)
+
+            Picker("label_default_pay_currency".localized, selection: preferredPayCurrencyCode) {
+                Text("option_backend_default_currency".localized).tag("DEFAULT")
+                ForEach(currencyOptions, id: \.self) { code in
+                    Text(code).tag(code)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .tint(AppColors.primary)
         }
+        .padding(.vertical, AppSpacing.large)
     }
 }
 
 struct ProfilePreferencesSection: View {
-    let pushPreferenceEnabled: Bool
-    let setPushPreference: (Bool) -> Void
-    let privacyMode: Binding<Bool>
+    let pushPreferenceEnabled: Binding<Bool>
 
     var body: some View {
-        Section("section_preferences".localized) {
-            Toggle(isOn: Binding(
-                get: { pushPreferenceEnabled },
-                set: setPushPreference
-            )) {
-                SettingsLabelRow(
-                    icon: "bell.badge.fill",
-                    title: "pref_push".localized,
-                    subtitle: "subtitle_push".localized,
-                    iconColor: AppColors.primary
-                )
-            }
-            .tint(AppColors.primary)
-
-            Toggle(isOn: privacyMode) {
-                SettingsLabelRow(
-                    icon: "eye.slash.fill",
-                    title: "pref_privacy".localized,
-                    subtitle: "subtitle_privacy".localized,
-                    iconColor: AppColors.privacyAccent
-                )
-            }
-            .tint(AppColors.primary)
+        Toggle(isOn: pushPreferenceEnabled) {
+            SettingsLabelRow(
+                icon: "bell.badge.fill",
+                title: "pref_push".localized,
+                subtitle: "subtitle_push".localized
+            )
         }
+        .tint(AppColors.primary)
+        .padding(.vertical, AppSpacing.large)
     }
 }
 
@@ -185,32 +163,92 @@ struct ProfileSecuritySection: View {
     let faceID: Binding<Bool>
 
     var body: some View {
-        Section("section_security".localized) {
-            Toggle(isOn: faceID) {
-                SettingsLabelRow(
-                    icon: "faceid",
-                    title: "pref_face_id".localized,
-                    subtitle: "subtitle_face_id".localized,
-                    iconColor: AppColors.securityAccent
-                )
-            }
-            .tint(AppColors.primary)
+        Toggle(isOn: faceID) {
+            SettingsLabelRow(
+                icon: "faceid",
+                title: "pref_face_id".localized,
+                subtitle: "subtitle_face_id".localized
+            )
         }
+        .tint(AppColors.primary)
+        .padding(.vertical, AppSpacing.large)
+    }
+}
+
+struct ProfileLegalSection: View {
+    var body: some View {
+        Link(destination: ProfileLegalSupport.privacyPolicyURL) {
+            HStack(spacing: AppSpacing.medium) {
+                SettingsLabelRow(
+                    icon: "hand.raised.fill",
+                    title: "privacy_policy".localized,
+                    subtitle: "privacy_policy_subtitle".localized
+                )
+
+                Spacer(minLength: AppSpacing.small)
+
+                Image(systemName: "arrow.up.right")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(AppColors.textSecondary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.vertical, AppSpacing.large)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("privacy_policy_link_hint".localized)
     }
 }
 
 struct ProfileActionsSection: View {
     let logout: () -> Void
     let deleteAccount: () -> Void
+    @State private var isConfirmingAccountDeletion = false
 
     var body: some View {
-        Section("section_actions".localized) {
-            Button(role: .destructive, action: logout) {
-                Text("logout".localized)
+        VStack(spacing: 0) {
+            Button(action: logout) {
+                HStack {
+                    Text("logout".localized)
+                        .font(.body.weight(.semibold))
+                    Spacer()
+                    Image(systemName: "rectangle.portrait.and.arrow.right")
+                        .font(.body.weight(.semibold))
+                        .accessibilityHidden(true)
+                }
+                .foregroundStyle(.primary)
+                .frame(minHeight: 58)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
 
-            Button(role: .destructive, action: deleteAccount) {
-                Text("delete_account".localized)
+            Divider()
+
+            Button {
+                isConfirmingAccountDeletion = true
+            } label: {
+                HStack {
+                    Text("delete_account".localized)
+                        .font(.body.weight(.semibold))
+                    Spacer()
+                    Image(systemName: "trash")
+                        .font(.body.weight(.semibold))
+                        .accessibilityHidden(true)
+                }
+                .foregroundStyle(AppColors.error)
+                .frame(minHeight: 58)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .confirmationDialog(
+                "delete_account_confirm_title".localized,
+                isPresented: $isConfirmingAccountDeletion,
+                titleVisibility: .visible
+            ) {
+                Button("delete_account".localized, role: .destructive, action: deleteAccount)
+                Button("cancel".localized, role: .cancel) { }
+            } message: {
+                Text("delete_account_confirm_message".localized)
             }
         }
     }
@@ -220,47 +258,11 @@ struct ProfileVersionSection: View {
     let versionString: String
 
     var body: some View {
-        Section {
-            Text(versionString)
-                .font(.footnote)
-                .foregroundStyle(AppColors.textSecondary)
-                .frame(maxWidth: .infinity, alignment: .center)
-        }
-    }
-}
-
-private struct ProfileAccountRow: View {
-    let presentation: ProfileAccountPresentation
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Circle()
-                .fill(AppColors.primarySoft)
-                .frame(width: 56, height: 56)
-                .overlay(
-                    Circle()
-                        .stroke(AppColors.primary.opacity(0.28), lineWidth: 1)
-                )
-                .overlay {
-                    Text(presentation.initials)
-                        .font(.system(size: 20, weight: .bold))
-                        .foregroundStyle(AppColors.primary)
-                }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(presentation.displayName)
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(.primary)
-
-                Text(presentation.phoneText)
-                    .font(.subheadline)
-                    .foregroundStyle(AppColors.textSecondary)
-
-                Text("\(presentation.roleText) • \(presentation.statusText)")
-                    .font(.footnote)
-                    .foregroundStyle(AppColors.textSecondary)
-            }
-        }
+        Text(versionString)
+            .font(.footnote)
+            .foregroundStyle(AppColors.textSecondary)
+            .frame(maxWidth: .infinity, alignment: .center)
+            .padding(.bottom, AppSpacing.small)
     }
 }
 
@@ -268,29 +270,28 @@ private struct SettingsLabelRow: View {
     let icon: String
     let title: String
     let subtitle: String?
-    let iconColor: Color
 
     var body: some View {
-        HStack(spacing: 11) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(iconColor.opacity(0.16))
-                    .frame(width: 28, height: 28)
+        HStack(spacing: AppSpacing.medium) {
+            Image(systemName: icon)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(AppColors.primary)
+                .frame(width: 42, height: 42)
+                .background(AppColors.secondaryBackground)
+                .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
+                .accessibilityHidden(true)
 
-                Image(systemName: icon)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(iconColor)
-            }
-
-            VStack(alignment: .leading, spacing: subtitle == nil ? 0 : 2) {
+            VStack(alignment: .leading, spacing: subtitle == nil ? 0 : 3) {
                 Text(title)
-                    .font(.system(size: 16, weight: .regular))
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 if let subtitle, !subtitle.isEmpty {
                     Text(subtitle)
                         .font(.footnote)
                         .foregroundStyle(AppColors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }

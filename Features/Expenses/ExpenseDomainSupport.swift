@@ -1,5 +1,18 @@
 import Foundation
 
+enum ExpenseAmountPresentationSupport {
+    static func primaryAmountText(for expense: Expense) -> String {
+        amountText(expense.plannedAmount, currencyCode: expense.currencyCode)
+    }
+
+    static func amountText(_ amount: Int, currencyCode: String?) -> String {
+        MoneyCodec.currencyString(
+            fromMinorUnits: amount,
+            code: MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS"
+        )
+    }
+}
+
 struct ExpenseCreateInput {
     let title: String
     let amountMinor: Int

@@ -1,27 +1,11 @@
 import SwiftUI
-import UIKit
-#if DEBUG
-import DebugSwift
-#endif
 
 @main
 struct QarzQursApp: App {
     @UIApplicationDelegateAdaptor(QarzQursAppDelegate.self) private var appDelegate
-#if DEBUG
-    private let debugSwift = DebugSwift()
-#endif
 
     init() {
-#if DEBUG
-        let arguments = ProcessInfo.processInfo.arguments
-        if arguments.contains("-show-debugswift"),
-           !arguments.contains("-ui-state-debug") {
-            debugSwift.setup()
-            debugSwift.show()
-        }
-#endif
         AppPreferences.bootstrap()
-        Self.configureGlobalAppearance()
     }
 
     var body: some Scene {
@@ -30,102 +14,6 @@ struct QarzQursApp: App {
         }
     }
 
-    static func configureGlobalAppearance() {
-        let primaryTint = UIColor(AppColors.primary)
-        let secondaryTint = UIColor(AppColors.textSecondary)
-        let navigationBackground = UIColor(AppColors.background)
-        let navigationShadow = UIColor(AppColors.border)
-        let navigationAppearance = UINavigationBarAppearance()
-        navigationAppearance.configureWithOpaqueBackground()
-        navigationAppearance.backgroundColor = navigationBackground
-        navigationAppearance.shadowColor = navigationShadow
-        navigationAppearance.titleTextAttributes = [.foregroundColor: UIColor.label]
-        navigationAppearance.largeTitleTextAttributes = [.foregroundColor: UIColor.label]
-        clearBarButtonBackgrounds(on: navigationAppearance)
-
-        UINavigationBar.appearance().standardAppearance = navigationAppearance
-        UINavigationBar.appearance().compactAppearance = navigationAppearance
-        UINavigationBar.appearance().scrollEdgeAppearance = navigationAppearance
-        UINavigationBar.appearance().tintColor = primaryTint
-        clearGlobalBarButtonBackgrounds()
-
-        let tabBarAppearance = UITabBarAppearance()
-        tabBarAppearance.configureWithDefaultBackground()
-
-        let itemAppearance = UITabBarItemAppearance()
-        itemAppearance.normal.iconColor = secondaryTint
-        itemAppearance.normal.titleTextAttributes = [.foregroundColor: secondaryTint]
-        itemAppearance.selected.iconColor = primaryTint
-        itemAppearance.selected.titleTextAttributes = [.foregroundColor: primaryTint]
-        tabBarAppearance.stackedLayoutAppearance = itemAppearance
-        tabBarAppearance.inlineLayoutAppearance = itemAppearance
-        tabBarAppearance.compactInlineLayoutAppearance = itemAppearance
-
-        UITabBar.appearance().standardAppearance = tabBarAppearance
-        UITabBar.appearance().scrollEdgeAppearance = tabBarAppearance
-        UITabBar.appearance().tintColor = primaryTint
-        UITabBar.appearance().unselectedItemTintColor = secondaryTint
-        UIView.appearance().tintColor = primaryTint
-
-        UITableView.appearance().backgroundColor = .clear
-        UITableViewCell.appearance().backgroundColor = .clear
-        UICollectionView.appearance().backgroundColor = .clear
-    }
-
-    private static func clearBarButtonBackgrounds(on appearance: UINavigationBarAppearance) {
-        let buttonAppearance = UIBarButtonItemAppearance(style: .plain)
-        let prominentAppearance = UIBarButtonItemAppearance(style: .plain)
-        let doneAppearance = UIBarButtonItemAppearance(style: .done)
-        let backAppearance = UIBarButtonItemAppearance(style: .plain)
-
-        [
-            buttonAppearance,
-            prominentAppearance,
-            doneAppearance,
-            backAppearance
-        ].forEach(clearBarButtonBackground)
-
-        appearance.buttonAppearance = buttonAppearance
-        appearance.prominentButtonAppearance = prominentAppearance
-        appearance.doneButtonAppearance = doneAppearance
-        appearance.backButtonAppearance = backAppearance
-    }
-
-    private static func clearBarButtonBackground(_ appearance: UIBarButtonItemAppearance) {
-        let transparentImage = transparentBarButtonImage
-        [
-            appearance.normal,
-            appearance.highlighted,
-            appearance.disabled,
-            appearance.focused
-        ].forEach { state in
-            state.backgroundImage = transparentImage
-            state.backgroundImagePositionAdjustment = .zero
-        }
-    }
-
-    private static func clearGlobalBarButtonBackgrounds() {
-        let transparentImage = transparentBarButtonImage
-        let appearance = UIBarButtonItem.appearance()
-        [
-            UIControl.State.normal,
-            .highlighted,
-            .disabled,
-            .selected
-        ].forEach { state in
-            appearance.setBackgroundImage(transparentImage, for: state, barMetrics: .default)
-            appearance.setBackgroundImage(transparentImage, for: state, style: .plain, barMetrics: .default)
-            appearance.setBackgroundImage(transparentImage, for: state, style: .done, barMetrics: .default)
-        }
-    }
-
-    private static var transparentBarButtonImage: UIImage {
-        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1))
-        return renderer.image { context in
-            UIColor.clear.setFill()
-            context.fill(CGRect(x: 0, y: 0, width: 1, height: 1))
-        }
-    }
 }
 
 final class QarzQursAppDelegate: NSObject, UIApplicationDelegate {
@@ -165,12 +53,12 @@ final class QarzQursAppDelegate: NSObject, UIApplicationDelegate {
 }
 
 private struct RootView: View {
-    @AppStorage(AppPreferenceKey.appTheme) private var appThemeRaw = AppPreferenceDefaults.appTheme
     @AppStorage(AppPreferenceKey.appAppearance) private var appAppearanceRaw = AppPreferenceDefaults.appAppearance
     @AppStorage(AppPreferenceKey.faceIDEnabled) private var isFaceIDEnabled = true
     @StateObject private var appState = AppState()
     @StateObject private var appLockManager = AppLockManager.shared
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showLaunch = true
     @State private var toolbarLogoFrame: CGRect? = nil
 
@@ -180,10 +68,6 @@ private struct RootView: View {
             arguments.contains("-skip-launch-animation") ||
             arguments.contains("-ui-state-debug")
         _showLaunch = State(initialValue: !shouldSkipLaunch)
-    }
-
-    private var appTheme: AppTheme {
-        AppTheme(rawValue: appThemeRaw) ?? .classic
     }
 
     private var appAppearance: AppAppearance {
@@ -200,6 +84,13 @@ private struct RootView: View {
 
     private var shouldShowMainTabs: Bool {
         shouldForceMainTabsInDebug || appState.shouldShowMainTabs
+    }
+
+    private var shouldProtectAuthenticatedContent: Bool {
+        appLockManager.shouldProtectAuthenticatedContent(
+            isLoggedIn: appState.requiresAuthenticatedSession,
+            isFaceIDEnabled: isFaceIDEnabled
+        )
     }
 
 #if DEBUG
@@ -223,25 +114,49 @@ private struct RootView: View {
             DebugUIStateCatalogRootView(route: debugUIStateRoute)
         } else if shouldShowMainTabs {
             MainTabView()
+                .transition(.opacity)
         } else {
             RequestOTPView()
+                .transition(.opacity)
         }
 #else
         if shouldShowMainTabs {
             MainTabView()
+                .transition(.opacity)
         } else {
             RequestOTPView()
+                .transition(.opacity)
         }
 #endif
+    }
+
+    @ViewBuilder
+    private var gatedRootContent: some View {
+        if !shouldProtectAuthenticatedContent {
+            rootContent
+                .environmentObject(appState)
+                .environment(\.authLaunchAnimationActive, showLaunch)
+        }
     }
 
     var body: some View {
         ZStack {
             AppColors.background.ignoresSafeArea()
 
-            rootContent
-                .environmentObject(appState)
-                .environment(\.authLaunchAnimationActive, showLaunch)
+            gatedRootContent
+                .opacity(shouldProtectAuthenticatedContent ? 0 : 1)
+                .allowsHitTesting(!shouldProtectAuthenticatedContent)
+                .accessibilityHidden(shouldProtectAuthenticatedContent)
+
+            if shouldProtectAuthenticatedContent {
+                AppLockView(
+                    manager: appLockManager,
+                    onUnlock: retryUnlock,
+                    onLogout: { await appState.logout() }
+                )
+                .transition(.opacity)
+                .zIndex(30)
+            }
 
             if showLaunch {
                 LaunchAnimationView(
@@ -254,23 +169,32 @@ private struct RootView: View {
                     }
                 )
                 .transition(.opacity)
-                .zIndex(10)
+                .zIndex(40)
             }
 
-            if appState.requiresLegalAcceptance && !showLaunch {
+            if appState.requiresLegalAcceptance && !showLaunch && !shouldProtectAuthenticatedContent {
                 LegalReacceptanceView()
                     .environmentObject(appState)
                     .transition(.opacity)
                     .zIndex(20)
             }
+
+            if scenePhase != .active {
+                AppPrivacyShield()
+                    .transition(.opacity)
+                    .zIndex(100)
+            }
         }
+        .animation(
+            reduceMotion ? nil : .easeInOut(duration: 0.22),
+            value: shouldShowMainTabs
+        )
         .preferredColorScheme(appAppearance.colorScheme)
         .tint(AppColors.primary)
         .onPreferenceChange(ToolbarLogoFrameKey.self) { frame in
             toolbarLogoFrame = frame
         }
         .onAppear {
-            applyWindowInterfaceStyle()
             appState.isLaunchHeroActive = showLaunch
             appState.refreshContactsSyncReminder()
             appLockManager.prepareAtLaunch(
@@ -306,18 +230,22 @@ private struct RootView: View {
         .onChange(of: showLaunch) { _ in
             triggerUnlockIfNeeded()
         }
-        .onChange(of: appThemeRaw) { _ in
-            QarzQursApp.configureGlobalAppearance()
-            applyWindowInterfaceStyle()
-        }
-        .onChange(of: appAppearanceRaw) { _ in
-            QarzQursApp.configureGlobalAppearance()
-            applyWindowInterfaceStyle()
-        }
     }
 
     private func triggerUnlockIfNeeded() {
         guard !showLaunch else { return }
+        guard scenePhase == .active else { return }
+        guard appState.requiresAuthenticatedSession else { return }
+        guard isFaceIDEnabled else { return }
+        guard appLockManager.isLocked else { return }
+        guard !appLockManager.requiresManualRetry else { return }
+
+        Task {
+            await appLockManager.authenticateIfNeeded()
+        }
+    }
+
+    private func retryUnlock() {
         guard scenePhase == .active else { return }
         guard appState.requiresAuthenticatedSession else { return }
         guard isFaceIDEnabled else { return }
@@ -328,23 +256,104 @@ private struct RootView: View {
         }
     }
 
-    @MainActor
-    private func applyWindowInterfaceStyle() {
-        let interfaceStyle: UIUserInterfaceStyle
-        switch appAppearance {
-        case .system:
-            interfaceStyle = .unspecified
-        case .light:
-            interfaceStyle = .light
-        case .dark:
-            interfaceStyle = .dark
-        }
+}
 
-        for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
-            for window in scene.windows {
-                window.overrideUserInterfaceStyle = interfaceStyle
-            }
+private struct AppPrivacyShield: View {
+    var body: some View {
+        ZStack {
+            AppColors.background.ignoresSafeArea()
+            Image(systemName: "lock.shield.fill")
+                .font(.system(size: 34, weight: .semibold))
+                .foregroundStyle(AppColors.primary)
+                .accessibilityLabel("unlock_title".localized)
         }
+    }
+}
+
+private struct AppLockView: View {
+    @ObservedObject var manager: AppLockManager
+    let onUnlock: () -> Void
+    let onLogout: () async -> Void
+
+    @State private var isLoggingOut = false
+
+    var body: some View {
+        ZStack {
+            AppColors.background.ignoresSafeArea()
+
+            VStack(spacing: AppSpacing.xxLarge) {
+                Spacer(minLength: AppSpacing.xxLarge)
+
+                VStack(spacing: AppSpacing.large) {
+                    Image(systemName: "lock.shield.fill")
+                        .font(.system(size: 34, weight: .semibold))
+                        .foregroundStyle(AppColors.primary)
+                        .frame(width: 72, height: 72)
+                        .background(AppColors.primarySoft, in: Circle())
+                        .accessibilityHidden(true)
+
+                    VStack(spacing: AppSpacing.small) {
+                        Text("unlock_title".localized)
+                            .font(.title2.bold())
+
+                        Text("unlock_subtitle".localized)
+                            .font(.body)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    if let errorMessage = manager.errorMessage {
+                        Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
+                            .font(.footnote)
+                            .foregroundStyle(AppColors.error)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(AppSpacing.medium)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(AppColors.errorSoft, in: RoundedRectangle(cornerRadius: AppRadius.small))
+                            .accessibilityIdentifier("app_lock_error")
+                    }
+                }
+
+                Spacer(minLength: AppSpacing.large)
+
+                VStack(spacing: AppSpacing.medium) {
+                    Button(action: onUnlock) {
+                        HStack(spacing: AppSpacing.small) {
+                            if manager.isAuthenticating {
+                                ProgressView()
+                                    .tint(AppColors.onPrimary)
+                            }
+                            Text(manager.isAuthenticating ? "unlocking".localized : "unlock_now".localized)
+                        }
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .frame(minHeight: 50)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(AppColors.primary)
+                    .disabled(manager.isAuthenticating || isLoggingOut)
+                    .accessibilityIdentifier("app_lock_unlock")
+
+                    Button("logout".localized, role: .destructive) {
+                        guard !isLoggingOut else { return }
+                        isLoggingOut = true
+                        Task {
+                            await onLogout()
+                            isLoggingOut = false
+                        }
+                    }
+                    .font(.body.weight(.semibold))
+                    .disabled(manager.isAuthenticating || isLoggingOut)
+                    .accessibilityIdentifier("app_lock_logout")
+                }
+            }
+            .frame(maxWidth: 420)
+            .padding(AppSpacing.xxLarge)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("app_lock_screen")
     }
 }
 
@@ -358,31 +367,32 @@ private struct LegalReacceptanceView: View {
 
             VStack(spacing: 0) {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 18) {
-                        VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: AppSpacing.xLarge) {
+                        VStack(alignment: .leading, spacing: AppSpacing.small) {
                             Image(systemName: "doc.text.magnifyingglass")
-                                .font(.system(size: 28, weight: .bold))
+                                .font(.title)
                                 .foregroundStyle(AppColors.primary)
+                                .accessibilityHidden(true)
 
-                            Text("Updated terms")
-                                .font(.system(size: 28, weight: .bold, design: .rounded))
+                            Text("legal_updated_title".localized)
+                                .font(.largeTitle.bold())
                                 .foregroundStyle(.primary)
 
-                            Text("Review and accept the latest Qarz-Qurs terms before continuing.")
-                                .font(.system(size: 14, weight: .medium))
+                            Text("legal_updated_subtitle".localized)
+                                .font(.body)
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
 
-                        VStack(spacing: 12) {
+                        VStack(spacing: AppSpacing.medium) {
                             ForEach(appState.requiredLegalDocuments) { document in
                                 LegalDocumentReviewCard(document: document)
                             }
                         }
 
                         Toggle(isOn: $hasAccepted) {
-                            Text(appState.requiredLegalDocuments.first?.acceptanceText ?? "I have read and accept the required terms.")
-                                .font(.system(size: 14, weight: .semibold))
+                            Text(appState.requiredLegalDocuments.first?.acceptanceText ?? "legal_accept_fallback".localized)
+                                .font(.body)
                                 .foregroundStyle(.primary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -390,12 +400,12 @@ private struct LegalReacceptanceView: View {
 
                         if let error = appState.legalAcceptanceError {
                             Text(error)
-                                .font(.system(size: 13, weight: .medium))
+                                .font(.footnote)
                                 .foregroundStyle(AppColors.error)
                         }
                     }
-                    .padding(24)
-                    .padding(.top, 28)
+                    .padding(AppSpacing.xxLarge)
+                    .padding(.top, AppSpacing.xxLarge)
                     .padding(.bottom, 110)
                 }
 
@@ -405,22 +415,20 @@ private struct LegalReacceptanceView: View {
                     ZStack {
                         if appState.isAcceptingLegalDocuments {
                             ProgressView()
-                                .tint(AppColors.background)
                         } else {
-                            Text("Accept and continue")
-                                .font(.system(size: 16, weight: .bold, design: .rounded))
+                            Text("legal_accept_continue".localized)
+                                .font(.headline)
                         }
                     }
                     .frame(maxWidth: .infinity)
-                    .frame(height: 54)
-                    .background(AppColors.primary)
-                    .foregroundStyle(AppColors.background)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .opacity(hasAccepted ? 1 : 0.5)
+                    .frame(minHeight: 50)
                 }
+                .buttonStyle(.borderedProminent)
+                .tint(AppColors.primary)
                 .disabled(!hasAccepted || appState.isAcceptingLegalDocuments)
-                .padding(20)
-                .background(.ultraThinMaterial)
+                .accessibilityLabel("legal_accept_continue".localized)
+                .padding(AppSpacing.xLarge)
+                .background(.bar)
             }
         }
     }
@@ -432,15 +440,15 @@ private struct LegalDocumentReviewCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(document.title)
-                .font(.system(size: 17, weight: .bold, design: .rounded))
+                .font(.headline)
                 .foregroundStyle(.primary)
                 .fixedSize(horizontal: false, vertical: true)
 
             if let summary = document.summary, !summary.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(summary, id: \.self) { item in
-                        Text("- \(item)")
-                            .font(.system(size: 13, weight: .medium))
+                        Text("• \(item)")
+                            .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -449,23 +457,18 @@ private struct LegalDocumentReviewCard: View {
 
             if let body = document.body?.trimmingCharacters(in: .whitespacesAndNewlines),
                !body.isEmpty {
-                DisclosureGroup("Full text") {
+                DisclosureGroup("legal_full_text".localized) {
                     Text(body)
-                        .font(.system(size: 12, weight: .regular))
+                        .font(.body)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
                         .padding(.top, 8)
                 }
-                .font(.system(size: 13, weight: .semibold))
+                .font(.subheadline)
             }
         }
-        .padding(16)
-        .background(.regularMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Color.primary.opacity(0.10), lineWidth: 1)
-        )
+        .padding(AppSpacing.large)
+        .appSurface(shadow: .none)
     }
 }

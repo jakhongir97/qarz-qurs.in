@@ -61,35 +61,8 @@ struct CreateGroupView: View {
             ChatBackground()
 
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 16) {
-                    VStack(spacing: 12) {
-                        ZStack {
-                            Circle()
-                                .fill(palette.surfaceAlt)
-                                .frame(width: 68, height: 68)
-                                .overlay(
-                                    Circle()
-                                        .stroke(palette.border, lineWidth: 1)
-                                )
-                            Image(systemName: "person.3.fill")
-                                .font(.system(size: 26, weight: .bold))
-                                .foregroundStyle(.primary)
-                        }
-
-                        Text("title_create_group_chat".localized)
-                            .font(.system(size: 24, weight: .bold))
-                            .foregroundStyle(.primary)
-
-                        Text("subtitle_create_group".localized)
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(palette.textSecondary)
-                            .multilineTextAlignment(.center)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(20)
-                    .chatCardStyle(cornerRadius: 22)
-
-                    VStack(alignment: .leading, spacing: 14) {
+                VStack(spacing: AppSpacing.xxLarge) {
+                    VStack(alignment: .leading, spacing: AppSpacing.large) {
                         formField(
                             title: "label_group_name".localized,
                             text: $title,
@@ -106,21 +79,21 @@ struct CreateGroupView: View {
                         )
                         .focused($focusedField, equals: .description)
                     }
-                    .padding(16)
-                    .chatCardStyle(cornerRadius: 22)
+                    .padding(AppSpacing.xLarge)
+                    .appSurface(cornerRadius: AppRadius.xLarge, shadow: .raised)
 
                     if let error = viewModel.errorMessage, !error.isEmpty {
                         Text(error)
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.subheadline)
                             .foregroundStyle(AppColors.error)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(14)
-                            .chatCardStyle(cornerRadius: 16)
+                            .padding(AppSpacing.medium)
+                            .appSurface(cornerRadius: AppRadius.small, shadow: .subtle)
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 14)
-                .padding(.bottom, 120)
+                .padding(.horizontal, AppSpacing.large)
+                .padding(.top, AppSpacing.medium)
+                .padding(.bottom, AppSpacing.xxLarge)
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -136,36 +109,29 @@ struct CreateGroupView: View {
                 HStack(spacing: 8) {
                     if viewModel.isLoading {
                         ProgressView()
-                            .tint(AppColors.background)
+                            .tint(AppColors.onPrimary)
                     } else {
-                        Image(systemName: "person.3.fill")
-                            .font(.system(size: 15, weight: .bold))
                         Text("button_create_group".localized)
-                            .font(.system(size: 16, weight: .bold))
+                            .font(.headline.weight(.semibold))
+                            .multilineTextAlignment(.center)
+                            .lineLimit(2)
                     }
                 }
-                .foregroundStyle(AppColors.background)
+                .foregroundStyle(AppColors.onPrimary)
                 .frame(maxWidth: .infinity)
-                .frame(height: 52)
-                .background(
-                    LinearGradient(
-                        colors: [AppColors.primary, AppColors.primary],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .frame(minHeight: 56)
+                .padding(.vertical, AppSpacing.xSmall)
+                .background(AppColors.primary)
+                .clipShape(RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
+            .padding(.horizontal, AppSpacing.large)
+            .padding(.vertical, AppSpacing.small)
             .disabled(!isFormValid || viewModel.isLoading)
             .opacity(isFormValid ? 1 : 0.55)
-            .background(.clear)
+            .background(AppColors.background)
         }
         .navigationTitle("title_new_group".localized)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(colorScheme, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("cancel".localized) { handleDismiss() }
@@ -193,7 +159,7 @@ struct CreateGroupView: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(palette.textSecondary)
 
             TextField(
@@ -202,16 +168,16 @@ struct CreateGroupView: View {
                 prompt: Text(placeholder).foregroundColor(palette.textSecondary),
                 axis: axis
             )
-            .font(.system(size: 16, weight: .medium))
+            .font(axis == .horizontal ? .title3.weight(.semibold) : .body.weight(.medium))
             .foregroundStyle(.primary)
             .lineLimit(axis == .vertical ? 3...5 : 1...1)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
+            .padding(AppSpacing.medium)
+            .frame(minHeight: axis == .vertical ? 96 : 64, alignment: axis == .vertical ? .top : .center)
             .background(palette.surfaceAlt)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(palette.border, lineWidth: 1)
+                RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                    .stroke(palette.border, lineWidth: 0.75)
             )
         }
     }

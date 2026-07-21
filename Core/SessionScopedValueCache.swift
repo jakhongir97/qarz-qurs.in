@@ -4,7 +4,7 @@ struct SessionScopedValueCache<Value> {
     private let ttl: TimeInterval
     private var value: Value?
     private var timestamp: Date?
-    private var sessionSignature: String?
+    private var sessionIdentity: SessionIdentitySnapshot?
 
     init(ttl: TimeInterval) {
         self.ttl = ttl
@@ -13,33 +13,30 @@ struct SessionScopedValueCache<Value> {
     mutating func clear() {
         value = nil
         timestamp = nil
-        sessionSignature = nil
+        sessionIdentity = nil
     }
 
     mutating func save(_ value: Value, tokenStore: SessionTokenStore, now: Date = Date()) {
+        save(value, session: tokenStore.captureSessionIdentity(), now: now)
+    }
+
+    mutating func save(_ value: Value, session: SessionIdentitySnapshot, now: Date = Date()) {
         self.value = value
         self.timestamp = now
-        self.sessionSignature = Self.signature(for: tokenStore)
+        self.sessionIdentity = session
     }
 
     func valueIfSessionMatches(tokenStore: SessionTokenStore) -> Value? {
-        guard sessionSignature == Self.signature(for: tokenStore) else { return nil }
+        guard sessionIdentity == tokenStore.captureSessionIdentity() else { return nil }
         return value
     }
 
     func valueIfValid(tokenStore: SessionTokenStore, now: Date = Date()) -> Value? {
         guard let value else { return nil }
         guard let timestamp else { return nil }
-        guard sessionSignature == Self.signature(for: tokenStore) else { return nil }
+        guard sessionIdentity == tokenStore.captureSessionIdentity() else { return nil }
         guard now.timeIntervalSince(timestamp) < ttl else { return nil }
         return value
-    }
-
-    private static func signature(for tokenStore: SessionTokenStore) -> String {
-        let token = tokenStore.getToken()?
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard !token.isEmpty else { return "__no_token__" }
-        return String(token.hashValue)
     }
 }
 
@@ -72,6 +69,14 @@ enum SessionScopedListCacheSupport {
         tokenStore: SessionTokenStore
     ) {
         cache.save(payload, tokenStore: tokenStore)
+    }
+
+    static func save<Payload>(
+        _ payload: Payload,
+        to cache: inout SessionScopedValueCache<Payload>,
+        session: SessionIdentitySnapshot
+    ) {
+        cache.save(payload, session: session)
     }
 }
 

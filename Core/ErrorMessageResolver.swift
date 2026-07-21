@@ -10,11 +10,34 @@ enum ErrorMessageResolver {
 
     private static func readableServerMessage(_ message: String) -> String {
         let normalized = message.lowercased()
-        if normalized.contains("identity.disabled") {
-            return "Identity verification is disabled on this server. Enable MyID on the backend and try again."
+        if normalized.contains("auth.otp_rate_limited") {
+            return "auth_otp_rate_limited".localized
+        }
+        if normalized.contains("auth.otp_cooldown") {
+            return "auth_otp_cooldown".localized
+        }
+        if normalized.contains("auth.otp_attempts_exhausted") {
+            return "auth_otp_attempts_exhausted".localized
+        }
+        if normalized.contains("auth.otp_delivery_failed") {
+            return "auth_otp_delivery_failed".localized
+        }
+        if normalized.contains("identity.disabled") || normalized.contains("identity.myid.not_configured") {
+            return "auth_identity_unavailable".localized
         }
         if normalized.contains("identity.myid.request_failed") {
-            return "Unable to create a MyID session. Check the dev backend MyID credentials, environment, base URL, and outbound connectivity."
+            return "auth_myid_session_failed".localized
+        }
+        if normalized.contains("identity.verification.session_binding_invalid") ||
+            normalized.contains("identity.verification.session_mismatch") ||
+            normalized.contains("identity.verification.not_found") {
+            return "auth_myid_verification_expired".localized
+        }
+        if normalized.contains("user.delete_has_unresolved_borrow_activity") {
+            return "account_delete_unresolved_borrow_activity".localized
+        }
+        if normalized.contains("payment.review_") {
+            return "payment_review_again".localized
         }
         return message
     }

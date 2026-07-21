@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 extension MoneyChatPresentationSupport {
     static func refreshContentAndPayTargets(
@@ -30,39 +29,6 @@ extension MoneyChatPresentationSupport {
 
         pendingRequest = nil
         activeRequest = pending
-    }
-
-    static func keyboardAnimationDuration(from notification: Notification) -> Double {
-        let value = notification.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? NSNumber
-        return value?.doubleValue ?? 0.25
-    }
-
-    static func isKeyboardVisibleFromFrame(_ notification: Notification) -> Bool {
-        guard let keyboardFrame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else {
-            return false
-        }
-        return keyboardFrame.minY < UIScreen.main.bounds.height
-    }
-
-    static func keyboardAnimation(from notification: Notification) -> Animation {
-        let duration = keyboardAnimationDuration(from: notification)
-        guard let rawValue = (notification.userInfo?[UIResponder.keyboardAnimationCurveUserInfoKey] as? NSNumber)?.intValue,
-              let curve = UIView.AnimationCurve(rawValue: rawValue) else {
-            return .easeOut(duration: duration)
-        }
-
-        switch curve {
-        case .easeInOut:
-            return .easeInOut(duration: duration)
-        case .easeIn:
-            return .easeIn(duration: duration)
-        case .easeOut:
-            return .easeOut(duration: duration)
-        case .linear:
-            return .linear(duration: duration)
-        @unknown default:
-            return .easeOut(duration: duration)
-        }
     }
 
     static func scrollToBottom(

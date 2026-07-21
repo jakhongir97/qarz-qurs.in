@@ -6,17 +6,17 @@ struct AuthTitleBlock: View {
     let metrics: AuthMetrics
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: metrics.isCondensed ? 8 : AppSpacing.small) {
             Text(title)
-                .font(.system(size: metrics.titleSize, weight: .heavy, design: .rounded))
-                .foregroundStyle(OnboardingColors.textPrimary)
-                .lineLimit(2)
-                .minimumScaleFactor(0.85)
+                .font(.system(metrics.titleTextStyle, design: .rounded, weight: .bold))
+                .foregroundStyle(AppColors.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
 
             Text(subtitle)
-                .font(.system(size: metrics.subtitleSize, weight: .medium))
-                .foregroundStyle(OnboardingColors.textSecondary)
-                .lineSpacing(2)
+                .font(.system(metrics.subtitleTextStyle))
+                .foregroundStyle(AppColors.textSecondary)
+                .lineSpacing(metrics.isCondensed ? 1 : 2)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

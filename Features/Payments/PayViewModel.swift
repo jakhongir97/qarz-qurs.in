@@ -2,11 +2,9 @@ import Foundation
 
 @MainActor
 class PayViewModel: ObservableObject {
-    @Published var preview: PayPreviewResult?
+    @Published private(set) var reviewState = PayReviewState()
     @Published var execution: PayExecutionResult?
-    @Published var externalIntent: ExternalPaymentIntent?
     @Published var isLoading = false
-    @Published var isLoadingIntentStatus = false
     @Published var errorMessage: String?
     @Published var targetOptions: [PayTargetOption] = []
     @Published var isLoadingTargets = false
@@ -14,21 +12,29 @@ class PayViewModel: ObservableObject {
 
     let scope: ScopeContext
     private let apiClient: APIClient
-    private var lastExternalIntentMethod: ExternalPaymentMethod?
     private var executeIdempotencyStore = ExecuteIdempotencyStore()
+
+    var reviewedSnapshot: PayReviewedSnapshot? {
+        reviewState.reviewedSnapshot
+    }
+
+    var preview: PayPreviewResult? {
+        reviewedSnapshot?.preview
+    }
 
     init(scope: ScopeContext, apiClient: APIClient = .shared) {
         self.scope = scope
         self.apiClient = apiClient
     }
 
-    func resetTransientState(clearPreview: Bool = true) {
-        if clearPreview {
-            preview = nil
-        }
+    func invalidateReview() {
+        reviewState.invalidate()
         execution = nil
-        externalIntent = nil
         errorMessage = nil
+    }
+
+    func canExecuteReviewed(input: PayOperationInput) -> Bool {
+        reviewState.executableSnapshot(matching: input) != nil
     }
 
     func fetchTargetOptions(forceRefresh: Bool = false) async {
@@ -55,8 +61,7 @@ class PayViewModel: ObservableObject {
         mode: PayMode,
         target: PayTarget?,
         payCurrencyCode: String?,
-        sourceCurrencyCode: String?,
-        settlementStrategy: SettlementStrategy = .simplified
+        sourceCurrencyCode: String?
     ) async -> Bool {
         await previewPay(
             input: PayOperationInput(
@@ -65,14 +70,14 @@ class PayViewModel: ObservableObject {
                 mode: mode,
                 target: target,
                 payCurrencyCode: payCurrencyCode,
-                sourceCurrencyCode: sourceCurrencyCode,
-                settlementStrategy: settlementStrategy
+                sourceCurrencyCode: sourceCurrencyCode
             )
         )
     }
 
     func previewPay(input: PayOperationInput) async -> Bool {
         guard !isLoading else { return false }
+        let requestRevision = reviewState.beginPreview(for: input)
         isLoading = true
         errorMessage = nil
         do {
@@ -81,8 +86,10 @@ class PayViewModel: ObservableObject {
                 method: "POST",
                 body: input.makePreviewRequest()
             )
-            preview = response.data
             isLoading = false
+            guard reviewState.accept(response.data, for: requestRevision) != nil else {
+                return false
+            }
             Analytics.track(
                 "pay_preview_success",
                 properties: PayAnalyticsSupport.previewSuccessProperties(
@@ -93,6 +100,7 @@ class PayViewModel: ObservableObject {
             return true
         } catch {
             isLoading = false
+            guard reviewState.isCurrent(requestRevision) else { return false }
             errorMessage = ErrorMessageResolver.readableMessage(for: error)
             Analytics.track(
                 "pay_preview_failed",
@@ -102,206 +110,57 @@ class PayViewModel: ObservableObject {
         }
     }
 
-    func executePay(
-        amount: Int?,
-        mode: PayMode,
-        target: PayTarget?,
-        payCurrencyCode: String?,
-        sourceCurrencyCode: String?,
-        settlementStrategy: SettlementStrategy = .simplified,
-        paymentChannel: PaymentChannel = .direct
-    ) async -> Bool {
-        await executePay(
-            input: PayOperationInput(
-                scope: scope,
-                amount: amount,
-                mode: mode,
-                target: target,
-                payCurrencyCode: payCurrencyCode,
-                sourceCurrencyCode: sourceCurrencyCode,
-                settlementStrategy: settlementStrategy
-            ),
-            paymentChannel: paymentChannel
-        )
-    }
-
-    func executePay(
-        input: PayOperationInput,
-        paymentChannel: PaymentChannel = .direct
+    func executeReviewedPay(
+        matching input: PayOperationInput,
+        paymentChannel: PaymentChannel
     ) async -> Bool {
         guard !isLoading else { return false }
+        guard execution == nil else { return false }
+        guard let reviewedSnapshot = reviewState.executableSnapshot(matching: input) else {
+            errorMessage = "error_try_again".localized
+            return false
+        }
+        let reviewedInput = reviewedSnapshot.input
         isLoading = true
         errorMessage = nil
-        let requestFingerprint = ExecuteRequestFingerprint(input: input, paymentChannel: paymentChannel)
+        let requestFingerprint = ExecuteRequestFingerprint(input: reviewedInput, paymentChannel: paymentChannel)
         let idempotencyKey = executeIdempotencyStore.resolve(for: requestFingerprint)
         do {
             let response: APIResponse<PayExecutionResult> = try await apiClient.request(
                 .unifiedPayExecute,
                 method: "POST",
-                body: input.makeExecuteRequest(
+                body: reviewedInput.makeExecuteRequest(
                     paymentChannel: paymentChannel,
-                    idempotencyKey: idempotencyKey
+                    idempotencyKey: idempotencyKey,
+                    reviewToken: reviewedSnapshot.reviewToken
                 )
             )
             execution = response.data
-            executeIdempotencyStore.clear()
             isLoading = false
             Analytics.track(
                 "pay_execute_success",
                 properties: PayAnalyticsSupport.executionProperties(
-                    input: input,
+                    input: reviewedInput,
                     paymentChannel: paymentChannel,
-                    fxRate: preview?.fxRate
+                    fxRate: reviewedSnapshot.preview.fxRate
                 )
             )
             return true
         } catch {
             isLoading = false
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            let readableError = ErrorMessageResolver.readableMessage(for: error)
+            if Self.requiresFreshReview(after: error) {
+                reviewState.invalidate()
+            }
+            errorMessage = readableError
             Analytics.track(
                 "pay_execute_failed",
                 properties: PayAnalyticsSupport.executionProperties(
-                    input: input,
+                    input: reviewedInput,
                     paymentChannel: paymentChannel,
-                    fxRate: preview?.fxRate
+                    fxRate: reviewedSnapshot.preview.fxRate
                 )
             )
-            return false
-        }
-    }
-
-    func createExternalIntent(
-        amount: Int,
-        mode: PayMode,
-        target: PayTarget?,
-        payCurrencyCode: String?,
-        sourceCurrencyCode: String?,
-        method: ExternalPaymentMethod,
-        settlementStrategy: SettlementStrategy = .simplified
-    ) async -> Bool {
-        await createExternalIntent(
-            input: PayOperationInput(
-                scope: scope,
-                amount: amount,
-                mode: mode,
-                target: target,
-                payCurrencyCode: payCurrencyCode,
-                sourceCurrencyCode: sourceCurrencyCode,
-                settlementStrategy: settlementStrategy
-            ),
-            method: method
-        )
-    }
-
-    func createExternalIntent(
-        input: PayOperationInput,
-        method: ExternalPaymentMethod
-    ) async -> Bool {
-        do {
-            _ = try await createExternalIntentResult(input: input, method: method)
-            return true
-        } catch {
-            return false
-        }
-    }
-
-    func createExternalIntentResult(
-        amount: Int,
-        mode: PayMode,
-        target: PayTarget?,
-        payCurrencyCode: String?,
-        sourceCurrencyCode: String?,
-        method: ExternalPaymentMethod,
-        settlementStrategy: SettlementStrategy = .simplified
-    ) async throws -> ExternalPaymentIntent {
-        try await createExternalIntentResult(
-            input: PayOperationInput(
-                scope: scope,
-                amount: amount,
-                mode: mode,
-                target: target,
-                payCurrencyCode: payCurrencyCode,
-                sourceCurrencyCode: sourceCurrencyCode,
-                settlementStrategy: settlementStrategy
-            ),
-            method: method
-        )
-    }
-
-    func createExternalIntentResult(
-        input: PayOperationInput,
-        method: ExternalPaymentMethod
-    ) async throws -> ExternalPaymentIntent {
-        guard !isLoading else {
-            throw APIError.serverError("request_in_progress_error".localized)
-        }
-        isLoading = true
-        errorMessage = nil
-
-        do {
-            let response: APIResponse<ExternalPaymentIntent>
-            if method == .applePay && APIEndpoints.useLegacyApplePayIntentEndpoint {
-                guard let legacyRequest = input.makeLegacyApplePayIntentRequest() else {
-                    throw APIError.serverError("enter_valid_amount".localized)
-                }
-                response = try await apiClient.request(.createApplePayIntent, method: "POST", body: legacyRequest)
-            } else {
-                guard let request = input.makePaymentIntentRequest(method: method) else {
-                    throw APIError.serverError("enter_valid_amount".localized)
-                }
-                response = try await apiClient.request(.createPaymentIntent, method: "POST", body: request)
-            }
-
-            externalIntent = response.data
-            lastExternalIntentMethod = method
-            isLoading = false
-            Analytics.track(
-                "pay_external_intent_created",
-                properties: PayAnalyticsSupport.externalIntentProperties(
-                    method: method,
-                    settlementStrategy: input.settlementStrategy,
-                    fxRate: preview?.fxRate
-                )
-            )
-            return response.data
-        } catch {
-            isLoading = false
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
-            Analytics.track(
-                "pay_external_intent_failed",
-                properties: PayAnalyticsSupport.externalIntentProperties(
-                    method: method,
-                    settlementStrategy: input.settlementStrategy,
-                    fxRate: preview?.fxRate
-                )
-            )
-            throw error
-        }
-    }
-
-    func refreshExternalIntentStatus() async -> Bool {
-        guard !isLoadingIntentStatus else { return false }
-        guard let intent = externalIntent else { return false }
-
-        let method = intent.method ?? lastExternalIntentMethod
-        let methodValue = method?.rawValue ?? "unknown"
-
-        isLoadingIntentStatus = true
-        do {
-            let endpoint = ExternalIntentEndpointSupport.statusEndpoint(paymentId: intent.id, method: method)
-            let response: APIResponse<ExternalPaymentIntent> = try await apiClient.request(endpoint)
-            externalIntent = response.data
-            if let resolvedMethod = response.data.method {
-                lastExternalIntentMethod = resolvedMethod
-            }
-            isLoadingIntentStatus = false
-            let resolvedMethodValue = response.data.method?.rawValue ?? methodValue
-            Analytics.track("pay_external_intent_status_success", properties: ["method": resolvedMethodValue])
-            return true
-        } catch {
-            isLoadingIntentStatus = false
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
-            Analytics.track("pay_external_intent_status_failed", properties: ["method": methodValue])
             return false
         }
     }
@@ -347,6 +206,12 @@ class PayViewModel: ObservableObject {
         }
         self.execution = execution.replacingCashPaymentRequests(requests)
     }
+
+    private static func requiresFreshReview(after error: Error) -> Bool {
+        guard let apiError = error as? APIError,
+              case .serverError(let message) = apiError else { return false }
+        return message.localizedCaseInsensitiveContains("payment.review_")
+    }
 }
 
 #if DEBUG
@@ -357,8 +222,7 @@ extension PayViewModel {
         target: PayTarget?,
         payCurrencyCode: String?,
         sourceCurrencyCode: String?,
-        settlementStrategy: SettlementStrategy = .simplified,
-        paymentChannel: PaymentChannel = .direct
+        paymentChannel: PaymentChannel
     ) -> String {
         let fingerprint = ExecuteRequestFingerprint(
             input: PayOperationInput(
@@ -367,8 +231,7 @@ extension PayViewModel {
                 mode: mode,
                 target: target,
                 payCurrencyCode: payCurrencyCode,
-                sourceCurrencyCode: sourceCurrencyCode,
-                settlementStrategy: settlementStrategy
+                sourceCurrencyCode: sourceCurrencyCode
             ),
             paymentChannel: paymentChannel
         )

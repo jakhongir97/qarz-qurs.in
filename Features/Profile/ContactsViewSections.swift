@@ -16,7 +16,7 @@ struct ContactsSyncReminderSection: View {
                     Button(action: onSync) {
                         Text("button_sync_contacts".localized)
                             .font(.system(size: 14, weight: .bold))
-                            .foregroundStyle(AppColors.background)
+                            .foregroundStyle(AppColors.onPrimary)
                             .frame(maxWidth: .infinity)
                             .frame(height: 40)
                             .background(AppColors.primary)
@@ -206,8 +206,6 @@ struct InviteContactSheetView: View {
             .listRowSeparatorTint(palette.border)
             .navigationTitle("title_invite_friend".localized)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(.hidden, for: .navigationBar)
-            .toolbarColorScheme(colorScheme, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("close".localized, action: onClose)
@@ -259,8 +257,6 @@ struct AcceptInviteSheetView: View {
             .listRowSeparatorTint(palette.border)
             .navigationTitle("title_accept_invite".localized)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(.hidden, for: .navigationBar)
-            .toolbarColorScheme(colorScheme, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("close".localized, action: onClose)
@@ -366,7 +362,7 @@ struct ContactsSettingsIcon: View {
             .overlay {
                 Image(systemName: icon)
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(AppColors.background)
+                    .foregroundStyle(AppColors.onPrimary)
             }
     }
 }

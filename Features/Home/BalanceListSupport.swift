@@ -81,7 +81,7 @@ enum BalanceListSupport {
             scopes.insert(scope)
 
             if titlesByScope[scope] == nil {
-                titlesByScope[scope] = normalizedText(item.scopeTitle) ?? "\(scope.scopeType.title) #\(scope.id)"
+                titlesByScope[scope] = normalizedText(item.scopeTitle) ?? scope.scopeType.title
             }
         }
 
@@ -89,7 +89,7 @@ enum BalanceListSupport {
             .map { scope in
                 BalancePayAllScopeOption(
                     scope: scope,
-                    title: titlesByScope[scope] ?? "\(scope.scopeType.title) #\(scope.id)"
+                    title: titlesByScope[scope] ?? scope.scopeType.title
                 )
             }
             .sorted { lhs, rhs in

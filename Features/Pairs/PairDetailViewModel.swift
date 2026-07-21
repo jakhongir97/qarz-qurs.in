@@ -10,7 +10,9 @@ class PairDetailViewModel: ObservableObject {
     @Published var borrowRequests: [BorrowRequest] = []
     @Published var dueSummary: PairDueSummary?
     @Published var latestConsolidationProposal: ConsolidationProposal?
+    @Published private(set) var consolidationProposals: [ConsolidationProposal] = []
     @Published var isLoading: Bool = false
+    @Published private(set) var isLoadingMoreHistory: Bool = false
     @Published var errorMessage: String?
 
     let pairId: Int
@@ -56,6 +58,7 @@ class PairDetailViewModel: ObservableObject {
         ) {
             do {
                 try await self.refreshPairHistorySnapshot()
+                await self.refreshConsolidationProposalsSnapshot()
                 errorMessage = nil
                 return
             } catch {
@@ -67,6 +70,7 @@ class PairDetailViewModel: ObservableObject {
             }
 
             await fetchLegacyPairDetails()
+            await refreshConsolidationProposalsSnapshot()
         }
     }
 
@@ -150,6 +154,7 @@ class PairDetailViewModel: ObservableObject {
     private func refreshRealtimeSegments(_ segments: Set<RealtimeRefreshSegment>) async {
         do {
             try await refreshPairHistorySnapshot()
+            await refreshConsolidationProposalsSnapshot()
             return
         } catch {
 #if DEBUG
@@ -284,7 +289,7 @@ class PairDetailViewModel: ObservableObject {
             .pairHistory(pairId: pairId, cursor: nil, limit: historyPageSize)
         )
         let nextHistoryItems = response.data
-        let nextBorrowRequests = await fetchBorrowRequestsSnapshot(
+        let nextBorrowRequests = await borrowRequestsSnapshot(
             for: nextHistoryItems,
             preserving: borrowRequests
         )
@@ -307,61 +312,106 @@ class PairDetailViewModel: ObservableObject {
         return true
     }
 
-    private func fetchBorrowRequestsSnapshot(
-        for historyItems: [PairHistoryItem],
-        preserving existingRequests: [BorrowRequest]
-    ) async -> [BorrowRequest] {
-        let detailedRequests = await fetchBorrowRequestDetails(
-            for: historyItems,
-            preserving: existingRequests
-        )
+    func loadMoreHistoryIfNeeded(currentItemID: String) async {
+        guard currentItemID == historyItems.last?.stableId,
+              !isLoadingMoreHistory,
+              historyPagination?.hasMore == true,
+              let rawCursor = historyPagination?.nextCursor else {
+            return
+        }
+
+        let cursor = rawCursor.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cursor.isEmpty else { return }
+
+        isLoadingMoreHistory = true
+        defer { isLoadingMoreHistory = false }
 
         do {
-            let listedRequests = try await fetchAllBorrowRequests()
-            return mergeBorrowRequests(detailedRequests, with: listedRequests)
+            let response: PairHistoryResponse = try await apiClient.request(
+                .pairHistory(pairId: pairId, cursor: cursor, limit: historyPageSize)
+            )
+            let incomingBorrowRequests = await borrowRequestsSnapshot(
+                for: response.data,
+                preserving: borrowRequests
+            )
+
+            historyItems = Self.mergingHistoryItems(historyItems, with: response.data)
+            historyPagination = response.pagination
+            borrowRequests = mergeBorrowRequests(borrowRequests, with: incomingBorrowRequests)
         } catch {
-#if DEBUG
-            print("Failed to fetch pair borrow request list, keeping available snapshot: \(error)")
-#endif
-            return detailedRequests.isEmpty
-                ? existingRequests
-                : mergeBorrowRequests(detailedRequests, with: existingRequests)
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
         }
     }
 
-    private func fetchBorrowRequestDetails(
+    static func mergingHistoryItems(
+        _ existing: [PairHistoryItem],
+        with incoming: [PairHistoryItem]
+    ) -> [PairHistoryItem] {
+        var seen = Set(existing.map(\.logicalId))
+        return existing + incoming.filter { seen.insert($0.logicalId).inserted }
+    }
+
+    private func borrowRequestsSnapshot(
         for historyItems: [PairHistoryItem],
-        preserving existingRequests: [BorrowRequest] = []
+        preserving existingRequests: [BorrowRequest]
     ) async -> [BorrowRequest] {
-        let borrowRequestIds = historyItems
-            .filter { $0.normalizedType == "borrow_request" }
-            .map(\.id)
-            .filter { $0 > 0 }
-            .uniquedPreservingOrder()
-
-        guard !borrowRequestIds.isEmpty else { return [] }
-
         let existingById = Dictionary(
             existingRequests.map { ($0.id, $0) },
             uniquingKeysWith: { current, _ in current }
         )
-        var requests: [BorrowRequest] = []
-        for id in borrowRequestIds {
-            do {
-                let response: BorrowRequestPayloadResponse = try await apiClient.request(
-                    .borrowRequest(pairId: pairId, borrowRequestId: id)
-                )
-                requests.append(response.data)
-            } catch {
+        var embeddedRequests = historyItems.compactMap(\.borrowRequest)
+
+        for index in embeddedRequests.indices {
+            let request = embeddedRequests[index]
+            guard request.status == 4,
+                  request.latestDisbursement == nil,
+                  let cached = existingById[request.id],
+                  cached.updatedAt == request.updatedAt,
+                  cached.latestDisbursement != nil else {
+                continue
+            }
+            embeddedRequests[index] = cached
+        }
+
+        let requestIDsNeedingDetail = embeddedRequests
+            .filter { $0.status == 4 && $0.latestDisbursement == nil }
+            .map(\.id)
+            .uniquedPreservingOrder()
+        guard !requestIDsNeedingDetail.isEmpty else {
+            return embeddedRequests
+        }
+
+        // ponytail: History omits latest_disbursement; hydrate only active cash attempts until it embeds that field.
+        let apiClient = apiClient
+        let pairId = pairId
+        let detailedById = await withTaskGroup(
+            of: (Int, BorrowRequest?).self,
+            returning: [Int: BorrowRequest].self
+        ) { group in
+            for id in requestIDsNeedingDetail {
+                group.addTask {
+                    do {
+                        let response: BorrowRequestPayloadResponse = try await apiClient.request(
+                            .borrowRequest(pairId: pairId, borrowRequestId: id)
+                        )
+                        return (id, response.data)
+                    } catch {
 #if DEBUG
-                print("Failed to fetch borrow request detail \(id): \(error)")
+                        print("Failed to hydrate active borrow request \(id): \(error)")
 #endif
-                if let existingRequest = existingById[id] {
-                    requests.append(existingRequest)
+                        return (id, nil)
+                    }
                 }
             }
+
+            var result: [Int: BorrowRequest] = [:]
+            for await (id, request) in group {
+                result[id] = request
+            }
+            return result
         }
-        return requests
+
+        return embeddedRequests.map { detailedById[$0.id] ?? $0 }
     }
 
     private func mergeBorrowRequests(
@@ -487,7 +537,8 @@ class PairDetailViewModel: ObservableObject {
             endpoint: .pairConsolidationPreview(pairId: pairId),
             targetCurrencyCode: targetCurrencyCode,
             obligationIds: obligationIds,
-            dueDate: dueDate
+            dueDate: dueDate,
+            storesResult: false
         )
     }
 
@@ -500,7 +551,8 @@ class PairDetailViewModel: ObservableObject {
             endpoint: .pairConsolidations(pairId: pairId),
             targetCurrencyCode: targetCurrencyCode,
             obligationIds: obligationIds,
-            dueDate: dueDate
+            dueDate: dueDate,
+            storesResult: true
         )
     }
 
@@ -514,7 +566,7 @@ class PairDetailViewModel: ObservableObject {
                 method: "POST",
                 body: request
             )
-            latestConsolidationProposal = response.data
+            upsertConsolidationProposal(response.data)
             await fetchPairDetails()
             isLoading = false
             return true
@@ -522,6 +574,19 @@ class PairDetailViewModel: ObservableObject {
             isLoading = false
             errorMessage = ErrorMessageResolver.readableMessage(for: error)
             return false
+        }
+    }
+
+    func consolidationProposal(id: Int) async -> ConsolidationProposal? {
+        do {
+            let response: ConsolidationProposalPayloadResponse = try await apiClient.request(
+                .pairConsolidation(pairId: pairId, proposalId: id)
+            )
+            upsertConsolidationProposal(response.data)
+            return response.data
+        } catch {
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            return nil
         }
     }
 
@@ -551,7 +616,8 @@ class PairDetailViewModel: ObservableObject {
         endpoint: APIEndpoints.Path,
         targetCurrencyCode: String,
         obligationIds: [Int]?,
-        dueDate: String?
+        dueDate: String?,
+        storesResult: Bool
     ) async -> ConsolidationProposal? {
         isLoading = true
         errorMessage = nil
@@ -566,7 +632,9 @@ class PairDetailViewModel: ObservableObject {
                 method: "POST",
                 body: request
             )
-            latestConsolidationProposal = response.data
+            if storesResult {
+                upsertConsolidationProposal(response.data)
+            }
             isLoading = false
             return response.data
         } catch {
@@ -582,6 +650,37 @@ class PairDetailViewModel: ObservableObject {
         } else {
             borrowRequests.insert(borrowRequest, at: 0)
         }
+    }
+
+    func reviewableConsolidationProposal(for userId: Int?) -> ConsolidationProposal? {
+        guard let userId else { return nil }
+        return consolidationProposals.first {
+            $0.id > 0 && $0.status == 1 && $0.reviewerId == userId
+        }
+    }
+
+    private func refreshConsolidationProposalsSnapshot() async {
+        do {
+            let response: ConsolidationProposalListResponse = try await apiClient.request(
+                .pairConsolidations(pairId: pairId)
+            )
+            consolidationProposals = response.data
+            latestConsolidationProposal = response.data.first
+        } catch {
+#if DEBUG
+            print("Failed to refresh pair consolidation proposals: \(error)")
+#endif
+        }
+    }
+
+    private func upsertConsolidationProposal(_ proposal: ConsolidationProposal) {
+        guard proposal.id > 0 else { return }
+        if let index = consolidationProposals.firstIndex(where: { $0.id == proposal.id }) {
+            consolidationProposals[index] = proposal
+        } else {
+            consolidationProposals.insert(proposal, at: 0)
+        }
+        latestConsolidationProposal = consolidationProposals.first
     }
 
 }

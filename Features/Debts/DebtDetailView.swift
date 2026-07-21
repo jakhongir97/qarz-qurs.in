@@ -6,12 +6,9 @@ struct DebtDetailView: View {
 
     @StateObject private var viewModel: DebtsViewModel
     @EnvironmentObject private var appState: AppState
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dismiss) private var dismiss
     @State private var showPaymentSheet = false
-    @State private var showCancelSheet = false
-    @State private var cancelReasonCode: DebtCancelReasonCode = .userRequest
-    @State private var cancelReasonNote = ""
-    @State private var isCancellingDebt = false
+    @State private var showDeleteConfirmation = false
 
     private var isInitialLoading: Bool {
         viewModel.isLoading && viewModel.selectedDebt == nil
@@ -41,8 +38,11 @@ struct DebtDetailView: View {
                         snapshot: snapshot,
                         isLoading: viewModel.isLoading,
                         onNextStep: handleNextStep,
-                        onCancel: { showCancelSheet = true }
+                        onCancel: { showDeleteConfirmation = true }
                     )
+                }
+                .refreshable {
+                    await loadDebtDetails()
                 }
             } else {
                 Text("debt_not_found".localized)
@@ -51,22 +51,31 @@ struct DebtDetailView: View {
         }
         .navigationTitle("debt_details".localized)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(colorScheme, for: .navigationBar)
         .task {
             await loadDebtDetails()
         }
         .sheet(isPresented: $showPaymentSheet, onDismiss: reloadDebtDetailsAfterSheet) {
-            DebtPaymentView(debtId: debtId, viewModel: viewModel)
+            if let snapshot {
+                PayFlowView(
+                    scope: scope,
+                    allowTargetSelection: false,
+                    defaultAmount: snapshot.suggestedPayAmount,
+                    defaultMode: .target,
+                    fixedTarget: PayTarget(sourceType: .debt, sourceId: debtId),
+                    defaultPayCurrencyCode: viewModel.selectedDebt?.currencyCode,
+                    defaultSourceCurrencyCode: viewModel.selectedDebt?.currencyCode
+                )
+            }
         }
-        .sheet(isPresented: $showCancelSheet) {
-            DebtCancellationSheet(
-                reasonCode: $cancelReasonCode,
-                reasonNote: $cancelReasonNote,
-                isSubmitting: isCancellingDebt,
-                onClose: { showCancelSheet = false },
-                onConfirm: submitDebtCancellation
-            )
+        .confirmationDialog(
+            "debt_cancel".localized,
+            isPresented: $showDeleteConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("debt_cancel".localized, role: .destructive) {
+                Task { await deleteDraftDebt() }
+            }
+            Button("cancel".localized, role: .cancel) {}
         }
     }
 
@@ -106,22 +115,10 @@ struct DebtDetailView: View {
         }
     }
 
-    private func submitDebtCancellation() {
-        Task {
-            guard let debt = viewModel.selectedDebt else { return }
-            isCancellingDebt = true
-            let success = await viewModel.cancelDebt(
-                debtId: debt.id,
-                reasonCode: cancelReasonCode.rawValue,
-                reasonNote: cancelReasonNote
-            )
-            isCancellingDebt = false
-
-            if success {
-                showCancelSheet = false
-                cancelReasonNote = ""
-                await loadDebtDetails()
-            }
+    private func deleteDraftDebt() async {
+        guard let debt = viewModel.selectedDebt else { return }
+        if await viewModel.deleteDraftDebt(debtId: debt.id) {
+            dismiss()
         }
     }
 }

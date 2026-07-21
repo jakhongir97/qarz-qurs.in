@@ -15,19 +15,19 @@ struct CreateExpenseMemberToggleRow: View {
         HStack(spacing: 12) {
             Circle()
                 .fill(palette.surfaceAlt)
-                .frame(width: 36, height: 36)
+                .frame(width: AppIconSize.medium, height: AppIconSize.medium)
                 .overlay(
                     Text(initials)
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.subheadline.weight(.bold))
                         .foregroundStyle(.primary)
                 )
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(name)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.headline.weight(.semibold))
                     .foregroundStyle(.primary)
                 Text(subtitle)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.subheadline)
                     .foregroundStyle(palette.textSecondary)
             }
 
@@ -48,18 +48,13 @@ struct CreateExpenseMemberToggleRow: View {
                             .frame(width: 22, height: 22)
                         Image(systemName: "checkmark")
                             .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(AppColors.background)
+                            .foregroundStyle(AppColors.onPrimary)
                     }
                 }
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.vertical, AppSpacing.small)
         .background(isLocked ? palette.surfaceAlt.opacity(0.5) : Color.clear)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(palette.border, lineWidth: 1)
-        )
+        .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
     }
 }

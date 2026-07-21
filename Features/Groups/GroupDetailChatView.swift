@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 struct GroupDetailChatView: View {
     enum DetailNavigationTarget: Identifiable, Hashable {
@@ -32,11 +31,6 @@ struct GroupDetailChatView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     @State private var showPaySheet = false
-    @State private var draftMessage = ""
-    @State private var pendingIntent: ChatIntent?
-    @State private var showIntentSheet = false
-    @State private var intentError: String?
-    @State private var isSubmittingIntent = false
     @State private var selectedSummary: ChatSummaryItem?
     @State private var pendingTargetedPayRequest: MoneyChatTargetedPayRequest?
     @State private var targetedPayRequest: MoneyChatTargetedPayRequest?
@@ -46,8 +40,6 @@ struct GroupDetailChatView: View {
     @State private var pendingCreatedBundleId: Int?
     @State private var createdBundleDetailId: Int?
     @State private var showCreatedBundleDetail = false
-    @State private var isKeyboardVisible = false
-    @State private var keyboardScrollAnimation: Animation = .easeOut(duration: 0.25)
     @State private var detailNavigationTarget: DetailNavigationTarget?
     @State private var didConsumeInitialPushRoute = false
 
@@ -75,26 +67,12 @@ struct GroupDetailChatView: View {
         .group(groupId)
     }
 
-    private var suggestionNames: [String] {
-        let names = viewModel.members
-            .filter { $0.userId != currentUserId }
-            .compactMap(\.resolvedFullName)
-        return Array(names.prefix(2))
-    }
-
-    private var chatSuggestion: String {
-        let name = suggestionNames.first ?? "chat_intent_contact_fallback".localized
-        return String(format: "chat_placeholder_try".localized, name)
-    }
-
     var body: some View {
         MoneyChatScreenScaffold(
             title: groupTitle,
             isInitialLoading: viewModel.isLoading && viewModel.group == nil,
             itemCount: chatItems.count,
             bottomAnchorId: chatBottomAnchorId,
-            isKeyboardVisible: $isKeyboardVisible,
-            keyboardScrollAnimation: $keyboardScrollAnimation,
             onBack: { dismiss() }
         ) {
             GroupDetailChatToolbarMenu(
@@ -121,30 +99,23 @@ struct GroupDetailChatView: View {
                 targetedPayRequestForDebt: makeTargetedPayRequest(for:),
                 refreshOnSuccess: refreshGroupDetailsNow
             )
-        } composer: {
-            GroupDetailChatComposerBar(
-                draftMessage: $draftMessage,
-                suggestion: chatSuggestion,
+        } bottomBar: {
+            GroupDetailChatActionBar(
                 onCreateExpense: { showCreateExpenseSheet = true },
                 onCreateDebt: { showCreateDebtSheet = true },
                 onCreateBundle: { showCreateBundleSheet = true },
-                onPay: { showPaySheet = true },
-                onSend: handleSend
+                onPay: { showPaySheet = true }
             )
         }
         .groupChatPresentations(
             groupId: groupId,
             scopeContext: scopeContext,
-            currentUserId: currentUserId,
             members: viewModel.members,
             debtsViewModel: debtsViewModel,
             expensesViewModel: expensesViewModel,
             bundlesViewModel: bundlesViewModel,
             selectedSummary: $selectedSummary,
             targetedPayRequest: $targetedPayRequest,
-            showIntentSheet: $showIntentSheet,
-            pendingIntent: $pendingIntent,
-            isSubmittingIntent: $isSubmittingIntent,
             showPaySheet: $showPaySheet,
             showCreateExpenseSheet: $showCreateExpenseSheet,
             showCreateDebtSheet: $showCreateDebtSheet,
@@ -153,10 +124,8 @@ struct GroupDetailChatView: View {
             createdBundleDetailId: $createdBundleDetailId,
             showCreatedBundleDetail: $showCreatedBundleDetail,
             detailNavigationTarget: $detailNavigationTarget,
-            intentError: $intentError,
             presentPendingTargetedPayIfNeeded: presentPendingTargetedPayIfNeeded,
-            scheduleRefresh: scheduleRefresh,
-            submitIntent: submitIntent
+            scheduleRefresh: scheduleRefresh
         )
         .moneyChatLifecycle(
             scenePhase: scenePhase,
@@ -271,7 +240,7 @@ struct GroupDetailChatView: View {
             currentUserId: currentUserId,
             members: viewModel.members,
             currentUserLabel: "label_you_caps".localized,
-            fallbackFormat: "label_member_caps".localized,
+            fallbackName: "member".localized.uppercased(),
             transformPreferredName: { $0.uppercased() }
         )
     }
@@ -282,7 +251,7 @@ struct GroupDetailChatView: View {
             currentUserId: currentUserId,
             members: viewModel.members,
             currentUserLabel: "label_you_lowercase".localized,
-            fallbackFormat: "label_member_id".localized
+            fallbackName: "member".localized
         )
     }
 
@@ -408,76 +377,6 @@ struct GroupDetailChatView: View {
         MoneyChatPaymentSupport.targetedPayRequest(for: debt, defaultAmount: payableAmount(for: debt))
     }
 
-    private func handleSend() {
-        MoneyChatIntentSupport.parseAndPresentDraftIntent(
-            draftMessage: draftMessage,
-            defaultCounterpartyName: nil,
-            members: viewModel.members,
-            currentUserName: appState.currentUser?.fullName,
-            dismissKeyboard: dismissKeyboard,
-            pendingIntent: &pendingIntent,
-            showIntentSheet: &showIntentSheet,
-            intentError: &intentError
-        )
-    }
-
-    private func submitIntent() {
-        _ = MoneyChatIntentSupport.submitIntent(
-            pendingIntent: pendingIntent,
-            isSubmittingIntent: &isSubmittingIntent
-        ) { intent in
-            await ChatIntentSubmitCoordinator.submitGroup(
-                intent: intent,
-                members: viewModel.members,
-                currentUserId: currentUserId,
-                missingLenderMessage: "error_select_lender".localized,
-                missingParticipantsMessage: "error_select_participants".localized,
-                defaultFailureMessage: "error_something_wrong".localized,
-                createDebt: { intent, debtSubmission in
-                    let success = await debtsViewModel.createDebt(
-                        title: intent.title,
-                        amount: String(intent.amount),
-                        borrowerId: debtSubmission.borrowerId,
-                        lenderIds: debtSubmission.lenderIds,
-                        mode: intent.debtMode,
-                        splitType: intent.debtSplitType,
-                        customAmountsByLenderId: debtSubmission.customAmountsByLenderId,
-                        note: intent.rawText,
-                        currencyCode: intent.currency
-                    )
-                    return ChatIntentSubmitExecutionResult(
-                        success: success,
-                        errorMessage: debtsViewModel.errorMessage ?? expensesViewModel.errorMessage
-                    )
-                },
-                createExpense: { intent, expenseSubmission in
-                    let success = await expensesViewModel.createExpense(
-                        title: intent.title,
-                        amount: String(intent.amount),
-                        splitType: intent.debtSplitType,
-                        participants: expenseSubmission.participants,
-                        customSharesByUserId: expenseSubmission.customSharesByUserId,
-                        currencyCode: intent.currency
-                    )
-                    return ChatIntentSubmitExecutionResult(
-                        success: success,
-                        errorMessage: expensesViewModel.errorMessage ?? debtsViewModel.errorMessage
-                    )
-                }
-            )
-        } applyOutcome: { submissionOutcome in
-            MoneyChatWorkflowSupport.completeIntentSubmission(
-                submissionOutcome,
-                draftMessage: &draftMessage,
-                pendingIntent: &pendingIntent,
-                showIntentSheet: &showIntentSheet,
-                intentError: &intentError,
-                isSubmittingIntent: &isSubmittingIntent,
-                refreshOnSuccess: scheduleRefresh
-            )
-        }
-    }
-
     private func archiveGroupAndDismiss() async {
         if await viewModel.archiveGroup() {
             dismiss()
@@ -501,7 +400,7 @@ struct GroupDetailChatView: View {
         MoneyChatWorkflowSupport.presentPendingTargetedPayIfNeeded(
             pendingRequest: &pendingTargetedPayRequest,
             activeRequest: &targetedPayRequest,
-            blockers: [showPaySheet, showIntentSheet, showCreateExpenseSheet, showCreateDebtSheet, showCreateBundleSheet]
+            blockers: [showPaySheet, showCreateExpenseSheet, showCreateDebtSheet, showCreateBundleSheet]
         )
     }
 

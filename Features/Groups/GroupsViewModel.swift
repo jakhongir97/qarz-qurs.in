@@ -80,6 +80,7 @@ class GroupsViewModel: ObservableObject {
             return
         }
 
+        let requestSession = tokenStore.captureSessionIdentity()
         isLoading = groups.isEmpty
         errorMessage = nil
         
@@ -89,6 +90,7 @@ class GroupsViewModel: ObservableObject {
                 fetchedGroups,
                 forceRefresh: forceRefresh
             )
+            guard tokenStore.isCurrentSession(requestSession) else { return }
             let balances = SessionScopedListBalanceSupport.buildById(
                 from: hydratedGroups,
                 id: \.id,
@@ -101,17 +103,19 @@ class GroupsViewModel: ObservableObject {
             SessionScopedListCacheSupport.save(
                 CachePayload(items: hydratedGroups, balancesById: balances),
                 to: &Self.cache,
-                tokenStore: tokenStore
+                session: requestSession
             )
             isLoading = false
             lastFetchFinishedAt = Date()
         } catch {
+            guard tokenStore.isCurrentSession(requestSession) else { return }
             isLoading = false
             errorMessage = ErrorMessageResolver.readableMessage(for: error)
         }
     }
     
     func createGroup(title: String, description: String?) async -> Bool {
+        let requestSession = tokenStore.captureSessionIdentity()
         isLoading = true
         errorMessage = nil
         
@@ -121,6 +125,7 @@ class GroupsViewModel: ObservableObject {
                 "description": description ?? ""
             ]
             let response: GroupResponse = try await apiClient.request(.groups(), method: "POST", body: body)
+            guard tokenStore.isCurrentSession(requestSession) else { return false }
             self.groups.insert(response.data, at: 0)
             if let balance = SessionScopedListBalanceSupport.makeBalance(
                 owes: owes(for: response.data),
@@ -132,11 +137,12 @@ class GroupsViewModel: ObservableObject {
             SessionScopedListCacheSupport.save(
                 CachePayload(items: self.groups, balancesById: balanceByGroupId),
                 to: &Self.cache,
-                tokenStore: tokenStore
+                session: requestSession
             )
             isLoading = false
             return true
         } catch {
+            guard tokenStore.isCurrentSession(requestSession) else { return false }
             isLoading = false
             errorMessage = ErrorMessageResolver.readableMessage(for: error)
             return false
@@ -164,7 +170,9 @@ class GroupsViewModel: ObservableObject {
     }
 
     private func hydrateMissingGroupBalancesIfNeeded() async {
+        let requestSession = tokenStore.captureSessionIdentity()
         let hydratedGroups = await enrichGroupsWithDetailBalancesIfNeeded(groups, forceRefresh: false)
+        guard tokenStore.isCurrentSession(requestSession) else { return }
         guard hydratedGroups != groups else { return }
 
         let balances = SessionScopedListBalanceSupport.buildById(
@@ -178,7 +186,7 @@ class GroupsViewModel: ObservableObject {
         SessionScopedListCacheSupport.save(
             CachePayload(items: hydratedGroups, balancesById: balances),
             to: &Self.cache,
-            tokenStore: tokenStore
+            session: requestSession
         )
     }
 

@@ -26,6 +26,10 @@ enum MoneyChatCardStatus: Equatable {
             self = .settled
         case .closed:
             self = .closed
+        case .partiallyAccepted, .approvalPending:
+            self = .finalized
+        case .rejected:
+            self = .cancelled
         }
     }
 
@@ -38,6 +42,10 @@ enum MoneyChatCardStatus: Equatable {
         case .settled:
             self = .settled
         case .cancelled:
+            self = .cancelled
+        case .partiallyAccepted, .approvalPending:
+            self = .finalized
+        case .rejected:
             self = .cancelled
         }
     }

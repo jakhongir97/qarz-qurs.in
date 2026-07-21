@@ -43,8 +43,18 @@ struct BundleDetailSnapshot {
             statusText: bundle.status.title,
             createdAtText: formattedDate(bundle.createdAt),
             expenseCount: bundle.summary?.expensesCount ?? bundle.expenses?.count ?? 0,
-            plannedAmountText: bundle.summary.map { MoneyCodec.currencyString(fromMinorUnits: $0.totalPlannedAmount) },
-            paidAmountText: bundle.summary.map { MoneyCodec.currencyString(fromMinorUnits: $0.totalPaid) },
+            plannedAmountText: bundle.summary.map {
+                MoneyCodec.currencyString(
+                    fromMinorUnits: $0.totalPlannedAmount,
+                    code: $0.currencyCode ?? "UZS"
+                )
+            },
+            paidAmountText: bundle.summary.map {
+                MoneyCodec.currencyString(
+                    fromMinorUnits: $0.totalPaid,
+                    code: $0.currencyCode ?? "UZS"
+                )
+            },
             statusSteps: statusSteps(for: bundle.status),
             suggestedPayAmount: suggestedPayAmount,
             nextStep: nextState.nextStep,

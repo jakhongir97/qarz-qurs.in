@@ -11,6 +11,7 @@ struct CreatePairDebtView: View {
 
     @State private var draft = CreatePairDebtDraft()
     @State private var showDiscardDialog = false
+    @State private var showsOptions = false
 
     private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
 
@@ -32,34 +33,8 @@ struct CreatePairDebtView: View {
                 ChatBackground()
 
                 ScrollView(showsIndicators: false) {
-                    VStack(spacing: 16) {
-                        VStack(spacing: 10) {
-                            ZStack {
-                                Circle()
-                                    .fill(palette.surfaceAlt)
-                                    .frame(width: 64, height: 64)
-                                    .overlay(
-                                        Circle()
-                                            .stroke(palette.border, lineWidth: 1)
-                                    )
-                                Image(systemName: "banknote.fill")
-                                    .font(.system(size: 24, weight: .bold))
-                                    .foregroundStyle(.primary)
-                            }
-
-                            Text("new_debt_draft".localized)
-                                .font(.system(size: 23, weight: .bold))
-                                .foregroundStyle(.primary)
-
-                            Text("subtitle_pair_create_debt".localized)
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(palette.textSecondary)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(20)
-                        .chatCardStyle(cornerRadius: 22)
-
-                        VStack(spacing: 14) {
+                    VStack(spacing: AppSpacing.xxLarge) {
+                        VStack(spacing: AppSpacing.large) {
                             pairDraftField(
                                 title: "title".localized,
                                 placeholder: "placeholder_borrowed_rent".localized,
@@ -74,61 +49,71 @@ struct CreatePairDebtView: View {
                                 showCurrency: true
                             )
 
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text("label_currency".localized)
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(palette.textSecondary)
+                            DisclosureGroup(isExpanded: $showsOptions) {
+                                VStack(spacing: AppSpacing.large) {
+                                    VStack(alignment: .leading, spacing: 8) {
+                                        Text("label_currency".localized)
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(palette.textSecondary)
 
-                                currencyPicker
-                                    .padding(4)
-                                    .background(palette.surfaceAlt)
-                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            }
+                                        currencyPicker
+                                            .padding(4)
+                                            .background(palette.surfaceAlt)
+                                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    }
 
-                            pairDraftField(
-                                title: "Period",
-                                placeholder: "3 months",
-                                text: $draft.period
-                            )
+                                    pairDraftField(
+                                        title: "label_period".localized,
+                                        placeholder: "placeholder_duration_months".localized,
+                                        text: $draft.period
+                                    )
 
-                            pairDraftField(
-                                title: "Due date",
-                                placeholder: "YYYY-MM-DD",
-                                text: $draft.dueDate,
-                                keyboard: .numbersAndPunctuation
-                            )
+                                    pairDraftField(
+                                        title: "label_due_date".localized,
+                                        placeholder: "placeholder_due_date_format".localized,
+                                        text: $draft.dueDate,
+                                        keyboard: .numbersAndPunctuation
+                                    )
 
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text("mode".localized)
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(palette.textSecondary)
+                                    VStack(alignment: .leading, spacing: 8) {
+                                        Text("mode".localized)
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(palette.textSecondary)
 
-                                Picker("mode".localized, selection: $draft.mode) {
-                                    ForEach(DebtMode.allCases, id: \.self) { option in
-                                        Text(option.title).tag(option)
+                                        Picker("mode".localized, selection: $draft.mode) {
+                                            ForEach(DebtMode.allCases, id: \.self) { option in
+                                                Text(option.title).tag(option)
+                                            }
+                                        }
+                                        .pickerStyle(.segmented)
+                                        .padding(4)
+                                        .background(palette.surfaceAlt)
+                                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                                     }
                                 }
-                                .pickerStyle(.segmented)
-                                .padding(4)
-                                .background(palette.surfaceAlt)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .padding(.top, AppSpacing.large)
+                            } label: {
+                                Label("label_more_options".localized, systemImage: "slider.horizontal.3")
+                                    .font(.headline.weight(.semibold))
+                                    .foregroundStyle(.primary)
                             }
+                            .tint(AppColors.primary)
                         }
-                        .padding(16)
-                        .chatCardStyle(cornerRadius: 22)
+                        .padding(AppSpacing.xLarge)
+                        .appSurface(cornerRadius: AppRadius.xLarge, shadow: .raised)
 
                         if let error = viewModel.errorMessage, !error.isEmpty {
                             Text(error)
-                                .font(.system(size: 12, weight: .medium))
+                                .font(.subheadline)
                                 .foregroundStyle(AppColors.error)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(14)
-                                .chatCardStyle(cornerRadius: 16)
+                                .padding(AppSpacing.medium)
+                                .appSurface(cornerRadius: AppRadius.small, shadow: .subtle)
                         }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 14)
-                    .padding(.bottom, 100)
+                    .padding(.horizontal, AppSpacing.large)
+                    .padding(.top, AppSpacing.medium)
+                    .padding(.bottom, AppSpacing.xxLarge)
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -153,35 +138,29 @@ struct CreatePairDebtView: View {
                     HStack(spacing: 8) {
                         if viewModel.isLoading {
                             ProgressView()
-                                .tint(AppColors.background)
+                                .tint(AppColors.onPrimary)
                         } else {
-                            Image(systemName: "checkmark.circle.fill")
-                                .font(.system(size: 15, weight: .bold))
                             Text("create_debt_button".localized)
-                                .font(.system(size: 16, weight: .bold))
+                                .font(.headline.weight(.semibold))
+                                .multilineTextAlignment(.center)
+                                .lineLimit(2)
                         }
                     }
-                    .foregroundStyle(AppColors.background)
+                    .foregroundStyle(AppColors.onPrimary)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 50)
-                    .background(
-                        LinearGradient(
-                            colors: [AppColors.primary, AppColors.primary],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .frame(minHeight: 56)
+                    .padding(.vertical, AppSpacing.xSmall)
+                    .background(AppColors.primary)
+                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
                 }
                 .disabled(!isFormValid || viewModel.isLoading)
                 .opacity(isFormValid ? 1 : 0.55)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
+                .padding(.horizontal, AppSpacing.large)
+                .padding(.vertical, AppSpacing.small)
+                .background(AppColors.background)
             }
             .navigationTitle("new_debt_title".localized)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(.hidden, for: .navigationBar)
-            .toolbarColorScheme(colorScheme, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("cancel".localized) { handleDismiss() }
@@ -261,23 +240,30 @@ struct CreatePairDebtView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 Text(title.replacingOccurrences(of: "UZS", with: draft.currencyCode))
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(palette.textSecondary)
                 if showCurrency {
                     currencyBadge
                 }
             }
 
-            TextField("", text: text, prompt: Text(placeholder).foregroundColor(palette.textSecondary))
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .background(palette.surfaceAlt)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            TextField(
+                "",
+                text: text,
+                prompt: Text(placeholder).foregroundColor(
+                    showCurrency ? AppColors.onPrimary.opacity(0.62) : palette.textSecondary
+                )
+            )
+                .font(showCurrency ? .system(.largeTitle, design: .rounded, weight: .bold) : .body.weight(.medium))
+                .monospacedDigit()
+                .foregroundStyle(showCurrency ? AppColors.onPrimary : Color.primary)
+                .padding(.horizontal, AppSpacing.medium)
+                .frame(minHeight: showCurrency ? 82 : 58)
+                .background(showCurrency ? AppColors.primary : palette.surfaceAlt)
+                .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(palette.border, lineWidth: 1)
+                    RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                        .stroke(showCurrency ? AppColors.primary : palette.border, lineWidth: 0.75)
                 )
                 .keyboardType(keyboard)
         }

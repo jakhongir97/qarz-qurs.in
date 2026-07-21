@@ -13,8 +13,8 @@ struct BundleDetailContent: View {
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        VStack(spacing: 20) {
-            BundleDetailHeaderCard(bundle: bundle, snapshot: snapshot)
+        VStack(spacing: AppSpacing.xxLarge) {
+            BundleDetailHeaderCard(snapshot: snapshot)
 
             if let expenses = bundle.expenses, !expenses.isEmpty {
                 BundleDetailExpensesSection(groupId: groupId, expenses: expenses)
@@ -32,7 +32,6 @@ struct BundleDetailContent: View {
                     isLoading: isLoading,
                     action: { onNextStep(nextStep.action) }
                 )
-                .padding(.horizontal, 24)
             } else if let statusFootnote = snapshot.statusFootnote {
                 Text(statusFootnote)
                     .font(.caption)
@@ -74,77 +73,68 @@ struct BundleDetailUnavailableState: View {
 }
 
 private struct BundleDetailHeaderCard: View {
-    let bundle: ExpenseBundle
     let snapshot: BundleDetailSnapshot
 
-    @Environment(\.colorScheme) private var colorScheme
-
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
+        VStack(alignment: .leading, spacing: AppSpacing.xLarge) {
+            HStack(spacing: AppSpacing.medium) {
+                Label(snapshot.statusText, systemImage: "checkmark.circle.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(AppColors.primary)
+                    .padding(.horizontal, AppSpacing.medium)
+                    .padding(.vertical, AppSpacing.small)
+                    .background(AppColors.onPrimary, in: Capsule())
 
-        VStack(spacing: 16) {
-            VStack(spacing: 10) {
+                Spacer(minLength: AppSpacing.small)
+
+                Image(systemName: "square.stack.3d.up.fill")
+                    .font(.headline)
+                    .foregroundStyle(AppColors.primary)
+                    .frame(width: AppIconSize.control, height: AppIconSize.control)
+                    .background(AppColors.onPrimary, in: RoundedRectangle(cornerRadius: AppRadius.small))
+            }
+
+            VStack(alignment: .leading, spacing: AppSpacing.small) {
                 Text(snapshot.title)
-                    .font(.system(size: 28, weight: .bold))
-                    .foregroundStyle(.primary)
-                    .multilineTextAlignment(.center)
-
-                Text(snapshot.statusText.uppercased())
-                    .font(.system(size: 11, weight: .bold))
-                    .tracking(1.4)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(palette.chipFill)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .stroke(palette.chipStroke, lineWidth: 1)
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .font(.largeTitle.weight(.bold))
+                    .foregroundStyle(AppColors.onPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 if let note = snapshot.note {
                     Text(note)
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(palette.textSecondary)
-                        .multilineTextAlignment(.center)
+                        .font(.body)
+                        .foregroundStyle(AppColors.onPrimary.opacity(0.72))
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
-            MoneyFlowTimeline(steps: snapshot.statusSteps)
-
-            HStack(spacing: 16) {
-                BundleDetailStatRow(
-                    title: "label_created".localized,
-                    value: snapshot.createdAtText
-                )
-                BundleDetailStatRow(
-                    title: "label_expenses".localized,
-                    value: "\(snapshot.expenseCount)"
-                )
+            if let plannedAmountText = snapshot.plannedAmountText {
+                Text(plannedAmountText)
+                    .font(.system(.largeTitle, design: .rounded, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(AppColors.onPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.68)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
 
-            if let plannedAmountText = snapshot.plannedAmountText,
-               let paidAmountText = snapshot.paidAmountText {
-                Rectangle()
-                    .fill(palette.border)
-                    .frame(height: 1)
+            Divider()
+                .overlay(AppColors.onPrimary.opacity(0.24))
 
-                HStack(spacing: 16) {
-                    BundleDetailStatRow(
-                        title: "label_planned".localized,
-                        value: plannedAmountText
-                    )
-                    BundleDetailStatRow(
-                        title: "label_paid".localized,
-                        value: paidAmountText
-                    )
+            HStack(spacing: AppSpacing.large) {
+                BundleDetailStatRow(title: "label_created".localized, value: snapshot.createdAtText)
+                BundleDetailStatRow(title: "label_expenses".localized, value: "\(snapshot.expenseCount)")
+                if let paidAmountText = snapshot.paidAmountText {
+                    BundleDetailStatRow(title: "label_paid".localized, value: paidAmountText)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .padding(20)
-        .chatCardStyle(cornerRadius: 24)
+        .padding(AppSpacing.xLarge)
+        .appSurface(
+            cornerRadius: AppRadius.xLarge,
+            shadow: .raised,
+            fill: AppColors.primary,
+            border: AppColors.primary
+        )
     }
 }
 
@@ -152,28 +142,27 @@ private struct BundleDetailExpensesSection: View {
     let groupId: Int
     let expenses: [Expense]
 
-    @Environment(\.colorScheme) private var colorScheme
-
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-
         VStack(alignment: .leading, spacing: 12) {
             Text("section_expenses".localized)
-                .font(.system(size: 11, weight: .bold))
-                .tracking(1.5)
-                .foregroundStyle(palette.textSecondary)
+                .font(.title2.weight(.bold))
+                .foregroundStyle(.primary)
                 .padding(.horizontal, 4)
 
-            VStack(spacing: 12) {
-                ForEach(expenses) { expense in
+            VStack(spacing: 0) {
+                ForEach(Array(expenses.enumerated()), id: \.element.id) { index, expense in
                     NavigationLink(destination: ExpenseDetailView(scope: .group(groupId), expense: expense)) {
                         ExpenseRow(expense: expense)
                     }
                     .buttonStyle(.plain)
+
+                    if index < expenses.count - 1 {
+                        Divider().padding(.leading, 58)
+                    }
                 }
             }
-            .padding(14)
-            .chatCardStyle(cornerRadius: 20)
+            .padding(.horizontal, AppSpacing.small)
+            .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
         }
     }
 }
@@ -181,25 +170,24 @@ private struct BundleDetailExpensesSection: View {
 private struct BundleDetailObligationsSection: View {
     let obligations: [ObligationSnapshot]
 
-    @Environment(\.colorScheme) private var colorScheme
-
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-
         VStack(alignment: .leading, spacing: 12) {
             Text("section_obligations".localized)
-                .font(.system(size: 11, weight: .bold))
-                .tracking(1.5)
-                .foregroundStyle(palette.textSecondary)
+                .font(.title2.weight(.bold))
+                .foregroundStyle(.primary)
                 .padding(.horizontal, 4)
 
-            VStack(spacing: 12) {
-                ForEach(obligations) { obligation in
+            VStack(spacing: 0) {
+                ForEach(Array(obligations.enumerated()), id: \.element.id) { index, obligation in
                     BundleDetailObligationRow(obligation: obligation)
+
+                    if index < obligations.count - 1 {
+                        Divider().padding(.leading, 58)
+                    }
                 }
             }
-            .padding(14)
-            .chatCardStyle(cornerRadius: 20)
+            .padding(.horizontal, AppSpacing.small)
+            .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
         }
     }
 }
@@ -209,26 +197,29 @@ private struct BundleDetailObligationRow: View {
 
     var body: some View {
         HStack {
-            VStack(alignment: .leading) {
-                Text(
-                    String(
-                        format: "obligation_format".localized,
-                        String(obligation.fromUserId ?? 0),
-                        String(obligation.toUserId ?? 0)
-                    )
-                )
-                .font(.subheadline)
+            Image(systemName: "arrow.up.right")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(AppColors.onPrimary)
+                .frame(width: AppIconSize.medium, height: AppIconSize.medium)
+                .background(AppColors.primary, in: RoundedRectangle(cornerRadius: AppRadius.small))
+
+            Text("label_obligation".localized)
+                .font(.headline.weight(.semibold))
                 .foregroundStyle(.primary)
-            }
 
             Spacer()
 
-            Text(MoneyCodec.currencyString(fromMinorUnits: obligation.remainingAmount ?? obligation.amount))
-                .font(.system(size: 14, weight: .bold))
+            Text(
+                MoneyCodec.currencyString(
+                    fromMinorUnits: obligation.remainingAmount ?? obligation.amount,
+                    code: obligation.currencyCode ?? "UZS"
+                )
+            )
+                .font(.headline.weight(.bold))
+                .monospacedDigit()
                 .foregroundStyle(.primary)
         }
-        .padding(16)
-        .chatCardStyle(cornerRadius: 18)
+        .padding(AppSpacing.medium)
     }
 }
 
@@ -270,12 +261,13 @@ private struct BundleDetailStatRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(AppColors.onPrimary.opacity(0.68))
 
             Text(value)
-                .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(.primary)
+                .font(.subheadline.weight(.bold))
+                .monospacedDigit()
+                .foregroundStyle(AppColors.onPrimary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

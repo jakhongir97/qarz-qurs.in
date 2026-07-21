@@ -142,22 +142,13 @@ enum BalanceListRowSupport {
             return scopeTitle
         }
         if let scopeType = item.scopeType {
-            if let scopeId = item.scopeId {
-                return "\(scopeType.title) #\(scopeId)"
-            }
             return scopeType.title
-        }
-        if let sourceId = item.sourceId {
-            return "ID #\(sourceId)"
         }
         return nil
     }
 
     private static func scopeBadge(for item: MeBalanceItem) -> String? {
         guard let scopeType = item.scopeType else { return nil }
-        if let scopeId = item.scopeId {
-            return "\(scopeType.title) #\(scopeId)"
-        }
         return scopeType.title
     }
 
@@ -209,6 +200,8 @@ enum BalanceListRowSupport {
             return .primary
         case .expenseBundle:
             return .success
+        case .borrowRequest:
+            return .primary
         case .consolidation:
             return .primary
         case .none:
@@ -244,11 +237,11 @@ enum BalanceListRowSupport {
                     isCurrentUser: false
                 )
             )
-        } else if let counterpartyId = item.counterpartyUserId {
+        } else if item.counterpartyUserId != nil {
             tags.append(
                 BalanceListRowPersonTag(
-                    id: "counterparty-\(counterpartyId)",
-                    name: String(format: "user_id_format".localized, counterpartyId),
+                    id: "counterparty",
+                    name: "member".localized,
                     isCurrentUser: false
                 )
             )

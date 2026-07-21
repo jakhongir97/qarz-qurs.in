@@ -78,6 +78,7 @@ class PairsViewModel: ObservableObject {
             return
         }
 
+        let requestSession = tokenStore.captureSessionIdentity()
         isLoading = pairs.isEmpty
         errorMessage = nil
         do {
@@ -86,6 +87,7 @@ class PairsViewModel: ObservableObject {
                 allPairs,
                 forceRefresh: forceRefresh
             )
+            guard tokenStore.isCurrentSession(requestSession) else { return }
             let balances = SessionScopedListBalanceSupport.buildById(
                 from: hydratedPairs,
                 id: \.id,
@@ -98,21 +100,24 @@ class PairsViewModel: ObservableObject {
             SessionScopedListCacheSupport.save(
                 CachePayload(items: hydratedPairs, balancesById: balances),
                 to: &Self.cache,
-                tokenStore: tokenStore
+                session: requestSession
             )
             isLoading = false
             lastFetchFinishedAt = Date()
         } catch {
+            guard tokenStore.isCurrentSession(requestSession) else { return }
             isLoading = false
             errorMessage = ErrorMessageResolver.readableMessage(for: error)
         }
     }
 
     func createPair(with userId: Int) async -> Pair? {
+        let requestSession = tokenStore.captureSessionIdentity()
         isLoading = true
         errorMessage = nil
         do {
             let response: PairEnvelope = try await apiClient.request(.pairWith(userId: userId), method: "POST")
+            guard tokenStore.isCurrentSession(requestSession) else { return nil }
             if let existingIndex = pairs.firstIndex(where: { $0.id == response.pair.id }) {
                 pairs[existingIndex] = response.pair
             } else {
@@ -128,11 +133,12 @@ class PairsViewModel: ObservableObject {
             SessionScopedListCacheSupport.save(
                 CachePayload(items: pairs, balancesById: balanceByPairId),
                 to: &Self.cache,
-                tokenStore: tokenStore
+                session: requestSession
             )
             isLoading = false
             return pairs.first(where: { $0.id == response.pair.id })
         } catch {
+            guard tokenStore.isCurrentSession(requestSession) else { return nil }
             isLoading = false
             errorMessage = ErrorMessageResolver.readableMessage(for: error)
             return nil
@@ -152,7 +158,9 @@ class PairsViewModel: ObservableObject {
     }
 
     private func hydrateMissingPairBalancesIfNeeded() async {
+        let requestSession = tokenStore.captureSessionIdentity()
         let hydratedPairs = await enrichPairsWithDetailBalancesIfNeeded(pairs, forceRefresh: false)
+        guard tokenStore.isCurrentSession(requestSession) else { return }
         guard hydratedPairs != pairs else { return }
 
         let balances = SessionScopedListBalanceSupport.buildById(
@@ -166,7 +174,7 @@ class PairsViewModel: ObservableObject {
         SessionScopedListCacheSupport.save(
             CachePayload(items: hydratedPairs, balancesById: balances),
             to: &Self.cache,
-            tokenStore: tokenStore
+            session: requestSession
         )
     }
 

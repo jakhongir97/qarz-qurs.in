@@ -29,15 +29,18 @@ struct ActivityViewDebugSeed {
     let quickPay: QuickPaySeed?
     let isExporting: Bool
     let exportFileURL: URL?
+    let currentUserId: Int?
 
     init(
         quickPay: QuickPaySeed? = nil,
         isExporting: Bool = false,
-        exportFileURL: URL? = nil
+        exportFileURL: URL? = nil,
+        currentUserId: Int? = nil
     ) {
         self.quickPay = quickPay
         self.isExporting = isExporting
         self.exportFileURL = exportFileURL
+        self.currentUserId = currentUserId
     }
 }
 
@@ -221,8 +224,7 @@ enum ActivityQuickPaySupport {
             return nil
         }
 
-        let targetSourceType = item.quickPayResolvedSourceType ?? obligation.sourceType
-        guard isPayableSourceType(targetSourceType) else { return nil }
+        guard let targetSourceType = item.quickPayResolvedSourceType else { return nil }
         guard let targetSourceId = item.sourceId ?? (obligation.sourceId > 0 ? obligation.sourceId : nil) else {
             return nil
         }
@@ -266,10 +268,6 @@ enum ActivityQuickPaySupport {
             return balanceType == .pay
         }
         return signedMinorUnits(from: obligation) < 0
-    }
-
-    private static func isPayableSourceType(_ sourceType: ObligationSourceType) -> Bool {
-        sourceType == .expense || sourceType == .debt || sourceType == .consolidation
     }
 
     private static func signedMinorUnits(from obligation: Obligation) -> Int {

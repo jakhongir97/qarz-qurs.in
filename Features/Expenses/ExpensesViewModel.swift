@@ -89,13 +89,22 @@ class ExpensesViewModel: ObservableObject {
         errorMessage = nil
 
         do {
-            let response: ExpensePayloadResponse = try await apiClient.request(
+            let response: APIResponse<ExpenseParticipantDecisionResult> = try await apiClient.request(
                 participantDecisionEndpoint(expenseId: expenseId),
                 method: "POST",
                 body: request
             )
-            selectedExpense = response.data
-            await fetchExpenses()
+            guard response.data.expenseId == expenseId else {
+                throw APIError.decodingError
+            }
+
+            let detailResponse: ExpensePayloadResponse = try await apiClient.request(
+                detailEndpoint(expenseId: expenseId)
+            )
+            let refreshedExpenses = try await fetchAllExpenses()
+            selectedExpense = detailResponse.data
+            expenses = refreshedExpenses
+            pruneParticipantOverrides()
             isLoading = false
             return true
         } catch {
@@ -117,6 +126,35 @@ class ExpensesViewModel: ObservableObject {
         } catch {
             isLoading = false
             errorMessage = error.localizedDescription
+            return false
+        }
+    }
+
+    func deleteDraftExpense(expenseId: Int) async -> Bool {
+        guard !isLoading else { return false }
+        isLoading = true
+        errorMessage = nil
+
+        do {
+            try await apiClient.requestVoid(detailEndpoint(expenseId: expenseId), method: "DELETE")
+            expenses.removeAll { $0.id == expenseId }
+            participantOverridesByExpenseId.removeValue(forKey: expenseId)
+            if selectedExpense?.id == expenseId {
+                selectedExpense = nil
+            }
+            isLoading = false
+            Analytics.track(
+                "expense_draft_deleted",
+                properties: ["scope_type": scope.scopeType == .group ? "group" : "pair"]
+            )
+            return true
+        } catch {
+            isLoading = false
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            Analytics.track(
+                "expense_draft_delete_failed",
+                properties: ["scope_type": scope.scopeType == .group ? "group" : "pair"]
+            )
             return false
         }
     }

@@ -4,80 +4,93 @@ struct HomeHeroBalanceSection: View {
     let totalBalanceText: String
     let totalBalanceSecondaryText: String?
     let activityMetrics: HomeActivityMetrics
-    @Environment(\.colorScheme) private var colorScheme
-
-    private var balanceAccent: Color {
-        let normalizedBalance = totalBalanceText.trimmingCharacters(in: .whitespacesAndNewlines)
-        if normalizedBalance.hasPrefix("-") {
-            return AppColors.moneyNegative
-        }
-        if normalizedBalance.hasPrefix("0") && activityMetrics.oweMeCount == 0 && activityMetrics.iOweCount == 0 {
-            return AppColors.primary
-        }
-        return AppColors.moneyPositive
-    }
+    let polarity: HomeBalancePolarity
 
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
+        VStack(alignment: .leading, spacing: AppSpacing.xLarge) {
+            HStack {
+                Label(polarity.title, systemImage: polarity.systemImage)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppColors.primary)
+                    .padding(.horizontal, AppSpacing.medium)
+                    .padding(.vertical, AppSpacing.small)
+                    .background(AppColors.onPrimary, in: Capsule())
 
-        VStack(alignment: .leading, spacing: AppSpacing.medium) {
-            HStack(alignment: .top, spacing: AppSpacing.medium) {
-                VStack(alignment: .leading, spacing: AppSpacing.small) {
-                    Label {
-                        Text("total_balance".localized)
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(palette.textSecondary)
-                    } icon: {
-                        Image(systemName: "wallet.pass")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(balanceAccent)
-                    }
+                Spacer()
 
-                    Text(totalBalanceText)
-                        .font(.system(size: 36, weight: .bold, design: .rounded))
-                        .foregroundStyle(balanceAccent)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-
-                    if let totalBalanceSecondaryText, !totalBalanceSecondaryText.isEmpty {
-                        Text(totalBalanceSecondaryText)
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(palette.textSecondary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                    }
-                }
-
-                Spacer(minLength: 0)
-
-                Image(systemName: "chart.bar.xaxis")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(balanceAccent)
-                    .frame(width: AppIconSize.medium, height: AppIconSize.medium)
-                    .background(balanceAccent.opacity(colorScheme == .dark ? 0.16 : 0.10))
-                    .clipShape(Circle())
+                Image(systemName: "chart.line.uptrend.xyaxis")
+                    .font(.headline)
+                    .foregroundStyle(AppColors.primary)
+                    .frame(width: AppIconSize.control, height: AppIconSize.control)
+                    .background(AppColors.onPrimary, in: RoundedRectangle(cornerRadius: AppRadius.small))
+                    .accessibilityHidden(true)
             }
 
-            HStack(spacing: 8) {
-                HomeBalanceChip(
-                    title: String(format: "home_receive_count".localized, activityMetrics.oweMeCount),
-                    foreground: palette.textSecondary
-                )
+            Text(totalBalanceText)
+                .font(.system(.largeTitle, design: .rounded, weight: .bold))
+                .monospacedDigit()
+                .foregroundStyle(AppColors.onPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.62)
 
-                HomeBalanceChip(
-                    title: String(format: "home_pay_count".localized, activityMetrics.iOweCount),
-                    foreground: palette.textSecondary
+            if let totalBalanceSecondaryText, !totalBalanceSecondaryText.isEmpty {
+                Text(totalBalanceSecondaryText)
+                    .font(.body)
+                    .foregroundStyle(AppColors.onPrimary.opacity(0.72))
+            }
+
+            Divider()
+                .overlay(AppColors.onPrimary.opacity(0.24))
+
+            HStack(spacing: AppSpacing.medium) {
+                Label(
+                    String(format: "home_receive_count".localized, activityMetrics.oweMeCount),
+                    systemImage: "arrow.down.left"
                 )
+                Spacer()
+                Label(
+                    String(format: "home_pay_count".localized, activityMetrics.iOweCount),
+                    systemImage: "arrow.up.right"
+                )
+            }
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(AppColors.onPrimary.opacity(0.78))
+        }
+        .padding(AppSpacing.xLarge)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .appSurface(
+            cornerRadius: AppRadius.xLarge,
+            shadow: .raised,
+            fill: AppColors.primary,
+            border: AppColors.primary
+        )
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct HomeBalanceBentoSection: View {
+    let receiveSummaryText: String
+    let paySummaryText: String
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: AppSpacing.medium) {
+                balanceLink(type: .receive, icon: "arrow.down.left", title: "button_receive".localized, value: receiveSummaryText)
+                balanceLink(type: .pay, icon: "arrow.up.right", title: "button_pay".localized, value: paySummaryText)
+            }
+
+            VStack(spacing: AppSpacing.medium) {
+                balanceLink(type: .receive, icon: "arrow.down.left", title: "button_receive".localized, value: receiveSummaryText)
+                balanceLink(type: .pay, icon: "arrow.up.right", title: "button_pay".localized, value: paySummaryText)
             }
         }
-        .frame(maxWidth: .infinity)
-        .padding(AppSpacing.large)
-        .appSurface(
-            cornerRadius: AppRadius.large,
-            shadow: .subtle,
-            fill: palette.surface,
-            border: palette.border
-        )
+    }
+
+    private func balanceLink(type: BalanceType, icon: String, title: String, value: String) -> some View {
+        NavigationLink(destination: BalanceListView(type: type)) {
+            HomeBalanceNavigationCard(icon: icon, title: title, value: value)
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -85,44 +98,38 @@ struct HomeFrequentContactsSection: View {
     let contacts: [HomeContactSummary]
     let isLoading: Bool
     let errorMessage: String?
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
             HomeSectionLabel(title: "section_direct_messages".localized)
 
             if isLoading && contacts.isEmpty {
-                HStack(spacing: 10) {
+                HStack(spacing: AppSpacing.medium) {
                     ProgressView()
-                        .tint(.primary)
                     Text("loading_direct_chats".localized)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(palette.textSecondary)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(14)
-                .appSurface(cornerRadius: AppRadius.medium, shadow: .subtle)
+                .padding(.vertical, AppSpacing.small)
             } else if let errorMessage, contacts.isEmpty {
-                HomeStatusCard(
+                HomeStatusRow(
                     icon: "exclamationmark.triangle.fill",
                     tint: AppColors.error,
                     message: errorMessage
                 )
             } else if contacts.isEmpty {
                 Text("no_direct_chats".localized)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(palette.textSecondary)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(14)
-                    .appSurface(cornerRadius: AppRadius.medium, shadow: .subtle)
+                    .padding(.vertical, AppSpacing.small)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: AppSpacing.large) {
                         ForEach(contacts) { contact in
                             NavigationLink(destination: PairChatView(pairId: contact.pairId)) {
-                                HomeContactBubble(
+                                HomeContactItem(
                                     displayName: contact.displayName,
                                     initials: contact.initials,
                                     color: contact.color
@@ -130,7 +137,7 @@ struct HomeFrequentContactsSection: View {
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(contact.displayName)
-                            .accessibilityHint("start_chat_button".localized)
+                            .accessibilityHint("chat_open_hint".localized)
                         }
                     }
                 }
@@ -140,88 +147,47 @@ struct HomeFrequentContactsSection: View {
     }
 }
 
-struct HomeBalanceBentoSection: View {
-    let receiveSummaryText: String
-    let paySummaryText: String
-
-    var body: some View {
-        let columns = Array(repeating: GridItem(.flexible(), spacing: AppSpacing.medium), count: 2)
-
-        return LazyVGrid(columns: columns, spacing: AppSpacing.medium) {
-            NavigationLink(destination: BalanceListView(type: .receive)) {
-                HomeBentoCard(
-                    icon: "arrow.down.left",
-                    title: "button_receive".localized,
-                    value: receiveSummaryText,
-                    accentColor: AppColors.moneyPositive
-                )
-            }
-            .buttonStyle(.plain)
-
-            NavigationLink(destination: BalanceListView(type: .pay)) {
-                HomeBentoCard(
-                    icon: "arrow.up.right",
-                    title: "button_pay".localized,
-                    value: paySummaryText,
-                    accentColor: AppColors.moneyNegative
-                )
-            }
-            .buttonStyle(.plain)
-        }
-    }
-}
-
 struct HomeRecentActivitiesSection: View {
     let items: [HomeRecentActivityEntry]
     let isLoading: Bool
     let errorMessage: String?
     let onPayNow: (HomeQuickPayRequest) -> Void
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
-            HStack {
+            HStack(alignment: .firstTextBaseline) {
                 HomeSectionLabel(title: "recent_activity".localized)
                 Spacer()
 
                 NavigationLink(destination: ActivityView()) {
                     Text("view_all".localized)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(palette.textSecondary)
+                        .font(.subheadline)
                 }
             }
 
             if isLoading {
                 ProgressView()
-                    .tint(.primary)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 22)
-                    .appSurface(cornerRadius: AppRadius.medium, shadow: .subtle)
+                    .padding(.vertical, AppSpacing.xLarge)
             } else if let errorMessage, items.isEmpty {
-                HomeStatusCard(
+                HomeStatusRow(
                     icon: "exclamationmark.triangle.fill",
                     tint: AppColors.error,
                     message: errorMessage
                 )
             } else if items.isEmpty {
-                VStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text("no_activity".localized)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.primary)
+                        .font(.headline)
                     Text("no_activity_desc".localized)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(palette.textSecondary)
-                        .multilineTextAlignment(.center)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, AppSpacing.xLarge)
-                .padding(.horizontal, AppSpacing.large)
-                .appSurface(cornerRadius: AppRadius.medium, shadow: .subtle)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, AppSpacing.medium)
             } else {
-                LazyVStack(spacing: AppSpacing.medium) {
-                    ForEach(items) { item in
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                         HomeRecentActivityRow(
                             obligation: item.obligation,
                             item: item.item,
@@ -229,40 +195,51 @@ struct HomeRecentActivitiesSection: View {
                                 { onPayNow(request) }
                             }
                         )
+
+                        if index < items.count - 1 {
+                            Divider()
+                                .padding(.leading, 52)
+                        }
                     }
                 }
+                .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
             }
         }
     }
 }
 
-private struct HomeStatusCard: View {
+private struct HomeBalanceNavigationCard: View {
     let icon: String
-    let tint: Color
-    let message: String
-    @Environment(\.colorScheme) private var colorScheme
+    let title: String
+    let value: String
 
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-
-        HStack(alignment: .top, spacing: 10) {
+        VStack(alignment: .leading, spacing: AppSpacing.large) {
             Image(systemName: icon)
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(tint)
+                .font(.headline)
+                .foregroundStyle(AppColors.onPrimary)
+                .frame(width: AppIconSize.control, height: AppIconSize.control)
+                .background(AppColors.primary, in: RoundedRectangle(cornerRadius: AppRadius.small))
+                .accessibilityHidden(true)
 
-            Text(message)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.primary)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppColors.textSecondary)
+
+                Text(value)
+                    .font(.title3.bold())
+                    .monospacedDigit()
+                    .foregroundStyle(AppColors.textPrimary)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.72)
+            }
         }
-        .padding(AppSpacing.medium)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .appSurface(
-            cornerRadius: AppRadius.medium,
-            shadow: .none,
-            fill: palette.surfaceAlt,
-            border: palette.border
-        )
+        .padding(AppSpacing.xLarge)
+        .frame(maxWidth: .infinity, minHeight: 152, alignment: .leading)
+        .appSurface(cornerRadius: AppRadius.medium, shadow: .subtle)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -271,27 +248,32 @@ private struct HomeSectionLabel: View {
 
     var body: some View {
         Text(title)
-            .font(.system(size: 15, weight: .semibold))
+            .font(.title2.bold())
             .foregroundStyle(.primary)
     }
 }
 
-private struct HomeBalanceChip: View {
-    let title: String
-    let foreground: Color
+private struct HomeStatusRow: View {
+    let icon: String
+    let tint: Color
+    let message: String
 
     var body: some View {
-        Text(title)
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(foreground)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(AppColors.surfaceHighlight)
-            .clipShape(Capsule())
+        Label {
+            Text(message)
+                .font(.subheadline)
+                .foregroundStyle(.primary)
+        } icon: {
+            Image(systemName: icon)
+                .foregroundStyle(tint)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, AppSpacing.small)
+        .accessibilityElement(children: .combine)
     }
 }
 
-private struct HomeContactBubble: View {
+private struct HomeContactItem: View {
     let displayName: String
     let initials: String
     let color: Color
@@ -299,73 +281,24 @@ private struct HomeContactBubble: View {
     var body: some View {
         VStack(spacing: AppSpacing.small) {
             Circle()
-                .fill(color.opacity(0.13))
-                .frame(width: AppIconSize.control, height: AppIconSize.control)
-                .overlay(
-                    Circle()
-                        .stroke(color.opacity(0.26), lineWidth: 1)
-                )
+                .fill(AppColors.surface)
+                .frame(width: 64, height: 64)
                 .overlay {
                     Text(initials)
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(color)
+                        .font(.headline.bold())
+                        .foregroundStyle(AppColors.textPrimary)
                 }
+                .overlay(Circle().stroke(AppColors.border, lineWidth: 0.75))
+                .shadow(color: .black.opacity(0.035), radius: 12, y: 5)
 
             Text(displayName)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .font(.subheadline)
+                .foregroundStyle(AppColors.textSecondary)
                 .lineLimit(1)
-                .frame(width: 68)
         }
-        .frame(width: 72)
-    }
-}
-
-private struct HomeBentoCard: View {
-    let icon: String
-    let title: String
-    let value: String
-    let accentColor: Color
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-
-        HStack(spacing: AppSpacing.medium) {
-            ZStack {
-                RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
-                    .fill(accentColor.opacity(colorScheme == .dark ? 0.18 : 0.12))
-                    .frame(width: AppIconSize.medium, height: AppIconSize.medium)
-
-                Image(systemName: icon)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(accentColor)
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(palette.textSecondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-
-                Text(value)
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(accentColor)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.72)
-            }
-
-            Spacer(minLength: 0)
-        }
-        .frame(maxWidth: .infinity, minHeight: 88, alignment: .leading)
-        .padding(AppSpacing.medium)
-        .appSurface(
-            cornerRadius: AppRadius.large,
-            shadow: .subtle,
-            fill: palette.surface,
-            border: palette.border
-        )
+        .frame(width: 88)
+        .frame(minHeight: 96)
+        .contentShape(Rectangle())
     }
 }
 
@@ -373,103 +306,87 @@ private struct HomeRecentActivityRow: View {
     let obligation: Obligation
     let item: MeBalanceItem?
     let onPayNow: (() -> Void)?
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
         let presentation = ActivityItemPresentationSupport.make(
             obligation: obligation,
             item: item
         )
 
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
-            HStack(spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
-                        .fill(palette.surfaceAlt)
-                        .frame(width: AppIconSize.medium, height: AppIconSize.medium)
-
-                    Image(systemName: iconName)
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(accentColor)
-                }
+            HStack(alignment: .top, spacing: AppSpacing.medium) {
+                Image(systemName: sourceIconName)
+                    .font(.subheadline)
+                    .foregroundStyle(sourceAccentColor)
+                    .frame(width: 32, height: 32)
+                    .background(sourceAccentColor.opacity(0.10), in: Circle())
+                    .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(presentation.title)
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.headline)
                         .foregroundStyle(.primary)
                         .lineLimit(2)
 
                     Text(presentation.subtitle)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(palette.textSecondary)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                         .lineLimit(2)
-                }
 
-                Spacer(minLength: AppSpacing.small)
-
-                VStack(alignment: .trailing, spacing: 3) {
-                    Text(formatAmountString(obligation.amount))
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(.primary)
-
-                    Text(formatDate(obligation.createdAt).uppercased())
-                        .font(.system(size: 10, weight: .bold))
-                        .tracking(0.8)
-                        .foregroundStyle(palette.textSecondary)
-                }
-            }
-
-            if presentation.detail != nil || presentation.progress != nil {
-                VStack(alignment: .leading, spacing: 6) {
                     if let detail = presentation.detail {
                         Text(detail)
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(palette.textSecondary)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                             .lineLimit(2)
                     }
 
                     if let progress = presentation.progress {
                         Text(progress)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(palette.textSecondary)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                             .lineLimit(2)
                     }
+                }
+
+                Spacer(minLength: AppSpacing.small)
+
+                VStack(alignment: .trailing, spacing: 3) {
+                    Label(formatAmountString(obligation.amount), systemImage: balanceSystemImage)
+                        .font(.subheadline.bold())
+                        .monospacedDigit()
+                        .foregroundStyle(balanceColor)
+                        .labelStyle(.titleAndIcon)
+                        .accessibilityLabel(
+                            "\(balanceAccessibilityTitle), \(formatAmountString(obligation.amount))"
+                        )
+
+                    Text(formatDate(obligation.createdAt))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
 
             if let onPayNow {
-                Button(action: onPayNow) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "creditcard.fill")
-                            .font(.system(size: 12, weight: .bold))
-                        Text("button_pay_now".localized)
-                            .font(.system(size: 12, weight: .bold))
-                    }
-                    .foregroundStyle(AppColors.onPrimary)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(AppColors.primary)
-                    .clipShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .frame(maxWidth: .infinity, alignment: .trailing)
+                Button("button_pay_now".localized, systemImage: "creditcard", action: onPayNow)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
         .padding(AppSpacing.medium)
-        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
     }
 
-    private var iconName: String {
+    private var sourceIconName: String {
         switch obligation.sourceType {
-        case .expense: return "bag.fill"
-        case .debt: return "creditcard.fill"
-        case .expenseBundle: return "square.stack.3d.up.fill"
+        case .expense: return "bag"
+        case .debt: return "creditcard"
+        case .expenseBundle: return "square.stack.3d.up"
+        case .borrowRequest: return "arrow.down.left.circle"
         case .consolidation: return "arrow.triangle.merge"
         }
     }
 
-    private var accentColor: Color {
+    private var sourceAccentColor: Color {
         switch obligation.sourceType {
         case .expense:
             return AppColors.expenseAccent
@@ -477,9 +394,36 @@ private struct HomeRecentActivityRow: View {
             return AppColors.debtAccent
         case .expenseBundle:
             return AppColors.bundleAccent
+        case .borrowRequest:
+            return AppColors.debtAccent
         case .consolidation:
             return AppColors.consolidationAccent
         }
+    }
+
+    private var amountMinorUnits: Int {
+        if let amount = MoneyCodec.minorUnits(fromMajorString: obligation.amount) {
+            return amount
+        }
+        return MoneyCodec.minorUnits(fromMajorDecimal: Decimal(Double(obligation.amount) ?? 0))
+    }
+
+    private var balanceSystemImage: String {
+        if amountMinorUnits > 0 { return "arrow.down.left" }
+        if amountMinorUnits < 0 { return "arrow.up.right" }
+        return "checkmark"
+    }
+
+    private var balanceColor: Color {
+        if amountMinorUnits > 0 { return AppColors.moneyPositive }
+        if amountMinorUnits < 0 { return AppColors.moneyNegative }
+        return .secondary
+    }
+
+    private var balanceAccessibilityTitle: String {
+        if amountMinorUnits > 0 { return "home_balance_receivable".localized }
+        if amountMinorUnits < 0 { return "home_balance_payable".localized }
+        return "home_balance_settled".localized
     }
 
     private func formatDate(_ isoString: String) -> String {

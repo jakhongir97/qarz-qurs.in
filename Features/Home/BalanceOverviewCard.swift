@@ -63,21 +63,6 @@ struct BalanceOverviewCard: View {
         .background(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .fill(palette.surface)
-                .overlay {
-                    if !AppColors.usesFlatSurfaces {
-                        RoundedRectangle(cornerRadius: 22, style: .continuous)
-                            .fill(
-                                LinearGradient(
-                                    colors: [
-                                        Color.clear,
-                                        accentColor.opacity(colorScheme == .dark ? 0.13 : 0.07)
-                                    ],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
-                    }
-                }
                 .overlay(
                     RoundedRectangle(cornerRadius: 22, style: .continuous)
                         .stroke(palette.border, lineWidth: 1)

@@ -288,13 +288,3 @@ struct CreatePairDebtRequest: Codable {
         case currencyCode = "currency_code"
     }
 }
-
-struct DebtCancellationRequest: Encodable {
-    let reasonCode: String
-    let reasonNote: String?
-
-    enum CodingKeys: String, CodingKey {
-        case reasonCode = "reason_code"
-        case reasonNote = "reason_note"
-    }
-}

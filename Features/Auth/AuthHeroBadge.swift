@@ -5,21 +5,20 @@ struct AuthHeroBadge: View {
     let metrics: AuthMetrics
 
     var body: some View {
+        let size: CGFloat = metrics.isCondensed ? 48 : 56
+
         HStack {
             ZStack {
-                Circle()
-                    .fill(OnboardingColors.card)
-                    .frame(width: metrics.isCompactHeight ? 64 : 74, height: metrics.isCompactHeight ? 64 : 74)
-                    .overlay(
-                        Circle()
-                            .stroke(OnboardingColors.cardFocus, lineWidth: 1)
-                    )
+                RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                    .fill(AppColors.primary)
+                    .frame(width: size, height: size)
 
                 Image(systemName: icon)
-                    .font(.system(size: metrics.isCompactHeight ? 24 : 28, weight: .semibold))
-                    .foregroundStyle(OnboardingColors.textPrimary)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(AppColors.onPrimary)
             }
             Spacer()
         }
+        .accessibilityHidden(true)
     }
 }

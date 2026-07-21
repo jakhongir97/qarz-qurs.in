@@ -5,31 +5,41 @@ struct OTPRow: View {
     let metrics: AuthMetrics
 
     var body: some View {
-        HStack(spacing: 10) {
-            ForEach(0..<6, id: \.self) { index in
-                ZStack {
-                    RoundedRectangle(cornerRadius: metrics.cardRadius, style: .continuous)
-                        .fill(OnboardingColors.card)
-                        .frame(height: metrics.otpBoxHeight)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: metrics.cardRadius, style: .continuous)
-                                .stroke(OnboardingColors.cardFocus, lineWidth: 1)
-                        )
+        let digits = Array(code)
 
-                    if index < code.count {
-                        let digit = String(Array(code)[index])
-                        Text(digit)
-                            .font(.system(size: 24, weight: .bold, design: .rounded))
+        HStack(spacing: 0) {
+            ForEach(0..<6, id: \.self) { index in
+                Group {
+                    if index < digits.count {
+                        Text(String(digits[index]))
                             .foregroundStyle(OnboardingColors.textPrimary)
-                            .monospacedDigit()
                     } else {
                         Text("•")
-                            .font(.system(size: 18, weight: .bold, design: .rounded))
-                            .foregroundStyle(OnboardingColors.textTertiary.opacity(0.42))
+                            .foregroundStyle(OnboardingColors.textTertiary.opacity(0.46))
                     }
                 }
+                .font(.title3.bold().monospacedDigit())
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
                 .frame(maxWidth: .infinity)
+                .frame(minHeight: metrics.otpBoxHeight)
+                .overlay(alignment: .trailing) {
+                    if index < 5 {
+                        Rectangle()
+                            .fill(AppColors.border)
+                            .frame(width: 1, height: 28)
+                    }
+                }
             }
         }
+        .appSurface(
+            cornerRadius: metrics.cardRadius,
+            shadow: .subtle,
+            fill: AppColors.surface,
+            border: AppColors.border
+        )
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("auth_otp_code".localized)
+        .accessibilityValue(code)
     }
 }

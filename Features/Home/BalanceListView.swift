@@ -147,8 +147,6 @@ struct BalanceListView: View {
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(colorScheme, for: .navigationBar)
         .task { await viewModel.load(forceRefresh: false) }
         .refreshable { await viewModel.load(forceRefresh: true) }
         .sheet(item: $quickPayRequest, onDismiss: {

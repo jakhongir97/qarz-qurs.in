@@ -13,7 +13,6 @@ struct PayFlowPreviewPresentation: Equatable {
 
 enum PayFlowBottomPrimaryAction: Equatable {
     case review(title: String, isDisabled: Bool)
-    case applePay(isEnabled: Bool)
     case execute(title: String, isDisabled: Bool, isDimmed: Bool)
 }
 
@@ -23,16 +22,78 @@ struct PayFlowBottomBarPresentation: Equatable {
     let isLoading: Bool
 }
 
-struct PayFlowExternalIntentPresentation: Equatable {
-    let detailRows: [PayFlowLabelValueRow]
-    let actionURLString: String?
-    let showsAutoRefreshNotice: Bool
+enum CashPaymentRequestUserAction: String, Identifiable, Equatable {
+    case confirm
+    case dispute
+    case cancel
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .confirm: return "button_confirm".localized
+        case .dispute: return "button_dispute".localized
+        case .cancel: return "cancel".localized
+        }
+    }
+
+    var confirmationTitle: String {
+        switch self {
+        case .confirm: return "cash_request_confirm_title".localized
+        case .dispute: return "cash_request_dispute_title".localized
+        case .cancel: return "cash_request_cancel_title".localized
+        }
+    }
+
+    var confirmationMessage: String {
+        switch self {
+        case .confirm: return "cash_request_confirm_message".localized
+        case .dispute: return "cash_request_dispute_message".localized
+        case .cancel: return "cash_request_cancel_message".localized
+        }
+    }
+}
+
+enum CashPaymentRequestActionSupport {
+    static func availableActions(
+        for request: CashPaymentRequest,
+        currentUserId: Int?
+    ) -> [CashPaymentRequestUserAction] {
+        guard let currentUserId else { return [] }
+        let normalizedStatus = request.status?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        guard normalizedStatus == "pending" || normalizedStatus == "1" else {
+            return []
+        }
+
+        var actions: [CashPaymentRequestUserAction] = []
+        if request.receiverId == currentUserId {
+            actions.append(contentsOf: [.confirm, .dispute])
+        }
+        if request.payerId == currentUserId {
+            actions.append(.cancel)
+        }
+        return actions
+    }
 }
 
 enum PayFlowComponentSupport {
+    static func cashRequestAmountText(
+        _ request: CashPaymentRequest,
+        fallbackCurrencyCode: String
+    ) -> String? {
+        guard let amount = request.tenderAmount ?? request.amount else { return nil }
+        let currencyCode = MoneyCodec.normalizedCurrencyCode(request.tenderCurrencyCode)
+            ?? MoneyCodec.normalizedCurrencyCode(request.currencyCode)
+            ?? MoneyCodec.normalizedCurrencyCode(fallbackCurrencyCode)
+            ?? "UZS"
+        return MoneyCodec.currencyString(fromMinorUnits: amount, code: currencyCode)
+    }
+
     static func previewPresentation(preview: PayPreviewResult) -> PayFlowPreviewPresentation {
-        let displayCurrencyCode = MoneyCodec.normalizedCurrencyCode(preview.payCurrencyCode)
-            ?? MoneyCodec.normalizedCurrencyCode(preview.sourceCurrencyCode)
+        let displayCurrencyCode = MoneyCodec.normalizedCurrencyCode(preview.sourceCurrencyCode)
+            ?? MoneyCodec.normalizedCurrencyCode(preview.payCurrencyCode)
             ?? "UZS"
 
         var summaryRows = [
@@ -68,6 +129,19 @@ enum PayFlowComponentSupport {
             )
         }
 
+        if let source = MoneyCodec.normalizedCurrencyCode(preview.sourceCurrencyCode),
+           let pay = MoneyCodec.normalizedCurrencyCode(preview.payCurrencyCode),
+           source != pay,
+           let payAmount = preview.totalAllocatedPayAmount {
+            summaryRows.append(
+                PayFlowLabelValueRow(
+                    id: "pay_equivalent",
+                    title: "label_pay_equivalent".localized,
+                    value: MoneyCodec.currencyString(fromMinorUnits: payAmount, code: pay)
+                )
+            )
+        }
+
         if let fxRate = normalizedNonEmpty(preview.fxRate) {
             summaryRows.append(
                 PayFlowLabelValueRow(
@@ -87,8 +161,6 @@ enum PayFlowComponentSupport {
     static func reviewSummaryRows(
         modeTitle: String,
         targetTitle: String?,
-        executionChannelTitle: String,
-        settlementStrategyTitle: String,
         payCurrencyCode: String?,
         sourceCurrencyCode: String?
     ) -> [PayFlowLabelValueRow] {
@@ -114,15 +186,7 @@ enum PayFlowComponentSupport {
             PayFlowLabelValueRow(
                 id: "payment_channel",
                 title: "payment_channel".localized,
-                value: executionChannelTitle
-            )
-        )
-
-        rows.append(
-            PayFlowLabelValueRow(
-                id: "settlement_strategy",
-                title: "label_settlement_strategy".localized,
-                value: settlementStrategyTitle
+                value: "pay_channel_cash_offline".localized
             )
         )
 
@@ -152,9 +216,7 @@ enum PayFlowComponentSupport {
     static func bottomBarPresentation(
         stage: PayFlowStage,
         isLoading: Bool,
-        isNothingToPayState: Bool,
-        executionChannel: PayExecutionChannel,
-        executeActionTitle: String
+        isNothingToPayState: Bool
     ) -> PayFlowBottomBarPresentation {
         switch stage {
         case .details:
@@ -167,76 +229,18 @@ enum PayFlowComponentSupport {
                 isLoading: isLoading
             )
         case .review:
-            let primaryAction: PayFlowBottomPrimaryAction
-            if executionChannel == .applePayIntent && !isNothingToPayState {
-                primaryAction = .applePay(isEnabled: !isLoading)
-            } else {
-                primaryAction = .execute(
-                    title: isNothingToPayState ? "all_settled".localized : executeActionTitle,
-                    isDisabled: isLoading || isNothingToPayState,
-                    isDimmed: isNothingToPayState
-                )
-            }
-
             return PayFlowBottomBarPresentation(
                 showsEditDetails: true,
-                primaryAction: primaryAction,
+                primaryAction: .execute(
+                    title: isNothingToPayState
+                        ? "all_settled".localized
+                        : "pay_action_record_cash_payment".localized,
+                    isDisabled: isLoading || isNothingToPayState,
+                    isDimmed: isNothingToPayState
+                ),
                 isLoading: isLoading
             )
         }
-    }
-
-    static func externalIntentPresentation(
-        intent: ExternalPaymentIntent,
-        isAutoRefreshing: Bool,
-        isLoadingIntentStatus: Bool
-    ) -> PayFlowExternalIntentPresentation {
-        var detailRows = [
-            PayFlowLabelValueRow(
-                id: "id",
-                title: "label_id".localized,
-                value: intent.id
-            )
-        ]
-
-        if let method = intent.method?.title {
-            detailRows.append(
-                PayFlowLabelValueRow(
-                    id: "method",
-                    title: "label_method".localized,
-                    value: method
-                )
-            )
-        }
-
-        if let status = nonEmpty(intent.status) {
-            detailRows.append(
-                PayFlowLabelValueRow(
-                    id: "status",
-                    title: "label_status".localized,
-                    value: status.uppercased()
-                )
-            )
-        }
-
-        if let actionType = nonEmpty(intent.nextAction?.type) {
-            detailRows.append(
-                PayFlowLabelValueRow(
-                    id: "next_action",
-                    title: "label_next_action".localized,
-                    value: actionType
-                )
-            )
-        }
-
-        let actionURLString = nonEmpty(intent.nextAction?.resolvedURLString)
-            .flatMap { URL(string: $0) == nil ? nil : $0 }
-
-        return PayFlowExternalIntentPresentation(
-            detailRows: detailRows,
-            actionURLString: actionURLString,
-            showsAutoRefreshNotice: isAutoRefreshing && !isLoadingIntentStatus
-        )
     }
 
     private static func normalizedNonEmpty(_ value: String?) -> String? {
@@ -247,8 +251,7 @@ enum PayFlowComponentSupport {
     }
 
     private static func nonEmpty(_ value: String?) -> String? {
-        guard let value else { return nil }
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
+        let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed?.isEmpty == false ? trimmed : nil
     }
 }

@@ -1,0 +1,297 @@
+stages:
+  - test
+  - deploy
+
+backend_tests:
+  image:
+    name: composer:2
+    entrypoint: [""]
+  stage: test
+  services:
+    - name: postgres:16-alpine
+      alias: pgsql
+  variables:
+    APP_ENV: testing
+    APP_DEBUG: "false"
+    APP_KEY: "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+    IDENTITY_LOOKUP_KEY: "base64:AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
+    DB_CONNECTION: pgsql
+    DB_HOST: pgsql
+    DB_PORT: "5432"
+    DB_DATABASE: testing
+    DB_USERNAME: testing
+    DB_PASSWORD: testing-password
+    POSTGRES_DB: testing
+    POSTGRES_USER: testing
+    POSTGRES_PASSWORD: testing-password
+    CACHE_STORE: array
+    QUEUE_CONNECTION: sync
+    SESSION_DRIVER: array
+    COMPOSER_CACHE_DIR: "$CI_PROJECT_DIR/.composer-cache"
+  cache:
+    key:
+      files:
+        - composer.lock
+    paths:
+      - .composer-cache/
+  before_script:
+    - apk add --no-cache bash nodejs npm postgresql-client ruby
+    - install-php-extensions bcmath dom intl mbstring pcntl pdo_pgsql
+  script:
+    - php -r 'if (PHP_VERSION_ID < 80300) { fwrite(STDERR, "PHP 8.3 or newer is required.\n"); exit(1); }'
+    - |
+      ruby -e 'require "yaml"; YAML.safe_load(File.read(".gitlab-ci.yml"), aliases: true); YAML.safe_load(File.read("docker-compose.deploy.yml"), aliases: true)'
+    - bash -n scripts/deploy-env-preflight.sh
+    - bash scripts/deploy-env-preflight.sh --self-test
+    - composer validate --strict --no-check-publish
+    - composer install --no-interaction --no-progress --prefer-dist
+    - npm ci --no-audit --no-fund
+    - npm run build
+    - |
+      attempts=0
+      until pg_isready -q -h "$DB_HOST" -p "$DB_PORT" -d "$DB_DATABASE" -U "$DB_USERNAME"; do
+        attempts=$((attempts + 1))
+        if [ "$attempts" -ge 30 ]; then
+          echo 'PostgreSQL did not become ready for the backend test suite.' >&2
+          exit 1
+        fi
+        sleep 1
+      done
+    - composer test
+
+.deploy_template:
+  image: alpine:3.20
+  stage: deploy
+  needs:
+    - job: backend_tests
+  before_script:
+    - apk add --no-cache bash openssh-client rsync
+    - mkdir -p ~/.ssh
+    - chmod 700 ~/.ssh
+    - chmod 600 "$DEPLOY_SSH_PRIVATE_KEY"
+    - |
+      if [ -z "${DEPLOY_KNOWN_HOSTS:-}" ]; then
+        echo 'DEPLOY_KNOWN_HOSTS must contain the pinned SSH host key.' >&2
+        exit 1
+      fi
+      if [ -f "$DEPLOY_KNOWN_HOSTS" ]; then
+        cp "$DEPLOY_KNOWN_HOSTS" ~/.ssh/known_hosts
+      else
+        printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+      fi
+      chmod 600 ~/.ssh/known_hosts
+  script:
+    - |
+      if [ -z "${DEPLOY_PUBLIC_URL:-}" ]; then
+        echo 'DEPLOY_PUBLIC_URL must be configured.' >&2
+        exit 1
+      fi
+      if ! printf '%s\n' "$DEPLOY_PUBLIC_URL" \
+        | grep -Eq '^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$'; then
+        echo 'DEPLOY_PUBLIC_URL must be a public HTTPS origin without a path, query, or fragment.' >&2
+        exit 1
+      fi
+    - |
+      ssh -i "$DEPLOY_SSH_PRIVATE_KEY" "$DEPLOY_USER@$DEPLOY_HOST" "bash -s" <<REMOTE
+      set -euo pipefail
+      command -v rsync >/dev/null 2>&1 && command -v curl >/dev/null 2>&1 \
+        || (sudo apt-get update && sudo apt-get install -y rsync curl)
+      sudo mkdir -p "$DEPLOY_DIR"
+      sudo chown -R "$DEPLOY_USER:$DEPLOY_USER" "$DEPLOY_DIR"
+      REMOTE
+    - rsync -az -e "ssh -i $DEPLOY_SSH_PRIVATE_KEY" --delete --exclude='.git' --exclude='node_modules' --exclude='vendor' --exclude='public/build' --exclude='.env' ./ "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_DIR/"
+    - scp -i "$DEPLOY_SSH_PRIVATE_KEY" "$DEPLOY_ENV_FILE" "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_DIR/.env.ci"
+    - |
+      ssh -i "$DEPLOY_SSH_PRIVATE_KEY" "$DEPLOY_USER@$DEPLOY_HOST" "bash -s" <<REMOTE
+      set -euo pipefail
+      cd "$DEPLOY_DIR"
+
+      CUTOVER_ACTIVE=0
+      HEALTH_COOKIE_FILE=''
+      MAINTENANCE_SECRET=''
+
+      on_deploy_error() {
+        local status=\$?
+        trap - ERR
+        if [ -n "\$HEALTH_COOKIE_FILE" ]; then
+          rm -f -- "\$HEALTH_COOKIE_FILE"
+        fi
+        if [ "\$CUTOVER_ACTIVE" -eq 1 ]; then
+          echo "Deployment failed during cutover; returning to maintenance mode and stopping all candidate writers." >&2
+          if [ -f .env ]; then
+            APP_RUNTIME_ENV_FILE=.env docker compose --env-file .env -f docker-compose.deploy.yml exec -T app php artisan down --retry=60 >/dev/null 2>&1 || true
+            APP_RUNTIME_ENV_FILE=.env docker compose --env-file .env -f docker-compose.deploy.yml stop queue scheduler reverb app web >/dev/null 2>&1 || true
+          fi
+          echo "Inspect migration state and public TLS routing before recovery; do not restart the old application against a partially migrated schema." >&2
+        fi
+        exit "\$status"
+      }
+      trap on_deploy_error ERR
+
+      if [ "$DEPLOY_ENVIRONMENT" = 'production' ]; then
+        bash scripts/deploy-env-preflight.sh --production --public-url "$DEPLOY_PUBLIC_URL" .env.ci .env
+      else
+        bash scripts/deploy-env-preflight.sh --public-url "$DEPLOY_PUBLIC_URL" .env.ci .env
+      fi
+
+      {
+        echo ""
+        echo "COMPOSE_PROJECT_NAME=$COMPOSE_PROJECT_NAME"
+        echo "HTTP_BIND_ADDRESS=$HTTP_BIND_ADDRESS"
+        echo "HTTP_PORT=$HTTP_PORT"
+        echo "REVERB_BIND_ADDRESS=$REVERB_BIND_ADDRESS"
+        echo "REVERB_HOST_PORT=$REVERB_HOST_PORT"
+        echo "POSTGRES_HOST_PORT=$POSTGRES_HOST_PORT"
+      } >> .env.ci
+
+      if [[ "\$(docker compose up --help)" != *'--wait'* ]]; then
+        echo "Docker Compose must support 'up --wait' before this deployment can run safely." >&2
+        exit 1
+      fi
+      APP_RUNTIME_ENV_FILE=.env.ci docker compose --env-file .env.ci -f docker-compose.deploy.yml config >/dev/null
+      APP_RUNTIME_ENV_FILE=.env.ci docker compose --env-file .env.ci -f docker-compose.deploy.yml build
+
+      CUTOVER_ACTIVE=1
+      MAINTENANCE_SECRET="\$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+      if [ "\${#MAINTENANCE_SECRET}" -ne 64 ]; then
+        echo 'Could not generate the maintenance health-check capability.' >&2
+        false
+      fi
+      if [ -f .env ]; then
+        RUNNING_SERVICES="\$(APP_RUNTIME_ENV_FILE=.env docker compose --env-file .env -f docker-compose.deploy.yml ps --status running --services)"
+        if grep -qx app <<< "\$RUNNING_SERVICES"; then
+          APP_RUNTIME_ENV_FILE=.env docker compose --env-file .env -f docker-compose.deploy.yml exec -T app php artisan down --retry=60 --secret="\$MAINTENANCE_SECRET"
+        fi
+        if grep -Eq '^(app|queue|scheduler|reverb)$' <<< "\$RUNNING_SERVICES"; then
+          APP_RUNTIME_ENV_FILE=.env docker compose --env-file .env -f docker-compose.deploy.yml stop queue scheduler reverb app
+        fi
+      fi
+
+      mv -f .env.ci .env
+      chmod 600 .env
+
+      APP_RUNTIME_ENV_FILE=.env docker compose --env-file .env -f docker-compose.deploy.yml up -d --wait pgsql redis
+      APP_RUNTIME_ENV_FILE=.env docker compose --env-file .env -f docker-compose.deploy.yml run --rm --no-deps app php artisan migrate --force
+      APP_RUNTIME_ENV_FILE=.env docker compose --env-file .env -f docker-compose.deploy.yml run --rm --no-deps app php artisan down --retry=60 --secret="\$MAINTENANCE_SECRET"
+
+      APP_RUNTIME_ENV_FILE=.env docker compose --env-file .env -f docker-compose.deploy.yml up -d --wait --force-recreate app
+      APP_RUNTIME_ENV_FILE=.env docker compose --env-file .env -f docker-compose.deploy.yml exec -T app php artisan config:cache
+      APP_RUNTIME_ENV_FILE=.env docker compose --env-file .env -f docker-compose.deploy.yml exec -T app php artisan route:cache
+      APP_RUNTIME_ENV_FILE=.env docker compose --env-file .env -f docker-compose.deploy.yml exec -T app php artisan view:cache
+
+      APP_RUNTIME_ENV_FILE=.env docker compose --env-file .env -f docker-compose.deploy.yml up -d --wait --force-recreate --no-deps web
+
+      PUBLIC_HEALTH_URL="${DEPLOY_PUBLIC_URL%/}/up"
+      PUBLIC_PRIVACY_URL="${DEPLOY_PUBLIC_URL%/}/privacy"
+      PUBLIC_BYPASS_URL="${DEPLOY_PUBLIC_URL%/}/\$MAINTENANCE_SECRET"
+      HEALTH_COOKIE_FILE="\$(mktemp)"
+      BYPASS_READY=0
+      for attempt in {1..10}; do
+        if curl --fail --silent --show-error --location \
+          --proto '=https' --proto-redir '=https' \
+          --connect-timeout 5 --max-time 15 \
+          --cookie-jar "\$HEALTH_COOKIE_FILE" "\$PUBLIC_BYPASS_URL" >/dev/null; then
+          BYPASS_READY=1
+          break
+        fi
+        sleep 3
+      done
+      if [ "\$BYPASS_READY" -ne 1 ]; then
+        echo 'Public HTTPS maintenance bypass could not be established.' >&2
+        false
+      fi
+
+      PUBLIC_HEALTH_READY=0
+      for attempt in {1..10}; do
+        if curl --fail --silent --show-error --location \
+          --proto '=https' --proto-redir '=https' \
+          --connect-timeout 5 --max-time 15 \
+          --cookie "\$HEALTH_COOKIE_FILE" "\$PUBLIC_HEALTH_URL" >/dev/null \
+          && curl --fail --silent --show-error --location \
+            --proto '=https' --proto-redir '=https' \
+            --connect-timeout 5 --max-time 15 \
+            --cookie "\$HEALTH_COOKIE_FILE" "\$PUBLIC_PRIVACY_URL" >/dev/null; then
+          PUBLIC_HEALTH_READY=1
+          break
+        fi
+        sleep 3
+      done
+      if [ "\$PUBLIC_HEALTH_READY" -ne 1 ]; then
+        echo "Public HTTPS checks failed: \$PUBLIC_HEALTH_URL or \$PUBLIC_PRIVACY_URL" >&2
+        false
+      fi
+
+      APP_RUNTIME_ENV_FILE=.env docker compose --env-file .env -f docker-compose.deploy.yml exec -T app php artisan up
+
+      PUBLIC_HEALTH_READY=0
+      for attempt in {1..10}; do
+        if curl --fail --silent --show-error --location \
+          --proto '=https' --proto-redir '=https' \
+          --connect-timeout 5 --max-time 15 "\$PUBLIC_HEALTH_URL" >/dev/null \
+          && curl --fail --silent --show-error --location \
+            --proto '=https' --proto-redir '=https' \
+            --connect-timeout 5 --max-time 15 "\$PUBLIC_PRIVACY_URL" >/dev/null; then
+          PUBLIC_HEALTH_READY=1
+          break
+        fi
+        sleep 3
+      done
+      if [ "\$PUBLIC_HEALTH_READY" -ne 1 ]; then
+        echo "Public HTTPS checks failed after maintenance clear: \$PUBLIC_HEALTH_URL or \$PUBLIC_PRIVACY_URL" >&2
+        false
+      fi
+
+      rm -f -- "\$HEALTH_COOKIE_FILE"
+      HEALTH_COOKIE_FILE=''
+      APP_RUNTIME_ENV_FILE=.env docker compose --env-file .env -f docker-compose.deploy.yml up -d --wait --force-recreate --no-deps queue scheduler reverb
+      APP_RUNTIME_ENV_FILE=.env docker compose --env-file .env -f docker-compose.deploy.yml ps
+      CUTOVER_ACTIVE=0
+      REMOTE
+
+deploy_dev:
+  extends: .deploy_template
+  environment:
+    name: dev
+    url: $DEV_PUBLIC_URL
+  variables:
+    DEPLOY_ENVIRONMENT: development
+    DEPLOY_PUBLIC_URL: $DEV_PUBLIC_URL
+    DEPLOY_HOST: $DEV_HOST
+    DEPLOY_USER: $DEV_USER
+    DEPLOY_DIR: $DEV_APP_DIR
+    DEPLOY_ENV_FILE: $DEV_ENV_FILE
+    DEPLOY_SSH_PRIVATE_KEY: $DEV_SSH_PRIVATE_KEY
+    DEPLOY_KNOWN_HOSTS: $DEV_KNOWN_HOSTS
+    COMPOSE_PROJECT_NAME: qarz-qurs-dev
+    HTTP_BIND_ADDRESS: "127.0.0.1"
+    HTTP_PORT: "8000"
+    REVERB_BIND_ADDRESS: "127.0.0.1"
+    REVERB_HOST_PORT: "8080"
+    POSTGRES_HOST_PORT: "127.0.0.1:5433"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $DEV_BRANCH'
+      when: manual
+
+deploy_prod:
+  extends: .deploy_template
+  environment:
+    name: production
+    url: $PROD_PUBLIC_URL
+  variables:
+    DEPLOY_ENVIRONMENT: production
+    DEPLOY_PUBLIC_URL: $PROD_PUBLIC_URL
+    DEPLOY_HOST: $PROD_HOST
+    DEPLOY_USER: $PROD_USER
+    DEPLOY_DIR: $PROD_APP_DIR
+    DEPLOY_ENV_FILE: $PROD_ENV_FILE
+    DEPLOY_SSH_PRIVATE_KEY: $PROD_SSH_PRIVATE_KEY
+    DEPLOY_KNOWN_HOSTS: $PROD_KNOWN_HOSTS
+    COMPOSE_PROJECT_NAME: qarz-qurs-prod
+    HTTP_BIND_ADDRESS: "127.0.0.1"
+    HTTP_PORT: "8001"
+    REVERB_BIND_ADDRESS: "127.0.0.1"
+    REVERB_HOST_PORT: "8081"
+    POSTGRES_HOST_PORT: "127.0.0.1:5434"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $PROD_BRANCH'
+      when: manual

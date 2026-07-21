@@ -82,10 +82,6 @@ struct MoneyChatBubble: View {
         )
     }
 
-    private var bubbleMaxWidth: CGFloat {
-        MoneyChatBubbleSupport.bubbleMaxWidth(screenWidth: UIScreen.main.bounds.width)
-    }
-
     init(
         senderLabel: String?,
         avatarText: String?,
@@ -137,36 +133,20 @@ struct MoneyChatBubble: View {
     }
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 8) {
-            if !isOutgoing {
-                MoneyChatBubbleAvatar(
-                    avatarText: avatarText,
-                    senderLabel: senderLabel,
-                    isOutgoing: isOutgoing,
-                    colors: bubbleColors
-                )
-            }
-
-            MoneyChatBubbleCard(
-                senderLabel: senderLabel,
-                title: title,
-                amount: amount,
-                detail: detail,
-                meta: meta,
-                status: status,
-                badge: badge,
-                participantLayout: participantLayout,
-                compactParticipantLayout: compactParticipantLayout,
-                timestamp: timestamp,
-                isOutgoing: isOutgoing,
-                colors: bubbleColors
-            )
-            .frame(maxWidth: bubbleMaxWidth, alignment: .leading)
-
-            if !isOutgoing {
-                Spacer(minLength: 26)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: isOutgoing ? .trailing : .leading)
+        MoneyChatBubbleCard(
+            senderLabel: senderLabel,
+            title: title,
+            amount: amount,
+            detail: detail,
+            meta: meta,
+            status: status,
+            badge: badge,
+            participantLayout: participantLayout,
+            compactParticipantLayout: compactParticipantLayout,
+            timestamp: timestamp,
+            isOutgoing: isOutgoing,
+            colors: bubbleColors
+        )
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

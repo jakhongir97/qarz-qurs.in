@@ -12,8 +12,6 @@ struct PayFlowFormState: Equatable {
     var selectedTargetOptionId: String?
     var payCurrencySelection: String = "DEFAULT"
     var sourceCurrencySelection: String = "AUTO"
-    var settlementStrategy: SettlementStrategy = .simplified
-    var executionChannel: PayExecutionChannel = .direct
     var stage: PayFlowStage = .details
 
     init(defaultMode: PayMode, fixedTarget: PayTarget?) {
@@ -22,14 +20,11 @@ struct PayFlowFormState: Equatable {
     }
 
     var isAmountRequiredForCurrentSelection: Bool {
-        mode == .target || executionChannel.requiresAmountForAllMode
+        mode == .target
     }
 
     var amountGuidance: String? {
         guard mode == .all else { return nil }
-        if executionChannel.requiresAmountForAllMode {
-            return "pay_amount_required_external_hint".localized
-        }
         return "pay_amount_optional_all_hint".localized
     }
 
@@ -39,22 +34,6 @@ struct PayFlowFormState: Equatable {
 
     var selectedSourceCurrencyCode: String? {
         PayFlowCurrencySupport.selectedSourceCurrencyCode(from: sourceCurrencySelection)
-    }
-
-    func reviewTargetTitle(
-        selectedTargetOption: PayTargetOption?,
-        fixedTarget: PayTarget?
-    ) -> String? {
-        if mode == .all {
-            return fixedTarget == nil ? nil : "desc_target_payment".localized
-        }
-        if let selectedTargetOption {
-            return selectedTargetOption.title
-        }
-        if fixedTarget != nil {
-            return "desc_target_payment".localized
-        }
-        return nil
     }
 
     func defaultDisplayCurrencyCode(defaultPayCurrencyCode: String?) -> String {
@@ -84,23 +63,17 @@ struct PayFlowFormState: Equatable {
     }
 
     mutating func applyInitialSelections(
-        availableExecutionChannels: [PayExecutionChannel],
         defaultAmount: Int?,
         defaultPayCurrencyCode: String?,
         defaultSourceCurrencyCode: String?,
         preferredPayCurrencyCode: String,
         currencyOptions: [String]
     ) {
-        if !availableExecutionChannels.contains(executionChannel) {
-            executionChannel = availableExecutionChannels.first ?? .direct
-        }
-
         if let defaultAmount {
             amountText = MoneyCodec.inputString(fromMinorUnits: defaultAmount)
         }
 
-        if let forcedPayCurrency = MoneyCodec.normalizedCurrencyCode(defaultPayCurrencyCode),
-           currencyOptions.contains(forcedPayCurrency) {
+        if let forcedPayCurrency = MoneyCodec.normalizedCurrencyCode(defaultPayCurrencyCode) {
             payCurrencySelection = forcedPayCurrency
         } else {
             let preferred = MoneyCodec.normalizedCurrencyCode(preferredPayCurrencyCode)
@@ -111,8 +84,7 @@ struct PayFlowFormState: Equatable {
             }
         }
 
-        if let forcedSourceCurrency = MoneyCodec.normalizedCurrencyCode(defaultSourceCurrencyCode),
-           currencyOptions.contains(forcedSourceCurrency) {
+        if let forcedSourceCurrency = MoneyCodec.normalizedCurrencyCode(defaultSourceCurrencyCode) {
             sourceCurrencySelection = forcedSourceCurrency
         } else {
             sourceCurrencySelection = "AUTO"
@@ -121,6 +93,14 @@ struct PayFlowFormState: Equatable {
 
     mutating func invalidateReviewStage() {
         stage = .details
+    }
+
+    func resolvedSourceCurrencyCode(
+        fixedTarget: PayTarget?,
+        defaultSourceCurrencyCode: String?
+    ) -> String? {
+        guard fixedTarget != nil else { return selectedSourceCurrencyCode }
+        return MoneyCodec.normalizedCurrencyCode(defaultSourceCurrencyCode)
     }
 }
 
@@ -166,29 +146,17 @@ enum PayFlowFeedbackSupport {
     }
 }
 
-enum PayFlowExecutionSupport {
-    static func requiresFreshPreview(
-        stage: PayFlowStage,
-        preview: PayPreviewResult?,
-        errorMessage: String?
-    ) -> Bool {
-        guard stage == .review else { return true }
-        guard PayFlowFeedbackSupport.hasExecutableAllocations(preview: preview) else {
-            return true
-        }
-        return PayFlowFeedbackSupport.isNothingToPay(preview: preview, errorMessage: errorMessage)
-    }
-}
-
 enum PayFlowCurrencySupport {
-    static func currencyOptions(from storage: String) -> [String] {
-        let parsed = storage
+    static func currencyOptions(from storage: String, including requiredCodes: [String] = []) -> [String] {
+        var parsed = storage
             .split(separator: ",")
             .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines).uppercased() }
             .filter { !$0.isEmpty }
         if parsed.isEmpty {
-            return ["UZS", "USD"]
+            parsed = ["UZS", "USD"]
         }
+
+        parsed.append(contentsOf: requiredCodes.compactMap(MoneyCodec.normalizedCurrencyCode))
         return Array(Set(parsed)).sorted()
     }
 
@@ -203,12 +171,12 @@ enum PayFlowCurrencySupport {
 
 enum PayFlowTargetSupport {
     static func targetDescription(for allocation: PayAllocation) -> String {
-        switch allocation.sourceType {
-        case .debt: return String(format: "format_debt_id".localized, allocation.sourceId)
-        case .expense: return String(format: "format_expense_id".localized, allocation.sourceId)
-        case .expenseBundle: return String(format: "format_bundle_id".localized, allocation.sourceId)
-        case .consolidation: return "Consolidation #\(allocation.sourceId)"
+        if let title = allocation.sourceTitle?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !title.isEmpty {
+            return title
         }
+
+        return allocation.sourceType.title
     }
 
     static func filteredOptions(
@@ -244,8 +212,7 @@ enum PayFlowAmountSupport {
     static func requestAmount(
         mode: PayMode,
         amountText: String,
-        target: PayTarget?,
-        requiresAmountForAllMode: Bool
+        target: PayTarget?
     ) -> PayFlowAmountResolution {
         let parsedAmount = MoneyCodec.minorUnits(fromMajorString: amountText)
 
@@ -266,42 +233,6 @@ enum PayFlowAmountSupport {
             return .value(parsedAmount)
         }
 
-        if requiresAmountForAllMode {
-            return .invalid(messageKey: "error_enter_amount")
-        }
-
         return .value(nil)
-    }
-}
-
-struct PayFlowExternalIntentOpenRequest: Equatable {
-    let url: URL
-    let urlKey: String
-}
-
-enum PayFlowExternalIntentSupport {
-    static let autoRefreshDelaysInSeconds: [UInt64] = [1, 2, 3, 5, 8]
-
-    static func shouldAutoRefresh(intent: ExternalPaymentIntent?) -> Bool {
-        guard let intent else { return false }
-        return !ExternalIntentStatusClassifier.isTerminal(intent.status)
-    }
-
-    static func openRequest(
-        intent: ExternalPaymentIntent?,
-        lastOpenedURLKey: String?
-    ) -> PayFlowExternalIntentOpenRequest? {
-        guard let intent,
-              intent.method == .localRedirect,
-              let urlString = intent.nextAction?.resolvedURLString?
-                .trimmingCharacters(in: .whitespacesAndNewlines),
-              !urlString.isEmpty,
-              let url = URL(string: urlString) else {
-            return nil
-        }
-
-        let urlKey = "\(intent.id)|\(urlString)"
-        guard lastOpenedURLKey != urlKey else { return nil }
-        return PayFlowExternalIntentOpenRequest(url: url, urlKey: urlKey)
     }
 }

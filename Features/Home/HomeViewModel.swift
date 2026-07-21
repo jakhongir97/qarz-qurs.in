@@ -38,7 +38,8 @@ actor MeBalancesRepository {
         page: Int = 1,
         perPage: Int? = nil
     ) async -> Result<MeBalancesData, Error> {
-        let currentToken = tokenStore.getToken() ?? ""
+        let requestSession = tokenStore.captureSessionIdentity()
+        let currentToken = requestSession.token ?? ""
         if cachedToken != currentToken {
             for task in inFlight.values {
                 task.cancel()
@@ -76,6 +77,9 @@ actor MeBalancesRepository {
 
         inFlight[key] = task
         let result = await task.value
+        guard tokenStore.isCurrentSession(requestSession) else {
+            return .failure(APIError.staleSession)
+        }
         inFlight[key] = nil
 
         switch result {
@@ -99,9 +103,14 @@ class HomeViewModel: ObservableObject {
     @Published var activityErrorMessage: String?
     @Published var stats: HomeStats = HomeStats()
     private let balancesRepository: MeBalancesRepository
+    private let tokenStore: SessionTokenStore
 
-    init(balancesRepository: MeBalancesRepository = .shared) {
+    init(
+        balancesRepository: MeBalancesRepository = .shared,
+        tokenStore: SessionTokenStore = TokenManager.shared
+    ) {
         self.balancesRepository = balancesRepository
+        self.tokenStore = tokenStore
     }
 
     struct HomeStats {
@@ -143,11 +152,19 @@ class HomeViewModel: ObservableObject {
         }
 
         var receiveSummaryText: String {
-            Self.formatByCurrency(receiveByCurrency, fallbackAmount: totalReceive)
+            Self.formatByCurrency(
+                receiveByCurrency,
+                fallbackAmount: totalReceive,
+                fallbackCurrencyCode: selectedCurrencyCode
+            )
         }
 
         var paySummaryText: String {
-            Self.formatByCurrency(payByCurrency, fallbackAmount: totalPay)
+            Self.formatByCurrency(
+                payByCurrency,
+                fallbackAmount: totalPay,
+                fallbackCurrencyCode: selectedCurrencyCode
+            )
         }
 
         var netByCurrencySummaryText: String? {
@@ -171,7 +188,11 @@ class HomeViewModel: ObservableObject {
             return parts.joined(separator: " • ")
         }
 
-        private static func formatByCurrency(_ amounts: [String: Int], fallbackAmount: Int) -> String {
+        private static func formatByCurrency(
+            _ amounts: [String: Int],
+            fallbackAmount: Int,
+            fallbackCurrencyCode: String
+        ) -> String {
             let positive = amounts
                 .filter { $0.value > 0 }
 
@@ -182,7 +203,10 @@ class HomeViewModel: ObservableObject {
                     .joined(separator: " + ")
             }
 
-            return MoneyCodec.currencyString(fromMinorUnits: fallbackAmount)
+            return MoneyCodec.currencyString(
+                fromMinorUnits: fallbackAmount,
+                code: MoneyCodec.normalizedCurrencyCode(fallbackCurrencyCode) ?? "UZS"
+            )
         }
 
         private static func netByCurrency(receive: [String: Int], pay: [String: Int]) -> [String: Int] {
@@ -199,6 +223,7 @@ class HomeViewModel: ObservableObject {
     }
 
     func fetchRecentObligations(limit: Int = 6, forceRefresh: Bool = false) async {
+        let requestSession = tokenStore.captureSessionIdentity()
         isLoadingActivity = true
         activityErrorMessage = nil
 
@@ -207,6 +232,7 @@ class HomeViewModel: ObservableObject {
 
         let payBalances = await payBalancesResult
         let receiveBalances = await receiveBalancesResult
+        guard tokenStore.isCurrentSession(requestSession) else { return }
         var collectedErrors: [String] = []
         var payBalancesData: MeBalancesData?
         var receiveBalancesData: MeBalancesData?

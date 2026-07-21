@@ -80,18 +80,6 @@ enum MoneyChatFormatSupport {
             }
         }
 
-        if let currentUserId {
-            if let otherId = [pair.userMinId, pair.userMaxId]
-                .compactMap({ $0 })
-                .first(where: { $0 != currentUserId }) {
-                return String(format: "user_id_format".localized, otherId)
-            }
-        }
-
-        if let knownId = pair.userMinId ?? pair.userMaxId {
-            return String(format: "user_id_format".localized, knownId)
-        }
-
         return "user_default_name".localized
     }
 

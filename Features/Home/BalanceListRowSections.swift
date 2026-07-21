@@ -217,7 +217,7 @@ private struct BalancePayNowButton: View {
                     .font(.system(size: 13, weight: .heavy, design: .rounded))
                     .monospacedDigit()
             }
-            .foregroundStyle(AppColors.background)
+            .foregroundStyle(AppColors.onPrimary)
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .background(AppColors.primary)

@@ -5,11 +5,9 @@ import Swift
 class DebtsViewModel: ObservableObject {
     @Published var debts: [Debt] = []
     @Published var selectedDebt: Debt?
-    @Published var lastPaymentResult: PayExecutionResult?
     @Published var isLoading: Bool = false
     @Published var errorMessage: String?
     @Published private var draftAmountFallbackByDebtId: [Int: Int] = [:]
-    private var pendingPayIdempotencyKeyByDebtId: [Int: [Int: String]] = [:]
 
     let scope: ScopeContext
     private let apiClient: APIClient
@@ -29,7 +27,6 @@ class DebtsViewModel: ObservableObject {
             self.debts = fetchedDebts
             let debtIds = Set(fetchedDebts.map(\.id))
             draftAmountFallbackByDebtId = draftAmountFallbackByDebtId.filter { debtIds.contains($0.key) }
-            pendingPayIdempotencyKeyByDebtId = pendingPayIdempotencyKeyByDebtId.filter { debtIds.contains($0.key) }
             isLoading = false
         } catch {
             isLoading = false
@@ -69,7 +66,7 @@ class DebtsViewModel: ObservableObject {
         mode: DebtMode = .repayExact,
         splitType: SplitType = .custom,
         customAmountsByLenderId: [Int: String] = [:],
-        note: String? = "Created from app",
+        note: String? = nil,
         currencyCode: String = "UZS",
         period: String? = nil,
         dueDate: String? = nil
@@ -193,13 +190,23 @@ class DebtsViewModel: ObservableObject {
         isLoading = true
         errorMessage = nil
         do {
-            let response: APIResponse<Debt> = try await apiClient.request(
+            let response: APIResponse<DebtParticipantDecisionResult> = try await apiClient.request(
                 participantDecisionEndpoint(debtId: debtId),
                 method: "POST",
                 body: request
             )
-            selectedDebt = response.data
-            await fetchDebts()
+            guard response.data.debtId == debtId else {
+                throw APIError.decodingError
+            }
+
+            let detailResponse: APIResponse<Debt> = try await apiClient.request(
+                detailEndpoint(debtId: debtId)
+            )
+            let refreshedDebts = try await fetchAllDebts()
+            selectedDebt = detailResponse.data
+            debts = refreshedDebts
+            let debtIds = Set(refreshedDebts.map(\.id))
+            draftAmountFallbackByDebtId = draftAmountFallbackByDebtId.filter { debtIds.contains($0.key) }
             isLoading = false
             return true
         } catch {
@@ -209,94 +216,24 @@ class DebtsViewModel: ObservableObject {
         }
     }
 
-    func payDebt(debtId: Int, amount: String) async -> Bool {
-        let sanitizedAmount = MoneyCodec.minorUnits(fromMajorString: amount) ?? 0
-        guard sanitizedAmount > 0 else {
-            errorMessage = "enter_valid_amount".localized
-            return false
-        }
-
+    func deleteDraftDebt(debtId: Int) async -> Bool {
         isLoading = true
         do {
-            let idempotencyKey = resolveIdempotencyKeyForDebtPayment(debtId: debtId, amount: sanitizedAmount)
-            let request = UnifiedPayExecuteRequest(
-                scopeType: scopePayType(),
-                scopeId: scope.id,
-                amount: sanitizedAmount,
-                mode: .target,
-                target: PayTarget(sourceType: .debt, sourceId: debtId),
-                payCurrencyCode: preferredPayCurrencyCode(),
-                sourceCurrencyCode: nil,
-                settlementStrategy: .simplified,
-                paymentChannel: .direct,
-                idempotencyKey: idempotencyKey
-            )
-
-            let response: APIResponse<PayExecutionResult> = try await apiClient.request(
-                .unifiedPayExecute,
-                method: "POST",
-                body: request
-            )
-            lastPaymentResult = response.data
-            clearIdempotencyKeyForDebtPayment(debtId: debtId, amount: sanitizedAmount)
-            await fetchDebtDetails(debtId: debtId)
-            await fetchDebts()
-            isLoading = false
-            return true
-        } catch {
-            isLoading = false
-            errorMessage = error.localizedDescription
-            return false
-        }
-    }
-
-    func cancelDebt(
-        debtId: Int,
-        reasonCode: String,
-        reasonNote: String?
-    ) async -> Bool {
-        let normalizedReason = reasonCode.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !normalizedReason.isEmpty else {
-            errorMessage = "Cancellation reason is required."
-            return false
-        }
-
-        let trimmedNote: String? = {
-            guard let reasonNote else { return nil }
-            let cleaned = reasonNote.trimmingCharacters(in: .whitespacesAndNewlines)
-            return cleaned.isEmpty ? nil : cleaned
-        }()
-        let reasonNotePresent = trimmedNote != nil
-
-        isLoading = true
-        do {
-            let request = DebtCancellationRequest(
-                reasonCode: normalizedReason,
-                reasonNote: trimmedNote
-            )
-            try await apiClient.requestVoid(cancelEndpoint(debtId: debtId), method: "DELETE", body: request)
-            await fetchDebtDetails(debtId: debtId)
-            await fetchDebts()
+            try await apiClient.requestVoid(cancelEndpoint(debtId: debtId), method: "DELETE")
+            debts.removeAll { $0.id == debtId }
+            selectedDebt = nil
             isLoading = false
             Analytics.track(
-                "debt_cancelled",
-                properties: [
-                    "scope_type": scopePayType().rawValue,
-                    "debt_cancel_reason_present": "true",
-                    "reason_note_present": reasonNotePresent ? "true" : "false"
-                ]
+                "debt_draft_deleted",
+                properties: ["scope_type": scopePayType().rawValue]
             )
             return true
         } catch {
             isLoading = false
             errorMessage = error.localizedDescription
             Analytics.track(
-                "debt_cancel_failed",
-                properties: [
-                    "scope_type": scopePayType().rawValue,
-                    "debt_cancel_reason_present": "true",
-                    "reason_note_present": reasonNotePresent ? "true" : "false"
-                ]
+                "debt_draft_delete_failed",
+                properties: ["scope_type": scopePayType().rawValue]
             )
             return false
         }
@@ -356,28 +293,4 @@ class DebtsViewModel: ObservableObject {
         }
     }
 
-    private func preferredPayCurrencyCode() -> String? {
-        CurrencyPreferences.preferredPayCurrencyCodeFromDefaults()
-    }
-
-    private func resolveIdempotencyKeyForDebtPayment(debtId: Int, amount: Int) -> String {
-        var keysByAmount = pendingPayIdempotencyKeyByDebtId[debtId] ?? [:]
-        if let cached = keysByAmount[amount] {
-            return cached
-        }
-        let generated = UUID().uuidString
-        keysByAmount[amount] = generated
-        pendingPayIdempotencyKeyByDebtId[debtId] = keysByAmount
-        return generated
-    }
-
-    private func clearIdempotencyKeyForDebtPayment(debtId: Int, amount: Int) {
-        guard var keysByAmount = pendingPayIdempotencyKeyByDebtId[debtId] else { return }
-        keysByAmount[amount] = nil
-        if keysByAmount.isEmpty {
-            pendingPayIdempotencyKeyByDebtId[debtId] = nil
-        } else {
-            pendingPayIdempotencyKeyByDebtId[debtId] = keysByAmount
-        }
-    }
 }

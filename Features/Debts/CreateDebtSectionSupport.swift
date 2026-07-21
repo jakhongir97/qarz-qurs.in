@@ -8,7 +8,7 @@ struct CreateDebtLenderPresentation: Equatable {
 enum CreateDebtSectionSupport {
     static func lenderPresentation(for member: GroupMember) -> CreateDebtLenderPresentation {
         let displayName = member.resolvedFullName
-            ?? String(format: "user_id_format".localized, member.userId)
+            ?? "member".localized
 
         return CreateDebtLenderPresentation(
             displayName: displayName,

@@ -1,18 +1,15 @@
 import SwiftUI
-import UIKit
 
-struct MoneyChatScreenScaffold<Trailing: View, Context: View, Content: View, Composer: View>: View {
+struct MoneyChatScreenScaffold<Trailing: View, Context: View, Content: View, BottomBar: View>: View {
     let title: String
     let isInitialLoading: Bool
     let itemCount: Int
     let bottomAnchorId: String
-    @Binding var isKeyboardVisible: Bool
-    @Binding var keyboardScrollAnimation: Animation
     let onBack: () -> Void
     let trailing: Trailing
     let contextCard: Context
     let content: Content
-    let composer: Composer
+    let bottomBar: BottomBar
 
     @Environment(\.colorScheme) private var colorScheme
 
@@ -21,25 +18,21 @@ struct MoneyChatScreenScaffold<Trailing: View, Context: View, Content: View, Com
         isInitialLoading: Bool,
         itemCount: Int,
         bottomAnchorId: String,
-        isKeyboardVisible: Binding<Bool>,
-        keyboardScrollAnimation: Binding<Animation>,
         onBack: @escaping () -> Void,
         @ViewBuilder trailing: () -> Trailing,
         @ViewBuilder contextCard: () -> Context,
         @ViewBuilder content: () -> Content,
-        @ViewBuilder composer: () -> Composer
+        @ViewBuilder bottomBar: () -> BottomBar
     ) {
         self.title = title
         self.isInitialLoading = isInitialLoading
         self.itemCount = itemCount
         self.bottomAnchorId = bottomAnchorId
-        self._isKeyboardVisible = isKeyboardVisible
-        self._keyboardScrollAnimation = keyboardScrollAnimation
         self.onBack = onBack
         self.trailing = trailing()
         self.contextCard = contextCard()
         self.content = content()
-        self.composer = composer()
+        self.bottomBar = bottomBar()
     }
 
     var body: some View {
@@ -68,7 +61,6 @@ struct MoneyChatScreenScaffold<Trailing: View, Context: View, Content: View, Com
                                 .id(bottomAnchorId)
                         }
                     }
-                    .scrollDismissesKeyboard(.interactively)
                     .onAppear {
                         MoneyChatPresentationSupport.scrollToBottom(
                             anchorId: bottomAnchorId,
@@ -80,17 +72,7 @@ struct MoneyChatScreenScaffold<Trailing: View, Context: View, Content: View, Com
                         MoneyChatPresentationSupport.scrollToBottom(
                             anchorId: bottomAnchorId,
                             using: scrollProxy,
-                            animation: isKeyboardVisible ? keyboardScrollAnimation : .easeOut(duration: 0.2)
-                        )
-                    }
-                    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
-                        keyboardScrollAnimation = MoneyChatPresentationSupport.keyboardAnimation(from: notification)
-                        let keyboardVisible = MoneyChatPresentationSupport.isKeyboardVisibleFromFrame(notification)
-                        isKeyboardVisible = keyboardVisible
-                        MoneyChatPresentationSupport.scrollToBottom(
-                            anchorId: bottomAnchorId,
-                            using: scrollProxy,
-                            animation: keyboardVisible ? keyboardScrollAnimation : nil
+                            animation: .easeOut(duration: 0.2)
                         )
                     }
                 }
@@ -98,17 +80,13 @@ struct MoneyChatScreenScaffold<Trailing: View, Context: View, Content: View, Com
         }
         .navigationBarBackButtonHidden(true)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(colorScheme, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .navigationBarLeading) {
                 Button(action: onBack) {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(palette.textSecondary)
-                        .appToolbarGlassIconStyle()
                 }
-                .buttonStyle(.plain)
                 .accessibilityLabel("back".localized)
             }
 
@@ -124,7 +102,7 @@ struct MoneyChatScreenScaffold<Trailing: View, Context: View, Content: View, Com
         }
         .toolbar(.hidden, for: .tabBar)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            composer
+            bottomBar
         }
     }
 }

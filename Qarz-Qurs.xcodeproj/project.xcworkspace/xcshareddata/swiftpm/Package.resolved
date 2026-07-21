@@ -1,15 +1,6 @@
 {
-  "originHash" : "18a8ee47f57c8dee4e9aa7df9c7988c90214220979fd4447e35f39fc96034e1a",
+  "originHash" : "fe89ac75cb656701d809b14e29ecd41ba8d110307dad573ff0d5e9dcd0df4a50",
   "pins" : [
-    {
-      "identity" : "debugswift",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/DebugSwift/DebugSwift",
-      "state" : {
-        "revision" : "e249df5fc515b4cf711538a21d6aac241306bf81",
-        "version" : "1.10.3"
-      }
-    },
     {
       "identity" : "myid-ios-sdk",
       "kind" : "remoteSourceControl",
@@ -35,15 +26,6 @@
       "state" : {
         "revision" : "abcdff7c2b42b9f159b2a387b82f67aac59c5f85",
         "version" : "10.1.9"
-      }
-    },
-    {
-      "identity" : "stripe-ios-spm",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/stripe/stripe-ios-spm",
-      "state" : {
-        "revision" : "9b55adb7cd19a43cdad10288b0776132bd8a0b56",
-        "version" : "25.7.1"
       }
     },
     {

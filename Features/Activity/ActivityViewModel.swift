@@ -13,10 +13,16 @@ class ActivityViewModel: ObservableObject {
     @Published var isLoadingMore = false
     @Published var errorMessage: String?
     @Published var exportErrorMessage: String?
+    @Published private(set) var pendingCashPaymentRequests: [CashPaymentRequest] = []
+    @Published private(set) var cashPaymentRequestActionID: Int?
+    @Published var cashPaymentErrorMessage: String?
 
     private let apiClient: APIClient
     private let balancesRepository: MeBalancesRepository
     private let pageSize = 20
+    private let cashPaymentPageSize = 100
+    // ponytail: 10,000 pending requests is a safety ceiling; switch to on-demand paging before raising it.
+    private let cashPaymentMaxPages = 100
     private var payItems: [MeBalanceItem] = []
     private var receiveItems: [MeBalanceItem] = []
     private var nextPageByType: [BalanceType: Int] = Dictionary(
@@ -49,6 +55,7 @@ class ActivityViewModel: ObservableObject {
 
         resetPagination()
         let collectedErrors = await fetchNextPages(forceRefresh: forceRefresh)
+        await refreshPendingCashPaymentRequests()
         errorMessage = obligations.isEmpty ? collectedErrors.first : nil
     }
 
@@ -184,8 +191,70 @@ class ActivityViewModel: ObservableObject {
         itemByObligationID[obligationID]
     }
 
+    func refreshPendingCashPaymentRequests() async {
+        cashPaymentErrorMessage = nil
+
+        do {
+            pendingCashPaymentRequests = try await PaginationSupport.collectAllPages(
+                pageSize: cashPaymentPageSize,
+                maxPages: cashPaymentMaxPages
+            ) { page, perPage in
+                let response: FlexibleListPayload<CashPaymentRequest> = try await apiClient.request(
+                    .meCashPaymentRequests(page: page, perPage: perPage)
+                )
+                return PaginationSupport.Page(
+                    items: response.items,
+                    pagination: response.pagination
+                )
+            }
+        } catch {
+            cashPaymentErrorMessage = ErrorMessageResolver.readableMessage(for: error)
+        }
+    }
+
+    func performCashPaymentRequestAction(
+        _ action: CashPaymentRequestUserAction,
+        requestID: Int,
+        currentUserId: Int?
+    ) async -> Bool {
+        guard cashPaymentRequestActionID == nil, !isLoading else { return false }
+        guard let request = pendingCashPaymentRequests.first(where: { $0.id == requestID }),
+              CashPaymentRequestActionSupport.availableActions(
+                  for: request,
+                  currentUserId: currentUserId
+              ).contains(action) else {
+            cashPaymentErrorMessage = "cash_request_action_unavailable".localized
+            return false
+        }
+
+        cashPaymentRequestActionID = requestID
+        cashPaymentErrorMessage = nil
+        defer { cashPaymentRequestActionID = nil }
+
+        let endpoint: APIEndpoints.Path
+        switch action {
+        case .confirm:
+            endpoint = .confirmCashPaymentRequest(id: requestID)
+        case .dispute:
+            endpoint = .disputeCashPaymentRequest(id: requestID)
+        case .cancel:
+            endpoint = .cancelCashPaymentRequest(id: requestID)
+        }
+
+        do {
+            let response: CashPaymentRequestResponse = try await apiClient.request(endpoint, method: "POST")
+            guard response.data.id == requestID else { throw APIError.decodingError }
+            pendingCashPaymentRequests.removeAll { $0.id == requestID }
+            Analytics.track("cash_payment_request_updated")
+            return true
+        } catch {
+            cashPaymentErrorMessage = ErrorMessageResolver.readableMessage(for: error)
+            Analytics.track("cash_payment_request_update_failed")
+            return false
+        }
+    }
+
     func exportActivity(
-        format: ActivityExportFormat,
         contextType: ActivityExportContextType? = nil,
         contextId: Int? = nil,
         dateFrom: String? = nil,
@@ -194,39 +263,28 @@ class ActivityViewModel: ObservableObject {
         exportErrorMessage = nil
 
         do {
-            let endpoint: APIEndpoints.Path
-            switch format {
-            case .csv:
-                endpoint = .activityExportCSV(
+            let data = try await apiClient.requestData(
+                .activityExportCSV(
                     contextType: contextType,
                     contextId: contextId,
                     dateFrom: dateFrom,
                     dateTo: dateTo
                 )
-            case .pdf:
-                endpoint = .activityExportPDF(
-                    contextType: contextType,
-                    contextId: contextId,
-                    dateFrom: dateFrom,
-                    dateTo: dateTo
-                )
-            }
-
-            let data = try await apiClient.requestData(endpoint)
+            )
             guard !data.isEmpty else {
-                exportErrorMessage = "Export returned an empty file."
+                exportErrorMessage = "activity_export_empty".localized
                 return nil
             }
 
             let timestamp = Self.exportFileTimestampFormatter.string(from: Date())
-            let fileName = "activity-export-\(timestamp).\(format.fileExtension)"
+            let fileName = "activity-export-\(timestamp).csv"
             let destinationURL = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
             try data.write(to: destinationURL, options: .atomic)
-            Analytics.track("activity_exported", properties: ["export_format": format.rawValue])
+            Analytics.track("activity_exported", properties: ["export_format": "csv"])
             return destinationURL
         } catch {
             exportErrorMessage = ErrorMessageResolver.readableMessage(for: error)
-            Analytics.track("activity_export_failed", properties: ["export_format": format.rawValue])
+            Analytics.track("activity_export_failed", properties: ["export_format": "csv"])
             return nil
         }
     }
@@ -270,25 +328,12 @@ class ActivityViewModel: ObservableObject {
     }()
 }
 
-enum ActivityExportFormat: String {
-    case csv
-    case pdf
-
-    var fileExtension: String {
-        switch self {
-        case .csv:
-            return "csv"
-        case .pdf:
-            return "pdf"
-        }
-    }
-}
-
 #if DEBUG
 extension ActivityViewModel {
     func applyDebugSnapshot(
         obligations: [Obligation],
         itemLookup: [Int: MeBalanceItem] = [:],
+        pendingCashPaymentRequests: [CashPaymentRequest] = [],
         isLoading: Bool = false,
         isLoadingMore: Bool = false,
         errorMessage: String? = nil,
@@ -297,6 +342,7 @@ extension ActivityViewModel {
         self.obligations = obligations
         self.itemByObligationID = itemLookup
         self.sections = makeSections(from: obligations)
+        self.pendingCashPaymentRequests = pendingCashPaymentRequests
         self.isLoading = isLoading
         self.isLoadingMore = isLoadingMore
         self.errorMessage = errorMessage

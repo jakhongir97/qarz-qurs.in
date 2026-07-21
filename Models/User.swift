@@ -171,6 +171,7 @@ struct MyIDSessionRequest: Codable, Hashable {
 }
 
 struct MyIDSessionPayload: Codable, Hashable {
+    let correlationId: String?
     let verificationId: String
     let provider: String?
     let status: Int?
@@ -180,6 +181,7 @@ struct MyIDSessionPayload: Codable, Hashable {
 
     enum CodingKeys: String, CodingKey {
         case provider, status, legal, sdk
+        case correlationId = "correlation_id"
         case verificationId = "verification_id"
         case requestedAt = "requested_at"
     }
@@ -200,6 +202,61 @@ struct MyIDSDKSession: Codable, Hashable {
         case clientHash = "client_hash"
         case clientHashId = "client_hash_id"
         case expiresInSeconds = "expires_in_seconds"
+    }
+}
+
+enum MyIDSDKEnvironmentPolicy {
+    enum Environment: Equatable {
+        case debug
+        case production
+    }
+
+    static func resolved(_ rawValue: String?) -> Environment? {
+        switch rawValue?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "debug", "dev", "sandbox", "test", "testing": .debug
+        case "production", "prod": .production
+        default: nil
+        }
+    }
+
+    static func isProduction(_ rawValue: String?) -> Bool {
+        resolved(rawValue) == .production
+    }
+}
+
+enum MyIDSDKLaunchFailure: String, Equatable {
+    case missingSessionId = "missing_session_id"
+    case missingClientHash = "missing_client_hash"
+    case missingClientHashId = "missing_client_hash_id"
+    case unsupportedEnvironment = "unsupported_environment"
+
+    var messageKey: String {
+        switch self {
+        case .missingSessionId:
+            "auth_myid_session_missing"
+        case .missingClientHash, .missingClientHashId:
+            "auth_myid_configuration_missing"
+        case .unsupportedEnvironment:
+            "auth_myid_environment_invalid"
+        }
+    }
+}
+
+enum MyIDSDKSessionPolicy {
+    static func launchFailure(for session: MyIDSDKSession) -> MyIDSDKLaunchFailure? {
+        guard normalized(session.sessionId) != nil else { return .missingSessionId }
+        guard normalized(session.clientHash) != nil else { return .missingClientHash }
+        guard normalized(session.clientHashId) != nil else { return .missingClientHashId }
+        guard MyIDSDKEnvironmentPolicy.resolved(session.environment) != nil else {
+            return .unsupportedEnvironment
+        }
+        return nil
+    }
+
+    static func normalized(_ value: String?) -> String? {
+        guard let value else { return nil }
+        let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return normalized.isEmpty ? nil : normalized
     }
 }
 

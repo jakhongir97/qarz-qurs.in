@@ -69,7 +69,7 @@ enum AppSessionState: Equatable {
     }
 
     var requiresAuthenticatedSession: Bool {
-        isOnboardingComplete
+        isLoggedIn
     }
 
     func updatingUser(_ user: User?) -> AppSessionState {
@@ -96,6 +96,7 @@ class AppState: ObservableObject {
     @Published private(set) var legalAcceptanceError: String?
     @Published private(set) var pendingChatNavigation: PendingChatNavigation?
     @Published private(set) var activePushRoutingContext: ScopeContext?
+    @Published private(set) var capabilities = AppCapabilities.unavailable
 
     private let apiClient: APIClient
     private let tokenStore: SessionTokenStore
@@ -113,6 +114,8 @@ class AppState: ObservableObject {
     private var activatedPushUserId: Int?
     private var realtimeStartedUserId: Int?
     private var realtimeStartedToken: String?
+    private var sessionRevision: UInt = 0
+    private var cancellables = Set<AnyCancellable>()
     
     init(
         apiClient: APIClient = .shared,
@@ -139,6 +142,13 @@ class AppState: ObservableObject {
         pushManager.setOpenedNotificationHandler { [weak self] route in
             self?.requestNavigation(to: route)
         }
+        NotificationCenter.default.publisher(for: .apiSessionExpired)
+            .sink { [weak self] _ in
+                Task { @MainActor in
+                    await self?.handleSessionExpired()
+                }
+            }
+            .store(in: &cancellables)
 
         if initialSessionState.isLoggedIn {
             fetchMe(force: true)
@@ -165,8 +175,13 @@ class AppState: ObservableObject {
         currentUser?.legal?.acceptanceRequired == true && !requiredLegalDocuments.isEmpty
     }
 
-    func login(token: String, user: User) {
-        tokenStore.saveToken(token)
+    @discardableResult
+    func login(token: String, user: User) -> Bool {
+        guard tokenStore.saveToken(token) else { return false }
+        sessionRevision &+= 1
+        capabilities = .unavailable
+        isAcceptingLegalDocuments = false
+        legalAcceptanceError = nil
         activateSessionServices(for: user, token: token)
         resetSessionScopedCaches()
         applySessionState(.authenticated(user: user))
@@ -174,11 +189,18 @@ class AppState: ObservableObject {
         defaults.set(true, forKey: Self.onboardingCompleteKey)
         clearOnboardingProgress()
         refreshContactsSyncReminder()
+        refreshCapabilities()
+        return true
     }
 
-    func beginOnboardingSession(token: String, user: User, resumeStep: Int) {
+    @discardableResult
+    func beginOnboardingSession(token: String, user: User, resumeStep: Int) -> Bool {
         let normalizedStep = Self.normalizedOnboardingResumeStep(resumeStep)
-        tokenStore.saveToken(token)
+        guard tokenStore.saveToken(token) else { return false }
+        sessionRevision &+= 1
+        capabilities = .unavailable
+        isAcceptingLegalDocuments = false
+        legalAcceptanceError = nil
         activateSessionServices(for: user, token: token)
         resetSessionScopedCaches()
         applySessionState(.onboarding(resumeStep: normalizedStep, user: user))
@@ -189,6 +211,8 @@ class AppState: ObservableObject {
         activePushRoutingContext = nil
         refreshContactsSyncReminder()
         Analytics.track("auth_onboarding_incomplete", properties: ["resume_step": "\(normalizedStep)"])
+        refreshCapabilities()
+        return true
     }
 
     func markOnboardingStep(_ step: Int) {
@@ -210,19 +234,28 @@ class AppState: ObservableObject {
         let documents = requiredLegalDocuments
         guard !documents.isEmpty else { return false }
 
+        let requestRevision = sessionRevision
+        let requestSession = tokenStore.captureSessionIdentity()
         isAcceptingLegalDocuments = true
         legalAcceptanceError = nil
-        defer { isAcceptingLegalDocuments = false }
+        defer {
+            if isCurrentSession(revision: requestRevision, identity: requestSession) {
+                isAcceptingLegalDocuments = false
+            }
+        }
 
         do {
             let request = LegalAcceptanceRequest(
                 acceptedLegalDocuments: documents.map(\.acceptedRequest)
             )
             try await apiClient.requestVoid(.legalAcceptances, method: "POST", body: request)
+            guard isCurrentSession(revision: requestRevision, identity: requestSession) else { return false }
             await fetchMeNow(force: true)
+            guard isCurrentSession(revision: requestRevision, identity: requestSession) else { return false }
             Analytics.track("legal_reacceptance_completed")
             return true
         } catch {
+            guard isCurrentSession(revision: requestRevision, identity: requestSession) else { return false }
             legalAcceptanceError = ErrorMessageResolver.readableMessage(for: error)
             Analytics.track("legal_reacceptance_failed")
             return false
@@ -234,53 +267,79 @@ class AppState: ObservableObject {
     }
 
     func logout() async {
+        let requestRevision = sessionRevision
+        let requestSession = tokenStore.captureSessionIdentity()
         await pushManager.handleSessionWillEnd()
+        guard isCurrentSession(revision: requestRevision, identity: requestSession) else { return }
         pushManager.syncCurrentUserId(nil)
         await stopRealtime()
+        guard isCurrentSession(revision: requestRevision, identity: requestSession) else { return }
 
         do {
             try await apiClient.requestVoid(.logout, method: "POST")
         } catch {
+#if DEBUG
             print("Logout API failed: \(error)")
+#endif
         }
 
+        guard isCurrentSession(revision: requestRevision, identity: requestSession) else { return }
         clearLocalSessionState()
     }
 
     func updateName(firstName: String, lastName: String) async -> Bool {
+        let requestRevision = sessionRevision
+        let requestSession = tokenStore.captureSessionIdentity()
         do {
             let body = ["first_name": firstName, "last_name": lastName]
             let response: APIResponse<User> = try await apiClient.request(.updateName, method: "PUT", body: body)
+            guard isCurrentSession(revision: requestRevision, identity: requestSession) else { return false }
             updateSessionUser(response.data)
             return true
         } catch {
+#if DEBUG
             print("Failed to update name: \(error)")
+#endif
             return false
         }
     }
     
     func deleteAccount() async -> Bool {
+        let requestRevision = sessionRevision
+        let requestSession = tokenStore.captureSessionIdentity()
         do {
             await pushManager.handleSessionWillEnd()
+            guard isCurrentSession(revision: requestRevision, identity: requestSession) else { return false }
             pushManager.syncCurrentUserId(nil)
             try await apiClient.requestVoid(.deleteAccount, method: "DELETE")
+            guard isCurrentSession(revision: requestRevision, identity: requestSession) else { return false }
             await stopRealtime()
+            guard isCurrentSession(revision: requestRevision, identity: requestSession) else { return false }
             clearLocalSessionState()
             return true
         } catch {
+#if DEBUG
             print("Failed to delete account: \(error)")
+#endif
             return false
         }
     }
     
     func acceptInvite(token: String) async -> InviteAcceptOutcome {
+        let requestRevision = sessionRevision
+        let requestSession = tokenStore.captureSessionIdentity()
         do {
             let body = ["token": token]
             let payload = try await apiClient.requestData(.acceptInvite, method: "POST", body: body)
+            guard isCurrentSession(revision: requestRevision, identity: requestSession) else {
+                return InviteAcceptOutcome(success: false, context: nil)
+            }
             let context = ScopeContextResolver.resolveContext(from: payload)
             return InviteAcceptOutcome(success: true, context: context)
         } catch {
+#if DEBUG
             print("Failed to accept invite: \(error)")
+#endif
             return InviteAcceptOutcome(success: false, context: nil)
         }
     }
@@ -305,6 +364,12 @@ class AppState: ObservableObject {
     func fetchMe(force: Bool = false) {
         Task {
             await fetchMeNow(force: force)
+        }
+    }
+
+    func refreshCapabilities() {
+        Task {
+            await fetchCapabilities()
         }
     }
 
@@ -363,6 +428,7 @@ class AppState: ObservableObject {
     }
 
     private func clearLocalSessionState() {
+        sessionRevision &+= 1
         tokenStore.clearToken()
         resetSessionScopedCaches()
         applySessionState(.signedOut)
@@ -376,6 +442,9 @@ class AppState: ObservableObject {
         realtimeStartedToken = nil
         pendingChatNavigation = nil
         activePushRoutingContext = nil
+        capabilities = .unavailable
+        isAcceptingLegalDocuments = false
+        legalAcceptanceError = nil
     }
 
     private func resetSessionScopedCaches() {
@@ -421,6 +490,21 @@ class AppState: ObservableObject {
         realtimeStartedToken = nil
     }
 
+    private func handleSessionExpired(expectedRevision: UInt? = nil) async {
+        if let expectedRevision, sessionRevision != expectedRevision { return }
+        guard sessionState.isLoggedIn else { return }
+        guard !tokenStore.captureSessionIdentity().isAuthenticated else { return }
+        let requestRevision = sessionRevision
+        await pushManager.handleSessionWillEnd()
+        guard sessionRevision == requestRevision,
+              !tokenStore.captureSessionIdentity().isAuthenticated else { return }
+        pushManager.syncCurrentUserId(nil)
+        await stopRealtime()
+        guard sessionRevision == requestRevision,
+              !tokenStore.captureSessionIdentity().isAuthenticated else { return }
+        clearLocalSessionState()
+    }
+
     private func fetchMeNow(force: Bool) async {
         if isFetchingMe {
             return
@@ -432,11 +516,14 @@ class AppState: ObservableObject {
             return
         }
 
+        let requestRevision = sessionRevision
+        let requestSession = tokenStore.captureSessionIdentity()
         isFetchingMe = true
         defer { isFetchingMe = false }
 
         do {
             let user: User = try await apiClient.request(.me)
+            guard isCurrentSession(revision: requestRevision, identity: requestSession) else { return }
             updateSessionUser(user)
             lastMeRefreshAt = Date()
 
@@ -445,13 +532,44 @@ class AppState: ObservableObject {
             }
 
             activateSessionServices(for: user)
+            await fetchCapabilities(expectedRevision: requestRevision)
         } catch {
-            print("Failed to fetch user: \(error)")
-            // If unauthorized, token might be invalid.
+            guard sessionRevision == requestRevision else { return }
             if case APIError.unauthorized = error {
-                await logout()
+                await handleSessionExpired(expectedRevision: requestRevision)
+                return
             }
+            guard isCurrentSession(revision: requestRevision, identity: requestSession) else { return }
+#if DEBUG
+            print("Failed to fetch user: \(error)")
+#endif
         }
+    }
+
+    private func fetchCapabilities(expectedRevision: UInt? = nil) async {
+        let requestRevision = expectedRevision ?? sessionRevision
+        guard sessionRevision == requestRevision else { return }
+        let requestSession = tokenStore.captureSessionIdentity()
+        guard sessionState.isLoggedIn else {
+            capabilities = .unavailable
+            return
+        }
+
+        do {
+            let response: AppEnumsResponse = try await apiClient.request(.enums)
+            guard isCurrentSession(revision: requestRevision, identity: requestSession) else { return }
+            capabilities = response.resolvedCapabilities
+        } catch {
+            guard isCurrentSession(revision: requestRevision, identity: requestSession) else { return }
+            capabilities = .unavailable
+#if DEBUG
+            print("Failed to fetch app capabilities: \(error)")
+#endif
+        }
+    }
+
+    private func isCurrentSession(revision: UInt, identity: SessionIdentitySnapshot) -> Bool {
+        sessionRevision == revision && tokenStore.isCurrentSession(identity)
     }
 
     private static func resolveInitialSessionState(

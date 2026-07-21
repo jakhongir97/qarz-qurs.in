@@ -5,48 +5,25 @@ struct PayFlowHeroCard: View {
     let isNothingToPayState: Bool
     let hasFixedTarget: Bool
 
+    @ViewBuilder
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        VStack(alignment: .leading, spacing: AppSpacing.medium) {
+        if isNothingToPayState {
             HStack(spacing: AppSpacing.medium) {
-                ZStack {
-                    Circle()
-                        .fill(palette.surfaceAlt)
-                        .frame(width: AppIconSize.control, height: AppIconSize.control)
-                        .overlay(
-                            Circle()
-                                .stroke(palette.border, lineWidth: 1)
-                        )
-                    Image(systemName: isNothingToPayState ? "checkmark.seal.fill" : "arrow.up.right.circle.fill")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(.primary)
-                }
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(AppColors.success)
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("title_send_payment".localized)
-                        .font(.system(size: 19, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.primary)
-                    Text(hasFixedTarget ? "desc_pay_mode_target".localized : "desc_pay_mode_all".localized)
-                        .font(.system(size: 12, weight: .regular))
-                        .foregroundStyle(palette.textSecondary)
-                }
+                Text("payment_already_paid_subtitle".localized)
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-
-            if isNothingToPayState {
-                HStack(spacing: 8) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(AppColors.success)
-                    Text("payment_already_paid_subtitle".localized)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(palette.textSecondary)
-                }
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(AppSpacing.large)
+            .appSurface(cornerRadius: AppRadius.large, shadow: .none, fill: palette.surfaceAlt)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(AppSpacing.large)
-        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
     }
 }
 
@@ -62,28 +39,35 @@ struct PayFlowAmountCard: View {
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        VStack(alignment: .leading, spacing: AppSpacing.small) {
+        VStack(alignment: .leading, spacing: AppSpacing.medium) {
             Text(isAmountRequired ? "label_amount".localized : "label_amount_optional".localized)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.primary)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(palette.textSecondary)
+                .tracking(0.6)
 
             TextField("0", text: $amountText)
-                .font(.system(size: 28, weight: .semibold, design: .rounded))
+                .font(.system(.largeTitle, design: .rounded, weight: .bold))
                 .monospacedDigit()
                 .foregroundStyle(.primary)
-                .padding(AppSpacing.large)
-                .appSurface(cornerRadius: AppRadius.medium, shadow: .none, fill: palette.surfaceAlt)
+                .padding(.vertical, AppSpacing.large)
+                .frame(minHeight: 72)
+                .overlay(alignment: .bottom) {
+                    Rectangle()
+                        .fill(palette.border)
+                        .frame(height: 1)
+                }
                 .keyboardType(.decimalPad)
                 .focused($isAmountFieldFocused)
 
             if let guidance {
                 Text(guidance)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.subheadline)
                     .foregroundStyle(palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(AppSpacing.large)
-        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+        .padding(AppSpacing.xLarge)
+        .appSurface(cornerRadius: AppRadius.xLarge, shadow: .raised)
         .onAppear {
             guard autoFocusAmountField else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
@@ -95,42 +79,16 @@ struct PayFlowAmountCard: View {
 
 struct PayFlowPreferencesCard: View {
     let colorScheme: ColorScheme
-    @Binding var executionChannel: PayExecutionChannel
-    @Binding var settlementStrategy: SettlementStrategy
     @Binding var payCurrencySelection: String
     @Binding var sourceCurrencySelection: String
     let currencyOptions: [String]
-    let availableExecutionChannels: [PayExecutionChannel]
+    let isSourceCurrencyLocked: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
             Text("section_preferences".localized)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.headline)
                 .foregroundStyle(.primary)
-
-            PayFlowMenuPreferenceRow(
-                colorScheme: colorScheme,
-                title: "payment_channel".localized
-            ) {
-                Picker("payment_channel".localized, selection: $executionChannel) {
-                    ForEach(availableExecutionChannels) { channel in
-                        Text(channel.title).tag(channel)
-                    }
-                }
-                .pickerStyle(.menu)
-            }
-
-            PayFlowMenuPreferenceRow(
-                colorScheme: colorScheme,
-                title: "label_settlement_strategy".localized
-            ) {
-                Picker("label_settlement_strategy".localized, selection: $settlementStrategy) {
-                    ForEach(SettlementStrategy.allCases) { strategy in
-                        Text(strategy.title).tag(strategy)
-                    }
-                }
-                .pickerStyle(.menu)
-            }
 
             PayFlowMenuPreferenceRow(
                 colorScheme: colorScheme,
@@ -145,17 +103,27 @@ struct PayFlowPreferencesCard: View {
                 .pickerStyle(.menu)
             }
 
+            Divider()
+
             PayFlowMenuPreferenceRow(
                 colorScheme: colorScheme,
-                title: "source_currency_optional".localized
+                title: isSourceCurrencyLocked
+                    ? "label_source_currency".localized
+                    : "source_currency_optional".localized
             ) {
-                Picker("source_currency_optional".localized, selection: $sourceCurrencySelection) {
-                    Text("option_auto".localized).tag("AUTO")
-                    ForEach(currencyOptions, id: \.self) { code in
-                        Text(code).tag(code)
+                if isSourceCurrencyLocked {
+                    Text(sourceCurrencySelection == "AUTO" ? "option_auto".localized : sourceCurrencySelection)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                } else {
+                    Picker("source_currency_optional".localized, selection: $sourceCurrencySelection) {
+                        Text("option_auto".localized).tag("AUTO")
+                        ForEach(currencyOptions, id: \.self) { code in
+                            Text(code).tag(code)
+                        }
                     }
+                    .pickerStyle(.menu)
                 }
-                .pickerStyle(.menu)
             }
         }
         .padding(AppSpacing.large)
@@ -172,8 +140,9 @@ struct PayFlowModeCard: View {
 
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
             Text("label_pay_mode".localized)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.primary)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(palette.textSecondary)
+                .tracking(0.6)
 
             Picker("label_mode".localized, selection: $mode) {
                 Text("mode_all".localized).tag(PayMode.all)
@@ -183,6 +152,11 @@ struct PayFlowModeCard: View {
             .padding(3)
             .background(palette.surfaceAlt)
             .clipShape(RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
+
+            Text(mode == .all ? "desc_auto_allocate".localized : "desc_target_payment".localized)
+                .font(.subheadline)
+                .foregroundStyle(palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(AppSpacing.large)
         .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
@@ -196,7 +170,7 @@ struct PayFlowTargetCard: View {
     let filteredTargetOptions: [PayTargetOption]
     @Binding var selectedTargetOptionId: String?
     let targetLoadError: String?
-    let amountText: (Int) -> String
+    let amountText: (Int, String) -> String
     let onSelectOption: (PayTargetOption) -> Void
 
     var body: some View {
@@ -204,19 +178,40 @@ struct PayFlowTargetCard: View {
 
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
             Text("label_target".localized)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.headline)
                 .foregroundStyle(.primary)
 
-            Picker("label_type".localized, selection: $targetType) {
-                Text("type_debt".localized).tag(ObligationSourceType.debt)
-                Text("type_expense".localized).tag(ObligationSourceType.expense)
-                Text("type_bundle".localized).tag(ObligationSourceType.expenseBundle)
-                Text("Consolidation").tag(ObligationSourceType.consolidation)
+            Menu {
+                targetTypeButton("type_debt".localized, type: .debt)
+                targetTypeButton("type_expense".localized, type: .expense)
+                targetTypeButton("type_bundle".localized, type: .expenseBundle)
+                targetTypeButton("label_consolidation".localized, type: .consolidation)
+            } label: {
+                HStack(spacing: AppSpacing.medium) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("label_type".localized)
+                            .font(.caption)
+                            .foregroundStyle(palette.textSecondary)
+
+                        Text(targetTypeTitle)
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(.primary)
+                    }
+
+                    Spacer(minLength: AppSpacing.small)
+
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(palette.textSecondary)
+                        .accessibilityHidden(true)
+                }
+                .padding(.horizontal, AppSpacing.medium)
+                .frame(minHeight: 56)
+                .background(palette.surfaceAlt)
+                .clipShape(RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
             }
-            .pickerStyle(.segmented)
-            .padding(3)
-            .background(palette.surfaceAlt)
-            .clipShape(RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
+            .accessibilityLabel("label_type".localized)
+            .accessibilityValue(targetTypeTitle)
 
             PayFlowTargetContent(
                 palette: palette,
@@ -236,6 +231,33 @@ struct PayFlowTargetCard: View {
         }
         .padding(AppSpacing.large)
         .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+    }
+
+    private var targetTypeTitle: String {
+        switch targetType {
+        case .debt:
+            return "type_debt".localized
+        case .expense:
+            return "type_expense".localized
+        case .expenseBundle:
+            return "type_bundle".localized
+        case .borrowRequest:
+            return "menu_borrow_request".localized
+        case .consolidation:
+            return "label_consolidation".localized
+        }
+    }
+
+    private func targetTypeButton(_ title: String, type: ObligationSourceType) -> some View {
+        Button {
+            targetType = type
+        } label: {
+            if targetType == type {
+                Label(title, systemImage: "checkmark")
+            } else {
+                Text(title)
+            }
+        }
     }
 }
 
@@ -258,7 +280,7 @@ private struct PayFlowMenuPreferenceRow<Content: View>: View {
         VStack(spacing: AppSpacing.small) {
             HStack {
                 Text(title)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(.primary)
                 Spacer()
                 content
@@ -273,7 +295,7 @@ private struct PayFlowTargetContent: View {
     let isLoadingTargets: Bool
     let filteredTargetOptions: [PayTargetOption]
     @Binding var selectedTargetOptionId: String?
-    let amountText: (Int) -> String
+    let amountText: (Int, String) -> String
     let onSelectOption: (PayTargetOption) -> Void
 
     var body: some View {
@@ -302,7 +324,7 @@ private struct PayFlowTargetContent: View {
                         option: option,
                         palette: palette,
                         isSelected: option.id == selectedTargetOptionId,
-                        amountText: amountText(option.remainingAmount)
+                        amountText: amountText(option.remainingAmount, option.currencyCode)
                     ) {
                         selectedTargetOptionId = option.id
                         onSelectOption(option)
@@ -322,31 +344,26 @@ private struct PayFlowTargetOptionButton: View {
 
     var body: some View {
         Button(action: onSelect) {
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(option.title)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: AppSpacing.medium) {
+                    optionDescription
 
-                    if let subtitle = option.subtitle {
-                        Text(subtitle)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(palette.textSecondary)
-                            .lineLimit(1)
+                    Spacer(minLength: AppSpacing.small)
+
+                    HStack(spacing: AppSpacing.small) {
+                        amount
+                        selectionIcon
                     }
                 }
 
-                Spacer(minLength: 8)
+                VStack(alignment: .leading, spacing: AppSpacing.small) {
+                    optionDescription
 
-                VStack(alignment: .trailing, spacing: 4) {
-                    Text(amountText)
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(.primary)
-
-                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(isSelected ? AppColors.primary : palette.textSecondary)
+                    HStack(spacing: AppSpacing.small) {
+                        amount
+                        Spacer(minLength: AppSpacing.small)
+                        selectionIcon
+                    }
                 }
             }
             .padding(AppSpacing.medium)
@@ -361,5 +378,35 @@ private struct PayFlowTargetOptionButton: View {
             .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
         }
         .buttonStyle(.plain)
+    }
+
+    private var optionDescription: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+            Text(option.title)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if let subtitle = option.subtitle {
+                Text(subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var amount: some View {
+        Text(amountText)
+            .font(.subheadline.weight(.semibold))
+            .monospacedDigit()
+            .foregroundStyle(.primary)
+    }
+
+    private var selectionIcon: some View {
+        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+            .font(.body.weight(.semibold))
+            .foregroundStyle(isSelected ? AppColors.primary : palette.textSecondary)
+            .accessibilityHidden(true)
     }
 }

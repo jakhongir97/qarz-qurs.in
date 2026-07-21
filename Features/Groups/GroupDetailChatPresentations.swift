@@ -3,16 +3,12 @@ import SwiftUI
 private struct GroupDetailChatPresentationModifier: ViewModifier {
     let groupId: Int
     let scopeContext: ScopeContext
-    let currentUserId: Int?
     let members: [GroupMember]
     let debtsViewModel: DebtsViewModel
     let expensesViewModel: ExpensesViewModel
     let bundlesViewModel: BundlesViewModel
     @Binding var selectedSummary: ChatSummaryItem?
     @Binding var targetedPayRequest: MoneyChatTargetedPayRequest?
-    @Binding var showIntentSheet: Bool
-    @Binding var pendingIntent: ChatIntent?
-    @Binding var isSubmittingIntent: Bool
     @Binding var showPaySheet: Bool
     @Binding var showCreateExpenseSheet: Bool
     @Binding var showCreateDebtSheet: Bool
@@ -21,25 +17,17 @@ private struct GroupDetailChatPresentationModifier: ViewModifier {
     @Binding var createdBundleDetailId: Int?
     @Binding var showCreatedBundleDetail: Bool
     @Binding var detailNavigationTarget: GroupDetailChatView.DetailNavigationTarget?
-    @Binding var intentError: String?
     let presentPendingTargetedPayIfNeeded: () -> Void
     let scheduleRefresh: () -> Void
-    let submitIntent: () -> Void
 
     func body(content: Content) -> some View {
         content
             .moneyChatCommonSheets(
                 scopeContext: scopeContext,
-                currentUserId: currentUserId,
-                members: members,
                 selectedSummary: $selectedSummary,
                 targetedPayRequest: $targetedPayRequest,
-                showIntentSheet: $showIntentSheet,
-                pendingIntent: $pendingIntent,
-                isSubmittingIntent: $isSubmittingIntent,
                 presentPendingTargetedPayIfNeeded: presentPendingTargetedPayIfNeeded,
-                scheduleRefresh: scheduleRefresh,
-                submitIntent: submitIntent
+                scheduleRefresh: scheduleRefresh
             )
             .navigationDestination(
                 isPresented: MoneyChatNavigationSupport.detailNavigationBinding(
@@ -87,11 +75,6 @@ private struct GroupDetailChatPresentationModifier: ViewModifier {
                     createdBundleDetailId: &createdBundleDetailId
                 )
             }
-            .moneyChatIntentErrorAlert(
-                title: "alert_understand_error".localized,
-                dismissButtonTitle: "button_ok".localized,
-                intentError: $intentError
-            )
     }
 
     private func handleCreateBundleDismiss() {
@@ -126,16 +109,12 @@ extension View {
     func groupChatPresentations(
         groupId: Int,
         scopeContext: ScopeContext,
-        currentUserId: Int?,
         members: [GroupMember],
         debtsViewModel: DebtsViewModel,
         expensesViewModel: ExpensesViewModel,
         bundlesViewModel: BundlesViewModel,
         selectedSummary: Binding<ChatSummaryItem?>,
         targetedPayRequest: Binding<MoneyChatTargetedPayRequest?>,
-        showIntentSheet: Binding<Bool>,
-        pendingIntent: Binding<ChatIntent?>,
-        isSubmittingIntent: Binding<Bool>,
         showPaySheet: Binding<Bool>,
         showCreateExpenseSheet: Binding<Bool>,
         showCreateDebtSheet: Binding<Bool>,
@@ -144,25 +123,19 @@ extension View {
         createdBundleDetailId: Binding<Int?>,
         showCreatedBundleDetail: Binding<Bool>,
         detailNavigationTarget: Binding<GroupDetailChatView.DetailNavigationTarget?>,
-        intentError: Binding<String?>,
         presentPendingTargetedPayIfNeeded: @escaping () -> Void,
-        scheduleRefresh: @escaping () -> Void,
-        submitIntent: @escaping () -> Void
+        scheduleRefresh: @escaping () -> Void
     ) -> some View {
         modifier(
             GroupDetailChatPresentationModifier(
                 groupId: groupId,
                 scopeContext: scopeContext,
-                currentUserId: currentUserId,
                 members: members,
                 debtsViewModel: debtsViewModel,
                 expensesViewModel: expensesViewModel,
                 bundlesViewModel: bundlesViewModel,
                 selectedSummary: selectedSummary,
                 targetedPayRequest: targetedPayRequest,
-                showIntentSheet: showIntentSheet,
-                pendingIntent: pendingIntent,
-                isSubmittingIntent: isSubmittingIntent,
                 showPaySheet: showPaySheet,
                 showCreateExpenseSheet: showCreateExpenseSheet,
                 showCreateDebtSheet: showCreateDebtSheet,
@@ -171,10 +144,8 @@ extension View {
                 createdBundleDetailId: createdBundleDetailId,
                 showCreatedBundleDetail: showCreatedBundleDetail,
                 detailNavigationTarget: detailNavigationTarget,
-                intentError: intentError,
                 presentPendingTargetedPayIfNeeded: presentPendingTargetedPayIfNeeded,
-                scheduleRefresh: scheduleRefresh,
-                submitIntent: submitIntent
+                scheduleRefresh: scheduleRefresh
             )
         )
     }

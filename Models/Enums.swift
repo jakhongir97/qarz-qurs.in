@@ -266,6 +266,9 @@ enum ExpenseStatus: Int, Codable {
     case finalized = 2
     case settled = 3
     case closed = 4
+    case partiallyAccepted = 5
+    case approvalPending = 6
+    case rejected = 7
 
     init(from decoder: Decoder) throws {
         let raw = try decodeEnumRawValue(from: decoder)
@@ -287,6 +290,15 @@ enum ExpenseStatus: Int, Codable {
             case "CLOSED":
                 self = .closed
                 return
+            case "PARTIALLY_ACCEPTED", "PARTIALLYACCEPTED":
+                self = .partiallyAccepted
+                return
+            case "APPROVAL_PENDING", "APPROVALPENDING", "PENDING_APPROVAL":
+                self = .approvalPending
+                return
+            case "REJECTED":
+                self = .rejected
+                return
             default:
                 break
             }
@@ -303,6 +315,9 @@ enum ExpenseStatus: Int, Codable {
         case .finalized: return "expense_finalized".localized
         case .settled: return "expense_settled".localized
         case .closed: return "expense_closed".localized
+        case .partiallyAccepted: return "expense_partially_accepted".localized
+        case .approvalPending: return "expense_approval_pending".localized
+        case .rejected: return "expense_rejected".localized
         }
     }
 }
@@ -324,6 +339,9 @@ enum DebtStatus: Int, Codable {
     case active = 2
     case settled = 3
     case cancelled = 4
+    case partiallyAccepted = 5
+    case approvalPending = 6
+    case rejected = 7
 
     init(from decoder: Decoder) throws {
         let raw = try decodeEnumRawValue(from: decoder)
@@ -345,6 +363,15 @@ enum DebtStatus: Int, Codable {
             case "CANCELLED", "CANCELED":
                 self = .cancelled
                 return
+            case "PARTIALLY_ACCEPTED", "PARTIALLYACCEPTED":
+                self = .partiallyAccepted
+                return
+            case "APPROVAL_PENDING", "APPROVALPENDING", "PENDING_APPROVAL":
+                self = .approvalPending
+                return
+            case "REJECTED":
+                self = .rejected
+                return
             default:
                 break
             }
@@ -361,6 +388,9 @@ enum DebtStatus: Int, Codable {
         case .active: return "debt_active".localized
         case .settled: return "debt_settled".localized
         case .cancelled: return "debt_cancelled".localized
+        case .partiallyAccepted: return "debt_partially_accepted".localized
+        case .approvalPending: return "debt_approval_pending".localized
+        case .rejected: return "debt_rejected".localized
         }
     }
 }

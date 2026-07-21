@@ -9,8 +9,8 @@ struct AuthFieldLabel: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 10, weight: .bold))
-            .tracking(1.6)
-            .foregroundStyle(OnboardingColors.textTertiary)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(AppColors.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }

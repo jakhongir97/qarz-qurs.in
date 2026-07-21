@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 private enum PhoneCodeField {
     case code
@@ -8,12 +7,12 @@ private enum PhoneCodeField {
 struct Step1PhoneView: View {
     @ObservedObject var viewModel: AuthViewModel
     @Environment(\.authLaunchAnimationActive) private var isLaunchAnimationActive
-    @State private var phoneText = ""
+    @FocusState private var isPhoneFocused: Bool
 
     private var phoneBinding: Binding<String> {
         Binding(
-            get: { phoneText },
-            set: { updatePhoneText($0) }
+            get: { viewModel.formattedPhone },
+            set: { viewModel.setPhoneDigits(from: $0) }
         )
     }
 
@@ -26,6 +25,7 @@ struct Step1PhoneView: View {
             step: 1,
             totalSteps: 6,
             showBackButton: false,
+            focusedContent: isPhoneFocused ? .phone : nil,
             onBack: nil
         ) { metrics in
             VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
@@ -40,7 +40,7 @@ struct Step1PhoneView: View {
                 AuthCard(metrics: metrics) {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 6) {
-                            AuthFieldLabel("region".localized)
+                            AuthFieldCaption("region".localized)
                             Text("+998")
                                 .font(.system(size: 19, weight: .semibold, design: .rounded))
                                 .foregroundStyle(OnboardingColors.textPrimary)
@@ -49,23 +49,32 @@ struct Step1PhoneView: View {
                         .frame(width: 88, alignment: .leading)
 
                         Rectangle()
-                            .fill(OnboardingColors.cardFocus)
-                            .frame(width: 1, height: metrics.fieldHeight)
+                            .fill(AppColors.tertiaryBackground)
+                            .frame(width: 1, height: 42)
 
                         VStack(alignment: .leading, spacing: 6) {
-                            AuthFieldLabel("phone_number".localized)
-                            PrefixlessPhoneTextField(
+                            AuthFieldCaption("phone_number".localized)
+                            TextField(
+                                "",
                                 text: phoneBinding,
-                                placeholder: "00 000 00 00",
-                                autoFocus: canAutoFocusPhone,
-                                focusDelay: 0.72
+                                prompt: Text("00 000 00 00")
+                                    .foregroundColor(OnboardingColors.textSecondary.opacity(0.55))
                             )
-                            .frame(height: 30)
+                            .font(.system(.title3, design: .rounded, weight: .semibold))
+                            .foregroundStyle(OnboardingColors.textPrimary)
+                            .tint(OnboardingColors.textPrimary)
+                            .keyboardType(.numberPad)
+                            .textContentType(.telephoneNumber)
+                            .monospacedDigit()
+                            .focused($isPhoneFocused)
+                            .frame(minHeight: 44)
+                            .accessibilityLabel("phone_number".localized)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .frame(height: metrics.fieldHeight)
+                    .frame(minHeight: metrics.fieldHeight)
                 }
+                .id(AuthScrollTarget.phone)
 
                 AuthErrorText(viewModel.errorMessage)
             }
@@ -78,31 +87,23 @@ struct Step1PhoneView: View {
                 action: requestOTP
             )
         }
-        .keyboardToolbar()
-        .onAppear(perform: syncPhoneText)
-        .onChange(of: viewModel.phone) { _ in
-            syncPhoneText()
+        .onAppear(perform: focusPhoneIfReady)
+        .onChange(of: isLaunchAnimationActive) { _ in
+            focusPhoneIfReady()
         }
-    }
-
-    private func updatePhoneText(_ rawValue: String) {
-        let normalized = AuthViewModel.normalizedPhoneDigits(from: rawValue)
-        viewModel.setPhoneDigits(from: normalized)
-        let formatted = AuthViewModel.formattedPhoneDigits(normalized)
-        if phoneText != formatted {
-            phoneText = formatted
-        }
-    }
-
-    private func syncPhoneText() {
-        let formatted = AuthViewModel.formattedPhoneDigits(viewModel.phone)
-        guard phoneText != formatted else { return }
-        phoneText = formatted
     }
 
     private func requestOTP() {
-        dismissKeyboard()
         Task { await viewModel.requestOTP() }
+    }
+
+    private func focusPhoneIfReady() {
+        guard canAutoFocusPhone else { return }
+        Task { @MainActor in
+            await Task.yield()
+            guard canAutoFocusPhone else { return }
+            isPhoneFocused = true
+        }
     }
 }
 
@@ -114,7 +115,10 @@ struct Step2PhoneCodeView: View {
     private var otpBinding: Binding<String> {
         Binding(
             get: { viewModel.otpCode },
-            set: { viewModel.setOTPCode(from: $0) }
+            set: {
+                guard !viewModel.isLoading else { return }
+                viewModel.setOTPCode(from: $0)
+            }
         )
     }
 
@@ -123,6 +127,8 @@ struct Step2PhoneCodeView: View {
             step: 2,
             totalSteps: 6,
             showBackButton: true,
+            showsBottomSurface: false,
+            focusedContent: focusedField == .code ? .otp : nil,
             onBack: goBackToPhone
         ) { metrics in
             VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
@@ -134,6 +140,7 @@ struct Step2PhoneCodeView: View {
 
                 ZStack {
                     OTPRow(code: viewModel.otpCode, metrics: metrics)
+                        .opacity(viewModel.isLoading ? 0.28 : 1)
 
                     TextField("", text: otpBinding)
                         .keyboardType(.numberPad)
@@ -143,31 +150,33 @@ struct Step2PhoneCodeView: View {
                         .accentColor(.clear)
                         .frame(maxWidth: .infinity, minHeight: metrics.otpBoxHeight)
                         .opacity(0.02)
-                }
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    focusedField = .code
-                }
 
-                if viewModel.isLoading {
-                    HStack(spacing: 10) {
+                    if viewModel.isLoading {
                         ProgressView()
                             .tint(AppColors.primary)
-
-                        Text("verify".localized)
-                            .font(.system(size: 14, weight: .semibold, design: .rounded))
-                            .foregroundStyle(OnboardingColors.textSecondary)
+                            .accessibilityLabel("verify".localized)
                     }
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .accessibilityElement(children: .combine)
+                }
+                .contentShape(Rectangle())
+                .id(AuthScrollTarget.otp)
+                .onTapGesture {
+                    if !viewModel.isLoading {
+                        focusedField = .code
+                    }
                 }
 
                 AuthErrorText(viewModel.errorMessage)
-            }
-        } bottom: { metrics in
-            AuthSecondaryButton(title: "resend_code".localized, metrics: metrics, action: resendCode)
+
+                AuthSecondaryButton(
+                    title: "resend_code".localized,
+                    metrics: metrics,
+                    action: resendCode
+                )
                 .disabled(viewModel.isLoading)
                 .opacity(viewModel.isLoading ? 0.55 : 1)
+            }
+        } bottom: { _ in
+            EmptyView()
         }
         .onAppear {
             focusCodeFieldAfterTransition()
@@ -180,7 +189,8 @@ struct Step2PhoneCodeView: View {
 
     private func focusCodeFieldAfterTransition() {
         guard !RuntimeEnvironment.isRunningTests else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.42) {
+        Task { @MainActor in
+            await Task.yield()
             guard viewModel.currentStep == 2 else { return }
             focusedField = .code
         }
@@ -203,7 +213,6 @@ struct Step2PhoneCodeView: View {
         Task {
             await viewModel.verifyOTP()
             guard viewModel.currentStep == 2 else { return }
-            focusedField = .code
 
             if viewModel.errorMessage != nil {
                 autoSubmittedCode = nil
@@ -212,8 +221,7 @@ struct Step2PhoneCodeView: View {
     }
 
     private func goBackToPhone() {
-        focusedField = nil
-        dismissKeyboard()
+        guard !viewModel.isLoading else { return }
         viewModel.goBack()
     }
 
@@ -221,129 +229,6 @@ struct Step2PhoneCodeView: View {
         Task {
             await viewModel.requestOTP()
             focusCodeFieldAfterTransition()
-        }
-    }
-}
-
-private struct PrefixlessPhoneTextField: UIViewRepresentable {
-    @Binding var text: String
-    let placeholder: String
-    let autoFocus: Bool
-    let focusDelay: TimeInterval
-
-    func makeUIView(context: Context) -> UITextField {
-        let textField = UITextField(frame: .zero)
-        textField.delegate = context.coordinator
-        textField.keyboardType = .numberPad
-        textField.textContentType = .telephoneNumber
-        textField.textColor = UIColor(OnboardingColors.textPrimary)
-        textField.tintColor = UIColor(OnboardingColors.textPrimary)
-        textField.font = UIFont.monospacedDigitSystemFont(ofSize: 20, weight: .semibold)
-        textField.adjustsFontSizeToFitWidth = true
-        textField.minimumFontSize = 16
-        textField.clearButtonMode = .never
-        textField.backgroundColor = .clear
-        textField.borderStyle = .none
-        textField.accessibilityLabel = "phone_number".localized
-        textField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        textField.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        textField.addTarget(context.coordinator, action: #selector(Coordinator.textDidChange(_:)), for: .editingChanged)
-        applyPlaceholder(to: textField)
-        context.coordinator.focusIfNeeded(textField)
-        return textField
-    }
-
-    func updateUIView(_ textField: UITextField, context: Context) {
-        context.coordinator.parent = self
-        applyPlaceholder(to: textField)
-
-        if textField.text != text {
-            textField.text = text
-        }
-
-        context.coordinator.focusIfNeeded(textField)
-    }
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(parent: self)
-    }
-
-    private func applyPlaceholder(to textField: UITextField) {
-        textField.attributedPlaceholder = NSAttributedString(
-            string: placeholder,
-            attributes: [
-                .foregroundColor: UIColor(OnboardingColors.textSecondary.opacity(0.55)),
-                .font: UIFont.monospacedDigitSystemFont(ofSize: 20, weight: .semibold)
-            ]
-        )
-    }
-
-    @MainActor
-    final class Coordinator: NSObject, UITextFieldDelegate {
-        var parent: PrefixlessPhoneTextField
-        private var didAutoFocus = false
-
-        init(parent: PrefixlessPhoneTextField) {
-            self.parent = parent
-        }
-
-        func focusIfNeeded(_ textField: UITextField) {
-            guard parent.autoFocus else {
-                didAutoFocus = false
-                return
-            }
-
-            guard !didAutoFocus, !textField.isFirstResponder else { return }
-            didAutoFocus = true
-
-            DispatchQueue.main.asyncAfter(deadline: .now() + parent.focusDelay) { [weak self, weak textField] in
-                guard let self,
-                      self.parent.autoFocus,
-                      let textField,
-                      textField.window != nil,
-                      !textField.isFirstResponder else {
-                    return
-                }
-
-                textField.becomeFirstResponder()
-            }
-        }
-
-        func textFieldDidEndEditing(_ textField: UITextField) {
-            applySanitizedText(from: textField.text ?? "", to: textField)
-        }
-
-        @objc func textDidChange(_ textField: UITextField) {
-            applySanitizedText(from: textField.text ?? "", to: textField)
-        }
-
-        func textField(
-            _ textField: UITextField,
-            shouldChangeCharactersIn range: NSRange,
-            replacementString string: String
-        ) -> Bool {
-            let current = textField.text ?? ""
-            guard let textRange = Range(range, in: current) else { return false }
-
-            let rawValue = current.replacingCharacters(in: textRange, with: string)
-            applySanitizedText(from: rawValue, to: textField)
-            return false
-        }
-
-        private func applySanitizedText(from rawValue: String, to textField: UITextField) {
-            let normalized = AuthViewModel.normalizedPhoneDigits(from: rawValue)
-            let formatted = AuthViewModel.formattedPhoneDigits(normalized)
-
-            if parent.text != formatted {
-                parent.text = formatted
-            }
-
-            if textField.text != formatted {
-                textField.text = formatted
-            }
-
-            let end = textField.endOfDocument
-            textField.selectedTextRange = textField.textRange(from: end, to: end)
         }
     }
 }

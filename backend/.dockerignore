@@ -1,0 +1,15 @@
+.git
+.gitlab-ci.yml
+.idea
+.DS_Store
+.env
+.env.*
+.phpunit.result.cache
+node_modules
+vendor
+public/build
+storage/logs/*
+storage/framework/cache/*
+storage/framework/sessions/*
+storage/framework/testing/*
+storage/framework/views/*

@@ -151,10 +151,10 @@ struct PairHistoryResponse: Decodable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        pair = try? container.decodeIfPresent(Pair.self, forKey: .pair)
-        due = try? container.decodeIfPresent(PairDueSummary.self, forKey: .due)
-        data = (try? container.decodeIfPresent([PairHistoryItem].self, forKey: .data)) ?? []
-        pagination = try? container.decodeIfPresent(PairHistoryPagination.self, forKey: .pagination)
+        pair = try container.decodeIfPresent(Pair.self, forKey: .pair)
+        due = try container.decodeIfPresent(PairDueSummary.self, forKey: .due)
+        data = try container.decode([PairHistoryItem].self, forKey: .data)
+        pagination = try container.decodeIfPresent(PairHistoryPagination.self, forKey: .pagination)
     }
 }
 
@@ -233,8 +233,12 @@ struct PairHistoryItem: Decodable, Identifiable, Hashable {
     let currencyCode: String?
     let status: Int?
     let statusLabel: String?
+    let borrowRequest: BorrowRequest?
+    let cashPaymentRequest: CashPaymentRequest?
 
     var stableId: String { "\(normalizedType)-\(id)-\(eventAt ?? "")" }
+
+    var logicalId: String { "\(normalizedType)-\(id)" }
 
     var normalizedType: String {
         type
@@ -244,7 +248,9 @@ struct PairHistoryItem: Decodable, Identifiable, Hashable {
     }
 
     var canOpenDetail: Bool {
-        normalizedType == "expense" || normalizedType == "debt"
+        normalizedType == "expense" ||
+            normalizedType == "debt" ||
+            normalizedType == "obligation_consolidation"
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -262,11 +268,13 @@ struct PairHistoryItem: Decodable, Identifiable, Hashable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        type = try container.decodeIfPresent(String.self, forKey: .type) ?? "unknown"
-        id = try container.decodeIfPresent(Int.self, forKey: .id) ?? 0
+        let decodedType = try container.decode(String.self, forKey: .type)
+        type = decodedType
+        id = try container.decode(Int.self, forKey: .id)
         pairId = try container.decodeIfPresent(Int.self, forKey: .pairId)
-        eventAt = try container.decodeIfPresent(String.self, forKey: .eventAt)
+        eventAt = try container.decode(String.self, forKey: .eventAt)
         detailUrl = try container.decodeIfPresent(String.self, forKey: .detailUrl)
+        // Cash-payment history entries currently have no title; the UI supplies a type-based fallback.
         title = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
         amount = try container.decodeMinorUnitsIfPresent(forKey: .amount)
         currencyCode = MoneyCodec.normalizedCurrencyCode(
@@ -274,6 +282,16 @@ struct PairHistoryItem: Decodable, Identifiable, Hashable {
         )
         status = Self.decodeFlexibleIntIfPresent(from: container, forKey: .status)
         statusLabel = try container.decodeIfPresent(String.self, forKey: .statusLabel)
+        let normalizedType = decodedType
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "-", with: "_")
+            .lowercased()
+        borrowRequest = normalizedType == "borrow_request"
+            ? try BorrowRequest(from: decoder)
+            : nil
+        cashPaymentRequest = normalizedType == "cash_payment_request"
+            ? try CashPaymentRequest(from: decoder)
+            : nil
     }
 
     private static func decodeFlexibleIntIfPresent<K: CodingKey>(

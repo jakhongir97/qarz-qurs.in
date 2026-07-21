@@ -8,27 +8,42 @@ struct VerifyOTPView: View {
     @ObservedObject var viewModel: AuthViewModel
     @EnvironmentObject var appState: AppState
     @StateObject private var myIDSDKBridge = MyIDSDKBridge()
-    @State private var didAttemptAutoLaunch = false
+    @State private var isCompletingMyID = false
+
+    private var isBusy: Bool {
+        myIDSDKBridge.isRunning || isCompletingMyID || viewModel.isLoading
+    }
 
     private var statusTitle: String {
-        myIDSDKBridge.isRunning ? "Opening MyID" : "Ready to continue"
+        if isCompletingMyID || viewModel.isLoading {
+            return "auth_completing_myid".localized
+        }
+        return myIDSDKBridge.isRunning ? "auth_opening_myid".localized : "auth_ready_to_continue".localized
     }
 
     private var statusSubtitle: String {
-        if myIDSDKBridge.isRunning {
-            return "Follow the camera prompts in MyID. Qarz-Qurs will continue automatically when verification finishes."
+        if isBusy {
+            return "auth_myid_camera_instructions".localized
         }
-        return "We will open MyID securely to confirm your face and passport details."
+        return "auth_myid_secure_explanation".localized
     }
 
     var body: some View {
-        AuthScaffold(step: 4, totalSteps: 6, showBackButton: true, onBack: { viewModel.goBack() }) { metrics in
+        AuthScaffold(
+            step: 4,
+            totalSteps: 6,
+            showBackButton: !isBusy,
+            onBack: {
+                guard !isBusy else { return }
+                viewModel.goBack()
+            }
+        ) { metrics in
             VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
                 AuthHeroBadge(icon: "person.crop.circle.badge.checkmark", metrics: metrics)
 
                 AuthTitleBlock(
-                    title: "Verify your identity",
-                    subtitle: "MyID will open for a quick face check. Keep your face in the frame and follow the prompts.",
+                    title: "auth_verify_identity".localized,
+                    subtitle: "auth_verify_identity_subtitle".localized,
                     metrics: metrics
                 )
 
@@ -40,7 +55,7 @@ struct VerifyOTPView: View {
                                     .fill(AppColors.primary.opacity(0.14))
                                     .frame(width: 42, height: 42)
 
-                                if myIDSDKBridge.isRunning {
+                                if isBusy {
                                     ProgressView()
                                         .tint(AppColors.primary)
                                 } else {
@@ -67,50 +82,25 @@ struct VerifyOTPView: View {
                 AuthErrorText(viewModel.errorMessage)
             }
         } bottom: { metrics in
-            VStack(spacing: metrics.bottomSpacing) {
-                AuthSecondaryButton(title: "Change details", metrics: metrics, action: changeDetails)
-
-                AuthPrimaryButton(
-                    title: myIDSDKBridge.isRunning ? "Opening MyID..." : "Continue",
-                    isLoading: myIDSDKBridge.isRunning,
-                    isEnabled: viewModel.myIDSDKSession != nil,
-                    metrics: metrics,
-                    action: launchMyIDSDK
-                )
-            }
-        }
-        .onAppear(perform: autoLaunchMyIDSDKIfNeeded)
-        .onChange(of: viewModel.myIDSDKSession) { _ in
-            autoLaunchMyIDSDKIfNeeded()
-        }
-    }
-
-    private func changeDetails() {
-        didAttemptAutoLaunch = false
-        viewModel.goBack()
-    }
-
-    private func autoLaunchMyIDSDKIfNeeded() {
-        guard !didAttemptAutoLaunch,
-              !RuntimeEnvironment.isRunningTests,
-              let sessionId = viewModel.myIDSDKSession?.sessionId else {
-            return
-        }
-
-        didAttemptAutoLaunch = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) {
-            guard viewModel.currentStep == 4,
-                  viewModel.myIDSDKSession?.sessionId == sessionId,
-                  !myIDSDKBridge.isRunning else {
-                return
-            }
-            launchMyIDSDK()
+            AuthPrimaryButton(
+                title: isCompletingMyID
+                    ? "auth_completing_myid".localized
+                    : (isBusy ? "auth_opening_myid_progress".localized : "continue".localized),
+                isLoading: isBusy,
+                isEnabled: viewModel.myIDSDKSession != nil && !isBusy,
+                metrics: metrics,
+                action: launchMyIDSDK
+            )
         }
     }
 
     private func launchMyIDSDK() {
+        guard !isBusy else { return }
         guard let session = viewModel.myIDSDKSession else {
-            viewModel.setMyIDSDKError("Verification is not ready yet. Please try again.")
+            viewModel.setMyIDSDKError(
+                "auth_verification_not_ready".localized,
+                reason: "missing_session_payload"
+            )
             return
         }
 
@@ -120,12 +110,17 @@ struct VerifyOTPView: View {
             case .success(let code):
                 Analytics.track("auth_myid_sdk_succeeded")
                 viewModel.setMyIDCode(from: code)
-                Task { await viewModel.completeMyID(appState: appState) }
+                isCompletingMyID = true
+                Task { @MainActor in
+                    await viewModel.completeMyID(appState: appState)
+                    isCompletingMyID = false
+                }
             case .failure(let error):
                 let bridgeError = error as? MyIDSDKBridgeError
                 viewModel.setMyIDSDKError(
                     ErrorMessageResolver.readableMessage(for: error),
-                    code: bridgeError?.code
+                    code: bridgeError?.code,
+                    reason: bridgeError?.reason ?? "unknown_bridge_error"
                 )
             }
         }
@@ -134,6 +129,7 @@ struct VerifyOTPView: View {
 
 private struct MyIDSDKBridgeError: LocalizedError {
     let message: String
+    let reason: String
     var code: Int? = nil
 
     var errorDescription: String? { message }
@@ -148,9 +144,14 @@ private final class MyIDSDKBridge: NSObject, ObservableObject, MyIdClientDelegat
     func start(session: MyIDSDKSession, completion: @escaping (Result<String, Error>) -> Void) {
         guard !isRunning else { return }
 
-        let normalizedSessionId = session.sessionId.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !normalizedSessionId.isEmpty else {
-            completion(.failure(MyIDSDKBridgeError(message: "Missing MyID session id. Please restart verification.")))
+        if let failure = MyIDSDKSessionPolicy.launchFailure(for: session) {
+#if DEBUG
+            print("[MyID SDK] launch rejected: \(failure.rawValue)")
+#endif
+            completion(.failure(MyIDSDKBridgeError(
+                message: failure.messageKey.localized,
+                reason: failure.rawValue
+            )))
             return
         }
 
@@ -158,24 +159,18 @@ private final class MyIDSDKBridge: NSObject, ObservableObject, MyIdClientDelegat
         isRunning = true
 
         let config = MyIdConfig()
-        config.sessionId = normalizedSessionId
-        let clientHash = normalizedConfigValue(session.clientHash)
-        let clientHashId = normalizedConfigValue(session.clientHashId)
-        guard let clientHash, let clientHashId else {
-            isRunning = false
-            self.completion = nil
-            completion(.failure(MyIDSDKBridgeError(message: "Backend did not return required MyID SDK client hash values.")))
-            return
+        config.sessionId = MyIDSDKSessionPolicy.normalized(session.sessionId)
+        config.clientHash = MyIDSDKSessionPolicy.normalized(session.clientHash)
+        config.clientHashId = MyIDSDKSessionPolicy.normalized(session.clientHashId)
+        switch MyIDSDKEnvironmentPolicy.resolved(session.environment) {
+        case .debug:
+            config.environment = .debug
+        case .production:
+            config.environment = .production
+        case nil:
+            assertionFailure("The MyID environment was validated before SDK configuration.")
+            config.environment = .debug
         }
-        guard let environment = resolvedEnvironment(from: session.environment) else {
-            isRunning = false
-            self.completion = nil
-            completion(.failure(MyIDSDKBridgeError(message: "Backend did not return a valid MyID SDK environment.")))
-            return
-        }
-        config.clientHash = clientHash
-        config.clientHashId = clientHashId
-        config.environment = environment
         config.entryType = .identification
         config.residency = .resident
         config.locale = .uzbek
@@ -186,7 +181,10 @@ private final class MyIDSDKBridge: NSObject, ObservableObject, MyIdClientDelegat
               presenter.view.window != nil else {
             isRunning = false
             self.completion = nil
-            completion(.failure(MyIDSDKBridgeError(message: "Unable to open MyID SDK. Please try again.")))
+            completion(.failure(MyIDSDKBridgeError(
+                message: "auth_myid_open_failed".localized,
+                reason: "presenter_unavailable"
+            )))
             return
         }
         let presenterBounds = presenter.view.bounds
@@ -196,7 +194,10 @@ private final class MyIDSDKBridge: NSObject, ObservableObject, MyIdClientDelegat
               presenterBounds.height > 1 else {
             isRunning = false
             self.completion = nil
-            completion(.failure(MyIDSDKBridgeError(message: "MyID screen is not ready yet. Please try again.")))
+            completion(.failure(MyIDSDKBridgeError(
+                message: "auth_myid_screen_not_ready".localized,
+                reason: "presenter_geometry_invalid"
+            )))
             return
         }
 
@@ -212,7 +213,10 @@ private final class MyIDSDKBridge: NSObject, ObservableObject, MyIdClientDelegat
             guard let self else { return }
             self.isRunning = false
             guard !code.isEmpty else {
-                self.finish(.failure(MyIDSDKBridgeError(message: "MyID finished without a verification code.")))
+                self.finish(.failure(MyIDSDKBridgeError(
+                    message: "auth_myid_code_missing".localized,
+                    reason: "sdk_callback_missing_code"
+                )))
                 return
             }
             self.finish(.success(code))
@@ -220,18 +224,20 @@ private final class MyIDSDKBridge: NSObject, ObservableObject, MyIdClientDelegat
     }
 
     func onError(exception: MyIdException) {
-        let message = exception.message.trimmingCharacters(in: .whitespacesAndNewlines)
 #if DEBUG
-        print("[MyID SDK] error \(exception.code): \(message)")
+        print("[MyID SDK] error code: \(exception.code)")
 #endif
         let fallbackMessage = exception.code == 103
-            ? "MyID could not reach its service. Check the network connection and try again."
-            : "MyID SDK failed."
-        let resolvedMessage = message.isEmpty ? fallbackMessage : "MyID error \(exception.code): \(message)"
+            ? "auth_myid_network_failed".localized
+            : "auth_myid_failed".localized
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.isRunning = false
-            self.finish(.failure(MyIDSDKBridgeError(message: resolvedMessage, code: exception.code)))
+            self.finish(.failure(MyIDSDKBridgeError(
+                message: fallbackMessage,
+                reason: "sdk_callback_error",
+                code: exception.code
+            )))
         }
     }
 
@@ -239,7 +245,10 @@ private final class MyIDSDKBridge: NSObject, ObservableObject, MyIdClientDelegat
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.isRunning = false
-            self.finish(.failure(MyIDSDKBridgeError(message: "MyID verification was cancelled.")))
+            self.finish(.failure(MyIDSDKBridgeError(
+                message: "auth_myid_cancelled".localized,
+                reason: "sdk_user_exit"
+            )))
         }
     }
 
@@ -253,27 +262,6 @@ private final class MyIDSDKBridge: NSObject, ObservableObject, MyIdClientDelegat
         let handler = completion
         completion = nil
         handler?(result)
-    }
-
-    private func normalizedConfigValue(_ value: String?) -> String? {
-        guard let value else { return nil }
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
-    }
-
-    private func resolvedEnvironment(from rawValue: String?) -> MyIdEnvironment? {
-        let normalized = rawValue?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
-
-        switch normalized {
-        case "debug", "sandbox", "test", "testing":
-            return .debug
-        case "production", "prod":
-            return .production
-        default:
-            return nil
-        }
     }
 
     @MainActor
@@ -312,7 +300,10 @@ private final class MyIDSDKBridge: ObservableObject {
     @Published var isRunning = false
 
     func start(session: MyIDSDKSession, completion: @escaping (Result<String, Error>) -> Void) {
-        completion(.failure(MyIDSDKBridgeError(message: "MyID SDK is not linked in this build.")))
+        completion(.failure(MyIDSDKBridgeError(
+            message: "auth_myid_not_linked".localized,
+            reason: "sdk_not_linked"
+        )))
     }
 }
 #endif

@@ -70,24 +70,4 @@ enum MoneyChatWorkflowSupport {
         )
     }
 
-    @discardableResult
-    static func completeIntentSubmission(
-        _ outcome: ChatIntentSubmitOutcome,
-        draftMessage: inout String,
-        pendingIntent: inout ChatIntent?,
-        showIntentSheet: inout Bool,
-        intentError: inout String?,
-        isSubmittingIntent: inout Bool,
-        refreshOnSuccess: () -> Void
-    ) -> Bool {
-        MoneyChatIntentSupport.completeSubmission(
-            outcome,
-            draftMessage: &draftMessage,
-            pendingIntent: &pendingIntent,
-            showIntentSheet: &showIntentSheet,
-            intentError: &intentError,
-            isSubmittingIntent: &isSubmittingIntent,
-            refreshOnSuccess: refreshOnSuccess
-        )
-    }
 }

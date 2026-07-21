@@ -17,16 +17,27 @@ struct DebtDetailProgressSnapshot {
     let paidMinorUnits: Int
     let totalMinorUnits: Int
     let progress: Double
+    let currencyCode: String
 
     var paidText: String {
-        MoneyCodec.currencyString(fromMinorUnits: paidMinorUnits)
+        MoneyCodec.currencyString(fromMinorUnits: paidMinorUnits, code: currencyCode)
     }
 
     var totalText: String {
-        MoneyCodec.currencyString(fromMinorUnits: totalMinorUnits)
+        MoneyCodec.currencyString(fromMinorUnits: totalMinorUnits, code: currencyCode)
     }
 
-    static func make(from obligations: [ObligationSnapshot]?) -> DebtDetailProgressSnapshot? {
+    var remainingText: String {
+        MoneyCodec.currencyString(
+            fromMinorUnits: max(totalMinorUnits - paidMinorUnits, 0),
+            code: currencyCode
+        )
+    }
+
+    static func make(
+        from obligations: [ObligationSnapshot]?,
+        currencyCode: String
+    ) -> DebtDetailProgressSnapshot? {
         guard let obligations, !obligations.isEmpty else { return nil }
 
         let total = obligations.reduce(0) { $0 + $1.amount }
@@ -36,7 +47,8 @@ struct DebtDetailProgressSnapshot {
         return DebtDetailProgressSnapshot(
             paidMinorUnits: paid,
             totalMinorUnits: total,
-            progress: progress
+            progress: progress,
+            currencyCode: currencyCode
         )
     }
 }
@@ -46,20 +58,36 @@ struct DebtDetailParticipantPresentation: Identifiable {
     let displayName: String
     let plannedAmountText: String?
 
-    init(participant: DebtParticipant) {
+    init(participant: DebtParticipant, currencyCode: String) {
         id = participant.userId
         displayName =
             participant.fullName?.isEmpty == false
             ? participant.fullName ?? ""
-            : String(format: "user_id_format".localized, participant.userId)
+            : "member".localized
 
         if let plannedAmount = participant.plannedAmount {
             plannedAmountText = MoneyCodec.currencyString(
-                fromMinorUnits: MoneyCodec.minorUnits(fromMajorString: plannedAmount) ?? 0
+                fromMinorUnits: MoneyCodec.minorUnits(fromMajorString: plannedAmount) ?? 0,
+                code: currencyCode
             )
         } else {
             plannedAmountText = nil
         }
+    }
+}
+
+struct DebtDetailPaymentPresentation: Identifiable {
+    let id: Int
+    let statusText: String
+    let amountText: String
+
+    init(obligation: ObligationSnapshot, fallbackCurrencyCode: String) {
+        id = obligation.id
+        statusText = obligation.status.title
+        amountText = MoneyCodec.currencyString(
+            fromMinorUnits: obligation.remainingAmount ?? obligation.amount,
+            code: MoneyCodec.normalizedCurrencyCode(obligation.currencyCode) ?? fallbackCurrencyCode
+        )
     }
 }
 
@@ -68,9 +96,11 @@ struct DebtDetailSnapshot {
     let status: DebtStatus
     let statusText: String
     let amountText: String?
-    let statusSteps: [MoneyFlowStep]
+    let modeText: String
+    let splitTypeText: String?
     let progress: DebtDetailProgressSnapshot?
     let participants: [DebtDetailParticipantPresentation]
+    let payments: [DebtDetailPaymentPresentation]
     let nextStep: DebtDetailNextStep?
     let period: String?
     let dueDate: String?
@@ -82,15 +112,25 @@ struct DebtDetailSnapshot {
 
     static func make(debt: Debt, currentUserId: Int?) -> DebtDetailSnapshot {
         let suggestedPayAmount = resolveSuggestedPayAmount(debt: debt, currentUserId: currentUserId)
+        let currencyCode = resolvedCurrencyCode(for: debt)
 
         return DebtDetailSnapshot(
             title: debt.title,
             status: debt.status,
             statusText: debt.status.title,
-            amountText: resolveAmountText(for: debt),
-            statusSteps: makeStatusSteps(for: debt.status),
-            progress: DebtDetailProgressSnapshot.make(from: debt.obligations),
-            participants: (debt.participants ?? []).map(DebtDetailParticipantPresentation.init),
+            amountText: resolveAmountText(for: debt, currencyCode: currencyCode),
+            modeText: debt.mode.title,
+            splitTypeText: debt.splitType?.title,
+            progress: DebtDetailProgressSnapshot.make(
+                from: debt.obligations,
+                currencyCode: currencyCode
+            ),
+            participants: (debt.participants ?? []).map {
+                DebtDetailParticipantPresentation(participant: $0, currencyCode: currencyCode)
+            },
+            payments: (debt.obligations ?? []).map {
+                DebtDetailPaymentPresentation(obligation: $0, fallbackCurrencyCode: currencyCode)
+            },
             nextStep: resolveNextStep(
                 debt: debt,
                 currentUserId: currentUserId,
@@ -109,42 +149,21 @@ struct DebtDetailSnapshot {
         )
     }
 
-    private static func resolveAmountText(for debt: Debt) -> String? {
+    private static func resolveAmountText(for debt: Debt, currencyCode: String) -> String? {
         let rawAmount = debt.finalizedAmount ?? debt.targetAmount
         guard let rawAmount else { return nil }
 
         if let amountMinor = MoneyCodec.minorUnits(fromMajorString: rawAmount) {
-            return MoneyCodec.currencyString(fromMinorUnits: amountMinor)
+            return MoneyCodec.currencyString(fromMinorUnits: amountMinor, code: currencyCode)
         }
 
-        return "\(rawAmount) UZS"
+        return "\(rawAmount) \(currencyCode)"
     }
 
-    private static func makeStatusSteps(for status: DebtStatus) -> [MoneyFlowStep] {
-        let stage: Int
-        switch status {
-        case .draft:
-            stage = 0
-        case .active:
-            stage = 1
-        case .settled, .cancelled:
-            stage = 2
-        }
-
-        let labels = [
-            "status_drafted".localized,
-            "status_active".localized,
-            "status_settled".localized
-        ]
-
-        return labels.enumerated().map { index, label in
-            MoneyFlowStep(
-                id: label,
-                title: label,
-                isDone: index < stage || status == .settled || status == .cancelled,
-                isCurrent: (status == .draft || status == .active) && index == stage
-            )
-        }
+    private static func resolvedCurrencyCode(for debt: Debt) -> String {
+        MoneyCodec.normalizedCurrencyCode(debt.currencyCode)
+            ?? debt.obligations?.compactMap { MoneyCodec.normalizedCurrencyCode($0.currencyCode) }.first
+            ?? "UZS"
     }
 
     private static func resolveNextStep(
@@ -161,11 +180,11 @@ struct DebtDetailSnapshot {
                 action: .finalize
             )
 
-        case .active:
+        case .active, .partiallyAccepted:
             if debt.acceptanceDocument != nil {
                 return DebtDetailNextStep(
-                    subtitle: "Review the obligation terms before obligations are created for you.",
-                    buttonTitle: "Accept terms",
+                    subtitle: "debt_review_terms_desc".localized,
+                    buttonTitle: "button_accept_terms".localized,
                     action: .accept
                 )
             }
@@ -176,7 +195,10 @@ struct DebtDetailSnapshot {
                 action: .pay
             )
 
-        case .settled, .cancelled:
+        case .approvalPending:
+            return nil
+
+        case .settled, .cancelled, .rejected:
             return nil
         }
     }
@@ -202,7 +224,7 @@ struct DebtDetailSnapshot {
         debt: Debt,
         currentUserId: Int?
     ) -> Bool {
-        guard debt.status == .active else { return false }
+        guard debt.status == .draft else { return false }
         guard let currentUserId else { return false }
         return debt.creatorId == currentUserId
     }
@@ -215,32 +237,10 @@ struct DebtDetailSnapshot {
             return "no_open_obligations_debt".localized
         }
 
-        if status == .settled || status == .cancelled {
+        if status == .settled || status == .cancelled || status == .rejected {
             return "debt_inactive".localized
         }
 
         return nil
-    }
-}
-
-enum DebtCancelReasonCode: String, CaseIterable, Identifiable {
-    case userRequest = "user_request"
-    case duplicate = "duplicate"
-    case enteredByMistake = "entered_by_mistake"
-    case ownerDecision = "owner_decision"
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .userRequest:
-            return "debt_cancel_reason_user_request".localized
-        case .duplicate:
-            return "debt_cancel_reason_duplicate".localized
-        case .enteredByMistake:
-            return "debt_cancel_reason_entered_by_mistake".localized
-        case .ownerDecision:
-            return "debt_cancel_reason_owner_decision".localized
-        }
     }
 }

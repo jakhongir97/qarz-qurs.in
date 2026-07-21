@@ -1,14 +1,13 @@
 
 import Foundation
-import SwiftUI
+import Combine
 import UIKit
 
 @MainActor
 class AuthViewModel: ObservableObject {
     private let apiClient: APIClient
     private let tokenStore: SessionTokenStore
-    private let defaults: UserDefaults
-    private static let pendingMyIDAuthSessionKey = "auth.pending_myid_session"
+    private var myIDCorrelationId: String?
     
     @Published var phone: String = ""
     @Published var otpCode: String = ""
@@ -33,16 +32,15 @@ class AuthViewModel: ObservableObject {
 
     init(
         apiClient: APIClient = .shared,
-        tokenStore: SessionTokenStore = TokenManager.shared,
-        defaults: UserDefaults = .standard
+        tokenStore: SessionTokenStore = TokenManager.shared
     ) {
         self.apiClient = apiClient
         self.tokenStore = tokenStore
-        self.defaults = defaults
     }
 
     func go(to step: Int) {
         let normalizedStep = min(max(step, 1), 6)
+        guard normalizedStep != currentStep else { return }
         navDirection = (normalizedStep >= currentStep) ? .forward : .back
         currentStep = normalizedStep
     }
@@ -57,11 +55,9 @@ class AuthViewModel: ObservableObject {
                 go(to: resumeStep)
             }
         case .signedOut:
-            if restorePendingMyIDSessionIfValid() {
-                return
-            }
             navDirection = .back
             currentStep = 1
+            isLoading = false
             phone = ""
             otpCode = ""
             isPhoneOTPSent = false
@@ -72,6 +68,7 @@ class AuthViewModel: ObservableObject {
             myIDSessionId = nil
             myIDVerificationId = nil
             myIDSDKSession = nil
+            myIDCorrelationId = nil
             myIDBirthDate = ""
             myIDPassData = ""
             requiredLegalDocuments = []
@@ -79,7 +76,6 @@ class AuthViewModel: ObservableObject {
             fullName = ""
             errorMessage = nil
         case .authenticated:
-            clearPendingMyIDSession()
             break
         }
     }
@@ -139,7 +135,7 @@ class AuthViewModel: ObservableObject {
 
     func setMyIDBirthDate(from rawValue: String) {
         errorMessage = nil
-        myIDBirthDate = Self.formattedBirthDateInput(from: rawValue)
+        myIDBirthDate = Self.confirmedMyIDBirthDate(from: rawValue) ?? ""
     }
 
     func setMyIDPassData(from rawValue: String) {
@@ -147,17 +143,16 @@ class AuthViewModel: ObservableObject {
         myIDPassData = Self.normalizedPassDataInput(from: rawValue)
     }
 
-    func setMyIDSDKError(_ message: String, code: Int? = nil) {
+    func setMyIDSDKError(_ message: String, code: Int? = nil, reason: String = "unknown") {
+        let diagnosticProperties = myIDSDKDiagnosticProperties(reason: reason, code: code)
         if code == 2 || message.lowercased().contains("pasport") {
             clearCurrentMyIDSession()
-            errorMessage = "Passport data or date of birth does not match MyID records. Check both fields and try again."
-            withAnimation {
-                go(to: 3)
-            }
+            errorMessage = "auth_myid_details_mismatch".localized
+            go(to: 3)
         } else {
             errorMessage = message
         }
-        Analytics.track("auth_myid_sdk_failed")
+        Analytics.track("auth_myid_sdk_failed", properties: diagnosticProperties)
     }
 
     var canStartMyIDSession: Bool {
@@ -191,38 +186,115 @@ class AuthViewModel: ObservableObject {
     }
 
     nonisolated static func formattedBirthDateInput(from rawValue: String) -> String {
-        let digits = rawValue.filter(\.isNumber).prefix(8)
-        let string = String(digits)
-        guard !string.isEmpty else { return "" }
+        let digits = birthDateInputDigits(from: rawValue)
+        guard !digits.isEmpty else { return "" }
 
-        var parts: [Substring] = []
-        let yearEnd = string.index(string.startIndex, offsetBy: min(4, string.count))
-        parts.append(string[..<yearEnd])
+        var result = ""
+        for (index, digit) in digits.enumerated() {
+            if index == 2 || index == 4 {
+                result.append(".")
+            }
+            result.append(digit)
+        }
+        return result
+    }
 
-        if string.count > 4 {
-            let monthEnd = string.index(string.startIndex, offsetBy: min(6, string.count))
-            parts.append(string[yearEnd..<monthEnd])
+    nonisolated static func birthDateInputDigits(from rawValue: String) -> String {
+        let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isoParts = trimmed.split(separator: "-", omittingEmptySubsequences: false)
+
+        if isoParts.count == 3,
+           isoParts[0].count == 4,
+           isoParts[1].count == 2,
+           isoParts[2].count == 2,
+           isoParts.allSatisfy({ asciiDigits(from: String($0), limit: $0.count) == String($0) }) {
+            return String(isoParts[2] + isoParts[1] + isoParts[0])
         }
 
-        if string.count > 6 {
-            let dayStart = string.index(string.startIndex, offsetBy: 6)
-            parts.append(string[dayStart...])
+        return asciiDigits(from: trimmed, limit: 8)
+    }
+
+    nonisolated static func confirmedMyIDBirthDate(
+        from rawValue: String,
+        relativeTo referenceDate: Date = Date(),
+        timeZone: TimeZone = .current
+    ) -> String? {
+        let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isoParts = trimmed.split(separator: "-", omittingEmptySubsequences: false)
+
+        let year: Int
+        let month: Int
+        let day: Int
+
+        if isoParts.count == 3,
+           isoParts[0].count == 4,
+           isoParts[1].count == 2,
+           isoParts[2].count == 2,
+           isoParts.allSatisfy({ asciiDigits(from: String($0), limit: $0.count) == String($0) }),
+           let parsedYear = Int(isoParts[0]),
+           let parsedMonth = Int(isoParts[1]),
+           let parsedDay = Int(isoParts[2]) {
+            year = parsedYear
+            month = parsedMonth
+            day = parsedDay
+        } else {
+            let digits = asciiDigits(from: trimmed, limit: 8)
+            guard digits.count == 8 else { return nil }
+            let dayEnd = digits.index(digits.startIndex, offsetBy: 2)
+            let monthEnd = digits.index(dayEnd, offsetBy: 2)
+            guard let parsedDay = Int(digits[..<dayEnd]),
+                  let parsedMonth = Int(digits[dayEnd..<monthEnd]),
+                  let parsedYear = Int(digits[monthEnd...]) else {
+                return nil
+            }
+            year = parsedYear
+            month = parsedMonth
+            day = parsedDay
         }
 
-        return parts.map(String.init).joined(separator: "-")
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = Locale(identifier: "en_US_POSIX")
+        calendar.timeZone = timeZone
+        let components = DateComponents(
+            calendar: calendar,
+            timeZone: calendar.timeZone,
+            year: year,
+            month: month,
+            day: day
+        )
+        guard let date = calendar.date(from: components) else { return nil }
+
+        let confirmed = calendar.dateComponents([.year, .month, .day], from: date)
+        guard confirmed.year == year,
+              confirmed.month == month,
+              confirmed.day == day,
+              date <= calendar.startOfDay(for: referenceDate) else {
+            return nil
+        }
+
+        return String(
+            format: "%04d-%02d-%02d",
+            locale: Locale(identifier: "en_US_POSIX"),
+            year,
+            month,
+            day
+        )
     }
 
     nonisolated static func normalizedPassDataInput(from rawValue: String) -> String {
         var prefix = ""
         var numberSuffix = ""
 
-        for character in rawValue.uppercased() {
+        for scalar in rawValue.unicodeScalars {
             if prefix.count < 2 {
-                if "ABCDEFGHIJKLMNOPQRSTUVWXYZ".contains(character) {
-                    prefix.append(character)
+                if (65...90).contains(scalar.value) {
+                    prefix.append(Character(String(scalar)))
+                } else if (97...122).contains(scalar.value) {
+                    let uppercasedScalar = UnicodeScalar(scalar.value - 32)!
+                    prefix.append(Character(String(uppercasedScalar)))
                 }
-            } else if character.isNumber {
-                numberSuffix.append(character)
+            } else if (48...57).contains(scalar.value) {
+                numberSuffix.append(Character(String(scalar)))
             }
 
             if prefix.count == 2, numberSuffix.count == 7 {
@@ -234,29 +306,31 @@ class AuthViewModel: ObservableObject {
     }
 
     nonisolated static func isValidMyIDBirthDate(_ value: String) -> Bool {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.count == 10 else { return false }
-
-        let formatter = DateFormatter()
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd"
-        formatter.isLenient = false
-
-        guard let date = formatter.date(from: trimmed) else { return false }
-        return date <= Date()
+        confirmedMyIDBirthDate(from: value) != nil
     }
 
     nonisolated static func isValidMyIDPassData(_ value: String) -> Bool {
-        let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        return normalized.range(of: "^[A-Z]{2}\\d{7}$", options: .regularExpression) != nil
+        let normalized = normalizedPassDataInput(from: value)
+        return normalized.range(of: "^[A-Z]{2}[0-9]{7}$", options: .regularExpression) != nil
+    }
+
+    private nonisolated static func asciiDigits(from rawValue: String, limit: Int) -> String {
+        var result = ""
+        for scalar in rawValue.unicodeScalars where (48...57).contains(scalar.value) {
+            result.append(Character(String(scalar)))
+            if result.count == limit { break }
+        }
+        return result
     }
 
     // MARK: - API Calls
 
     func requestOTP() async {
+        guard !isLoading else { return }
+        let originatingStep = currentStep
+
         guard let fullPhoneNumber else {
-            errorMessage = "Enter a valid phone number."
+            errorMessage = "auth_enter_valid_phone".localized
             return
         }
 
@@ -276,7 +350,7 @@ class AuthViewModel: ObservableObject {
             otpCode = ""
             isLoading = false
             Analytics.track("auth_otp_requested")
-            withAnimation {
+            if originatingStep == 1, currentStep == originatingStep {
                 go(to: 2)
             }
         } catch {
@@ -287,14 +361,17 @@ class AuthViewModel: ObservableObject {
     }
 
     func verifyOTP() async {
+        guard !isLoading else { return }
+        let originatingStep = currentStep
+
         guard let fullPhoneNumber else {
-            errorMessage = "Enter a valid phone number."
+            errorMessage = "auth_enter_valid_phone".localized
             return
         }
 
         let code = otpCode.trimmingCharacters(in: .whitespacesAndNewlines)
         guard code.count == 6 else {
-            errorMessage = "Enter the 6-digit code."
+            errorMessage = "auth_enter_six_digit_code".localized
             return
         }
 
@@ -309,7 +386,7 @@ class AuthViewModel: ObservableObject {
             )
             guard response.data.phoneConfirmed else {
                 isLoading = false
-                errorMessage = "Phone confirmation failed. Try the code again."
+                errorMessage = "auth_phone_confirmation_failed".localized
                 return
             }
             phone = String(response.data.phone.filter(\.isNumber).suffix(9))
@@ -319,7 +396,7 @@ class AuthViewModel: ObservableObject {
             isLoading = false
             Analytics.track("auth_otp_verified")
 
-            withAnimation {
+            if originatingStep == 2, currentStep == originatingStep {
                 go(to: 3)
             }
         } catch {
@@ -330,7 +407,7 @@ class AuthViewModel: ObservableObject {
     }
 
     func loadRequiredLegalDocuments() async {
-        guard requiredLegalDocuments.isEmpty else { return }
+        guard !isLoading, requiredLegalDocuments.isEmpty else { return }
 
         isLoading = true
         errorMessage = nil
@@ -347,12 +424,15 @@ class AuthViewModel: ObservableObject {
     }
 
     func startMyIDSession() async {
+        guard !isLoading else { return }
+        let originatingStep = currentStep
+
         if requiredLegalDocuments.isEmpty {
             await loadRequiredLegalDocuments()
         }
 
         guard acceptedLegalTerms else {
-            errorMessage = "Please accept the required terms to continue."
+            errorMessage = "auth_accept_required_terms".localized
             return
         }
 
@@ -360,27 +440,27 @@ class AuthViewModel: ObservableObject {
               let fullPhoneNumber,
               let phoneConfirmationToken = phoneConfirmationToken?.trimmingCharacters(in: .whitespacesAndNewlines),
               !phoneConfirmationToken.isEmpty else {
-            errorMessage = "Confirm your phone number before starting MyID."
-            withAnimation {
-                go(to: 1)
-            }
+            errorMessage = "auth_confirm_phone_before_myid".localized
+            go(to: 1)
             return
         }
 
-        guard isMyIDBirthDateValid else {
-            errorMessage = "Enter date of birth as YYYY-MM-DD."
+        guard let confirmedBirthDate = Self.confirmedMyIDBirthDate(from: myIDBirthDate) else {
+            errorMessage = "auth_birth_date_format_error".localized
             return
         }
+        myIDBirthDate = confirmedBirthDate
 
-        let normalizedPassData = myIDPassData.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let normalizedPassData = Self.normalizedPassDataInput(from: myIDPassData)
         guard isMyIDPassDataValid else {
-            errorMessage = "Enter passport data as two Latin letters and seven digits, for example AD1234567."
+            errorMessage = "auth_passport_format_error".localized
             return
         }
+        myIDPassData = normalizedPassData
 
         let acceptedDocuments = requiredLegalDocuments.map(\.acceptedRequest)
         guard !acceptedDocuments.isEmpty || requiredLegalDocuments.isEmpty else {
-            errorMessage = "Required legal terms are not loaded."
+            errorMessage = "auth_terms_not_loaded".localized
             return
         }
 
@@ -392,7 +472,7 @@ class AuthViewModel: ObservableObject {
                 acceptedLegalDocuments: acceptedDocuments,
                 phoneNumber: fullPhoneNumber,
                 phoneConfirmationToken: phoneConfirmationToken,
-                birthDate: myIDBirthDate,
+                birthDate: confirmedBirthDate,
                 deviceId: currentDeviceId(),
                 appVersion: currentAppVersion(),
                 locale: currentLocaleCode(),
@@ -404,14 +484,26 @@ class AuthViewModel: ObservableObject {
                 method: "POST",
                 body: request
             )
+            myIDCorrelationId = response.data.correlationId
             myIDVerificationId = response.data.verificationId
             myIDSessionId = response.data.sdk.sessionId
             myIDSDKSession = response.data.sdk
             myIDCode = ""
-            persistPendingMyIDSession()
             isLoading = false
-            Analytics.track("auth_myid_session_created")
-            withAnimation {
+            Analytics.track(
+                "auth_myid_session_created",
+                properties: myIDSDKDiagnosticProperties()
+            )
+
+            if let failure = MyIDSDKSessionPolicy.launchFailure(for: response.data.sdk) {
+                let properties = myIDSDKDiagnosticProperties(reason: failure.rawValue)
+                errorMessage = failure.messageKey.localized
+                Analytics.track("auth_myid_session_rejected", properties: properties)
+                clearCurrentMyIDSession()
+                return
+            }
+
+            if originatingStep == 3, currentStep == originatingStep {
                 go(to: 4)
             }
         } catch {
@@ -422,11 +514,14 @@ class AuthViewModel: ObservableObject {
     }
 
     func completeMyID(appState: AppState) async {
+        guard !isLoading else { return }
+        let originatingStep = currentStep
+
         let code = myIDCode.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !code.isEmpty else { return }
         guard let verificationId = myIDVerificationId?.trimmingCharacters(in: .whitespacesAndNewlines),
               !verificationId.isEmpty else {
-            errorMessage = "Missing MyID verification session. Please start again."
+            errorMessage = "auth_myid_session_missing".localized
             return
         }
 
@@ -440,31 +535,43 @@ class AuthViewModel: ObservableObject {
                 body: MyIDCompleteRequest(code: code)
             )
 
-            tokenStore.saveToken(response.token)
+            guard tokenStore.saveToken(response.token) else {
+                isLoading = false
+                errorMessage = "auth_secure_storage_failed".localized
+                return
+            }
             let user = await refreshedAuthenticatedUser(fallback: response.user)
             let hasName = user.firstName?.isEmpty == false || user.lastName?.isEmpty == false
             let resumeStep = hasName ? 6 : 5
             await MainActor.run {
-                appState.beginOnboardingSession(
+                let didBeginSession = appState.beginOnboardingSession(
                     token: response.token,
                     user: user,
                     resumeStep: resumeStep
                 )
+                if !didBeginSession {
+                    errorMessage = "auth_secure_storage_failed".localized
+                }
+            }
+
+            guard errorMessage == nil else {
+                isLoading = false
+                return
             }
 
             isLoading = false
-            clearPendingMyIDSession()
+            clearSensitiveMyIDState()
             Analytics.track("auth_myid_completed", properties: ["has_name": hasName ? "true" : "false"])
 
             if hasName {
                 fullName = user.fullName
-                withAnimation {
+                if originatingStep == 4, currentStep == originatingStep {
                     go(to: 6)
                 }
                 return
             }
 
-            withAnimation {
+            if originatingStep == 4, currentStep == originatingStep {
                 go(to: 5)
             }
         } catch {
@@ -516,86 +623,71 @@ class AuthViewModel: ObservableObject {
         LocalizationManager.shared.language.rawValue
     }
 
-    private func persistPendingMyIDSession() {
-        guard let verificationId = myIDVerificationId,
-              let sdkSession = myIDSDKSession else {
-            clearPendingMyIDSession()
-            return
-        }
-
-        let session = PendingMyIDAuthSession(
-            verificationId: verificationId,
-            sessionId: myIDSessionId,
-            sdkSession: sdkSession,
-            birthDate: myIDBirthDate,
-            passData: myIDPassData,
-            requiredLegalDocuments: requiredLegalDocuments,
-            acceptedLegalTerms: acceptedLegalTerms,
-            createdAt: Date()
-        )
-
-        guard let data = try? JSONEncoder().encode(session) else { return }
-        defaults.set(data, forKey: Self.pendingMyIDAuthSessionKey)
-    }
-
-    private func restorePendingMyIDSessionIfValid() -> Bool {
-        guard let data = defaults.data(forKey: Self.pendingMyIDAuthSessionKey),
-              let session = try? JSONDecoder().decode(PendingMyIDAuthSession.self, from: data) else {
-            clearPendingMyIDSession()
-            return false
-        }
-
-        guard session.isValid else {
-            clearPendingMyIDSession()
-            return false
-        }
-
-        myIDVerificationId = session.verificationId
-        myIDSessionId = session.sessionId ?? session.sdkSession.sessionId
-        myIDSDKSession = session.sdkSession
-        myIDBirthDate = session.birthDate
-        myIDPassData = session.passData
-        requiredLegalDocuments = session.requiredLegalDocuments
-        acceptedLegalTerms = session.acceptedLegalTerms
-        myIDCode = ""
-        errorMessage = nil
-
-        if currentStep != 4 {
-            navDirection = .forward
-            currentStep = 4
-        }
-
-        return true
-    }
-
-    private func clearPendingMyIDSession() {
-        defaults.removeObject(forKey: Self.pendingMyIDAuthSessionKey)
-    }
-
     private func clearCurrentMyIDSession() {
         myIDCode = ""
         myIDSessionId = nil
         myIDVerificationId = nil
         myIDSDKSession = nil
-        clearPendingMyIDSession()
+        myIDCorrelationId = nil
+    }
+
+    private func myIDSDKDiagnosticProperties(reason: String? = nil, code: Int? = nil) -> [String: String] {
+        let session = myIDSDKSession
+        let environment = MyIDSDKSessionPolicy.normalized(session?.environment)?.lowercased() ?? "missing"
+        let contractStatus = session
+            .flatMap { MyIDSDKSessionPolicy.launchFailure(for: $0) }?
+            .rawValue ?? "ready"
+        var properties = [
+            "contract_status": contractStatus,
+            "has_client_hash": MyIDSDKSessionPolicy.normalized(session?.clientHash) == nil ? "false" : "true",
+            "has_client_hash_id": MyIDSDKSessionPolicy.normalized(session?.clientHashId) == nil ? "false" : "true",
+            "has_session_id": MyIDSDKSessionPolicy.normalized(session?.sessionId) == nil ? "false" : "true",
+            "sdk_environment": environment,
+        ]
+
+        if let reason, !reason.isEmpty {
+            properties["failure_stage"] = reason
+        }
+        if let code {
+            properties["sdk_error_code"] = String(code)
+        }
+        if let correlationId = MyIDSDKSessionPolicy.normalized(myIDCorrelationId) {
+            properties["correlation_id"] = String(correlationId.prefix(128))
+        }
+
+        return properties
+    }
+
+    private func clearSensitiveMyIDState() {
+        clearCurrentMyIDSession()
+        myIDBirthDate = ""
+        myIDPassData = ""
+        phoneConfirmationToken = nil
+        phoneConfirmationExpiresAt = nil
     }
 
     func fetchCurrentUser() async {
         do {
             let user: User = try await apiClient.request(.me)
             await MainActor.run {
-                // Auto-fill fullName if user has first/last name
-                if let firstName = user.firstName, let lastName = user.lastName {
+                if self.fullName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                   let firstName = user.firstName,
+                   let lastName = user.lastName {
                     self.fullName = "\(firstName) \(lastName)".trimmingCharacters(in: .whitespaces)
                 }
             }
         } catch {
+#if DEBUG
             print("Failed to fetch current user: \(error)")
+#endif
             // Don't show error, just keep field empty
         }
     }
     
     func updateProfile(appState: AppState) async {
+        guard !isLoading else { return }
+        let originatingStep = currentStep
+
         let normalizedFullName = fullName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !normalizedFullName.isEmpty else { return }
         
@@ -616,17 +708,22 @@ class AuthViewModel: ObservableObject {
                 appState.markOnboardingStep(6)
             }
             Analytics.track("auth_profile_updated")
-            withAnimation {
+            if originatingStep == 5, currentStep == originatingStep {
                 go(to: 6)
             }
         } catch {
             isLoading = false
             errorMessage = "error_update_profile".localized
+#if DEBUG
             print("Profile update error: \(error)")
+#endif
         }
     }
     
     func skipProfileSetup(appState: AppState) async {
+        guard !isLoading else { return }
+        let originatingStep = currentStep
+
         isLoading = true
         errorMessage = nil
 
@@ -638,13 +735,15 @@ class AuthViewModel: ObservableObject {
                 appState.markOnboardingStep(6)
             }
             Analytics.track("auth_profile_skipped")
-            withAnimation {
+            if originatingStep == 5, currentStep == originatingStep {
                 go(to: 6)
             }
         } catch {
             isLoading = false
             errorMessage = "error_fetch_user".localized
+#if DEBUG
             print("Skip profile error: \(error)")
+#endif
         }
     }
 
@@ -657,7 +756,7 @@ class AuthViewModel: ObservableObject {
         let token = tokenStore.getToken() ?? ""
         guard !token.isEmpty else {
             isLoading = false
-            errorMessage = "Missing auth token. Please verify with MyID again."
+            errorMessage = "auth_token_missing_verify_again".localized
             return
         }
 
@@ -670,29 +769,19 @@ class AuthViewModel: ObservableObject {
             }
 
             isLoading = false
-            appState.login(token: token, user: user)
+            guard appState.login(token: token, user: user) else {
+                isLoading = false
+                errorMessage = "auth_secure_storage_failed".localized
+                return
+            }
             appState.setContactsSyncStatus(synced: didSyncContacts)
             Analytics.track("auth_completed", properties: ["contacts_synced": didSyncContacts ? "true" : "false"])
         } catch {
             isLoading = false
             errorMessage = "failed_complete_signin".localized
+#if DEBUG
             print("Complete auth error: \(error)")
+#endif
         }
-    }
-}
-
-private struct PendingMyIDAuthSession: Codable {
-    let verificationId: String
-    let sessionId: String?
-    let sdkSession: MyIDSDKSession
-    let birthDate: String
-    let passData: String
-    let requiredLegalDocuments: [LegalDocument]
-    let acceptedLegalTerms: Bool
-    let createdAt: Date
-
-    var isValid: Bool {
-        let ttl = TimeInterval(max(sdkSession.expiresInSeconds ?? 600, 60))
-        return Date() < createdAt.addingTimeInterval(ttl)
     }
 }

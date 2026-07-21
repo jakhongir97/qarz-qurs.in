@@ -18,7 +18,6 @@ enum PayMode: String, Codable {
                 break
             }
         }
-
         throw DecodingError.typeMismatch(
             PayMode.self,
             DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Unsupported pay mode value.")
@@ -26,35 +25,12 @@ enum PayMode: String, Codable {
     }
 }
 
-enum SettlementStrategy: String, Codable, CaseIterable, Identifiable {
-    case simplified
-    case pairwise
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .simplified:
-            return "settlement_strategy_simplified".localized
-        case .pairwise:
-            return "settlement_strategy_pairwise".localized
-        }
-    }
-}
-
 enum PaymentChannel: String, Codable {
-    case direct
-    case applePay = "apple_pay"
-    case localRedirect = "local_redirect"
     case cashOffline = "cash_offline"
 }
 
 enum PaymentMethod: String, Codable {
     case cash
-
-    init(channel _: PaymentChannel?) {
-        self = .cash
-    }
 }
 
 enum PayScopeType: String, Codable {
@@ -69,6 +45,18 @@ enum PayScopeType: String, Codable {
                 self = .group
                 return
             case "PAIR":
+                self = .pair
+                return
+            default:
+                break
+            }
+        }
+        if let intValue = try? container.decode(Int.self) {
+            switch intValue {
+            case 1:
+                self = .group
+                return
+            case 2:
                 self = .pair
                 return
             default:
@@ -102,101 +90,6 @@ struct PayTarget: Codable, Hashable {
     }
 }
 
-struct PayPreviewRequest: Encodable {
-    let amount: Int
-    let mode: PayMode
-    let target: PayTarget?
-    let payCurrencyCode: String?
-    let sourceCurrencyCode: String?
-    let settlementStrategy: SettlementStrategy?
-
-    enum CodingKeys: String, CodingKey {
-        case amount, mode, target
-        case payCurrencyCode = "pay_currency_code"
-        case sourceCurrencyCode = "source_currency_code"
-        case settlementStrategy = "settlement_strategy"
-    }
-
-    init(
-        amount: Int,
-        mode: PayMode,
-        target: PayTarget?,
-        payCurrencyCode: String?,
-        sourceCurrencyCode: String?,
-        settlementStrategy: SettlementStrategy? = nil
-    ) {
-        self.amount = amount
-        self.mode = mode
-        self.target = target
-        self.payCurrencyCode = payCurrencyCode
-        self.sourceCurrencyCode = sourceCurrencyCode
-        self.settlementStrategy = settlementStrategy
-    }
-
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encodeMinorUnits(amount, forKey: .amount)
-        try container.encode(mode, forKey: .mode)
-        try container.encodeIfPresent(target, forKey: .target)
-        try container.encodeIfPresent(payCurrencyCode, forKey: .payCurrencyCode)
-        try container.encodeIfPresent(sourceCurrencyCode, forKey: .sourceCurrencyCode)
-        try container.encodeIfPresent(settlementStrategy, forKey: .settlementStrategy)
-    }
-}
-
-struct PayExecuteRequest: Encodable {
-    let amount: Int
-    let mode: PayMode
-    let target: PayTarget?
-    let payCurrencyCode: String?
-    let sourceCurrencyCode: String?
-    let settlementStrategy: SettlementStrategy?
-    let paymentChannel: PaymentChannel?
-    let idempotencyKey: String?
-
-    enum CodingKeys: String, CodingKey {
-        case amount, mode, target
-        case payCurrencyCode = "pay_currency_code"
-        case sourceCurrencyCode = "source_currency_code"
-        case settlementStrategy = "settlement_strategy"
-        case paymentMethod = "payment_method"
-        case paymentChannel = "payment_channel"
-        case idempotencyKey = "idempotency_key"
-    }
-
-    init(
-        amount: Int,
-        mode: PayMode,
-        target: PayTarget?,
-        payCurrencyCode: String?,
-        sourceCurrencyCode: String?,
-        settlementStrategy: SettlementStrategy? = nil,
-        paymentChannel: PaymentChannel? = nil,
-        idempotencyKey: String?
-    ) {
-        self.amount = amount
-        self.mode = mode
-        self.target = target
-        self.payCurrencyCode = payCurrencyCode
-        self.sourceCurrencyCode = sourceCurrencyCode
-        self.settlementStrategy = settlementStrategy
-        self.paymentChannel = paymentChannel
-        self.idempotencyKey = idempotencyKey
-    }
-
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encodeMinorUnits(amount, forKey: .amount)
-        try container.encode(mode, forKey: .mode)
-        try container.encodeIfPresent(target, forKey: .target)
-        try container.encodeIfPresent(payCurrencyCode, forKey: .payCurrencyCode)
-        try container.encodeIfPresent(sourceCurrencyCode, forKey: .sourceCurrencyCode)
-        try container.encodeIfPresent(settlementStrategy, forKey: .settlementStrategy)
-        try container.encode(PaymentMethod(channel: paymentChannel), forKey: .paymentMethod)
-        try container.encodeIfPresent(idempotencyKey, forKey: .idempotencyKey)
-    }
-}
-
 struct UnifiedPayPreviewRequest: Encodable {
     let scopeType: PayScopeType
     let scopeId: Int
@@ -205,7 +98,6 @@ struct UnifiedPayPreviewRequest: Encodable {
     let target: PayTarget?
     let payCurrencyCode: String?
     let sourceCurrencyCode: String?
-    let settlementStrategy: SettlementStrategy?
 
     enum CodingKeys: String, CodingKey {
         case scopeType = "scope_type"
@@ -213,7 +105,6 @@ struct UnifiedPayPreviewRequest: Encodable {
         case amount, mode, target
         case payCurrencyCode = "pay_currency_code"
         case sourceCurrencyCode = "source_currency_code"
-        case settlementStrategy = "settlement_strategy"
     }
 
     init(
@@ -223,8 +114,7 @@ struct UnifiedPayPreviewRequest: Encodable {
         mode: PayMode,
         target: PayTarget?,
         payCurrencyCode: String?,
-        sourceCurrencyCode: String?,
-        settlementStrategy: SettlementStrategy? = nil
+        sourceCurrencyCode: String?
     ) {
         self.scopeType = scopeType
         self.scopeId = scopeId
@@ -233,7 +123,6 @@ struct UnifiedPayPreviewRequest: Encodable {
         self.target = target
         self.payCurrencyCode = payCurrencyCode
         self.sourceCurrencyCode = sourceCurrencyCode
-        self.settlementStrategy = settlementStrategy
     }
 
     func encode(to encoder: Encoder) throws {
@@ -245,13 +134,6 @@ struct UnifiedPayPreviewRequest: Encodable {
         try container.encodeIfPresent(target, forKey: .target)
         try container.encodeIfPresent(payCurrencyCode, forKey: .payCurrencyCode)
         try container.encodeIfPresent(sourceCurrencyCode, forKey: .sourceCurrencyCode)
-        try container.encodeIfPresent(settlementStrategy, forKey: .settlementStrategy)
-
-        if let settlementStrategy,
-           let strategyKey = PaymentCompatibilityCodingKey(stringValue: "strategy") {
-            var compatibilityContainer = encoder.container(keyedBy: PaymentCompatibilityCodingKey.self)
-            try compatibilityContainer.encode(settlementStrategy, forKey: strategyKey)
-        }
     }
 }
 
@@ -263,9 +145,9 @@ struct UnifiedPayExecuteRequest: Encodable {
     let target: PayTarget?
     let payCurrencyCode: String?
     let sourceCurrencyCode: String?
-    let settlementStrategy: SettlementStrategy?
-    let paymentChannel: PaymentChannel?
-    let idempotencyKey: String?
+    let paymentChannel: PaymentChannel
+    let idempotencyKey: String
+    let reviewToken: String
 
     enum CodingKeys: String, CodingKey {
         case scopeType = "scope_type"
@@ -273,10 +155,9 @@ struct UnifiedPayExecuteRequest: Encodable {
         case amount, mode, target
         case payCurrencyCode = "pay_currency_code"
         case sourceCurrencyCode = "source_currency_code"
-        case settlementStrategy = "settlement_strategy"
         case paymentMethod = "payment_method"
-        case paymentChannel = "payment_channel"
         case idempotencyKey = "idempotency_key"
+        case reviewToken = "review_token"
     }
 
     init(
@@ -287,9 +168,9 @@ struct UnifiedPayExecuteRequest: Encodable {
         target: PayTarget?,
         payCurrencyCode: String?,
         sourceCurrencyCode: String?,
-        settlementStrategy: SettlementStrategy? = nil,
-        paymentChannel: PaymentChannel? = nil,
-        idempotencyKey: String?
+        paymentChannel: PaymentChannel,
+        idempotencyKey: String,
+        reviewToken: String
     ) {
         self.scopeType = scopeType
         self.scopeId = scopeId
@@ -298,9 +179,9 @@ struct UnifiedPayExecuteRequest: Encodable {
         self.target = target
         self.payCurrencyCode = payCurrencyCode
         self.sourceCurrencyCode = sourceCurrencyCode
-        self.settlementStrategy = settlementStrategy
         self.paymentChannel = paymentChannel
         self.idempotencyKey = idempotencyKey
+        self.reviewToken = reviewToken
     }
 
     func encode(to encoder: Encoder) throws {
@@ -312,29 +193,11 @@ struct UnifiedPayExecuteRequest: Encodable {
         try container.encodeIfPresent(target, forKey: .target)
         try container.encodeIfPresent(payCurrencyCode, forKey: .payCurrencyCode)
         try container.encodeIfPresent(sourceCurrencyCode, forKey: .sourceCurrencyCode)
-        try container.encodeIfPresent(settlementStrategy, forKey: .settlementStrategy)
-        try container.encode(PaymentMethod(channel: paymentChannel), forKey: .paymentMethod)
-        try container.encodeIfPresent(idempotencyKey, forKey: .idempotencyKey)
-
-        if let settlementStrategy,
-           let strategyKey = PaymentCompatibilityCodingKey(stringValue: "strategy") {
-            var compatibilityContainer = encoder.container(keyedBy: PaymentCompatibilityCodingKey.self)
-            try compatibilityContainer.encode(settlementStrategy, forKey: strategyKey)
+        switch paymentChannel {
+        case .cashOffline:
+            try container.encode(PaymentMethod.cash, forKey: .paymentMethod)
         }
-    }
-}
-
-private struct PaymentCompatibilityCodingKey: CodingKey {
-    let stringValue: String
-    let intValue: Int?
-
-    init?(stringValue: String) {
-        self.stringValue = stringValue
-        intValue = nil
-    }
-
-    init?(intValue: Int) {
-        stringValue = "\(intValue)"
-        self.intValue = intValue
+        try container.encode(idempotencyKey, forKey: .idempotencyKey)
+        try container.encode(reviewToken, forKey: .reviewToken)
     }
 }

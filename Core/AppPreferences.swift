@@ -1,7 +1,6 @@
 import Foundation
 
 enum AppPreferenceKey {
-    static let appTheme = "app_theme"
     static let appAppearance = "app_appearance"
     static let preferredPayCurrencyCode = "preferred_pay_currency_code"
     static let supportedCurrencyCodes = "supported_currency_codes"
@@ -10,7 +9,6 @@ enum AppPreferenceKey {
 }
 
 enum AppPreferenceDefaults {
-    static let appTheme = AppTheme.classic.rawValue
     static let appAppearance = AppAppearance.system.rawValue
     static let preferredPayCurrencyCodeSeed = "USD"
     static let preferredPayCurrencyCodeFallback = "DEFAULT"
@@ -18,12 +16,12 @@ enum AppPreferenceDefaults {
 }
 
 enum AppPreferences {
-    static func bootstrap(defaults: UserDefaults = .standard) {
-        migrateLegacyAppearancePreference(defaults: defaults)
+    private static let legacyPendingMyIDAuthSessionKey = "auth.pending_myid_session"
 
-        if defaults.string(forKey: AppPreferenceKey.appTheme) == nil {
-            defaults.set(AppPreferenceDefaults.appTheme, forKey: AppPreferenceKey.appTheme)
-        }
+    static func bootstrap(defaults: UserDefaults = .standard) {
+        // Pending MyID state contains identity data and SDK credentials. Restart verification after relaunch.
+        defaults.removeObject(forKey: legacyPendingMyIDAuthSessionKey)
+
         if defaults.string(forKey: AppPreferenceKey.appAppearance) == nil {
             defaults.set(AppPreferenceDefaults.appAppearance, forKey: AppPreferenceKey.appAppearance)
         }
@@ -39,16 +37,5 @@ enum AppPreferences {
                 forKey: AppPreferenceKey.supportedCurrencyCodes
             )
         }
-    }
-
-    private static func migrateLegacyAppearancePreference(defaults: UserDefaults) {
-        guard let rawTheme = defaults.string(forKey: AppPreferenceKey.appTheme) else { return }
-        guard AppTheme(rawValue: rawTheme) == nil else { return }
-        guard let legacyAppearance = AppAppearance(rawValue: rawTheme) else { return }
-
-        if defaults.string(forKey: AppPreferenceKey.appAppearance) == nil {
-            defaults.set(legacyAppearance.rawValue, forKey: AppPreferenceKey.appAppearance)
-        }
-        defaults.set(AppPreferenceDefaults.appTheme, forKey: AppPreferenceKey.appTheme)
     }
 }

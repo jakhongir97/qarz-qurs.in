@@ -61,122 +61,104 @@ struct CreateBundleView: View {
             ZStack {
                 ChatBackground()
                 
-                ScrollView {
-                    VStack(spacing: 32) {
-                        // Header Icon
-                        ZStack {
-                            Image(systemName: "square.stack.3d.up.fill")
-                                .font(.system(size: 32, weight: .semibold))
-                                .foregroundStyle(.primary)
-                        }
-                        .frame(width: 80, height: 80)
-                        .chatCardStyle(cornerRadius: 24)
-                        .padding(.top, 40)
-                        
-                        VStack(spacing: 8) {
-                            Text("create_bundle".localized)
-                                .font(.system(size: 28, weight: .bold))
-                                .foregroundStyle(.primary)
-                            
-                            Text("create_bundle_subtitle".localized)
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundStyle(palette.textSecondary)
-                        }
-                        
-                        // Form Inputs
-                        VStack(spacing: 20) {
-                            // Title Input
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: AppSpacing.xxLarge) {
+                        VStack(spacing: AppSpacing.large) {
                             VStack(alignment: .leading, spacing: 8) {
                                 Text("label_title".localized)
-                                    .font(.system(size: 11, weight: .bold))
-                                    .tracking(1.5)
+                                    .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(palette.textSecondary)
                                 
                                 TextField("", text: $title, prompt: Text("placeholder_bundle_title".localized).foregroundColor(palette.textSecondary))
-                                    .font(.system(size: 17, weight: .medium))
+                                    .font(.title3.weight(.semibold))
                                     .foregroundStyle(.primary)
-                                    .padding(18)
+                                    .padding(.horizontal, AppSpacing.medium)
+                                    .frame(minHeight: 64)
                                     .background(palette.surfaceAlt)
-                                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
                                     .overlay(
-                                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                            .stroke(palette.border, lineWidth: 1)
+                                        RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                                            .stroke(palette.border, lineWidth: 0.75)
                                     )
                                     .focused($focusedField, equals: .title)
                             }
                             
-                            // Note Input
                             VStack(alignment: .leading, spacing: 8) {
                                 Text("label_note_optional".localized)
-                                    .font(.system(size: 11, weight: .bold))
-                                    .tracking(1.5)
+                                    .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(palette.textSecondary)
                                 
-                                TextField("", text: $note, prompt: Text("placeholder_note".localized).foregroundColor(palette.textSecondary))
-                                    .font(.system(size: 17, weight: .medium))
+                                TextField(
+                                    "",
+                                    text: $note,
+                                    prompt: Text("placeholder_note".localized).foregroundColor(palette.textSecondary),
+                                    axis: .vertical
+                                )
+                                    .font(.body.weight(.medium))
                                     .foregroundStyle(.primary)
-                                    .padding(18)
+                                    .lineLimit(3...5)
+                                    .padding(AppSpacing.medium)
+                                    .frame(minHeight: 96, alignment: .top)
                                     .background(palette.surfaceAlt)
-                                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
                                     .overlay(
-                                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                            .stroke(palette.border, lineWidth: 1)
+                                        RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                                            .stroke(palette.border, lineWidth: 0.75)
                                     )
                             }
                         }
-                        .padding(18)
-                        .chatCardStyle(cornerRadius: 22)
-                        .padding(.horizontal, 24)
+                        .padding(AppSpacing.xLarge)
+                        .appSurface(cornerRadius: AppRadius.xLarge, shadow: .raised)
 
                         if let error = viewModel.errorMessage, !error.isEmpty {
                             Text(error)
-                                .font(.system(size: 12, weight: .medium))
+                                .font(.subheadline)
                                 .foregroundStyle(AppColors.error)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(14)
-                                .chatCardStyle(cornerRadius: 16)
-                                .padding(.horizontal, 24)
+                                .padding(AppSpacing.medium)
+                                .appSurface(cornerRadius: AppRadius.small, shadow: .subtle)
                         }
-                        
-                        // Create Button
-                        Button {
-                            Task {
-                                if let createdBundle = await viewModel.createBundle(title: title, note: note) {
-                                    onCreated?(createdBundle)
-                                    dismiss()
-                                }
-                            }
-                        } label: {
-                            HStack(spacing: 8) {
-                                if viewModel.isLoading {
-                                    ProgressView()
-                                        .tint(AppColors.background)
-                                } else {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .font(.system(size: 20, weight: .bold))
-                                    
-                                    Text("create_bundle".localized)
-                                        .font(.system(size: 17, weight: .bold))
-                                }
-                            }
-                            .foregroundStyle(AppColors.background)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 56)
-                            .background(AppColors.primary)
-                            .clipShape(RoundedRectangle(cornerRadius: 16))
-                            .opacity(title.isEmpty ? 0.5 : 1.0)
-                        }
-                        .disabled(title.isEmpty || viewModel.isLoading)
-                        .padding(.horizontal, 24)
-                        
-                        Spacer()
                     }
+                    .padding(.horizontal, AppSpacing.large)
+                    .padding(.top, AppSpacing.medium)
+                    .padding(.bottom, AppSpacing.xxLarge)
                 }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Button {
+                    Task {
+                        if let createdBundle = await viewModel.createBundle(title: title, note: note) {
+                            onCreated?(createdBundle)
+                            dismiss()
+                        }
+                    }
+                } label: {
+                    HStack(spacing: AppSpacing.small) {
+                        if viewModel.isLoading {
+                            ProgressView()
+                                .tint(AppColors.onPrimary)
+                        } else {
+                            Text("create_bundle".localized)
+                                .font(.headline.weight(.semibold))
+                                .multilineTextAlignment(.center)
+                                .lineLimit(2)
+                        }
+                    }
+                    .foregroundStyle(AppColors.onPrimary)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: 56)
+                    .padding(.vertical, AppSpacing.xSmall)
+                    .background(AppColors.primary)
+                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
+                    .opacity(title.isEmpty ? 0.5 : 1.0)
+                }
+                .disabled(title.isEmpty || viewModel.isLoading)
+                .padding(.horizontal, AppSpacing.large)
+                .padding(.vertical, AppSpacing.small)
+                .background(AppColors.background)
             }
             .navigationTitle("title_new_bundle".localized)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(.hidden, for: .navigationBar)
-            .toolbarColorScheme(colorScheme, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("cancel".localized) { handleDismiss() }

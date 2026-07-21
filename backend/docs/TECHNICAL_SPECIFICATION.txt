@@ -1,0 +1,572 @@
+Qarz-Qurs Technical Specification
+Version: 2026-04-22
+Scope: MyID Auth/Identity, Debt, Expense, Expense Bundle, Payments, Currency/FX, Realtime Notifications
+
+==================================================
+1) Purpose
+==================================================
+This document defines the backend technical flow, component connections, and data structure
+for Qarz-Qurs debt/expense/bundle/payment lifecycle.
+
+Primary goals:
+0. Verified identity onboarding and login via MyID.
+1. Deterministic settlement logic for pair and group scopes.
+2. Unified payment APIs for preview and execution.
+3. Multi-currency support with conversion based on CBU public FX rates.
+4. Realtime + push notifications for state changes.
+5. Cash/direct payment settlement as the only current payment execution path.
+
+
+==================================================
+2) System Context and Connections
+==================================================
+
+High-level context:
+
++------------------+       HTTPS        +---------------------------+
+| iOS App / Client | <----------------> | Laravel API (Controllers) |
++------------------+                    +---------------------------+
+                                                 |
+                                                 v
+                                      +---------------------------+
+                                      | Domain Actions (Business) |
+                                      +---------------------------+
+                                                 |
+                                                 v
+                                      +---------------------------+
+                                      | PostgreSQL (Core Storage) |
+                                      +---------------------------+
+                                                 |
+             +-----------------------------------+--------------------------------------+
+             |                                                                          |
+             v                                                                          v
++----------------------------+                                             +--------------------------+
+| Realtime Broadcast (Reverb)|                                             | Queue Worker             |
+| private: App.Models.User.* |                                             | Push notifications       |
++----------------------------+                                             +--------------------------+
+             |                                                                          |
+             v                                                                          v
++----------------------------+                                             +--------------------------+
+| Client live UI refresh     |                                             | APNs                    |
++----------------------------+                                             +--------------------------+
+
+
+==================================================
+3) Architectural Structure
+==================================================
+
+Layered structure:
+1. Controllers (`app/Http/Controllers/Api/*`):
+   - Validate/normalize request input.
+   - Delegate to Domain Actions.
+   - Return formatted JSON response.
+2. Domain Actions (`app/Domain/*/Actions/*`):
+   - Core business rules and orchestration.
+   - Transaction boundaries and idempotency.
+3. Models (`app/Domain/*/Models/*`):
+   - Eloquent persistence.
+4. Enums/Support (`app/Domain/*/Enums`, `app/Domain/Shared/Support`):
+   - Statuses, modes, currency conversion, money formatting.
+5. External Gateways (`app/Domain/Notifications/Gateways`):
+   - APNs drivers.
+
+Key orchestration nodes:
+1. `PreviewPayAction` + `PreparePayAmountAction` + `PreviewPayCoreAction`
+2. `ExecutePayAction` + `ExecutePayCoreAction` + `AllocateObligationPaymentCoreAction`
+3. `CurrencyConverter` + `CbuFxRateProvider`
+4. `BroadcastScopeUpdateAction` for realtime/push side effects
+
+
+==================================================
+4) Data Model (Core Tables and Relations)
+==================================================
+
+Main entities:
+1. `users`
+   - Includes identity fields:
+     - `identification_status`
+     - `identification_provider`
+     - `pinfl`
+     - `date_of_birth`
+     - `gender`
+     - `identified_at`
+   - Includes derived totals:
+     - `open_pay_minor`
+     - `open_receive_minor`
+2. `user_identity_verifications`
+3. `groups`, `group_members`
+4. `pairs` (user_min_id, user_max_id)
+5. `expenses`, `expense_participants`
+   - `expenses.period` is optional nullable string metadata, accepted on create and returned on expense create/list/show/finalize/close responses.
+   - `expenses.due_date` is optional nullable date metadata used for overdue buckets and evidence readiness.
+   - `expenses.legalization_requested` is always true for group expenses and configurable for pair expenses.
+6. `debts`, `debt_participants`
+   - `debts.period` is optional nullable string metadata, accepted on create and returned on debt create/list/show/finalize responses.
+   - `debts.due_date` is optional nullable date metadata used for overdue buckets and evidence readiness.
+   - `debts.legalization_requested` is always true for group debts and configurable for pair debts.
+7. `expense_bundles`, `expense_bundle_items`
+8. `obligations`
+9. `obligation_payments`, `obligation_payment_allocations`
+10. `legal_documents`, `legal_document_versions`, `legal_acceptances`
+11. `obligation_acceptance_snapshots`
+12. `obligation_consolidation_proposals`, `obligation_consolidation_items`
+   - Pair-only proposal workflow for replacing selected open obligations with one consolidated obligation.
+   - Stores source obligation ids, original/remaining amounts, original periods, due dates, FX rates, target amount, and acceptance document hash.
+
+Settlement backbone:
+1. Debt/Expense/Bundle finalization creates `obligations`.
+2. Any payment allocates to obligations through `obligation_payment_allocations`.
+3. Object status (`ACTIVE` -> `SETTLED`) is derived from obligation completion.
+
+Relationship sketch:
+
+users --< group_members >-- groups
+users --< pairs (via user_min_id/user_max_id)
+
+groups/pairs --< expenses --< expense_participants
+groups/pairs --< debts ----< debt_participants
+groups --< expense_bundles --< expense_bundle_items >-- expenses
+
+expenses/debts/bundles --(as source_type/source_id)--> obligations
+users --< user_identity_verifications
+users --< legal_acceptances >-- legal_document_versions >-- legal_documents
+user_identity_verifications --< legal_acceptances
+users --< obligation_acceptance_snapshots >-- debts/expenses (source_type/source_id)
+obligation_payments --< obligation_payment_allocations >-- obligations
+pairs --< obligation_consolidation_proposals --< obligation_consolidation_items >-- obligations
+obligation_consolidation_proposals --(as source_type/source_id)--> obligations
+
+
+==================================================
+5) Money and Currency Rules
+==================================================
+
+Storage and API conventions:
+1. API money input/output: decimal string format (`12.55`, `120000.00`).
+2. Internal/DB arithmetic: minor integer units for obligations/payments.
+3. Currency code format: ISO-like 3-letter uppercase enum values.
+
+FX design:
+1. Base default display/pay currency: `config('currency.default_code')` (currently UZS).
+2. FX provider: CBU public JSON.
+3. FX cache: configurable key + TTL.
+4. Fallback:
+   - If CBU unavailable -> static fallback rates from config/env.
+
+CBU source:
+1. `https://cbu.uz/en/arkhiv-kursov-valyut/json/`
+
+Cross-rate logic:
+1. All conversions are computed through rates-to-UZS.
+2. Rate(from->to) = rate_to_uzs(from) / rate_to_uzs(to).
+
+Preview default behavior:
+1. If `pay_currency_code` is omitted, pay preview defaults to app default currency (UZS).
+2. `source_currency_code` is debt/expense obligation currency.
+3. `fx_rate` is returned whenever source/pay currencies differ.
+
+Mixed-currency guard:
+1. If target set contains multiple source currencies, caller must specify `source_currency_code`.
+2. Otherwise preview/execute returns conflict error (`payment.multi_currency_not_supported`).
+
+
+==================================================
+6) Core Business Flows
+==================================================
+
+6.0 Auth / Identity Flow
+------------------------
+Public endpoints:
+1. `POST /api/auth/request-otp`
+2. `POST /api/auth/verify-otp`
+3. `GET /api/legal/required?context=auth`
+4. `POST /api/auth/myid/session`
+5. `POST /api/auth/myid/verifications/{completion_capability}/complete`
+
+Flow:
+1. Client requests a phone OTP for the user's phone number.
+2. Client verifies the phone OTP and receives `phone_confirmation_token`.
+   - Fixed dev/non-production OTP codes must be explicitly configured and phone-allowlisted.
+   - MyID session creation is blocked until this phone confirmation token is provided.
+3. Client fetches and shows the current Qarz-Qurs terms/oferta before starting MyID.
+4. Client requests MyID mobile SDK session with `pass_data`, `birth_date`, required `phone_number`, `phone_confirmation_token`, and accepted legal document code/version/hash.
+   - `pass_data` is the combined passport series and number, for example `AD1234567`.
+   - Do not send `passport_series` and `passport_number` as separate fields.
+5. Backend stores legal acceptances in `legal_acceptances`, tied to the exact verification attempt and the confirmed-phone user.
+6. Client executes MyID SDK flow.
+7. Client posts the one-time SDK `code` using the short-lived opaque completion capability returned as `verification_id`; this value is not a database ID and must not be logged.
+8. Backend exchanges the code with MyID, verifies the result belongs to the bound phone/passport/date/session, and requires `pinfl` in the verified profile.
+9. Backend completes the confirmed-phone user and `user_identity_verifications` record, then returns Sanctum token.
+
+Storage rule:
+1. Store MyID references and verification/profile metadata.
+2. Store accepted legal document version/hash/timestamp/IP/user-agent in `legal_acceptances`.
+3. Do not store client photos by default.
+
+
+6.1 Expense Flow (Pair/Group)
+--------------------------------
+Statuses:
+1. DRAFT (1)
+2. ACTIVE (2)
+3. SETTLED (3)
+4. CLOSED (4)
+
+Flow:
+1. Create expense -> DRAFT.
+2. Finalize expense -> approval state.
+3. Pending participant reads `acceptance_document`.
+4. Accept requires `accepted_obligation_terms=true` and matching `accepted_obligation_document_hash`.
+5. Backend stores `obligation_acceptance_snapshots` and creates obligations only for accepted participants.
+6. Debtors pay via pay endpoints.
+7. After all obligations settled -> expense auto SETTLED.
+8. Optional close endpoint -> CLOSED.
+
+Sequence:
+
+Client -> POST /expenses (create)
+Client -> POST /expenses/{id}/finalize
+Participant -> GET /expenses/{id} and reads `acceptance_document`
+Participant -> POST /expenses/{id}/participant-decision with document hash
+Client -> POST /pay/preview
+Client -> POST /pay with `payment_method=cash`
+System -> create pending cash payment request(s), grouped by receiver
+Receiver -> POST /cash-payment-requests/{id}/confirm
+System -> record confirmed manual cash settlement in ledger
+System -> sync user totals + broadcast
+Client -> GET /expenses/{id} (status SETTLED)
+
+Expense metadata:
+1. `title` is required.
+2. `note` is optional.
+3. `period` is optional nullable string metadata (`max:255`). Omitted `period` is stored and returned as `null`.
+4. `due_date` is optional nullable `YYYY-MM-DD`; responses include overdue bucket metadata.
+5. `paid_by_user_id` is optional and defaults to the creator. When provided, this user is the reimbursement creditor.
+6. `creator_id` means who entered the expense; it does not necessarily mean who paid.
+7. Group expense legalization is always enabled. Pair expense legalization is controlled by the dashboard feature flag `obligations.legalization.pair_required`, with `OBLIGATIONS_PAIR_LEGALIZATION_REQUIRED` as the config default:
+   - `true`: backend stores `legalization_requested=true`; explicit `false` is rejected.
+   - `false`: `legalization_requested` is optional and defaults to `false` when omitted.
+
+
+6.2 Debt Flow (Pair/Group)
+--------------------------
+Debt modes:
+1. COLLECT_ONLY (1)
+2. REPAY_EXACT (2)
+
+Statuses:
+1. DRAFT (1)
+2. ACTIVE (2)
+3. SETTLED (3)
+4. CANCELLED (4)
+
+Debt metadata:
+1. `title` is required.
+2. `note` is optional.
+3. `period` is optional nullable string metadata (`max:255`). Omitted `period` is stored and returned as `null`.
+4. `due_date` is optional nullable `YYYY-MM-DD`; responses include overdue bucket metadata.
+5. Group debt legalization is always enabled. Pair debt legalization is controlled by the dashboard feature flag `obligations.legalization.pair_required`, with `OBLIGATIONS_PAIR_LEGALIZATION_REQUIRED` as the config default:
+   - `true`: backend stores `legalization_requested=true`; explicit `false` is rejected.
+   - `false`: `legalization_requested` is optional and defaults to `false` when omitted.
+
+COLLECT_ONLY flow:
+1. Create debt -> DRAFT.
+2. Finalize debt -> approval state.
+3. Pending participants accept with document hash.
+4. Accepted participants create obligations to borrower.
+5. Participants pay.
+6. Fully paid -> debt SETTLED.
+
+REPAY_EXACT flow:
+1. Create debt -> DRAFT.
+2. Finalize debt -> approval state.
+3. Pending participants accept with document hash.
+4. Accepted participants create collect obligations to borrower.
+5. Collect phase payments complete.
+6. Reverse obligations are created (borrower owes participants exact amounts).
+7. Borrower repays participants.
+8. All reverse obligations settled -> debt SETTLED.
+
+Overdue buckets:
+1. `current`: due today or in the future.
+2. `1_30`: 1-30 days overdue.
+3. `31_60`: 31-60 days overdue; formal notice can be shown.
+4. `61_90`: 61-90 days overdue; final notice/dispute response flow can be shown.
+5. `90_plus`: more than 90 days overdue; evidence package can be recommended.
+6. `unpaid_no_due_date`: unpaid but no due date, so do not call it overdue.
+
+The system never submits anything to court automatically. It only stores evidence and can later generate a creditor-controlled evidence package.
+
+Pair obligation consolidation:
+1. Controlled by `OBLIGATION_CONSOLIDATION_ENABLED`; default is off.
+2. Debtor previews selected/all open pair obligations owed to the counterparty in a target currency.
+3. Preview stores source totals by original currency and converted target total using configured FX rates.
+4. Debtor creates a pending proposal. Creditor can accept or reject.
+5. Reject changes only proposal status; original obligations remain open.
+6. Accept requires the proposal document hash. Original obligations are marked `CLOSED` as replaced, not paid.
+7. Backend creates one new `CONSOLIDATION` obligation in the target currency. Source periods remain stored per proposal item; the new obligation has only a readable period label.
+
+
+6.3 Expense Bundle Flow (Group)
+-------------------------------
+Statuses:
+1. DRAFT (1)
+2. ACTIVE (2)
+3. SETTLED (3)
+
+Flow:
+1. Create bundle -> DRAFT.
+2. Create/finalize child expenses linked to bundle.
+3. Finalize bundle -> aggregate obligations become payable.
+4. Members pay bundle obligations.
+5. All obligations settled -> bundle SETTLED.
+
+Notes:
+1. Bundle may contain mixed-currency expenses.
+2. Payment preview/execution must filter by `source_currency_code` for mixed-currency targets.
+
+
+6.4 Unified Payments (Direct)
+-----------------------------
+Endpoints:
+1. `POST /api/pay/preview`
+2. `POST /api/pay`
+3. Cash confirmation:
+   - `POST /api/cash-payment-requests/{cashPaymentRequest}/confirm`
+   - `POST /api/cash-payment-requests/{cashPaymentRequest}/cancel`
+   - `POST /api/cash-payment-requests/{cashPaymentRequest}/dispute`
+4. Scope-specific:
+   - `POST /api/groups/{group}/pay/preview`
+   - `POST /api/groups/{group}/pay`
+   - `POST /api/pairs/{pair}/pay/preview`
+   - `POST /api/pairs/{pair}/pay`
+
+Modes:
+1. `all`
+2. `target` (requires `target.source_type`, `target.source_id`)
+
+Payment methods:
+1. `cash` only in the current phase.
+
+Cash settlement rule:
+1. `POST /pay` does not settle obligations immediately.
+2. It creates pending receiver-confirmation requests and reserves the selected obligation amounts.
+3. Only receiver confirmation creates `obligation_payments` and `obligation_payment_allocations`.
+4. Payer cancellation or receiver dispute releases the pending request without changing the ledger.
+5. Pending requests expire after `PAYMENTS_CASH_REQUEST_EXPIRES_MINUTES`; expired requests never reserve obligation availability and cannot be confirmed.
+6. Execute endpoints record an external/manual cash settlement in the ledger.
+7. Execute endpoints do not initiate a bank transfer, card charge, Apple Pay payment, payout, or P2P transfer.
+8. Future P2P support must be added as a new explicit payment method after bank integration is contracted.
+
+Idempotency:
+1. Every execute endpoint requires a UUID `idempotency_key`.
+2. A key is unique per payer and is bound to a normalized SHA-256 request fingerprint covering scope, target, payer, sorted receivers, requested/resolved amounts, currencies, mode, strategy, and payment method.
+3. Reusing a key with any different request field returns HTTP 409 with `payment.idempotency_conflict`.
+4. A valid retry returns the immutable original response with `idempotent_replay: true`, even if the cash request later changes state.
+5. Selected obligation rows and their active reservation rows are locked while availability is calculated, so concurrent cash requests cannot reserve the same amount twice.
+6. Run `php artisan cash-payments:expire-stale` manually if needed; the scheduler runs it every five minutes.
+
+Payment allocation strategy:
+1. Open obligations only.
+2. Oldest-first deterministic allocation.
+3. Allocation creates `obligation_payments` + `obligation_payment_allocations`.
+4. Status transitions cascade to source entity where applicable.
+
+
+6.5 Realtime + Push Notifications
+---------------------------------
+Event:
+1. `scope.updated` on private channel `App.Models.User.{id}`
+
+Trigger path:
+1. Domain action changes scope data.
+2. `BroadcastScopeUpdateAction` resolves recipients.
+3. Emits realtime event after DB commit.
+4. Optionally enqueues push job if push driver != null.
+
+Realtime payload includes:
+1. `type`
+2. `scope_type`/`scope_id`
+3. `actor_id`
+4. `entity_type`/`entity_id`
+5. custom `payload`
+
+
+==================================================
+7) API Connection Map (Debt/Expense/Bundle/Payment)
+==================================================
+
+Entity creation/finalization:
+1. Debts:
+   - `POST /api/groups/{group}/debts`
+   - `POST /api/groups/{group}/debts/{debt}/finalize`
+   - `POST /api/pairs/{pair}/debts`
+   - `POST /api/pairs/{pair}/debts/{debt}/finalize`
+   - Optional create field: `period` (`string|null`, max 255). Returned by debt create/list/show/finalize responses.
+   - Optional create field: `due_date` (`YYYY-MM-DD|null`). Returned with overdue bucket metadata.
+   - Pair create field: `legalization_requested` is optional by default. It becomes required through dashboard/config when `obligations.legalization.pair_required` / `OBLIGATIONS_PAIR_LEGALIZATION_REQUIRED=true`.
+2. Expenses:
+   - `POST /api/groups/{group}/expenses`
+   - `POST /api/groups/{group}/expenses/{expense}/finalize`
+   - `POST /api/pairs/{pair}/expenses`
+   - `POST /api/pairs/{pair}/expenses/{expense}/finalize`
+   - Optional create field: `period` (`string|null`, max 255). Returned by expense create/list/show/finalize/close responses.
+   - Optional create field: `due_date` (`YYYY-MM-DD|null`). Returned with overdue bucket metadata.
+   - Pair create field: `legalization_requested` is optional by default. It becomes required through dashboard/config when `obligations.legalization.pair_required` / `OBLIGATIONS_PAIR_LEGALIZATION_REQUIRED=true`.
+3. Bundles:
+   - `POST /api/groups/{group}/expense-bundles`
+   - `POST /api/groups/{group}/expense-bundles/{bundle}/items`
+   - `POST /api/groups/{group}/expense-bundles/{bundle}/finalize`
+
+Read/check:
+1. `/api/groups/{group}/debts/{id}`
+2. `/api/groups/{group}/expenses/{id}`
+3. `/api/groups/{group}/expense-bundles/{id}`
+4. `/api/pairs/{pair}/debts/{id}`
+5. `/api/pairs/{pair}/expenses/{id}`
+
+Payment:
+1. Preview/execute as listed in section 6.4.
+
+Enums:
+1. `GET /api/enums`
+2. Currency enum path: `shared.currency_code`.
+
+
+==================================================
+8) User Balance Totals
+==================================================
+
+Storage:
+1. `user_balance_totals` table (not `users` table)
+2. Keyed by:
+   - `user_id`
+   - `balance_type` (`pay` / `receive`)
+   - `currency_code` (ISO 4217)
+3. Value column:
+   - `amount_minor` (integer minor units)
+
+Computation:
+1. Derived from remaining OPEN obligations.
+2. Stored per original obligation currency.
+3. Converted views are calculated on read.
+4. Synced on obligation create/allocate/settle transitions.
+
+API output:
+1. `GET /api/me` includes:
+   - `balance.selected_currency_code`
+   - `balance.totals_by_view_currency` (`pay`, `receive`, `balance`) mixed/converted view totals (`UZS`, `USD`)
+   - `balance.balances_by_currency` array (per-currency non-mixed totals)
+2. `GET /api/me/balances?type=pay|receive` includes:
+   - `data.totals.selected_currency_code`
+   - `data.totals.totals_by_view_currency` (`pay`, `receive`, `balance`) for selected `type` and filters
+   - `data.totals.balances_by_currency` array for selected `type` and filters (non-mixed)
+   - `data.totals.global_totals_by_view_currency` (`pay`, `receive`, `balance`) without `type` filter
+   - `data.totals.global_balances_by_currency` global non-mixed per-currency totals
+3. Per-currency totals rules:
+   - No cross-currency conversion in `balances_by_currency`.
+   - `balance = receive - pay`.
+   - Positive balance => user should receive.
+   - Negative balance => user should pay.
+   - `UZS` and `USD` are always present in `balances_by_currency` (zero if absent in obligations).
+
+List pagination output:
+1. `GET /api/groups` and `GET /api/pairs` are paginated.
+2. Optional query:
+   - `per_page` (1..100, default 20)
+3. Response shape:
+   - `data`: list
+   - `pagination.current_page`
+   - `pagination.per_page`
+   - `pagination.last_page`
+   - `pagination.total`
+   - `pagination.from`
+   - `pagination.to`
+   - `pagination.has_more_pages`
+4. API does not expose Laravel `links` or page URL fields.
+
+
+==================================================
+9) Configuration and Feature Flags
+==================================================
+
+Payments:
+1. `PAYMENTS_DIRECT_ENABLED` (default `false`; explicitly enable after operational approval)
+2. `PAYMENTS_CASH_REQUEST_EXPIRES_MINUTES` (default `1440`; pending reservation lifetime)
+3. Runtime override: `feature_flags.payments.direct_cash_enabled`
+
+Obligations netting:
+1. `OBLIGATIONS_PAIR_AUTO_NET_ENABLED` (default `true`)
+2. `OBLIGATIONS_GROUP_AUTO_NET_ENABLED` (default `false`, opt-in)
+3. Runtime overrides:
+   - `feature_flags.obligations.netting.pair_same_currency_enabled`
+   - `feature_flags.obligations.netting.group_same_currency_enabled`
+
+Obligation consolidation:
+1. `OBLIGATION_CONSOLIDATION_ENABLED` (default `false`)
+2. Runtime override: `feature_flags.obligations.consolidation.enabled`
+
+Obligations legalization:
+1. `OBLIGATIONS_PAIR_LEGALIZATION_REQUIRED` (default `false`)
+2. Runtime override: `feature_flags.obligations.legalization.pair_required`
+
+Currency:
+1. `CURRENCY_DEFAULT_CODE`
+2. `CURRENCY_FX_PROVIDER`
+3. `CURRENCY_CBU_JSON_URL`
+4. `CURRENCY_FX_TIMEOUT_SECONDS`
+5. `CURRENCY_FX_CACHE_TTL_SECONDS`
+6. `CURRENCY_FX_CACHE_KEY_RATES_TO_UZS`
+7. fallback rates under `config/currency.php`
+
+Push:
+1. `PUSH_DRIVER` (`null` or `apns`)
+2. APNS credentials (`APNS_TOPIC`, `APNS_TEAM_ID`, `APNS_KEY_ID`, `APNS_PRIVATE_KEY`)
+
+Admin operations:
+1. `/admin/login` serves the internal dashboard login page.
+2. `/admin` serves the internal dashboard shell.
+3. `/admin/api/*` endpoints require the admin web session and Spatie permissions.
+4. `/api/admin/*` endpoints remain token-capable for internal tooling and require Sanctum auth plus Spatie permissions.
+5. Admin UI supports `en`, `ru`, and `uz`; select with `?locale=en|ru|uz` or the language picker.
+6. Admin roles are seeded from `config/admin.php`.
+7. `php artisan admin:grant {phone} {role}` grants an admin role after the user exists.
+8. `php artisan admin:password {phone}` sets the dashboard password.
+9. Feature flag and user status changes are audited in `activity_log`.
+
+
+==================================================
+10) E2E Verification Baseline
+==================================================
+
+Reference E2E coverage executed locally:
+1. Debt flows: group/pair, equal/custom, collect_only/repay_exact.
+2. Expense flows: group/pair, equal/custom, settle/close.
+3. Bundle flows: creation, finalize, obligations, payments, settlement.
+4. Payment flows: group/pair/unified preview+execute, all+target.
+5. Currency behavior: default pay currency fallback + FX conversion.
+6. User pay/receive balance APIs.
+
+Expected acceptance:
+1. Every finalized debt/expense/bundle reaches SETTLED exactly at full obligation closure.
+2. Monetary responses are decimal strings.
+3. No cross-currency under/over settlement drift.
+4. Notification side effects do not break settlement transactions.
+
+
+==================================================
+11) iOS Integration Guidance (Short)
+==================================================
+
+For payment screen:
+1. Call preview first.
+2. Show:
+   - source currency amount
+   - pay currency amount
+   - fx_rate (if conversion is present)
+3. Execute using preview-confirmed amount.
+4. Refresh entity + balances + listen to `scope.updated` realtime event.
+
+For enum bootstrap:
+1. Load `GET /api/enums`.
+2. Use `shared.currency_code` for currency picker.

@@ -2,24 +2,15 @@ import SwiftUI
 
 struct ProfileView: View {
     @EnvironmentObject private var appState: AppState
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.dismiss) private var dismiss
-    @AppStorage(AppPreferenceKey.appTheme) private var appThemeRaw = AppPreferenceDefaults.appTheme
     @AppStorage(AppPreferenceKey.appAppearance) private var appAppearanceRaw = AppPreferenceDefaults.appAppearance
     @AppStorage(AppPreferenceKey.preferredPayCurrencyCode)
     private var preferredPayCurrencyCode = AppPreferenceDefaults.preferredPayCurrencyCodeFallback
     @AppStorage(AppPreferenceKey.supportedCurrencyCodes)
     private var supportedCurrencyCodesStorage = AppPreferenceDefaults.supportedCurrencyCodes
 
-    @AppStorage("pref_privacy_mode") private var privacyMode = false
     @AppStorage(AppPreferenceKey.faceIDEnabled) private var faceID = true
     @StateObject private var pushNotificationManager = PushNotificationManager.shared
     @State private var currencyOptions = ProfileCurrencySupport.defaultCurrencyCodes
-    let showsBackButton: Bool
-
-    init(showsBackButton: Bool = false) {
-        self.showsBackButton = showsBackButton
-    }
 
     private var versionString: String {
         ProfileVersionSupport.versionString()
@@ -36,17 +27,6 @@ struct ProfileView: View {
         )
     }
 
-    private var appTheme: AppTheme {
-        AppTheme(rawValue: appThemeRaw) ?? .classic
-    }
-
-    private var appThemeBinding: Binding<AppTheme> {
-        Binding(
-            get: { AppTheme(rawValue: appThemeRaw) ?? .classic },
-            set: { appThemeRaw = $0.rawValue }
-        )
-    }
-
     private var appAppearance: AppAppearance {
         AppAppearance(rawValue: appAppearanceRaw) ?? .system
     }
@@ -58,58 +38,85 @@ struct ProfileView: View {
         )
     }
 
-    var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-        List {
-            ProfileAccountSection(presentation: accountPresentation)
-            ProfileAppearanceSection(
-                appTheme: appTheme,
-                appThemeBinding: appThemeBinding,
-                appAppearance: appAppearance,
-                appAppearanceBinding: appAppearanceBinding,
-                languageBinding: languageBinding
-            )
-            ProfilePaymentCurrencySection(
-                currencyOptions: currencyOptions,
-                preferredPayCurrencyCode: $preferredPayCurrencyCode
-            )
-            ProfilePreferencesSection(
-                pushPreferenceEnabled: pushNotificationManager.isPushPreferenceEnabled,
-                setPushPreference: setPushPreference,
-                privacyMode: $privacyMode
-            )
-            ProfileSecuritySection(faceID: $faceID)
+    private var pushPreferenceBinding: Binding<Bool> {
+        Binding(
+            get: { pushNotificationManager.isPushPreferenceEnabled },
+            set: setPushPreference
+        )
+    }
 
-            ProfileActionsSection(logout: logout, deleteAccount: deleteAccount)
-            ProfileVersionSection(versionString: versionString)
-        }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .background(palette.background)
-        .listRowBackground(palette.surface)
-        .listSectionSeparatorTint(palette.border)
-        .listRowSeparatorTint(palette.border)
-        .navigationTitle("profile_title".localized)
-        .navigationBarTitleDisplayMode(.large)
-        .navigationBarBackButtonHidden(showsBackButton)
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(colorScheme, for: .navigationBar)
-        .toolbar {
-            if showsBackButton {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button {
-                        dismiss()
-                    } label: {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(palette.textSecondary)
-                            .appToolbarGlassIconStyle()
+    var body: some View {
+        ZStack {
+            ChatBackground()
+
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: AppSpacing.xxLarge) {
+                    ProfileAccountSection(presentation: accountPresentation)
+
+                    VStack(alignment: .leading, spacing: AppSpacing.medium) {
+                        Text("section_preferences".localized)
+                            .font(.title3.bold())
+
+                        VStack(spacing: 0) {
+                            ProfileAppearanceSection(
+                                appAppearance: appAppearance,
+                                appAppearanceBinding: appAppearanceBinding,
+                                languageBinding: languageBinding
+                            )
+
+                            Divider()
+
+                            ProfilePaymentCurrencySection(
+                                currencyOptions: currencyOptions,
+                                preferredPayCurrencyCode: $preferredPayCurrencyCode
+                            )
+
+                            Divider()
+
+                            ProfilePreferencesSection(
+                                pushPreferenceEnabled: pushPreferenceBinding
+                            )
+                        }
+                        .padding(.horizontal, AppSpacing.large)
+                        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("back".localized)
+
+                    VStack(alignment: .leading, spacing: AppSpacing.medium) {
+                        Text("section_security".localized)
+                            .font(.title3.bold())
+
+                        ProfileSecuritySection(faceID: $faceID)
+                            .padding(.horizontal, AppSpacing.large)
+                            .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+                    }
+
+                    VStack(alignment: .leading, spacing: AppSpacing.medium) {
+                        Text("section_legal_privacy".localized)
+                            .font(.title3.bold())
+
+                        ProfileLegalSection()
+                            .padding(.horizontal, AppSpacing.large)
+                            .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+                    }
+
+                    VStack(alignment: .leading, spacing: AppSpacing.medium) {
+                        Text("section_actions".localized)
+                            .font(.title3.bold())
+
+                        ProfileActionsSection(logout: logout, deleteAccount: deleteAccount)
+                            .padding(.horizontal, AppSpacing.large)
+                            .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+                    }
+
+                    ProfileVersionSection(versionString: versionString)
                 }
+                .padding(.horizontal, 20)
+                .padding(.top, AppSpacing.medium)
+                .padding(.bottom, AppSpacing.xxLarge)
             }
         }
+        .navigationTitle("profile_title".localized)
+        .navigationBarTitleDisplayMode(.large)
         .task {
             applyStoredPreferences()
         }

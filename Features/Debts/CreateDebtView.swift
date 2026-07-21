@@ -121,13 +121,12 @@ struct CreateDebtView: View {
                 ChatBackground()
 
                 ScrollView(showsIndicators: false) {
-                    VStack(spacing: 16) {
-                        CreateDebtHeroSection(palette: palette)
-
+                    VStack(spacing: AppSpacing.xxLarge) {
                         CreateDebtFormSection(
                             draft: $draft,
                             palette: palette,
                             currencyOptions: currencyOptions,
+                            totalAmountPreviewText: totalAmountPreviewText,
                             focusedField: $focusedField
                         ) {
                             showMemberSelection = true
@@ -142,32 +141,18 @@ struct CreateDebtView: View {
                             )
                         }
 
-                        if let totalAmountPreviewText {
-                            HStack {
-                                Text("total_amount".localized)
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(palette.textSecondary)
-                                Spacer()
-                                Text(totalAmountPreviewText)
-                                    .font(.system(size: 15, weight: .bold))
-                                    .foregroundStyle(.primary)
-                            }
-                            .padding(14)
-                            .chatCardStyle(cornerRadius: 16)
-                        }
-
                         if let error = viewModel.errorMessage, !error.isEmpty {
                             Text(error)
-                                .font(.system(size: 12, weight: .medium))
+                                .font(.subheadline)
                                 .foregroundStyle(AppColors.error)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(14)
-                                .chatCardStyle(cornerRadius: 16)
+                                .padding(AppSpacing.medium)
+                                .appSurface(cornerRadius: AppRadius.small, shadow: .subtle)
                         }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 14)
-                    .padding(.bottom, 100)
+                    .padding(.horizontal, AppSpacing.large)
+                    .padding(.top, AppSpacing.medium)
+                    .padding(.bottom, AppSpacing.xxLarge)
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -197,35 +182,29 @@ struct CreateDebtView: View {
                     HStack(spacing: 8) {
                         if viewModel.isLoading {
                             ProgressView()
-                                .tint(AppColors.background)
+                                .tint(AppColors.onPrimary)
                         } else {
-                            Image(systemName: "checkmark.circle.fill")
-                                .font(.system(size: 15, weight: .bold))
                             Text("create_debt_button".localized)
-                                .font(.system(size: 16, weight: .bold))
+                                .font(.headline.weight(.semibold))
+                                .multilineTextAlignment(.center)
+                                .lineLimit(2)
                         }
                     }
-                    .foregroundStyle(AppColors.background)
+                    .foregroundStyle(AppColors.onPrimary)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 50)
-                    .background(
-                        LinearGradient(
-                            colors: [AppColors.primary, AppColors.primary],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .frame(minHeight: 56)
+                    .padding(.vertical, AppSpacing.xSmall)
+                    .background(AppColors.primary)
+                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
                 }
                 .disabled(!isFormValid || viewModel.isLoading)
                 .opacity(isFormValid ? 1 : 0.55)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
+                .padding(.horizontal, AppSpacing.large)
+                .padding(.vertical, AppSpacing.small)
+                .background(AppColors.background)
             }
             .navigationTitle("new_debt_title".localized)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(.hidden, for: .navigationBar)
-            .toolbarColorScheme(colorScheme, for: .navigationBar)
             .scrollDismissesKeyboard(.interactively)
             .sheet(isPresented: $showMemberSelection) {
                 SelectLendersView(

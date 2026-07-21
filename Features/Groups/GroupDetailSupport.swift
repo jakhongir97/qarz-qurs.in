@@ -11,17 +11,26 @@ struct GroupProfileSnapshot {
     let expenseCount: Int
     let openDebtsCount: Int
     let bundleCount: Int
-    let totalSpendMinorUnits: Int
-    let netAmountMinorUnits: Int
+    let totalSpendByCurrency: [String: Int]
+    let netByCurrency: [String: Int]
 
     var totalSpendText: String {
-        MoneyCodec.currencyString(fromMinorUnits: totalSpendMinorUnits)
+        Self.currencySummary(totalSpendByCurrency)
     }
 
     var netText: String {
-        netAmountMinorUnits == 0
-            ? "label_settled".localized
-            : MoneyCodec.currencyString(fromMinorUnits: abs(netAmountMinorUnits))
+        MoneyChatBalanceSupport.byCurrencySummaryText(netByCurrency: netByCurrency)
+            ?? "label_settled".localized
+    }
+
+    var netTone: MoneyChatContextTone {
+        if netByCurrency.values.contains(where: { $0 < 0 }) {
+            return .caution
+        }
+        if netByCurrency.values.contains(where: { $0 > 0 }) {
+            return .positive
+        }
+        return .neutral
     }
 
     static func make(
@@ -35,6 +44,30 @@ struct GroupProfileSnapshot {
         let description = normalizedText(group?.description) ?? "no_description".localized
         let takes = max(group?.currentUserTakesSum ?? group?.currentUserObligations?.takes ?? 0, 0)
         let owes = max(group?.currentUserOwesSum ?? group?.currentUserObligations?.owes ?? 0, 0)
+        var totalSpendByCurrency: [String: Int] = [:]
+        for expense in expenses {
+            let code = MoneyCodec.normalizedCurrencyCode(expense.currencyCode) ?? "UZS"
+            totalSpendByCurrency[code, default: 0] += expense.totalPaid
+        }
+        if totalSpendByCurrency.isEmpty {
+            totalSpendByCurrency["UZS"] = 0
+        }
+
+        let takesByCurrency = group?.currentUserTakesByCurrency
+            ?? group?.currentUserObligations?.takesByCurrency
+            ?? [:]
+        let owesByCurrency = group?.currentUserOwesByCurrency
+            ?? group?.currentUserObligations?.owesByCurrency
+            ?? [:]
+        let hasCurrencyBreakdown = !takesByCurrency.isEmpty || !owesByCurrency.isEmpty
+        var netByCurrency = MoneyChatBalanceSupport.netByCurrency(
+            takesByCurrency: takesByCurrency,
+            owesByCurrency: owesByCurrency
+        )
+        if !hasCurrencyBreakdown, netByCurrency.isEmpty, takes != owes {
+            let code = MoneyCodec.normalizedCurrencyCode(group?.currentUserObligations?.currencyCode) ?? "UZS"
+            netByCurrency[code] = takes - owes
+        }
 
         return GroupProfileSnapshot(
             title: title,
@@ -47,9 +80,18 @@ struct GroupProfileSnapshot {
             expenseCount: expenses.count,
             openDebtsCount: debts.filter { $0.status == .draft || $0.status == .active }.count,
             bundleCount: bundles.count,
-            totalSpendMinorUnits: expenses.reduce(0) { $0 + $1.totalPaid },
-            netAmountMinorUnits: takes - owes
+            totalSpendByCurrency: totalSpendByCurrency,
+            netByCurrency: netByCurrency
         )
+    }
+
+    private static func currencySummary(_ amountsByCurrency: [String: Int]) -> String {
+        amountsByCurrency
+            .sorted { lhs, rhs in CurrencyDisplaySupport.codeSort(lhs.key, rhs.key) }
+            .map { code, amount in
+                MoneyCodec.currencyString(fromMinorUnits: amount, code: code)
+            }
+            .joined(separator: " + ")
     }
 
     private static func normalizedText(_ value: String?) -> String? {
@@ -86,15 +128,13 @@ struct GroupProfileSnapshot {
 struct GroupMemberPresentation {
     let displayName: String
     let initials: String
-    let userIdText: String
     let roleText: String
     let statusText: String
 
     init(member: GroupMember) {
-        let displayName = member.resolvedFullName ?? String(format: "label_user_id".localized, member.userId)
+        let displayName = member.resolvedFullName ?? "member".localized
         self.displayName = displayName
         initials = Self.initials(from: displayName)
-        userIdText = String(format: "label_user_id".localized, member.userId)
         roleText = member.role.title
         statusText = Self.statusText(for: member.status)
     }

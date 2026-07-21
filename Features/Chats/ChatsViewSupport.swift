@@ -3,6 +3,27 @@ import SwiftUI
 struct ChatListSummary {
     let text: String
     let color: Color
+    let polarity: ChatsBalancePolarity
+}
+
+enum ChatsBalancePolarity {
+    case receivable
+    case payable
+    case mixed
+    case settled
+
+    var systemImage: String {
+        switch self {
+        case .receivable:
+            return "arrow.down.left.circle.fill"
+        case .payable:
+            return "arrow.up.right.circle.fill"
+        case .mixed:
+            return "arrow.left.arrow.right.circle.fill"
+        case .settled:
+            return "checkmark.circle"
+        }
+    }
 }
 
 struct ChatNavigationTarget: Identifiable, Hashable {
@@ -25,6 +46,7 @@ struct ChatsConversationRowItem: Identifiable {
     let typeLabel: String
     let typeIcon: String
     let typeColor: Color
+    let balancePolarity: ChatsBalancePolarity
 }
 
 enum ChatsListSupport {
@@ -47,7 +69,8 @@ enum ChatsListSupport {
             subtitleColor: summary.color,
             typeLabel: "type_pair".localized,
             typeIcon: "person",
-            typeColor: AppColors.pairAccent
+            typeColor: AppColors.pairAccent,
+            balancePolarity: summary.polarity
         )
     }
 
@@ -65,7 +88,8 @@ enum ChatsListSupport {
             subtitleColor: summary.color,
             typeLabel: "type_group".localized,
             typeIcon: "person.3",
-            typeColor: AppColors.groupAccent
+            typeColor: AppColors.groupAccent,
+            balancePolarity: summary.polarity
         )
     }
 
@@ -113,10 +137,14 @@ enum ChatsListSupport {
 
         let fallback = ChatListSummary(
             text: "chat_default_description".localized,
-            color: .secondary
+            color: .secondary,
+            polarity: .settled
         )
         guard let balance = pairBalance(for: pair, cachedBalance: cachedBalance) else { return fallback }
-        return summaryFromBalance(balance)
+        return summaryFromBalance(
+            balance,
+            currencyCode: pair.currentUserObligations?.currencyCode
+        )
     }
 
     private static func groupSummary(
@@ -132,10 +160,14 @@ enum ChatsListSupport {
 
         let fallback = ChatListSummary(
             text: group.description ?? "chat_default_description".localized,
-            color: .secondary
+            color: .secondary,
+            polarity: .settled
         )
         guard let balance = groupBalance(for: group, cachedBalance: cachedBalance) else { return fallback }
-        return summaryFromBalance(balance)
+        return summaryFromBalance(
+            balance,
+            currencyCode: group.currentUserObligations?.currencyCode
+        )
     }
 
     private static func pairBalance(
@@ -166,21 +198,32 @@ enum ChatsListSupport {
         return (max(owes ?? 0, 0), max(gets ?? 0, 0))
     }
 
-    private static func summaryFromBalance(_ balance: (owes: Int, gets: Int)) -> ChatListSummary {
+    private static func summaryFromBalance(
+        _ balance: (owes: Int, gets: Int),
+        currencyCode: String?
+    ) -> ChatListSummary {
         let net = balance.gets - balance.owes
         if net > 0 {
             return ChatListSummary(
-                text: String(format: "you_get_format".localized, formatMinorCurrency(net)),
-                color: AppColors.moneyPositive
+                text: String(
+                    format: "you_get_format".localized,
+                    formatMinorCurrency(net, currencyCode: currencyCode)
+                ),
+                color: AppColors.moneyPositive,
+                polarity: .receivable
             )
         }
         if net < 0 {
             return ChatListSummary(
-                text: String(format: "you_owe".localized, formatMinorCurrency(-net)),
-                color: AppColors.moneyNegative
+                text: String(
+                    format: "you_owe".localized,
+                    formatMinorCurrency(-net, currencyCode: currencyCode)
+                ),
+                color: AppColors.moneyNegative,
+                polarity: .payable
             )
         }
-        return ChatListSummary(text: "settled".localized, color: .secondary)
+        return ChatListSummary(text: "settled".localized, color: .secondary, polarity: .settled)
     }
 
     private static func summaryByCurrency(
@@ -196,7 +239,7 @@ enum ChatsListSupport {
             owesByCurrency: owes
         )
         guard !netByCurrency.isEmpty else {
-            return ChatListSummary(text: "settled".localized, color: .secondary)
+            return ChatListSummary(text: "settled".localized, color: .secondary, polarity: .settled)
         }
 
         let positives = netByCurrency.filter { $0.value > 0 }
@@ -205,14 +248,16 @@ enum ChatsListSupport {
         if negatives.isEmpty {
             return ChatListSummary(
                 text: String(format: "you_get_format".localized, unsignedCurrencySummary(from: positives)),
-                color: AppColors.moneyPositive
+                color: AppColors.moneyPositive,
+                polarity: .receivable
             )
         }
 
         if positives.isEmpty {
             return ChatListSummary(
                 text: String(format: "you_owe".localized, unsignedCurrencySummary(from: negatives)),
-                color: AppColors.moneyNegative
+                color: AppColors.moneyNegative,
+                polarity: .payable
             )
         }
 
@@ -227,7 +272,8 @@ enum ChatsListSupport {
 
         return ChatListSummary(
             text: "\(oweText) • \(getText)",
-            color: AppColors.moneyNegative
+            color: AppColors.moneyNegative,
+            polarity: .mixed
         )
     }
 
@@ -242,8 +288,11 @@ enum ChatsListSupport {
             .joined(separator: " + ")
     }
 
-    private static func formatMinorCurrency(_ minorAmount: Int) -> String {
-        MoneyCodec.currencyString(fromMinorUnits: minorAmount)
+    private static func formatMinorCurrency(_ minorAmount: Int, currencyCode: String?) -> String {
+        MoneyCodec.currencyString(
+            fromMinorUnits: minorAmount,
+            code: MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS"
+        )
     }
 
     private static func hasUnsettledCurrencyBalance(

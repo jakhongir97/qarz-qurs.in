@@ -39,8 +39,6 @@ struct EditNameView: View {
         .listRowSeparatorTint(palette.border)
         .navigationTitle("edit_name_title".localized)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(colorScheme, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button {

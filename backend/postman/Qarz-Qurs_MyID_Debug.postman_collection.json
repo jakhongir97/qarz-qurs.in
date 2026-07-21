@@ -1,0 +1,701 @@
+{
+  "info": {
+    "_postman_id": "9d0ed6bd-37f3-4ff1-b242-266b9db88632",
+    "name": "Qarz-Qurs MyID Debug",
+    "description": "Debug collection for direct MyID SDK API calls and Qarz-Qurs backend MyID flow. Uses the MyID SDK primary request variant with passport series and number: pass_data.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. MyID Direct API",
+      "description": "Calls MyID itself. After creating a session, open the MyID mobile SDK with the returned session_id. When SDK returns code, paste it into the myid_code collection variable and run Get SDK Data.",
+      "item": [
+        {
+          "name": "01 Get Access Token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"client_id\": \"{{myid_client_id}}\",\n  \"client_secret\": \"{{myid_client_secret}}\"\n}"
+            },
+            "url": {
+              "raw": "{{myid_base_url}}/api/v1/auth/clients/access-token",
+              "host": [
+                "{{myid_base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "clients",
+                "access-token"
+              ]
+            },
+            "description": "Pass MyID client_id and client_secret from your MyID cabinet/contract. Saves myid_access_token."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('MyID token response is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const json = pm.response.json();",
+                  "if (json.access_token) {",
+                  "  pm.collectionVariables.set('myid_access_token', json.access_token);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 Create SDK Session - Passport Series/Number",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('MyID session response is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const json = pm.response.json();",
+                  "if (json.session_id) {",
+                  "  pm.collectionVariables.set('myid_session_id', json.session_id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{myid_access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone_number\": \"{{phone_number}}\",\n  \"birth_date\": \"{{birth_date}}\",\n  \"is_resident\": {{is_resident}},\n  \"pass_data\": \"{{pass_data}}\",\n  \"threshold\": {{threshold}}\n}"
+            },
+            "url": {
+              "raw": "{{myid_base_url}}/api/v2/sdk/sessions",
+              "host": [
+                "{{myid_base_url}}"
+              ],
+              "path": [
+                "api",
+                "v2",
+                "sdk",
+                "sessions"
+              ]
+            },
+            "description": "This is the MyID docs variant: 'С серией и номером паспорта'. Send pass_data as combined passport series and number, for example AD1234567."
+          }
+        },
+        {
+          "name": "03 Get SDK Data By Code",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{myid_access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{myid_base_url}}/api/v1/sdk/data?code={{myid_code}}",
+              "host": [
+                "{{myid_base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "sdk",
+                "data"
+              ],
+              "query": [
+                {
+                  "key": "code",
+                  "value": "{{myid_code}}"
+                }
+              ]
+            },
+            "description": "Paste the one-time code returned by the MyID mobile SDK into myid_code. Code expires quickly and can be used once."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('MyID data response is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const json = pm.response.json();",
+                  "const data = json.data || {};",
+                  "if (data.job_id) pm.collectionVariables.set('myid_job_id', data.job_id);",
+                  "if (data.comparison_value !== undefined) pm.collectionVariables.set('myid_comparison_value', String(data.comparison_value));",
+                  "if (data.pass_data) pm.collectionVariables.set('myid_response_pass_data', data.pass_data);",
+                  "if (json.reuid) pm.collectionVariables.set('myid_reuid', json.reuid);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 Restore SDK Session Status",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{myid_access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{myid_base_url}}/api/v1/sdk/sessions/{{myid_session_id}}",
+              "host": [
+                "{{myid_base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "sdk",
+                "sessions",
+                "{{myid_session_id}}"
+              ]
+            },
+            "description": "Use only if SDK code was lost. MyID docs say session status is useful after waiting about 10 minutes."
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Qarz-Qurs Backend Flow With MyID",
+      "description": "Calls our backend. First confirms phone with OTP, then fetches legal terms, creates the MyID session, and completes auth using the code returned by the mobile SDK.",
+      "item": [
+        {
+          "name": "01 Request Phone OTP",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Phone OTP request response is 201', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "const json = pm.response.json();",
+                  "if (json.data?.phone) pm.collectionVariables.set('phone_number', json.data.phone);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"{{phone_number}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{app_base_url}}/api/auth/request-otp",
+              "host": [
+                "{{app_base_url}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "request-otp"
+              ]
+            },
+            "description": "Requests phone confirmation OTP. Fixed dev codes require backend configuration and an explicit phone allowlist."
+          },
+          "response": []
+        },
+        {
+          "name": "02 Verify Phone OTP",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Phone OTP verify response is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const json = pm.response.json();",
+                  "if (json.data?.phone_confirmation_token) pm.collectionVariables.set('phone_confirmation_token', json.data.phone_confirmation_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"{{phone_number}}\",\n  \"code\": \"{{otp_code}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{app_base_url}}/api/auth/verify-otp",
+              "host": [
+                "{{app_base_url}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "verify-otp"
+              ]
+            },
+            "description": "Verifies phone OTP and saves phone_confirmation_token for backend MyID session creation."
+          },
+          "response": []
+        },
+        {
+          "name": "03 Get Required Auth Legal Docs",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{correlation_id}}"
+              },
+              {
+                "key": "X-App-Version",
+                "value": "{{app_version}}"
+              },
+              {
+                "key": "X-Platform",
+                "value": "{{platform}}"
+              },
+              {
+                "key": "X-Device-ID",
+                "value": "{{device_id}}"
+              }
+            ],
+            "url": {
+              "raw": "{{app_base_url}}/api/legal/required?context=auth",
+              "host": [
+                "{{app_base_url}}"
+              ],
+              "path": [
+                "api",
+                "legal",
+                "required"
+              ],
+              "query": [
+                {
+                  "key": "context",
+                  "value": "auth"
+                }
+              ]
+            },
+            "description": "Saves the current legal document code/version/content_hash for the create-session request."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Legal docs response is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const json = pm.response.json();",
+                  "const doc = json.data?.required_documents?.[0];",
+                  "if (doc) {",
+                  "  pm.collectionVariables.set('terms_code', doc.code);",
+                  "  pm.collectionVariables.set('terms_version', doc.version);",
+                  "  pm.collectionVariables.set('terms_content_hash', doc.content_hash);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 Create Backend MyID Session",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{correlation_id}}"
+              },
+              {
+                "key": "X-App-Version",
+                "value": "{{app_version}}"
+              },
+              {
+                "key": "X-Platform",
+                "value": "{{platform}}"
+              },
+              {
+                "key": "X-Device-ID",
+                "value": "{{device_id}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pass_data\": \"{{pass_data}}\",\n  \"birth_date\": \"{{birth_date}}\",\n  \"phone_number\": \"{{phone_number}}\",\n  \"accepted_legal_documents\": [\n    {\n      \"code\": \"{{terms_code}}\",\n      \"version\": \"{{terms_version}}\",\n      \"content_hash\": \"{{terms_content_hash}}\"\n    }\n  ],\n  \"device_id\": \"{{device_id}}\",\n  \"app_version\": \"{{app_version}}\",\n  \"locale\": \"{{locale}}\",\n  \"phone_confirmation_token\": \"{{phone_confirmation_token}}\"\n}"
+            },
+            "url": {
+              "raw": "{{app_base_url}}/api/auth/myid/session",
+              "host": [
+                "{{app_base_url}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "myid",
+                "session"
+              ]
+            },
+            "description": "Requires prior phone OTP verification. Our backend forwards pass_data and the confirmed phone number to MyID session creation and returns data.sdk.session_id for the mobile SDK."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Backend MyID session response is 201', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "const json = pm.response.json();",
+                  "const data = json.data || {};",
+                  "if (data.correlation_id) pm.collectionVariables.set('our_correlation_id', data.correlation_id);",
+                  "if (data.verification_id) pm.collectionVariables.set('our_verification_id', data.verification_id);",
+                  "if (data.sdk?.session_id) pm.collectionVariables.set('our_sdk_session_id', data.sdk.session_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05 Complete Backend MyID Verification",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{our_correlation_id}}"
+              },
+              {
+                "key": "X-App-Version",
+                "value": "{{app_version}}"
+              },
+              {
+                "key": "X-Platform",
+                "value": "{{platform}}"
+              },
+              {
+                "key": "X-Device-ID",
+                "value": "{{device_id}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{myid_code}}\"\n}"
+            },
+            "url": {
+              "raw": "{{app_base_url}}/api/auth/myid/verifications/{{our_verification_id}}/complete",
+              "host": [
+                "{{app_base_url}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "myid",
+                "verifications",
+                "{{our_verification_id}}",
+                "complete"
+              ]
+            },
+            "description": "Paste the one-time code returned by the MyID mobile SDK into myid_code. Saves the returned Qarz-Qurs API token when verification succeeds."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Backend complete response is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const json = pm.response.json();",
+                  "if (json.token) pm.collectionVariables.set('api_token', json.token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06 Get Me After MyID Login",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{api_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{our_correlation_id}}"
+              },
+              {
+                "key": "X-App-Version",
+                "value": "{{app_version}}"
+              },
+              {
+                "key": "X-Platform",
+                "value": "{{platform}}"
+              },
+              {
+                "key": "X-Device-ID",
+                "value": "{{device_id}}"
+              }
+            ],
+            "url": {
+              "raw": "{{app_base_url}}/api/me",
+              "host": [
+                "{{app_base_url}}"
+              ],
+              "path": [
+                "api",
+                "me"
+              ]
+            },
+            "description": "Validates that our backend issued a token and the user is identified."
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "myid_base_url",
+      "value": "https://api.devmyid.uz",
+      "type": "string"
+    },
+    {
+      "key": "app_base_url",
+      "value": "https://dev.qarz-qurs.uz",
+      "type": "string"
+    },
+    {
+      "key": "myid_client_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "myid_client_secret",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "pass_data",
+      "value": "AD1234567",
+      "type": "string"
+    },
+    {
+      "key": "birth_date",
+      "value": "2000-02-01",
+      "type": "string"
+    },
+    {
+      "key": "phone_number",
+      "value": "998901234567",
+      "type": "string"
+    },
+    {
+      "key": "is_resident",
+      "value": "true",
+      "type": "string"
+    },
+    {
+      "key": "threshold",
+      "value": "0.8",
+      "type": "string"
+    },
+    {
+      "key": "correlation_id",
+      "value": "myid-debug-001",
+      "type": "string"
+    },
+    {
+      "key": "app_version",
+      "value": "1.0.0",
+      "type": "string"
+    },
+    {
+      "key": "platform",
+      "value": "ios",
+      "type": "string"
+    },
+    {
+      "key": "device_id",
+      "value": "postman-device-001",
+      "type": "string"
+    },
+    {
+      "key": "locale",
+      "value": "uz",
+      "type": "string"
+    },
+    {
+      "key": "terms_code",
+      "value": "qarz_qurs_terms",
+      "type": "string"
+    },
+    {
+      "key": "terms_version",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "terms_content_hash",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "myid_access_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "myid_session_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "myid_code",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "myid_job_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "myid_reuid",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "myid_comparison_value",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "myid_response_pass_data",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "our_correlation_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "our_verification_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "our_sdk_session_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "api_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "otp_code",
+      "value": "111111",
+      "type": "string"
+    },
+    {
+      "key": "phone_confirmation_token",
+      "value": "",
+      "type": "string"
+    }
+  ]
+}

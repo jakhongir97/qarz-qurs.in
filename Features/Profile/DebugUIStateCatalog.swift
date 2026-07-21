@@ -10,6 +10,11 @@ enum DebugUIStateRoute: String, CaseIterable, Identifiable {
     case authOTPEmpty = "auth-otp-empty"
     case authOTPError = "auth-otp-error"
     case authOTPLoading = "auth-otp-loading"
+    case authMyIDDetails = "auth-myid-details"
+    case authMyIDReady = "auth-myid-ready"
+    case authMyIDReadyEmpty = "auth-myid-ready-empty"
+    case authMyIDReadyError = "auth-myid-ready-error"
+    case authMyIDReadyLoading = "auth-myid-ready-loading"
     case authProfileSetup = "auth-profile-setup"
     case authProfileSetupEmpty = "auth-profile-setup-empty"
     case authProfileSetupError = "auth-profile-setup-error"
@@ -24,7 +29,6 @@ enum DebugUIStateRoute: String, CaseIterable, Identifiable {
     case activityDefault = "activity-default"
     case payReview = "pay-review"
     case payError = "pay-error"
-    case payExternalPending = "pay-external-pending"
     case paySuccess = "pay-success"
     case payFailure = "pay-failure"
     case activityLoading = "activity-loading"
@@ -89,15 +93,11 @@ enum DebugUIStateRoute: String, CaseIterable, Identifiable {
     case groupDetailLoading = "group-detail-loading"
     case groupDetailPending = "group-detail-pending"
     case chatThread = "chat-thread"
-    case chatKeyboard = "chat-keyboard"
-    case chatModal = "chat-modal"
     case chatLoading = "chat-loading"
     case chatEmptyThread = "chat-empty-thread"
     case groupChatThread = "group-chat-thread"
     case groupChatLoading = "group-chat-loading"
     case groupChatEmptyThread = "group-chat-empty-thread"
-    case groupChatKeyboard = "group-chat-keyboard"
-    case groupChatModal = "group-chat-modal"
 
     static var showcaseRoutes: [DebugUIStateRoute] {
         [
@@ -109,6 +109,11 @@ enum DebugUIStateRoute: String, CaseIterable, Identifiable {
             .authOTPEmpty,
             .authOTPError,
             .authOTPLoading,
+            .authMyIDDetails,
+            .authMyIDReady,
+            .authMyIDReadyEmpty,
+            .authMyIDReadyError,
+            .authMyIDReadyLoading,
             .authProfileSetup,
             .authProfileSetupEmpty,
             .authProfileSetupError,
@@ -123,7 +128,6 @@ enum DebugUIStateRoute: String, CaseIterable, Identifiable {
             .activityDefault,
             .payReview,
             .payError,
-            .payExternalPending,
             .paySuccess,
             .payFailure,
             .activityLoading,
@@ -188,15 +192,11 @@ enum DebugUIStateRoute: String, CaseIterable, Identifiable {
             .groupDetailLoading,
             .groupDetailPending,
             .chatThread,
-            .chatKeyboard,
-            .chatModal,
             .chatLoading,
             .chatEmptyThread,
             .groupChatThread,
             .groupChatLoading,
-            .groupChatEmptyThread,
-            .groupChatKeyboard,
-            .groupChatModal
+            .groupChatEmptyThread
         ]
     }
 
@@ -222,6 +222,16 @@ enum DebugUIStateRoute: String, CaseIterable, Identifiable {
             return "ui_state_auth_otp_error_title".localized
         case .authOTPLoading:
             return "ui_state_auth_otp_loading_title".localized
+        case .authMyIDDetails:
+            return "MyID details"
+        case .authMyIDReady:
+            return "MyID ready"
+        case .authMyIDReadyEmpty:
+            return "MyID ready · Empty"
+        case .authMyIDReadyError:
+            return "MyID ready · Error"
+        case .authMyIDReadyLoading:
+            return "MyID ready · Loading"
         case .authProfileSetup:
             return "ui_state_auth_profile_setup_title".localized
         case .authProfileSetupEmpty:
@@ -250,8 +260,6 @@ enum DebugUIStateRoute: String, CaseIterable, Identifiable {
             return "ui_state_pay_review_title".localized
         case .payError:
             return "ui_state_pay_error_title".localized
-        case .payExternalPending:
-            return "ui_state_pay_external_pending_title".localized
         case .paySuccess:
             return "ui_state_pay_success_title".localized
         case .payFailure:
@@ -380,10 +388,6 @@ enum DebugUIStateRoute: String, CaseIterable, Identifiable {
             return "ui_state_group_detail_pending_title".localized
         case .chatThread:
             return "ui_state_chat_thread_title".localized
-        case .chatKeyboard:
-            return "ui_state_chat_keyboard_title".localized
-        case .chatModal:
-            return "ui_state_chat_modal_title".localized
         case .chatLoading:
             return "ui_state_chat_loading_title".localized
         case .chatEmptyThread:
@@ -394,10 +398,6 @@ enum DebugUIStateRoute: String, CaseIterable, Identifiable {
             return "ui_state_group_chat_loading_title".localized
         case .groupChatEmptyThread:
             return "ui_state_group_chat_empty_title".localized
-        case .groupChatKeyboard:
-            return "ui_state_group_chat_keyboard_title".localized
-        case .groupChatModal:
-            return "ui_state_group_chat_modal_title".localized
         }
     }
 
@@ -421,6 +421,16 @@ enum DebugUIStateRoute: String, CaseIterable, Identifiable {
             return "ui_state_auth_otp_error_subtitle".localized
         case .authOTPLoading:
             return "ui_state_auth_otp_loading_subtitle".localized
+        case .authMyIDDetails:
+            return "Step 3 · Identity details and legal consent"
+        case .authMyIDReady:
+            return "Step 4 · Ready to open the MyID camera"
+        case .authMyIDReadyEmpty:
+            return "Step 4 · SDK session is not available"
+        case .authMyIDReadyError:
+            return "Step 4 · Recoverable MyID error"
+        case .authMyIDReadyLoading:
+            return "Step 4 · MyID launch in progress"
         case .authProfileSetup:
             return "ui_state_auth_profile_setup_subtitle".localized
         case .authProfileSetupEmpty:
@@ -449,8 +459,6 @@ enum DebugUIStateRoute: String, CaseIterable, Identifiable {
             return "ui_state_pay_review_subtitle".localized
         case .payError:
             return "ui_state_pay_error_subtitle".localized
-        case .payExternalPending:
-            return "ui_state_pay_external_pending_subtitle".localized
         case .paySuccess:
             return "ui_state_pay_success_subtitle".localized
         case .payFailure:
@@ -579,10 +587,6 @@ enum DebugUIStateRoute: String, CaseIterable, Identifiable {
             return "ui_state_group_detail_pending_subtitle".localized
         case .chatThread:
             return "ui_state_chat_thread_subtitle".localized
-        case .chatKeyboard:
-            return "ui_state_chat_keyboard_subtitle".localized
-        case .chatModal:
-            return "ui_state_chat_modal_subtitle".localized
         case .chatLoading:
             return "ui_state_chat_loading_subtitle".localized
         case .chatEmptyThread:
@@ -593,10 +597,6 @@ enum DebugUIStateRoute: String, CaseIterable, Identifiable {
             return "ui_state_group_chat_loading_subtitle".localized
         case .groupChatEmptyThread:
             return "ui_state_group_chat_empty_subtitle".localized
-        case .groupChatKeyboard:
-            return "ui_state_group_chat_keyboard_subtitle".localized
-        case .groupChatModal:
-            return "ui_state_group_chat_modal_subtitle".localized
         }
     }
 
@@ -608,6 +608,10 @@ enum DebugUIStateRoute: String, CaseIterable, Identifiable {
             return "phone.fill"
         case .authOTP, .authOTPEmpty, .authOTPError, .authOTPLoading:
             return "lock.shield.fill"
+        case .authMyIDDetails:
+            return "person.text.rectangle"
+        case .authMyIDReady, .authMyIDReadyEmpty, .authMyIDReadyError, .authMyIDReadyLoading:
+            return "person.crop.circle.badge.checkmark"
         case .authProfileSetup, .authProfileSetupEmpty, .authProfileSetupError, .authProfileSetupLoading, .authProfileSetupKeyboard:
             return "person.crop.circle.badge.plus"
         case .authContactsSync, .authContactsSyncEmpty, .authContactsSyncError, .authContactsSyncLoading, .authContactsSyncPending, .authContactsSyncSuccess:
@@ -628,8 +632,6 @@ enum DebugUIStateRoute: String, CaseIterable, Identifiable {
             return "doc.text.magnifyingglass"
         case .payError:
             return "exclamationmark.circle.fill"
-        case .payExternalPending:
-            return "arrow.up.right.circle.fill"
         case .paySuccess:
             return "checkmark.circle.fill"
         case .payFailure:
@@ -662,10 +664,6 @@ enum DebugUIStateRoute: String, CaseIterable, Identifiable {
             return "person.3.sequence.fill"
         case .chatThread:
             return "bubble.left.and.text.bubble.right.fill"
-        case .chatKeyboard:
-            return "keyboard.fill"
-        case .chatModal:
-            return "rectangle.bottomthird.inset.filled"
         case .chatLoading:
             return "ellipsis.message.fill"
         case .chatEmptyThread:
@@ -676,10 +674,6 @@ enum DebugUIStateRoute: String, CaseIterable, Identifiable {
             return "ellipsis.message.fill"
         case .groupChatEmptyThread:
             return "bubble.left.and.bubble.right.fill"
-        case .groupChatKeyboard:
-            return "keyboard.fill"
-        case .groupChatModal:
-            return "rectangle.bottomthird.inset.filled"
         }
     }
 }
@@ -703,11 +697,11 @@ struct DebugUIStateCatalogView: View {
 
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 16) {
-                    APIToolsSectionCard(title: "section_ui_state_catalog".localized) {
+                    DebugCatalogSectionCard(title: "section_ui_state_catalog".localized) {
                         VStack(spacing: 10) {
                             ForEach(DebugUIStateRoute.showcaseRoutes) { route in
                                 NavigationLink(destination: DebugUIStateScene(route: route)) {
-                                    APIToolsNavigationRow(
+                                    DebugCatalogNavigationRow(
                                         icon: route.systemImage,
                                         title: route.title,
                                         subtitle: route.subtitle,
@@ -719,7 +713,7 @@ struct DebugUIStateCatalogView: View {
                         }
                     }
 
-                    APIToolsSectionCard(title: "section_ui_state_launch_args".localized) {
+                    DebugCatalogSectionCard(title: "section_ui_state_launch_args".localized) {
                         Text("ui_state_launch_arg_subtitle".localized)
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(.secondary)
@@ -747,6 +741,89 @@ struct DebugUIStateCatalogView: View {
     }
 }
 
+private struct DebugCatalogSectionCard<Content: View>: View {
+    let title: String
+    let content: Content
+
+    init(title: String, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title.uppercased())
+                .font(.system(size: 11, weight: .bold))
+                .tracking(1.2)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 4)
+
+            VStack(alignment: .leading, spacing: 10) {
+                content
+            }
+            .padding(16)
+            .chatCardStyle(cornerRadius: 20)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct DebugCatalogNavigationRow: View {
+    let icon: String
+    let title: String
+    let subtitle: String
+    let caption: String?
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(palette.surfaceAlt)
+                    .frame(width: 40, height: 40)
+                Image(systemName: icon)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .accessibilityHidden(true)
+            }
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.primary)
+
+                Text(subtitle)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(palette.textSecondary)
+                    .multilineTextAlignment(.leading)
+
+                if let caption, !caption.isEmpty {
+                    Text(caption)
+                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(palette.textSecondary)
+                }
+            }
+
+            Spacer(minLength: 8)
+
+            Image(systemName: "chevron.right")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(palette.textSecondary)
+                .accessibilityHidden(true)
+        }
+        .padding(12)
+        .background(palette.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(palette.border, lineWidth: 1)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 private struct DebugUIStateScene: View {
     let route: DebugUIStateRoute
 
@@ -770,6 +847,16 @@ private struct DebugUIStateScene: View {
             DebugAuthOTPErrorStateView()
         case .authOTPLoading:
             DebugAuthOTPLoadingStateView()
+        case .authMyIDDetails:
+            DebugAuthMyIDDetailsStateView()
+        case .authMyIDReady:
+            DebugAuthMyIDReadyStateView()
+        case .authMyIDReadyEmpty:
+            DebugAuthMyIDReadyEmptyStateView()
+        case .authMyIDReadyError:
+            DebugAuthMyIDReadyErrorStateView()
+        case .authMyIDReadyLoading:
+            DebugAuthMyIDReadyLoadingStateView()
         case .authProfileSetup:
             DebugAuthProfileSetupStateView()
         case .authProfileSetupEmpty:
@@ -798,8 +885,6 @@ private struct DebugUIStateScene: View {
             DebugPayReviewStateView()
         case .payError:
             DebugPayErrorStateView()
-        case .payExternalPending:
-            DebugPayExternalPendingStateView()
         case .paySuccess:
             DebugPaySuccessStateView()
         case .payFailure:
@@ -928,10 +1013,6 @@ private struct DebugUIStateScene: View {
             DebugGroupDetailPendingStateView()
         case .chatThread:
             DebugChatThreadStateView()
-        case .chatKeyboard:
-            DebugChatKeyboardStateView()
-        case .chatModal:
-            DebugChatModalStateView()
         case .chatLoading:
             DebugChatLoadingStateView()
         case .chatEmptyThread:
@@ -942,10 +1023,6 @@ private struct DebugUIStateScene: View {
             DebugGroupChatLoadingStateView()
         case .groupChatEmptyThread:
             DebugGroupChatEmptyThreadStateView()
-        case .groupChatKeyboard:
-            DebugGroupChatKeyboardStateView()
-        case .groupChatModal:
-            DebugGroupChatModalStateView()
         }
     }
 }
@@ -1038,42 +1115,80 @@ private struct DebugAuthPhoneLoadingStateView: View {
 @MainActor
 private struct DebugAuthOTPStateView: View {
     @StateObject private var viewModel: AuthViewModel
-    @StateObject private var appState = AppState()
 
     init() {
         _viewModel = StateObject(wrappedValue: DebugUIStateFixtures.authOTPViewModel())
     }
 
     var body: some View {
-        VerifyOTPView(viewModel: viewModel)
+        Step2PhoneCodeView(viewModel: viewModel)
             .toolbar(.hidden, for: .navigationBar)
-            .environmentObject(appState)
     }
 }
 
 @MainActor
 private struct DebugAuthOTPEmptyStateView: View {
     @StateObject private var viewModel: AuthViewModel
-    @StateObject private var appState = AppState()
 
     init() {
         _viewModel = StateObject(wrappedValue: DebugUIStateFixtures.authOTPEmptyViewModel())
     }
 
     var body: some View {
-        VerifyOTPView(viewModel: viewModel)
+        Step2PhoneCodeView(viewModel: viewModel)
             .toolbar(.hidden, for: .navigationBar)
-            .environmentObject(appState)
     }
 }
 
 @MainActor
 private struct DebugAuthOTPErrorStateView: View {
     @StateObject private var viewModel: AuthViewModel
-    @StateObject private var appState = AppState()
 
     init() {
         _viewModel = StateObject(wrappedValue: DebugUIStateFixtures.authOTPErrorViewModel())
+    }
+
+    var body: some View {
+        Step2PhoneCodeView(viewModel: viewModel)
+            .toolbar(.hidden, for: .navigationBar)
+    }
+}
+
+@MainActor
+private struct DebugAuthOTPLoadingStateView: View {
+    @StateObject private var viewModel: AuthViewModel
+
+    init() {
+        _viewModel = StateObject(wrappedValue: DebugUIStateFixtures.authOTPLoadingViewModel())
+    }
+
+    var body: some View {
+        Step2PhoneCodeView(viewModel: viewModel)
+            .toolbar(.hidden, for: .navigationBar)
+    }
+}
+
+@MainActor
+private struct DebugAuthMyIDDetailsStateView: View {
+    @StateObject private var viewModel: AuthViewModel
+
+    init() {
+        _viewModel = StateObject(wrappedValue: DebugUIStateFixtures.authMyIDDetailsViewModel())
+    }
+
+    var body: some View {
+        AuthMyIDDetailsView(viewModel: viewModel)
+            .toolbar(.hidden, for: .navigationBar)
+    }
+}
+
+@MainActor
+private struct DebugAuthMyIDReadyStateView: View {
+    @StateObject private var viewModel: AuthViewModel
+    @StateObject private var appState = AppState()
+
+    init() {
+        _viewModel = StateObject(wrappedValue: DebugUIStateFixtures.authMyIDReadyViewModel())
     }
 
     var body: some View {
@@ -1084,12 +1199,44 @@ private struct DebugAuthOTPErrorStateView: View {
 }
 
 @MainActor
-private struct DebugAuthOTPLoadingStateView: View {
+private struct DebugAuthMyIDReadyEmptyStateView: View {
     @StateObject private var viewModel: AuthViewModel
     @StateObject private var appState = AppState()
 
     init() {
-        _viewModel = StateObject(wrappedValue: DebugUIStateFixtures.authOTPLoadingViewModel())
+        _viewModel = StateObject(wrappedValue: DebugUIStateFixtures.authMyIDReadyEmptyViewModel())
+    }
+
+    var body: some View {
+        VerifyOTPView(viewModel: viewModel)
+            .toolbar(.hidden, for: .navigationBar)
+            .environmentObject(appState)
+    }
+}
+
+@MainActor
+private struct DebugAuthMyIDReadyErrorStateView: View {
+    @StateObject private var viewModel: AuthViewModel
+    @StateObject private var appState = AppState()
+
+    init() {
+        _viewModel = StateObject(wrappedValue: DebugUIStateFixtures.authMyIDReadyErrorViewModel())
+    }
+
+    var body: some View {
+        VerifyOTPView(viewModel: viewModel)
+            .toolbar(.hidden, for: .navigationBar)
+            .environmentObject(appState)
+    }
+}
+
+@MainActor
+private struct DebugAuthMyIDReadyLoadingStateView: View {
+    @StateObject private var viewModel: AuthViewModel
+    @StateObject private var appState = AppState()
+
+    init() {
+        _viewModel = StateObject(wrappedValue: DebugUIStateFixtures.authMyIDReadyLoadingViewModel())
     }
 
     var body: some View {
@@ -1295,9 +1442,7 @@ private struct DebugPayReviewStateView: View {
     var body: some View {
         DebugPayFixtureScreen(
             title: DebugUIStateRoute.payReview.title,
-            subtitle: DebugUIStateRoute.payReview.subtitle,
-            intent: nil,
-            isAutoRefreshing: false
+            subtitle: DebugUIStateRoute.payReview.subtitle
         )
     }
 }
@@ -1307,20 +1452,7 @@ private struct DebugPayErrorStateView: View {
         DebugPayFixtureScreen(
             title: DebugUIStateRoute.payError.title,
             subtitle: DebugUIStateRoute.payError.subtitle,
-            intent: nil,
-            isAutoRefreshing: false,
             inlineErrorMessage: "ui_state_pay_error_message".localized
-        )
-    }
-}
-
-private struct DebugPayExternalPendingStateView: View {
-    var body: some View {
-        DebugPayFixtureScreen(
-            title: DebugUIStateRoute.payExternalPending.title,
-            subtitle: DebugUIStateRoute.payExternalPending.subtitle,
-            intent: DebugUIStateFixtures.externalPendingIntent,
-            isAutoRefreshing: true
         )
     }
 }
@@ -1330,8 +1462,6 @@ private struct DebugPaySuccessStateView: View {
         DebugPayFixtureScreen(
             title: DebugUIStateRoute.paySuccess.title,
             subtitle: DebugUIStateRoute.paySuccess.subtitle,
-            intent: nil,
-            isAutoRefreshing: false,
             outcome: DebugPaymentOutcome(
                 title: "ui_state_pay_success_heading".localized,
                 subtitle: "ui_state_pay_success_body".localized,
@@ -1347,8 +1477,6 @@ private struct DebugPayFailureStateView: View {
         DebugPayFixtureScreen(
             title: DebugUIStateRoute.payFailure.title,
             subtitle: DebugUIStateRoute.payFailure.subtitle,
-            intent: nil,
-            isAutoRefreshing: false,
             outcome: DebugPaymentOutcome(
                 title: "ui_state_pay_failure_heading".localized,
                 subtitle: "ui_state_pay_failure_body".localized,
@@ -1362,8 +1490,6 @@ private struct DebugPayFailureStateView: View {
 private struct DebugPayFixtureScreen: View {
     let title: String
     let subtitle: String
-    let intent: ExternalPaymentIntent?
-    let isAutoRefreshing: Bool
     var inlineErrorMessage: String? = nil
     var outcome: DebugPaymentOutcome? = nil
     var showsActionBar = true
@@ -1372,54 +1498,21 @@ private struct DebugPayFixtureScreen: View {
 
     var body: some View {
         let preview = DebugUIStateFixtures.previewResult
-        let palette = ChatPalette(colorScheme: colorScheme)
 
         ZStack {
             ChatBackground()
 
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 20) {
-                    PayFlowHeroCard(
-                        colorScheme: colorScheme,
-                        isNothingToPayState: false,
-                        hasFixedTarget: true
-                    )
-
-                    Text(subtitle)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(palette.textSecondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(12)
-                        .chatCardStyle(cornerRadius: 14)
-
-                    PayFlowReviewSummaryCard(
-                        colorScheme: colorScheme,
-                        modeTitle: "mode_target".localized,
-                        targetTitle: "March Utilities",
-                        executionChannelTitle: (intent == nil ? PayExecutionChannel.direct : PayExecutionChannel.localRedirectIntent).title,
-                        settlementStrategyTitle: SettlementStrategy.simplified.title,
-                        payCurrencyCode: "UZS",
-                        sourceCurrencyCode: "USD"
-                    )
-
                     PayFlowPreviewCard(
                         colorScheme: colorScheme,
                         preview: preview,
+                        reviewTitle: "March Utilities",
                         allocationLabel: DebugUIStateFixtures.allocationLabel(for:)
                     )
 
                     if let outcome {
                         DebugPaymentOutcomeCard(outcome: outcome)
-                    }
-
-                    if let intent {
-                        PayFlowExternalIntentCard(
-                            colorScheme: colorScheme,
-                            intent: intent,
-                            isAutoRefreshing: isAutoRefreshing,
-                            isLoadingIntentStatus: false,
-                            onRefresh: {}
-                        )
                     }
 
                     if let inlineErrorMessage {
@@ -1431,7 +1524,7 @@ private struct DebugPayFixtureScreen: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 16)
-                .padding(.bottom, (intent == nil && showsActionBar) ? 96 : 32)
+                .padding(.bottom, showsActionBar ? 96 : 32)
             }
         }
         .navigationTitle(title)
@@ -1439,14 +1532,12 @@ private struct DebugPayFixtureScreen: View {
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarColorScheme(colorScheme, for: .navigationBar)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if intent == nil && showsActionBar {
+            if showsActionBar {
                 PayFlowBottomActionBar(
                     colorScheme: colorScheme,
                     stage: .review,
                     isLoading: false,
                     isNothingToPayState: false,
-                    executionChannel: .direct,
-                    executeActionTitle: PayExecutionChannel.direct.actionTitle,
                     onPreview: {},
                     onExecute: {},
                     onEditDetails: {}
@@ -1524,7 +1615,11 @@ private struct DebugActivityDefaultStateView: View {
     }
 
     var body: some View {
-        ActivityView(viewModel: viewModel, shouldAutoFetch: false)
+        ActivityView(
+            viewModel: viewModel,
+            shouldAutoFetch: false,
+            debugSeed: ActivityViewDebugSeed(currentUserId: DebugUIStateFixtures.debugUser.id)
+        )
     }
 }
 
@@ -2610,9 +2705,7 @@ private struct DebugHomeModalStateView: View {
                 quickPaySheetContent: AnyView(
                     DebugPayFixtureScreen(
                         title: DebugUIStateRoute.payReview.title,
-                        subtitle: DebugUIStateRoute.payReview.subtitle,
-                        intent: nil,
-                        isAutoRefreshing: false
+                        subtitle: DebugUIStateRoute.payReview.subtitle
                     )
                 )
             )
@@ -2641,10 +2734,8 @@ private struct DebugHomePendingStateView: View {
                 showQuickPaySheet: true,
                 quickPaySheetContent: AnyView(
                     DebugPayFixtureScreen(
-                        title: DebugUIStateRoute.payExternalPending.title,
-                        subtitle: DebugUIStateRoute.payExternalPending.subtitle,
-                        intent: DebugUIStateFixtures.externalPendingIntent,
-                        isAutoRefreshing: true
+                        title: DebugUIStateRoute.payReview.title,
+                        subtitle: DebugUIStateRoute.homePending.subtitle
                     )
                 )
             )
@@ -2823,24 +2914,17 @@ private struct DebugGroupDetailPendingStateView: View {
 }
 
 private struct DebugChatThreadStateView: View {
-    @State private var composerText = ""
-    @State private var isKeyboardVisible = false
-    @State private var keyboardScrollAnimation: Animation = .easeOut(duration: 0.2)
-
     var body: some View {
         MoneyChatScreenScaffold(
             title: "Aziza",
             isInitialLoading: false,
             itemCount: 2,
             bottomAnchorId: "debug-chat-thread-bottom",
-            isKeyboardVisible: $isKeyboardVisible,
-            keyboardScrollAnimation: $keyboardScrollAnimation,
             onBack: {}
         ) {
             Image(systemName: "ellipsis.circle")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(.primary)
-                .appToolbarGlassIconStyle()
         } contextCard: {
             MoneyChatContextCard(
                 icon: "person.2.fill",
@@ -2863,7 +2947,7 @@ private struct DebugChatThreadStateView: View {
                     title: "March Utilities",
                     amount: MoneyCodec.currencyString(fromMinorUnits: 90000, code: "UZS"),
                     detail: MoneyChatDetail(
-                        text: "You still owe 90,000 UZS on this finalized expense.",
+                        text: "You still owe 900 UZS on this finalized expense.",
                         tone: .negative
                     ),
                     meta: "Targeted payment is available for this item.",
@@ -2903,248 +2987,30 @@ private struct DebugChatThreadStateView: View {
                     isOutgoing: false
                 )
             }
-        } composer: {
-            MoneyChatComposer(
-                text: $composerText,
-                menuActions: [
-                    MoneyChatComposerAction(title: "create_expense_button".localized, systemImage: "receipt.fill", action: {}),
-                    MoneyChatComposerAction(title: "create_debt_button".localized, systemImage: "banknote.fill", action: {})
-                ],
-                suggestion: "Add a note or start a targeted payment",
-                onSend: {}
+        } bottomBar: {
+            MoneyChatTransactionActions(
+                actions: [
+                    MoneyChatTransactionAction(title: "create_expense_button".localized, systemImage: "receipt.fill", action: {}),
+                    MoneyChatTransactionAction(title: "create_debt_button".localized, systemImage: "banknote.fill", action: {}),
+                    MoneyChatTransactionAction(id: "pay", title: "menu_pay".localized, systemImage: "arrow.up.right", action: {})
+                ]
             )
-        }
-    }
-}
-
-private struct DebugChatKeyboardStateView: View {
-    @State private var composerText = ""
-    @State private var isKeyboardVisible = false
-    @State private var keyboardScrollAnimation: Animation = .easeOut(duration: 0.2)
-
-    var body: some View {
-        MoneyChatScreenScaffold(
-            title: "Aziza",
-            isInitialLoading: false,
-            itemCount: 2,
-            bottomAnchorId: "debug-chat-keyboard-bottom",
-            isKeyboardVisible: $isKeyboardVisible,
-            keyboardScrollAnimation: $keyboardScrollAnimation,
-            onBack: {}
-        ) {
-            Image(systemName: "ellipsis.circle")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(.primary)
-                .appToolbarGlassIconStyle()
-        } contextCard: {
-            MoneyChatContextCard(
-                icon: "person.2.fill",
-                title: "Shared balance",
-                subtitle: "One open item and one settled payment in this thread",
-                value: MoneyCodec.currencyString(fromMinorUnits: -90000, code: "UZS"),
-                tone: .caution
-            )
-        } content: {
-            LazyVStack(spacing: 12) {
-                MoneyFlowTimeline(steps: [
-                    .init(id: "expense", title: "Expense", isDone: true, isCurrent: false),
-                    .init(id: "review", title: "Review", isDone: false, isCurrent: true),
-                    .init(id: "pay", title: "Pay", isDone: false, isCurrent: false)
-                ])
-
-                MoneyChatBubble(
-                    senderLabel: nil,
-                    avatarText: nil,
-                    title: "March Utilities",
-                    amount: MoneyCodec.currencyString(fromMinorUnits: 90000, code: "UZS"),
-                    detail: MoneyChatDetail(
-                        text: "You still owe 90,000 UZS on this finalized expense.",
-                        tone: .negative
-                    ),
-                    meta: "Targeted payment is available for this item.",
-                    status: "OPEN",
-                    badge: "EXPENSE",
-                    cardType: .expense,
-                    cardStatus: .finalized,
-                    participantTags: [
-                        .init(id: 11, name: "You", isCurrentUser: true),
-                        .init(id: 17, name: "Aziza", isCurrentUser: false)
-                    ],
-                    compactParticipantTags: [],
-                    timestamp: "10:15",
-                    isOutgoing: true
-                )
-
-                MoneyChatBubble(
-                    senderLabel: "Aziza",
-                    avatarText: "AK",
-                    title: "Office Lunch",
-                    amount: MoneyCodec.currencyString(fromMinorUnits: 64000, code: "UZS"),
-                    detail: MoneyChatDetail(
-                        text: "Settled in full after the last transfer.",
-                        tone: .positive
-                    ),
-                    meta: "Receipt archived and timeline updated.",
-                    status: "SETTLED",
-                    badge: "DEBT",
-                    cardType: .debt,
-                    cardStatus: .settled,
-                    participantTags: [],
-                    compactParticipantTags: [
-                        .init(id: 11, name: "You", isCurrentUser: true),
-                        .init(id: 17, name: "Aziza", isCurrentUser: false)
-                    ],
-                    timestamp: "Yesterday",
-                    isOutgoing: false
-                )
-            }
-        } composer: {
-            MoneyChatComposer(
-                text: $composerText,
-                menuActions: [
-                    MoneyChatComposerAction(title: "create_expense_button".localized, systemImage: "receipt.fill", action: {}),
-                    MoneyChatComposerAction(title: "create_debt_button".localized, systemImage: "banknote.fill", action: {})
-                ],
-                suggestion: "Add a note or start a targeted payment",
-                onSend: {},
-                autoFocusTextField: true
-            )
-        }
-    }
-}
-
-private struct DebugChatModalStateView: View {
-    @State private var composerText = "Split utilities 90000"
-    @State private var isKeyboardVisible = false
-    @State private var keyboardScrollAnimation: Animation = .easeOut(duration: 0.2)
-    @State private var pendingIntent = DebugUIStateFixtures.chatModalIntent()
-    @State private var showIntentSheet = false
-
-    var body: some View {
-        MoneyChatScreenScaffold(
-            title: "Aziza",
-            isInitialLoading: false,
-            itemCount: 2,
-            bottomAnchorId: "debug-chat-modal-bottom",
-            isKeyboardVisible: $isKeyboardVisible,
-            keyboardScrollAnimation: $keyboardScrollAnimation,
-            onBack: {}
-        ) {
-            Image(systemName: "ellipsis.circle")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(.primary)
-                .appToolbarGlassIconStyle()
-        } contextCard: {
-            MoneyChatContextCard(
-                icon: "person.2.fill",
-                title: "Shared balance",
-                subtitle: "One open item and one settled payment in this thread",
-                value: MoneyCodec.currencyString(fromMinorUnits: -90000, code: "UZS"),
-                tone: .caution
-            )
-        } content: {
-            LazyVStack(spacing: 12) {
-                MoneyFlowTimeline(steps: [
-                    .init(id: "expense", title: "Expense", isDone: true, isCurrent: false),
-                    .init(id: "review", title: "Review", isDone: false, isCurrent: true),
-                    .init(id: "pay", title: "Pay", isDone: false, isCurrent: false)
-                ])
-
-                MoneyChatBubble(
-                    senderLabel: nil,
-                    avatarText: nil,
-                    title: "March Utilities",
-                    amount: MoneyCodec.currencyString(fromMinorUnits: 90000, code: "UZS"),
-                    detail: MoneyChatDetail(
-                        text: "You still owe 90,000 UZS on this finalized expense.",
-                        tone: .negative
-                    ),
-                    meta: "Targeted payment is available for this item.",
-                    status: "OPEN",
-                    badge: "EXPENSE",
-                    cardType: .expense,
-                    cardStatus: .finalized,
-                    participantTags: [
-                        .init(id: 11, name: "You", isCurrentUser: true),
-                        .init(id: 17, name: "Aziza", isCurrentUser: false)
-                    ],
-                    compactParticipantTags: [],
-                    timestamp: "10:15",
-                    isOutgoing: true
-                )
-
-                MoneyChatBubble(
-                    senderLabel: "Aziza",
-                    avatarText: "AK",
-                    title: "Office Lunch",
-                    amount: MoneyCodec.currencyString(fromMinorUnits: 64000, code: "UZS"),
-                    detail: MoneyChatDetail(
-                        text: "Settled in full after the last transfer.",
-                        tone: .positive
-                    ),
-                    meta: "Receipt archived and timeline updated.",
-                    status: "SETTLED",
-                    badge: "DEBT",
-                    cardType: .debt,
-                    cardStatus: .settled,
-                    participantTags: [],
-                    compactParticipantTags: [
-                        .init(id: 11, name: "You", isCurrentUser: true),
-                        .init(id: 17, name: "Aziza", isCurrentUser: false)
-                    ],
-                    timestamp: "Yesterday",
-                    isOutgoing: false
-                )
-            }
-        } composer: {
-            MoneyChatComposer(
-                text: $composerText,
-                menuActions: [
-                    MoneyChatComposerAction(title: "create_expense_button".localized, systemImage: "receipt.fill", action: {}),
-                    MoneyChatComposerAction(title: "create_debt_button".localized, systemImage: "banknote.fill", action: {})
-                ],
-                suggestion: "Add a note or start a targeted payment",
-                onSend: {}
-            )
-        }
-        .sheet(isPresented: $showIntentSheet) {
-            ChatIntentSheet(
-                intent: Binding(
-                    get: { pendingIntent },
-                    set: { pendingIntent = $0 }
-                ),
-                members: [],
-                currentUserId: DebugUIStateFixtures.debugUser.id,
-                isSubmitting: false,
-                onConfirm: {},
-                onCancel: { showIntentSheet = false }
-            )
-        }
-        .onAppear {
-            showIntentSheet = true
         }
     }
 }
 
 private struct DebugChatLoadingStateView: View {
-    @State private var composerText = ""
-    @State private var isKeyboardVisible = false
-    @State private var keyboardScrollAnimation: Animation = .easeOut(duration: 0.2)
-
     var body: some View {
         MoneyChatScreenScaffold(
             title: "Aziza",
             isInitialLoading: true,
             itemCount: 0,
             bottomAnchorId: "debug-chat-loading-bottom",
-            isKeyboardVisible: $isKeyboardVisible,
-            keyboardScrollAnimation: $keyboardScrollAnimation,
             onBack: {}
         ) {
             Image(systemName: "ellipsis.circle")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(.primary)
-                .appToolbarGlassIconStyle()
         } contextCard: {
             MoneyChatContextCard(
                 icon: "person.2.fill",
@@ -3155,36 +3021,24 @@ private struct DebugChatLoadingStateView: View {
             )
         } content: {
             EmptyView()
-        } composer: {
-            MoneyChatComposer(
-                text: $composerText,
-                menuActions: [],
-                suggestion: "chat_no_activity_desc".localized,
-                onSend: {}
-            )
+        } bottomBar: {
+            MoneyChatTransactionActions(actions: [])
         }
     }
 }
 
 private struct DebugChatEmptyThreadStateView: View {
-    @State private var composerText = ""
-    @State private var isKeyboardVisible = false
-    @State private var keyboardScrollAnimation: Animation = .easeOut(duration: 0.2)
-
     var body: some View {
         MoneyChatScreenScaffold(
             title: "Aziza",
             isInitialLoading: false,
             itemCount: 0,
             bottomAnchorId: "debug-chat-bottom",
-            isKeyboardVisible: $isKeyboardVisible,
-            keyboardScrollAnimation: $keyboardScrollAnimation,
             onBack: {}
         ) {
             Image(systemName: "ellipsis.circle")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(.primary)
-                .appToolbarGlassIconStyle()
         } contextCard: {
             MoneyChatContextCard(
                 icon: "person.2.fill",
@@ -3199,15 +3053,13 @@ private struct DebugChatEmptyThreadStateView: View {
                 subtitle: "ui_state_chat_empty_body".localized
             )
             .padding(.top, 48)
-        } composer: {
-            MoneyChatComposer(
-                text: $composerText,
-                menuActions: [
-                    MoneyChatComposerAction(title: "create_expense_button".localized, systemImage: "receipt.fill", action: {}),
-                    MoneyChatComposerAction(title: "create_debt_button".localized, systemImage: "banknote.fill", action: {})
-                ],
-                suggestion: "chat_no_activity_desc".localized,
-                onSend: {}
+        } bottomBar: {
+            MoneyChatTransactionActions(
+                actions: [
+                    MoneyChatTransactionAction(title: "create_expense_button".localized, systemImage: "receipt.fill", action: {}),
+                    MoneyChatTransactionAction(title: "create_debt_button".localized, systemImage: "banknote.fill", action: {}),
+                    MoneyChatTransactionAction(id: "pay", title: "menu_pay".localized, systemImage: "arrow.up.right", action: {})
+                ]
             )
         }
     }
@@ -3228,7 +3080,7 @@ private struct DebugGroupChatTimelineContent: View {
                 title: "March Utilities",
                 amount: MoneyCodec.currencyString(fromMinorUnits: 115000, code: "UZS"),
                 detail: MoneyChatDetail(
-                    text: "You owe 45,000 UZS after the split was finalized.",
+                    text: "You owe 450 UZS after the split was finalized.",
                     tone: .negative
                 ),
                 meta: "Equal split across Kamola, Aziza, and Jasur.",
@@ -3274,24 +3126,17 @@ private struct DebugGroupChatTimelineContent: View {
 }
 
 private struct DebugGroupChatThreadStateView: View {
-    @State private var composerText = ""
-    @State private var isKeyboardVisible = false
-    @State private var keyboardScrollAnimation: Animation = .easeOut(duration: 0.2)
-
     var body: some View {
         MoneyChatScreenScaffold(
             title: "Roommates",
             isInitialLoading: false,
             itemCount: 2,
             bottomAnchorId: "debug-group-chat-thread-bottom",
-            isKeyboardVisible: $isKeyboardVisible,
-            keyboardScrollAnimation: $keyboardScrollAnimation,
             onBack: {}
         ) {
             Image(systemName: "ellipsis")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(.primary)
-                .appToolbarGlassIconStyle()
         } contextCard: {
             MoneyChatContextCard(
                 icon: "person.3.fill",
@@ -3302,40 +3147,31 @@ private struct DebugGroupChatThreadStateView: View {
             )
         } content: {
             DebugGroupChatTimelineContent()
-        } composer: {
-            MoneyChatComposer(
-                text: $composerText,
-                menuActions: [
-                    MoneyChatComposerAction(title: "menu_new_expense".localized, systemImage: "cart.fill", action: {}),
-                    MoneyChatComposerAction(title: "menu_new_debt".localized, systemImage: "banknote.fill", action: {}),
-                    MoneyChatComposerAction(title: "menu_new_bundle".localized, systemImage: "square.stack.3d.up.fill", action: {})
-                ],
-                suggestion: "Add a note or prepare the next split",
-                onSend: {}
+        } bottomBar: {
+            MoneyChatTransactionActions(
+                actions: [
+                    MoneyChatTransactionAction(title: "menu_new_expense".localized, systemImage: "cart.fill", action: {}),
+                    MoneyChatTransactionAction(title: "menu_new_debt".localized, systemImage: "banknote.fill", action: {}),
+                    MoneyChatTransactionAction(title: "menu_new_bundle".localized, systemImage: "square.stack.3d.up.fill", action: {}),
+                    MoneyChatTransactionAction(id: "pay", title: "menu_pay".localized, systemImage: "arrow.up.right", action: {})
+                ]
             )
         }
     }
 }
 
 private struct DebugGroupChatLoadingStateView: View {
-    @State private var composerText = ""
-    @State private var isKeyboardVisible = false
-    @State private var keyboardScrollAnimation: Animation = .easeOut(duration: 0.2)
-
     var body: some View {
         MoneyChatScreenScaffold(
             title: "Roommates",
             isInitialLoading: true,
             itemCount: 0,
             bottomAnchorId: "debug-group-chat-loading-bottom",
-            isKeyboardVisible: $isKeyboardVisible,
-            keyboardScrollAnimation: $keyboardScrollAnimation,
             onBack: {}
         ) {
             Image(systemName: "ellipsis")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(.primary)
-                .appToolbarGlassIconStyle()
         } contextCard: {
             MoneyChatContextCard(
                 icon: "person.3.fill",
@@ -3346,36 +3182,24 @@ private struct DebugGroupChatLoadingStateView: View {
             )
         } content: {
             EmptyView()
-        } composer: {
-            MoneyChatComposer(
-                text: $composerText,
-                menuActions: [],
-                suggestion: "subtitle_no_activity".localized,
-                onSend: {}
-            )
+        } bottomBar: {
+            MoneyChatTransactionActions(actions: [])
         }
     }
 }
 
 private struct DebugGroupChatEmptyThreadStateView: View {
-    @State private var composerText = ""
-    @State private var isKeyboardVisible = false
-    @State private var keyboardScrollAnimation: Animation = .easeOut(duration: 0.2)
-
     var body: some View {
         MoneyChatScreenScaffold(
             title: "Roommates",
             isInitialLoading: false,
             itemCount: 0,
             bottomAnchorId: "debug-group-chat-empty-bottom",
-            isKeyboardVisible: $isKeyboardVisible,
-            keyboardScrollAnimation: $keyboardScrollAnimation,
             onBack: {}
         ) {
             Image(systemName: "ellipsis")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(.primary)
-                .appToolbarGlassIconStyle()
         } contextCard: {
             MoneyChatContextCard(
                 icon: "person.3.fill",
@@ -3390,124 +3214,15 @@ private struct DebugGroupChatEmptyThreadStateView: View {
                 subtitle: "subtitle_no_activity".localized
             )
             .padding(.top, 48)
-        } composer: {
-            MoneyChatComposer(
-                text: $composerText,
-                menuActions: [
-                    MoneyChatComposerAction(title: "menu_new_expense".localized, systemImage: "cart.fill", action: {}),
-                    MoneyChatComposerAction(title: "menu_new_debt".localized, systemImage: "banknote.fill", action: {}),
-                    MoneyChatComposerAction(title: "menu_new_bundle".localized, systemImage: "square.stack.3d.up.fill", action: {})
-                ],
-                suggestion: "subtitle_no_activity".localized,
-                onSend: {}
+        } bottomBar: {
+            MoneyChatTransactionActions(
+                actions: [
+                    MoneyChatTransactionAction(title: "menu_new_expense".localized, systemImage: "cart.fill", action: {}),
+                    MoneyChatTransactionAction(title: "menu_new_debt".localized, systemImage: "banknote.fill", action: {}),
+                    MoneyChatTransactionAction(title: "menu_new_bundle".localized, systemImage: "square.stack.3d.up.fill", action: {}),
+                    MoneyChatTransactionAction(id: "pay", title: "menu_pay".localized, systemImage: "arrow.up.right", action: {})
+                ]
             )
-        }
-    }
-}
-
-private struct DebugGroupChatKeyboardStateView: View {
-    @State private var composerText = ""
-    @State private var isKeyboardVisible = false
-    @State private var keyboardScrollAnimation: Animation = .easeOut(duration: 0.2)
-
-    var body: some View {
-        MoneyChatScreenScaffold(
-            title: "Roommates",
-            isInitialLoading: false,
-            itemCount: 2,
-            bottomAnchorId: "debug-group-chat-keyboard-bottom",
-            isKeyboardVisible: $isKeyboardVisible,
-            keyboardScrollAnimation: $keyboardScrollAnimation,
-            onBack: {}
-        ) {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(.primary)
-                .appToolbarGlassIconStyle()
-        } contextCard: {
-            MoneyChatContextCard(
-                icon: "person.3.fill",
-                title: "Roommates",
-                subtitle: "Two open obligations across three members",
-                value: MoneyCodec.currencyString(fromMinorUnits: -115000, code: "UZS"),
-                tone: .caution
-            )
-        } content: {
-            DebugGroupChatTimelineContent()
-        } composer: {
-            MoneyChatComposer(
-                text: $composerText,
-                menuActions: [
-                    MoneyChatComposerAction(title: "menu_new_expense".localized, systemImage: "cart.fill", action: {}),
-                    MoneyChatComposerAction(title: "menu_new_debt".localized, systemImage: "banknote.fill", action: {}),
-                    MoneyChatComposerAction(title: "menu_new_bundle".localized, systemImage: "square.stack.3d.up.fill", action: {})
-                ],
-                suggestion: "Add a note or prepare the next split",
-                onSend: {},
-                autoFocusTextField: true
-            )
-        }
-    }
-}
-
-private struct DebugGroupChatModalStateView: View {
-    @State private var composerText = "Split internet and utilities"
-    @State private var isKeyboardVisible = false
-    @State private var keyboardScrollAnimation: Animation = .easeOut(duration: 0.2)
-    @State private var pendingIntent = DebugUIStateFixtures.groupChatModalIntent()
-    @State private var showIntentSheet = false
-
-    var body: some View {
-        MoneyChatScreenScaffold(
-            title: "Roommates",
-            isInitialLoading: false,
-            itemCount: 2,
-            bottomAnchorId: "debug-group-chat-modal-bottom",
-            isKeyboardVisible: $isKeyboardVisible,
-            keyboardScrollAnimation: $keyboardScrollAnimation,
-            onBack: {}
-        ) {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(.primary)
-                .appToolbarGlassIconStyle()
-        } contextCard: {
-            MoneyChatContextCard(
-                icon: "person.3.fill",
-                title: "Roommates",
-                subtitle: "Two open obligations across three members",
-                value: MoneyCodec.currencyString(fromMinorUnits: -115000, code: "UZS"),
-                tone: .caution
-            )
-        } content: {
-            DebugGroupChatTimelineContent()
-        } composer: {
-            MoneyChatComposer(
-                text: $composerText,
-                menuActions: [
-                    MoneyChatComposerAction(title: "menu_new_expense".localized, systemImage: "cart.fill", action: {}),
-                    MoneyChatComposerAction(title: "menu_new_debt".localized, systemImage: "banknote.fill", action: {}),
-                    MoneyChatComposerAction(title: "menu_new_bundle".localized, systemImage: "square.stack.3d.up.fill", action: {})
-                ],
-                suggestion: "Add a note or prepare the next split",
-                onSend: {}
-            )
-        }
-        .sheet(isPresented: $showIntentSheet) {
-            ChatIntentSheet(
-                intent: Binding(
-                    get: { pendingIntent },
-                    set: { pendingIntent = $0 }
-                ),
-                members: DebugUIStateFixtures.groupMembers,
-                currentUserId: DebugUIStateFixtures.debugUser.id,
-                isSubmitting: false,
-                onConfirm: {},
-                onCancel: { showIntentSheet = false }
-            )
-        }
-        .onAppear {
-            showIntentSheet = true
         }
     }
 }
@@ -3936,46 +3651,23 @@ private enum DebugUIStateFixtures {
               "obligation_id": 4101,
               "source_type": "expense",
               "source_id": 2201,
+              "source_title": "March Utilities",
               "creditor_id": 17,
-              "remaining_before": 90000,
-              "allocate_amount": 90000,
+              "remaining_before": 900,
+              "allocate_amount": 900,
               "remaining_after": 0
-            },
-            {
-              "obligation_id": 4102,
-              "source_type": "debt",
-              "source_id": 311,
-              "creditor_id": 19,
-              "remaining_before": 35000,
-              "allocate_amount": 25000,
-              "remaining_after": 10000
             }
           ],
-          "total_allocated": 115000,
-          "amount_left": 5000,
+          "total_allocated": 900,
+          "amount_left": 0,
+          "requested_pay_amount": 11565000,
+          "total_allocated_pay_amount": 11565000,
+          "amount_left_pay_amount": 0,
           "source_currency_code": "USD",
           "pay_currency_code": "UZS",
-          "fx_rate": "12850.00"
-        }
-        """
-    )
-
-    static let externalPendingIntent: ExternalPaymentIntent = decode(
-        """
-        {
-          "id": "pi_debug_001",
-          "method": "local_redirect",
-          "status": "pending",
-          "mode": "target",
-          "scope_type": "pair",
-          "scope_id": 11,
-          "amount": 115000,
-          "pay_currency_code": "UZS",
-          "source_currency_code": "UZS",
-          "next_action": {
-            "type": "redirect",
-            "url": "https://example.com/pay/pi_debug_001"
-          }
+          "fx_rate": "12850.00",
+          "review_token": "debug-review-token",
+          "review_expires_at": "2026-03-09T18:40:00Z"
         }
         """
     )
@@ -4003,9 +3695,9 @@ private enum DebugUIStateFixtures {
               "full_name": "Aziza Karimova"
             },
             "amounts": {
-              "total": "115000",
-              "remaining": "90000",
-              "paid": "25000",
+              "total": "1150.00",
+              "remaining": "900.00",
+              "paid": "250.00",
               "currency_code": "UZS"
             },
             "status": "open",
@@ -4031,13 +3723,45 @@ private enum DebugUIStateFixtures {
               "full_name": "Jasur Tursunov"
             },
             "amounts": {
-              "total": "64000",
-              "remaining": "0",
-              "paid": "64000",
+              "total": "640.00",
+              "remaining": "0.00",
+              "paid": "640.00",
               "currency_code": "UZS"
             },
             "status": "settled",
             "created_at": "2026-03-08T14:30:00Z"
+          }
+        ]
+        """
+    )
+
+    static let activityPendingCashPaymentRequests: [CashPaymentRequest] = decode(
+        """
+        [
+          {
+            "id": 6301,
+            "scope_type": 1,
+            "scope_id": 42,
+            "payer_id": 17,
+            "receiver_id": 11,
+            "amount": "9.00",
+            "currency_code": "USD",
+            "tender_amount": "108000.00",
+            "tender_currency_code": "UZS",
+            "reviewed_fx_rate": "12000.000000000000",
+            "status": 1,
+            "created_at": "2026-03-09T18:40:00Z"
+          },
+          {
+            "id": 6302,
+            "scope_type": 2,
+            "scope_id": 51,
+            "payer_id": 11,
+            "receiver_id": 19,
+            "amount": "125000.00",
+            "currency_code": "UZS",
+            "status": 1,
+            "created_at": "2026-03-09T18:35:00Z"
           }
         ]
         """
@@ -4098,7 +3822,8 @@ private enum DebugUIStateFixtures {
             itemLookup: [
                 payObligation.id: activityDefaultItems[0],
                 receiveObligation.id: activityDefaultItems[1]
-            ]
+            ],
+            pendingCashPaymentRequests: activityPendingCashPaymentRequests
         )
         return viewModel
     }
@@ -4176,40 +3901,6 @@ private enum DebugUIStateFixtures {
     @MainActor
     static func homeLoadingPairsViewModel() -> PairsViewModel {
         chatsLoadingPairsViewModel()
-    }
-
-    static func chatModalIntent() -> ChatIntent {
-        ChatIntent(
-            type: .expense,
-            amount: 90000,
-            currency: "UZS",
-            title: "March Utilities",
-            rawText: "Split utilities 90000 UZS with Aziza",
-            counterpartyName: "Aziza Karimova",
-            counterpartyId: 17,
-            participantIds: [17],
-            isBorrowerCurrentUser: true,
-            debtMode: .repayExact,
-            debtSplitType: .equal,
-            debtCustomAmounts: [:]
-        )
-    }
-
-    static func groupChatModalIntent() -> ChatIntent {
-        ChatIntent(
-            type: .expense,
-            amount: 115000,
-            currency: "UZS",
-            title: "March Utilities",
-            rawText: "Split internet and utilities 115000 UZS among the roommates",
-            counterpartyName: nil,
-            counterpartyId: nil,
-            participantIds: [17, 19],
-            isBorrowerCurrentUser: true,
-            debtMode: .repayExact,
-            debtSplitType: .equal,
-            debtCustomAmounts: [:]
-        )
     }
 
     @MainActor
@@ -4339,10 +4030,10 @@ private enum DebugUIStateFixtures {
     @MainActor
     static func authOTPViewModel() -> AuthViewModel {
         let viewModel = AuthViewModel()
-        viewModel.currentStep = 4
-        viewModel.myIDSessionId = "debug-session-id"
-        viewModel.myIDVerificationId = "debug-verification-id"
-        viewModel.myIDSDKSession = sampleMyIDSDKSession()
+        viewModel.currentStep = 2
+        viewModel.setPhoneDigits(from: "901234567")
+        viewModel.isPhoneOTPSent = true
+        viewModel.setOTPCode(from: "111")
         viewModel.errorMessage = nil
         return viewModel
     }
@@ -4350,11 +4041,9 @@ private enum DebugUIStateFixtures {
     @MainActor
     static func authOTPEmptyViewModel() -> AuthViewModel {
         let viewModel = AuthViewModel()
-        viewModel.currentStep = 4
-        viewModel.myIDSessionId = "debug-session-id"
-        viewModel.myIDVerificationId = "debug-verification-id"
-        viewModel.myIDSDKSession = sampleMyIDSDKSession()
-        viewModel.setMyIDCode(from: "")
+        viewModel.currentStep = 2
+        viewModel.setPhoneDigits(from: "901234567")
+        viewModel.isPhoneOTPSent = true
         viewModel.errorMessage = nil
         return viewModel
     }
@@ -4362,22 +4051,75 @@ private enum DebugUIStateFixtures {
     @MainActor
     static func authOTPErrorViewModel() -> AuthViewModel {
         let viewModel = AuthViewModel()
-        viewModel.currentStep = 4
-        viewModel.myIDSessionId = "debug-session-id"
-        viewModel.myIDVerificationId = "debug-verification-id"
-        viewModel.myIDSDKSession = sampleMyIDSDKSession()
-        viewModel.errorMessage = "MyID verification was cancelled."
+        viewModel.currentStep = 2
+        viewModel.setPhoneDigits(from: "901234567")
+        viewModel.isPhoneOTPSent = true
+        viewModel.setOTPCode(from: "11111")
+        viewModel.errorMessage = "The verification code is incorrect."
         return viewModel
     }
 
     @MainActor
     static func authOTPLoadingViewModel() -> AuthViewModel {
         let viewModel = AuthViewModel()
-        viewModel.currentStep = 4
-        viewModel.myIDSessionId = "debug-session-id"
-        viewModel.myIDVerificationId = "debug-verification-id"
-        viewModel.myIDSDKSession = sampleMyIDSDKSession()
+        viewModel.currentStep = 2
+        viewModel.setPhoneDigits(from: "901234567")
+        viewModel.isPhoneOTPSent = true
+        viewModel.setOTPCode(from: "111111")
         viewModel.isLoading = true
+        viewModel.errorMessage = nil
+        return viewModel
+    }
+
+    @MainActor
+    static func authMyIDDetailsViewModel() -> AuthViewModel {
+        let viewModel = AuthViewModel()
+        viewModel.currentStep = 3
+        viewModel.setPhoneDigits(from: "901234567")
+        viewModel.phoneConfirmed = true
+        viewModel.phoneConfirmationToken = "debug-phone-confirmation-token-not-valid"
+        viewModel.setMyIDBirthDate(from: "1994-05-17")
+        viewModel.setMyIDPassData(from: "AD1234567")
+        viewModel.requiredLegalDocuments = [sampleLegalDocument()]
+        viewModel.acceptedLegalTerms = true
+        viewModel.errorMessage = nil
+        return viewModel
+    }
+
+    @MainActor
+    static func authMyIDReadyViewModel() -> AuthViewModel {
+        myIDReadyViewModel()
+    }
+
+    @MainActor
+    static func authMyIDReadyEmptyViewModel() -> AuthViewModel {
+        let viewModel = AuthViewModel()
+        viewModel.currentStep = 4
+        viewModel.errorMessage = nil
+        return viewModel
+    }
+
+    @MainActor
+    static func authMyIDReadyErrorViewModel() -> AuthViewModel {
+        let viewModel = myIDReadyViewModel()
+        viewModel.errorMessage = "MyID verification was cancelled."
+        return viewModel
+    }
+
+    @MainActor
+    static func authMyIDReadyLoadingViewModel() -> AuthViewModel {
+        let viewModel = myIDReadyViewModel()
+        viewModel.isLoading = true
+        return viewModel
+    }
+
+    @MainActor
+    private static func myIDReadyViewModel() -> AuthViewModel {
+        let viewModel = AuthViewModel()
+        viewModel.currentStep = 4
+        viewModel.myIDSessionId = "debug-session-id-not-valid"
+        viewModel.myIDVerificationId = "debug-verification-id-not-valid"
+        viewModel.myIDSDKSession = sampleMyIDSDKSession()
         viewModel.errorMessage = nil
         return viewModel
     }
@@ -4405,10 +4147,10 @@ private enum DebugUIStateFixtures {
     private static func sampleMyIDSDKSession() -> MyIDSDKSession {
         MyIDSDKSession(
             provider: "myid",
-            sessionId: "debug-session-id",
-            clientHash: nil,
-            clientHashId: nil,
-            environment: "debug",
+            sessionId: "debug-production-session-not-valid",
+            clientHash: "debug-client-hash-not-valid",
+            clientHashId: "debug-client-hash-id-not-valid",
+            environment: "production",
             flow: "mobile_sdk",
             expiresInSeconds: 600
         )
@@ -4796,16 +4538,7 @@ private enum DebugUIStateFixtures {
     }
 
     static func allocationLabel(for allocation: PayAllocation) -> String {
-        switch allocation.sourceType {
-        case .debt:
-            return "Debt #\(allocation.sourceId)"
-        case .expense:
-            return "Expense #\(allocation.sourceId)"
-        case .expenseBundle:
-            return "Bundle #\(allocation.sourceId)"
-        case .consolidation:
-            return "Consolidation #\(allocation.sourceId)"
-        }
+        PayFlowTargetSupport.targetDescription(for: allocation)
     }
 
     private static func decode<T: Decodable>(_ json: String) -> T {

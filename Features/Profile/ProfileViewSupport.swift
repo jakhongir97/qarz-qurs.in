@@ -79,3 +79,7 @@ enum ProfileVersionSupport {
         return String(format: "app_version_format".localized, shortVersion, buildNumber)
     }
 }
+
+enum ProfileLegalSupport {
+    static let privacyPolicyURL = URL(string: "https://qarz-qurs.uz/privacy")!
+}

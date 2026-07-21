@@ -6,9 +6,13 @@ struct ActivityView: View {
     @State private var quickPayRequest: ActivityQuickPayRequest?
     @State private var isExporting = false
     @State private var exportItem: ActivityExportShareItem?
-    @Environment(\.colorScheme) private var colorScheme
-    @AppStorage(AppPreferenceKey.appTheme) private var appThemeRaw = AppPreferenceDefaults.appTheme
+    @EnvironmentObject private var appState: AppState
     private let shouldAutoFetch: Bool
+    private let debugCurrentUserId: Int?
+
+    private var currentUserId: Int? {
+        debugCurrentUserId ?? appState.currentUser?.id
+    }
 
     private var summaryCounts: ActivitySummaryCounts {
         ActivitySummaryCounts.make(from: viewModel.obligations)
@@ -46,6 +50,7 @@ struct ActivityView: View {
         _isExporting = State(initialValue: debugSeed?.isExporting ?? false)
         _exportItem = State(initialValue: debugSeed?.exportFileURL.map(ActivityExportShareItem.init(fileURL:)))
         self.shouldAutoFetch = shouldAutoFetch
+        self.debugCurrentUserId = debugSeed?.currentUserId
     }
 
     var body: some View {
@@ -53,7 +58,7 @@ struct ActivityView: View {
             ChatBackground()
 
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 18) {
+                VStack(spacing: AppSpacing.xLarge) {
                     ActivityHeaderSection(
                         selectedFilter: $selectedFilter,
                         summaryCounts: summaryCounts,
@@ -61,10 +66,20 @@ struct ActivityView: View {
                         exportErrorMessage: viewModel.exportErrorMessage
                     )
 
+                    ActivityPendingCashSection(
+                        requests: viewModel.pendingCashPaymentRequests,
+                        currentUserId: currentUserId,
+                        actionRequestID: viewModel.cashPaymentRequestActionID,
+                        isBusy: viewModel.isLoading,
+                        errorMessage: viewModel.cashPaymentErrorMessage,
+                        onAction: performCashPaymentRequestAction
+                    )
+
                     ActivityContentSection(
                         isLoading: viewModel.isLoading,
                         filteredSections: filteredSections,
                         isLoadingMore: viewModel.isLoadingMore,
+                        showsEmptyState: viewModel.pendingCashPaymentRequests.isEmpty,
                         itemForObligation: { obligation in
                             viewModel.item(for: obligation.id)
                         },
@@ -80,24 +95,22 @@ struct ActivityView: View {
                     )
                 }
                 .padding(.horizontal, 20)
-                .padding(.top, 16)
-                .padding(.bottom, 24)
+                .padding(.top, AppSpacing.medium)
+                .padding(.bottom, AppSpacing.xxLarge)
             }
         }
         .navigationTitle("activity_title".localized)
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(colorScheme, for: .navigationBar)
+        .navigationBarTitleDisplayMode(.large)
         .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
-                ActivityExportToolbarButton(
-                    isExporting: isExporting,
-                    onExportCSV: {
-                        Task { await exportActivity(.csv) }
-                    },
-                    onExportPDF: {
-                        Task { await exportActivity(.pdf) }
-                    }
-                )
+            if appState.capabilities.activityCSVExportEnabled {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    ActivityExportToolbarButton(
+                        isExporting: isExporting,
+                        onExport: {
+                            Task { await exportActivity() }
+                        }
+                    )
+                }
             }
         }
         .task {
@@ -165,12 +178,29 @@ struct ActivityView: View {
         }
     }
 
-    private func exportActivity(_ format: ActivityExportFormat) async {
+    private func performCashPaymentRequestAction(
+        _ action: CashPaymentRequestUserAction,
+        request: CashPaymentRequest
+    ) {
+        Task {
+            let succeeded = await viewModel.performCashPaymentRequestAction(
+                action,
+                requestID: request.id,
+                currentUserId: currentUserId
+            )
+            if succeeded {
+                await viewModel.fetchObligations(forceRefresh: true)
+            }
+        }
+    }
+
+    private func exportActivity() async {
         guard !isExporting else { return }
+        guard appState.capabilities.activityCSVExportEnabled else { return }
         isExporting = true
         defer { isExporting = false }
 
-        if let exportedURL = await viewModel.exportActivity(format: format) {
+        if let exportedURL = await viewModel.exportActivity() {
             exportItem = ActivityExportShareItem(fileURL: exportedURL)
         }
     }

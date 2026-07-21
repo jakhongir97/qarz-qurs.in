@@ -33,7 +33,7 @@ struct MoneyChatEmptyState: View {
     }
 }
 
-struct MoneyChatComposerAction: Identifiable {
+struct MoneyChatTransactionAction: Identifiable {
     let id: String
     let title: String
     let systemImage: String
@@ -47,120 +47,61 @@ struct MoneyChatComposerAction: Identifiable {
     }
 }
 
-struct MoneyChatComposer: View {
-    @Binding var text: String
-    let menuActions: [MoneyChatComposerAction]
-    let suggestion: String?
-    let onSend: () -> Void
-    let autoFocusTextField: Bool
-    @Environment(\.colorScheme) private var colorScheme
-    @FocusState private var isTextFieldFocused: Bool
+struct MoneyChatTransactionActions: View {
+    let actions: [MoneyChatTransactionAction]
 
-    init(
-        text: Binding<String>,
-        menuActions: [MoneyChatComposerAction],
-        suggestion: String?,
-        onSend: @escaping () -> Void,
-        autoFocusTextField: Bool = false
-    ) {
-        self._text = text
-        self.menuActions = menuActions
-        self.suggestion = suggestion
-        self.onSend = onSend
-        self.autoFocusTextField = autoFocusTextField
+    private var payAction: MoneyChatTransactionAction? {
+        actions.first { $0.id == "pay" }
     }
 
-    var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        VStack(spacing: AppSpacing.small) {
-            if let suggestion, trimmed.isEmpty {
-                HStack(spacing: AppSpacing.xSmall) {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 10, weight: .bold))
-                    Text(suggestion)
-                        .lineLimit(1)
-                }
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(palette.textSecondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, AppSpacing.small)
-                .padding(.vertical, 6)
-            }
+    private var addActions: [MoneyChatTransactionAction] {
+        actions.filter { $0.id != "pay" }
+    }
 
-            HStack(spacing: AppSpacing.small) {
-                if menuActions.count == 1, let action = menuActions.first {
-                    Button(action: action.action) {
-                        Image(systemName: "plus")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(.primary)
-                            .appToolbarIconStyle(size: AppIconSize.medium, fill: palette.surfaceAlt)
-                    }
-                    .accessibilityLabel(action.title)
-                } else {
+    @ViewBuilder
+    var body: some View {
+        if !actions.isEmpty {
+            HStack(spacing: AppSpacing.medium) {
+                if !addActions.isEmpty {
                     Menu {
-                        ForEach(menuActions) { item in
+                        ForEach(addActions) { item in
                             Button(action: item.action) {
                                 Label(item.title, systemImage: item.systemImage)
                             }
                         }
                     } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 16, weight: .semibold))
+                        Label("chat_add".localized, systemImage: "plus")
+                            .font(.headline.weight(.semibold))
                             .foregroundStyle(.primary)
-                            .appToolbarIconStyle(size: AppIconSize.medium, fill: palette.surfaceAlt)
-                    }
-                    .accessibilityLabel("new_chat_accessibility".localized)
-                }
-
-                ZStack(alignment: .leading) {
-                    if text.isEmpty {
-                        Text("message".localized)
-                            .font(.caption)
-                            .fontWeight(.semibold)
-                            .foregroundStyle(Color.secondary)
-                    }
-
-                    TextField("", text: $text)
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(.primary)
-                        .focused($isTextFieldFocused)
-                        .submitLabel(.send)
-                        .onSubmit {
-                            let current = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                            if !current.isEmpty {
-                                onSend()
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 56)
+                            .background(AppColors.surface)
+                            .overlay {
+                                RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous)
+                                    .stroke(AppColors.border, lineWidth: 0.75)
                             }
-                        }
+                            .clipShape(RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
                 }
 
-                Button(action: onSend) {
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(AppColors.background)
-                        .appToolbarIconStyle(size: AppIconSize.medium, fill: AppColors.primary)
+                if let payAction {
+                    Button(action: payAction.action) {
+                        Label(payAction.title, systemImage: "arrow.up.right")
+                            .font(.headline.weight(.semibold))
+                            .foregroundStyle(AppColors.onPrimary)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 56)
+                            .background(AppColors.primary)
+                            .clipShape(RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
                 }
-                .disabled(trimmed.isEmpty)
-                .opacity(trimmed.isEmpty ? 0.5 : 1)
-                .accessibilityLabel("send_message_accessibility".localized)
             }
-            .padding(.horizontal, AppSpacing.small)
+            .padding(.top, AppSpacing.small)
+            .padding(.horizontal, AppSpacing.large)
             .padding(.vertical, AppSpacing.small)
-            .background(palette.composerFill)
-            .clipShape(RoundedRectangle(cornerRadius: AppRadius.xLarge, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: AppRadius.xLarge, style: .continuous)
-                    .stroke(palette.composerStroke, lineWidth: 1)
-            )
-        }
-        .padding(.horizontal, AppSpacing.large)
-        .padding(.vertical, AppSpacing.small)
-        .background(Color.clear)
-        .onAppear {
-            guard autoFocusTextField else { return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                isTextFieldFocused = true
-            }
+            .background(AppColors.background)
         }
     }
 }

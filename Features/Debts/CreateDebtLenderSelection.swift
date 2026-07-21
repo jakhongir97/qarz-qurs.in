@@ -16,25 +16,31 @@ struct SelectLendersView: View {
                 ChatBackground()
 
                 if members.isEmpty {
-                    VStack(spacing: 10) {
+                    VStack(spacing: AppSpacing.small) {
                         Image(systemName: "person.2.slash")
-                            .font(.system(size: 24, weight: .bold))
+                            .font(.title2.weight(.bold))
                             .foregroundStyle(palette.textSecondary)
                         Text("no_members_available_title".localized)
-                            .font(.system(size: 16, weight: .bold))
+                            .font(.title3.weight(.bold))
                             .foregroundStyle(.primary)
                         Text("add_members_first".localized)
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.subheadline)
                             .foregroundStyle(palette.textSecondary)
+                            .multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(20)
-                    .chatCardStyle(cornerRadius: 20)
-                    .padding(.horizontal, 16)
+                    .padding(AppSpacing.xLarge)
+                    .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+                    .padding(.horizontal, AppSpacing.large)
                 } else {
                     ScrollView(showsIndicators: false) {
-                        VStack(spacing: 10) {
-                            ForEach(members) { member in
+                        VStack(spacing: 0) {
+                            ForEach(Array(members.enumerated()), id: \.element.id) { index, member in
+                                if index > 0 {
+                                    Divider()
+                                        .padding(.leading, AppIconSize.medium + AppSpacing.medium)
+                                }
+
                                 CreateDebtLenderRow(
                                     member: member,
                                     isSelected: selectedMemberIds.contains(member.userId),
@@ -49,16 +55,16 @@ struct SelectLendersView: View {
                                 }
                             }
                         }
-                        .padding(.horizontal, 16)
-                        .padding(.top, 14)
-                        .padding(.bottom, 20)
+                        .padding(.horizontal, AppSpacing.medium)
+                        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+                        .padding(.horizontal, AppSpacing.large)
+                        .padding(.top, AppSpacing.medium)
+                        .padding(.bottom, AppSpacing.xLarge)
                     }
                 }
             }
             .navigationTitle("select_lenders_title".localized)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(.hidden, for: .navigationBar)
-            .toolbarColorScheme(colorScheme, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("done".localized) { dismiss() }
@@ -89,19 +95,19 @@ private struct CreateDebtLenderRow: View {
             HStack(spacing: 12) {
                 Circle()
                     .fill(palette.surfaceAlt)
-                    .frame(width: 38, height: 38)
+                    .frame(width: AppIconSize.medium, height: AppIconSize.medium)
                     .overlay(
                         Text(presentation.initials)
-                            .font(.system(size: 12, weight: .bold))
+                            .font(.subheadline.weight(.bold))
                             .foregroundStyle(.primary)
                     )
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(presentation.displayName)
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.headline.weight(.semibold))
                         .foregroundStyle(.primary)
                     Text(member.role.title)
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.subheadline)
                         .foregroundStyle(palette.textSecondary)
                 }
 
@@ -118,12 +124,12 @@ private struct CreateDebtLenderRow: View {
                             .frame(width: 22, height: 22)
                         Image(systemName: "checkmark")
                             .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(AppColors.background)
+                            .foregroundStyle(AppColors.onPrimary)
                     }
                 }
             }
-            .padding(12)
-            .chatCardStyle(cornerRadius: 16)
+            .padding(.vertical, AppSpacing.small)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }

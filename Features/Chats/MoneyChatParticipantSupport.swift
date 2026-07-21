@@ -24,7 +24,7 @@ extension MoneyChatParticipantSupport {
         pair: Pair?,
         fallbackCounterpartyName: String?,
         currentUserLabel: String,
-        fallbackFormat: String
+        fallbackName: String
     ) -> String {
         resolvedDisplayName(
             isCurrentUser: currentUserId == userId,
@@ -37,7 +37,7 @@ extension MoneyChatParticipantSupport {
                 return fallbackCounterpartyName
             }
 
-            return String(format: fallbackFormat, userId)
+            return fallbackName
         }
     }
 
@@ -46,7 +46,7 @@ extension MoneyChatParticipantSupport {
         currentUserId: Int?,
         members: [GroupMember],
         currentUserLabel: String,
-        fallbackFormat: String,
+        fallbackName: String,
         transformPreferredName: (String) -> String = { $0 }
     ) -> String {
         resolvedDisplayName(
@@ -55,7 +55,7 @@ extension MoneyChatParticipantSupport {
             currentUserLabel: currentUserLabel,
             transformPreferredName: transformPreferredName
         ) {
-            String(format: fallbackFormat, userId)
+            fallbackName
         }
     }
 

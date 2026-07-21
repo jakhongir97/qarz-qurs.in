@@ -139,9 +139,7 @@ struct CreateExpenseView: View {
                 ChatBackground()
 
                 ScrollView(showsIndicators: false) {
-                    VStack(spacing: 16) {
-                        CreateExpenseHeroSection(palette: palette)
-
+                    VStack(spacing: AppSpacing.xxLarge) {
                         CreateExpenseFormSection(
                             draft: $draft,
                             palette: palette,
@@ -173,16 +171,16 @@ struct CreateExpenseView: View {
 
                         if let error = viewModel.errorMessage, !error.isEmpty {
                             Text(error)
-                                .font(.system(size: 12, weight: .medium))
+                                .font(.subheadline)
                                 .foregroundStyle(AppColors.error)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(14)
                                 .chatCardStyle(cornerRadius: 16)
                         }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 14)
-                    .padding(.bottom, 100)
+                    .padding(.horizontal, AppSpacing.large)
+                    .padding(.top, AppSpacing.medium)
+                    .padding(.bottom, AppSpacing.xxLarge)
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -206,38 +204,31 @@ struct CreateExpenseView: View {
                         }
                     }
                 } label: {
-                    HStack(spacing: 8) {
+                    HStack(spacing: AppSpacing.small) {
                         if viewModel.isLoading {
                             ProgressView()
-                                .tint(AppColors.background)
+                                .tint(AppColors.onPrimary)
                         } else {
                             Image(systemName: "checkmark.circle.fill")
-                                .font(.system(size: 15, weight: .bold))
+                                .font(.headline.weight(.bold))
                             Text("create_expense_button".localized)
-                                .font(.system(size: 16, weight: .bold))
+                                .font(.headline.weight(.semibold))
                         }
                     }
-                    .foregroundStyle(AppColors.background)
+                    .foregroundStyle(AppColors.onPrimary)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 50)
-                    .background(
-                        LinearGradient(
-                            colors: [AppColors.primary, AppColors.primary],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .frame(height: 56)
+                    .background(AppColors.primary)
+                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
+                .padding(.horizontal, AppSpacing.large)
+                .padding(.vertical, AppSpacing.small)
+                .background(AppColors.background)
                 .disabled(!isFormValid || viewModel.isLoading)
                 .opacity(isFormValid ? 1 : 0.55)
             }
             .navigationTitle("new_expense".localized)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(.hidden, for: .navigationBar)
-            .toolbarColorScheme(colorScheme, for: .navigationBar)
             .navigationBarBackButtonHidden(true)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
@@ -247,9 +238,7 @@ struct CreateExpenseView: View {
                         Image(systemName: "chevron.left")
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(palette.textSecondary)
-                            .appToolbarGlassIconStyle()
                     }
-                    .buttonStyle(.plain)
                     .accessibilityLabel("cancel".localized)
                 }
             }

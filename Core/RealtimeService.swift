@@ -8,9 +8,14 @@ private enum RealtimeConfig {
     private static let defaultPort = 443
     private static let defaultUseTLS = true
     private static let defaultAppKey = "miJ2um4aaHMpH5ENRaqq"
-    private static let defaultBroadcastAuthURL = "https://dev.qarz-qurs.uz/api/broadcasting/auth"
+    private static let defaultBroadcastAuthURL = "https://qarz-qurs.uz/api/broadcasting/auth"
     private static let defaultPrivateChannelTemplate = "private-App.Models.User.%d"
     private static let defaultEventName = "scope.updated"
+
+    // ponytail: Realtime stays opt-in until a deployed Reverb host passes a real-device handshake; enable REALTIME_ENABLED after that check.
+    static var isEnabled: Bool {
+        infoBool("REALTIME_ENABLED") ?? false
+    }
 
     static var host: String {
         if let configured = infoString("REALTIME_HOST"),
@@ -335,6 +340,11 @@ final class RealtimeService: NSObject, ObservableObject {
     }
 
     func start(userId: Int, token: String) {
+        guard RealtimeConfig.isEnabled else {
+            stop()
+            return
+        }
+
         let normalizedToken = token.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !normalizedToken.isEmpty else {
             stop()
@@ -373,6 +383,7 @@ final class RealtimeService: NSObject, ObservableObject {
 
         let client = Pusher(key: RealtimeConfig.appKey, options: options)
         configureSocketHandshake(for: client)
+        client.connection.reconnectAttemptsMax = 5
         client.delegate = self
         pusher = client
 
@@ -399,6 +410,7 @@ final class RealtimeService: NSObject, ObservableObject {
             pusher?.unsubscribe(channelName)
         }
 
+        pusher?.connection.reconnectAttemptsMax = 0
         pusher?.disconnect()
 
         pusher = nil
@@ -458,12 +470,6 @@ final class RealtimeService: NSObject, ObservableObject {
         }
 
         let socketOptions = NWWebSocket.defaultOptions
-        let protocolVersion = URLComponents(url: url, resolvingAgainstBaseURL: false)?
-            .queryItems?
-            .first(where: { $0.name == "protocol" })?
-            .value ?? "7"
-        socketOptions.setSubprotocols(["pusher-channels-protocol-\(protocolVersion)"])
-
         if let origin = RealtimeConfig.socketOrigin {
             socketOptions.setAdditionalHeaders([("Origin", origin)])
             #if DEBUG
@@ -486,13 +492,10 @@ extension RealtimeService: PusherDelegate {
 
     nonisolated func failedToSubscribeToChannel(name: String, response: URLResponse?, data: String?, error: NSError?) {
         #if DEBUG
-        print("Realtime subscription failed: channel=\(name) data=\(data ?? "nil") error=\(String(describing: error))")
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        print("[Realtime] Subscription failed status=\(status) responseBytes=\(data?.utf8.count ?? 0) errorCode=\(error?.code ?? 0)")
         #endif
     }
 
-    nonisolated func debugLog(message: String) {
-        #if DEBUG
-        print("[Realtime] \(message)")
-        #endif
-    }
+    nonisolated func debugLog(message _: String) {}
 }

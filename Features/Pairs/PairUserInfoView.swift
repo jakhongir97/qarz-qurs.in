@@ -43,10 +43,6 @@ struct PairUserInfoView: View {
             return name
         }
 
-        if let otherUserId {
-            return String(format: "user_id_format".localized, otherUserId)
-        }
-
         return "direct_user".localized
     }
 
@@ -225,8 +221,6 @@ struct PairUserInfoView: View {
         }
         .navigationTitle("direct_profile_title".localized)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(colorScheme, for: .navigationBar)
         .task {
             guard otherUserId != nil else { return }
             await usersViewModel.fetchUsers()

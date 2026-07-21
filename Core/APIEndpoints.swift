@@ -13,7 +13,7 @@ enum ActivityExportContextType: String, Codable, Hashable, CaseIterable {
 }
 
 struct APIEndpoints {
-    private static let productionBaseURL = "https://dev.qarz-qurs.uz/api"
+    private static let productionBaseURL = "https://qarz-qurs.uz/api"
 
     static var allowsInsecureNetworking: Bool {
 #if DEBUG
@@ -44,23 +44,7 @@ struct APIEndpoints {
 
     static var isProduction: Bool {
         guard let host = URL(string: baseURL)?.host?.lowercased() else { return false }
-        return host == "qarz-qurs.uz" || host.hasSuffix(".qarz-qurs.uz")
-    }
-
-    static var useLegacyApplePayIntentEndpoint: Bool {
-        guard let raw = Bundle.main.object(forInfoDictionaryKey: "USE_LEGACY_APPLE_PAY_INTENT_ENDPOINT") else {
-            return false
-        }
-        if let boolValue = raw as? Bool {
-            return boolValue
-        }
-        if let stringValue = raw as? String {
-            return NSString(string: stringValue).boolValue
-        }
-        if let numberValue = raw as? NSNumber {
-            return numberValue.boolValue
-        }
-        return false
+        return host == "qarz-qurs.uz"
     }
 
     static func validatedBaseURL(
@@ -142,7 +126,6 @@ struct APIEndpoints {
         case myIDSession
         case myIDComplete(verificationId: String)
         case enums
-        case systemDBReset
         case logout
         case me
         case meBalances(
@@ -152,6 +135,7 @@ struct APIEndpoints {
             page: Int? = nil,
             perPage: Int? = nil
         )
+        case meCashPaymentRequests(page: Int? = nil, perPage: Int? = nil)
         case updateName
         case deleteAccount
         case users
@@ -225,22 +209,11 @@ struct APIEndpoints {
             dateFrom: String? = nil,
             dateTo: String? = nil
         )
-        case activityExportPDF(
-            contextType: ActivityExportContextType? = nil,
-            contextId: Int? = nil,
-            dateFrom: String? = nil,
-            dateTo: String? = nil
-        )
         case unifiedPayPreview
         case unifiedPayExecute
-        case cashPaymentRequest(id: Int)
         case confirmCashPaymentRequest(id: Int)
         case cancelCashPaymentRequest(id: Int)
         case disputeCashPaymentRequest(id: Int)
-        case createPaymentIntent
-        case paymentIntent(paymentId: String)
-        case createApplePayIntent
-        case applePayIntent(paymentId: String)
         
         var string: String {
             switch self {
@@ -251,10 +224,10 @@ struct APIEndpoints {
             case .myIDSession: return "/auth/myid/session"
             case .myIDComplete(let verificationId): return "/auth/myid/verifications/\(verificationId)/complete"
             case .enums: return "/enums"
-            case .systemDBReset: return "/system/db-reset"
             case .logout: return "/logout"
             case .me: return "/me"
             case .meBalances: return "/me/balances"
+            case .meCashPaymentRequests: return "/me/cash-payment-requests"
             case .updateName: return "/me/name"
             case .deleteAccount: return "/me"
             case .users: return "/users"
@@ -323,17 +296,11 @@ struct APIEndpoints {
             case .pairPayPreview(let pairId): return "/pairs/\(pairId)/pay/preview"
             case .pairPayExecute(let pairId): return "/pairs/\(pairId)/pay"
             case .activityExportCSV: return "/activity/export.csv"
-            case .activityExportPDF: return "/activity/export.pdf"
             case .unifiedPayPreview: return "/pay/preview"
             case .unifiedPayExecute: return "/pay"
-            case .cashPaymentRequest(let id): return "/cash-payment-requests/\(id)"
             case .confirmCashPaymentRequest(let id): return "/cash-payment-requests/\(id)/confirm"
             case .cancelCashPaymentRequest(let id): return "/cash-payment-requests/\(id)/cancel"
             case .disputeCashPaymentRequest(let id): return "/cash-payment-requests/\(id)/dispute"
-            case .createPaymentIntent: return "/payments/intents"
-            case .paymentIntent(let paymentId): return "/payments/intents/\(paymentId)"
-            case .createApplePayIntent: return "/apple-pay/intents"
-            case .applePayIntent(let paymentId): return "/apple-pay/intents/\(paymentId)"
             }
         }
 
@@ -368,6 +335,8 @@ struct APIEndpoints {
                     items.append(URLQueryItem(name: "per_page", value: "\(perPage)"))
                 }
                 return items
+            case .meCashPaymentRequests(let page, let perPage):
+                return paginationQueryItems(page: page, perPage: perPage)
             case .groups(let page, let perPage):
                 return paginationQueryItems(page: page, perPage: perPage)
             case .listExpenses(_, let page, let perPage):
@@ -394,8 +363,7 @@ struct APIEndpoints {
                 return paginationQueryItems(page: page, perPage: perPage)
             case .listBorrowRequests(_, let page, let perPage):
                 return paginationQueryItems(page: page, perPage: perPage)
-            case .activityExportCSV(let contextType, let contextId, let dateFrom, let dateTo),
-                 .activityExportPDF(let contextType, let contextId, let dateFrom, let dateTo):
+            case .activityExportCSV(let contextType, let contextId, let dateFrom, let dateTo):
                 var items: [URLQueryItem] = []
                 if let contextType {
                     items.append(URLQueryItem(name: "context_type", value: contextType.rawValue))

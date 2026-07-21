@@ -1,10 +1,10 @@
 import SwiftUI
-import UIKit
 
 struct PairChatView: View {
     enum DetailNavigationTarget: Identifiable, Hashable {
         case expense(Int)
         case debt(Int)
+        case consolidation(Int)
 
         var id: String {
             switch self {
@@ -12,6 +12,8 @@ struct PairChatView: View {
                 return "expense-\(expenseId)"
             case .debt(let debtId):
                 return "debt-\(debtId)"
+            case .consolidation(let proposalId):
+                return "consolidation-\(proposalId)"
             }
         }
     }
@@ -28,11 +30,6 @@ struct PairChatView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     @State private var showPaySheet = false
-    @State private var draftMessage = ""
-    @State private var pendingIntent: ChatIntent?
-    @State private var showIntentSheet = false
-    @State private var intentError: String?
-    @State private var isSubmittingIntent = false
     @State private var selectedSummary: ChatSummaryItem?
     @State private var pendingTargetedPayRequest: MoneyChatTargetedPayRequest?
     @State private var targetedPayRequest: MoneyChatTargetedPayRequest?
@@ -40,8 +37,6 @@ struct PairChatView: View {
     @State private var showCreateDebtSheet = false
     @State private var showBorrowRequestSheet = false
     @State private var showConsolidationSheet = false
-    @State private var isKeyboardVisible = false
-    @State private var keyboardScrollAnimation: Animation = .easeOut(duration: 0.25)
     @State private var detailNavigationTarget: DetailNavigationTarget?
     @State private var didConsumeInitialPushRoute = false
 
@@ -67,11 +62,6 @@ struct PairChatView: View {
         )
     }
 
-    private var chatSuggestion: String {
-        let name = titleText
-        return String(format: "chat_placeholder_try".localized, name)
-    }
-
     private var currentUserId: Int? {
         appState.currentUser?.id
     }
@@ -80,14 +70,16 @@ struct PairChatView: View {
         .pair(pairId)
     }
 
+    private var reviewableConsolidationProposal: ConsolidationProposal? {
+        viewModel.reviewableConsolidationProposal(for: currentUserId)
+    }
+
     var body: some View {
         MoneyChatScreenScaffold(
             title: titleText,
             isInitialLoading: viewModel.isLoading && viewModel.pair == nil,
             itemCount: timelineItemCount,
             bottomAnchorId: chatBottomAnchorId,
-            isKeyboardVisible: $isKeyboardVisible,
-            keyboardScrollAnimation: $keyboardScrollAnimation,
             onBack: { dismiss() }
         ) {
             PairChatToolbarProfileButton(
@@ -101,9 +93,10 @@ struct PairChatView: View {
         } content: {
             PairChatTimelineContent(
                 historyItems: viewModel.historyItems,
+                isLoadingMoreHistory: viewModel.isLoadingMoreHistory,
                 chatItems: chatItems,
                 borrowRequests: viewModel.borrowRequests,
-                latestConsolidationProposal: viewModel.latestConsolidationProposal,
+                latestConsolidationProposal: reviewableConsolidationProposal,
                 currentUserId: currentUserId,
                 expensesViewModel: expensesViewModel,
                 debtsViewModel: debtsViewModel,
@@ -115,34 +108,30 @@ struct PairChatView: View {
                 targetedPayRequestForDebt: makeTargetedPayRequest(for:),
                 performBorrowAction: performBorrowAction(_:for:),
                 performConsolidationDecision: performConsolidationDecision(_:for:),
+                isUpdatingCashRequest: payViewModel.isLoading,
+                performCashRequestAction: performCashRequestAction(_:for:),
                 onOpenHistoryItem: openHistoryItem(_:),
+                loadMoreHistoryIfNeeded: viewModel.loadMoreHistoryIfNeeded(currentItemID:),
                 refreshOnSuccess: refreshPairDetailsNow
             )
-        } composer: {
-            PairChatComposerBar(
-                draftMessage: $draftMessage,
-                suggestion: chatSuggestion,
+        } bottomBar: {
+            PairChatActionBar(
                 onCreateExpense: { showCreateExpenseSheet = true },
                 onCreateDebt: { showCreateDebtSheet = true },
                 onBorrowRequest: { showBorrowRequestSheet = true },
                 canConsolidate: canCurrentUserConsolidate,
                 onConsolidate: { showConsolidationSheet = true },
-                onPay: { showPaySheet = true },
-                onSend: handleSend
+                onPay: { showPaySheet = true }
             )
         }
         .pairChatPresentations(
             pairId: pairId,
             scopeContext: scopeContext,
-            currentUserId: currentUserId,
             defaultPayAmount: max(-pairNetAmount, 0),
             debtsViewModel: debtsViewModel,
             expensesViewModel: expensesViewModel,
             selectedSummary: $selectedSummary,
             targetedPayRequest: $targetedPayRequest,
-            showIntentSheet: $showIntentSheet,
-            pendingIntent: $pendingIntent,
-            isSubmittingIntent: $isSubmittingIntent,
             showPaySheet: $showPaySheet,
             showCreateExpenseSheet: $showCreateExpenseSheet,
             showCreateDebtSheet: $showCreateDebtSheet,
@@ -150,10 +139,8 @@ struct PairChatView: View {
             showConsolidationSheet: $showConsolidationSheet,
             pairDetailViewModel: viewModel,
             detailNavigationTarget: $detailNavigationTarget,
-            intentError: $intentError,
             presentPendingTargetedPayIfNeeded: presentPendingTargetedPayIfNeeded,
-            scheduleRefresh: scheduleRefresh,
-            submitIntent: submitIntent
+            scheduleRefresh: scheduleRefresh
         )
         .moneyChatLifecycle(
             scenePhase: scenePhase,
@@ -177,7 +164,7 @@ struct PairChatView: View {
         let contentCount = viewModel.historyItems.isEmpty
             ? chatItems.count + viewModel.borrowRequests.count
             : viewModel.historyItems.count
-        return contentCount + (viewModel.latestConsolidationProposal == nil ? 0 : 1)
+        return contentCount + (reviewableConsolidationProposal == nil ? 0 : 1)
     }
 
     private func applyInitialPushRouteIfNeeded() {
@@ -304,7 +291,7 @@ struct PairChatView: View {
             pair: viewModel.pair,
             fallbackCounterpartyName: titleText,
             currentUserLabel: "label_you_lowercase".localized,
-            fallbackFormat: "user_id_format".localized
+            fallbackName: "user_default_name".localized
         )
     }
 
@@ -348,19 +335,6 @@ struct PairChatView: View {
         MoneyChatPaymentSupport.targetedPayRequest(for: debt, defaultAmount: payableAmount(for: debt))
     }
 
-    private func handleSend() {
-        MoneyChatIntentSupport.parseAndPresentDraftIntent(
-            draftMessage: draftMessage,
-            defaultCounterpartyName: titleText,
-            members: nil,
-            currentUserName: appState.currentUser?.fullName,
-            dismissKeyboard: dismissKeyboard,
-            pendingIntent: &pendingIntent,
-            showIntentSheet: &showIntentSheet,
-            intentError: &intentError
-        )
-    }
-
     private func performBorrowAction(_ action: PairBorrowRequestAction, for request: BorrowRequest) {
         Task {
             let success: Bool
@@ -387,12 +361,37 @@ struct PairChatView: View {
         }
     }
 
+    private func performCashRequestAction(
+        _ action: CashPaymentRequestUserAction,
+        for request: CashPaymentRequest
+    ) {
+        Task {
+            let success: Bool
+            switch action {
+            case .confirm:
+                success = await payViewModel.confirmCashPaymentRequest(id: request.id)
+            case .dispute:
+                success = await payViewModel.disputeCashPaymentRequest(id: request.id)
+            case .cancel:
+                success = await payViewModel.cancelCashPaymentRequest(id: request.id)
+            }
+
+            if success {
+                await refreshPairDetailsNow()
+            } else {
+                viewModel.errorMessage = payViewModel.errorMessage
+            }
+        }
+    }
+
     private func openHistoryItem(_ item: PairHistoryItem) {
         switch item.normalizedType {
         case "expense":
             detailNavigationTarget = .expense(item.id)
         case "debt":
             detailNavigationTarget = .debt(item.id)
+        case "obligation_consolidation":
+            detailNavigationTarget = .consolidation(item.id)
         default:
             break
         }
@@ -421,54 +420,6 @@ struct PairChatView: View {
         }
     }
 
-    private func submitIntent() {
-        _ = MoneyChatIntentSupport.submitIntent(
-            pendingIntent: pendingIntent,
-            isSubmittingIntent: &isSubmittingIntent
-        ) { intent in
-            await ChatIntentSubmitCoordinator.submitPair(
-                intent: intent,
-                defaultFailureMessage: "error_something_wrong".localized,
-                createDebt: { submission in
-                    let success = await debtsViewModel.createPairDebt(
-                        title: submission.title,
-                        amount: submission.amount,
-                        mode: submission.mode,
-                        note: submission.note,
-                        currencyCode: submission.currencyCode
-                    )
-                    return ChatIntentSubmitExecutionResult(
-                        success: success,
-                        errorMessage: debtsViewModel.errorMessage ?? expensesViewModel.errorMessage
-                    )
-                },
-                createExpense: { submission in
-                    let success = await expensesViewModel.createExpense(
-                        title: submission.title,
-                        amount: submission.amount,
-                        splitType: submission.splitType,
-                        participants: submission.participants,
-                        currencyCode: submission.currencyCode
-                    )
-                    return ChatIntentSubmitExecutionResult(
-                        success: success,
-                        errorMessage: expensesViewModel.errorMessage ?? debtsViewModel.errorMessage
-                    )
-                }
-            )
-        } applyOutcome: { submissionOutcome in
-            MoneyChatWorkflowSupport.completeIntentSubmission(
-                submissionOutcome,
-                draftMessage: &draftMessage,
-                pendingIntent: &pendingIntent,
-                showIntentSheet: &showIntentSheet,
-                intentError: &intentError,
-                isSubmittingIntent: &isSubmittingIntent,
-                refreshOnSuccess: scheduleRefresh
-            )
-        }
-    }
-
     private func avatarText(isOutgoing: Bool) -> String {
         MoneyChatParticipantSupport.avatarText(
             isCurrentUser: isOutgoing,
@@ -491,7 +442,6 @@ struct PairChatView: View {
             activeRequest: &targetedPayRequest,
             blockers: [
                 showPaySheet,
-                showIntentSheet,
                 showCreateExpenseSheet,
                 showCreateDebtSheet,
                 showBorrowRequestSheet,
@@ -555,7 +505,9 @@ struct PairChatView: View {
     }
 
     private var canCurrentUserConsolidate: Bool {
-        pairNetAmount < 0 && (openItemCount > 0 || !viewModel.historyItems.isEmpty)
+        appState.capabilities.obligationConsolidationEnabled
+            && pairNetAmount < 0
+            && (openItemCount > 0 || !viewModel.historyItems.isEmpty)
     }
 
     private var openItemCount: Int {

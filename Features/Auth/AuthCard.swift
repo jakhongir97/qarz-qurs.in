@@ -14,11 +14,26 @@ struct AuthCard<Content: View>: View {
             .padding(.horizontal, metrics.cardPaddingHorizontal)
             .padding(.vertical, metrics.cardPaddingVertical)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(OnboardingColors.card)
-            .clipShape(RoundedRectangle(cornerRadius: metrics.cardRadius, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: metrics.cardRadius, style: .continuous)
-                    .stroke(OnboardingColors.cardFocus, lineWidth: 1)
+            .appSurface(
+                cornerRadius: metrics.cardRadius,
+                shadow: .subtle,
+                fill: AppColors.surface,
+                border: AppColors.border
             )
+    }
+}
+
+struct AuthFieldCaption: View {
+    let title: String
+
+    init(_ title: String) {
+        self.title = title
+    }
+
+    var body: some View {
+        Text(title)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(AppColors.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }

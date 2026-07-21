@@ -124,7 +124,7 @@ struct AddMembersView: View {
                             ForEach(filteredUsers) { user in
                                 let isAlreadyMember = existingMemberIds.contains(user.id)
                                 let displayName = user.fullName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                    ? String(format: "user_id_format".localized, user.id)
+                                    ? "user_default_name".localized
                                     : user.fullName
 
                                 MemberSelectRow(
@@ -168,27 +168,20 @@ struct AddMembersView: View {
                          : String(format: "button_add_members_count".localized, addableSelectedUserIds.count))
                         .font(.system(size: 15, weight: .bold))
                 }
-                .foregroundStyle(AppColors.background)
+                .foregroundStyle(AppColors.onPrimary)
                 .frame(maxWidth: .infinity)
-                .frame(height: 50)
-                .background(
-                    LinearGradient(
-                        colors: [AppColors.primary, AppColors.primary],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .frame(height: 56)
+                .background(AppColors.primary)
+                .clipShape(RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
+            .padding(.horizontal, AppSpacing.large)
+            .padding(.vertical, AppSpacing.small)
+            .background(AppColors.background)
             .disabled(addableSelectedUserIds.isEmpty || groupViewModel.isLoading)
             .opacity(addableSelectedUserIds.isEmpty ? 0.55 : 1)
         }
         .navigationTitle("title_add_members".localized)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(colorScheme, for: .navigationBar)
         .task {
             await usersViewModel.fetchUsers()
         }
@@ -263,7 +256,7 @@ struct MemberSelectRow: View {
 
                         Image(systemName: "checkmark")
                             .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(AppColors.background)
+                            .foregroundStyle(AppColors.onPrimary)
                     }
                 }
             }

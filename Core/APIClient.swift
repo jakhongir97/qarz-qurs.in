@@ -1,9 +1,18 @@
 import Foundation
 
+extension Notification.Name {
+    static let apiSessionExpired = Notification.Name("APIClient.sessionExpired")
+}
+
 /// APIClient is a singleton class responsible for making HTTP network requests to the API.
 /// It supports asynchronous requests using Swift concurrency (async/await).
 /// Request/response and JSON decoding run off the main actor.
 class APIClient: ObservableObject {
+    private struct PreparedRequest {
+        let urlRequest: URLRequest
+        let session: SessionIdentitySnapshot
+    }
+
     static let shared = APIClient()
     private let tokenStore: SessionTokenStore
     private let dataLoader: (URLRequest) async throws -> (Data, URLResponse)
@@ -78,24 +87,24 @@ class APIClient: ObservableObject {
     ///   - body: Optional Encodable body.
     /// - Returns: Configured URLRequest.
     /// - Throws: APIError.invalidURL or encoding errors.
-    private func prepareRequest(_ endpoint: APIEndpoints.Path, method: String, body: Encodable?) throws -> URLRequest {
+    private func prepareRequest(_ endpoint: APIEndpoints.Path, method: String, body: Encodable?) throws -> PreparedRequest {
         guard let url = endpoint.url else {
             throw APIError.invalidURL
         }
+        let session = tokenStore.captureSessionIdentity()
         var request = URLRequest(url: url)
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         
-        if let token = tokenStore.getToken() {
+        if let token = session.token {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
         
         if let body = body {
-            // TODO: Optimize encoding for complex nested body structures if needed
             request.httpBody = try JSONEncoder().encode(body)
         }
-        return request
+        return PreparedRequest(urlRequest: request, session: session)
     }
     
     private func performRequest<T: Decodable>(_ endpoint: APIEndpoints.Path, method: String, body: Encodable?) async throws -> T {
@@ -123,8 +132,8 @@ class APIClient: ObservableObject {
         return try await loadRequestData(request, isVoid: isVoid)
     }
 
-    private func loadRequestData(_ request: URLRequest, isVoid: Bool) async throws -> Data {
-        guard let key = inFlightGETKey(for: request) else {
+    private func loadRequestData(_ request: PreparedRequest, isVoid: Bool) async throws -> Data {
+        guard let key = inFlightGETKey(for: request.urlRequest) else {
             return try await executeRequestData(request, isVoid: isVoid)
         }
 
@@ -134,7 +143,8 @@ class APIClient: ObservableObject {
         return try await task.value
     }
 
-    private func executeRequestData(_ request: URLRequest, isVoid: Bool) async throws -> Data {
+    private func executeRequestData(_ preparedRequest: PreparedRequest, isVoid: Bool) async throws -> Data {
+        let request = preparedRequest.urlRequest
         #if DEBUG
         let debugTrace = NetworkDebugLogger.shared.trace(for: request, isVoid: isVoid)
         let debugStartedAt = Date()
@@ -176,11 +186,20 @@ class APIClient: ObservableObject {
         #endif
 
         if httpResponse.statusCode == 401 {
-            clearToken()
+            guard tokenStore.isCurrentSession(preparedRequest.session),
+                  tokenStore.clearToken(ifMatches: preparedRequest.session.token) else {
+                throw APIError.staleSession
+            }
+            if preparedRequest.session.isAuthenticated {
+                NotificationCenter.default.post(name: .apiSessionExpired, object: nil)
+            }
             throw APIError.unauthorized
         }
         guard (200...299).contains(httpResponse.statusCode) else {
             throw APIError.serverError(serverErrorMessage(statusCode: httpResponse.statusCode, data: data))
+        }
+        guard tokenStore.isCurrentSession(preparedRequest.session) else {
+            throw APIError.staleSession
         }
 
         return data
@@ -224,10 +243,6 @@ class APIClient: ObservableObject {
         inFlightGETRequests[key] = nil
     }
     
-    private func clearToken() {
-        tokenStore.clearToken()
-    }
-
     private func serverErrorMessage(statusCode: Int, data: Data) -> String {
         if let payload = try? JSONDecoder().decode(ServerErrorPayload.self, from: data) {
             let message = payload.message?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -253,12 +268,110 @@ class APIClient: ObservableObject {
 
     private func debugLogDecodingError(_ error: Error, endpoint: APIEndpoints.Path) {
 #if DEBUG
-        print("❌ Decoding Error for \(endpoint.string): \(error)")
+        print("❌ Decoding Error for \(NetworkLogRedaction.sanitizedEndpointPath(endpoint.string)): \(error)")
 #endif
     }
 }
 
 #if DEBUG
+enum NetworkLogRedaction {
+    static func isSensitiveKey(_ key: String) -> Bool {
+        let normalized = normalizeKey(key)
+        if normalized == "code" {
+            return true
+        }
+        return [
+            "authorization",
+            "token",
+            "password",
+            "pin",
+            "secret",
+            "session",
+            "cookie",
+            "otp",
+            "phone",
+            "verificationcode",
+            "accesscode",
+            "cvv",
+            "cardnumber",
+            "clienthash",
+            "invitelink"
+        ].contains { normalized.contains($0) }
+        || [
+            "firstname",
+            "lastname",
+            "middlename",
+            "fullname",
+            "birthdate",
+            "dateofbirth",
+            "gender",
+            "pinfl",
+            "passdata",
+            "deviceid",
+            "verificationid",
+            "documentnumber",
+            "passport",
+            "email",
+            "address",
+            "body",
+            "acceptancetext",
+            "resultcode",
+            "comparisonvalue"
+        ].contains(normalized)
+    }
+
+    static func normalizeKey(_ key: String) -> String {
+        key
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+            .replacingOccurrences(of: "_", with: "")
+            .replacingOccurrences(of: "-", with: "")
+    }
+
+    static func sanitizedEndpointPath(_ path: String) -> String {
+        path.replacingOccurrences(
+            of: #"/verifications/[^/?]+"#,
+            with: "/verifications/<redacted>",
+            options: .regularExpression
+        )
+    }
+
+    static func sanitizedURLString(for url: URL?) -> String {
+        guard let url,
+              var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            return "<invalid-url>"
+        }
+
+        components.queryItems = components.queryItems?.map { item in
+            guard isSensitiveKey(item.name) else { return item }
+            return URLQueryItem(name: item.name, value: "<redacted>")
+        }
+
+        return sanitizedEndpointPath(components.string ?? url.absoluteString)
+            .replacingOccurrences(of: "%3Credacted%3E", with: "<redacted>")
+            .replacingOccurrences(of: "%3credacted%3e", with: "<redacted>")
+    }
+
+    static func sanitizedBodyDescription(_ data: Data?) -> String? {
+        guard let data, !data.isEmpty else { return nil }
+
+        if let object = try? JSONSerialization.jsonObject(with: data) {
+            if let dictionary = object as? [String: Any] {
+                return "<JSON object \(dictionary.count) fields omitted>"
+            }
+            if let array = object as? [Any] {
+                return "<JSON array \(array.count) items omitted>"
+            }
+            return "<JSON scalar omitted>"
+        }
+
+        if String(data: data, encoding: .utf8) != nil {
+            return "<non-JSON text \(data.count)B omitted>"
+        }
+        return "<binary \(data.count)B omitted>"
+    }
+}
+
 private final class NetworkDebugLogger {
     struct Trace {
         let order: Int
@@ -266,7 +379,6 @@ private final class NetworkDebugLogger {
         let method: String
         let url: String
         let parametersDescription: String
-        let requestBodyPreview: String?
         let isVoid: Bool
 
         var orderMarker: String {
@@ -288,9 +400,8 @@ private final class NetworkDebugLogger {
             order: makeOrder(),
             id: Self.makeID(),
             method: request.httpMethod ?? "GET",
-            url: sanitizedURLString(for: request.url),
+            url: NetworkLogRedaction.sanitizedURLString(for: request.url),
             parametersDescription: requestParametersDescription(for: request),
-            requestBodyPreview: bodyPreview(from: request.httpBody, preserveTopLevelCode: false),
             isVoid: isVoid
         )
     }
@@ -298,16 +409,12 @@ private final class NetworkDebugLogger {
     func logResponse(trace: Trace, statusCode: Int, data: Data, duration: TimeInterval) {
         var lines = baseLines(for: trace)
 
-        if let requestBodyPreview = trace.requestBodyPreview {
-            appendMultilineValue(label: "Request Body:", value: requestBodyPreview, to: &lines)
-        }
-
         lines.append("")
         lines.append(responseLine(for: trace, status: "\(statusCode)", duration: duration, byteCount: data.count))
 
         if trace.isVoid {
             lines.append("Result: -")
-        } else if let responseBodyPreview = bodyPreview(from: data, preserveTopLevelCode: true) {
+        } else if let responseBodyPreview = NetworkLogRedaction.sanitizedBodyDescription(data) {
             appendMultilineValue(label: "Result:", value: responseBodyPreview, to: &lines)
         } else {
             lines.append("Result: -")
@@ -319,10 +426,6 @@ private final class NetworkDebugLogger {
 
     func logFailure(trace: Trace, error: Error, duration: TimeInterval) {
         var lines = baseLines(for: trace)
-
-        if let requestBodyPreview = trace.requestBodyPreview {
-            appendMultilineValue(label: "Request Body:", value: requestBodyPreview, to: &lines)
-        }
 
         lines.append("")
         lines.append(responseLine(for: trace, status: failureStatus(for: error), duration: duration, byteCount: nil))
@@ -397,7 +500,7 @@ private final class NetworkDebugLogger {
             return truncated(
                 queryItems
                     .map { queryItem in
-                        let value = isSensitiveKey(queryItem.name) ? "<redacted>" : (queryItem.value ?? "")
+                        let value = NetworkLogRedaction.isSensitiveKey(queryItem.name) ? "<redacted>" : (queryItem.value ?? "")
                         return "\(queryItem.name)=\(value)"
                     }
                     .joined(separator: "&")
@@ -408,173 +511,17 @@ private final class NetworkDebugLogger {
             return "-"
         }
 
-        if let jsonObject = try? JSONSerialization.jsonObject(with: httpBody) {
-            return truncated(requestValueDescription(sanitizedValue(jsonObject, keyHint: nil, depth: 0, preserveTopLevelCode: false)))
+        if (try? JSONSerialization.jsonObject(with: httpBody)) != nil {
+            return NetworkLogRedaction.sanitizedBodyDescription(httpBody) ?? "<JSON body omitted>"
         }
 
         if let text = String(data: httpBody, encoding: .utf8)?
             .trimmingCharacters(in: .whitespacesAndNewlines),
            !text.isEmpty {
-            return truncated(collapsedWhitespace(text))
+            return "<non-JSON text \(httpBody.count)B omitted>"
         }
 
         return "<binary \(httpBody.count)B>"
-    }
-
-    private func requestValueDescription(_ value: Any) -> String {
-        if value is NSNull {
-            return "null"
-        }
-
-        if let dictionary = value as? [String: Any] {
-            guard !dictionary.isEmpty else { return "-" }
-            let keys = dictionary.keys.sorted()
-            let rendered = keys.prefix(8).compactMap { key -> String? in
-                guard let value = dictionary[key] else { return nil }
-                return "\(key)=\(requestValueDescription(value))"
-            }
-            let suffix = keys.count > rendered.count ? ", +\(keys.count - rendered.count)" : ""
-            return rendered.joined(separator: ", ") + suffix
-        }
-
-        if let dictionary = value as? [AnyHashable: Any] {
-            var normalized: [String: Any] = [:]
-            for (key, value) in dictionary {
-                normalized[String(describing: key)] = value
-            }
-            return requestValueDescription(normalized)
-        }
-
-        if let array = value as? [Any] {
-            let rendered = array.prefix(4).map(requestValueDescription)
-            let suffix = array.count > rendered.count ? ", +\(array.count - rendered.count)" : ""
-            return "[\(rendered.joined(separator: ", "))\(suffix)]"
-        }
-
-        if let text = value as? String {
-            let collapsed = collapsedWhitespace(text)
-            if collapsed.rangeOfCharacter(from: CharacterSet(charactersIn: " ,{}[]|")) == nil {
-                return collapsed
-            }
-            return "\"\(truncated(collapsed, limit: 72).replacingOccurrences(of: "\"", with: "\\\""))\""
-        }
-
-        return String(describing: value)
-    }
-
-    private func bodyPreview(from data: Data?, preserveTopLevelCode: Bool) -> String? {
-        guard let data, !data.isEmpty else {
-            return nil
-        }
-
-        if let object = try? JSONSerialization.jsonObject(with: data),
-           let prettyJSON = prettyJSONString(
-               from: sanitizedValue(
-                   object,
-                   keyHint: nil,
-                   depth: 0,
-                   preserveTopLevelCode: preserveTopLevelCode
-               )
-           ) {
-            return truncated(prettyJSON)
-        }
-
-        if let text = String(data: data, encoding: .utf8)?
-            .trimmingCharacters(in: .whitespacesAndNewlines),
-           !text.isEmpty {
-            return truncated(text)
-        }
-
-        return "<binary \(data.count)B>"
-    }
-
-    private func prettyJSONString(from object: Any) -> String? {
-        guard JSONSerialization.isValidJSONObject(object),
-              let data = try? JSONSerialization.data(
-                  withJSONObject: object,
-                  options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-              ),
-              let string = String(data: data, encoding: .utf8) else {
-            return nil
-        }
-        return string
-    }
-
-    private func sanitizedValue(
-        _ value: Any,
-        keyHint: String?,
-        depth: Int,
-        preserveTopLevelCode: Bool
-    ) -> Any {
-        if let keyHint, isSensitiveKey(keyHint) {
-            let normalizedKey = normalizeKey(keyHint)
-            if preserveTopLevelCode, normalizedKey == "code", depth == 1 {
-                return value
-            }
-            return "<redacted>"
-        }
-
-        if let dictionary = value as? [String: Any] {
-            var sanitized: [String: Any] = [:]
-            for (key, nestedValue) in dictionary {
-                sanitized[key] = sanitizedValue(
-                    nestedValue,
-                    keyHint: key,
-                    depth: depth + 1,
-                    preserveTopLevelCode: preserveTopLevelCode
-                )
-            }
-            return sanitized
-        }
-
-        if let dictionary = value as? [AnyHashable: Any] {
-            var sanitized: [String: Any] = [:]
-            for (key, nestedValue) in dictionary {
-                let keyString = String(describing: key)
-                sanitized[keyString] = sanitizedValue(
-                    nestedValue,
-                    keyHint: keyString,
-                    depth: depth + 1,
-                    preserveTopLevelCode: preserveTopLevelCode
-                )
-            }
-            return sanitized
-        }
-
-        if let array = value as? [Any] {
-            return array.map {
-                sanitizedValue(
-                    $0,
-                    keyHint: keyHint,
-                    depth: depth + 1,
-                    preserveTopLevelCode: preserveTopLevelCode
-                )
-            }
-        }
-
-        if value is NSNull || value is String || value is NSNumber || value is Bool {
-            return value
-        }
-
-        return String(describing: value)
-    }
-
-    private func sanitizedURLString(for url: URL?) -> String {
-        guard let url,
-              var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
-            return "<invalid-url>"
-        }
-
-        components.queryItems = components.queryItems?.map { item in
-            guard isSensitiveKey(item.name) else {
-                return item
-            }
-            return URLQueryItem(name: item.name, value: "<redacted>")
-        }
-
-        return (components.string ?? url.absoluteString)
-            .replacingOccurrences(of: "%3Credacted%3E", with: "<redacted>")
-            .replacingOccurrences(of: "%3credacted%3e", with: "<redacted>")
     }
 
     private func formattedByteCount(_ byteCount: Int) -> String {
@@ -614,35 +561,6 @@ private final class NetworkDebugLogger {
             .joined(separator: " ")
     }
 
-    private func isSensitiveKey(_ key: String) -> Bool {
-        let normalized = normalizeKey(key)
-        if normalized == "code" {
-            return true
-        }
-        return [
-            "authorization",
-            "token",
-            "password",
-            "pin",
-            "secret",
-            "session",
-            "cookie",
-            "otp",
-            "phone",
-            "verificationcode",
-            "accesscode",
-            "cvv",
-            "cardnumber"
-        ].contains { normalized.contains($0) }
-    }
-
-    private func normalizeKey(_ key: String) -> String {
-        key
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
-            .replacingOccurrences(of: "_", with: "")
-            .replacingOccurrences(of: "-", with: "")
-    }
 }
 #endif
 
@@ -728,6 +646,7 @@ enum APIError: Error, LocalizedError {
     case decodingError
     case serverError(String)
     case unauthorized
+    case staleSession
 
     var errorDescription: String? {
         switch self {
@@ -741,6 +660,8 @@ enum APIError: Error, LocalizedError {
             return message
         case .unauthorized:
             return "session_expired".localized
+        case .staleSession:
+            return "error_try_again".localized
         }
     }
 }

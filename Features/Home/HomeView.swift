@@ -7,9 +7,6 @@ struct HomeView: View {
     }
 
     @EnvironmentObject private var appState: AppState
-    @Environment(\.colorScheme) private var colorScheme
-    @AppStorage(AppPreferenceKey.appTheme) private var appThemeRaw = AppPreferenceDefaults.appTheme
-
     let onHomeVisibilityChanged: (Bool) -> Void
 
     @StateObject private var viewModel: HomeViewModel
@@ -29,6 +26,10 @@ struct HomeView: View {
 
     private var totalBalanceSecondaryText: String? {
         viewModel.stats.overallByViewSummaryText
+    }
+
+    private var balancePolarity: HomeBalancePolarity {
+        HomeBalancePolarity(netMinorUnits: viewModel.stats.totalBalanceDisplayMinorUnits)
     }
 
     private var activityMetrics: HomeActivityMetrics {
@@ -89,28 +90,27 @@ struct HomeView: View {
     }
 
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-
         ZStack {
             ChatBackground()
 
             ScrollView(showsIndicators: false) {
-                VStack(spacing: AppSpacing.xLarge) {
+                LazyVStack(spacing: AppSpacing.xxLarge) {
                     HomeHeroBalanceSection(
                         totalBalanceText: totalBalanceText,
                         totalBalanceSecondaryText: totalBalanceSecondaryText,
-                        activityMetrics: activityMetrics
+                        activityMetrics: activityMetrics,
+                        polarity: balancePolarity
+                    )
+
+                    HomeBalanceBentoSection(
+                        receiveSummaryText: viewModel.stats.receiveSummaryText,
+                        paySummaryText: viewModel.stats.paySummaryText
                     )
 
                     HomeFrequentContactsSection(
                         contacts: frequentContactItems,
                         isLoading: pairsViewModel.isLoading,
                         errorMessage: pairsViewModel.errorMessage
-                    )
-
-                    HomeBalanceBentoSection(
-                        receiveSummaryText: viewModel.stats.receiveSummaryText,
-                        paySummaryText: viewModel.stats.paySummaryText
                     )
 
                     HomeRecentActivitiesSection(
@@ -120,8 +120,8 @@ struct HomeView: View {
                         onPayNow: presentQuickPay
                     )
                 }
-                .padding(.horizontal, AppSpacing.large)
-                .padding(.top, AppSpacing.xLarge)
+                .padding(.horizontal, AppSpacing.xLarge)
+                .padding(.top, AppSpacing.medium)
                 .padding(.bottom, AppSpacing.xxLarge)
             }
             .refreshable {
@@ -129,36 +129,27 @@ struct HomeView: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(colorScheme, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .navigationBarLeading) {
-                ZStack {
-                    QarzQursLogo(size: 28, variant: .icon, animateWordmark: false)
-                        .foregroundStyle(Color.black)
-                        .allowsHitTesting(false)
-                }
-                .frame(width: 44, height: 44)
-                .background(
-                    GeometryReader { proxy in
-                        Color.clear
-                            .preference(
-                                key: ToolbarLogoFrameKey.self,
-                                value: proxy.frame(in: .global)
-                            )
-                    }
-                )
-                .opacity(appState.isLaunchHeroActive ? 0 : 1)
+                QarzQursLogo(size: 28, variant: .icon, animateWordmark: false)
+                    .foregroundStyle(AppColors.primary)
+                    .allowsHitTesting(false)
+                    .background(
+                        GeometryReader { proxy in
+                            Color.clear
+                                .preference(
+                                    key: ToolbarLogoFrameKey.self,
+                                    value: proxy.frame(in: .global)
+                                )
+                        }
+                    )
+                    .opacity(appState.isLaunchHeroActive ? 0 : 1)
             }
 
             ToolbarItem(placement: .navigationBarTrailing) {
-                NavigationLink(destination: ProfileView(showsBackButton: true)) {
+                NavigationLink(destination: ProfileView()) {
                     Image(systemName: "person.crop.circle")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(palette.textSecondary)
-                        .appToolbarGlassIconStyle()
                 }
-                .buttonStyle(.plain)
                 .accessibilityLabel("profile_title".localized)
             }
         }
@@ -273,8 +264,9 @@ struct HomeView: View {
             return nil
         }
 
-        let targetSourceType = item.quickPayResolvedSourceType ?? obligation.sourceType
-        guard isPayableSourceType(targetSourceType) else { return nil }
+        // Never synthesize a payment target for an unknown backend source type.
+        guard let targetSourceType = item.quickPayResolvedSourceType,
+              isPayableSourceType(targetSourceType) else { return nil }
         guard let targetSourceId = item.sourceId ?? (obligation.sourceId > 0 ? obligation.sourceId : nil) else {
             return nil
         }
@@ -320,6 +312,9 @@ struct HomeView: View {
     }
 
     private func isPayableSourceType(_ sourceType: ObligationSourceType) -> Bool {
-        sourceType == .expense || sourceType == .debt || sourceType == .consolidation
+        switch sourceType {
+        case .debt, .expense, .expenseBundle, .borrowRequest, .consolidation:
+            return true
+        }
     }
 }

@@ -181,8 +181,6 @@ struct ContactsView: View {
         .listRowSeparatorTint(palette.border)
         .navigationTitle("action_contacts".localized)
         .navigationBarTitleDisplayMode(.large)
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(colorScheme, for: .navigationBar)
         .task {
             await fetchContactsIfNeeded()
         }
@@ -258,6 +256,8 @@ struct ContactsView: View {
             if let pair = await pairsViewModel.createPair(with: contact.id) {
                 selectedPairId = pair.id
                 showPairChat = true
+            } else if let errorMessage = pairsViewModel.errorMessage, !errorMessage.isEmpty {
+                statusBanner = .init(text: errorMessage, tone: .failure)
             }
         }
     }

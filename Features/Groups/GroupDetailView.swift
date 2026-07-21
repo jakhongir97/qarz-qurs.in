@@ -3,7 +3,6 @@ import SwiftUI
 struct GroupDetailView: View {
     let groupId: Int
     @StateObject private var viewModel: GroupDetailViewModel
-    @Environment(\.colorScheme) private var colorScheme
     private let shouldAutoLoadGroupDetails: Bool
 
     init(groupId: Int) {
@@ -51,10 +50,8 @@ struct GroupDetailView: View {
                 }
             }
         }
-        .navigationTitle("label_group_profile".localized)
+        .navigationTitle(profileSnapshot.title)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(colorScheme, for: .navigationBar)
         .task {
             await loadGroupDetailsIfNeeded()
         }

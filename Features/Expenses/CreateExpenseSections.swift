@@ -1,45 +1,14 @@
 import SwiftUI
 
-struct CreateExpenseHeroSection: View {
-    let palette: ChatPalette
-
-    var body: some View {
-        VStack(spacing: 10) {
-            ZStack {
-                Circle()
-                    .fill(palette.surfaceAlt)
-                    .frame(width: 64, height: 64)
-                    .overlay(
-                        Circle()
-                            .stroke(palette.border, lineWidth: 1)
-                    )
-                Image(systemName: "cart.fill")
-                    .font(.system(size: 24, weight: .bold))
-                    .foregroundStyle(.primary)
-            }
-
-            Text("new_expense_draft".localized)
-                .font(.system(size: 23, weight: .bold))
-                .foregroundStyle(.primary)
-
-            Text("create_expense_subtitle".localized)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(palette.textSecondary)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(20)
-        .chatCardStyle(cornerRadius: 22)
-    }
-}
-
 struct CreateExpenseFormSection: View {
     @Binding var draft: CreateGroupExpenseDraft
     let palette: ChatPalette
     let currencyOptions: [String]
     var focusedField: FocusState<CreateExpenseView.FocusField?>.Binding
+    @State private var showsOptions = false
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: AppSpacing.large) {
             CreateExpenseDraftField(
                 title: "title".localized,
                 placeholder: "placeholder_dinner".localized,
@@ -61,38 +30,48 @@ struct CreateExpenseFormSection: View {
                 focusedField: focusedField
             )
 
-            CreateExpenseCurrencyPicker(
-                selection: $draft.currencyCode,
-                options: currencyOptions,
-                palette: palette
-            )
+            DisclosureGroup(isExpanded: $showsOptions) {
+                VStack(spacing: AppSpacing.large) {
+                    CreateExpenseCurrencyPicker(
+                        selection: $draft.currencyCode,
+                        options: currencyOptions,
+                        palette: palette
+                    )
 
-            CreateExpenseDraftField(
-                title: "Period",
-                placeholder: "April 2026",
-                text: $draft.period,
-                currencyCode: draft.currencyCode,
-                palette: palette,
-                focusedField: focusedField
-            )
+                    CreateExpenseDraftField(
+                        title: "label_period".localized,
+                        placeholder: "placeholder_period".localized,
+                        text: $draft.period,
+                        currencyCode: draft.currencyCode,
+                        palette: palette,
+                        focusedField: focusedField
+                    )
 
-            CreateExpenseDraftField(
-                title: "Due date",
-                placeholder: "YYYY-MM-DD",
-                text: $draft.dueDate,
-                currencyCode: draft.currencyCode,
-                palette: palette,
-                keyboard: .numbersAndPunctuation,
-                focusedField: focusedField
-            )
+                    CreateExpenseDraftField(
+                        title: "label_due_date".localized,
+                        placeholder: "YYYY-MM-DD",
+                        text: $draft.dueDate,
+                        currencyCode: draft.currencyCode,
+                        palette: palette,
+                        keyboard: .numbersAndPunctuation,
+                        focusedField: focusedField
+                    )
 
-            CreateExpenseSplitPicker(
-                selection: $draft.splitType,
-                palette: palette
-            )
+                    CreateExpenseSplitPicker(
+                        selection: $draft.splitType,
+                        palette: palette
+                    )
+                }
+                .padding(.top, AppSpacing.large)
+            } label: {
+                Label("label_more_options".localized, systemImage: "slider.horizontal.3")
+                    .font(.headline.weight(.semibold))
+                    .foregroundStyle(.primary)
+            }
+            .tint(AppColors.primary)
         }
-        .padding(16)
-        .chatCardStyle(cornerRadius: 22)
+        .padding(AppSpacing.xLarge)
+        .appSurface(cornerRadius: AppRadius.xLarge, shadow: .raised)
     }
 }
 
@@ -106,9 +85,9 @@ struct CreateExpenseParticipantsSection: View {
     let onToggle: (Int) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: AppSpacing.medium) {
             Text("participants".localized)
-                .font(.system(size: 14, weight: .bold))
+                .font(.title2.weight(.bold))
                 .foregroundStyle(.primary)
 
             CreateExpenseMemberToggleRow(
@@ -124,13 +103,13 @@ struct CreateExpenseParticipantsSection: View {
                     ProgressView()
                         .tint(.primary)
                     Text("loading_members".localized)
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.subheadline)
                         .foregroundStyle(palette.textSecondary)
                 }
                 .padding(.vertical, 4)
             } else if selectableMembers.isEmpty {
                 Text("no_members_available".localized)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.subheadline)
                     .foregroundStyle(palette.textSecondary)
                     .padding(.vertical, 4)
             } else {
@@ -152,12 +131,12 @@ struct CreateExpenseParticipantsSection: View {
 
             if let membersLoadError {
                 Text(membersLoadError)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.subheadline)
                     .foregroundStyle(AppColors.error)
             }
         }
-        .padding(16)
-        .chatCardStyle(cornerRadius: 20)
+        .padding(AppSpacing.xLarge)
+        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
     }
 }
 
@@ -172,7 +151,7 @@ struct CreateExpenseCustomSharesSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("custom_shares".localized)
-                .font(.system(size: 14, weight: .bold))
+                .font(.title2.weight(.bold))
                 .foregroundStyle(.primary)
 
             ForEach(participantIds, id: \.self) { participantId in
@@ -193,8 +172,8 @@ struct CreateExpenseCustomSharesSection: View {
                     .foregroundStyle(AppColors.error)
             }
         }
-        .padding(16)
-        .chatCardStyle(cornerRadius: 20)
+        .padding(AppSpacing.xLarge)
+        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
     }
 }
 

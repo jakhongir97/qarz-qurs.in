@@ -26,7 +26,7 @@ struct MoneyChatBubbleColors {
     }
 
     var amount: Color {
-        style.usesAccentAmount ? accent(for: style.dominantTone) : contentPrimary
+        contentPrimary
     }
 
     var chipText: Color {
@@ -96,73 +96,78 @@ struct MoneyChatBubbleCard: View {
     let colors: MoneyChatBubbleColors
 
     var body: some View {
-        VStack(alignment: isOutgoing ? .trailing : .leading, spacing: 5) {
-            if let senderLabel, !isOutgoing {
-                Text(senderLabel)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(colors.palette.textSecondary)
-                    .padding(.horizontal, 6)
+        VStack(alignment: .leading, spacing: AppSpacing.medium) {
+            if badge != nil || status != nil {
+                MoneyChatBubbleChipRow(
+                    badge: badge,
+                    status: status,
+                    colors: colors
+                )
             }
 
-            VStack(alignment: .leading, spacing: AppSpacing.small) {
-                if badge != nil || status != nil {
-                    MoneyChatBubbleChipRow(
-                        badge: badge,
-                        status: status,
-                        colors: colors
-                    )
-                }
+            Text(title)
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(colors.contentPrimary)
 
-                Text(title)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(colors.contentPrimary)
+            Text(amount)
+                .font(.system(.largeTitle, design: .rounded, weight: .bold))
+                .monospacedDigit()
+                .foregroundStyle(colors.amount)
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
 
-                Text(amount)
-                    .font(.system(size: 18, weight: .bold))
-                    .monospacedDigit()
-                    .foregroundStyle(colors.amount)
-
-                if let detail {
-                    Text(detail.text)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(colors.contentSecondary)
-                }
-
-                if let meta {
-                    Text(meta)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(colors.contentSecondary)
-                }
-
-                if !participantLayout.visibleTags.isEmpty {
-                    MoneyChatBubbleParticipantTagsRow(
-                        layout: participantLayout,
-                        colors: colors
-                    )
-                }
-
-                if !compactParticipantLayout.visibleTags.isEmpty {
-                    MoneyChatBubbleCompactParticipantsRow(
-                        layout: compactParticipantLayout,
-                        colors: colors
-                    )
-                }
-
-                if let timestamp {
-                    Text(timestamp)
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(colors.contentTertiary)
-                }
+            if let detail {
+                Text(detail.text)
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(colors.contentSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.horizontal, AppSpacing.medium)
-            .padding(.vertical, AppSpacing.medium)
-            .appSurface(
-                cornerRadius: AppRadius.large,
-                shadow: .subtle,
-                fill: colors.bubbleFill,
-                border: colors.bubbleBorder
-            )
+
+            if let meta {
+                Text(meta)
+                    .font(.subheadline)
+                    .foregroundStyle(colors.contentSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if !participantLayout.visibleTags.isEmpty {
+                MoneyChatBubbleParticipantTagsRow(
+                    layout: participantLayout,
+                    colors: colors
+                )
+            }
+
+            if !compactParticipantLayout.visibleTags.isEmpty {
+                MoneyChatBubbleCompactParticipantsRow(
+                    layout: compactParticipantLayout,
+                    colors: colors
+                )
+            }
+
+            if senderLabel != nil || timestamp != nil {
+                HStack(spacing: AppSpacing.small) {
+                    if let senderLabel {
+                        Text(senderLabel)
+                    }
+                    if senderLabel != nil && timestamp != nil {
+                        Text("•")
+                    }
+                    if let timestamp {
+                        Text(timestamp)
+                    }
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(colors.contentTertiary)
+            }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(AppSpacing.xLarge)
+        .appSurface(
+            cornerRadius: AppRadius.large,
+            shadow: .subtle,
+            fill: colors.bubbleFill,
+            border: colors.bubbleBorder
+        )
     }
 }
 
@@ -192,16 +197,8 @@ private struct MoneyChatBubbleChip: View {
 
     var body: some View {
         Text(displayTitle)
-            .font(.system(size: 10, weight: .semibold))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .foregroundStyle(colors.chipText)
-            .background(colors.palette.surfaceAlt)
-            .overlay(
-                Capsule()
-                    .stroke(colors.palette.border, lineWidth: 0.8)
-            )
-            .clipShape(Capsule())
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(colors.contentSecondary)
     }
 
     private var displayTitle: String {
@@ -224,18 +221,8 @@ private struct MoneyChatBubbleParticipantTagsRow: View {
 
             if layout.hiddenCount > 0 {
                 Text("+\(layout.hiddenCount)")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(colors.contentPrimary.opacity(0.85))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(
-                        Capsule()
-                            .fill(colors.palette.surfaceAlt)
-                    )
-                    .overlay(
-                        Capsule()
-                            .stroke(colors.palette.border, lineWidth: 0.9)
-                    )
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(colors.contentSecondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -258,20 +245,10 @@ private struct MoneyChatBubbleParticipantChip: View {
                 )
 
             Text(MoneyChatBubbleSupport.participantLabel(participant))
-                .font(.system(size: 10, weight: .semibold))
+                .font(.caption.weight(.semibold))
                 .lineLimit(1)
                 .foregroundStyle(colors.contentPrimary.opacity(0.88))
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(
-            Capsule()
-                .fill(colors.palette.surfaceAlt)
-        )
-        .overlay(
-            Capsule()
-                .stroke(colors.palette.border, lineWidth: 0.9)
-        )
     }
 }
 

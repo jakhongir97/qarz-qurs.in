@@ -36,6 +36,7 @@ actor GroupSnapshotRepository {
 
     func fetchGroup(id: Int, forceRefresh: Bool = false) async -> Result<AppGroup, Error> {
         resetIfSessionChanged()
+        let requestSession = tokenStore.captureSessionIdentity()
 
         let now = Date()
         if !forceRefresh,
@@ -59,6 +60,9 @@ actor GroupSnapshotRepository {
 
         inFlight[id] = task
         let result = await task.value
+        guard tokenStore.isCurrentSession(requestSession) else {
+            return .failure(APIError.staleSession)
+        }
         inFlight[id] = nil
 
         switch result {

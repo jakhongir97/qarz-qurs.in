@@ -10,21 +10,44 @@ final class AppLockManager: ObservableObject {
     @Published private(set) var isAuthenticating = false
     @Published private(set) var errorMessage: String?
 
-    private let faceIDPreferenceKey = AppPreferenceKey.faceIDEnabled
     private var didPrepareAtLaunch = false
+    private var activeAuthenticationID: UUID?
+    private var activeContext: LAContext?
+    private(set) var requiresManualRetry = false
 
-    private init() {}
+    init() {}
+
+    func shouldProtectAuthenticatedContent(
+        isLoggedIn: Bool,
+        isFaceIDEnabled: Bool
+    ) -> Bool {
+        Self.shouldProtectAuthenticatedContent(
+            isLoggedIn: isLoggedIn,
+            isFaceIDEnabled: isFaceIDEnabled,
+            didPrepareAtLaunch: didPrepareAtLaunch,
+            isLocked: isLocked
+        )
+    }
+
+    nonisolated static func shouldProtectAuthenticatedContent(
+        isLoggedIn: Bool,
+        isFaceIDEnabled: Bool,
+        didPrepareAtLaunch: Bool,
+        isLocked: Bool
+    ) -> Bool {
+        isLoggedIn && isFaceIDEnabled && (!didPrepareAtLaunch || isLocked)
+    }
 
     func prepareAtLaunch(isLoggedIn: Bool, isFaceIDEnabled: Bool) {
         guard !didPrepareAtLaunch else { return }
-        didPrepareAtLaunch = true
 
-        guard isLoggedIn, isFaceIDEnabled else {
+        if isLoggedIn, isFaceIDEnabled {
+            isLocked = true
+            requiresManualRetry = false
+        } else {
             clearLockState()
-            return
         }
-
-        isLocked = true
+        didPrepareAtLaunch = true
     }
 
     func handleScenePhaseChange(
@@ -38,6 +61,10 @@ final class AppLockManager: ObservableObject {
 
         if phase == .inactive || phase == .background {
             isLocked = true
+            if !isAuthenticating {
+                requiresManualRetry = false
+                errorMessage = nil
+            }
         }
     }
 
@@ -49,6 +76,9 @@ final class AppLockManager: ObservableObject {
             clearLockState()
             return
         }
+
+        // A fresh sign-in already proves user presence. Preserve an existing lock,
+        // but wait until the next background transition before locking a new session.
     }
 
     func handleFaceIDPreferenceChange(
@@ -62,6 +92,8 @@ final class AppLockManager: ObservableObject {
 
         if isFaceIDEnabled {
             isLocked = true
+            requiresManualRetry = false
+            errorMessage = nil
         } else {
             clearLockState()
         }
@@ -76,6 +108,9 @@ final class AppLockManager: ObservableObject {
 
         let context = LAContext()
         context.localizedFallbackTitle = "unlock_use_passcode".localized
+        let authenticationID = UUID()
+        activeAuthenticationID = authenticationID
+        activeContext = context
 
         var policyError: NSError?
         let canEvaluate = context.canEvaluatePolicy(
@@ -84,9 +119,9 @@ final class AppLockManager: ObservableObject {
         )
 
         guard canEvaluate else {
-            isAuthenticating = false
-            UserDefaults.standard.set(false, forKey: faceIDPreferenceKey)
-            isLocked = false
+            requiresManualRetry = true
+            finishAuthentication(authenticationID)
+            isLocked = true
             errorMessage = "unlock_unavailable".localized
             return
         }
@@ -96,26 +131,42 @@ final class AppLockManager: ObservableObject {
                 context: context,
                 reason: "unlock_required_reason".localized
             )
-            isAuthenticating = false
+            guard activeAuthenticationID == authenticationID else { return }
+            finishAuthentication(authenticationID)
 
             if isAuthenticated {
                 isLocked = false
                 errorMessage = nil
+                requiresManualRetry = false
             } else {
                 isLocked = true
                 errorMessage = "unlock_failed".localized
+                requiresManualRetry = true
             }
         } catch {
-            isAuthenticating = false
+            guard activeAuthenticationID == authenticationID else { return }
+            requiresManualRetry = true
+            finishAuthentication(authenticationID)
             isLocked = true
             errorMessage = readableMessage(for: error)
         }
     }
 
     private func clearLockState() {
+        activeContext?.invalidate()
+        activeContext = nil
+        activeAuthenticationID = nil
         isLocked = false
         isAuthenticating = false
         errorMessage = nil
+        requiresManualRetry = false
+    }
+
+    private func finishAuthentication(_ authenticationID: UUID) {
+        guard activeAuthenticationID == authenticationID else { return }
+        activeContext = nil
+        activeAuthenticationID = nil
+        isAuthenticating = false
     }
 
     private func evaluate(

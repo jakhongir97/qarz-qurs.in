@@ -17,7 +17,7 @@ struct BalancePayAllButton: View {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 11, weight: .bold))
             }
-            .foregroundStyle(AppColors.background)
+            .foregroundStyle(AppColors.onPrimary)
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .background(AppColors.primary)

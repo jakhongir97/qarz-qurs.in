@@ -1,46 +1,87 @@
 import SwiftUI
+import UIKit
 
 enum AuthNavDirection { case forward, back }
+
+enum AuthScrollTarget: Hashable {
+    case top
+    case phone
+    case otp
+    case birthDate
+    case passport
+    case profileName
+}
 
 struct AuthMetrics {
     let size: CGSize
     let safeAreaTop: CGFloat
     let safeAreaBottom: CGFloat
+    let isKeyboardPresented: Bool
 
-    var isCompactWidth: Bool { size.width < 375 }
-    var isCompactHeight: Bool { size.height < 760 }
+    init(
+        size: CGSize,
+        safeAreaTop: CGFloat,
+        safeAreaBottom: CGFloat,
+        isKeyboardPresented: Bool = false
+    ) {
+        self.size = CGSize(
+            width: Self.sanitizedDimension(size.width),
+            height: Self.sanitizedDimension(size.height)
+        )
+        self.safeAreaTop = Self.sanitizedInset(safeAreaTop)
+        self.safeAreaBottom = Self.sanitizedInset(safeAreaBottom)
+        self.isKeyboardPresented = isKeyboardPresented
+    }
 
-    var horizontalPadding: CGFloat { isCompactWidth ? 18 : 24 }
-    var contentWidth: CGFloat { max(1, min(size.width - horizontalPadding * 2, 560)) }
+    var isCompactWidth: Bool { size.width < 390 }
+    var isCompactHeight: Bool { !isKeyboardPresented && size.height < 760 }
+    var isCondensed: Bool { isCompactWidth || isCompactHeight }
 
-    var headerTopPadding: CGFloat { 8 }
-    var headerBottomPadding: CGFloat { isCompactHeight ? 8 : 12 }
-    var headerButtonSize: CGFloat { 44 }
+    var horizontalPadding: CGFloat { isCompactWidth ? AppSpacing.large : AppSpacing.xLarge }
+    var contentWidth: CGFloat {
+        min(max(size.width - horizontalPadding * 2, 1), 560)
+    }
+
+    var headerTopPadding: CGFloat { isCondensed ? AppSpacing.xSmall : 8 }
+    var headerBottomPadding: CGFloat { isCondensed ? AppSpacing.xSmall : AppSpacing.small }
+    var headerButtonSize: CGFloat { AppIconSize.medium }
     var headerHeight: CGFloat { headerTopPadding + headerButtonSize + headerBottomPadding }
 
-    var sectionSpacing: CGFloat { isCompactHeight ? 14 : 20 }
-    var contentTopInset: CGFloat { isCompactHeight ? 8 : 16 }
+    var sectionSpacing: CGFloat {
+        isKeyboardPresented ? AppSpacing.medium : (isCondensed ? AppSpacing.large : AppSpacing.xLarge)
+    }
+    var contentTopInset: CGFloat {
+        isKeyboardPresented ? AppSpacing.xSmall : (isCondensed ? AppSpacing.small : AppSpacing.large)
+    }
 
-    var titleSize: CGFloat { isCompactHeight ? 28 : 34 }
-    var subtitleSize: CGFloat { isCompactHeight ? 14 : 16 }
+    var titleTextStyle: Font.TextStyle { isCondensed ? .title : .largeTitle }
+    var subtitleTextStyle: Font.TextStyle { isCondensed ? .subheadline : .body }
 
-    var fieldHeight: CGFloat { isCompactHeight ? 58 : 66 }
-    var otpBoxHeight: CGFloat { isCompactHeight ? 52 : 60 }
+    var fieldHeight: CGFloat { isCondensed ? 56 : 64 }
+    var otpBoxHeight: CGFloat { isCondensed ? 56 : 64 }
 
-    var cardRadius: CGFloat { 24 }
-    var cardPaddingHorizontal: CGFloat { isCompactWidth ? 14 : 18 }
-    var cardPaddingVertical: CGFloat { isCompactHeight ? 12 : 14 }
+    var cardRadius: CGFloat { isCondensed ? AppRadius.medium : AppRadius.large }
+    var cardPaddingHorizontal: CGFloat { isCompactWidth ? AppSpacing.large : AppSpacing.xLarge }
+    var cardPaddingVertical: CGFloat { isCondensed ? AppSpacing.medium : AppSpacing.large }
 
-    var buttonHeight: CGFloat { isCompactHeight ? 50 : 56 }
-    var buttonRadius: CGFloat { 18 }
+    var buttonHeight: CGFloat { isCondensed ? 52 : 56 }
+    var buttonRadius: CGFloat { AppRadius.medium }
 
-    var keypadButtonHeight: CGFloat { isCompactHeight ? 50 : 60 }
-    var keypadSpacing: CGFloat { isCompactHeight ? 10 : 16 }
-    var keypadToButtonSpacing: CGFloat { isCompactHeight ? 12 : 18 }
+    var keypadButtonHeight: CGFloat { 60 }
+    var keypadSpacing: CGFloat { AppSpacing.medium }
+    var keypadToButtonSpacing: CGFloat { AppSpacing.large }
 
-    var bottomSpacing: CGFloat { isCompactHeight ? 10 : 14 }
-    var bottomTopPadding: CGFloat { isCompactHeight ? 12 : 16 }
-    var bottomBottomPadding: CGFloat { isCompactHeight ? 10 : 14 }
+    var bottomSpacing: CGFloat { isCondensed ? AppSpacing.xSmall : AppSpacing.small }
+    var bottomTopPadding: CGFloat { isCondensed ? AppSpacing.xSmall : AppSpacing.small }
+    var bottomBottomPadding: CGFloat { isCondensed ? AppSpacing.xSmall : AppSpacing.small }
+
+    private static func sanitizedDimension(_ value: CGFloat) -> CGFloat {
+        value.isFinite ? max(value, 1) : 1
+    }
+
+    private static func sanitizedInset(_ value: CGFloat) -> CGFloat {
+        value.isFinite ? max(value, 0) : 0
+    }
 }
 
 struct AuthScaffold<Content: View, Bottom: View>: View {
@@ -50,9 +91,13 @@ struct AuthScaffold<Content: View, Bottom: View>: View {
     let onBack: (() -> Void)?
     let showLogo: Bool
     let showsBottomSurface: Bool
+    let focusedContent: AuthScrollTarget?
 
     @ViewBuilder var content: (AuthMetrics) -> Content
     @ViewBuilder var bottom: (AuthMetrics) -> Bottom
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isKeyboardPresented = false
 
     init(
         step: Int,
@@ -60,6 +105,7 @@ struct AuthScaffold<Content: View, Bottom: View>: View {
         showBackButton: Bool,
         showLogo: Bool = true,
         showsBottomSurface: Bool = true,
+        focusedContent: AuthScrollTarget? = nil,
         onBack: (() -> Void)?,
         @ViewBuilder content: @escaping (AuthMetrics) -> Content,
         @ViewBuilder bottom: @escaping (AuthMetrics) -> Bottom
@@ -69,6 +115,7 @@ struct AuthScaffold<Content: View, Bottom: View>: View {
         self.showBackButton = showBackButton
         self.showLogo = showLogo
         self.showsBottomSurface = showsBottomSurface
+        self.focusedContent = focusedContent
         self.onBack = onBack
         self.content = content
         self.bottom = bottom
@@ -76,51 +123,98 @@ struct AuthScaffold<Content: View, Bottom: View>: View {
 
     var body: some View {
         GeometryReader { geo in
-            if geo.size.width.isFinite,
-               geo.size.height.isFinite,
-               geo.size.width > 1,
-               geo.size.height > 1 {
-                let metrics = AuthMetrics(
-                    size: geo.size,
-                    safeAreaTop: geo.safeAreaInsets.top,
-                    safeAreaBottom: geo.safeAreaInsets.bottom
-                )
+            let metrics = AuthMetrics(
+                size: geo.size,
+                safeAreaTop: geo.safeAreaInsets.top,
+                safeAreaBottom: geo.safeAreaInsets.bottom,
+                isKeyboardPresented: isKeyboardPresented
+            )
 
-                ZStack(alignment: .top) {
-                    ChatBackground()
+            ZStack(alignment: .top) {
+                ChatBackground()
 
+                ScrollViewReader { proxy in
                     ScrollView(showsIndicators: false) {
-                        VStack(spacing: metrics.sectionSpacing) {
-                            content(metrics)
-                        }
-                        .frame(maxWidth: metrics.contentWidth, alignment: .leading)
-                        .frame(maxWidth: .infinity, alignment: .center)
-                        .padding(.horizontal, metrics.horizontalPadding)
-                        .padding(.top, metrics.contentTopInset)
-                        .padding(.bottom, metrics.sectionSpacing)
+                        Color.clear
+                            .frame(height: 0)
+                            .id(AuthScrollTarget.top)
+
+                        content(metrics)
+                            .frame(maxWidth: metrics.contentWidth, alignment: .leading)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                            .padding(.horizontal, metrics.horizontalPadding)
+                            .padding(.top, metrics.contentTopInset)
+                            .padding(.bottom, metrics.sectionSpacing)
                     }
                     .scrollDismissesKeyboard(.interactively)
-                }
-                .safeAreaInset(edge: .top, spacing: 0) {
-                    AuthHeader(
-                        step: step,
-                        totalSteps: totalSteps,
-                        showBackButton: showBackButton,
-                        showLogo: showLogo,
-                        onBack: onBack,
-                        metrics: metrics
-                    )
-                }
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if showsBottomSurface {
-                        AuthBottomSurface(metrics: metrics) {
-                            bottom(metrics)
+                    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { notification in
+                        updateKeyboard(
+                            isPresented: true,
+                            notification: notification,
+                            proxy: proxy
+                        )
+                    }
+                    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { notification in
+                        updateKeyboard(
+                            isPresented: false,
+                            notification: notification,
+                            proxy: proxy
+                        )
+                    }
+                    .onChange(of: focusedContent) { target in
+                        guard isKeyboardPresented, let target else { return }
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) {
+                            proxy.scrollTo(target, anchor: .center)
                         }
                     }
                 }
-            } else {
-                ChatBackground()
             }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                AuthHeader(
+                    step: step,
+                    totalSteps: totalSteps,
+                    showBackButton: showBackButton,
+                    showLogo: showLogo,
+                    onBack: onBack,
+                    metrics: metrics
+                )
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if showsBottomSurface {
+                    AuthBottomSurface(metrics: metrics) {
+                        bottom(metrics)
+                    }
+                }
+            }
+        }
+    }
+
+    private func updateKeyboard(
+        isPresented: Bool,
+        notification: Notification,
+        proxy: ScrollViewProxy
+    ) {
+        let duration = notification.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0.25
+        let curveRawValue = notification.userInfo?[UIResponder.keyboardAnimationCurveUserInfoKey] as? Int
+        let animation: Animation? = reduceMotion ? nil : keyboardAnimation(
+            curve: curveRawValue.flatMap { UIView.AnimationCurve(rawValue: $0) },
+            duration: duration
+        )
+        withAnimation(animation) {
+            isKeyboardPresented = isPresented
+            guard isPresented else { return }
+            let target = focusedContent ?? .top
+            proxy.scrollTo(target, anchor: target == .top ? .top : .center)
+        }
+    }
+
+    private func keyboardAnimation(curve: UIView.AnimationCurve?, duration: Double) -> Animation {
+        switch curve {
+        case .easeInOut: .easeInOut(duration: duration)
+        case .easeIn: .easeIn(duration: duration)
+        case .linear: .linear(duration: duration)
+        case .easeOut, nil: .easeOut(duration: duration)
+        @unknown default: .easeOut(duration: duration)
         }
     }
 }
@@ -132,20 +226,11 @@ private struct AuthHeader: View {
     let showLogo: Bool
     let onBack: (() -> Void)?
     let metrics: AuthMetrics
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-
         HStack {
             if showBackButton {
-                Button { onBack?() } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(.primary)
-                        .appToolbarIconStyle(size: metrics.headerButtonSize)
-                }
-                .buttonStyle(.plain)
+                backButton
             } else {
                 Color.clear
                     .frame(width: metrics.headerButtonSize, height: metrics.headerButtonSize)
@@ -153,81 +238,78 @@ private struct AuthHeader: View {
 
             Spacer()
 
-            AuthStepBadge(step: step, totalSteps: totalSteps)
+            AuthStepProgress(step: step, totalSteps: totalSteps)
         }
         .overlay {
             if showLogo {
-                QarzQursLogo(size: metrics.isCompactHeight ? 24 : 28, variant: .lockup, animateWordmark: true)
+                QarzQursLogo(size: 28, variant: .icon, animateWordmark: false)
                     .foregroundStyle(.primary)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Qarz Qurs")
             }
         }
         .padding(.horizontal, metrics.horizontalPadding)
         .padding(.top, metrics.headerTopPadding)
         .padding(.bottom, metrics.headerBottomPadding)
-        .background(
-            LinearGradient(
-                colors: [palette.background, palette.background.opacity(0.92), .clear],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-        )
+    }
+
+    @ViewBuilder
+    private var backButton: some View {
+        if #available(iOS 26.0, *) {
+            backButtonLabel
+                .buttonStyle(.glass)
+        } else {
+            backButtonLabel
+                .buttonStyle(.plain)
+        }
+    }
+
+    private var backButtonLabel: some View {
+        Button { onBack?() } label: {
+            Image(systemName: "chevron.left")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(.primary)
+                .frame(width: metrics.headerButtonSize, height: metrics.headerButtonSize)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("back".localized)
     }
 }
 
-private struct AuthStepBadge: View {
+private struct AuthStepProgress: View {
     let step: Int
     let totalSteps: Int
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
+        ProgressView(value: progress)
+            .progressViewStyle(.linear)
+            .tint(AppColors.primary)
+            .frame(width: 64)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(String(format: "auth_step_progress".localized, step, totalSteps))
+    }
 
-        Text("\(step)/\(totalSteps)")
-            .font(.system(size: 11, weight: .bold))
-            .tracking(1.2)
-            .foregroundStyle(palette.textSecondary)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .background(palette.surface)
-            .clipShape(Capsule())
-            .overlay(
-                Capsule()
-                    .stroke(palette.border, lineWidth: 1)
-            )
+    private var progress: Double {
+        guard totalSteps > 0 else { return 0 }
+        return min(max(Double(step) / Double(totalSteps), 0), 1)
     }
 }
 
 private struct AuthBottomSurface<Content: View>: View {
     let metrics: AuthMetrics
     let content: Content
-    @Environment(\.colorScheme) private var colorScheme
-
     init(metrics: AuthMetrics, @ViewBuilder content: () -> Content) {
         self.metrics = metrics
         self.content = content()
     }
 
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-
-        VStack(spacing: 0) {
-            content
-                .frame(maxWidth: metrics.contentWidth)
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, metrics.horizontalPadding)
-                .padding(.top, metrics.bottomTopPadding)
-                .padding(.bottom, metrics.bottomBottomPadding)
-        }
-        .background(alignment: .bottom) {
-            Rectangle()
-                .fill(palette.background)
-                .ignoresSafeArea(edges: .bottom)
-        }
-        .overlay(alignment: .top) {
-            Rectangle()
-                .fill(palette.border.opacity(0.85))
-                .frame(height: 1)
-        }
+        content
+            .frame(maxWidth: metrics.contentWidth)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, metrics.horizontalPadding)
+            .padding(.top, metrics.bottomTopPadding)
+            .padding(.bottom, metrics.bottomBottomPadding)
     }
 }
 
@@ -237,30 +319,49 @@ struct AuthPrimaryButton: View {
     let isEnabled: Bool
     let metrics: AuthMetrics
     let action: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button(action: action) {
             ZStack {
                 if isLoading {
                     ProgressView()
-                        .tint(AppColors.background)
+                        .tint(AppColors.onPrimary)
+                        .transition(.opacity)
                 } else {
                     Text(title)
-                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .font(.headline.weight(.semibold))
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .transition(.opacity)
                 }
             }
             .frame(maxWidth: .infinity)
-            .frame(height: metrics.buttonHeight)
+            .padding(.horizontal, AppSpacing.medium)
+            .padding(.vertical, AppSpacing.medium)
+            .frame(minHeight: metrics.buttonHeight)
             .background(AppColors.primary)
-            .foregroundStyle(AppColors.background)
+            .foregroundStyle(AppColors.onPrimary)
             .clipShape(RoundedRectangle(cornerRadius: metrics.buttonRadius, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: metrics.buttonRadius, style: .continuous)
-                    .stroke(AppColors.primary.opacity(0.16), lineWidth: 1)
-            )
-            .opacity(isEnabled ? 1 : 0.5)
+            .opacity(isEnabled ? 1 : 0.32)
         }
         .disabled(!isEnabled || isLoading)
+        .buttonStyle(AuthPrimaryButtonStyle(reduceMotion: reduceMotion))
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: isLoading)
+    }
+}
+
+private struct AuthPrimaryButtonStyle: ButtonStyle {
+    let reduceMotion: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(reduceMotion || !configuration.isPressed ? 1 : 0.985)
+            .animation(
+                reduceMotion ? nil : .easeOut(duration: 0.10),
+                value: configuration.isPressed
+            )
     }
 }
 
@@ -268,24 +369,20 @@ struct AuthSecondaryButton: View {
     let title: String
     let metrics: AuthMetrics
     let action: () -> Void
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-
         Button(action: action) {
             Text(title)
-                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.primary)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity)
-                .frame(height: metrics.buttonHeight)
-                .background(palette.surface)
-                .clipShape(RoundedRectangle(cornerRadius: metrics.buttonRadius, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: metrics.buttonRadius, style: .continuous)
-                        .stroke(palette.border, lineWidth: 1)
-                )
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
     }
 }
 
@@ -295,18 +392,20 @@ extension AnyTransition {
             return .opacity
         }
 
-        let insertion: AnyTransition
-        let removal: AnyTransition
-
+        let insertionX: CGFloat
+        let removalX: CGFloat
         switch direction {
         case .forward:
-            insertion = .move(edge: .trailing).combined(with: .opacity)
-            removal = .move(edge: .leading).combined(with: .opacity)
+            insertionX = 20
+            removalX = -12
         case .back:
-            insertion = .move(edge: .leading).combined(with: .opacity)
-            removal = .move(edge: .trailing).combined(with: .opacity)
+            insertionX = -20
+            removalX = 12
         }
 
-        return .asymmetric(insertion: insertion, removal: removal)
+        return .asymmetric(
+            insertion: .offset(x: insertionX).combined(with: .opacity),
+            removal: .offset(x: removalX).combined(with: .opacity)
+        )
     }
 }

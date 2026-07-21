@@ -13,33 +13,22 @@ struct MoneyFlowTimeline: View {
 
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
+        let currentStep = steps.first(where: \.isCurrent) ?? steps.last
+        let completedCount = steps.filter(\.isDone).count
+        let progress = steps.isEmpty ? 0 : Double(completedCount) / Double(steps.count)
 
-        HStack(alignment: .top, spacing: 8) {
-            ForEach(Array(steps.enumerated()), id: \.element.id) { index, step in
-                VStack(spacing: 6) {
-                    Circle()
-                        .fill(dotColor(for: step))
-                        .frame(width: 9, height: 9)
-
-                    Text(step.title)
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(labelColor(for: step))
-                        .multilineTextAlignment(.center)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.8)
-                }
-
-                if index < steps.count - 1 {
-                    Rectangle()
-                        .fill(connectorColor(from: step))
-                        .frame(height: 1.5)
-                        .padding(.top, 4)
-                        .frame(maxWidth: .infinity)
-                }
+        VStack(alignment: .leading, spacing: AppSpacing.small) {
+            if let currentStep {
+                Text(currentStep.title)
+                    .font(.headline.weight(.semibold))
+                    .foregroundStyle(.primary)
             }
+
+            ProgressView(value: progress)
+                .tint(AppColors.primary)
+                .accessibilityValue("\(completedCount) / \(steps.count)")
         }
-        .padding(.horizontal, AppSpacing.medium)
-        .padding(.vertical, AppSpacing.small)
+        .padding(AppSpacing.large)
         .appSurface(
             cornerRadius: AppRadius.medium,
             shadow: .none,
@@ -172,32 +161,33 @@ struct MoneyNextStepCard: View {
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: AppSpacing.medium) {
             Text(title)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.caption.weight(.semibold))
                 .foregroundStyle(palette.textSecondary)
 
             Text(subtitle)
-                .font(.system(size: 13, weight: .medium))
+                .font(.body)
                 .foregroundStyle(palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
 
             Button(action: action) {
                 HStack(spacing: 8) {
                     if isLoading {
                         ProgressView()
-                            .tint(AppColors.background)
+                            .tint(AppColors.onPrimary)
                     }
                     Text(buttonTitle)
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.headline.weight(.semibold))
                 }
-                .foregroundStyle(AppColors.background)
+                .foregroundStyle(AppColors.onPrimary)
                 .frame(maxWidth: .infinity)
-                .frame(height: 46)
+                .frame(height: 56)
                 .background(AppColors.primary)
-                .clipShape(RoundedRectangle(cornerRadius: 14))
+                .clipShape(RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
             }
         }
-        .padding(14)
-        .chatCardStyle(cornerRadius: 18)
+        .padding(AppSpacing.xLarge)
+        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
     }
 }

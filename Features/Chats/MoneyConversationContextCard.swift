@@ -28,42 +28,44 @@ struct MoneyChatContextCard: View {
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        HStack(spacing: AppSpacing.medium) {
-            ZStack {
-                Circle()
-                    .fill(palette.surfaceAlt)
-                    .frame(width: AppIconSize.medium, height: AppIconSize.medium)
-                    .overlay(
-                        Circle()
-                            .stroke(palette.border, lineWidth: 1)
-                    )
-                Image(systemName: icon)
-                    .font(.system(size: 16, weight: .semibold))
+        VStack(alignment: .leading, spacing: AppSpacing.large) {
+            HStack(spacing: AppSpacing.medium) {
+                RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                    .fill(AppColors.primary)
+                    .frame(width: AppIconSize.control, height: AppIconSize.control)
+                    .overlay {
+                        Image(systemName: icon)
+                            .font(.headline.weight(.semibold))
+                            .foregroundStyle(AppColors.onPrimary)
+                    }
+
+                Text(title)
+                    .font(.headline.weight(.semibold))
                     .foregroundStyle(.primary)
+
+                Spacer(minLength: AppSpacing.small)
             }
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title)
-                    .font(.system(size: 14, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.primary)
+            Text(value)
+                .font(.system(.largeTitle, design: .rounded, weight: .bold))
+                .monospacedDigit()
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
+                .accessibilityLabel("\(title), \(value)")
+
+            if !subtitle.isEmpty {
                 Text(subtitle)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.body)
                     .foregroundStyle(palette.textSecondary)
                     .lineLimit(2)
             }
-
-            Spacer(minLength: 10)
-
-            Text(value)
-                .font(.system(size: 15, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(tone.accent)
-                .multilineTextAlignment(.trailing)
         }
-        .padding(AppSpacing.medium)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(AppSpacing.xLarge)
         .appSurface(
-            cornerRadius: AppRadius.large,
-            shadow: .subtle,
+            cornerRadius: AppRadius.xLarge,
+            shadow: .raised,
             fill: palette.surface,
             border: palette.border
         )

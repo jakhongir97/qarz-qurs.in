@@ -17,9 +17,8 @@ struct PairChatToolbarProfileButton: View {
             Image(systemName: "person.fill")
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(ChatPalette(colorScheme: colorScheme).textSecondary)
-                .appToolbarGlassIconStyle()
         }
-        .buttonStyle(.plain)
+        .accessibilityLabel("profile_title".localized)
     }
 }
 
@@ -37,43 +36,35 @@ struct PairChatContextHeaderCard: View {
     }
 }
 
-struct PairChatComposerBar: View {
-    @Binding var draftMessage: String
-    let suggestion: String
+struct PairChatActionBar: View {
     let onCreateExpense: () -> Void
     let onCreateDebt: () -> Void
     let onBorrowRequest: () -> Void
     let canConsolidate: Bool
     let onConsolidate: () -> Void
     let onPay: () -> Void
-    let onSend: () -> Void
 
     var body: some View {
-        MoneyChatComposer(
-            text: $draftMessage,
-            menuActions: menuActions,
-            suggestion: suggestion,
-            onSend: onSend
-        )
+        MoneyChatTransactionActions(actions: actions)
     }
 
-    private var menuActions: [MoneyChatComposerAction] {
+    private var actions: [MoneyChatTransactionAction] {
         var actions = [
-            MoneyChatComposerAction(
+            MoneyChatTransactionAction(
                 id: "expense",
                 title: "menu_new_expense".localized,
                 systemImage: "cart.fill",
                 action: onCreateExpense
             ),
-            MoneyChatComposerAction(
+            MoneyChatTransactionAction(
                 id: "debt",
                 title: "menu_new_debt".localized,
                 systemImage: "banknote.fill",
                 action: onCreateDebt
             ),
-            MoneyChatComposerAction(
+            MoneyChatTransactionAction(
                 id: "borrow-request",
-                title: "Borrow request",
+                title: "menu_borrow_request".localized,
                 systemImage: "hand.raised.fill",
                 action: onBorrowRequest
             )
@@ -81,9 +72,9 @@ struct PairChatComposerBar: View {
 
         if canConsolidate {
             actions.append(
-                MoneyChatComposerAction(
+                MoneyChatTransactionAction(
                     id: "consolidate",
-                    title: "Consolidate",
+                    title: "menu_consolidate".localized,
                     systemImage: "square.stack.3d.down.right.fill",
                     action: onConsolidate
                 )
@@ -91,7 +82,7 @@ struct PairChatComposerBar: View {
         }
 
         actions.append(
-            MoneyChatComposerAction(
+            MoneyChatTransactionAction(
                 id: "pay",
                 title: "menu_pay".localized,
                 systemImage: "arrow.up.right.circle.fill",
@@ -105,6 +96,7 @@ struct PairChatComposerBar: View {
 
 struct PairChatTimelineContent: View {
     let historyItems: [PairHistoryItem]
+    let isLoadingMoreHistory: Bool
     let chatItems: [MoneyChatTimelineItem]
     let borrowRequests: [BorrowRequest]
     let latestConsolidationProposal: ConsolidationProposal?
@@ -119,7 +111,10 @@ struct PairChatTimelineContent: View {
     let targetedPayRequestForDebt: (Debt) -> MoneyChatTargetedPayRequest
     let performBorrowAction: (PairBorrowRequestAction, BorrowRequest) -> Void
     let performConsolidationDecision: (ConsolidationDecisionValue, ConsolidationProposal) -> Void
+    let isUpdatingCashRequest: Bool
+    let performCashRequestAction: (CashPaymentRequestUserAction, CashPaymentRequest) -> Void
     let onOpenHistoryItem: (PairHistoryItem) -> Void
+    let loadMoreHistoryIfNeeded: (String) async -> Void
     let refreshOnSuccess: () async -> Void
 
     @ViewBuilder
@@ -152,9 +147,26 @@ struct PairChatTimelineContent: View {
                         if shouldRenderHistoryItem(item) {
                             PairHistoryItemCard(
                                 item: item,
+                                currentUserId: currentUserId,
+                                isUpdatingCashRequest: isUpdatingCashRequest,
+                                onCashRequestAction: performCashRequestAction,
                                 onOpen: { onOpenHistoryItem(item) }
                             )
                         }
+                    }
+
+                    if let lastHistoryItem = historyItems.last {
+                        Color.clear
+                            .frame(height: 1)
+                            .task(id: lastHistoryItem.stableId) {
+                                await loadMoreHistoryIfNeeded(lastHistoryItem.stableId)
+                            }
+                    }
+
+                    if isLoadingMoreHistory {
+                        ProgressView()
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
                     }
                 } else {
                     ForEach(Array(chatItems.enumerated()), id: \.offset) { _, item in
@@ -209,13 +221,13 @@ enum PairBorrowRequestAction: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .accept: return "Accept request"
-        case .reject: return "Reject request"
-        case .startCash: return "Start cash handover"
-        case .markCashHandedOver: return "Mark cash handed over"
-        case .confirmReceipt: return "Confirm receipt"
-        case .disputeReceipt: return "Dispute receipt"
-        case .cancelDisbursement: return "Cancel cash attempt"
+        case .accept: return "borrow_action_accept".localized
+        case .reject: return "borrow_action_reject".localized
+        case .startCash: return "borrow_action_start_cash".localized
+        case .markCashHandedOver: return "borrow_action_mark_cash_handed_over".localized
+        case .confirmReceipt: return "borrow_action_confirm_receipt".localized
+        case .disputeReceipt: return "borrow_action_dispute_receipt".localized
+        case .cancelDisbursement: return "borrow_action_cancel_cash".localized
         }
     }
 
@@ -234,8 +246,12 @@ enum PairBorrowRequestAction: String, CaseIterable, Identifiable {
 
 private struct PairHistoryItemCard: View {
     let item: PairHistoryItem
+    let currentUserId: Int?
+    let isUpdatingCashRequest: Bool
+    let onCashRequestAction: (CashPaymentRequestUserAction, CashPaymentRequest) -> Void
     let onOpen: () -> Void
     @Environment(\.colorScheme) private var colorScheme
+    @State private var pendingCashAction: CashPaymentRequestUserAction?
 
     var body: some View {
         Group {
@@ -247,6 +263,22 @@ private struct PairHistoryItemCard: View {
             } else {
                 content
             }
+        }
+        .confirmationDialog(
+            pendingCashAction?.confirmationTitle ?? "",
+            isPresented: cashActionConfirmationPresented,
+            titleVisibility: .visible
+        ) {
+            if let action = pendingCashAction {
+                if action == .confirm {
+                    Button(action.title) { performConfirmedCashAction(action) }
+                } else {
+                    Button(action.title, role: .destructive) { performConfirmedCashAction(action) }
+                }
+            }
+            Button("cancel".localized, role: .cancel) {}
+        } message: {
+            Text(pendingCashAction?.confirmationMessage ?? "")
         }
     }
 
@@ -284,6 +316,20 @@ private struct PairHistoryItemCard: View {
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(palette.textSecondary)
                 }
+
+                if item.cashPaymentRequest != nil, !cashActions.isEmpty {
+                    HStack(spacing: 8) {
+                        ForEach(cashActions) { action in
+                            Button(action.title) {
+                                pendingCashAction = action
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .disabled(isUpdatingCashRequest)
+                        }
+                    }
+                    .padding(.top, 4)
+                }
             }
 
             Spacer(minLength: 8)
@@ -309,15 +355,15 @@ private struct PairHistoryItemCard: View {
     private var typeTitle: String {
         switch item.normalizedType {
         case "expense":
-            return "Expense"
+            return "type_expense".localized
         case "debt":
-            return "Debt"
+            return "type_debt".localized
         case "borrow_request":
-            return "Borrow request"
+            return "menu_borrow_request".localized
         case "obligation_consolidation":
-            return "Consolidation"
+            return "label_consolidation".localized
         case "cash_payment_request":
-            return "Cash payment"
+            return "type_cash_payment".localized
         default:
             return item.type.replacingOccurrences(of: "_", with: " ").capitalized
         }
@@ -353,7 +399,7 @@ private struct PairHistoryItemCard: View {
         case "borrow_request", "cash_payment_request":
             return AppColors.success
         case "obligation_consolidation":
-            return .indigo
+            return AppColors.primary
         default:
             return .secondary
         }
@@ -364,8 +410,8 @@ private struct PairHistoryItemCard: View {
            !label.isEmpty {
             return label
         }
-        if let status = item.status {
-            return "Status \(status)"
+        if item.status != nil {
+            return "unknown".localized
         }
         return nil
     }
@@ -377,6 +423,29 @@ private struct PairHistoryItemCard: View {
             yesterdayLocalizationKey: "yesterday"
         )
     }
+
+    private var cashActions: [CashPaymentRequestUserAction] {
+        guard let request = item.cashPaymentRequest else { return [] }
+        return CashPaymentRequestActionSupport.availableActions(
+            for: request,
+            currentUserId: currentUserId
+        )
+    }
+
+    private var cashActionConfirmationPresented: Binding<Bool> {
+        Binding(
+            get: { pendingCashAction != nil },
+            set: { isPresented in
+                if !isPresented { pendingCashAction = nil }
+            }
+        )
+    }
+
+    private func performConfirmedCashAction(_ action: CashPaymentRequestUserAction) {
+        guard let request = item.cashPaymentRequest else { return }
+        pendingCashAction = nil
+        onCashRequestAction(action, request)
+    }
 }
 
 private struct PairBorrowRequestsSection: View {
@@ -387,7 +456,7 @@ private struct PairBorrowRequestsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Borrow requests")
+            Text("title_borrow_requests".localized)
                 .font(.system(size: 15, weight: .bold, design: .rounded))
                 .foregroundStyle(.primary)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -423,7 +492,7 @@ private struct PairBorrowRequestCard: View {
                     .clipShape(Circle())
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(request.title.isEmpty ? "Borrow request #\(request.id)" : request.title)
+                    Text(request.title.isEmpty ? ObligationSourceType.borrowRequest.title : request.title)
                         .font(.system(size: 15, weight: .bold, design: .rounded))
                         .foregroundStyle(.primary)
 
@@ -457,7 +526,11 @@ private struct PairBorrowRequestCard: View {
             }
 
             if let disbursement = request.latestDisbursement {
-                Text("Cash attempt #\(disbursement.id) \(disbursementStatusTitle(disbursement.status))")
+                Text(String(
+                    format: "cash_attempt_status".localized,
+                    disbursement.id,
+                    disbursementStatusTitle(disbursement.status)
+                ))
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(palette.textSecondary)
             }
@@ -472,7 +545,7 @@ private struct PairBorrowRequestCard: View {
                         }
                     }
                 } label: {
-                    Label("Actions", systemImage: "ellipsis.circle.fill")
+                    Label("section_actions".localized, systemImage: "ellipsis.circle.fill")
                         .font(.system(size: 13, weight: .bold))
                         .frame(maxWidth: .infinity)
                 }
@@ -484,23 +557,23 @@ private struct PairBorrowRequestCard: View {
     }
 
     private var participantLine: String {
-        let borrower = request.borrower?.fullName ?? "Borrower"
-        let lender = request.lender?.fullName ?? "Lender"
-        return "\(borrower) borrows from \(lender)"
+        let borrower = request.borrower?.fullName ?? "label_borrower".localized
+        let lender = request.lender?.fullName ?? "label_lender".localized
+        return String(format: "borrow_participants".localized, borrower, lender)
     }
 
     private var statusTitle: String {
         switch request.status {
-        case 1: return "Pending"
-        case 2: return "Rejected"
-        case 3: return "Awaiting disbursement"
-        case 4: return "Disbursement in progress"
-        case 5: return "Retry available"
-        case 6: return "Funded"
-        case 7: return "Settled"
-        case 8: return "Cancelled"
-        case 9: return "Disputed"
-        default: return "Status \(request.status)"
+        case 1: return "borrow_status_pending".localized
+        case 2: return "borrow_status_rejected".localized
+        case 3: return "borrow_status_awaiting_disbursement".localized
+        case 4: return "borrow_status_disbursement_in_progress".localized
+        case 5: return "borrow_status_retry_available".localized
+        case 6: return "borrow_status_funded".localized
+        case 7: return "borrow_status_settled".localized
+        case 8: return "borrow_status_cancelled".localized
+        case 9: return "borrow_status_disputed".localized
+        default: return "unknown".localized
         }
     }
 
@@ -557,13 +630,13 @@ private struct PairBorrowRequestCard: View {
     private func disbursementStatusTitle(_ status: Int?) -> String {
         guard let status else { return "" }
         switch status {
-        case 1: return "started"
-        case 2: return "handed over"
-        case 3: return "succeeded"
-        case 4: return "failed"
-        case 5: return "cancelled"
-        case 6: return "disputed"
-        default: return "status \(status)"
+        case 1: return "cash_status_started".localized
+        case 2: return "cash_status_handed_over".localized
+        case 3: return "cash_status_succeeded".localized
+        case 4: return "cash_status_failed".localized
+        case 5: return "cash_status_cancelled".localized
+        case 6: return "cash_status_disputed".localized
+        default: return "unknown".localized
         }
     }
 }
@@ -587,10 +660,13 @@ private struct PairConsolidationProposalCard: View {
                     .clipShape(Circle())
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Consolidation proposal")
+                    Text("title_consolidation_proposal".localized)
                         .font(.system(size: 15, weight: .bold, design: .rounded))
                         .foregroundStyle(.primary)
-                    Text("\(proposal.items?.count ?? 0) obligations will be replaced")
+                    Text(String(
+                        format: "consolidation_obligation_count".localized,
+                        proposal.items?.count ?? 0
+                    ))
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(palette.textSecondary)
                 }
@@ -598,33 +674,24 @@ private struct PairConsolidationProposalCard: View {
                 Spacer(minLength: 8)
 
                 if let amount = proposal.targetTotal {
-                    Text(MoneyCodec.currencyString(fromMinorUnits: amount, code: proposal.targetCurrencyCode ?? "UZS"))
+                    Text(PairConsolidationPresentationSupport.amountText(amount, currencyCode: proposal.targetCurrencyCode))
                         .font(.system(size: 14, weight: .bold, design: .rounded))
                         .foregroundStyle(.primary)
                 }
             }
 
-            if let dueDate = proposal.dueDate {
-                Text("Due \(dueDate)")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(palette.textSecondary)
-            }
-
-            if let summary = proposal.acceptanceDocument?.summary, !summary.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(summary, id: \.self) { item in
-                        Text("- \(item)")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(palette.textSecondary)
-                    }
-                }
-            }
+            PairConsolidationTermsView(proposal: proposal)
 
             HStack(spacing: 10) {
-                Button("Reject", role: .destructive, action: onReject)
+                Button("button_reject".localized, role: .destructive, action: onReject)
                     .buttonStyle(.bordered)
-                Button("Accept", action: onAccept)
-                    .buttonStyle(.borderedProminent)
+                Button(action: onAccept) {
+                    Text(proposal.acceptanceDocument?.checkboxLabel ?? "button_accept".localized)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
+                }
+                .buttonStyle(.borderedProminent)
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
         }

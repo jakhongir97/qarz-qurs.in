@@ -10,7 +10,7 @@ struct GroupDetailContent: View {
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        VStack(spacing: AppSpacing.xLarge) {
+        VStack(spacing: AppSpacing.xxLarge) {
             GroupProfileHeaderCard(snapshot: snapshot)
 
             if isRefreshing {
@@ -29,21 +29,6 @@ struct GroupDetailContent: View {
                     message: errorMessage
                 )
             }
-
-            GroupProfileStatGrid(
-                items: [
-                    GroupProfileStatItem(title: "label_members".localized, value: "\(snapshot.memberCount)"),
-                    GroupProfileStatItem(title: "label_expenses".localized, value: "\(snapshot.expenseCount)"),
-                    GroupProfileStatItem(title: "label_open_debts".localized, value: "\(snapshot.openDebtsCount)"),
-                    GroupProfileStatItem(title: "label_bundles".localized, value: "\(snapshot.bundleCount)")
-                ]
-            )
-
-            GroupProfileOverviewCard(
-                totalSpendText: snapshot.totalSpendText,
-                netText: snapshot.netText,
-                netTone: netTone(for: snapshot.netAmountMinorUnits)
-            )
 
             GroupProfileSectionHeader(
                 title: "label_members".localized,
@@ -82,15 +67,6 @@ struct GroupDetailContent: View {
         .padding(.bottom, AppSpacing.xxLarge)
     }
 
-    private func netTone(for netAmountMinorUnits: Int) -> MoneyChatContextTone {
-        if netAmountMinorUnits > 0 {
-            return .positive
-        }
-        if netAmountMinorUnits < 0 {
-            return .caution
-        }
-        return .neutral
-    }
 }
 
 private struct GroupProfileStatusCard: View {
@@ -136,121 +112,99 @@ private struct GroupProfileHeaderCard: View {
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        HStack(alignment: .top, spacing: AppSpacing.medium) {
-            ZStack {
-                Circle()
-                    .fill(palette.surfaceAlt)
-                    .frame(width: AppIconSize.control, height: AppIconSize.control)
-                    .overlay(
-                        Circle()
-                            .stroke(palette.border, lineWidth: 1)
+        VStack(alignment: .leading, spacing: AppSpacing.large) {
+            HStack(spacing: AppSpacing.medium) {
+                RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                    .fill(AppColors.primary)
+                    .frame(width: AppIconSize.large, height: AppIconSize.large)
+                    .overlay {
+                        Text(snapshot.initials)
+                            .font(.headline.weight(.bold))
+                            .foregroundStyle(AppColors.onPrimary)
+                    }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Label(
+                        snapshot.statusText,
+                        systemImage: snapshot.isArchived ? "archivebox" : "checkmark.circle.fill"
                     )
-                Text(snapshot.initials)
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(palette.textSecondary)
+
+                    Text(String(format: "label_created_format".localized, snapshot.createdAtText))
+                        .font(.caption)
+                        .foregroundStyle(palette.textSecondary)
+                }
+
+                Spacer(minLength: AppSpacing.small)
+            }
+
+            VStack(alignment: .leading, spacing: AppSpacing.small) {
+                Text(snapshot.title)
+                    .font(.largeTitle.weight(.bold))
                     .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Text(snapshot.description)
+                    .font(.body)
+                    .foregroundStyle(palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(snapshot.title)
-                    .font(.system(size: 18, weight: .bold))
+                Text("label_your_net_position".localized)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(palette.textSecondary)
+
+                Text(snapshot.netText)
+                    .font(.system(.largeTitle, design: .rounded, weight: .bold))
+                    .monospacedDigit()
                     .foregroundStyle(.primary)
-                    .lineLimit(2)
-
-                Text(snapshot.description)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(3)
-
-                Text(String(format: "label_created".localized, snapshot.createdAtText))
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.68)
             }
 
-            Spacer(minLength: 8)
+            Divider()
 
-            AppStatusPill(
-                snapshot.statusText,
-                systemImage: snapshot.isArchived ? "archivebox" : "checkmark.circle",
-                tint: snapshot.isArchived ? Color.secondary : AppColors.success
-            )
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: AppSpacing.xLarge) {
+                    GroupProfileMetric(title: "label_total_spent".localized, value: snapshot.totalSpendText)
+                    GroupProfileMetric(title: "label_members".localized, value: "\(snapshot.memberCount)")
+                }
+
+                VStack(alignment: .leading, spacing: AppSpacing.medium) {
+                    GroupProfileMetric(title: "label_total_spent".localized, value: snapshot.totalSpendText)
+                    GroupProfileMetric(title: "label_members".localized, value: "\(snapshot.memberCount)")
+                }
+            }
+
+            Text("\(snapshot.expenseCount) \("label_expenses".localized.lowercased())  ·  \(snapshot.openDebtsCount) \("label_open_debts".localized.lowercased())  ·  \(snapshot.bundleCount) \("label_bundles".localized.lowercased())")
+                .font(.subheadline)
+                .foregroundStyle(palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(AppSpacing.large)
-        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+        .padding(AppSpacing.xLarge)
+        .appSurface(cornerRadius: AppRadius.xLarge, shadow: .raised)
     }
 }
 
-private struct GroupProfileStatItem {
+private struct GroupProfileMetric: View {
     let title: String
     let value: String
-}
-
-private struct GroupProfileStatGrid: View {
-    let items: [GroupProfileStatItem]
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-
-        LazyVGrid(
-            columns: [GridItem(.flexible(), spacing: AppSpacing.medium), GridItem(.flexible(), spacing: AppSpacing.medium)],
-            spacing: AppSpacing.medium
-        ) {
-            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(item.title)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(palette.textSecondary)
-                    Text(item.value)
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(.primary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(AppSpacing.medium)
-                .appSurface(cornerRadius: AppRadius.medium, shadow: .none)
-            }
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            Text(value)
+                .font(.title3.weight(.bold))
+                .monospacedDigit()
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
         }
-    }
-}
-
-private struct GroupProfileOverviewCard: View {
-    let totalSpendText: String
-    let netText: String
-    let netTone: MoneyChatContextTone
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-
-        VStack(alignment: .leading, spacing: AppSpacing.medium) {
-            HStack {
-                Text("label_overview".localized)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.primary)
-                Spacer()
-            }
-
-            HStack {
-                Text("label_total_spent".localized)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(palette.textSecondary)
-                Spacer()
-                Text(totalSpendText)
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(.primary)
-            }
-
-            HStack {
-                Text("label_your_net_position".localized)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(palette.textSecondary)
-                Spacer()
-                Text(netText)
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(netTone.accent)
-            }
-        }
-        .padding(AppSpacing.large)
-        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -261,10 +215,10 @@ private struct GroupProfileSectionHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
-                .font(.system(size: 16, weight: .semibold))
+                .font(.title2.weight(.bold))
                 .foregroundStyle(.primary)
             Text(subtitle)
-                .font(.system(size: 12, weight: .medium))
+                .font(.subheadline)
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -291,26 +245,18 @@ private struct GroupProfileMemberRow: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(presentation.displayName)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.headline.weight(.semibold))
                     .foregroundStyle(.primary)
-                Text(presentation.userIdText)
-                    .font(.system(size: 11, weight: .medium))
+                Text(presentation.roleText)
+                    .font(.subheadline)
                     .foregroundStyle(palette.textSecondary)
             }
 
             Spacer(minLength: 8)
 
-            VStack(alignment: .trailing, spacing: 3) {
-                AppStatusPill(
-                    presentation.roleText,
-                    systemImage: presentation.roleText.localizedCaseInsensitiveContains("admin") ? "crown" : "person",
-                    tint: .primary
-                )
-
-                Text(presentation.statusText)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(palette.textSecondary)
-            }
+            Text(presentation.statusText)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(palette.textSecondary)
         }
         .padding(.horizontal, AppSpacing.medium)
         .padding(.vertical, AppSpacing.medium)

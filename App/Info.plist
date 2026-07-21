@@ -4,12 +4,6 @@
 <dict>
 	<key>API_BASE_URL</key>
 	<string>$(INFOPLIST_KEY_API_BASE_URL)</string>
-	<key>APPLE_PAY_COUNTRY_CODE</key>
-	<string>$(INFOPLIST_KEY_APPLE_PAY_COUNTRY_CODE)</string>
-	<key>APPLE_PAY_MERCHANT_ID</key>
-	<string>$(INFOPLIST_KEY_APPLE_PAY_MERCHANT_ID)</string>
-	<key>APPLE_PAY_MERCHANT_LABEL</key>
-	<string>$(INFOPLIST_KEY_APPLE_PAY_MERCHANT_LABEL)</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
@@ -44,6 +38,8 @@
 	<string>$(INFOPLIST_KEY_REALTIME_BROADCAST_AUTH_URL)</string>
 	<key>REALTIME_EVENT_NAME</key>
 	<string>$(INFOPLIST_KEY_REALTIME_EVENT_NAME)</string>
+	<key>REALTIME_ENABLED</key>
+	<string>$(INFOPLIST_KEY_REALTIME_ENABLED)</string>
 	<key>REALTIME_HOST</key>
 	<string>$(INFOPLIST_KEY_REALTIME_HOST)</string>
 	<key>REALTIME_PORT</key>
@@ -69,7 +65,5 @@
 		<string>UIInterfaceOrientationPortrait</string>
 		<string>UIInterfaceOrientationPortraitUpsideDown</string>
 	</array>
-	<key>USE_LEGACY_APPLE_PAY_INTENT_ENDPOINT</key>
-	<string>$(INFOPLIST_KEY_USE_LEGACY_APPLE_PAY_INTENT_ENDPOINT)</string>
 </dict>
 </plist>

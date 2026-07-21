@@ -1,46 +1,16 @@
 import SwiftUI
 
-struct CreateDebtHeroSection: View {
-    let palette: ChatPalette
-
-    var body: some View {
-        VStack(spacing: 10) {
-            ZStack {
-                Circle()
-                    .fill(palette.surfaceAlt)
-                    .frame(width: 64, height: 64)
-                    .overlay(
-                        Circle()
-                            .stroke(palette.border, lineWidth: 1)
-                    )
-                Image(systemName: "banknote.fill")
-                    .font(.system(size: 24, weight: .bold))
-                    .foregroundStyle(.primary)
-            }
-
-            Text("new_debt_draft".localized)
-                .font(.system(size: 23, weight: .bold))
-                .foregroundStyle(.primary)
-
-            Text("create_debt_subtitle".localized)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(palette.textSecondary)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(20)
-        .chatCardStyle(cornerRadius: 22)
-    }
-}
-
 struct CreateDebtFormSection: View {
     @Binding var draft: CreateGroupDebtDraft
     let palette: ChatPalette
     let currencyOptions: [String]
+    let totalAmountPreviewText: String?
     var focusedField: FocusState<CreateDebtView.FocusField?>.Binding
     let onSelectLenders: () -> Void
+    @State private var showsOptions = false
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: AppSpacing.large) {
             CreateDebtDraftField(
                 title: "title".localized,
                 placeholder: "placeholder_loan".localized,
@@ -49,43 +19,6 @@ struct CreateDebtFormSection: View {
                 palette: palette,
                 focusedField: focusedField,
                 isTitleField: true
-            )
-
-            CreateDebtModePicker(
-                title: "mode".localized,
-                selection: $draft.mode,
-                palette: palette
-            )
-
-            CreateDebtSplitPicker(
-                title: "split_type".localized,
-                selection: $draft.splitType,
-                palette: palette
-            )
-
-            CreateDebtCurrencyPicker(
-                selection: $draft.currencyCode,
-                options: currencyOptions,
-                palette: palette
-            )
-
-            CreateDebtDraftField(
-                title: "Period",
-                placeholder: "April 2026",
-                text: $draft.period,
-                currencyCode: draft.currencyCode,
-                palette: palette,
-                focusedField: focusedField
-            )
-
-            CreateDebtDraftField(
-                title: "Due date",
-                placeholder: "YYYY-MM-DD",
-                text: $draft.dueDate,
-                currencyCode: draft.currencyCode,
-                palette: palette,
-                keyboard: .numbersAndPunctuation,
-                focusedField: focusedField
             )
 
             if draft.splitType == .equal {
@@ -106,9 +39,88 @@ struct CreateDebtFormSection: View {
                 palette: palette,
                 onSelectLenders: onSelectLenders
             )
+
+            if let totalAmountPreviewText {
+                Divider()
+
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: AppSpacing.medium) {
+                        totalAmountLabel
+                        Spacer(minLength: AppSpacing.medium)
+                        totalAmount(totalAmountPreviewText, alignment: .trailing)
+                    }
+
+                    VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+                        totalAmountLabel
+                        totalAmount(totalAmountPreviewText, alignment: .leading)
+                    }
+                }
+            }
+
+            DisclosureGroup(isExpanded: $showsOptions) {
+                VStack(spacing: AppSpacing.large) {
+                    CreateDebtModePicker(
+                        title: "mode".localized,
+                        selection: $draft.mode,
+                        palette: palette
+                    )
+
+                    CreateDebtSplitPicker(
+                        title: "split_type".localized,
+                        selection: $draft.splitType,
+                        palette: palette
+                    )
+
+                    CreateDebtCurrencyPicker(
+                        selection: $draft.currencyCode,
+                        options: currencyOptions,
+                        palette: palette
+                    )
+
+                    CreateDebtDraftField(
+                        title: "label_period".localized,
+                        placeholder: "placeholder_period".localized,
+                        text: $draft.period,
+                        currencyCode: draft.currencyCode,
+                        palette: palette,
+                        focusedField: focusedField
+                    )
+
+                    CreateDebtDraftField(
+                        title: "label_due_date".localized,
+                        placeholder: "YYYY-MM-DD",
+                        text: $draft.dueDate,
+                        currencyCode: draft.currencyCode,
+                        palette: palette,
+                        keyboard: .numbersAndPunctuation,
+                        focusedField: focusedField
+                    )
+                }
+                .padding(.top, AppSpacing.large)
+            } label: {
+                Label("label_more_options".localized, systemImage: "slider.horizontal.3")
+                    .font(.headline.weight(.semibold))
+                    .foregroundStyle(.primary)
+            }
+            .tint(AppColors.primary)
         }
-        .padding(16)
-        .chatCardStyle(cornerRadius: 22)
+        .padding(AppSpacing.xLarge)
+        .appSurface(cornerRadius: AppRadius.xLarge, shadow: .raised)
+    }
+
+    private var totalAmountLabel: some View {
+        Text("total_amount".localized)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(palette.textSecondary)
+    }
+
+    private func totalAmount(_ value: String, alignment: TextAlignment) -> some View {
+        Text(value)
+            .font(.title3.weight(.bold))
+            .monospacedDigit()
+            .foregroundStyle(.primary)
+            .multilineTextAlignment(alignment)
+            .frame(maxWidth: .infinity, alignment: alignment == .trailing ? .trailing : .leading)
     }
 }
 
@@ -119,15 +131,18 @@ struct CreateDebtCustomAmountsSection: View {
     let palette: ChatPalette
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: AppSpacing.medium) {
             Text("custom_amounts".localized)
-                .font(.system(size: 14, weight: .bold))
+                .font(.title2.weight(.bold))
                 .foregroundStyle(.primary)
 
-            ForEach(selectedMemberIds, id: \.self) { userId in
+            ForEach(Array(selectedMemberIds.enumerated()), id: \.element) { index, userId in
+                if index > 0 {
+                    Divider()
+                }
+
                 CreateDebtCustomAmountRow(
-                    userId: userId,
-                    displayName: lenderNamesById[userId] ?? "User #\(userId)",
+                    displayName: lenderNamesById[userId] ?? "member".localized,
                     amountText: Binding(
                         get: { customAmountInputs[userId] ?? "" },
                         set: { customAmountInputs[userId] = $0 }
@@ -136,8 +151,8 @@ struct CreateDebtCustomAmountsSection: View {
                 )
             }
         }
-        .padding(16)
-        .chatCardStyle(cornerRadius: 20)
+        .padding(AppSpacing.xLarge)
+        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
     }
 }
 
@@ -151,14 +166,14 @@ private struct CreateDebtLenderPickerButton: View {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("lenders".localized)
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(palette.textSecondary)
                     Text(
                         selectedCount == 0
                             ? "select_lenders".localized
                             : String(format: "lenders_selected_count".localized, selectedCount)
                     )
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.headline.weight(.semibold))
                     .foregroundStyle(.primary)
                 }
 
@@ -168,12 +183,13 @@ private struct CreateDebtLenderPickerButton: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(palette.textSecondary)
             }
-            .padding(12)
+            .padding(.horizontal, AppSpacing.medium)
+            .frame(minHeight: 64)
             .background(palette.surfaceAlt)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(palette.border, lineWidth: 1)
+                RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                    .stroke(palette.border, lineWidth: 0.75)
             )
         }
         .buttonStyle(.plain)
@@ -181,31 +197,48 @@ private struct CreateDebtLenderPickerButton: View {
 }
 
 private struct CreateDebtCustomAmountRow: View {
-    let userId: Int
     let displayName: String
     @Binding var amountText: String
     let palette: ChatPalette
 
     var body: some View {
-        HStack {
-            Text(displayName)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.primary)
-            Spacer()
-            TextField("0", text: $amountText)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.primary)
-                .multilineTextAlignment(.trailing)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(palette.surfaceAlt)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .stroke(palette.border, lineWidth: 1)
-                )
-                .keyboardType(.decimalPad)
-                .frame(width: 124)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: AppSpacing.medium) {
+                name
+                Spacer(minLength: AppSpacing.medium)
+                amountField
+                    .frame(minWidth: 112, idealWidth: 140, maxWidth: 160)
+            }
+
+            VStack(alignment: .leading, spacing: AppSpacing.small) {
+                name
+                amountField
+            }
         }
+        .padding(.vertical, AppSpacing.xSmall)
+    }
+
+    private var name: some View {
+        Text(displayName)
+            .font(.headline.weight(.semibold))
+            .foregroundStyle(.primary)
+            .lineLimit(2)
+    }
+
+    private var amountField: some View {
+        TextField("0", text: $amountText)
+            .font(.body.weight(.semibold))
+            .monospacedDigit()
+            .foregroundStyle(.primary)
+            .multilineTextAlignment(.trailing)
+            .padding(.horizontal, AppSpacing.medium)
+            .frame(minHeight: 48)
+            .background(palette.surfaceAlt)
+            .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                    .stroke(palette.border, lineWidth: 0.75)
+            )
+            .keyboardType(.decimalPad)
     }
 }

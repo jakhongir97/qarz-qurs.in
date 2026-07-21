@@ -13,6 +13,7 @@ struct CreatePairExpenseView: View {
     @State private var pairUsers: [PairUser] = []
     @State private var isLoadingParticipants = false
     @State private var showDiscardDialog = false
+    @State private var showsOptions = false
 
     private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
 
@@ -42,34 +43,8 @@ struct CreatePairExpenseView: View {
                 ChatBackground()
 
                 ScrollView(showsIndicators: false) {
-                    VStack(spacing: 16) {
-                        VStack(spacing: 10) {
-                            ZStack {
-                                Circle()
-                                    .fill(palette.surfaceAlt)
-                                    .frame(width: 64, height: 64)
-                                    .overlay(
-                                        Circle()
-                                            .stroke(palette.border, lineWidth: 1)
-                                    )
-                                Image(systemName: "cart.fill")
-                                    .font(.system(size: 24, weight: .bold))
-                                    .foregroundStyle(.primary)
-                            }
-
-                            Text("new_expense_draft".localized)
-                                .font(.system(size: 23, weight: .bold))
-                                .foregroundStyle(.primary)
-
-                            Text("subtitle_pair_create_expense".localized)
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(palette.textSecondary)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(20)
-                        .chatCardStyle(cornerRadius: 22)
-
-                        VStack(spacing: 14) {
+                    VStack(spacing: AppSpacing.xxLarge) {
+                        VStack(spacing: AppSpacing.large) {
                             pairDraftField(
                                 title: "title".localized,
                                 placeholder: "placeholder_dinner".localized,
@@ -84,53 +59,63 @@ struct CreatePairExpenseView: View {
                                 showCurrency: true
                             )
 
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text("label_currency".localized)
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(palette.textSecondary)
+                            DisclosureGroup(isExpanded: $showsOptions) {
+                                VStack(spacing: AppSpacing.large) {
+                                    VStack(alignment: .leading, spacing: 8) {
+                                        Text("label_currency".localized)
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(palette.textSecondary)
 
-                                currencyPicker
-                                    .padding(4)
-                                    .background(palette.surfaceAlt)
-                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            }
+                                        currencyPicker
+                                            .padding(4)
+                                            .background(palette.surfaceAlt)
+                                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    }
 
-                            pairDraftField(
-                                title: "Period",
-                                placeholder: "April 2026",
-                                text: $draft.period
-                            )
+                                    pairDraftField(
+                                        title: "label_period".localized,
+                                        placeholder: "placeholder_period".localized,
+                                        text: $draft.period
+                                    )
 
-                            pairDraftField(
-                                title: "Due date",
-                                placeholder: "YYYY-MM-DD",
-                                text: $draft.dueDate,
-                                keyboard: .numbersAndPunctuation
-                            )
+                                    pairDraftField(
+                                        title: "label_due_date".localized,
+                                        placeholder: "placeholder_due_date_format".localized,
+                                        text: $draft.dueDate,
+                                        keyboard: .numbersAndPunctuation
+                                    )
 
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text("split_type".localized)
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(palette.textSecondary)
+                                    VStack(alignment: .leading, spacing: 8) {
+                                        Text("split_type".localized)
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(palette.textSecondary)
 
-                                Picker("split_type".localized, selection: $draft.splitType) {
-                                    ForEach(SplitType.allCases, id: \.self) { type in
-                                        Text(type.title).tag(type)
+                                        Picker("split_type".localized, selection: $draft.splitType) {
+                                            ForEach(SplitType.allCases, id: \.self) { type in
+                                                Text(type.title).tag(type)
+                                            }
+                                        }
+                                        .pickerStyle(.segmented)
+                                        .padding(4)
+                                        .background(palette.surfaceAlt)
+                                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                                     }
                                 }
-                                .pickerStyle(.segmented)
-                                .padding(4)
-                                .background(palette.surfaceAlt)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .padding(.top, AppSpacing.large)
+                            } label: {
+                                Label("label_more_options".localized, systemImage: "slider.horizontal.3")
+                                    .font(.headline.weight(.semibold))
+                                    .foregroundStyle(.primary)
                             }
+                            .tint(AppColors.primary)
                         }
-                        .padding(16)
-                        .chatCardStyle(cornerRadius: 22)
+                        .padding(AppSpacing.xLarge)
+                        .appSurface(cornerRadius: AppRadius.xLarge, shadow: .raised)
 
                         if draft.splitType == .custom {
-                            VStack(alignment: .leading, spacing: 10) {
+                            VStack(alignment: .leading, spacing: AppSpacing.medium) {
                                 Text("custom_shares".localized)
-                                    .font(.system(size: 14, weight: .bold))
+                                    .font(.title2.weight(.bold))
                                     .foregroundStyle(.primary)
 
                                 if isLoadingParticipants {
@@ -138,63 +123,58 @@ struct CreatePairExpenseView: View {
                                         ProgressView()
                                             .tint(.primary)
                                         Text("loading_members".localized)
-                                            .font(.system(size: 13, weight: .medium))
+                                            .font(.subheadline)
                                             .foregroundStyle(palette.textSecondary)
                                     }
                                 } else if participantIds.isEmpty {
                                     Text("error_load_participants".localized)
-                                        .font(.system(size: 13, weight: .medium))
+                                        .font(.subheadline)
                                         .foregroundStyle(AppColors.error)
                                 } else {
-                                    ForEach(participantIds, id: \.self) { userId in
-                                        HStack(spacing: 10) {
-                                            Text(displayName(for: userId))
-                                                .font(.system(size: 14, weight: .semibold))
-                                                .foregroundStyle(.primary)
-                                            Spacer()
-                                            TextField("0", text: Binding(
-                                                get: { draft.customShareInputs[userId] ?? "" },
-                                                set: { draft.customShareInputs[userId] = $0 }
-                                            ))
-                                            .font(.system(size: 14, weight: .semibold))
-                                            .foregroundStyle(.primary)
-                                            .multilineTextAlignment(.trailing)
-                                            .padding(.horizontal, 12)
-                                            .padding(.vertical, 8)
-                                            .background(palette.surfaceAlt)
-                                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                            .overlay(
-                                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                                    .stroke(palette.border, lineWidth: 1)
-                                            )
-                                            .keyboardType(.decimalPad)
-                                            .frame(width: 124)
+                                    ForEach(Array(participantIds.enumerated()), id: \.element) { index, userId in
+                                        if index > 0 {
+                                            Divider()
                                         }
+
+                                        ViewThatFits(in: .horizontal) {
+                                            HStack(spacing: AppSpacing.medium) {
+                                                participantName(userId)
+                                                Spacer(minLength: AppSpacing.medium)
+                                                customShareAmountField(userId)
+                                                    .frame(minWidth: 112, idealWidth: 140, maxWidth: 160)
+                                            }
+
+                                            VStack(alignment: .leading, spacing: AppSpacing.small) {
+                                                participantName(userId)
+                                                customShareAmountField(userId)
+                                            }
+                                        }
+                                        .padding(.vertical, AppSpacing.xSmall)
                                     }
                                 }
 
                                 if !customSharesMatchAmount && !draft.amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                                     Text("custom_shares_total_mismatch".localized)
-                                        .font(.system(size: 12, weight: .medium))
+                                        .font(.subheadline)
                                         .foregroundStyle(AppColors.error)
                                 }
                             }
-                            .padding(16)
-                            .chatCardStyle(cornerRadius: 20)
+                            .padding(AppSpacing.xLarge)
+                            .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
                         }
 
                         if let error = viewModel.errorMessage, !error.isEmpty {
                             Text(error)
-                                .font(.system(size: 12, weight: .medium))
+                                .font(.subheadline)
                                 .foregroundStyle(AppColors.error)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(14)
-                                .chatCardStyle(cornerRadius: 16)
+                                .padding(AppSpacing.medium)
+                                .appSurface(cornerRadius: AppRadius.small, shadow: .subtle)
                         }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 14)
-                    .padding(.bottom, 100)
+                    .padding(.horizontal, AppSpacing.large)
+                    .padding(.top, AppSpacing.medium)
+                    .padding(.bottom, AppSpacing.xxLarge)
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -221,35 +201,29 @@ struct CreatePairExpenseView: View {
                     HStack(spacing: 8) {
                         if viewModel.isLoading {
                             ProgressView()
-                                .tint(AppColors.background)
+                                .tint(AppColors.onPrimary)
                         } else {
-                            Image(systemName: "checkmark.circle.fill")
-                                .font(.system(size: 15, weight: .bold))
                             Text("create_expense_button".localized)
-                                .font(.system(size: 16, weight: .bold))
+                                .font(.headline.weight(.semibold))
+                                .multilineTextAlignment(.center)
+                                .lineLimit(2)
                         }
                     }
-                    .foregroundStyle(AppColors.background)
+                    .foregroundStyle(AppColors.onPrimary)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 50)
-                    .background(
-                        LinearGradient(
-                            colors: [AppColors.primary, AppColors.primary],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .frame(minHeight: 56)
+                    .padding(.vertical, AppSpacing.xSmall)
+                    .background(AppColors.primary)
+                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
                 }
                 .disabled(!isFormValid || viewModel.isLoading || isLoadingParticipants)
                 .opacity(isFormValid ? 1 : 0.55)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
+                .padding(.horizontal, AppSpacing.large)
+                .padding(.vertical, AppSpacing.small)
+                .background(AppColors.background)
             }
             .navigationTitle("new_expense_title".localized)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(.hidden, for: .navigationBar)
-            .toolbarColorScheme(colorScheme, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("cancel".localized) { handleDismiss() }
@@ -333,12 +307,39 @@ struct CreatePairExpenseView: View {
             .clipShape(Capsule())
     }
 
+    private func participantName(_ userId: Int) -> some View {
+        Text(displayName(for: userId))
+            .font(.headline.weight(.semibold))
+            .foregroundStyle(.primary)
+            .lineLimit(2)
+    }
+
+    private func customShareAmountField(_ userId: Int) -> some View {
+        TextField("0", text: Binding(
+            get: { draft.customShareInputs[userId] ?? "" },
+            set: { draft.customShareInputs[userId] = $0 }
+        ))
+        .font(.body.weight(.semibold))
+        .monospacedDigit()
+        .foregroundStyle(.primary)
+        .multilineTextAlignment(.trailing)
+        .padding(.horizontal, AppSpacing.medium)
+        .frame(minHeight: 48)
+        .background(palette.surfaceAlt)
+        .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                .stroke(palette.border, lineWidth: 0.75)
+        )
+        .keyboardType(.decimalPad)
+    }
+
     private func displayName(for userId: Int) -> String {
         if let user = pairUsers.first(where: { $0.id == userId }) {
             let trimmed = user.fullName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            return trimmed.isEmpty ? String(format: "user_id_format".localized, user.id) : trimmed
+            return trimmed.isEmpty ? "user_default_name".localized : trimmed
         }
-        return String(format: "user_id_format".localized, userId)
+        return "user_default_name".localized
     }
 
     private func pairDraftField(
@@ -351,23 +352,30 @@ struct CreatePairExpenseView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 Text(title.replacingOccurrences(of: "UZS", with: draft.currencyCode))
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(palette.textSecondary)
                 if showCurrency {
                     currencyBadge
                 }
             }
 
-            TextField("", text: text, prompt: Text(placeholder).foregroundColor(palette.textSecondary))
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .background(palette.surfaceAlt)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            TextField(
+                "",
+                text: text,
+                prompt: Text(placeholder).foregroundColor(
+                    showCurrency ? AppColors.onPrimary.opacity(0.62) : palette.textSecondary
+                )
+            )
+                .font(showCurrency ? .system(.largeTitle, design: .rounded, weight: .bold) : .body.weight(.medium))
+                .monospacedDigit()
+                .foregroundStyle(showCurrency ? AppColors.onPrimary : Color.primary)
+                .padding(.horizontal, AppSpacing.medium)
+                .frame(minHeight: showCurrency ? 82 : 58)
+                .background(showCurrency ? AppColors.primary : palette.surfaceAlt)
+                .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(palette.border, lineWidth: 1)
+                    RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                        .stroke(showCurrency ? AppColors.primary : palette.border, lineWidth: 0.75)
                 )
                 .keyboardType(keyboard)
         }

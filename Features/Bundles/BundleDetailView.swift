@@ -13,7 +13,6 @@ struct BundleDetailView: View {
     @StateObject private var viewModel: BundlesViewModel
     @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var colorScheme
     @State private var showAddItems = false
     @State private var showPaySheet = false
 
@@ -82,8 +81,6 @@ struct BundleDetailView: View {
         }
         .navigationTitle("bundle_details_title".localized)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(colorScheme, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("close".localized, action: dismiss.callAsFunction)
@@ -96,7 +93,9 @@ struct BundleDetailView: View {
                 allowTargetSelection: false,
                 defaultAmount: snapshot?.suggestedPayAmount,
                 defaultMode: .target,
-                fixedTarget: PayTarget(sourceType: .expenseBundle, sourceId: bundleId)
+                fixedTarget: PayTarget(sourceType: .expenseBundle, sourceId: bundleId),
+                defaultPayCurrencyCode: viewModel.selectedBundle?.summary?.currencyCode,
+                defaultSourceCurrencyCode: viewModel.selectedBundle?.summary?.currencyCode
             )
         }
         .sheet(isPresented: $showAddItems, onDismiss: reloadBundleDataAfterSheet) {

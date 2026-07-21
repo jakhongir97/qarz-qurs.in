@@ -1,20 +1,20 @@
 import SwiftUI
 import UIKit
 
-private enum MyIDDetailsField {
+private enum MyIDDetailsField: Hashable {
     case birthDate
     case passData
 }
 
 struct AuthMyIDDetailsView: View {
     @ObservedObject var viewModel: AuthViewModel
-    @State private var focusedField: MyIDDetailsField?
+    @FocusState private var focusedField: MyIDDetailsField?
     @State private var birthDateDigits = ""
     @State private var passDataText = ""
 
     private var birthDateBinding: Binding<String> {
         Binding(
-            get: { birthDateDigits },
+            get: { formattedBirthDateText },
             set: { updateBirthDate($0) }
         )
     }
@@ -24,10 +24,6 @@ struct AuthMyIDDetailsView: View {
             get: { passDataText },
             set: { updatePassData($0) }
         )
-    }
-
-    private var isBirthDateComplete: Bool {
-        birthDateDigits.count == 8
     }
 
     private var isBirthDateValid: Bool {
@@ -42,13 +38,25 @@ struct AuthMyIDDetailsView: View {
         AuthViewModel.isValidMyIDPassData(passDataText)
     }
 
-    private var primaryButtonTitle: String {
-        if !isBirthDateComplete { return "Enter birth date" }
-        if !isBirthDateValid { return "Check birth date" }
-        if passDataText.count < 9 { return "Enter passport data" }
-        if !isPassDataValid { return "Use format AD1234567" }
-        if !viewModel.acceptedLegalTerms { return "Accept terms to continue" }
-        return "Continue to MyID"
+    private var inlineValidationMessage: String? {
+        if birthDateDigits.count == 8 && !isBirthDateValid {
+            return "auth_birth_date_format_error".localized
+        }
+        if isBirthDateValid && passDataText.count == 9 && !isPassDataValid {
+            return "auth_passport_format_error".localized
+        }
+        if isBirthDateValid && isPassDataValid && !viewModel.acceptedLegalTerms {
+            return "auth_accept_required_terms".localized
+        }
+        return nil
+    }
+
+    private var focusedContent: AuthScrollTarget? {
+        switch focusedField {
+        case .birthDate: .birthDate
+        case .passData: .passport
+        case nil: nil
+        }
     }
 
     var body: some View {
@@ -58,35 +66,37 @@ struct AuthMyIDDetailsView: View {
             showBackButton: true,
             showLogo: true,
             showsBottomSurface: true,
-            onBack: { viewModel.goBack() }
+            focusedContent: focusedContent,
+            onBack: goBack
         ) { metrics in
             VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
                 AuthTitleBlock(
-                    title: "Verify with MyID",
-                    subtitle: "Enter the passport details you will use in MyID.",
+                    title: "auth_verify_with_myid".localized,
+                    subtitle: "auth_myid_details_subtitle".localized,
                     metrics: metrics
                 )
 
                 AuthCard(metrics: metrics) {
-                    VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: AppSpacing.large) {
                         MyIDInputRow(
                             icon: "calendar",
-                            title: "Date of birth",
+                            title: "auth_date_of_birth".localized,
                             text: birthDateBinding,
-                            prompt: "YYYY-MM-DD",
+                            prompt: "DD.MM.YYYY",
                             isComplete: isBirthDateValid,
                             inputKind: .birthDate,
                             focusedField: $focusedField,
                             field: .birthDate
                         )
+                        .id(AuthScrollTarget.birthDate)
 
                         Rectangle()
-                            .fill(OnboardingColors.cardFocus)
+                            .fill(AppColors.tertiaryBackground)
                             .frame(height: 1)
 
                         MyIDInputRow(
                             icon: "person.text.rectangle",
-                            title: "Passport data",
+                            title: "auth_passport_data".localized,
                             text: passDataBinding,
                             prompt: "AD1234567",
                             isComplete: isPassDataValid,
@@ -94,20 +104,21 @@ struct AuthMyIDDetailsView: View {
                             focusedField: $focusedField,
                             field: .passData
                         )
+                        .id(AuthScrollTarget.passport)
                     }
                 }
 
                 AuthCard(metrics: metrics) {
-                    VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: AppSpacing.large) {
                         if viewModel.isLoading && viewModel.requiredLegalDocuments.isEmpty {
                             HStack(spacing: 10) {
                                 ProgressView()
-                                Text("Loading terms...")
+                                Text("auth_loading_terms".localized)
                                     .font(.system(size: 14, weight: .medium))
                                     .foregroundStyle(OnboardingColors.textSecondary)
                             }
                         } else if viewModel.requiredLegalDocuments.isEmpty {
-                            Text("No required legal documents were returned for auth.")
+                            Text("auth_no_legal_documents".localized)
                                 .font(.system(size: 14, weight: .medium))
                                 .foregroundStyle(OnboardingColors.textSecondary)
                         } else {
@@ -117,13 +128,22 @@ struct AuthMyIDDetailsView: View {
                         }
 
                         Toggle(isOn: $viewModel.acceptedLegalTerms) {
-                            Text(viewModel.requiredLegalDocuments.first?.acceptanceText ?? "I have read and accept the required terms.")
-                                .font(.system(size: 13, weight: .semibold))
+                            Text(viewModel.requiredLegalDocuments.first?.acceptanceText ?? "legal_accept_fallback".localized)
+                                .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(OnboardingColors.textPrimary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         .toggleStyle(.switch)
+                        .tint(AppColors.primary)
                     }
+                }
+
+                if let inlineValidationMessage {
+                    Text(inlineValidationMessage)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(OnboardingColors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("auth_inline_validation")
                 }
 
                 AuthErrorText(viewModel.errorMessage)
@@ -133,20 +153,22 @@ struct AuthMyIDDetailsView: View {
             }
         } bottom: { metrics in
             AuthPrimaryButton(
-                title: primaryButtonTitle,
+                title: "continue".localized,
                 isLoading: viewModel.isLoading,
                 isEnabled: viewModel.canStartMyIDSession,
                 metrics: metrics,
                 action: startMyID
             )
         }
-        .keyboardToolbar()
         .onAppear {
             syncInputFields()
-            focusBirthDateFirst()
+        }
+        .task {
+            await focusBirthDateAfterTransition()
         }
         .onChange(of: viewModel.myIDBirthDate) { newValue in
-            let digits = Self.birthDateDigits(from: newValue)
+            guard focusedField != .birthDate else { return }
+            let digits = AuthViewModel.birthDateInputDigits(from: newValue)
             guard birthDateDigits != digits else { return }
             birthDateDigits = digits
         }
@@ -157,15 +179,25 @@ struct AuthMyIDDetailsView: View {
     }
 
     private func startMyID() {
+        focusedField = nil
+        dismissKeyboard()
         Task { await viewModel.startMyIDSession() }
     }
 
+    private func goBack() {
+        guard !viewModel.isLoading else { return }
+        viewModel.go(to: 1)
+    }
+
     private func syncInputFields() {
-        birthDateDigits = Self.birthDateDigits(from: viewModel.myIDBirthDate)
+        birthDateDigits = AuthViewModel.birthDateInputDigits(from: viewModel.myIDBirthDate)
         passDataText = viewModel.myIDPassData
     }
 
-    private func focusBirthDateFirst() {
+    private func focusBirthDateAfterTransition() async {
+        guard !RuntimeEnvironment.isRunningTests else { return }
+        await Task.yield()
+        guard !Task.isCancelled, viewModel.currentStep == 3 else { return }
         focusedField = .birthDate
     }
 
@@ -185,7 +217,7 @@ struct AuthMyIDDetailsView: View {
     }
 
     private static func birthDateDigits(from rawValue: String) -> String {
-        String(rawValue.filter(\.isNumber).prefix(8))
+        AuthViewModel.birthDateInputDigits(from: rawValue)
     }
 
     private func updatePassData(_ rawValue: String) {
@@ -201,14 +233,14 @@ private struct MyIDLegalDocumentSummary: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(document.title)
-                .font(.system(size: 16, weight: .bold))
+                .font(.headline.weight(.bold))
                 .foregroundStyle(OnboardingColors.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
 
             if let summary = document.summary {
                 ForEach(summary, id: \.self) { item in
                     Text("• \(item)")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.footnote.weight(.medium))
                         .foregroundStyle(OnboardingColors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -216,15 +248,15 @@ private struct MyIDLegalDocumentSummary: View {
 
             if let body = document.body?.trimmingCharacters(in: .whitespacesAndNewlines),
                !body.isEmpty {
-                DisclosureGroup("Full terms") {
+                DisclosureGroup("auth_full_terms".localized) {
                     Text(body)
-                        .font(.system(size: 12, weight: .regular))
+                        .font(.footnote)
                         .foregroundStyle(OnboardingColors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
                         .padding(.top, 8)
                 }
-                .font(.system(size: 13, weight: .semibold))
+                .font(.footnote.weight(.semibold))
                 .foregroundStyle(OnboardingColors.textPrimary)
             }
         }
@@ -235,42 +267,6 @@ private struct MyIDLegalDocumentSummary: View {
 private enum MyIDInputKind {
     case birthDate
     case passport
-
-    func normalizedText(from rawValue: String) -> String {
-        switch self {
-        case .birthDate:
-            return String(rawValue.filter(\.isNumber).prefix(8))
-        case .passport:
-            return AuthViewModel.normalizedPassDataInput(from: rawValue)
-        }
-    }
-
-    func displayText(for normalizedValue: String) -> String {
-        switch self {
-        case .birthDate:
-            return AuthViewModel.formattedBirthDateInput(from: normalizedValue)
-        case .passport:
-            return normalizedValue
-        }
-    }
-
-    func keyboardType(for normalizedValue: String) -> UIKeyboardType {
-        switch self {
-        case .birthDate:
-            return .numberPad
-        case .passport:
-            return normalizedValue.count < 2 ? .asciiCapable : .numberPad
-        }
-    }
-
-    var autocapitalizationType: UITextAutocapitalizationType {
-        switch self {
-        case .birthDate:
-            return .none
-        case .passport:
-            return .allCharacters
-        }
-    }
 }
 
 private struct MyIDInputRow: View {
@@ -280,7 +276,7 @@ private struct MyIDInputRow: View {
     let prompt: String
     let isComplete: Bool
     let inputKind: MyIDInputKind
-    let focusedField: Binding<MyIDDetailsField?>
+    let focusedField: FocusState<MyIDDetailsField?>.Binding
     let field: MyIDDetailsField
 
     private var isFocused: Bool {
@@ -294,7 +290,7 @@ private struct MyIDInputRow: View {
         prompt: String,
         isComplete: Bool,
         inputKind: MyIDInputKind,
-        focusedField: Binding<MyIDDetailsField?>,
+        focusedField: FocusState<MyIDDetailsField?>.Binding,
         field: MyIDDetailsField
     ) {
         self.icon = icon
@@ -310,26 +306,18 @@ private struct MyIDInputRow: View {
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
             Image(systemName: icon)
-                .font(.system(size: 17, weight: .semibold))
+                .font(.body.weight(.semibold))
                 .foregroundStyle(isFocused ? AppColors.primary : OnboardingColors.textSecondary)
                 .frame(width: 32, height: 44)
 
             VStack(alignment: .leading, spacing: 7) {
-                AuthFieldLabel(title)
+                AuthFieldCaption(title)
 
-                MyIDMaskedTextField(
-                    text: $text,
-                    placeholder: prompt,
-                    inputKind: inputKind,
-                    isFocused: isFocused,
-                    onFocusChange: updateFocus(isActive:)
-                )
-                .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
-                .accessibilityValue(inputKind.displayText(for: text))
+                inputField
             }
 
             Image(systemName: isComplete ? "checkmark.circle.fill" : "circle")
-                .font(.system(size: 18, weight: .semibold))
+                .font(.title3.weight(.semibold))
                 .foregroundStyle(isComplete ? AppColors.success : OnboardingColors.textSecondary.opacity(0.45))
                 .accessibilityHidden(true)
         }
@@ -339,50 +327,93 @@ private struct MyIDInputRow: View {
         }
     }
 
-    private func updateFocus(isActive: Bool) {
+    @ViewBuilder
+    private var inputField: some View {
+        switch inputKind {
+        case .birthDate:
+            TextField(
+                "",
+                text: $text,
+                prompt: Text(prompt)
+                    .foregroundColor(OnboardingColors.textSecondary.opacity(0.55))
+            )
+            .font(.system(.title3, design: .rounded, weight: .semibold))
+            .foregroundStyle(OnboardingColors.textPrimary)
+            .tint(OnboardingColors.textPrimary)
+            .keyboardType(.numberPad)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .monospacedDigit()
+            .focused(focusedField, equals: field)
+            .submitLabel(.next)
+            .onSubmit(advanceFocus)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .accessibilityLabel(title)
+
+        case .passport:
+            MyIDPassportTextField(
+                text: $text,
+                placeholder: prompt,
+                accessibilityLabel: title,
+                isFocused: isFocused,
+                onFocusChange: updateFocus
+            )
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        }
+    }
+
+    private func updateFocus(_ isActive: Bool) {
         if isActive {
             focusedField.wrappedValue = field
         } else if focusedField.wrappedValue == field {
             focusedField.wrappedValue = nil
         }
     }
+
+    private func advanceFocus() {
+        switch field {
+        case .birthDate:
+            focusedField.wrappedValue = .passData
+        case .passData:
+            focusedField.wrappedValue = nil
+        }
+    }
 }
 
-private struct MyIDMaskedTextField: UIViewRepresentable {
+private struct MyIDPassportTextField: UIViewRepresentable {
     @Binding var text: String
     let placeholder: String
-    let inputKind: MyIDInputKind
+    let accessibilityLabel: String
     let isFocused: Bool
     let onFocusChange: (Bool) -> Void
 
     func makeUIView(context: Context) -> UITextField {
         let textField = UITextField(frame: .zero)
         textField.delegate = context.coordinator
-        textField.textColor = UIColor(OnboardingColors.textPrimary)
-        textField.tintColor = UIColor(OnboardingColors.textPrimary)
-        textField.font = UIFont.monospacedDigitSystemFont(ofSize: 20, weight: .semibold)
-        textField.adjustsFontSizeToFitWidth = true
-        textField.minimumFontSize = 15
-        textField.clearButtonMode = .never
         textField.backgroundColor = .clear
         textField.borderStyle = .none
+        textField.clearButtonMode = .never
         textField.autocorrectionType = .no
         textField.spellCheckingType = .no
         textField.smartDashesType = .no
         textField.smartQuotesType = .no
         textField.smartInsertDeleteType = .no
+        textField.autocapitalizationType = .allCharacters
+        textField.adjustsFontForContentSizeCategory = true
         textField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         textField.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        applyConfiguration(to: textField)
-        context.coordinator.applyCurrentValue(to: textField)
+        configureAppearance(of: textField)
+        context.coordinator.applyExternalValue(to: textField)
+        context.coordinator.applyKeyboard(to: textField, reloadIfNeeded: false)
         context.coordinator.syncFocus(on: textField)
         return textField
     }
 
     func updateUIView(_ textField: UITextField, context: Context) {
         context.coordinator.parent = self
-        applyConfiguration(to: textField)
-        context.coordinator.applyCurrentValue(to: textField)
+        configureAppearance(of: textField)
+        context.coordinator.applyExternalValue(to: textField)
+        context.coordinator.applyKeyboard(to: textField, reloadIfNeeded: true)
         context.coordinator.syncFocus(on: textField)
     }
 
@@ -390,38 +421,57 @@ private struct MyIDMaskedTextField: UIViewRepresentable {
         Coordinator(parent: self)
     }
 
-    private func applyConfiguration(to textField: UITextField) {
-        let keyboardType = inputKind.keyboardType(for: text)
-        if textField.keyboardType != keyboardType {
-            textField.keyboardType = keyboardType
-            if textField.isFirstResponder {
-                textField.reloadInputViews()
-            }
-        }
-
-        textField.autocapitalizationType = inputKind.autocapitalizationType
+    private func configureAppearance(of textField: UITextField) {
+        let baseFont = UIFont.systemFont(ofSize: 20, weight: .semibold)
+        let scaledFont = UIFontMetrics(forTextStyle: .title3).scaledFont(for: baseFont)
+        textField.font = scaledFont
+        textField.textColor = UIColor(OnboardingColors.textPrimary)
+        textField.tintColor = UIColor(OnboardingColors.textPrimary)
+        textField.accessibilityLabel = accessibilityLabel
+        textField.accessibilityHint = "auth_passport_input_hint".localized
+        textField.accessibilityIdentifier = "auth_passport_field"
         textField.attributedPlaceholder = NSAttributedString(
             string: placeholder,
             attributes: [
                 .foregroundColor: UIColor(OnboardingColors.textSecondary.opacity(0.55)),
-                .font: UIFont.monospacedDigitSystemFont(ofSize: 20, weight: .semibold)
+                .font: scaledFont,
             ]
         )
     }
 
     @MainActor
     final class Coordinator: NSObject, UITextFieldDelegate {
-        var parent: MyIDMaskedTextField
+        var parent: MyIDPassportTextField
 
-        init(parent: MyIDMaskedTextField) {
+        init(parent: MyIDPassportTextField) {
             self.parent = parent
         }
 
-        func applyCurrentValue(to textField: UITextField) {
-            let displayText = parent.inputKind.displayText(for: parent.text)
-            guard textField.text != displayText else { return }
-            textField.text = displayText
-            moveCursorToEnd(in: textField)
+        func applyExternalValue(to textField: UITextField) {
+            let normalized = AuthViewModel.normalizedPassDataInput(from: parent.text)
+            if parent.text != normalized {
+                parent.text = normalized
+            }
+            if textField.text != normalized {
+                textField.text = normalized
+                moveCursorToEnd(in: textField)
+            }
+        }
+
+        func applyKeyboard(to textField: UITextField, reloadIfNeeded: Bool) {
+            let desiredKeyboard: UIKeyboardType = parent.text.count < 2 ? .asciiCapable : .numberPad
+            guard textField.keyboardType != desiredKeyboard else { return }
+            textField.keyboardType = desiredKeyboard
+
+            guard reloadIfNeeded, textField.isFirstResponder else { return }
+            DispatchQueue.main.async { [weak textField] in
+                guard let textField,
+                      textField.isFirstResponder,
+                      textField.keyboardType == desiredKeyboard else {
+                    return
+                }
+                textField.reloadInputViews()
+            }
         }
 
         func syncFocus(on textField: UITextField) {
@@ -434,24 +484,16 @@ private struct MyIDMaskedTextField: UIViewRepresentable {
                           !textField.isFirstResponder else {
                         return
                     }
-
                     textField.becomeFirstResponder()
                 }
             } else if !parent.isFocused, textField.isFirstResponder {
-                DispatchQueue.main.async { [weak textField] in
-                    textField?.resignFirstResponder()
-                }
+                textField.resignFirstResponder()
             }
         }
 
         func textFieldDidBeginEditing(_ textField: UITextField) {
             parent.onFocusChange(true)
             moveCursorToEnd(in: textField)
-        }
-
-        func textFieldShouldBeginEditing(_ textField: UITextField) -> Bool {
-            parent.onFocusChange(true)
-            return true
         }
 
         func textFieldDidEndEditing(_ textField: UITextField) {
@@ -465,31 +507,18 @@ private struct MyIDMaskedTextField: UIViewRepresentable {
         ) -> Bool {
             let current = textField.text ?? ""
             guard let textRange = Range(range, in: current) else { return false }
-
-            let rawValue = current.replacingCharacters(in: textRange, with: string)
-            apply(rawValue: rawValue, to: textField)
-            return false
-        }
-
-        private func apply(rawValue: String, to textField: UITextField) {
-            let normalized = parent.inputKind.normalizedText(from: rawValue)
-            let displayText = parent.inputKind.displayText(for: normalized)
+            let candidate = current.replacingCharacters(in: textRange, with: string)
+            let normalized = AuthViewModel.normalizedPassDataInput(from: candidate)
 
             if parent.text != normalized {
                 parent.text = normalized
             }
-
-            if textField.text != displayText {
-                textField.text = displayText
+            if textField.text != normalized {
+                textField.text = normalized
             }
-
-            let keyboardType = parent.inputKind.keyboardType(for: normalized)
-            if textField.keyboardType != keyboardType {
-                textField.keyboardType = keyboardType
-                textField.reloadInputViews()
-            }
-
+            applyKeyboard(to: textField, reloadIfNeeded: true)
             moveCursorToEnd(in: textField)
+            return false
         }
 
         private func moveCursorToEnd(in textField: UITextField) {

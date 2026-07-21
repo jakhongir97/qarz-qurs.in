@@ -28,13 +28,18 @@ struct RequestOTPView: View {
                         .transition(.authSlide(viewModel.navDirection, reduceMotion: reduceMotion))
                 }
             }
-            .animation(.snappy(duration: 0.32, extraBounce: 0), value: viewModel.currentStep)
+            .animation(
+                reduceMotion ? .easeOut(duration: 0.16) : .easeInOut(duration: 0.28),
+                value: viewModel.currentStep
+            )
             .toolbar(.hidden, for: .navigationBar)
             .onAppear {
                 viewModel.bootstrap(appState: appState)
             }
-            .onChange(of: appState.sessionState) { _ in
-                viewModel.bootstrap(appState: appState)
+            .onChange(of: appState.sessionState) { state in
+                if case .signedOut = state {
+                    viewModel.bootstrap(appState: appState)
+                }
             }
         }
     }

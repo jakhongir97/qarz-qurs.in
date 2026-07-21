@@ -1,104 +1,23 @@
 import SwiftUI
 
-struct DebtPaymentView: View {
-    let debtId: Int
-    @ObservedObject var viewModel: DebtsViewModel
-
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var colorScheme
-    @State private var amount = ""
-
-    private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
-
-    var body: some View {
-        NavigationStack {
-            ZStack {
-                ChatBackground()
-
-                VStack(spacing: 24) {
-                    TextField("amount_placeholder".localized, text: $amount)
-                        .font(.system(size: 17, weight: .medium))
-                        .foregroundStyle(.primary)
-                        .padding(18)
-                        .chatCardStyle(cornerRadius: 16)
-                        .keyboardType(.decimalPad)
-
-                    Button(action: submitPayment) {
-                        if viewModel.isLoading {
-                            ProgressView()
-                                .tint(AppColors.background)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 56)
-                        } else {
-                            Text("submit".localized)
-                                .font(.system(size: 17, weight: .bold))
-                                .foregroundStyle(AppColors.background)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 56)
-                        }
-                    }
-                    .background(
-                        LinearGradient(
-                            colors: [AppColors.primary, AppColors.primary],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
-
-                    Spacer()
-                }
-                .padding(24)
-            }
-            .navigationTitle("pay_debt".localized)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(.hidden, for: .navigationBar)
-            .toolbarColorScheme(colorScheme, for: .navigationBar)
-            .scrollDismissesKeyboard(.interactively)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("cancel".localized, action: dismiss.callAsFunction)
-                        .foregroundStyle(palette.textSecondary)
-                }
-            }
-        }
-        .presentationDetents([.medium])
-    }
-
-    private func submitPayment() {
-        Task {
-            if await viewModel.payDebt(debtId: debtId, amount: amount) {
-                dismiss()
-            }
-        }
-    }
-}
-
 struct DebtDetailContent: View {
     let snapshot: DebtDetailSnapshot
     let isLoading: Bool
     let onNextStep: (DebtDetailAction) -> Void
     let onCancel: () -> Void
 
-    @Environment(\.colorScheme) private var colorScheme
-
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
+        VStack(spacing: AppSpacing.xxLarge) {
+            DebtDetailSummaryCard(snapshot: snapshot)
 
-        VStack(spacing: 24) {
-            DebtDetailHeader(snapshot: snapshot)
-                .padding(.top, 20)
-
-            MoneyFlowTimeline(steps: snapshot.statusSteps)
-                .padding(.horizontal, 24)
-
-            if let progress = snapshot.progress {
-                DebtDetailProgressCard(progress: progress)
-                    .padding(.horizontal, 24)
-            }
+            DebtDetailFactsSection(snapshot: snapshot)
 
             if !snapshot.participants.isEmpty {
                 DebtDetailParticipantsSection(participants: snapshot.participants)
+            }
+
+            if !snapshot.payments.isEmpty {
+                DebtDetailPaymentsSection(payments: snapshot.payments)
             }
 
             if let document = snapshot.acceptanceDocument {
@@ -108,38 +27,37 @@ struct DebtDetailContent: View {
                     onAccept: { onNextStep(.accept) },
                     onReject: { onNextStep(.reject) }
                 )
-                .padding(.horizontal, 24)
             } else if let nextStep = snapshot.nextStep {
-                MoneyNextStepCard(
-                    title: "next_step".localized,
-                    subtitle: nextStep.subtitle,
-                    buttonTitle: nextStep.buttonTitle,
+                DebtNextStepSection(
+                    nextStep: nextStep,
                     isLoading: isLoading,
                     action: { onNextStep(nextStep.action) }
                 )
-                .padding(.horizontal, 24)
             }
 
             if snapshot.canCancel {
                 Button(role: .destructive, action: onCancel) {
                     Text("debt_cancel".localized)
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.headline.weight(.semibold))
                         .frame(maxWidth: .infinity)
-                        .frame(height: 46)
+                        .frame(minHeight: AppIconSize.control)
                 }
-                .buttonStyle(.bordered)
-                .padding(.horizontal, 24)
+                .buttonStyle(.plain)
+                .disabled(isLoading)
             }
 
             if let informationalMessage = snapshot.informationalMessage {
-                Text(informationalMessage)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(palette.textSecondary)
-                    .padding(.horizontal, 24)
+                Label(informationalMessage, systemImage: "checkmark.circle.fill")
+                    .font(.body)
+                    .foregroundStyle(AppColors.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             Spacer(minLength: 16)
         }
+        .padding(.horizontal, 20)
+        .padding(.top, AppSpacing.medium)
+        .padding(.bottom, 40)
     }
 }
 
@@ -149,189 +67,239 @@ private struct DebtAcceptanceDocumentCard: View {
     let onAccept: () -> Void
     let onReject: () -> Void
 
-    @Environment(\.colorScheme) private var colorScheme
-
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Obligation terms")
-                .font(.system(size: 11, weight: .bold))
-                .tracking(1.5)
-                .foregroundStyle(AppColors.muted)
+        VStack(alignment: .leading, spacing: AppSpacing.large) {
+            Text("obligation_terms".localized)
+                .font(.title2.weight(.bold))
+                .foregroundStyle(.primary)
 
             if let acceptanceText = document.acceptanceText {
                 Text(acceptanceText)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.primary)
+                    .font(.body)
+                    .foregroundStyle(AppColors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             if let summary = document.summary, !summary.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: AppSpacing.medium) {
                     ForEach(summary, id: \.self) { item in
-                        Text("• \(item)")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(palette.textSecondary)
+                        Label(item, systemImage: "checkmark")
+                            .font(.subheadline)
+                            .foregroundStyle(AppColors.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
 
             if let legalNote = document.legalNote {
                 Text(legalNote)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(palette.textSecondary)
+                    .font(.footnote)
+                    .foregroundStyle(AppColors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
-            HStack(spacing: 10) {
-                Button(role: .destructive, action: onReject) {
-                    Text("Reject")
-                        .font(.system(size: 14, weight: .bold))
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 42)
+            Button(action: onAccept) {
+                HStack(spacing: AppSpacing.small) {
+                    if isLoading {
+                        ProgressView().tint(AppColors.onPrimary)
+                    }
+                    Text(document.checkboxLabel ?? "button_accept_terms".localized)
+                        .font(.headline.weight(.semibold))
+                        .foregroundStyle(AppColors.onPrimary)
                 }
-                .buttonStyle(.bordered)
-                .disabled(isLoading)
-
-                Button(action: onAccept) {
-                    Text(document.checkboxLabel ?? "Accept terms")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(AppColors.background)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 42)
-                        .background(AppColors.primary)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .disabled(isLoading)
+                .frame(maxWidth: .infinity)
+                .frame(minHeight: 56)
+                .padding(.horizontal, AppSpacing.medium)
+                .background(AppColors.primary, in: RoundedRectangle(cornerRadius: AppRadius.medium))
             }
+            .buttonStyle(.plain)
+            .disabled(isLoading)
+
+            Button(role: .destructive, action: onReject) {
+                Text("button_reject".localized)
+                    .font(.headline.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: AppIconSize.control)
+            }
+            .buttonStyle(.plain)
+            .disabled(isLoading)
         }
-        .padding(18)
-        .chatCardStyle(cornerRadius: 22)
+        .padding(AppSpacing.xLarge)
+        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
     }
 }
 
-struct DebtCancellationSheet: View {
-    @Binding var reasonCode: DebtCancelReasonCode
-    @Binding var reasonNote: String
-    let isSubmitting: Bool
-    let onClose: () -> Void
-    let onConfirm: () -> Void
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("debt_cancellation_reason".localized) {
-                    Picker("debt_cancellation_reason".localized, selection: $reasonCode) {
-                        ForEach(DebtCancelReasonCode.allCases) { reason in
-                            Text(reason.title).tag(reason)
-                        }
-                    }
-                }
-
-                Section("debt_cancellation_note_optional".localized) {
-                    TextField(
-                        "debt_cancellation_note_placeholder".localized,
-                        text: $reasonNote,
-                        axis: .vertical
-                    )
-                    .lineLimit(3...6)
-                }
-            }
-            .navigationTitle("debt_cancel".localized)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("close".localized, action: onClose)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(action: onConfirm) {
-                        if isSubmitting {
-                            ProgressView()
-                        } else {
-                            Text("button_confirm".localized)
-                        }
-                    }
-                    .disabled(isSubmitting)
-                }
-            }
-        }
-    }
-}
-
-private struct DebtDetailHeader: View {
+private struct DebtDetailSummaryCard: View {
     let snapshot: DebtDetailSnapshot
 
-    @Environment(\.colorScheme) private var colorScheme
+    @ScaledMetric(relativeTo: .largeTitle) private var amountFontSize: CGFloat = 46
 
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
+        VStack(alignment: .leading, spacing: AppSpacing.xLarge) {
+            HStack(spacing: AppSpacing.medium) {
+                Label(snapshot.statusText, systemImage: statusIcon)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(snapshot.status == .rejected ? AppColors.error : AppColors.primary)
+                    .padding(.horizontal, AppSpacing.medium)
+                    .padding(.vertical, AppSpacing.small)
+                    .background(AppColors.onPrimary, in: Capsule())
 
-        VStack(spacing: 12) {
+                Spacer(minLength: AppSpacing.small)
+
+                Image(systemName: "banknote.fill")
+                    .font(.headline)
+                    .foregroundStyle(AppColors.primary)
+                    .frame(width: AppIconSize.control, height: AppIconSize.control)
+                    .background(AppColors.onPrimary, in: RoundedRectangle(cornerRadius: AppRadius.small))
+            }
+
             Text(snapshot.title)
-                .font(.system(size: 28, weight: .bold))
-                .foregroundStyle(.primary)
-
-            Text(snapshot.statusText.uppercased())
-                .font(.system(size: 11, weight: .bold))
-                .tracking(1.5)
-                .foregroundStyle(statusColor(snapshot.status))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(palette.surfaceAlt)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .stroke(palette.border, lineWidth: 1)
-                )
+                .font(.title.weight(.bold))
+                .foregroundStyle(AppColors.onPrimary)
+                .fixedSize(horizontal: false, vertical: true)
 
             if let amountText = snapshot.amountText {
                 Text(amountText)
-                    .font(.system(size: 32, weight: .bold))
-                    .foregroundStyle(.primary)
+                    .font(.system(size: amountFontSize, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(AppColors.onPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.62)
+            }
+
+            if let progress = snapshot.progress {
+                Divider().overlay(AppColors.onPrimary.opacity(0.24))
+                ProgressView(value: progress.progress).tint(AppColors.onPrimary)
+
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: AppSpacing.large) {
+                        DebtHeroStat(title: "label_paid".localized, value: progress.paidText)
+                        DebtHeroStat(
+                            title: "remaining".localized.trimmingCharacters(in: CharacterSet(charactersIn: ":")),
+                            value: progress.remainingText
+                        )
+                    }
+
+                    VStack(alignment: .leading, spacing: AppSpacing.medium) {
+                        DebtHeroStat(title: "label_paid".localized, value: progress.paidText)
+                        DebtHeroStat(
+                            title: "remaining".localized.trimmingCharacters(in: CharacterSet(charactersIn: ":")),
+                            value: progress.remainingText
+                        )
+                    }
+                }
             }
         }
+        .padding(AppSpacing.xLarge)
+        .appSurface(
+            cornerRadius: AppRadius.xLarge,
+            shadow: .raised,
+            fill: AppColors.primary,
+            border: AppColors.primary
+        )
     }
 
-    private func statusColor(_ status: DebtStatus) -> Color {
-        switch status {
-        case .draft:
-            return AppColors.warning
-        case .active:
-            return AppColors.primary
-        case .settled:
-            return AppColors.success
-        case .cancelled:
-            return .gray
+    private var statusIcon: String {
+        switch snapshot.status {
+        case .draft: return "pencil"
+        case .active, .partiallyAccepted, .approvalPending: return "clock.fill"
+        case .settled: return "checkmark"
+        case .cancelled: return "xmark"
+        case .rejected: return "exclamationmark"
         }
     }
 }
 
-private struct DebtDetailProgressCard: View {
-    let progress: DebtDetailProgressSnapshot
+private struct DebtHeroStat: View {
+    let title: String
+    let value: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("payment_progress".localized)
-                .font(.system(size: 11, weight: .bold))
-                .tracking(1.5)
-                .foregroundStyle(AppColors.muted)
+        VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(AppColors.onPrimary.opacity(0.68))
+            Text(value)
+                .font(.headline.weight(.bold))
+                .monospacedDigit()
+                .foregroundStyle(AppColors.onPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
 
-            VStack(spacing: 8) {
-                ProgressView(value: progress.progress)
-                    .tint(AppColors.primary)
+private struct DebtDetailFactsSection: View {
+    let snapshot: DebtDetailSnapshot
 
-                HStack {
-                    Text(progress.paidText)
-                        .font(.system(size: 13, weight: .medium))
-                    Spacer()
-                    Text(progress.totalText)
-                        .font(.system(size: 13, weight: .medium))
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.medium) {
+            Text("debt_details".localized)
+                .font(.title2.weight(.bold))
+                .padding(.horizontal, AppSpacing.xSmall)
+
+            VStack(spacing: 0) {
+                DebtFactRow(title: "label_mode".localized, value: snapshot.modeText)
+
+                if let splitTypeText = snapshot.splitTypeText {
+                    Divider()
+                    DebtFactRow(title: "split_type".localized, value: splitTypeText)
                 }
-                .foregroundStyle(AppColors.muted)
+
+                if let period = cleaned(snapshot.period) {
+                    Divider()
+                    DebtFactRow(title: "label_period".localized, value: period)
+                }
+
+                if let dueDate = cleaned(snapshot.dueDate) {
+                    Divider()
+                    DebtFactRow(title: "label_due_date".localized, value: dueDate)
+                }
+            }
+            .padding(.horizontal, AppSpacing.large)
+            .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+        }
+    }
+
+    private func cleaned(_ value: String?) -> String? {
+        guard let value else { return nil }
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+}
+
+private struct DebtFactRow: View {
+    let title: String
+    let value: String
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: AppSpacing.large) {
+                label
+                Spacer(minLength: AppSpacing.large)
+                detail.multilineTextAlignment(.trailing)
+            }
+
+            VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+                label
+                detail.multilineTextAlignment(.leading)
             }
         }
-        .padding(20)
-        .chatCardStyle(cornerRadius: 24)
+        .padding(.vertical, AppSpacing.large)
+    }
+
+    private var label: some View {
+        Text(title)
+            .font(.subheadline)
+            .foregroundStyle(AppColors.textSecondary)
+    }
+
+    private var detail: some View {
+        Text(value)
+            .font(.body.weight(.semibold))
+            .foregroundStyle(.primary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -339,19 +307,21 @@ private struct DebtDetailParticipantsSection: View {
     let participants: [DebtDetailParticipantPresentation]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("participants_caps".localized)
-                .font(.system(size: 11, weight: .bold))
-                .tracking(1.5)
-                .foregroundStyle(AppColors.muted)
-                .padding(.horizontal, 24)
+        VStack(alignment: .leading, spacing: AppSpacing.medium) {
+            Text("participants".localized)
+                .font(.title2.weight(.bold))
+                .padding(.horizontal, AppSpacing.xSmall)
 
-            VStack(spacing: 12) {
-                ForEach(participants) { participant in
+            VStack(spacing: 0) {
+                ForEach(Array(participants.enumerated()), id: \.element.id) { index, participant in
                     DebtDetailParticipantRow(participant: participant)
+                    if index < participants.count - 1 {
+                        Divider().padding(.leading, 62)
+                    }
                 }
             }
-            .padding(.horizontal, 24)
+            .padding(.horizontal, AppSpacing.medium)
+            .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
         }
     }
 }
@@ -360,24 +330,115 @@ private struct DebtDetailParticipantRow: View {
     let participant: DebtDetailParticipantPresentation
 
     var body: some View {
-        HStack {
-            Image(systemName: "person.circle.fill")
-                .font(.system(size: 24))
-                .foregroundStyle(AppColors.muted)
+        HStack(spacing: AppSpacing.medium) {
+            Image(systemName: "person.fill")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(AppColors.onPrimary)
+                .frame(width: AppIconSize.medium, height: AppIconSize.medium)
+                .background(AppColors.primary, in: RoundedRectangle(cornerRadius: AppRadius.small))
 
             Text(participant.displayName)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.body.weight(.semibold))
                 .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
 
-            Spacer()
+            Spacer(minLength: AppSpacing.small)
 
             if let plannedAmountText = participant.plannedAmountText {
                 Text(plannedAmountText)
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.body.weight(.bold))
+                    .monospacedDigit()
                     .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.72)
             }
         }
-        .padding(16)
-        .chatCardStyle(cornerRadius: 20)
+        .padding(.vertical, AppSpacing.medium)
+    }
+}
+
+private struct DebtDetailPaymentsSection: View {
+    let payments: [DebtDetailPaymentPresentation]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.medium) {
+            Text("payments".localized.localizedCapitalized)
+                .font(.title2.weight(.bold))
+                .padding(.horizontal, AppSpacing.xSmall)
+
+            VStack(spacing: 0) {
+                ForEach(Array(payments.enumerated()), id: \.element.id) { index, payment in
+                    DebtDetailPaymentRow(sequence: index + 1, payment: payment)
+                    if index < payments.count - 1 {
+                        Divider().padding(.leading, 62)
+                    }
+                }
+            }
+            .padding(.horizontal, AppSpacing.medium)
+            .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+        }
+    }
+}
+
+private struct DebtDetailPaymentRow: View {
+    let sequence: Int
+    let payment: DebtDetailPaymentPresentation
+
+    var body: some View {
+        HStack(spacing: AppSpacing.medium) {
+            Image(systemName: "arrow.down.left")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(AppColors.onPrimary)
+                .frame(width: AppIconSize.medium, height: AppIconSize.medium)
+                .background(AppColors.primary, in: RoundedRectangle(cornerRadius: AppRadius.small))
+
+            VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+                Text("\("payment".localized) \(sequence)")
+                    .font(.body.weight(.semibold))
+                Text(payment.statusText)
+                    .font(.subheadline)
+                    .foregroundStyle(AppColors.textSecondary)
+            }
+
+            Spacer(minLength: AppSpacing.small)
+
+            Text(payment.amountText)
+                .font(.body.weight(.bold))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
+        }
+        .padding(.vertical, AppSpacing.medium)
+    }
+}
+
+private struct DebtNextStepSection: View {
+    let nextStep: DebtDetailNextStep
+    let isLoading: Bool
+    let action: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.medium) {
+            Text(nextStep.subtitle)
+                .font(.body)
+                .foregroundStyle(AppColors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Button(action: action) {
+                HStack(spacing: AppSpacing.small) {
+                    if isLoading {
+                        ProgressView().tint(AppColors.onPrimary)
+                    }
+                    Text(nextStep.buttonTitle)
+                        .font(.headline.weight(.semibold))
+                }
+                .foregroundStyle(AppColors.onPrimary)
+                .frame(maxWidth: .infinity)
+                .frame(height: 56)
+                .background(AppColors.primary, in: RoundedRectangle(cornerRadius: AppRadius.medium))
+            }
+            .buttonStyle(.plain)
+            .disabled(isLoading)
+        }
     }
 }

@@ -3,9 +3,6 @@ import SwiftUI
 struct ChatsView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.colorScheme) private var colorScheme
-    @AppStorage(AppPreferenceKey.appTheme) private var appThemeRaw = AppPreferenceDefaults.appTheme
-
     @StateObject private var groupsViewModel: GroupsViewModel
     @StateObject private var pairsViewModel: PairsViewModel
     @State private var showContacts = false
@@ -20,22 +17,6 @@ struct ChatsView: View {
     @State private var lastChatsLoadFinishedAt: Date?
     private let shouldAutoLoad: Bool
     private let automaticReloadThrottle: TimeInterval = 1.5
-
-    private var overviewSubtitle: String {
-        totalChatCount == 0
-            ? "start_chat_hint".localized
-            : String(format: "chats_status_format".localized, totalChatCount, unsettledChatCount)
-    }
-
-    private var overviewMetric: String {
-        unsettledChatCount == 0
-            ? "all_settled".localized
-            : String(format: "open_chats_count".localized, unsettledChatCount)
-    }
-
-    private var overviewMetricColor: Color {
-        unsettledChatCount == 0 ? AppColors.positiveStateAccent : AppColors.attentionAccent
-    }
 
     private var pairItems: [ChatsConversationRowItem] {
         let currentUserId = appState.currentUser?.id
@@ -55,6 +36,10 @@ struct ChatsView: View {
                 cachedBalance: groupsViewModel.balanceByGroupId[group.id]
             )
         }
+    }
+
+    private var conversationItems: [ChatsConversationRowItem] {
+        pairItems + groupItems
     }
 
     @MainActor
@@ -78,60 +63,40 @@ struct ChatsView: View {
     }
 
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-
         ZStack {
             ChatBackground()
 
             ScrollView(showsIndicators: false) {
-                VStack(spacing: AppSpacing.xLarge) {
-                    ChatsOverviewCard(
-                        title: "money_chats_title".localized,
-                        subtitle: overviewSubtitle,
-                        metric: overviewMetric,
-                        metricColor: overviewMetricColor
-                    )
-
+                LazyVStack(spacing: AppSpacing.large) {
                     ForEach(chatErrorMessages, id: \.self) { errorMessage in
                         ChatsStatusCard(
                             icon: "exclamationmark.triangle.fill",
                             text: errorMessage,
                             tint: AppColors.error
                         )
+                        .padding(AppSpacing.large)
+                        .appSurface(cornerRadius: AppRadius.medium, shadow: .subtle)
                     }
 
                     ChatsConversationSection(
-                        title: "section_direct_messages".localized,
-                        subtitle: "direct_messages_subtitle".localized,
+                        title: "money_chats_title".localized,
+                        subtitle: "start_chat_hint".localized,
                         loadingTitle: "loading_direct_chats".localized,
                         emptyTitle: "no_direct_chats".localized,
                         emptySubtitle: "start_chat_desc".localized,
                         emptyButtonTitle: "start_chat_button".localized,
-                        items: pairItems,
-                        isLoading: pairsViewModel.isLoading,
+                        items: conversationItems,
+                        isLoading: pairsViewModel.isLoading || groupsViewModel.isLoading,
                         emptyAction: presentContacts
                     )
-
-                    ChatsConversationSection(
-                        title: "section_group_chats".localized,
-                        subtitle: "group_chats_subtitle".localized,
-                        loadingTitle: "loading_group_chats".localized,
-                        emptyTitle: "no_groups_yet".localized,
-                        emptySubtitle: "create_group_desc".localized,
-                        emptyButtonTitle: "create_group_button".localized,
-                        items: groupItems,
-                        isLoading: groupsViewModel.isLoading,
-                        emptyAction: presentCreateGroup
-                    )
                 }
-                .padding(.horizontal, AppSpacing.large)
-                .padding(.top, AppSpacing.medium)
+                .padding(.horizontal, AppSpacing.xLarge)
+                .padding(.top, AppSpacing.small)
                 .padding(.bottom, AppSpacing.xxLarge)
             }
         }
         .navigationTitle("chats_title".localized)
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(colorScheme, for: .navigationBar)
+        .navigationBarTitleDisplayMode(.large)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Menu {
@@ -148,11 +113,9 @@ struct ChatsView: View {
                     }
                 } label: {
                     Image(systemName: "plus")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(palette.textSecondary)
-                        .appToolbarGlassIconStyle()
+                        .font(.body.bold())
+                        .foregroundStyle(AppColors.textPrimary)
                 }
-                .buttonStyle(.plain)
                 .accessibilityLabel("new_chat_accessibility".localized)
             }
         }
@@ -353,10 +316,6 @@ struct ChatsView: View {
         }
     }
 
-    private var totalChatCount: Int {
-        pairsViewModel.pairs.count + groupsViewModel.groups.count
-    }
-
     private var chatErrorMessages: [String] {
         [pairsViewModel.errorMessage, groupsViewModel.errorMessage]
             .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -364,12 +323,4 @@ struct ChatsView: View {
             .uniquedPreservingOrder()
     }
 
-    private var unsettledChatCount: Int {
-        ChatsListSupport.unsettledChatCount(
-            pairs: pairsViewModel.pairs,
-            groups: groupsViewModel.groups,
-            pairBalances: pairsViewModel.balanceByPairId,
-            groupBalances: groupsViewModel.balanceByGroupId
-        )
-    }
 }
