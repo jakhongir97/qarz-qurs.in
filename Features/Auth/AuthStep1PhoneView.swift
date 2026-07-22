@@ -8,13 +8,7 @@ struct Step1PhoneView: View {
     @ObservedObject var viewModel: AuthViewModel
     @Environment(\.authLaunchAnimationActive) private var isLaunchAnimationActive
     @FocusState private var isPhoneFocused: Bool
-
-    private var phoneBinding: Binding<String> {
-        Binding(
-            get: { viewModel.formattedPhone },
-            set: { viewModel.setPhoneDigits(from: $0) }
-        )
-    }
+    @State private var phoneText = ""
 
     private var canAutoFocusPhone: Bool {
         !isLaunchAnimationActive && !RuntimeEnvironment.isRunningTests
@@ -55,7 +49,7 @@ struct Step1PhoneView: View {
                             AuthFieldCaption("phone_number".localized)
                             TextField(
                                 "",
-                                text: phoneBinding,
+                                text: $phoneText,
                                 prompt: Text("00 000 00 00")
                                     .foregroundColor(OnboardingColors.textSecondary.opacity(0.55))
                             )
@@ -85,13 +79,31 @@ struct Step1PhoneView: View {
             )
         }
         .onAppear(perform: focusPhoneIfReady)
+        .onAppear(perform: syncPhoneText)
         .onChange(of: isLaunchAnimationActive) { _ in
             focusPhoneIfReady()
+        }
+        .onChange(of: phoneText) { rawValue in
+            updatePhoneText(rawValue)
+        }
+        .onChange(of: viewModel.phone) { _ in
+            syncPhoneText()
         }
     }
 
     private func requestOTP() {
         Task { await viewModel.requestOTP() }
+    }
+
+    private func updatePhoneText(_ rawValue: String) {
+        viewModel.setPhoneDigits(from: rawValue)
+        syncPhoneText()
+    }
+
+    private func syncPhoneText() {
+        let formatted = viewModel.formattedPhone
+        guard phoneText != formatted else { return }
+        phoneText = formatted
     }
 
     private func focusPhoneIfReady() {
