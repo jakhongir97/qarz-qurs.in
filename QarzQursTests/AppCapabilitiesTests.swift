@@ -164,7 +164,7 @@ final class AppCapabilitiesTests: XCTestCase {
         XCTAssertNil(MyIDSDKEnvironmentPolicy.resolved(nil))
     }
 
-    func testAuthMetricsCondenseSELayoutWithoutKeyboardTypographyJump() {
+    func testAuthMetricsCondenseSmallAnd390PointLayouts() {
         let compact = AuthMetrics(
             size: CGSize(width: 375, height: 667),
             safeAreaTop: 20,
@@ -177,16 +177,24 @@ final class AppCapabilitiesTests: XCTestCase {
         XCTAssertEqual(compact.cardPaddingVertical, AppSpacing.medium)
         XCTAssertEqual(compact.buttonHeight, 52)
 
-        let keyboardOnWidePhone = AuthMetrics(
+        let exact390PointPhone = AuthMetrics(
+            size: CGSize(width: 390, height: 844),
+            safeAreaTop: 0,
+            safeAreaBottom: 0
+        )
+        XCTAssertTrue(exact390PointPhone.isCompactWidth)
+        XCTAssertTrue(exact390PointPhone.isCondensed)
+        XCTAssertEqual(exact390PointPhone.sectionSpacing, AppSpacing.large)
+        XCTAssertEqual(exact390PointPhone.contentTopInset, AppSpacing.small)
+
+        let keyboardReducedHeight = AuthMetrics(
             size: CGSize(width: 393, height: 500),
             safeAreaTop: 0,
-            safeAreaBottom: 0,
-            isKeyboardPresented: true
+            safeAreaBottom: 0
         )
-        XCTAssertFalse(keyboardOnWidePhone.isCompactHeight)
-        XCTAssertFalse(keyboardOnWidePhone.isCondensed)
-        XCTAssertEqual(keyboardOnWidePhone.sectionSpacing, AppSpacing.medium)
-        XCTAssertEqual(keyboardOnWidePhone.contentTopInset, AppSpacing.xSmall)
+        XCTAssertTrue(keyboardReducedHeight.isCompactHeight)
+        XCTAssertTrue(keyboardReducedHeight.isCondensed)
+        XCTAssertEqual(keyboardReducedHeight.fieldHeight, 56)
     }
 
     func testMyIDSDKProductionSessionContractDecodesWithCorrelationId() throws {

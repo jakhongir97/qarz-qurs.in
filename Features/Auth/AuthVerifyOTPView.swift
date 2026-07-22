@@ -9,6 +9,7 @@ struct VerifyOTPView: View {
     @EnvironmentObject var appState: AppState
     @StateObject private var myIDSDKBridge = MyIDSDKBridge()
     @State private var isCompletingMyID = false
+    @State private var autoLaunchedSessionID: String?
 
     private var isBusy: Bool {
         myIDSDKBridge.isRunning || isCompletingMyID || viewModel.isLoading
@@ -92,6 +93,27 @@ struct VerifyOTPView: View {
                 action: launchMyIDSDK
             )
         }
+        .task(id: viewModel.myIDSDKSession?.sessionId) {
+            await autoLaunchMyIDSDKIfNeeded()
+        }
+    }
+
+    private func autoLaunchMyIDSDKIfNeeded() async {
+        guard !RuntimeEnvironment.isRunningTests,
+              let sessionID = viewModel.myIDSDKSession?.sessionId,
+              autoLaunchedSessionID != sessionID else {
+            return
+        }
+
+        autoLaunchedSessionID = sessionID
+        try? await Task.sleep(nanoseconds: 450_000_000)
+        guard !Task.isCancelled,
+              viewModel.currentStep == 4,
+              viewModel.myIDSDKSession?.sessionId == sessionID,
+              !isBusy else {
+            return
+        }
+        launchMyIDSDK()
     }
 
     private func launchMyIDSDK() {

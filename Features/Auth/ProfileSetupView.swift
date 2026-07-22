@@ -16,7 +16,6 @@ struct ProfileSetupView: View {
             step: 5,
             totalSteps: 6,
             showBackButton: false,
-            focusedContent: isNameFocused ? .profileName : nil,
             onBack: nil
         ) { metrics in
             VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
@@ -50,8 +49,6 @@ struct ProfileSetupView: View {
                         .frame(minHeight: 44)
                     }
                 }
-                .id(AuthScrollTarget.profileName)
-
                 AuthErrorText(viewModel.errorMessage)
 
                 AuthSecondaryButton(title: "skip_for_now".localized, metrics: metrics, action: skipProfileSetup)

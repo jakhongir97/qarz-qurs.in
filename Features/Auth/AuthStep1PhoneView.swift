@@ -25,7 +25,6 @@ struct Step1PhoneView: View {
             step: 1,
             totalSteps: 6,
             showBackButton: false,
-            focusedContent: isPhoneFocused ? .phone : nil,
             onBack: nil
         ) { metrics in
             VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
@@ -74,8 +73,6 @@ struct Step1PhoneView: View {
                     }
                     .frame(minHeight: metrics.fieldHeight)
                 }
-                .id(AuthScrollTarget.phone)
-
                 AuthErrorText(viewModel.errorMessage)
             }
         } bottom: { metrics in
@@ -128,7 +125,6 @@ struct Step2PhoneCodeView: View {
             totalSteps: 6,
             showBackButton: true,
             showsBottomSurface: false,
-            focusedContent: focusedField == .code ? .otp : nil,
             onBack: goBackToPhone
         ) { metrics in
             VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
@@ -158,7 +154,6 @@ struct Step2PhoneCodeView: View {
                     }
                 }
                 .contentShape(Rectangle())
-                .id(AuthScrollTarget.otp)
                 .onTapGesture {
                     if !viewModel.isLoading {
                         focusedField = .code
