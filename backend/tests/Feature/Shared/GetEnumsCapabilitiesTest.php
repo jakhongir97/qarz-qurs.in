@@ -23,6 +23,7 @@ final class GetEnumsCapabilitiesTest extends TestCase
             ->assertOk()
             ->assertJsonPath('payments.features.direct_enabled', false)
             ->assertJsonPath('features.payments.direct_enabled', false)
+            ->assertJsonPath('features.payments.cash_payment_recovery_enabled', true)
             ->assertJsonPath('features.obligation_consolidation.enabled', true)
             ->assertJsonPath('features.activity_export.csv_enabled', true)
             ->assertJsonPath('features.activity_export.pdf_enabled', false);

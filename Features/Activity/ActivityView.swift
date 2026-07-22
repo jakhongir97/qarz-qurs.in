@@ -116,6 +116,9 @@ struct ActivityView: View {
         .task {
             await fetchIfNeeded()
         }
+        .task(id: appState.capabilities.cashPaymentRecoveryEnabled) {
+            await refreshPendingCashPaymentRequestsIfAvailable()
+        }
         .refreshable {
             await refreshActivities()
         }
@@ -135,6 +138,12 @@ struct ActivityView: View {
 
     private func refreshActivities() async {
         await viewModel.fetchObligations(forceRefresh: true)
+        await refreshPendingCashPaymentRequestsIfAvailable()
+    }
+
+    private func refreshPendingCashPaymentRequestsIfAvailable() async {
+        guard appState.capabilities.cashPaymentRecoveryEnabled else { return }
+        await viewModel.refreshPendingCashPaymentRequests()
     }
 
     private func refreshAfterQuickPay() {
@@ -189,7 +198,7 @@ struct ActivityView: View {
                 currentUserId: currentUserId
             )
             if succeeded {
-                await viewModel.fetchObligations(forceRefresh: true)
+                await refreshActivities()
             }
         }
     }

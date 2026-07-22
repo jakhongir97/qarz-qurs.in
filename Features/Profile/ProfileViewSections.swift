@@ -154,7 +154,6 @@ struct ProfilePreferencesSection: View {
                 subtitle: "subtitle_push".localized
             )
         }
-        .tint(AppColors.primary)
         .padding(.vertical, AppSpacing.large)
     }
 }
@@ -170,7 +169,6 @@ struct ProfileSecuritySection: View {
                 subtitle: "subtitle_face_id".localized
             )
         }
-        .tint(AppColors.primary)
         .padding(.vertical, AppSpacing.large)
     }
 }

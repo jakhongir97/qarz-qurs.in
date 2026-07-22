@@ -109,7 +109,6 @@ struct CreateGroupView: View {
                 HStack(spacing: 8) {
                     if viewModel.isLoading {
                         ProgressView()
-                            .tint(AppColors.onPrimary)
                     } else {
                         Text("button_create_group".localized)
                             .font(.headline.weight(.semibold))
@@ -117,17 +116,11 @@ struct CreateGroupView: View {
                             .lineLimit(2)
                     }
                 }
-                .foregroundStyle(AppColors.onPrimary)
-                .frame(maxWidth: .infinity)
-                .frame(minHeight: 56)
-                .padding(.vertical, AppSpacing.xSmall)
-                .background(AppColors.primary)
-                .clipShape(RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
             }
+            .buttonStyle(.appPrimary(isLoading: viewModel.isLoading))
             .padding(.horizontal, AppSpacing.large)
             .padding(.vertical, AppSpacing.small)
             .disabled(!isFormValid || viewModel.isLoading)
-            .opacity(isFormValid ? 1 : 0.55)
             .background(AppColors.background)
         }
         .navigationTitle("title_new_group".localized)

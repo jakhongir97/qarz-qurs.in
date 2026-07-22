@@ -5,7 +5,6 @@ struct BalanceListView: View {
     @StateObject private var viewModel: BalanceListViewModel
     @State private var quickPayRequest: BalanceQuickPayRequest?
     @State private var showPayAllScopePicker = false
-    @Environment(\.colorScheme) private var colorScheme
 
     init(type: BalanceType) {
         self.type = type
@@ -18,10 +17,6 @@ struct BalanceListView: View {
 
     private func itemCountText(_ count: Int) -> String {
         return count == 1 ? "item_count_one".localized : String(format: "item_count_other".localized, count)
-    }
-
-    private var accentColor: Color {
-        type == .receive ? AppColors.moneyPositive : AppColors.moneyNegative
     }
 
     private var headerSubtitle: String {
@@ -62,25 +57,21 @@ struct BalanceListView: View {
     }
 
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-
         ZStack {
             ChatBackground()
 
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: AppSpacing.xLarge) {
                     BalanceOverviewCard(
                         title: headerSubtitle,
                         subtitle: headerDescription,
                         amount: summaryAmountText,
                         itemCountText: itemCountText(viewModel.items.count),
-                        accentColor: accentColor,
-                        icon: type == .receive ? "arrow.down.left.circle.fill" : "arrow.up.right.circle.fill"
+                        icon: type == .receive ? "arrow.down.left" : "arrow.up.right"
                     )
 
                     if viewModel.isLoading && viewModel.items.isEmpty {
                         BalanceLoadingCard(title: type == .receive ? "loading_receive".localized : "loading_pay".localized)
-                            .padding(.horizontal)
                     } else if viewModel.items.isEmpty {
                         BalanceEmptyStateCard(
                             icon: type == .receive ? "tray.fill" : "creditcard.fill",
@@ -89,7 +80,6 @@ struct BalanceListView: View {
                                 ? "no_receive_desc".localized
                                 : "no_pay_desc".localized
                         )
-                        .padding(.horizontal)
                     } else {
                         BalanceSectionHeader(title: sectionTitle, subtitle: sectionSubtitle)
 
@@ -97,8 +87,8 @@ struct BalanceListView: View {
                             BalancePayAllButton(action: triggerPayAll)
                         }
 
-                        LazyVStack(spacing: 12) {
-                            ForEach(viewModel.items) { item in
+                        LazyVStack(spacing: 0) {
+                            ForEach(Array(viewModel.items.enumerated()), id: \.element.id) { index, item in
                                 let payRequest = type == .pay ? BalanceListSupport.quickPayRequest(for: item) : nil
                                 BalanceListRow(
                                     item: item,
@@ -124,25 +114,34 @@ struct BalanceListView: View {
                                         )
                                     }
                                 }
+
+                                if index < viewModel.items.count - 1 {
+                                    Divider()
+                                        .padding(.leading, AppIconSize.control + AppSpacing.medium)
+                                }
                             }
 
                             if viewModel.isLoadingMore {
-                                HStack(spacing: 10) {
+                                Divider()
+
+                                HStack(spacing: AppSpacing.small) {
                                     ProgressView()
                                         .tint(.primary)
                                     Text("loading".localized)
-                                        .font(.system(size: 12, weight: .semibold))
-                                        .foregroundStyle(palette.textSecondary)
+                                        .font(.footnote)
+                                        .foregroundStyle(AppColors.textSecondary)
                                 }
                                 .frame(maxWidth: .infinity)
-                                .padding(.vertical, 6)
+                                .padding(.vertical, AppSpacing.medium)
                             }
                         }
+                        .padding(.horizontal, AppSpacing.large)
+                        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 14)
-                .padding(.bottom, 24)
+                .padding(.horizontal, 20)
+                .padding(.top, AppSpacing.medium)
+                .padding(.bottom, AppSpacing.xxLarge)
             }
         }
         .navigationTitle(title)

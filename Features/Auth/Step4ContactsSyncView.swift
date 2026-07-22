@@ -7,6 +7,7 @@ struct Step4ContactsSyncView: View {
     @State private var loadedExistingContacts = false
     @State private var didSyncContacts = false
     @State private var isSyncingDeviceContacts = false
+    @State private var showContactAccessPicker = false
     private let shouldLoadExistingContacts: Bool
 
     init(
@@ -118,6 +119,9 @@ struct Step4ContactsSyncView: View {
                 .opacity(isBusy ? 0.55 : 1)
             }
         }
+        .limitedContactAccessPicker(isPresented: $showContactAccessPicker) {
+            performContactSync()
+        }
     }
 
     private var hasSyncedContacts: Bool {
@@ -136,6 +140,15 @@ struct Step4ContactsSyncView: View {
     }
 
     private func syncContacts() {
+        guard !isBusy else { return }
+        guard !contactsViewModel.hasLimitedContactAccess else {
+            showContactAccessPicker = true
+            return
+        }
+        performContactSync()
+    }
+
+    private func performContactSync() {
         guard !isBusy else { return }
         isSyncingDeviceContacts = true
         Task {
@@ -195,7 +208,7 @@ private struct AuthSyncedContactLine: View {
                     .foregroundStyle(OnboardingColors.textPrimary)
                     .lineLimit(2)
 
-                Text(contact.phone)
+                Text(contact.formattedPhone)
                     .font(.footnote.weight(.medium).monospacedDigit())
                     .foregroundStyle(OnboardingColors.textSecondary)
                     .lineLimit(2)

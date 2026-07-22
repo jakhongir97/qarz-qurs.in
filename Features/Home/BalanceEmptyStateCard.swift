@@ -4,32 +4,33 @@ struct BalanceEmptyStateCard: View {
     let icon: String
     let title: String
     let subtitle: String
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-
-        VStack(spacing: 12) {
-            ZStack {
-                Circle()
-                    .fill(palette.surfaceAlt)
-                    .frame(width: 58, height: 58)
-                Image(systemName: icon)
-                    .font(.system(size: 20, weight: .bold))
-                    .foregroundStyle(.primary)
-            }
+        VStack(spacing: AppSpacing.large) {
+            Image(systemName: icon)
+                .font(.system(size: 26, weight: .bold))
+                .foregroundStyle(AppColors.onPrimary)
+                .frame(width: AppIconSize.large, height: AppIconSize.large)
+                .background(AppColors.primary)
+                .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
+                .accessibilityHidden(true)
 
             Text(title)
-                .font(.system(size: 18, weight: .bold))
+                .font(.title2.bold())
                 .foregroundStyle(.primary)
-            Text(subtitle)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(palette.textSecondary)
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Text(subtitle)
+                .font(.subheadline)
+                .foregroundStyle(AppColors.textSecondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 320)
         }
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, 18)
-        .padding(.vertical, 28)
-        .chatCardStyle(cornerRadius: 24)
+        .padding(AppSpacing.xLarge)
+        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+        .accessibilityElement(children: .combine)
     }
 }

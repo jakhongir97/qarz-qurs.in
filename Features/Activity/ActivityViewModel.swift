@@ -55,7 +55,6 @@ class ActivityViewModel: ObservableObject {
 
         resetPagination()
         let collectedErrors = await fetchNextPages(forceRefresh: forceRefresh)
-        await refreshPendingCashPaymentRequests()
         errorMessage = obligations.isEmpty ? collectedErrors.first : nil
     }
 

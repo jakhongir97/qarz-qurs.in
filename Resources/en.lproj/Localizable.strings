@@ -24,9 +24,9 @@
 "sync_contacts" = "Sync your contacts";
 "find_friends_message" = "Find people you know, or skip for now.";
 "contact_sync_info" = "Contact sync only uploads normalized phone numbers for matching.";
-"synced_contacts_count" = "You already have %d synced contact(s).";
-"synced_contacts" = "Synced contacts";
-"no_synced_contacts" = "No synced contacts yet.";
+"synced_contacts_count" = "Found %d verified Qarz-Qurs contact(s).";
+"synced_contacts" = "Matched contacts";
+"no_synced_contacts" = "No matching Qarz-Qurs contacts yet.";
 "syncing" = "Syncing...";
 "contacts_sync_button" = "Sync Contacts";
 "auth_step_progress" = "Step %d of %d";

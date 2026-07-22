@@ -175,17 +175,13 @@ struct MoneyNextStepCard: View {
                 HStack(spacing: 8) {
                     if isLoading {
                         ProgressView()
-                            .tint(AppColors.onPrimary)
                     }
                     Text(buttonTitle)
                         .font(.headline.weight(.semibold))
                 }
-                .foregroundStyle(AppColors.onPrimary)
-                .frame(maxWidth: .infinity)
-                .frame(height: 56)
-                .background(AppColors.primary)
-                .clipShape(RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
             }
+            .buttonStyle(.appPrimary(isLoading: isLoading))
+            .disabled(isLoading)
         }
         .padding(AppSpacing.xLarge)
         .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)

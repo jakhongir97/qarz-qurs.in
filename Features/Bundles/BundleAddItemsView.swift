@@ -174,7 +174,6 @@ struct BundleAddItemsView: View {
                                 HStack(spacing: 8) {
                                     if bundleViewModel.isLoading {
                                         ProgressView()
-                                            .tint(AppColors.onPrimary)
                                     } else {
                                         Image(systemName: "plus.circle.fill")
                                             .font(.system(size: 18, weight: .bold))
@@ -182,14 +181,9 @@ struct BundleAddItemsView: View {
                                             .font(.system(size: 16, weight: .bold))
                                     }
                                 }
-                                .foregroundStyle(AppColors.onPrimary)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 52)
-                                .background(AppColors.primary)
-                                .clipShape(RoundedRectangle(cornerRadius: 16))
                             }
+                            .buttonStyle(.appPrimary(isLoading: bundleViewModel.isLoading))
                             .disabled(selectedExpenseIds.isEmpty || bundleViewModel.isLoading)
-                            .opacity(selectedExpenseIds.isEmpty ? 0.5 : 1.0)
 
                             Spacer()
                         }

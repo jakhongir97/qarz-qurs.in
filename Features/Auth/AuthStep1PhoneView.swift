@@ -8,12 +8,11 @@ struct Step1PhoneView: View {
     @ObservedObject var viewModel: AuthViewModel
     @Environment(\.authLaunchAnimationActive) private var isLaunchAnimationActive
     @FocusState private var isPhoneFocused: Bool
-    @State private var phoneText = ""
 
     private var phoneBinding: Binding<String> {
         Binding(
-            get: { phoneText },
-            set: { updatePhoneText($0) }
+            get: { viewModel.formattedPhone },
+            set: { viewModel.setPhoneDigits(from: $0) }
         )
     }
 
@@ -86,32 +85,13 @@ struct Step1PhoneView: View {
             )
         }
         .onAppear(perform: focusPhoneIfReady)
-        .onAppear(perform: syncPhoneText)
         .onChange(of: isLaunchAnimationActive) { _ in
             focusPhoneIfReady()
-        }
-        .onChange(of: viewModel.phone) { _ in
-            syncPhoneText()
         }
     }
 
     private func requestOTP() {
         Task { await viewModel.requestOTP() }
-    }
-
-    private func updatePhoneText(_ rawValue: String) {
-        let normalized = AuthViewModel.normalizedPhoneDigits(from: rawValue)
-        viewModel.setPhoneDigits(from: normalized)
-        let formatted = AuthViewModel.formattedPhoneDigits(normalized)
-        if phoneText != formatted {
-            phoneText = formatted
-        }
-    }
-
-    private func syncPhoneText() {
-        let formatted = viewModel.formattedPhone
-        guard phoneText != formatted else { return }
-        phoneText = formatted
     }
 
     private func focusPhoneIfReady() {

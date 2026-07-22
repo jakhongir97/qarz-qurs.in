@@ -5,15 +5,17 @@ struct BalanceSectionHeader: View {
     let subtitle: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
             Text(title)
-                .font(.system(size: 17, weight: .bold))
+                .font(.title2.bold())
                 .foregroundStyle(.primary)
+
             Text(subtitle)
-                .font(.system(size: 12, weight: .medium))
+                .font(.subheadline)
                 .foregroundStyle(AppColors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, 4)
+        .padding(.horizontal, AppSpacing.xSmall)
     }
 }

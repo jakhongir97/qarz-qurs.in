@@ -182,7 +182,6 @@ struct CreateDebtView: View {
                     HStack(spacing: 8) {
                         if viewModel.isLoading {
                             ProgressView()
-                                .tint(AppColors.onPrimary)
                         } else {
                             Text("create_debt_button".localized)
                                 .font(.headline.weight(.semibold))
@@ -190,15 +189,9 @@ struct CreateDebtView: View {
                                 .lineLimit(2)
                         }
                     }
-                    .foregroundStyle(AppColors.onPrimary)
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: 56)
-                    .padding(.vertical, AppSpacing.xSmall)
-                    .background(AppColors.primary)
-                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
                 }
+                .buttonStyle(.appPrimary(isLoading: viewModel.isLoading))
                 .disabled(!isFormValid || viewModel.isLoading)
-                .opacity(isFormValid ? 1 : 0.55)
                 .padding(.horizontal, AppSpacing.large)
                 .padding(.vertical, AppSpacing.small)
                 .background(AppColors.background)

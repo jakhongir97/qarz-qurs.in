@@ -221,6 +221,10 @@ struct AppColors {
 
     static var accent: Color { primary }
 
+    static var switchTint: Color {
+        dynamicColor(light: .black, dark: .systemGray)
+    }
+
     static var onPrimary: Color {
         dynamicColor(
             light: .white,
@@ -300,6 +304,48 @@ struct AppColors {
 
     static func contactAccent(for index: Int) -> Color {
         primary
+    }
+}
+
+struct AppSwitchToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Toggle(isOn: configuration.$isOn) {
+            configuration.label
+        }
+        .toggleStyle(.switch)
+        .tint(AppColors.switchTint)
+    }
+}
+
+extension ToggleStyle where Self == AppSwitchToggleStyle {
+    static var appSwitch: AppSwitchToggleStyle { .init() }
+}
+
+struct AppPrimaryButtonStyle: ButtonStyle {
+    let isLoading: Bool
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let usesActiveAppearance = isEnabled || isLoading
+        let foreground = usesActiveAppearance ? AppColors.onPrimary : AppColors.textSecondary
+        let background = usesActiveAppearance ? AppColors.primary : AppColors.tertiaryBackground
+        let shape = RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous)
+
+        configuration.label
+            .foregroundStyle(foreground)
+            .tint(foreground)
+            .padding(.horizontal, AppSpacing.medium)
+            .frame(maxWidth: .infinity)
+            .frame(minHeight: 56)
+            .background(background, in: shape)
+            .contentShape(shape)
+            .opacity(configuration.isPressed ? 0.82 : 1)
+    }
+}
+
+extension ButtonStyle where Self == AppPrimaryButtonStyle {
+    static func appPrimary(isLoading: Bool = false) -> Self {
+        AppPrimaryButtonStyle(isLoading: isLoading)
     }
 }
 
@@ -388,6 +434,7 @@ struct AppSurfaceModifier: ViewModifier {
             .background(shape.fill(fill ?? palette.surface))
             .overlay(shape.stroke(border ?? palette.border, lineWidth: 0.75))
             .clipShape(shape)
+            .containerShape(shape)
             .shadow(
                 color: Color.black.opacity(shadowMetrics.opacity),
                 radius: shadowMetrics.radius,

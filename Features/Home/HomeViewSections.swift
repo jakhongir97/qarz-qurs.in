@@ -14,7 +14,18 @@ struct HomeHeroBalanceSection: View {
                     .foregroundStyle(AppColors.primary)
                     .padding(.horizontal, AppSpacing.medium)
                     .padding(.vertical, AppSpacing.small)
-                    .background(AppColors.onPrimary, in: Capsule())
+                    .background {
+                        if #available(iOS 26.0, *) {
+                            ConcentricRectangle(
+                                corners: .concentric(minimum: .fixed(AppRadius.small)),
+                                isUniform: true
+                            )
+                            .fill(AppColors.onPrimary)
+                        } else {
+                            RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                                .fill(AppColors.onPrimary)
+                        }
+                    }
 
                 Spacer()
 

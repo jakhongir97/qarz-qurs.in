@@ -191,6 +191,7 @@ private struct RootView: View {
         )
         .preferredColorScheme(appAppearance.colorScheme)
         .tint(AppColors.primary)
+        .toggleStyle(.appSwitch)
         .onPreferenceChange(ToolbarLogoFrameKey.self) { frame in
             toolbarLogoFrame = frame
         }
@@ -328,6 +329,7 @@ private struct AppLockView: View {
                             Text(manager.isAuthenticating ? "unlocking".localized : "unlock_now".localized)
                         }
                         .font(.headline)
+                        .foregroundStyle(AppColors.onPrimary)
                         .frame(maxWidth: .infinity)
                         .frame(minHeight: 50)
                     }
@@ -396,7 +398,6 @@ private struct LegalReacceptanceView: View {
                                 .foregroundStyle(.primary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        .toggleStyle(.switch)
 
                         if let error = appState.legalAcceptanceError {
                             Text(error)
@@ -420,6 +421,7 @@ private struct LegalReacceptanceView: View {
                                 .font(.headline)
                         }
                     }
+                    .foregroundStyle(AppColors.onPrimary)
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: 50)
                 }

@@ -180,11 +180,13 @@ enum APIEnumValue: Decodable, Hashable {
 
 struct AppCapabilities: Decodable, Equatable {
     let paymentsDirectEnabled: Bool
+    let cashPaymentRecoveryEnabled: Bool
     let obligationConsolidationEnabled: Bool
     let activityCSVExportEnabled: Bool
 
     static let unavailable = AppCapabilities(
         paymentsDirectEnabled: false,
+        cashPaymentRecoveryEnabled: false,
         obligationConsolidationEnabled: false,
         activityCSVExportEnabled: false
     )
@@ -197,9 +199,11 @@ struct AppCapabilities: Decodable, Equatable {
 
     private struct PaymentFeatures: Decodable {
         let directEnabled: Bool?
+        let cashPaymentRecoveryEnabled: Bool?
 
         private enum CodingKeys: String, CodingKey {
             case directEnabled = "direct_enabled"
+            case cashPaymentRecoveryEnabled = "cash_payment_recovery_enabled"
         }
     }
 
@@ -217,17 +221,21 @@ struct AppCapabilities: Decodable, Equatable {
 
     init(
         paymentsDirectEnabled: Bool,
+        cashPaymentRecoveryEnabled: Bool,
         obligationConsolidationEnabled: Bool,
         activityCSVExportEnabled: Bool
     ) {
         self.paymentsDirectEnabled = paymentsDirectEnabled
+        self.cashPaymentRecoveryEnabled = cashPaymentRecoveryEnabled
         self.obligationConsolidationEnabled = obligationConsolidationEnabled
         self.activityCSVExportEnabled = activityCSVExportEnabled
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        paymentsDirectEnabled = try container.decodeIfPresent(PaymentFeatures.self, forKey: .payments)?.directEnabled ?? false
+        let paymentFeatures = try container.decodeIfPresent(PaymentFeatures.self, forKey: .payments)
+        paymentsDirectEnabled = paymentFeatures?.directEnabled ?? false
+        cashPaymentRecoveryEnabled = paymentFeatures?.cashPaymentRecoveryEnabled ?? false
         obligationConsolidationEnabled = try container.decodeIfPresent(ToggleFeature.self, forKey: .obligationConsolidation)?.enabled ?? false
         let activityExport = try container.decodeIfPresent(ActivityExportFeatures.self, forKey: .activityExport)
         activityCSVExportEnabled = activityExport?.csvEnabled ?? false
@@ -265,6 +273,7 @@ extension AppEnumsResponse {
 
         return AppCapabilities(
             paymentsDirectEnabled: directEnabled,
+            cashPaymentRecoveryEnabled: false,
             obligationConsolidationEnabled: false,
             activityCSVExportEnabled: false
         )

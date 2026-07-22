@@ -106,9 +106,9 @@ class DebtsViewModel: ObservableObject {
                 body: request
             )
             draftAmountFallbackByDebtId[response.data.id] = input.amountMinor
-
+            debts.removeAll { $0.id == response.data.id }
+            debts.insert(response.data, at: 0)
             isLoading = false
-            await fetchDebts()
             return true
         } catch {
             isLoading = false
@@ -157,8 +157,9 @@ class DebtsViewModel: ObservableObject {
                 body: request
             )
             draftAmountFallbackByDebtId[response.data.id] = input.amountMinor
+            debts.removeAll { $0.id == response.data.id }
+            debts.insert(response.data, at: 0)
             isLoading = false
-            await fetchDebts()
             return true
         } catch {
             isLoading = false

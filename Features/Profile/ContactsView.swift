@@ -76,6 +76,7 @@ struct ContactsView: View {
     @State private var selectedPairId: Int?
     @State private var showGroupChat = false
     @State private var selectedGroupId: Int?
+    @State private var showContactAccessPicker = false
     private let shouldAutoFetch: Bool
     private let debugAutoFocusField: SheetField?
 
@@ -224,6 +225,9 @@ struct ContactsView: View {
                 EmptyView()
             }
         }
+        .limitedContactAccessPicker(isPresented: $showContactAccessPicker) {
+            Task { await syncContacts() }
+        }
     }
 
     private func fetchContactsIfNeeded() async {
@@ -236,6 +240,10 @@ struct ContactsView: View {
     }
 
     private func triggerSyncContacts() {
+        guard !viewModel.hasLimitedContactAccess else {
+            showContactAccessPicker = true
+            return
+        }
         Task { await syncContacts() }
     }
 

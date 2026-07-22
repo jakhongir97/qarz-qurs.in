@@ -101,18 +101,13 @@ private struct DebtAcceptanceDocumentCard: View {
             Button(action: onAccept) {
                 HStack(spacing: AppSpacing.small) {
                     if isLoading {
-                        ProgressView().tint(AppColors.onPrimary)
+                        ProgressView()
                     }
                     Text(document.checkboxLabel ?? "button_accept_terms".localized)
                         .font(.headline.weight(.semibold))
-                        .foregroundStyle(AppColors.onPrimary)
                 }
-                .frame(maxWidth: .infinity)
-                .frame(minHeight: 56)
-                .padding(.horizontal, AppSpacing.medium)
-                .background(AppColors.primary, in: RoundedRectangle(cornerRadius: AppRadius.medium))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.appPrimary(isLoading: isLoading))
             .disabled(isLoading)
 
             Button(role: .destructive, action: onReject) {
@@ -427,17 +422,13 @@ private struct DebtNextStepSection: View {
             Button(action: action) {
                 HStack(spacing: AppSpacing.small) {
                     if isLoading {
-                        ProgressView().tint(AppColors.onPrimary)
+                        ProgressView()
                     }
                     Text(nextStep.buttonTitle)
                         .font(.headline.weight(.semibold))
                 }
-                .foregroundStyle(AppColors.onPrimary)
-                .frame(maxWidth: .infinity)
-                .frame(height: 56)
-                .background(AppColors.primary, in: RoundedRectangle(cornerRadius: AppRadius.medium))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.appPrimary(isLoading: isLoading))
             .disabled(isLoading)
         }
     }

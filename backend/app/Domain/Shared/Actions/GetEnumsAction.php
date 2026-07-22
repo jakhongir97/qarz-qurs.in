@@ -99,6 +99,7 @@ final class GetEnumsAction
             'features' => [
                 'payments' => [
                     'direct_enabled' => $directPaymentsEnabled,
+                    'cash_payment_recovery_enabled' => true,
                 ],
                 'obligation_consolidation' => [
                     'enabled' => $this->consolidationFeatureGate->enabled(),

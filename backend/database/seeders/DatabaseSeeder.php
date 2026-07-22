@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Domain\Contacts\Models\ContactLink;
+use App\Domain\Identity\Enums\UserIdentificationStatusEnum;
 use App\Domain\Users\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
@@ -17,6 +18,10 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
+        $demoIdentificationStatus = app()->environment('production')
+            ? UserIdentificationStatusEnum::UNVERIFIED
+            : UserIdentificationStatusEnum::VERIFIED;
+
         $users = [
             ['first_name' => 'Demo',       'last_name' => 'Borrower',     'phone' => '998909999999'],
             ['first_name' => 'Jamshiddin', 'last_name' => 'Ismailov',    'phone' => '998901371500'],
@@ -35,6 +40,7 @@ class DatabaseSeeder extends Seeder
                 'first_name' => $data['first_name'],
                 'last_name' => $data['last_name'],
                 'phone' => $data['phone'],
+                'identification_status' => $demoIdentificationStatus,
             ]);
         }
 
@@ -42,6 +48,7 @@ class DatabaseSeeder extends Seeder
             'first_name' => 'Test',
             'last_name' => 'User',
             'phone' => '998901234567',
+            'identification_status' => $demoIdentificationStatus,
         ]);
 
         /** @var Collection<int, User> $otherUsers */

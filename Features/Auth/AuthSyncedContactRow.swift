@@ -22,7 +22,7 @@ struct AuthSyncedContactRow: View {
                     .foregroundStyle(.primary)
                     .lineLimit(1)
 
-                Text(contact.phone)
+                Text(contact.formattedPhone)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(palette.textSecondary)
                     .lineLimit(1)

@@ -19,7 +19,7 @@ struct BalanceListRowCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: AppSpacing.large) {
             BalanceListRowHeaderSection(
                 presentation: presentation,
                 palette: palette,
@@ -51,21 +51,8 @@ struct BalanceListRowCard: View {
                 )
             }
         }
-        .padding(15)
-        .background(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(palette.surface)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .stroke(palette.border, lineWidth: 1)
-                )
-        )
-        .shadow(
-            color: Color.black.opacity(colorScheme == .dark ? 0.24 : 0.04),
-            radius: colorScheme == .dark ? 14 : 9,
-            x: 0,
-            y: 6
-        )
+        .padding(.vertical, AppSpacing.large)
+        .contentShape(Rectangle())
     }
 }
 
@@ -76,61 +63,58 @@ private struct BalanceListRowHeaderSection: View {
     let amountColor: Color
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            ZStack {
-                Circle()
-                    .fill(palette.surfaceAlt)
-                    .frame(width: 38, height: 38)
-                    .overlay(
-                        Circle()
-                            .stroke(palette.border, lineWidth: 1)
-                    )
-                Image(systemName: presentation.directionIconName)
-                    .font(.system(size: 14, weight: .bold))
+        HStack(alignment: .top, spacing: AppSpacing.medium) {
+            Image(systemName: presentation.directionIconName)
+                .font(.headline.bold())
+                .foregroundStyle(AppColors.onPrimary)
+                .frame(width: AppIconSize.control, height: AppIconSize.control)
+                .background(AppColors.primary)
+                .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+                Text(presentation.primaryTitle)
+                    .font(.headline)
                     .foregroundStyle(.primary)
-            }
-            .padding(.top, 2)
-
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) {
-                    Text(presentation.primaryTitle)
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-
-                    if let statusLabel = presentation.statusLabel {
-                        BalanceStatusPill(text: statusLabel, color: statusColor)
-                    }
-                }
+                    .fixedSize(horizontal: false, vertical: true)
 
                 if let subtitle = presentation.subtitle {
                     Text(subtitle)
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.subheadline)
                         .foregroundStyle(palette.textSecondary)
-                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
-                Text(presentation.directionText)
-                    .font(.system(size: 11, weight: .bold))
-                    .tracking(0.8)
-                    .foregroundStyle(palette.textSecondary)
+                HStack(spacing: AppSpacing.small) {
+                    Text(presentation.directionText)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(palette.textSecondary)
+
+                    if let statusLabel = presentation.statusLabel {
+                        AppStatusPill(statusLabel, tint: statusColor)
+                    }
+                }
             }
+            .layoutPriority(1)
 
-            Spacer(minLength: 10)
+            Spacer(minLength: AppSpacing.xSmall)
 
-            VStack(alignment: .trailing, spacing: 4) {
+            VStack(alignment: .trailing, spacing: AppSpacing.xSmall) {
                 Text(presentation.amountText)
-                    .font(.system(size: 18, weight: .black, design: .rounded))
+                    .font(.title3.bold())
                     .monospacedDigit()
                     .foregroundStyle(amountColor)
                     .multilineTextAlignment(.trailing)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.64)
 
                 if let createdAtLabel = presentation.createdAtLabel {
                     Text(createdAtLabel)
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.caption)
                         .foregroundStyle(palette.textSecondary)
                 }
             }
+            .frame(maxWidth: 132, alignment: .trailing)
         }
     }
 }
@@ -140,9 +124,9 @@ private struct BalanceListRowMetaSection: View {
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
+            HStack(spacing: AppSpacing.xSmall) {
                 ForEach(badges, id: \.self) { badge in
-                    BalanceMetaPill(text: badge)
+                    AppStatusPill(badge, tint: AppColors.textSecondary)
                 }
             }
         }
@@ -154,7 +138,7 @@ private struct BalanceListRowParticipantsSection: View {
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
+            HStack(spacing: AppSpacing.xSmall) {
                 ForEach(tags) { tag in
                     BalancePersonPill(tag: tag)
                 }
@@ -169,9 +153,9 @@ private struct BalanceListRowProgressSection: View {
     let palette: ChatPalette
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
             Text(progress.text)
-                .font(.system(size: 11, weight: .medium))
+                .font(.caption)
                 .foregroundStyle(palette.textSecondary)
 
             ProgressView(value: Double(progress.paid), total: Double(progress.total))
@@ -194,7 +178,7 @@ private struct BalanceListRowFooterSection: View {
         case .status(let text):
             HStack {
                 Spacer(minLength: 0)
-                BalanceStatusPill(text: text, color: statusColor)
+                AppStatusPill(text, tint: statusColor)
                 Spacer(minLength: 0)
             }
         }
@@ -206,24 +190,23 @@ private struct BalancePayNowButton: View {
     let onPayNow: () -> Void
 
     var body: some View {
-        Button(action: onPayNow) {
-            HStack(spacing: 8) {
-                Image(systemName: "creditcard.fill")
-                    .font(.system(size: 13, weight: .bold))
-                Text("button_pay_now".localized)
-                    .font(.system(size: 13, weight: .bold))
-                Spacer(minLength: 8)
-                Text(amountText)
-                    .font(.system(size: 13, weight: .heavy, design: .rounded))
-                    .monospacedDigit()
+        HStack {
+            Spacer(minLength: 0)
+
+            Button(action: onPayNow) {
+                Label("button_pay_now".localized, systemImage: "creditcard.fill")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(AppColors.onPrimary)
+                    .padding(.horizontal, AppSpacing.medium)
+                    .frame(minHeight: 44)
+                    .background(
+                        AppColors.primary,
+                        in: RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                    )
             }
-            .foregroundStyle(AppColors.onPrimary)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .background(AppColors.primary)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .buttonStyle(.plain)
+            .accessibilityLabel("\("button_pay_now".localized), \(amountText)")
         }
-        .buttonStyle(.plain)
     }
 }
 
@@ -237,23 +220,23 @@ private struct BalancePersonPill: View {
     }
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: AppSpacing.xSmall) {
             Text(tag.initials)
-                .font(.system(size: 8, weight: .bold))
+                .font(.caption2.bold())
                 .foregroundStyle(.primary)
-                .frame(width: 15, height: 15)
+                .frame(width: 20, height: 20)
                 .background(
                     Circle()
                         .fill(palette.surfaceAlt)
                 )
 
             Text(tag.name)
-                .font(.system(size: 10, weight: .semibold))
+                .font(.caption.weight(.semibold))
                 .lineLimit(1)
                 .foregroundStyle(.primary.opacity(tag.isCurrentUser ? 0.82 : 0.9))
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
+        .padding(.horizontal, AppSpacing.small)
+        .padding(.vertical, AppSpacing.xSmall)
         .background(
             Capsule()
                 .fill(palette.surfaceAlt)
@@ -262,56 +245,6 @@ private struct BalancePersonPill: View {
             Capsule()
                 .stroke(palette.border, lineWidth: 0.9)
         )
-    }
-}
-
-private struct BalanceMetaPill: View {
-    let text: String
-
-    @Environment(\.colorScheme) private var colorScheme
-
-    private var palette: ChatPalette {
-        ChatPalette(colorScheme: colorScheme)
-    }
-
-    var body: some View {
-        Text(text)
-            .font(.system(size: 10, weight: .semibold))
-            .foregroundStyle(.primary)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(palette.surfaceAlt)
-            .clipShape(Capsule())
-            .overlay(
-                Capsule()
-                    .stroke(palette.border, lineWidth: 1)
-            )
-    }
-}
-
-private struct BalanceStatusPill: View {
-    let text: String
-    let color: Color
-
-    @Environment(\.colorScheme) private var colorScheme
-
-    private var palette: ChatPalette {
-        ChatPalette(colorScheme: colorScheme)
-    }
-
-    var body: some View {
-        Text(text)
-            .font(.system(size: 9, weight: .bold))
-            .tracking(1)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .foregroundStyle(color.opacity(0.88))
-            .background(palette.surfaceAlt)
-            .clipShape(Capsule())
-            .overlay(
-                Capsule()
-                    .stroke(palette.border, lineWidth: 1)
-            )
     }
 }
 

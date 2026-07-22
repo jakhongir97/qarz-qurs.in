@@ -333,7 +333,7 @@ struct ContactSettingsRow: View {
                     .font(.body)
                     .foregroundStyle(.primary)
 
-                Text(contact.phone)
+                Text(contact.formattedPhone)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

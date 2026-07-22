@@ -136,7 +136,6 @@ struct CreateBundleView: View {
                     HStack(spacing: AppSpacing.small) {
                         if viewModel.isLoading {
                             ProgressView()
-                                .tint(AppColors.onPrimary)
                         } else {
                             Text("create_bundle".localized)
                                 .font(.headline.weight(.semibold))
@@ -144,14 +143,8 @@ struct CreateBundleView: View {
                                 .lineLimit(2)
                         }
                     }
-                    .foregroundStyle(AppColors.onPrimary)
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: 56)
-                    .padding(.vertical, AppSpacing.xSmall)
-                    .background(AppColors.primary)
-                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
-                    .opacity(title.isEmpty ? 0.5 : 1.0)
                 }
+                .buttonStyle(.appPrimary(isLoading: viewModel.isLoading))
                 .disabled(title.isEmpty || viewModel.isLoading)
                 .padding(.horizontal, AppSpacing.large)
                 .padding(.vertical, AppSpacing.small)

@@ -2,6 +2,7 @@
 import Foundation
 import SwiftUI
 import Contacts
+import ContactsUI
 
 struct Contact: Codable, Identifiable {
     let id: Int
@@ -14,6 +15,10 @@ struct Contact: Codable, Identifiable {
         case firstName = "first_name"
         case lastName = "last_name"
         case phone
+    }
+
+    var formattedPhone: String {
+        ContactPhoneNormalization.formattedForDisplay(phone)
     }
 }
 
@@ -47,6 +52,11 @@ class ContactsViewModel: ObservableObject {
     @Published var inviteLink: String?
     private let apiClient: APIClient
     private let phoneCollector: () async throws -> [String]
+
+    var hasLimitedContactAccess: Bool {
+        guard #available(iOS 18.0, *) else { return false }
+        return CNContactStore.authorizationStatus(for: .contacts) == .limited
+    }
 
     init(
         apiClient: APIClient = .shared,
@@ -130,6 +140,20 @@ class ContactsViewModel: ObservableObject {
             return message
         }
         return error.localizedDescription
+    }
+}
+
+extension View {
+    @ViewBuilder
+    func limitedContactAccessPicker(
+        isPresented: Binding<Bool>,
+        onDismiss: @escaping () -> Void
+    ) -> some View {
+        if #available(iOS 18.0, *) {
+            contactAccessPicker(isPresented: isPresented) { _ in onDismiss() }
+        } else {
+            self
+        }
     }
 }
 

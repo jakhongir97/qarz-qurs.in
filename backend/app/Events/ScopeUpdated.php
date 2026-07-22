@@ -7,11 +7,11 @@ namespace App\Events;
 use App\Domain\Shared\Enums\ScopeTypeEnum;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
-use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
+use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
 
-final class ScopeUpdated implements ShouldBroadcastNow
+final class ScopeUpdated implements ShouldBroadcast
 {
     use Dispatchable;
     use InteractsWithSockets;

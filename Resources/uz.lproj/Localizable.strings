@@ -24,9 +24,9 @@
 "sync_contacts" = "Kontaktlarni sinxronlash";
 "find_friends_message" = "Tanishlaringizni toping yoki hozircha o'tkazib yuboring.";
 "contact_sync_info" = "Kontaktlarni sinxronlash faqat moslashtirish uchun raqamlarni yuklaydi.";
-"synced_contacts_count" = "Sizda allaqachon %d ta sinxronlangan kontakt bor.";
-"synced_contacts" = "Sinxronlangan kontaktlar";
-"no_synced_contacts" = "Hozircha sinxronlangan kontaktlar yo'q.";
+"synced_contacts_count" = "Qarz-Qurs'da %d ta tasdiqlangan kontaktingiz topildi.";
+"synced_contacts" = "Mos kontaktlar";
+"no_synced_contacts" = "Hozircha Qarz-Qurs'da mos kontaktlar topilmadi.";
 "syncing" = "Sinxronlanmoqda...";
 "contacts_sync_button" = "Kontaktlarni sinxronlash";
 "auth_step_progress" = "%d / %d-bosqich";

@@ -14,6 +14,8 @@ use App\Domain\Shared\Enums\ScopeTypeEnum;
 use App\Domain\Users\Models\User;
 use App\Events\ScopeUpdated;
 use App\Jobs\SendScopePushNotificationJob;
+use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
+use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Event;
@@ -22,6 +24,20 @@ use Tests\TestCase;
 final class BroadcastScopeUpdateActionTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_scope_updates_use_the_queued_broadcast_contract(): void
+    {
+        $event = new ScopeUpdated(
+            recipientUserId: 1,
+            type: 'debt.created',
+            scopeType: ScopeTypeEnum::PAIR,
+            scopeId: 2,
+            actorId: 1,
+        );
+
+        self::assertInstanceOf(ShouldBroadcast::class, $event);
+        self::assertNotInstanceOf(ShouldBroadcastNow::class, $event);
+    }
 
     public function test_it_skips_push_notifications_for_the_actor_but_keeps_realtime_updates(): void
     {

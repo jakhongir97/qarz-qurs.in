@@ -48,42 +48,27 @@ struct PayFlowBottomActionBar: View {
                 HStack(spacing: AppSpacing.small) {
                     if presentation.isLoading {
                         ProgressView()
-                            .tint(AppColors.onPrimary)
                     }
                     Text(title)
                         .font(.headline)
-                        .foregroundStyle(AppColors.onPrimary)
                         .multilineTextAlignment(.center)
                 }
-                .padding(.horizontal, AppSpacing.large)
-                .padding(.vertical, AppSpacing.medium)
-                .frame(maxWidth: .infinity)
-                .frame(minHeight: 56)
-                .background(AppColors.primary)
-                .clipShape(RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
             }
+            .buttonStyle(.appPrimary(isLoading: presentation.isLoading))
             .disabled(isDisabled)
-        case .execute(let title, let isDisabled, let isDimmed):
+        case .execute(let title, let isDisabled, _):
             Button(action: onExecute) {
                 HStack(spacing: AppSpacing.small) {
                     if presentation.isLoading {
                         ProgressView()
-                            .tint(AppColors.onPrimary)
                     }
                     Text(title)
                         .font(.headline)
-                        .foregroundStyle(AppColors.onPrimary)
                         .multilineTextAlignment(.center)
                 }
-                .padding(.horizontal, AppSpacing.large)
-                .padding(.vertical, AppSpacing.medium)
-                .frame(maxWidth: .infinity)
-                .frame(minHeight: 56)
-                .background(AppColors.primary)
-                .clipShape(RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
             }
+            .buttonStyle(.appPrimary(isLoading: presentation.isLoading))
             .disabled(isDisabled)
-            .opacity(isDimmed ? 0.6 : 1)
         }
     }
 

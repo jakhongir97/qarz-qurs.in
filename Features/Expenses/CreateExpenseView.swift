@@ -207,7 +207,6 @@ struct CreateExpenseView: View {
                     HStack(spacing: AppSpacing.small) {
                         if viewModel.isLoading {
                             ProgressView()
-                                .tint(AppColors.onPrimary)
                         } else {
                             Image(systemName: "checkmark.circle.fill")
                                 .font(.headline.weight(.bold))
@@ -215,17 +214,12 @@ struct CreateExpenseView: View {
                                 .font(.headline.weight(.semibold))
                         }
                     }
-                    .foregroundStyle(AppColors.onPrimary)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 56)
-                    .background(AppColors.primary)
-                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
                 }
+                .buttonStyle(.appPrimary(isLoading: viewModel.isLoading))
                 .padding(.horizontal, AppSpacing.large)
                 .padding(.vertical, AppSpacing.small)
                 .background(AppColors.background)
                 .disabled(!isFormValid || viewModel.isLoading)
-                .opacity(isFormValid ? 1 : 0.55)
             }
             .navigationTitle("new_expense".localized)
             .navigationBarTitleDisplayMode(.inline)

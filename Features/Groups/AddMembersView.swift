@@ -161,24 +161,23 @@ struct AddMembersView: View {
                 }
             } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: "person.badge.plus")
-                        .font(.system(size: 14, weight: .bold))
-                    Text(addableSelectedUserIds.isEmpty
-                         ? "button_select_members".localized
-                         : String(format: "button_add_members_count".localized, addableSelectedUserIds.count))
-                        .font(.system(size: 15, weight: .bold))
+                    if groupViewModel.isLoading {
+                        ProgressView()
+                    } else {
+                        Image(systemName: "person.badge.plus")
+                            .font(.system(size: 14, weight: .bold))
+                        Text(addableSelectedUserIds.isEmpty
+                             ? "button_select_members".localized
+                             : String(format: "button_add_members_count".localized, addableSelectedUserIds.count))
+                            .font(.system(size: 15, weight: .bold))
+                    }
                 }
-                .foregroundStyle(AppColors.onPrimary)
-                .frame(maxWidth: .infinity)
-                .frame(height: 56)
-                .background(AppColors.primary)
-                .clipShape(RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
             }
+            .buttonStyle(.appPrimary(isLoading: groupViewModel.isLoading))
             .padding(.horizontal, AppSpacing.large)
             .padding(.vertical, AppSpacing.small)
             .background(AppColors.background)
             .disabled(addableSelectedUserIds.isEmpty || groupViewModel.isLoading)
-            .opacity(addableSelectedUserIds.isEmpty ? 0.55 : 1)
         }
         .navigationTitle("title_add_members".localized)
         .navigationBarTitleDisplayMode(.inline)

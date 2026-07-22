@@ -4,7 +4,7 @@ import XCTest
 final class AppCapabilitiesTests: XCTestCase {
     func testDecodesServerCapabilities() throws {
         let data = Data(
-            #"{"features":{"payments":{"direct_enabled":true},"obligation_consolidation":{"enabled":true},"activity_export":{"csv_enabled":true,"pdf_enabled":false}}}"#.utf8
+            #"{"features":{"payments":{"direct_enabled":true,"cash_payment_recovery_enabled":true},"obligation_consolidation":{"enabled":true},"activity_export":{"csv_enabled":true,"pdf_enabled":false}}}"#.utf8
         )
 
         let response = try JSONDecoder().decode(AppEnumsResponse.self, from: data)
@@ -13,6 +13,7 @@ final class AppCapabilitiesTests: XCTestCase {
             response.resolvedCapabilities,
             AppCapabilities(
                 paymentsDirectEnabled: true,
+                cashPaymentRecoveryEnabled: true,
                 obligationConsolidationEnabled: true,
                 activityCSVExportEnabled: true
             )
@@ -25,6 +26,7 @@ final class AppCapabilitiesTests: XCTestCase {
         let response = try JSONDecoder().decode(AppEnumsResponse.self, from: data)
 
         XCTAssertTrue(response.resolvedCapabilities.paymentsDirectEnabled)
+        XCTAssertFalse(response.resolvedCapabilities.cashPaymentRecoveryEnabled)
         XCTAssertFalse(response.resolvedCapabilities.obligationConsolidationEnabled)
         XCTAssertFalse(response.resolvedCapabilities.activityCSVExportEnabled)
     }
@@ -72,11 +74,42 @@ final class AppCapabilitiesTests: XCTestCase {
         )
     }
 
+    func testContactSyncNormalizationMatchesBackendContractAndFormatsDisplay() {
+        XCTAssertEqual(ContactPhoneNormalization.normalize("+998 (90) 137-15-00"), "998901371500")
+        XCTAssertEqual(ContactPhoneNormalization.normalize("90 137 15 00"), "998901371500")
+        XCTAssertEqual(ContactPhoneNormalization.normalize("00998 90 137 15 00"), "998901371500")
+        XCTAssertNil(ContactPhoneNormalization.normalize("+44 20 7946 0958"))
+        XCTAssertNil(ContactPhoneNormalization.normalize("00123456789"))
+        XCTAssertNil(ContactPhoneNormalization.normalize("+٩٩٨ ٩٠ ١٣٧ ١٥ ٠٠"))
+        XCTAssertEqual(
+            ContactPhoneNormalization.formattedForDisplay("998901371500"),
+            "+998 90 137 15 00"
+        )
+
+        let oversizedAddressBook = (0...ContactPhoneNormalization.maximumSyncPhoneCount).map {
+            String(format: "99890%07d", $0)
+        }
+        XCTAssertEqual(
+            ContactPhoneNormalization.uniqueNormalizedPhones(from: oversizedAddressBook).count,
+            ContactPhoneNormalization.maximumSyncPhoneCount
+        )
+    }
+
     func testMyIDBirthDateDisplaysLocallyAndConfirmsAsStrictISO() throws {
         let referenceDate = try XCTUnwrap(
             ISO8601DateFormatter().date(from: "2026-07-22T12:00:00Z")
         )
         let timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+
+        let progressiveFormats = [
+            "", "0", "09", "09.0", "09.03", "09.03.1", "09.03.19", "09.03.199", "09.03.1999"
+        ]
+        for (digitCount, expected) in progressiveFormats.enumerated() {
+            XCTAssertEqual(
+                AuthViewModel.formattedBirthDateInput(from: String("09031999".prefix(digitCount))),
+                expected
+            )
+        }
 
         XCTAssertEqual(AuthViewModel.formattedBirthDateInput(from: "17051994"), "17.05.1994")
         XCTAssertEqual(AuthViewModel.birthDateInputDigits(from: "1994-05-17"), "17051994")
@@ -118,9 +151,13 @@ final class AppCapabilitiesTests: XCTestCase {
     }
 
     func testMyIDPassportNormalizationIsASCIIGuidedAndPasteSafe() {
+        XCTAssertEqual(AuthViewModel.normalizedPassDataInput(from: "1"), "")
         XCTAssertEqual(AuthViewModel.normalizedPassDataInput(from: "a"), "A")
+        XCTAssertEqual(AuthViewModel.normalizedPassDataInput(from: "A1"), "A")
         XCTAssertEqual(AuthViewModel.normalizedPassDataInput(from: "ad"), "AD")
+        XCTAssertEqual(AuthViewModel.normalizedPassDataInput(from: "AD1B2"), "AD12")
         XCTAssertEqual(AuthViewModel.normalizedPassDataInput(from: "ad 123-45-67"), "AD1234567")
+        XCTAssertEqual(AuthViewModel.normalizedPassDataInput(from: "AD12345678"), "AD1234567")
         XCTAssertEqual(AuthViewModel.normalizedPassDataInput(from: "1a2d34567890"), "AD3456789")
         XCTAssertEqual(AuthViewModel.normalizedPassDataInput(from: "Åßad١٢3456789"), "AD3456789")
         XCTAssertTrue(AuthViewModel.isValidMyIDPassData("AD1234567"))
@@ -932,6 +969,35 @@ final class ExpenseDraftDeletionContractTests: XCTestCase {
 }
 
 @MainActor
+final class MutationCompletionContractTests: XCTestCase {
+    func testPairDebtCreationCompletesWithoutWaitingForAListRefresh() async throws {
+        let recorder = RequestRecorder()
+        let client = APIClient(tokenStore: TestSessionTokenStore(token: "token")) { request in
+            await recorder.record(request)
+            let url = try XCTUnwrap(request.url)
+            let response = try XCTUnwrap(
+                HTTPURLResponse(url: url, statusCode: 201, httpVersion: nil, headerFields: nil)
+            )
+            let data = Data(
+                #"{"data":{"id":404,"scope_type":2,"scope_id":7,"creator_id":1,"borrower_id":1,"title":"Rent","mode":2,"currency_code":"UZS","split_type":2,"status":1}}"#.utf8
+            )
+            return (data, response)
+        }
+        let viewModel = DebtsViewModel(scope: .pair(7), apiClient: client)
+
+        let created = await viewModel.createPairDebt(title: "Rent", amount: "100000")
+
+        XCTAssertTrue(created)
+        XCTAssertFalse(viewModel.isLoading)
+        XCTAssertEqual(viewModel.debts.map(\.id), [404])
+        let requests = await recorder.allRequests()
+        XCTAssertEqual(requests.count, 1)
+        XCTAssertEqual(requests.first?.method, "POST")
+        XCTAssertTrue(requests.first?.path.hasSuffix("/pairs/7/debts") == true)
+    }
+}
+
+@MainActor
 final class AppLockSecurityTests: XCTestCase {
     func testTokenBackedOnboardingIsAnAuthenticatedSession() {
         XCTAssertTrue(
@@ -1043,14 +1109,18 @@ private final class TestSessionTokenStore: SessionTokenStore {
 }
 
 private actor RequestRecorder {
-    private var request: (method: String?, path: String)?
+    private var requests: [(method: String?, path: String)] = []
 
     func record(_ request: URLRequest) {
-        self.request = (request.httpMethod, request.url?.path ?? "")
+        requests.append((request.httpMethod, request.url?.path ?? ""))
     }
 
     func lastRequest() -> (method: String?, path: String)? {
-        request
+        requests.last
+    }
+
+    func allRequests() -> [(method: String?, path: String)] {
+        requests
     }
 }
 
