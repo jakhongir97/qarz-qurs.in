@@ -17,12 +17,15 @@ struct HomeHeroBalanceSection: View {
                     .background {
                         if #available(iOS 26.0, *) {
                             ConcentricRectangle(
-                                corners: .concentric(minimum: .fixed(AppRadius.small)),
+                                corners: .concentric,
                                 isUniform: true
                             )
                             .fill(AppColors.onPrimary)
                         } else {
-                            RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                            RoundedRectangle(
+                                cornerRadius: max(0, AppRadius.xLarge - AppSpacing.xLarge),
+                                style: .continuous
+                            )
                                 .fill(AppColors.onPrimary)
                         }
                     }
