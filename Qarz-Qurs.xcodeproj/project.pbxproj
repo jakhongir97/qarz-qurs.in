@@ -300,6 +300,8 @@
 		79F1BBAD81E1BE966B16DF9E /* TokenManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TokenManager.swift; sourceTree = "<group>"; };
 		7AAD379B3EBEF1011989DEF5 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		B20000000000000000000002 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		B40000000000000000000001 /* ru */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ru; path = ru.lproj/Localizable.strings; sourceTree = "<group>"; };
+		B40000000000000000000002 /* ru */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ru; path = ru.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		7B82EA84067D42D0D341DD62 /* CreatePairExpenseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CreatePairExpenseView.swift; sourceTree = "<group>"; };
 		7D266BC66D866DE714183B5D /* DesignSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem.swift; sourceTree = "<group>"; };
 		7F29446024D8678BB8BC2B4E /* ActivityViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityViewModel.swift; sourceTree = "<group>"; };
@@ -840,6 +842,7 @@
 			knownRegions = (
 				Base,
 				en,
+				ru,
 				uz,
 			);
 			mainGroup = 69BD4514731932A565539A09;
@@ -1113,6 +1116,7 @@
 			isa = PBXVariantGroup;
 			children = (
 				7AAD379B3EBEF1011989DEF5 /* en */,
+				B40000000000000000000001 /* ru */,
 				BBDED266558371A50A62BDCD /* uz */,
 			);
 			name = Localizable.strings;
@@ -1122,6 +1126,7 @@
 			isa = PBXVariantGroup;
 			children = (
 				B20000000000000000000002 /* en */,
+				B40000000000000000000002 /* ru */,
 				B20000000000000000000003 /* uz */,
 			);
 			name = InfoPlist.strings;

@@ -2,6 +2,28 @@ import XCTest
 @testable import Qarz_Qurs
 
 final class AppCapabilitiesTests: XCTestCase {
+    func testSupportedLanguagesIncludeRussian() throws {
+        XCTAssertEqual(
+            LocalizationManager.Language.allCases.map(\.rawValue),
+            ["en", "uz", "ru"]
+        )
+        XCTAssertEqual(LocalizationManager.Language.russian.displayName, "Русский")
+
+        let suiteName = "LocalizationManagerTests.\(#function)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defaults.removePersistentDomain(forName: suiteName)
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let manager = LocalizationManager(
+            defaults: defaults,
+            bundle: Bundle(for: QarzQursAppDelegate.self)
+        )
+        manager.language = .russian
+
+        XCTAssertEqual(manager.localized("profile_title"), "Профиль")
+        XCTAssertEqual(defaults.string(forKey: AppPreferenceKey.appLanguage), "ru")
+    }
+
     func testDecodesServerCapabilities() throws {
         let data = Data(
             #"{"features":{"payments":{"direct_enabled":true,"cash_payment_recovery_enabled":true},"obligation_consolidation":{"enabled":true},"activity_export":{"csv_enabled":true,"pdf_enabled":false}}}"#.utf8

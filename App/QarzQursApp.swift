@@ -55,6 +55,7 @@ final class QarzQursAppDelegate: NSObject, UIApplicationDelegate {
 private struct RootView: View {
     @AppStorage(AppPreferenceKey.appAppearance) private var appAppearanceRaw = AppPreferenceDefaults.appAppearance
     @AppStorage(AppPreferenceKey.faceIDEnabled) private var isFaceIDEnabled = true
+    @StateObject private var localizationManager = LocalizationManager.shared
     @StateObject private var appState = AppState()
     @StateObject private var appLockManager = AppLockManager.shared
     @Environment(\.scenePhase) private var scenePhase
@@ -190,6 +191,7 @@ private struct RootView: View {
             value: shouldShowMainTabs
         )
         .preferredColorScheme(appAppearance.colorScheme)
+        .environment(\.locale, Locale(identifier: localizationManager.language.rawValue))
         .tint(AppColors.primary)
         .toggleStyle(.appSwitch)
         .onPreferenceChange(ToolbarLogoFrameKey.self) { frame in

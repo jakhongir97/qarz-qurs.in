@@ -13,22 +13,11 @@ struct HomeHeroBalanceSection: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(AppColors.primary)
                     .padding(.horizontal, AppSpacing.medium)
-                    .padding(.vertical, AppSpacing.small)
-                    .background {
-                        if #available(iOS 26.0, *) {
-                            ConcentricRectangle(
-                                corners: .concentric,
-                                isUniform: true
-                            )
-                            .fill(AppColors.onPrimary)
-                        } else {
-                            RoundedRectangle(
-                                cornerRadius: max(0, AppRadius.xLarge - AppSpacing.xLarge),
-                                style: .continuous
-                            )
-                                .fill(AppColors.onPrimary)
-                        }
-                    }
+                    .frame(minHeight: AppIconSize.control)
+                    .background(
+                        AppColors.onPrimary,
+                        in: RoundedRectangle(cornerRadius: AppRadius.small)
+                    )
 
                 Spacer()
 

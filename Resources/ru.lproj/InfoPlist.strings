@@ -1,0 +1,3 @@
+"NSCameraUsageDescription" = "Qarz-Qurs использует камеру для съёмки документов и лица при подтверждении личности через MyID.";
+"NSContactsUsageDescription" = "Qarz-Qurs использует ваши контакты, чтобы находить знакомых, которые уже пользуются приложением.";
+"NSFaceIDUsageDescription" = "Qarz-Qurs использует Face ID для защиты ваших данных в приложении.";

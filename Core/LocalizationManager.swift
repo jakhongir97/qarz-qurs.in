@@ -31,11 +31,13 @@ class LocalizationManager: ObservableObject {
     enum Language: String, CaseIterable {
         case english = "en"
         case uzbek = "uz"
+        case russian = "ru"
 
         var displayName: String {
             switch self {
             case .english: return "English"
             case .uzbek: return "O'zbekcha"
+            case .russian: return "Русский"
             }
         }
     }
