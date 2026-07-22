@@ -62,7 +62,7 @@
 "auth_confirm_phone_before_myid" = "Confirm your phone number before starting MyID.";
 "auth_birth_date_format_error" = "Enter a real date in DD.MM.YYYY format.";
 "auth_passport_format_error" = "Enter two Latin letters and seven digits, for example AD1234567.";
-"auth_passport_input_hint" = "The keyboard changes to numbers after two letters.";
+"auth_passport_input_hint" = "Enter two Latin letters followed by seven digits.";
 "auth_terms_not_loaded" = "The required terms could not be loaded. Please try again.";
 "auth_myid_session_missing" = "The MyID verification session is missing. Please start again.";
 "auth_token_missing_verify_again" = "Your sign-in session is missing. Please verify with MyID again.";

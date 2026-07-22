@@ -91,6 +91,21 @@ struct Step4ContactsSyncView: View {
 
                 AuthErrorText(contactsViewModel.errorMessage)
                 AuthErrorText(viewModel.errorMessage)
+            }
+            .task { await loadContactsIfNeeded() }
+        } bottom: { metrics in
+            VStack(spacing: AppSpacing.small) {
+                AuthPrimaryButton(
+                    title: hasSyncedContacts
+                        ? "continue".localized
+                        : (isSyncingDeviceContacts ? "syncing".localized : "contacts_sync_button".localized),
+                    isLoading: hasSyncedContacts ? viewModel.isLoading : (isSyncingDeviceContacts || contactsViewModel.isLoading),
+                    isEnabled: hasSyncedContacts
+                        ? (!isSyncingDeviceContacts && !contactsViewModel.isLoading)
+                        : !viewModel.isLoading,
+                    metrics: metrics,
+                    action: hasSyncedContacts ? completeAuth : syncContacts
+                )
 
                 AuthSecondaryButton(
                     title: hasSyncedContacts
@@ -102,19 +117,6 @@ struct Step4ContactsSyncView: View {
                 .disabled(isBusy)
                 .opacity(isBusy ? 0.55 : 1)
             }
-            .task { await loadContactsIfNeeded() }
-        } bottom: { metrics in
-            AuthPrimaryButton(
-                title: hasSyncedContacts
-                    ? "continue".localized
-                    : (isSyncingDeviceContacts ? "syncing".localized : "contacts_sync_button".localized),
-                isLoading: hasSyncedContacts ? viewModel.isLoading : (isSyncingDeviceContacts || contactsViewModel.isLoading),
-                isEnabled: hasSyncedContacts
-                    ? (!isSyncingDeviceContacts && !contactsViewModel.isLoading)
-                    : !viewModel.isLoading,
-                metrics: metrics,
-                action: hasSyncedContacts ? completeAuth : syncContacts
-            )
         }
     }
 

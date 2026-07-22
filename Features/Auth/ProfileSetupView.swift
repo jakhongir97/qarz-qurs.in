@@ -50,20 +50,22 @@ struct ProfileSetupView: View {
                     }
                 }
                 AuthErrorText(viewModel.errorMessage)
+            }
+            .onAppear(perform: handleAppear)
+        } bottom: { metrics in
+            VStack(spacing: AppSpacing.small) {
+                AuthPrimaryButton(
+                    title: "continue".localized,
+                    isLoading: viewModel.isLoading,
+                    isEnabled: hasValidName,
+                    metrics: metrics,
+                    action: continueProfileSetup
+                )
 
                 AuthSecondaryButton(title: "skip_for_now".localized, metrics: metrics, action: skipProfileSetup)
                     .disabled(viewModel.isLoading)
                     .opacity(viewModel.isLoading ? 0.55 : 1)
             }
-            .onAppear(perform: handleAppear)
-        } bottom: { metrics in
-            AuthPrimaryButton(
-                title: "continue".localized,
-                isLoading: viewModel.isLoading,
-                isEnabled: hasValidName,
-                metrics: metrics,
-                action: continueProfileSetup
-            )
         }
     }
 

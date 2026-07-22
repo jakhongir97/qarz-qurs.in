@@ -62,7 +62,7 @@
 "auth_confirm_phone_before_myid" = "MyID'ni boshlashdan oldin telefon raqamingizni tasdiqlang.";
 "auth_birth_date_format_error" = "Haqiqiy sanani DD.MM.YYYY formatida kiriting.";
 "auth_passport_format_error" = "Ikki lotin harfi va yetti raqam kiriting, masalan AD1234567.";
-"auth_passport_input_hint" = "Ikki harfdan so'ng klaviatura raqamlarga o'tadi.";
+"auth_passport_input_hint" = "Ikki lotin harfi va undan keyin yetti raqam kiriting.";
 "auth_terms_not_loaded" = "Talab qilingan shartlarni yuklab bo'lmadi. Qayta urinib ko'ring.";
 "auth_myid_session_missing" = "MyID tekshiruv sessiyasi topilmadi. Qaytadan boshlang.";
 "auth_token_missing_verify_again" = "Kirish sessiyasi topilmadi. MyID orqali qayta tasdiqlang.";

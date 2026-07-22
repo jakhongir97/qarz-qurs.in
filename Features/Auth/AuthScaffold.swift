@@ -50,9 +50,6 @@ struct AuthMetrics {
     var buttonHeight: CGFloat { isCondensed ? 52 : 56 }
     var buttonRadius: CGFloat { AppRadius.medium }
 
-    var bottomTopPadding: CGFloat { isCondensed ? AppSpacing.xSmall : AppSpacing.small }
-    var bottomBottomPadding: CGFloat { isCondensed ? AppSpacing.xSmall : AppSpacing.small }
-
     private static func sanitizedDimension(_ value: CGFloat) -> CGFloat {
         value.isFinite ? max(value, 1) : 1
     }
@@ -105,12 +102,18 @@ struct AuthScaffold<Content: View, Bottom: View>: View {
                 ChatBackground()
 
                 ScrollView(showsIndicators: false) {
-                    content(metrics)
-                        .frame(maxWidth: metrics.contentWidth, alignment: .leading)
-                        .frame(maxWidth: .infinity, alignment: .center)
-                        .padding(.horizontal, metrics.horizontalPadding)
-                        .padding(.top, metrics.contentTopInset)
-                        .padding(.bottom, metrics.sectionSpacing)
+                    VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
+                        content(metrics)
+
+                        if showsBottomSurface {
+                            bottom(metrics)
+                        }
+                    }
+                    .frame(maxWidth: metrics.contentWidth, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.horizontal, metrics.horizontalPadding)
+                    .padding(.top, metrics.contentTopInset)
+                    .padding(.bottom, metrics.sectionSpacing)
                 }
                 .scrollDismissesKeyboard(.interactively)
             }
@@ -123,13 +126,6 @@ struct AuthScaffold<Content: View, Bottom: View>: View {
                     onBack: onBack,
                     metrics: metrics
                 )
-            }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if showsBottomSurface {
-                    AuthBottomSurface(metrics: metrics) {
-                        bottom(metrics)
-                    }
-                }
             }
         }
     }
@@ -208,35 +204,6 @@ private struct AuthStepProgress: View {
     private var progress: Double {
         guard totalSteps > 0 else { return 0 }
         return min(max(Double(step) / Double(totalSteps), 0), 1)
-    }
-}
-
-private struct AuthBottomSurface<Content: View>: View {
-    let metrics: AuthMetrics
-    let content: Content
-    init(metrics: AuthMetrics, @ViewBuilder content: () -> Content) {
-        self.metrics = metrics
-        self.content = content()
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            content
-                .frame(maxWidth: metrics.contentWidth)
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, metrics.horizontalPadding)
-                .padding(.top, metrics.bottomTopPadding)
-                .padding(.bottom, metrics.bottomBottomPadding)
-        }
-        .background(alignment: .bottom) {
-            AppColors.background
-                .ignoresSafeArea(edges: .bottom)
-        }
-        .overlay(alignment: .top) {
-            Rectangle()
-                .fill(AppColors.border)
-                .frame(height: 1)
-        }
     }
 }
 

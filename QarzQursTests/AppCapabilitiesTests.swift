@@ -64,6 +64,12 @@ final class AppCapabilitiesTests: XCTestCase {
         XCTAssertEqual(AuthViewModel.normalizedPhoneDigits(from: "+998 90 123 45 67"), "901234567")
         XCTAssertEqual(AuthViewModel.normalizedPhoneDigits(from: "00998 90 123 45 67"), "901234567")
         XCTAssertEqual(AuthViewModel.normalizedPhoneDigits(from: "90 123 45 67"), "901234567")
+        XCTAssertEqual(
+            AuthViewModel.formattedPhoneDigits(
+                AuthViewModel.normalizedPhoneDigits(from: "+998 94 128 11 66")
+            ),
+            "94 128 11 66"
+        )
     }
 
     func testMyIDBirthDateDisplaysLocallyAndConfirmsAsStrictISO() throws {
