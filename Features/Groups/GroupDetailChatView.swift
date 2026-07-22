@@ -42,6 +42,7 @@ struct GroupDetailChatView: View {
     @State private var showCreatedBundleDetail = false
     @State private var detailNavigationTarget: DetailNavigationTarget?
     @State private var didConsumeInitialPushRoute = false
+    @State private var didCompleteInitialLoad = false
 
     private let chatBottomAnchorId = "group-chat-bottom-anchor"
 
@@ -70,7 +71,7 @@ struct GroupDetailChatView: View {
     var body: some View {
         MoneyChatScreenScaffold(
             title: groupTitle,
-            isInitialLoading: viewModel.isLoading && viewModel.group == nil,
+            isInitialLoading: chatItems.isEmpty && !didCompleteInitialLoad,
             itemCount: chatItems.count,
             bottomAnchorId: chatBottomAnchorId,
             onBack: { dismiss() }
@@ -394,6 +395,7 @@ struct GroupDetailChatView: View {
             fetchContent: { await viewModel.fetchGroupDetails() },
             fetchTargetOptions: { await payViewModel.fetchTargetOptions(forceRefresh: true) }
         )
+        didCompleteInitialLoad = true
     }
 
     private func presentPendingTargetedPayIfNeeded() {

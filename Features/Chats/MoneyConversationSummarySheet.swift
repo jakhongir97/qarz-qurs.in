@@ -69,6 +69,7 @@ struct ChatItemSummarySheet: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("button_done".localized, action: close)
+                        .disabled(state.isSubmitting)
                 }
             }
             .alert(
@@ -83,6 +84,7 @@ struct ChatItemSummarySheet: View {
                 Text(state.errorMessage ?? "")
             }
         }
+        .interactiveDismissDisabled(state.isSubmitting)
     }
 
     private func close() {
@@ -102,8 +104,11 @@ struct ChatItemSummarySheet: View {
                 from: state,
                 success: success,
                 finalizedStatusText: summary.finalizedStatusText,
-                errorText: "error_try_again".localized
+                errorText: summary.finalizeErrorMessage?() ?? "error_try_again".localized
             )
+            if success {
+                dismiss()
+            }
         }
     }
 

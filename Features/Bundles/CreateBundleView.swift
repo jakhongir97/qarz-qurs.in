@@ -136,6 +136,10 @@ struct CreateBundleView: View {
                     HStack(spacing: AppSpacing.small) {
                         if viewModel.isLoading {
                             ProgressView()
+                            Text("status_creating".localized)
+                                .font(.headline.weight(.semibold))
+                                .multilineTextAlignment(.center)
+                                .lineLimit(2)
                         } else {
                             Text("create_bundle".localized)
                                 .font(.headline.weight(.semibold))
@@ -156,6 +160,7 @@ struct CreateBundleView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("cancel".localized) { handleDismiss() }
                         .foregroundStyle(.secondary)
+                        .disabled(viewModel.isLoading)
                 }
             }
             .scrollDismissesKeyboard(.interactively)
@@ -164,6 +169,7 @@ struct CreateBundleView: View {
         .discardChangesDialog(isPresented: $showDiscardDialog) {
             dismiss()
         }
+        .interactiveDismissDisabled(viewModel.isLoading)
         .onAppear {
             guard autoFocusTitleField else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
@@ -173,6 +179,7 @@ struct CreateBundleView: View {
     }
 
     private func handleDismiss() {
+        guard !viewModel.isLoading else { return }
         if hasUnsavedChanges {
             showDiscardDialog = true
         } else {

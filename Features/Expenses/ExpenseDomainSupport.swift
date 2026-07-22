@@ -27,11 +27,6 @@ struct ExpenseCreateInput {
     let paidByUserId: Int?
 }
 
-struct ExpenseParticipantOverrideMatch {
-    let expenseId: Int
-    let participantIds: [Int]
-}
-
 enum ExpenseCreationSupport {
     static func validateInput(
         scope: ScopeContext,
@@ -209,57 +204,6 @@ enum ExpenseCreationSupport {
         )
     }
 
-    static func resolveParticipantOverride(
-        expenses: [Expense],
-        requestedParticipants: [Int],
-        title: String,
-        plannedAmount: Int,
-        splitType: SplitType,
-        currencyCode: String,
-        iso8601Formatter: ISO8601DateFormatter
-    ) -> ExpenseParticipantOverrideMatch? {
-        let normalizedRequested = Array(Set(requestedParticipants)).sorted()
-        guard !normalizedRequested.isEmpty else { return nil }
-
-        let normalizedTitle = title
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
-        let normalizedCurrency = MoneyCodec.normalizedCurrencyCode(currencyCode)
-
-        let candidate = expenses
-            .filter { expense in
-                guard expense.splitType == splitType else { return false }
-                guard expense.plannedAmount == plannedAmount else { return false }
-                guard expense.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == normalizedTitle else {
-                    return false
-                }
-                if let normalizedCurrency {
-                    return MoneyCodec.normalizedCurrencyCode(expense.currencyCode) == normalizedCurrency
-                }
-                return true
-            }
-            .sorted { lhs, rhs in
-                let lhsDate = isoDate(from: lhs.createdAt, formatter: iso8601Formatter)
-                let rhsDate = isoDate(from: rhs.createdAt, formatter: iso8601Formatter)
-                if let lhsDate, let rhsDate, lhsDate != rhsDate {
-                    return lhsDate > rhsDate
-                }
-                return lhs.id > rhs.id
-            }
-            .first
-
-        guard let candidate else { return nil }
-
-        let decodedIds = Set(candidate.participants?.map(\.userId) ?? [])
-        let requestedSet = Set(normalizedRequested)
-        guard !decodedIds.isSuperset(of: requestedSet) else { return nil }
-
-        return ExpenseParticipantOverrideMatch(
-            expenseId: candidate.id,
-            participantIds: normalizedRequested
-        )
-    }
-
     static func prunedParticipantOverrides(
         overrides: [Int: [Int]],
         expenses: [Expense]
@@ -285,11 +229,6 @@ enum ExpenseCreationSupport {
             result[userId] = base + (index < remainder ? 1 : 0)
         }
         return result
-    }
-
-    private static func isoDate(from value: String?, formatter: ISO8601DateFormatter) -> Date? {
-        guard let value, !value.isEmpty else { return nil }
-        return formatter.date(from: value)
     }
 
     private static func pairBuildError(_ description: String) -> NSError {

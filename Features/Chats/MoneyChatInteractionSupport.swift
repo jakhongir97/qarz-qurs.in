@@ -27,6 +27,7 @@ extension MoneyChatPresentationSupport {
         presentation: MoneyChatItemPresentation,
         finalizeId: ItemID,
         performFinalize: @escaping (ItemID) async -> Bool,
+        finalizeErrorMessage: @escaping () -> String?,
         refreshOnSuccess: @escaping () async -> Void,
         targetedPayRequest: Request,
         pendingRequest: Binding<Request?>,
@@ -36,6 +37,7 @@ extension MoneyChatPresentationSupport {
             presentation: presentation,
             finalizeId: finalizeId,
             performFinalize: performFinalize,
+            finalizeErrorMessage: finalizeErrorMessage,
             refreshOnSuccess: refreshOnSuccess,
             pay: {
                 queueTargetedPay(
@@ -69,6 +71,7 @@ extension MoneyChatPresentationSupport {
         presentation: MoneyChatItemPresentation,
         finalizeId: ItemID,
         performFinalize: @escaping (ItemID) async -> Bool,
+        finalizeErrorMessage: @escaping () -> String?,
         refreshOnSuccess: @escaping () async -> Void,
         pay: @escaping () -> Void
     ) -> ChatSummaryItem {
@@ -80,6 +83,7 @@ extension MoneyChatPresentationSupport {
                     refreshOnSuccess: refreshOnSuccess
                 )
             },
+            finalizeErrorMessage: finalizeErrorMessage,
             pay: pay
         )
     }
@@ -96,11 +100,13 @@ extension MoneyChatPresentationSupport {
     static func interactiveSummary(
         presentation: MoneyChatItemPresentation,
         finalize: @escaping () async -> Bool,
+        finalizeErrorMessage: @escaping () -> String? = { nil },
         pay: @escaping () -> Void
     ) -> ChatSummaryItem {
         ChatSummaryItem(
             presentation: presentation,
             onFinalize: presentation.canFinalize ? finalize : nil,
+            finalizeErrorMessage: finalizeErrorMessage,
             onPay: presentation.canPay ? pay : nil
         )
     }
@@ -111,7 +117,7 @@ extension MoneyChatPresentationSupport {
     ) async -> Bool {
         let success = await finalize()
         if success {
-            await refreshOnSuccess()
+            scheduleRefresh(refreshOnSuccess)
         }
         return success
     }

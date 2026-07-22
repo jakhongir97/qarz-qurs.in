@@ -123,6 +123,7 @@
 "label_request" = "So'rov";
 "button_create" = "Yaratish";
 "status_creating" = "Yaratilmoqda...";
+"status_finalizing" = "Yakunlanmoqda...";
 "status_working" = "Bajarilmoqda...";
 "title_consolidate_obligations" = "Majburiyatlarni birlashtirish";
 "desc_consolidate_obligations" = "Ushbu chatda siz qarzdor bo'lgan barcha ochiq majburiyatlar birlashtiriladi.";
@@ -362,6 +363,7 @@
 "you_owe" = "Siz %@ qarzsiz";
 "open_items_count" = "Bu suhbatda %@ ochiq element";
 "chat_open_items_count" = "%d ochiq element";
+"chat_one_open_item" = "%d ochiq element";
 "chat_all_settled" = "Hammasi hisoblashgan";
 "direct_profile_balance_subtitle" = "Ushbu odam bilan balans";
 "chat_uptodate" = "Bu chatda hammasi joyida";
@@ -710,6 +712,7 @@
 "label_you_owe_group" = "Siz ushbu guruhda qarz";
 "label_group_settled" = "Guruh hisoblashtirilgan";
 "subtitle_open_items" = "Xarajatlar, qarzlar va to'plamlar bo'yicha %d ochiq element";
+"subtitle_one_open_item" = "Xarajatlar, qarzlar va to'plamlar bo'yicha %d ochiq element";
 "subtitle_no_pending" = "Hozirda kutilayotgan harakatlar yo'q";
 "title_finalize_expense" = "Xarajatni yakunlash";
 "title_finalize_debt" = "Qarzni yakunlash";

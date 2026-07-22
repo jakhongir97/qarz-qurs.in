@@ -11,7 +11,6 @@ class ExpensesViewModel: ObservableObject {
 
     let scope: ScopeContext
     private let apiClient: APIClient
-    private let iso8601Formatter = ISO8601DateFormatter()
     private let pageSize = 40
     private let maxPages = 20
 
@@ -59,8 +58,9 @@ class ExpensesViewModel: ObservableObject {
         }
     }
 
-    func finalizeExpense(expenseId: Int) async -> Bool {
+    func finalizeExpense(expenseId: Int, refreshAfterSuccess: Bool = true) async -> Bool {
         isLoading = true
+        errorMessage = nil
 
         do {
             let response: ExpensePayloadResponse = try await apiClient.request(
@@ -73,13 +73,15 @@ class ExpensesViewModel: ObservableObject {
             if !finalizedParticipantIds.isEmpty {
                 participantOverridesByExpenseId[expenseId] = finalizedParticipantIds
             }
-            await fetchExpenseDetails(expenseId: expenseId)
-            await fetchExpenses()
+            if refreshAfterSuccess {
+                await fetchExpenseDetails(expenseId: expenseId)
+                await fetchExpenses()
+            }
             isLoading = false
             return true
         } catch {
             isLoading = false
-            errorMessage = error.localizedDescription
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
             return false
         }
     }
@@ -196,7 +198,7 @@ class ExpensesViewModel: ObservableObject {
         errorMessage = nil
 
         do {
-            var createdExpenseId: Int?
+            var createdExpense: Expense?
             switch scope {
             case .group(let groupId):
                 let request = ExpenseCreationSupport.buildGroupRequest(from: input)
@@ -205,37 +207,23 @@ class ExpensesViewModel: ObservableObject {
                     method: "POST",
                     body: request
                 )
-                createdExpenseId = response.data.id
+                createdExpense = response.data
             case .pair(let pairId):
                 let pairUsers = input.splitType == .custom ? try await fetchPairUsers(pairId: pairId) : []
                 let request = try ExpenseCreationSupport.buildPairRequest(from: input, pairUsers: pairUsers)
                 try await apiClient.requestVoid(.createPairExpense(pairId: pairId), method: "POST", body: request)
             }
 
-            if case .group = scope,
-               let createdExpenseId {
-                participantOverridesByExpenseId[createdExpenseId] = input.participants
-            }
-
-            await fetchExpenses()
-            if case .group = scope,
-               createdExpenseId == nil,
-               let overrideMatch = ExpenseCreationSupport.resolveParticipantOverride(
-                    expenses: expenses,
-                    requestedParticipants: input.participants,
-                    title: input.title,
-                    plannedAmount: input.amountMinor,
-                    splitType: input.splitType,
-                    currencyCode: input.currencyCode,
-                    iso8601Formatter: iso8601Formatter
-               ) {
-                participantOverridesByExpenseId[overrideMatch.expenseId] = overrideMatch.participantIds
+            if let createdExpense {
+                participantOverridesByExpenseId[createdExpense.id] = input.participants
+                expenses.removeAll { $0.id == createdExpense.id }
+                expenses.insert(createdExpense, at: 0)
             }
             isLoading = false
             return true
         } catch {
             isLoading = false
-            errorMessage = error.localizedDescription
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
             return false
         }
     }

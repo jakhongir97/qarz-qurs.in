@@ -201,6 +201,10 @@ struct CreatePairExpenseView: View {
                     HStack(spacing: 8) {
                         if viewModel.isLoading {
                             ProgressView()
+                            Text("status_creating".localized)
+                                .font(.headline.weight(.semibold))
+                                .multilineTextAlignment(.center)
+                                .lineLimit(2)
                         } else {
                             Text("create_expense_button".localized)
                                 .font(.headline.weight(.semibold))
@@ -221,6 +225,7 @@ struct CreatePairExpenseView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("cancel".localized) { handleDismiss() }
                         .foregroundStyle(.secondary)
+                        .disabled(viewModel.isLoading)
                 }
             }
         }
@@ -254,6 +259,7 @@ struct CreatePairExpenseView: View {
         .discardChangesDialog(isPresented: $showDiscardDialog) {
             dismiss()
         }
+        .interactiveDismissDisabled(viewModel.isLoading)
     }
 
     @ViewBuilder
@@ -284,6 +290,7 @@ struct CreatePairExpenseView: View {
     }
 
     private func handleDismiss() {
+        guard !viewModel.isLoading else { return }
         if hasUnsavedChanges {
             showDiscardDialog = true
         } else {

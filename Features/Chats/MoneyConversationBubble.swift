@@ -4,6 +4,7 @@ struct MoneyChatInteractiveBubble<Request, ItemID>: View {
     let presentation: MoneyChatItemPresentation
     let finalizeId: ItemID
     let performFinalize: (ItemID) async -> Bool
+    let finalizeErrorMessage: () -> String?
     let refreshOnSuccess: () async -> Void
     let targetedPayRequest: Request
     @Binding var pendingRequest: Request?
@@ -15,6 +16,7 @@ struct MoneyChatInteractiveBubble<Request, ItemID>: View {
                 presentation: presentation,
                 finalizeId: finalizeId,
                 performFinalize: performFinalize,
+                finalizeErrorMessage: finalizeErrorMessage,
                 refreshOnSuccess: refreshOnSuccess,
                 targetedPayRequest: targetedPayRequest,
                 pendingRequest: $pendingRequest,

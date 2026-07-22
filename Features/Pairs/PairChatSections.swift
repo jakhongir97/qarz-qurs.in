@@ -175,7 +175,13 @@ struct PairChatTimelineContent: View {
                             MoneyChatInteractiveBubble(
                                 presentation: expensePresentation(expense),
                                 finalizeId: expense.id,
-                                performFinalize: expensesViewModel.finalizeExpense(expenseId:),
+                                performFinalize: {
+                                    await expensesViewModel.finalizeExpense(
+                                        expenseId: $0,
+                                        refreshAfterSuccess: false
+                                    )
+                                },
+                                finalizeErrorMessage: { expensesViewModel.errorMessage },
                                 refreshOnSuccess: refreshOnSuccess,
                                 targetedPayRequest: targetedPayRequestForExpense(expense),
                                 pendingRequest: $pendingTargetedPayRequest,
@@ -185,7 +191,13 @@ struct PairChatTimelineContent: View {
                             MoneyChatInteractiveBubble(
                                 presentation: debtPresentation(debt),
                                 finalizeId: debt.id,
-                                performFinalize: debtsViewModel.finalizeDebt(debtId:),
+                                performFinalize: {
+                                    await debtsViewModel.finalizeDebt(
+                                        debtId: $0,
+                                        refreshAfterSuccess: false
+                                    )
+                                },
+                                finalizeErrorMessage: { debtsViewModel.errorMessage },
                                 refreshOnSuccess: refreshOnSuccess,
                                 targetedPayRequest: targetedPayRequestForDebt(debt),
                                 pendingRequest: $pendingTargetedPayRequest,

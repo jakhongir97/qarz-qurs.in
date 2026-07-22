@@ -123,6 +123,7 @@
 "label_request" = "Request";
 "button_create" = "Create";
 "status_creating" = "Creating...";
+"status_finalizing" = "Finalizing...";
 "status_working" = "Working...";
 "title_consolidate_obligations" = "Consolidate obligations";
 "desc_consolidate_obligations" = "All open obligations you owe in this chat will be included.";
@@ -362,6 +363,7 @@
 "you_owe" = "You owe %@";
 "open_items_count" = "%@ open items in this conversation";
 "chat_open_items_count" = "%d open item(s)";
+"chat_one_open_item" = "%d open item";
 "chat_all_settled" = "Everything is settled";
 "direct_profile_balance_subtitle" = "Your balance with this person";
 "chat_uptodate" = "Everything is up to date in this chat";
@@ -921,6 +923,7 @@
 "label_you_owe_group" = "You owe in this group";
 "label_group_settled" = "Group is settled";
 "subtitle_open_items" = "%d open items across expenses, debts, and bundles";
+"subtitle_one_open_item" = "%d open item across expenses, debts, and bundles";
 "subtitle_no_pending" = "No pending actions right now";
 "title_finalize_expense" = "Finalize Expense";
 "title_finalize_debt" = "Finalize Debt";

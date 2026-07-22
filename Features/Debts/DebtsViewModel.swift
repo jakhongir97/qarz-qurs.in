@@ -172,17 +172,20 @@ class DebtsViewModel: ObservableObject {
         draftAmountFallbackByDebtId[debtId]
     }
 
-    func finalizeDebt(debtId: Int) async -> Bool {
+    func finalizeDebt(debtId: Int, refreshAfterSuccess: Bool = true) async -> Bool {
         isLoading = true
+        errorMessage = nil
         do {
             try await apiClient.requestVoid(finalizeEndpoint(debtId: debtId), method: "POST")
-            await fetchDebtDetails(debtId: debtId)
-            await fetchDebts()
+            if refreshAfterSuccess {
+                await fetchDebtDetails(debtId: debtId)
+                await fetchDebts()
+            }
             isLoading = false
             return true
         } catch {
             isLoading = false
-            errorMessage = error.localizedDescription
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
             return false
         }
     }

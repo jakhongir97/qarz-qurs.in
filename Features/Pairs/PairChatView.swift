@@ -39,6 +39,7 @@ struct PairChatView: View {
     @State private var showConsolidationSheet = false
     @State private var detailNavigationTarget: DetailNavigationTarget?
     @State private var didConsumeInitialPushRoute = false
+    @State private var didCompleteInitialLoad = false
 
     private let chatBottomAnchorId = "pair-chat-bottom-anchor"
 
@@ -77,7 +78,7 @@ struct PairChatView: View {
     var body: some View {
         MoneyChatScreenScaffold(
             title: titleText,
-            isInitialLoading: viewModel.isLoading && viewModel.pair == nil,
+            isInitialLoading: timelineItemCount == 0 && !didCompleteInitialLoad,
             itemCount: timelineItemCount,
             bottomAnchorId: chatBottomAnchorId,
             onBack: { dismiss() }
@@ -434,6 +435,7 @@ struct PairChatView: View {
             fetchContent: { await viewModel.fetchPairDetails() },
             fetchTargetOptions: { await payViewModel.fetchTargetOptions(forceRefresh: true) }
         )
+        didCompleteInitialLoad = true
     }
 
     private func presentPendingTargetedPayIfNeeded() {

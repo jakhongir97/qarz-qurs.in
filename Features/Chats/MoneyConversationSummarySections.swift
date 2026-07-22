@@ -67,11 +67,11 @@ struct ChatItemSummaryActionsSection: View {
                     finalize(onFinalize)
                 } label: {
                     if state.isSubmitting {
-                        HStack {
-                            Spacer()
+                        HStack(spacing: 8) {
                             ProgressView()
-                            Spacer()
+                            Text("status_finalizing".localized)
                         }
+                        .frame(maxWidth: .infinity, alignment: .center)
                     } else {
                         Text(finalizeTitle)
                     }

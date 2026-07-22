@@ -32,6 +32,7 @@ struct ChatSummaryItem: Identifiable {
     let finalizeTitle: String?
     let finalizedStatusText: String?
     let onFinalize: (() async -> Bool)?
+    let finalizeErrorMessage: (() -> String?)?
     let canPay: Bool
     let payTitle: String?
     let onPay: (() -> Void)?
@@ -45,6 +46,7 @@ extension ChatSummaryItem {
     init(
         presentation: MoneyChatItemPresentation,
         onFinalize: (() async -> Bool)?,
+        finalizeErrorMessage: (() -> String?)? = nil,
         onPay: (() -> Void)?
     ) {
         self.init(
@@ -57,6 +59,7 @@ extension ChatSummaryItem {
             finalizeTitle: presentation.finalizeTitle,
             finalizedStatusText: presentation.finalizedStatusText,
             onFinalize: onFinalize,
+            finalizeErrorMessage: finalizeErrorMessage,
             canPay: presentation.canPay,
             payTitle: presentation.payTitle,
             onPay: onPay,

@@ -138,6 +138,10 @@ struct CreatePairDebtView: View {
                     HStack(spacing: 8) {
                         if viewModel.isLoading {
                             ProgressView()
+                            Text("status_creating".localized)
+                                .font(.headline.weight(.semibold))
+                                .multilineTextAlignment(.center)
+                                .lineLimit(2)
                         } else {
                             Text("create_debt_button".localized)
                                 .font(.headline.weight(.semibold))
@@ -158,6 +162,7 @@ struct CreatePairDebtView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("cancel".localized) { handleDismiss() }
                         .foregroundStyle(.secondary)
+                        .disabled(viewModel.isLoading)
                 }
             }
         }
@@ -177,6 +182,7 @@ struct CreatePairDebtView: View {
         .discardChangesDialog(isPresented: $showDiscardDialog) {
             dismiss()
         }
+        .interactiveDismissDisabled(viewModel.isLoading)
     }
 
     @ViewBuilder
@@ -207,6 +213,7 @@ struct CreatePairDebtView: View {
     }
 
     private func handleDismiss() {
+        guard !viewModel.isLoading else { return }
         if hasUnsavedChanges {
             showDiscardDialog = true
         } else {

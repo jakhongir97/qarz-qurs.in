@@ -207,6 +207,8 @@ struct CreateExpenseView: View {
                     HStack(spacing: AppSpacing.small) {
                         if viewModel.isLoading {
                             ProgressView()
+                            Text("status_creating".localized)
+                                .font(.headline.weight(.semibold))
                         } else {
                             Image(systemName: "checkmark.circle.fill")
                                 .font(.headline.weight(.bold))
@@ -234,6 +236,7 @@ struct CreateExpenseView: View {
                             .foregroundStyle(palette.textSecondary)
                     }
                     .accessibilityLabel("cancel".localized)
+                    .disabled(viewModel.isLoading)
                 }
             }
             .task {
@@ -256,6 +259,7 @@ struct CreateExpenseView: View {
         .discardChangesDialog(isPresented: $showDiscardDialog) {
             dismiss()
         }
+        .interactiveDismissDisabled(viewModel.isLoading)
     }
 
     private func loadMembersIfNeeded() async {
@@ -274,6 +278,7 @@ struct CreateExpenseView: View {
     }
 
     private func handleDismiss() {
+        guard !viewModel.isLoading else { return }
         if hasUnsavedChanges {
             showDiscardDialog = true
         } else {

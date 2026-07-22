@@ -118,6 +118,7 @@
 "label_request" = "Запрос";
 "button_create" = "Создать";
 "status_creating" = "Создание...";
+"status_finalizing" = "Завершение...";
 "status_working" = "Выполняется...";
 "title_consolidate_obligations" = "Объединить обязательства";
 "desc_consolidate_obligations" = "Будут включены все ваши открытые обязательства в этом чате.";
@@ -357,6 +358,7 @@
 "you_owe" = "Вы должны %@";
 "open_items_count" = "%@ открытых позиций в этом чате";
 "chat_open_items_count" = "Открытых позиций: %d";
+"chat_one_open_item" = "Открытая позиция: %d";
 "chat_all_settled" = "Всё погашено";
 "direct_profile_balance_subtitle" = "Ваш баланс с этим человеком";
 "chat_uptodate" = "В этом чате всё актуально";
@@ -705,6 +707,7 @@
 "label_you_owe_group" = "Вы должны в этой группе";
 "label_group_settled" = "В группе всё погашено";
 "subtitle_open_items" = "Открытых позиций в расходах, долгах и подборках: %d";
+"subtitle_one_open_item" = "Открытая позиция в расходах, долгах и подборках: %d";
 "subtitle_no_pending" = "Сейчас нет ожидающих действий";
 "title_finalize_expense" = "Завершить расход";
 "title_finalize_debt" = "Завершить долг";

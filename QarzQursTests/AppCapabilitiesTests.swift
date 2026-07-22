@@ -992,6 +992,33 @@ final class ExpenseDraftDeletionContractTests: XCTestCase {
 
 @MainActor
 final class MutationCompletionContractTests: XCTestCase {
+    func testPairExpenseCreationCompletesWithoutWaitingForAListRefresh() async throws {
+        let recorder = RequestRecorder()
+        let client = APIClient(tokenStore: TestSessionTokenStore(token: "token")) { request in
+            await recorder.record(request)
+            let url = try XCTUnwrap(request.url)
+            let response = try XCTUnwrap(
+                HTTPURLResponse(url: url, statusCode: 201, httpVersion: nil, headerFields: nil)
+            )
+            return (Data(), response)
+        }
+        let viewModel = ExpensesViewModel(scope: .pair(7), apiClient: client)
+
+        let created = await viewModel.createExpense(
+            title: "Dinner",
+            amount: "100",
+            splitType: .equal,
+            participants: []
+        )
+
+        XCTAssertTrue(created)
+        XCTAssertFalse(viewModel.isLoading)
+        let requests = await recorder.allRequests()
+        XCTAssertEqual(requests.count, 1)
+        XCTAssertEqual(requests.first?.method, "POST")
+        XCTAssertTrue(requests.first?.path.hasSuffix("/pairs/7/expenses") == true)
+    }
+
     func testPairDebtCreationCompletesWithoutWaitingForAListRefresh() async throws {
         let recorder = RequestRecorder()
         let client = APIClient(tokenStore: TestSessionTokenStore(token: "token")) { request in
@@ -1016,6 +1043,33 @@ final class MutationCompletionContractTests: XCTestCase {
         XCTAssertEqual(requests.count, 1)
         XCTAssertEqual(requests.first?.method, "POST")
         XCTAssertTrue(requests.first?.path.hasSuffix("/pairs/7/debts") == true)
+    }
+
+    func testSuccessfulFinalizeReturnsWithoutWaitingForRefresh() async {
+        let refresh = SuspendedRefresh()
+        let refreshStarted = expectation(description: "refresh started")
+        let returned = expectation(description: "finalize returned")
+        let operation = Task {
+            let success = await MoneyChatPresentationSupport.finalizeAndRefresh(
+                finalize: { true },
+                refreshOnSuccess: {
+                    await refresh.run {
+                        refreshStarted.fulfill()
+                    }
+                }
+            )
+            returned.fulfill()
+            return success
+        }
+
+        await fulfillment(of: [refreshStarted], timeout: 0.5)
+        let didStartRefresh = await refresh.isStarted
+        XCTAssertTrue(didStartRefresh)
+        await fulfillment(of: [returned], timeout: 0.5)
+
+        await refresh.resume()
+        let success = await operation.value
+        XCTAssertTrue(success)
     }
 }
 
@@ -1143,6 +1197,24 @@ private actor RequestRecorder {
 
     func allRequests() -> [(method: String?, path: String)] {
         requests
+    }
+}
+
+private actor SuspendedRefresh {
+    private var continuation: CheckedContinuation<Void, Never>?
+
+    var isStarted: Bool { continuation != nil }
+
+    func run(onStart: () -> Void) async {
+        await withCheckedContinuation { continuation in
+            self.continuation = continuation
+            onStart()
+        }
+    }
+
+    func resume() {
+        continuation?.resume()
+        continuation = nil
     }
 }
 

@@ -84,7 +84,10 @@ enum MoneyChatContextSupport {
         switch copyStyle {
         case .pair:
             let openItemsText: String? = openItemCount > 0
-                ? String(format: "chat_open_items_count".localized, openItemCount)
+                ? String(
+                    format: (openItemCount == 1 ? "chat_one_open_item" : "chat_open_items_count").localized,
+                    openItemCount
+                )
                 : nil
 
             if let byCurrencySummary {
@@ -101,7 +104,8 @@ enum MoneyChatContextSupport {
             return "chat_all_settled".localized
         case .group:
             if openItemCount > 0 {
-                return String(format: "subtitle_open_items".localized, openItemCount)
+                let key = openItemCount == 1 ? "subtitle_one_open_item" : "subtitle_open_items"
+                return String(format: key.localized, openItemCount)
             }
             return "subtitle_no_pending".localized
         }
