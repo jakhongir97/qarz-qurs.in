@@ -2,17 +2,23 @@ import SwiftUI
 
 struct AuthCard<Content: View>: View {
     let metrics: AuthMetrics
+    let verticalPadding: CGFloat
     let content: Content
 
-    init(metrics: AuthMetrics, @ViewBuilder content: () -> Content) {
+    init(
+        metrics: AuthMetrics,
+        verticalPadding: CGFloat? = nil,
+        @ViewBuilder content: () -> Content
+    ) {
         self.metrics = metrics
+        self.verticalPadding = verticalPadding ?? metrics.cardPaddingVertical
         self.content = content()
     }
 
     var body: some View {
         content
             .padding(.horizontal, metrics.cardPaddingHorizontal)
-            .padding(.vertical, metrics.cardPaddingVertical)
+            .padding(.vertical, verticalPadding)
             .frame(maxWidth: .infinity, alignment: .leading)
             .appSurface(
                 cornerRadius: metrics.cardRadius,

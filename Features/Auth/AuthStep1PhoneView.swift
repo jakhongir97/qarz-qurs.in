@@ -30,42 +30,49 @@ struct Step1PhoneView: View {
                     metrics: metrics
                 )
 
-                AuthCard(metrics: metrics) {
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 6) {
+                AuthCard(metrics: metrics, verticalPadding: AppSpacing.small) {
+                    HStack(alignment: .top, spacing: AppSpacing.xSmall) {
+                        VStack(alignment: .leading, spacing: 2) {
                             AuthFieldCaption("region".localized)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
                             Text("+998")
                                 .font(.system(size: 19, weight: .semibold, design: .rounded))
                                 .foregroundStyle(OnboardingColors.textPrimary)
                                 .monospacedDigit()
+                                .lineLimit(1)
+                                .frame(height: 44)
                         }
-                        .frame(width: 88, alignment: .leading)
+                        .fixedSize(horizontal: true, vertical: false)
 
                         Rectangle()
                             .fill(AppColors.tertiaryBackground)
-                            .frame(width: 1, height: 42)
+                            .frame(width: 1, height: 52)
+                            .padding(.top, AppSpacing.xSmall)
 
-                        VStack(alignment: .leading, spacing: 6) {
+                        VStack(alignment: .leading, spacing: 2) {
                             AuthFieldCaption("phone_number".localized)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
                             TextField(
                                 "",
                                 text: $phoneText,
                                 prompt: Text("00 000 00 00")
                                     .foregroundColor(OnboardingColors.textSecondary.opacity(0.55))
                             )
-                            .font(.system(.title3, design: .rounded, weight: .semibold))
+                            .font(.system(size: 19, weight: .semibold, design: .rounded))
                             .foregroundStyle(OnboardingColors.textPrimary)
                             .tint(OnboardingColors.textPrimary)
                             .keyboardType(.numberPad)
                             .textContentType(.telephoneNumber)
                             .monospacedDigit()
                             .focused($isPhoneFocused)
-                            .frame(minHeight: 44)
+                            .lineLimit(1)
+                            .frame(height: 44)
                             .accessibilityLabel("phone_number".localized)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .frame(minHeight: metrics.fieldHeight)
                 }
                 AuthErrorText(viewModel.errorMessage)
             }
