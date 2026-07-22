@@ -40,8 +40,6 @@
 		289F7C0F9F7D4D68B4C56A11 /* MyIdSDK in Frameworks */ = {isa = PBXBuildFile; productRef = 9B7A4B15D08C4C9EA77B1C4D /* MyIdSDK */; };
 		2E956D4441686F81C8F3C2AC /* CreateDebtLenderSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37DBC8A8699BA9E2C892595F /* CreateDebtLenderSelection.swift */; };
 		2EFA2EBBE4531ECE4632987E /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 428CA2C73512ED07EED9CFAD /* Localizable.strings */; };
-		B20000000000000000000001 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000004 /* InfoPlist.strings */; };
-		B30000000000000000000001 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000002 /* PrivacyInfo.xcprivacy */; };
 		319826B1795229F7EE7F4A13 /* TelegramUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0914CCB5CDDB2AB28443DFBB /* TelegramUI.swift */; };
 		31A7E78ECF3A7B85E26DB638 /* CreateDebtSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = B38A11C08E6E0D20624707B7 /* CreateDebtSupport.swift */; };
 		321E9D3E7AFF5296FB2A8355 /* DebtDetailSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE7C6B7162664805E0182D2E /* DebtDetailSupport.swift */; };
@@ -120,15 +118,19 @@
 		9884EFFE6228408BC1FC17C1 /* APIEndpoints.swift in Sources */ = {isa = PBXBuildFile; fileRef = 927F8EF89FA11A34C26F0E15 /* APIEndpoints.swift */; };
 		9C0B0DED6CA5E0FBBF8AF1CE /* AuthScaffold.swift in Sources */ = {isa = PBXBuildFile; fileRef = 250F0E95AB3D7ABCC5D8F9A2 /* AuthScaffold.swift */; };
 		A060A45EDCB958E09A54A3D7 /* CreateDebtSectionSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B7F927D282C9453D7FD182D /* CreateDebtSectionSupport.swift */; };
+		A10000000000000000000001 /* AppCapabilitiesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000002 /* AppCapabilitiesTests.swift */; };
 		A14A44C34F8C4FCF83CA408C /* PayDomainSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 985E00A988CE0164F8B76C2A /* PayDomainSupport.swift */; };
 		A1CFADC5C7C744D90CA3F713 /* AuthTitleBlock.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8C4F8FCB57368EB2E769D9E /* AuthTitleBlock.swift */; };
+		A20000000000000000000001 /* CashPaymentRecoveryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* CashPaymentRecoveryTests.swift */; };
 		A4E6385913CA91E7135002D9 /* ExpenseBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2BAA8FF6AB198AD2E433A7A /* ExpenseBundle.swift */; };
 		A855266157D117F5471AC047 /* BundlesViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D470B2BA3B05E805EA462F0 /* BundlesViewModel.swift */; };
 		AAC2769420DD4479F4F9E950 /* CustomKeypad.swift in Sources */ = {isa = PBXBuildFile; fileRef = 639B91EB349282DEFFCF9A84 /* CustomKeypad.swift */; };
 		AB93BDC430124AD240758239 /* MoneyChatWorkflowSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC0784A4AA319A671DEB1E4A /* MoneyChatWorkflowSupport.swift */; };
 		AEA2700EAF393646B660A275 /* PayFlowTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8044926CC5B101C41B220CEC /* PayFlowTypes.swift */; };
 		AF46991F86FA899423528209 /* ContactsViewSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2722F020FA7A59EB754BFB55 /* ContactsViewSupport.swift */; };
+		B20000000000000000000001 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000004 /* InfoPlist.strings */; };
 		B2B3B4EEA99B201CD4E0CB60 /* MoneyChatParticipantTagSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C59E6D111DDB8DAA213086C /* MoneyChatParticipantTagSupport.swift */; };
+		B30000000000000000000001 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000002 /* PrivacyInfo.xcprivacy */; };
 		B51EB7915ACFD0A2CC41DF36 /* OTPRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D2058770731ED06FB1FEE07 /* OTPRow.swift */; };
 		B5816FF40329CD919C93F3C4 /* AuthViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E84792C94A686E4D3D644D7 /* AuthViews.swift */; };
 		B5C94B39D1171F9C5DEADA65 /* ChatsViewSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1300F3338F5090599F71213E /* ChatsViewSupport.swift */; };
@@ -191,8 +193,6 @@
 		FE1E4138F32D0E3AE6796D8F /* ActivityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D79259438281AC696C2008A4 /* ActivityView.swift */; };
 		FE3119AF89B8DA0B45FC9902 /* PairDetailViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 105D572EE0529C06B4FCFE33 /* PairDetailViewModel.swift */; };
 		FEF70945836372BB44995089 /* PusherSwift in Frameworks */ = {isa = PBXBuildFile; productRef = E93458587FB0A5232A6FA1E9 /* PusherSwift */; };
-		A10000000000000000000001 /* AppCapabilitiesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000002 /* AppCapabilitiesTests.swift */; };
-		A20000000000000000000001 /* CashPaymentRecoveryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* CashPaymentRecoveryTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -206,9 +206,6 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		A10000000000000000000002 /* AppCapabilitiesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppCapabilitiesTests.swift; sourceTree = "<group>"; };
-		A10000000000000000000003 /* QarzQursTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = QarzQursTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		A20000000000000000000002 /* CashPaymentRecoveryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CashPaymentRecoveryTests.swift; sourceTree = "<group>"; };
 		02FA39CE13AAC36670DAB588 /* PairUserInfoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairUserInfoView.swift; sourceTree = "<group>"; };
 		049B4477E01FC7BD9EFA375F /* APIResponse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIResponse.swift; sourceTree = "<group>"; };
 		04B3F15458532C771DFA9846 /* MoneyChatParticipantSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoneyChatParticipantSupport.swift; sourceTree = "<group>"; };
@@ -299,9 +296,6 @@
 		754629681BA4AD87DD5BEF5D /* Pair.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pair.swift; sourceTree = "<group>"; };
 		79F1BBAD81E1BE966B16DF9E /* TokenManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TokenManager.swift; sourceTree = "<group>"; };
 		7AAD379B3EBEF1011989DEF5 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
-		B20000000000000000000002 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
-		B40000000000000000000001 /* ru */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ru; path = ru.lproj/Localizable.strings; sourceTree = "<group>"; };
-		B40000000000000000000002 /* ru */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ru; path = ru.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		7B82EA84067D42D0D341DD62 /* CreatePairExpenseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CreatePairExpenseView.swift; sourceTree = "<group>"; };
 		7D266BC66D866DE714183B5D /* DesignSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem.swift; sourceTree = "<group>"; };
 		7F29446024D8678BB8BC2B4E /* ActivityViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityViewModel.swift; sourceTree = "<group>"; };
@@ -332,14 +326,22 @@
 		9DBE2408F39722841C8D22E6 /* AuthHeroBadge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthHeroBadge.swift; sourceTree = "<group>"; };
 		9FD48F93335B9F47744F0285 /* ProfileViewSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileViewSupport.swift; sourceTree = "<group>"; };
 		A06E1F606CF264CFEF777973 /* GroupDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupDetailView.swift; sourceTree = "<group>"; };
+		A10000000000000000000002 /* AppCapabilitiesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppCapabilitiesTests.swift; sourceTree = "<group>"; };
+		A10000000000000000000003 /* QarzQursTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = QarzQursTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A14A225DE970446A1AE5C0C6 /* PairChatPresentations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairChatPresentations.swift; sourceTree = "<group>"; };
+		A20000000000000000000002 /* CashPaymentRecoveryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CashPaymentRecoveryTests.swift; sourceTree = "<group>"; };
 		A422970D4D336BF701077D88 /* PayFlowSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PayFlowSupport.swift; sourceTree = "<group>"; };
 		A45D1877C3FBE8632FDF05EC /* MoneyChatDetailSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoneyChatDetailSupport.swift; sourceTree = "<group>"; };
 		A9324700B142733D995A03A9 /* MoneyChatInteractionSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoneyChatInteractionSupport.swift; sourceTree = "<group>"; };
 		A9ECA6EF7613152D1DCCFD5C /* MoneyChatBalanceSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoneyChatBalanceSupport.swift; sourceTree = "<group>"; };
 		ADB63EEEBBD4972C9FF49A9D /* BundleDetailSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BundleDetailSupport.swift; sourceTree = "<group>"; };
 		AFC1E0DCD2469A46757E110D /* PayViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PayViewModel.swift; sourceTree = "<group>"; };
+		B20000000000000000000002 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		B20000000000000000000003 /* uz */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = uz; path = uz.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		B30000000000000000000002 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		B38A11C08E6E0D20624707B7 /* CreateDebtSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CreateDebtSupport.swift; sourceTree = "<group>"; };
+		B40000000000000000000001 /* ru */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ru; path = ru.lproj/Localizable.strings; sourceTree = "<group>"; };
+		B40000000000000000000002 /* ru */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ru; path = ru.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		B4172A6D5E0A70EA3ACF6661 /* DebtDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebtDetailView.swift; sourceTree = "<group>"; };
 		B66F5C4234D5D0F5FF138163 /* CreateExpenseSectionSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CreateExpenseSectionSupport.swift; sourceTree = "<group>"; };
 		B68B98ECEF0C4062334B8DCC /* CreatePairDebtView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CreatePairDebtView.swift; sourceTree = "<group>"; };
@@ -347,8 +349,6 @@
 		B976BEA01AC7DFA2AB97FFFA /* Qarz-Qurs.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Qarz-Qurs.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		B99F1392697D044CAA71FB5E /* ContactsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactsViewModel.swift; sourceTree = "<group>"; };
 		BBDED266558371A50A62BDCD /* uz */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = uz; path = uz.lproj/Localizable.strings; sourceTree = "<group>"; };
-		B20000000000000000000003 /* uz */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = uz; path = uz.lproj/InfoPlist.strings; sourceTree = "<group>"; };
-		B30000000000000000000002 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		BC0784A4AA319A671DEB1E4A /* MoneyChatWorkflowSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoneyChatWorkflowSupport.swift; sourceTree = "<group>"; };
 		BCE71731FF04537FF1A637DF /* MoneyChatContextSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoneyChatContextSupport.swift; sourceTree = "<group>"; };
 		BD87AA2756B5C377D16F5E8F /* LocalizationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizationManager.swift; sourceTree = "<group>"; };
@@ -400,19 +400,19 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		A10000000000000000000006 /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		98E550B946AA157286333B73 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 				FEF70945836372BB44995089 /* PusherSwift in Frameworks */,
 				289F7C0F9F7D4D68B4C56A11 /* MyIdSDK in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000006 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -649,6 +649,15 @@
 			path = Profile;
 			sourceTree = "<group>";
 		};
+		A10000000000000000000004 /* QarzQursTests */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000002 /* AppCapabilitiesTests.swift */,
+				A20000000000000000000002 /* CashPaymentRecoveryTests.swift */,
+			);
+			path = QarzQursTests;
+			sourceTree = "<group>";
+		};
 		A1165A9E4FCD7C15758EAEC7 /* Components */ = {
 			isa = PBXGroup;
 			children = (
@@ -683,15 +692,6 @@
 				A10000000000000000000003 /* QarzQursTests.xctest */,
 			);
 			name = Products;
-			sourceTree = "<group>";
-		};
-		A10000000000000000000004 /* QarzQursTests */ = {
-			isa = PBXGroup;
-			children = (
-				A10000000000000000000002 /* AppCapabilitiesTests.swift */,
-				A20000000000000000000002 /* CashPaymentRecoveryTests.swift */,
-			);
-			path = QarzQursTests;
 			sourceTree = "<group>";
 		};
 		EBFFD788A1C5390EA7D865D4 /* Debts */ = {
@@ -863,13 +863,6 @@
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		A10000000000000000000007 /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		0B2FD6352C16A60A13360CDA /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -880,6 +873,13 @@
 				2EFA2EBBE4531ECE4632987E /* Localizable.strings in Resources */,
 				B20000000000000000000001 /* InfoPlist.strings in Resources */,
 				B30000000000000000000001 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000007 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -909,15 +909,6 @@
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		A10000000000000000000005 /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				A10000000000000000000001 /* AppCapabilitiesTests.swift in Sources */,
-				A20000000000000000000001 /* CashPaymentRecoveryTests.swift in Sources */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		54F9E18CF7A7D7D3E75EEC9D /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -1101,6 +1092,15 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A10000000000000000000005 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000001 /* AppCapabilitiesTests.swift in Sources */,
+				A20000000000000000000001 /* CashPaymentRecoveryTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -1135,47 +1135,6 @@
 /* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
-		A1000000000000000000000C /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				BUNDLE_LOADER = "$(TEST_HOST)";
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 7A9V4SQ8LR;
-				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "uz.qarz-qrus.in.tests";
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Qarz-Qurs.app/Qarz-Qurs";
-				TEST_TARGET_NAME = "Qarz-Qurs";
-			};
-			name = Debug;
-		};
-		A1000000000000000000000D /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				BUNDLE_LOADER = "$(TEST_HOST)";
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 7A9V4SQ8LR;
-				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "uz.qarz-qrus.in.tests";
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Qarz-Qurs.app/Qarz-Qurs";
-				TEST_TARGET_NAME = "Qarz-Qurs";
-			};
-			name = Release;
-		};
 		749DADDE9B485FB6E6E3360C /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -1238,6 +1197,47 @@
 			};
 			name = Debug;
 		};
+		A1000000000000000000000C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 7A9V4SQ8LR;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "uz.qarz-qrus.in.tests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Qarz-Qurs.app/Qarz-Qurs";
+				TEST_TARGET_NAME = "Qarz-Qurs";
+			};
+			name = Debug;
+		};
+		A1000000000000000000000D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 7A9V4SQ8LR;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "uz.qarz-qrus.in.tests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Qarz-Qurs.app/Qarz-Qurs";
+				TEST_TARGET_NAME = "Qarz-Qurs";
+			};
+			name = Release;
+		};
 		C388DDE21CCFB7DDE3265B70 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -1246,7 +1246,7 @@
 				CODE_SIGN_ENTITLEMENTS = "Qarz-Qurs.entitlements";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 29;
+				CURRENT_PROJECT_VERSION = 30;
 				DEVELOPMENT_TEAM = 7A9V4SQ8LR;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -1341,7 +1341,7 @@
 				CODE_SIGN_ENTITLEMENTS = "Qarz-Qurs.Release.entitlements";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 29;
+				CURRENT_PROJECT_VERSION = 30;
 				DEVELOPMENT_TEAM = 7A9V4SQ8LR;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -1376,20 +1376,20 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		A1000000000000000000000B /* Build configuration list for PBXNativeTarget "QarzQursTests" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				A1000000000000000000000C /* Debug */,
-				A1000000000000000000000D /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Debug;
-		};
 		4E89432A06331983EFB2B911 /* Build configuration list for PBXProject "Qarz-Qurs" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				749DADDE9B485FB6E6E3360C /* Debug */,
 				D702BD3E12A02ACED317DA88 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		A1000000000000000000000B /* Build configuration list for PBXNativeTarget "QarzQursTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1000000000000000000000C /* Debug */,
+				A1000000000000000000000D /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
