@@ -15,7 +15,7 @@ struct ContactsSyncReminderSection: View {
                 HStack(spacing: 10) {
                     Button(action: onSync) {
                         Text("button_sync_contacts".localized)
-                            .font(.system(size: 14, weight: .bold))
+                            .font(.footnote.weight(.bold))
                             .foregroundStyle(AppColors.onPrimary)
                             .frame(maxWidth: .infinity)
                             .frame(height: 40)
@@ -25,7 +25,7 @@ struct ContactsSyncReminderSection: View {
 
                     Button(action: onSnooze) {
                         Text("skip_for_now".localized)
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.footnote.weight(.semibold))
                             .foregroundStyle(.primary)
                             .frame(maxWidth: .infinity)
                             .frame(height: 40)
@@ -170,6 +170,7 @@ struct ContactsStatusSection: View {
 struct InviteContactSheetView: View {
     @Binding var invitePhone: String
     let inviteLink: String?
+    var errorMessage: String? = nil
     let autoFocus: Bool
     let palette: ChatPalette
     let colorScheme: ColorScheme
@@ -184,6 +185,16 @@ struct InviteContactSheetView: View {
                     TextField("placeholder_phone".localized, text: $invitePhone)
                         .keyboardType(.phonePad)
                         .focused($isPhoneFocused)
+                }
+
+                // Failures must surface inside the sheet; the list behind it
+                // is invisible while this is presented.
+                if let errorMessage, !errorMessage.isEmpty {
+                    Section {
+                        Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
+                            .font(.footnote)
+                            .foregroundStyle(AppColors.error)
+                    }
                 }
 
                 if let inviteLink {
@@ -232,6 +243,7 @@ struct InviteContactSheetView: View {
 struct AcceptInviteSheetView: View {
     @Binding var inviteToken: String
     let isSubmitting: Bool
+    var errorMessage: String? = nil
     let autoFocus: Bool
     let palette: ChatPalette
     let colorScheme: ColorScheme
@@ -247,6 +259,14 @@ struct AcceptInviteSheetView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .focused($isTokenFocused)
+                }
+
+                if let errorMessage, !errorMessage.isEmpty {
+                    Section {
+                        Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
+                            .font(.footnote)
+                            .foregroundStyle(AppColors.error)
+                    }
                 }
             }
             .listStyle(.insetGrouped)
@@ -324,7 +344,7 @@ struct ContactSettingsRow: View {
                 )
                 .overlay {
                     Text(presentation.initials)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(.primary)
                 }
 
@@ -361,7 +381,7 @@ struct ContactsSettingsIcon: View {
             .frame(width: 28, height: 28)
             .overlay {
                 Image(systemName: icon)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(AppColors.onPrimary)
             }
     }

@@ -70,6 +70,7 @@ struct ContactsView: View {
     @State private var showAcceptInviteSheet = false
     @State private var invitePhone = ""
     @State private var inviteToken = ""
+    @State private var acceptInviteError: String?
     @State private var isAcceptingInvite = false
     @State private var statusBanner: DebugSeed.StatusBanner?
     @State private var showPairChat = false
@@ -189,19 +190,25 @@ struct ContactsView: View {
             InviteContactSheetView(
                 invitePhone: $invitePhone,
                 inviteLink: viewModel.inviteLink,
+                errorMessage: viewModel.errorMessage,
                 autoFocus: debugAutoFocusField == .invitePhone,
                 palette: palette,
                 colorScheme: colorScheme,
                 onClose: { showInviteSheet = false },
                 onSubmit: {
-                    _ = await viewModel.inviteContact(phone: invitePhone)
+                    if await viewModel.inviteContact(phone: invitePhone) {
+                        AppHaptics.success()
+                    } else {
+                        AppHaptics.error()
+                    }
                 }
             )
         }
-        .sheet(isPresented: $showAcceptInviteSheet) {
+        .sheet(isPresented: $showAcceptInviteSheet, onDismiss: { acceptInviteError = nil }) {
             AcceptInviteSheetView(
                 inviteToken: $inviteToken,
                 isSubmitting: isAcceptingInvite,
+                errorMessage: acceptInviteError,
                 autoFocus: debugAutoFocusField == .inviteToken,
                 palette: palette,
                 colorScheme: colorScheme,
@@ -275,10 +282,12 @@ struct ContactsView: View {
         guard !trimmedToken.isEmpty else { return }
 
         isAcceptingInvite = true
+        acceptInviteError = nil
         let outcome = await appState.acceptInvite(token: trimmedToken)
         isAcceptingInvite = false
 
         if outcome.success {
+            AppHaptics.success()
             statusBanner = .init(text: "msg_invite_accepted".localized, tone: .success)
             inviteToken = ""
             showAcceptInviteSheet = false
@@ -295,7 +304,9 @@ struct ContactsView: View {
                 }
             }
         } else {
-            statusBanner = .init(text: "msg_invite_failed".localized, tone: .failure)
+            // The sheet is still open; a banner behind it is invisible.
+            AppHaptics.error()
+            acceptInviteError = "msg_invite_failed".localized
         }
     }
 

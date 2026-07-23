@@ -94,6 +94,7 @@ class AppState: ObservableObject {
     @Published var shouldShowContactsSyncReminder: Bool = false
     @Published private(set) var isAcceptingLegalDocuments: Bool = false
     @Published private(set) var legalAcceptanceError: String?
+    @Published private(set) var accountDeletionErrorMessage: String?
     @Published private(set) var pendingChatNavigation: PendingChatNavigation?
     @Published private(set) var activePushRoutingContext: ScopeContext?
     @Published private(set) var capabilities = AppCapabilities.unavailable
@@ -307,6 +308,7 @@ class AppState: ObservableObject {
     func deleteAccount() async -> Bool {
         let requestRevision = sessionRevision
         let requestSession = tokenStore.captureSessionIdentity()
+        accountDeletionErrorMessage = nil
         do {
             await pushManager.handleSessionWillEnd()
             guard isCurrentSession(revision: requestRevision, identity: requestSession) else { return false }
@@ -321,6 +323,9 @@ class AppState: ObservableObject {
 #if DEBUG
             print("Failed to delete account: \(error)")
 #endif
+            // The user just confirmed a destructive action; failing silently
+            // reads as success. Surface why it was refused (e.g. open debts).
+            accountDeletionErrorMessage = ErrorMessageResolver.readableMessage(for: error)
             return false
         }
     }

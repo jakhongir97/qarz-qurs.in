@@ -11,6 +11,7 @@ struct ProfileView: View {
     @AppStorage(AppPreferenceKey.faceIDEnabled) private var faceID = true
     @StateObject private var pushNotificationManager = PushNotificationManager.shared
     @State private var currencyOptions = ProfileCurrencySupport.defaultCurrencyCodes
+    @State private var showDeleteAccountError = false
 
     private var versionString: String {
         ProfileVersionSupport.versionString()
@@ -117,6 +118,14 @@ struct ProfileView: View {
         }
         .navigationTitle("profile_title".localized)
         .navigationBarTitleDisplayMode(.large)
+        .alert(
+            "action_failed_title".localized,
+            isPresented: $showDeleteAccountError
+        ) {
+            Button("ok".localized, role: .cancel) {}
+        } message: {
+            Text(appState.accountDeletionErrorMessage ?? "")
+        }
         .task {
             applyStoredPreferences()
         }
@@ -141,6 +150,13 @@ struct ProfileView: View {
     }
 
     private func deleteAccount() {
-        Task { _ = await appState.deleteAccount() }
+        Task {
+            if await appState.deleteAccount() {
+                AppHaptics.success()
+            } else if appState.accountDeletionErrorMessage != nil {
+                AppHaptics.error()
+                showDeleteAccountError = true
+            }
+        }
     }
 }
