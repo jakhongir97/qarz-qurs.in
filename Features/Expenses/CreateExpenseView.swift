@@ -232,7 +232,7 @@ struct CreateExpenseView: View {
                         handleDismiss()
                     } label: {
                         Image(systemName: "chevron.left")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(palette.textSecondary)
                     }
                     .accessibilityLabel("cancel".localized)

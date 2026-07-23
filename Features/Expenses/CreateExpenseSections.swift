@@ -47,14 +47,10 @@ struct CreateExpenseFormSection: View {
                         focusedField: focusedField
                     )
 
-                    CreateExpenseDraftField(
+                    AppDueDateField(
                         title: "label_due_date".localized,
-                        placeholder: "YYYY-MM-DD",
-                        text: $draft.dueDate,
-                        currencyCode: draft.currencyCode,
-                        palette: palette,
-                        keyboard: .numbersAndPunctuation,
-                        focusedField: focusedField
+                        isoDate: $draft.dueDate,
+                        titleColor: palette.textSecondary
                     )
 
                     CreateExpenseSplitPicker(
@@ -116,16 +112,24 @@ struct CreateExpenseParticipantsSection: View {
                 ForEach(selectableMembers) { member in
                     let presentation = CreateExpenseSectionSupport.memberPresentation(for: member)
 
-                    CreateExpenseMemberToggleRow(
-                        initials: presentation.initials,
-                        name: memberNamesById[member.userId] ?? presentation.displayName,
-                        subtitle: member.role.title,
-                        isSelected: selectedMemberIds.contains(member.userId),
-                        isLocked: false
-                    )
-                    .onTapGesture {
+                    // A real Button: full-row hit area plus VoiceOver
+                    // button/selected semantics, unlike a bare tap gesture.
+                    Button {
                         onToggle(member.userId)
+                    } label: {
+                        CreateExpenseMemberToggleRow(
+                            initials: presentation.initials,
+                            name: memberNamesById[member.userId] ?? presentation.displayName,
+                            subtitle: member.role.title,
+                            isSelected: selectedMemberIds.contains(member.userId),
+                            isLocked: false
+                        )
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(
+                        selectedMemberIds.contains(member.userId) ? [.isSelected] : []
+                    )
                 }
             }
 
@@ -168,7 +172,7 @@ struct CreateExpenseCustomSharesSection: View {
 
             if !totalsMatch && !amountText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Text("error_custom_shares_total".localized)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.caption.weight(.medium))
                     .foregroundStyle(AppColors.error)
             }
         }
@@ -185,11 +189,11 @@ private struct CreateExpenseCustomShareRow: View {
     var body: some View {
         HStack(spacing: 8) {
             Text(displayName)
-                .font(.system(size: 14, weight: .semibold))
+                .font(.footnote.weight(.semibold))
                 .foregroundStyle(.primary)
             Spacer()
             TextField("0", text: $amountText)
-                .font(.system(size: 14, weight: .semibold))
+                .font(.footnote.weight(.semibold))
                 .foregroundStyle(.primary)
                 .multilineTextAlignment(.trailing)
                 .padding(.horizontal, 12)

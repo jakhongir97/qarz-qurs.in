@@ -16,7 +16,7 @@ struct ExpenseRow: View {
                             .stroke(palette.border, lineWidth: 1)
                     )
                 Image(systemName: "cart.fill")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.primary)
             }
 

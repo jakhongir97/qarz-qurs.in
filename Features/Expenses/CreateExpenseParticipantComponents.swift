@@ -35,7 +35,7 @@ struct CreateExpenseMemberToggleRow: View {
 
             if isLocked {
                 Image(systemName: "lock.fill")
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.caption.weight(.bold))
                     .foregroundStyle(palette.textSecondary)
             } else {
                 ZStack {
@@ -47,7 +47,7 @@ struct CreateExpenseMemberToggleRow: View {
                             .fill(AppColors.primary)
                             .frame(width: 22, height: 22)
                         Image(systemName: "checkmark")
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.caption.weight(.bold))
                             .foregroundStyle(AppColors.onPrimary)
                     }
                 }

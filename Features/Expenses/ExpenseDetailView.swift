@@ -304,6 +304,9 @@ private struct ExpenseDetailHeroCard: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.62)
                     .accessibilityLabel("planned_amount_label".localized)
+                    // A label alone replaces the spoken text — the amount
+                    // itself must be the value.
+                    .accessibilityValue(ExpenseAmountPresentationSupport.primaryAmountText(for: expense))
             }
 
             Divider()
