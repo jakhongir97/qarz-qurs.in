@@ -77,6 +77,7 @@ struct CreateExpenseParticipantsSection: View {
     let isLoadingMembers: Bool
     let membersLoadError: String?
     let memberNamesById: [Int: String]
+    var perPersonShareText: String? = nil
     let palette: ChatPalette
     let onToggle: (Int) -> Void
 
@@ -131,6 +132,16 @@ struct CreateExpenseParticipantsSection: View {
                         selectedMemberIds.contains(member.userId) ? [.isSelected] : []
                     )
                 }
+            }
+
+            // The split is the whole point of an expense — say what each
+            // person pays before the user commits.
+            if let perPersonShareText {
+                Divider()
+                Label(perPersonShareText, systemImage: "person.2.fill")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(palette.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             if let membersLoadError {

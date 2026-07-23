@@ -69,6 +69,18 @@ struct CreateExpenseView: View {
         loadedMembers.isEmpty ? members : loadedMembers
     }
 
+    private var perPersonShareText: String? {
+        guard draft.splitType == .equal,
+              let amountMinor = draft.amountMinor, amountMinor > 0 else { return nil }
+        let participantCount = draft.selectedMemberIds.count + 1
+        guard participantCount > 1 else { return nil }
+        let shareText = MoneyCodec.currencyString(
+            fromMinorUnits: amountMinor / participantCount,
+            code: draft.currencyCode
+        )
+        return String(format: "split_each_pays".localized, participantCount, shareText)
+    }
+
     private var selectableMembers: [GroupMember] {
         effectiveMembers.filter { $0.userId != currentUserId }
     }
@@ -153,6 +165,7 @@ struct CreateExpenseView: View {
                             isLoadingMembers: isLoadingMembers,
                             membersLoadError: membersLoadError,
                             memberNamesById: memberNamesById,
+                            perPersonShareText: perPersonShareText,
                             palette: palette
                         ) { memberId in
                             draft.toggleParticipant(memberId)
