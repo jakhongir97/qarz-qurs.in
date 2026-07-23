@@ -4,6 +4,7 @@ struct GroupDetailChatToolbarMenu: View {
     let groupId: Int
     let groupViewModel: GroupDetailViewModel
     let colorScheme: ColorScheme
+    var isArchived: Bool = false
     let onArchiveGroup: () -> Void
     let onLeaveGroup: () -> Void
 
@@ -13,16 +14,20 @@ struct GroupDetailChatToolbarMenu: View {
                 Label("label_group_info".localized, systemImage: "person.3")
             }
 
-            NavigationLink(destination: AddMembersView(groupId: groupId, groupViewModel: groupViewModel)) {
-                Label("menu_add_members".localized, systemImage: "person.badge.plus")
-            }
+            // Archived groups are read-only server-side; offering mutating
+            // actions here would just fail after the tap.
+            if !isArchived {
+                NavigationLink(destination: AddMembersView(groupId: groupId, groupViewModel: groupViewModel)) {
+                    Label("menu_add_members".localized, systemImage: "person.badge.plus")
+                }
 
-            Button(action: onArchiveGroup) {
-                Label("menu_archive_group".localized, systemImage: "archivebox")
-            }
+                Button(action: onArchiveGroup) {
+                    Label("menu_archive_group".localized, systemImage: "archivebox")
+                }
 
-            Button(role: .destructive, action: onLeaveGroup) {
-                Label("menu_leave_group".localized, systemImage: "rectangle.portrait.and.arrow.right")
+                Button(role: .destructive, action: onLeaveGroup) {
+                    Label("menu_leave_group".localized, systemImage: "rectangle.portrait.and.arrow.right")
+                }
             }
         } label: {
             Image(systemName: "ellipsis")

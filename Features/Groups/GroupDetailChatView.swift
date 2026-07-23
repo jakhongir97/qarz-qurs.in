@@ -69,6 +69,10 @@ struct GroupDetailChatView: View {
         viewModel.group?.title ?? "label_group".localized
     }
 
+    private var isArchived: Bool {
+        viewModel.group?.status == .archived
+    }
+
     private var currentUserId: Int? {
         appState.currentUser?.id
     }
@@ -89,6 +93,7 @@ struct GroupDetailChatView: View {
                 groupId: groupId,
                 groupViewModel: viewModel,
                 colorScheme: colorScheme,
+                isArchived: isArchived,
                 onArchiveGroup: { pendingDestructiveAction = .archive },
                 onLeaveGroup: { pendingDestructiveAction = .leave }
             )
@@ -112,12 +117,21 @@ struct GroupDetailChatView: View {
                 onRetry: { Task { await refreshGroupDetailsNow() } }
             )
         } bottomBar: {
-            GroupDetailChatActionBar(
-                onCreateExpense: { showCreateExpenseSheet = true },
-                onCreateDebt: { showCreateDebtSheet = true },
-                onCreateBundle: { showCreateBundleSheet = true },
-                onPay: { showPaySheet = true }
-            )
+            if isArchived {
+                // Read-only state must be stated, not discovered through
+                // failing actions.
+                Label("archived_read_only".localized, systemImage: "archivebox")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(ChatPalette(colorScheme: colorScheme).textSecondary)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            } else {
+                GroupDetailChatActionBar(
+                    onCreateExpense: { showCreateExpenseSheet = true },
+                    onCreateDebt: { showCreateDebtSheet = true },
+                    onCreateBundle: { showCreateBundleSheet = true },
+                    onPay: { showPaySheet = true }
+                )
+            }
         }
         .groupChatPresentations(
             groupId: groupId,

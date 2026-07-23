@@ -79,6 +79,8 @@ enum ChatsListSupport {
         cachedBalance: (owes: Int, gets: Int)?
     ) -> ChatsConversationRowItem {
         let summary = groupSummary(for: group, cachedBalance: cachedBalance)
+        // Archived groups must be distinguishable at a glance in the list.
+        let isArchived = group.status == .archived
         return ChatsConversationRowItem(
             id: "group-\(group.id)",
             destination: .group(group.id),
@@ -86,9 +88,9 @@ enum ChatsListSupport {
             title: group.title,
             subtitle: summary.text,
             subtitleColor: summary.color,
-            typeLabel: "type_group".localized,
-            typeIcon: "person.3",
-            typeColor: AppColors.groupAccent,
+            typeLabel: (isArchived ? "status_archived" : "type_group").localized,
+            typeIcon: isArchived ? "archivebox" : "person.3",
+            typeColor: isArchived ? AppColors.textSecondary : AppColors.groupAccent,
             balancePolarity: summary.polarity
         )
     }
