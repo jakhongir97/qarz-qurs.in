@@ -43,8 +43,9 @@ class GroupDetailViewModel: ObservableObject {
     }
     
     func addMembers(userIds: [Int]) async -> Bool {
+        guard !isLoading else { return false }
         isLoading = true
-        
+
         do {
             let body = ["user_ids": userIds]
             try await apiClient.requestVoid(.addGroupMembers(groupId: groupId), method: "POST", body: body)
@@ -58,8 +59,9 @@ class GroupDetailViewModel: ObservableObject {
     }
     
     func leaveGroup() async -> Bool {
+        guard !isLoading else { return false }
         isLoading = true
-        
+
         do {
             try await apiClient.requestVoid(.leaveGroup(groupId: groupId), method: "POST")
             isLoading = false
@@ -71,6 +73,7 @@ class GroupDetailViewModel: ObservableObject {
     }
 
     func archiveGroup() async -> Bool {
+        guard !isLoading else { return false }
         isLoading = true
 
         do {

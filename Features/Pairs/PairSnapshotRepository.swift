@@ -46,7 +46,12 @@ actor PairSnapshotRepository {
         }
 
         if let task = inFlight[id] {
-            return await task.value
+            let result = await task.value
+            // Match the originating caller's stale-session fence (below) on the deduped path.
+            guard tokenStore.isCurrentSession(requestSession) else {
+                return .failure(APIError.staleSession)
+            }
+            return result
         }
 
         let task = Task<Result<Pair, Error>, Never> {

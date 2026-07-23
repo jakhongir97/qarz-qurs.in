@@ -49,7 +49,9 @@ final class BalanceListViewModel: ObservableObject {
     }
 
     func load(forceRefresh: Bool = false) async {
-        if isLoading { return }
+        // Also bail while a loadMore is in flight: resetPagination() must not run concurrently
+        // with an outstanding page append, or the resumed loadMore drops a page of balance rows.
+        if isLoading || isLoadingMore { return }
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }

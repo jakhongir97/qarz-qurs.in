@@ -61,7 +61,14 @@ actor MeBalancesRepository {
         }
 
         if let task = inFlight[key] {
-            return await task.value
+            let result = await task.value
+            // Apply the same stale-session fence the originating caller uses below, so a
+            // deduplicated caller can't receive a prior session's balances after a fast
+            // logout+login.
+            guard tokenStore.isCurrentSession(requestSession) else {
+                return .failure(APIError.staleSession)
+            }
+            return result
         }
 
         let task = Task<Result<MeBalancesData, Error>, Never> {

@@ -183,10 +183,43 @@ struct Expense: Codable, Identifiable, Hashable {
     }
 }
 
+/// Acceptance state of an expense participant. Mirrors the backend
+/// ExpenseParticipantStatusEnum (pending=1, accepted=2, rejected=3). Intentionally
+/// distinct from the debt `ParticipantStatus` enum, whose raw values differ.
+enum ExpenseParticipantStatus: Int, Codable, Hashable {
+    case pending = 1
+    case accepted = 2
+    case rejected = 3
+
+    init(from decoder: Decoder) throws {
+        let raw = try decodeEnumRawValue(from: decoder)
+        if let intValue = raw.intValue, let mapped = ExpenseParticipantStatus(rawValue: intValue) {
+            self = mapped
+            return
+        }
+        if let stringValue = raw.stringValue {
+            switch normalizedEnumKey(stringValue) {
+            case "PENDING": self = .pending; return
+            case "ACCEPTED": self = .accepted; return
+            case "REJECTED": self = .rejected; return
+            default: break
+            }
+        }
+        throw DecodingError.typeMismatch(
+            ExpenseParticipantStatus.self,
+            DecodingError.Context(
+                codingPath: decoder.codingPath,
+                debugDescription: "Unsupported expense participant status."
+            )
+        )
+    }
+}
+
 struct ExpenseParticipant: Codable, Identifiable, Hashable {
     let userId: Int
     let fullName: String?
     let shareAmount: Int?
+    let status: ExpenseParticipantStatus?
 
     var id: Int { userId }
 
@@ -198,6 +231,7 @@ struct ExpenseParticipant: Codable, Identifiable, Hashable {
         case lastName = "last_name"
         case name
         case shareAmount = "share_amount"
+        case status
         case user
     }
 
@@ -214,6 +248,7 @@ struct ExpenseParticipant: Codable, Identifiable, Hashable {
                 userId = rawInt
                 fullName = nil
                 shareAmount = nil
+                status = nil
                 return
             }
 
@@ -222,6 +257,7 @@ struct ExpenseParticipant: Codable, Identifiable, Hashable {
                 userId = parsed
                 fullName = nil
                 shareAmount = nil
+                status = nil
                 return
             }
         }
@@ -249,12 +285,16 @@ struct ExpenseParticipant: Codable, Identifiable, Hashable {
             lastName: directLastName ?? nestedLastName
         )
         shareAmount = try container.decodeMinorUnitsIfPresent(forKey: .shareAmount)
+        // Lenient: an unrecognized future status value degrades to nil rather than
+        // failing the whole participant/expense decode.
+        status = (try? container.decodeIfPresent(ExpenseParticipantStatus.self, forKey: .status)) ?? nil
     }
 
-    init(userId: Int, fullName: String?, shareAmount: Int?) {
+    init(userId: Int, fullName: String?, shareAmount: Int?, status: ExpenseParticipantStatus? = nil) {
         self.userId = userId
         self.fullName = fullName
         self.shareAmount = shareAmount
+        self.status = status
     }
 
     func encode(to encoder: Encoder) throws {
@@ -262,6 +302,7 @@ struct ExpenseParticipant: Codable, Identifiable, Hashable {
         try container.encode(userId, forKey: .userId)
         try container.encodeIfPresent(fullName, forKey: .fullName)
         try container.encodeMinorUnitsIfPresent(shareAmount, forKey: .shareAmount)
+        try container.encodeIfPresent(status, forKey: .status)
     }
 
     private static func composeFullName(
@@ -339,8 +380,11 @@ struct BundleSummary: Codable, Hashable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         expensesCount = try container.decodeIfPresent(Int.self, forKey: .expensesCount) ?? 0
-        totalPlannedAmount = try container.decodeMinorUnits(forKey: .totalPlannedAmount)
-        totalPaid = try container.decodeMinorUnits(forKey: .totalPaid)
+        // The bundle endpoint emits these as JSON null when the bundle has no expenses
+        // (a fresh draft) or spans multiple currencies. decodeMinorUnitsIfPresent guards
+        // decodeNil so a null total resolves to 0 instead of failing the whole response.
+        totalPlannedAmount = try container.decodeMinorUnitsIfPresent(forKey: .totalPlannedAmount) ?? 0
+        totalPaid = try container.decodeMinorUnitsIfPresent(forKey: .totalPaid) ?? 0
         currencyCode = MoneyCodec.normalizedCurrencyCode(try container.decodeIfPresent(String.self, forKey: .currencyCode))
     }
 }

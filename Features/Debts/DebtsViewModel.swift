@@ -173,6 +173,7 @@ class DebtsViewModel: ObservableObject {
     }
 
     func finalizeDebt(debtId: Int, refreshAfterSuccess: Bool = true) async -> Bool {
+        guard !isLoading else { return false }
         isLoading = true
         errorMessage = nil
         do {
@@ -191,6 +192,7 @@ class DebtsViewModel: ObservableObject {
     }
 
     func decideDebtParticipant(debtId: Int, request: ParticipantDecisionRequest) async -> Bool {
+        guard !isLoading else { return false }
         isLoading = true
         errorMessage = nil
         do {
@@ -221,6 +223,7 @@ class DebtsViewModel: ObservableObject {
     }
 
     func deleteDraftDebt(debtId: Int) async -> Bool {
+        guard !isLoading else { return false }
         isLoading = true
         do {
             try await apiClient.requestVoid(cancelEndpoint(debtId: debtId), method: "DELETE")

@@ -557,6 +557,7 @@ class PairDetailViewModel: ObservableObject {
     }
 
     func decideConsolidation(id: Int, request: ConsolidationDecisionRequest) async -> Bool {
+        guard !isLoading else { return false }
         isLoading = true
         errorMessage = nil
 
@@ -591,6 +592,7 @@ class PairDetailViewModel: ObservableObject {
     }
 
     private func mutateBorrowRequest(endpoint: APIEndpoints.Path, body: Encodable? = nil) async -> Bool {
+        guard !isLoading else { return false }
         isLoading = true
         errorMessage = nil
         do {

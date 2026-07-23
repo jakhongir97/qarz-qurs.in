@@ -187,9 +187,14 @@ enum MoneyChatPaymentSupport {
             if let shareAmount = explicitExpenseShareAmount(expense: expense, userId: userId) {
                 return shareAmount
             }
+            // Only an equal split can be safely derived without authoritative per-user
+            // shares. For a custom split, an even division would show the wrong number,
+            // so return nil and let the server-side pay preview supply the real amount.
+            guard expense.splitType == .equal else { return nil }
             return displayAmount / participants.count
         }
 
+        guard expense.splitType == .equal else { return nil }
         return displayAmount / 2
     }
 
@@ -209,10 +214,13 @@ enum MoneyChatPaymentSupport {
             }
 
             guard uniqueParticipantIds.contains(userId) else { return nil }
+            // Custom splits cannot be derived by even division without authoritative shares.
+            guard expense.splitType == .equal else { return nil }
             return displayAmount / max(uniqueParticipantIds.count, 2)
         }
 
         guard uniqueParticipantIds.contains(userId) || expense.creatorId == userId else { return nil }
+        guard expense.splitType == .equal else { return nil }
         return displayAmount / max(uniqueParticipantIds.count, 2)
     }
 

@@ -9,11 +9,15 @@ final class AppLockManager: ObservableObject {
     @Published private(set) var isLocked = false
     @Published private(set) var isAuthenticating = false
     @Published private(set) var errorMessage: String?
+    /// True when the device's enrolled biometrics changed since the lock was last satisfied
+    /// (a face/fingerprint was added or removed). Surfaced so the UI can warn the user.
+    @Published private(set) var biometricStateChanged = false
 
     private var didPrepareAtLaunch = false
     private var activeAuthenticationID: UUID?
     private var activeContext: LAContext?
     private(set) var requiresManualRetry = false
+    private let domainStateDefaultsKey = "applock_biometric_domain_state"
 
     init() {}
 
@@ -126,6 +130,15 @@ final class AppLockManager: ObservableObject {
             return
         }
 
+        // canEvaluatePolicy populates evaluatedPolicyDomainState. If it differs from the
+        // baseline captured at the last successful unlock, the enrolled biometric set changed.
+        let currentDomainState = context.evaluatedPolicyDomainState
+        if let baseline = UserDefaults.standard.data(forKey: domainStateDefaultsKey),
+           let current = currentDomainState,
+           baseline != current {
+            biometricStateChanged = true
+        }
+
         do {
             let isAuthenticated = try await evaluate(
                 context: context,
@@ -138,6 +151,11 @@ final class AppLockManager: ObservableObject {
                 isLocked = false
                 errorMessage = nil
                 requiresManualRetry = false
+                // Re-baseline to the enrollment that just satisfied the lock.
+                if let current = currentDomainState {
+                    UserDefaults.standard.set(current, forKey: domainStateDefaultsKey)
+                }
+                biometricStateChanged = false
             } else {
                 isLocked = true
                 errorMessage = "unlock_failed".localized
@@ -160,6 +178,7 @@ final class AppLockManager: ObservableObject {
         isAuthenticating = false
         errorMessage = nil
         requiresManualRetry = false
+        biometricStateChanged = false
     }
 
     private func finishAuthentication(_ authenticationID: UUID) {

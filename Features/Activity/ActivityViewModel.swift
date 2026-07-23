@@ -48,7 +48,10 @@ class ActivityViewModel: ObservableObject {
     }
 
     func fetchObligations(forceRefresh: Bool = false) async {
-        guard !isLoading else { return }
+        // Guard against an in-flight loadMore too: resetPagination() must never run while a
+        // page append is outstanding, or the resumed loadMore appends stale pages onto the
+        // reset list and silently drops a page of rows.
+        guard !isLoading, !isLoadingMore else { return }
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }

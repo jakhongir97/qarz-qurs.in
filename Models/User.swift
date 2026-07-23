@@ -314,6 +314,8 @@ struct User: Codable, Identifiable, Hashable {
         case lastName = "last_name"
         case middleName = "middle_name"
         case identification
+        case identificationStatus = "identification_status"
+        case requiresIdentification = "requires_identification"
         case legal
         case currentPay = "current_pay"
         case currentReceive = "current_receive"
@@ -333,7 +335,26 @@ struct User: Codable, Identifiable, Hashable {
         middleName = try container.decodeIfPresent(String.self, forKey: .middleName)
         role = try container.decodeIfPresent(String.self, forKey: .role)
         status = try container.decodeIfPresent(UserStatus.self, forKey: .status)
-        identification = try container.decodeIfPresent(UserIdentificationSnapshot.self, forKey: .identification)
+        if let nestedIdentification = try container.decodeIfPresent(UserIdentificationSnapshot.self, forKey: .identification) {
+            identification = nestedIdentification
+        } else if let flatStatus = try? container.decodeIfPresent(Int.self, forKey: .identificationStatus) {
+            // The MyID-completion endpoint returns identification as a flat top-level
+            // `identification_status` (+ optional `requires_identification`) rather than the
+            // nested object /me uses. Reconstruct a snapshot so callers reading
+            // `user.identification` off that response don't see a just-verified user as nil.
+            let requires = try? container.decodeIfPresent(Bool.self, forKey: .requiresIdentification)
+            identification = UserIdentificationSnapshot(
+                status: flatStatus,
+                provider: nil,
+                pinfl: nil,
+                dateOfBirth: nil,
+                gender: nil,
+                identifiedAt: nil,
+                requiresIdentification: requires ?? nil
+            )
+        } else {
+            identification = nil
+        }
         legal = try container.decodeIfPresent(UserLegalSnapshot.self, forKey: .legal)
         let balanceSnapshot = try container.decodeIfPresent(BalanceSnapshot.self, forKey: .balance)
 

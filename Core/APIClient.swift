@@ -13,11 +13,20 @@ class APIClient: ObservableObject {
         let session: SessionIdentitySnapshot
     }
 
+    /// Tracks a single shared in-flight GET and the callers awaiting its result.
+    /// Callers join via per-caller continuations so that cancelling one caller detaches
+    /// only that caller (it receives CancellationError) without cancelling the shared
+    /// request that other callers may still need.
+    private final class InFlightGET {
+        var task: Task<Data, Error>?
+        var waiters: [UUID: CheckedContinuation<Data, Error>] = [:]
+    }
+
     static let shared = APIClient()
     private let tokenStore: SessionTokenStore
     private let dataLoader: (URLRequest) async throws -> (Data, URLResponse)
     private let inFlightGETLock = NSLock()
-    private var inFlightGETRequests: [String: Task<Data, Error>] = [:]
+    private var inFlightGETRequests: [String: InFlightGET] = [:]
     
     init(
         tokenStore: SessionTokenStore = TokenManager.shared,
@@ -137,10 +146,9 @@ class APIClient: ObservableObject {
             return try await executeRequestData(request, isVoid: isVoid)
         }
 
-        let task = getOrCreateInFlightGETRequest(for: key) {
+        return try await joinInFlightGET(for: key) {
             try await self.executeRequestData(request, isVoid: isVoid)
         }
-        return try await task.value
     }
 
     private func executeRequestData(_ preparedRequest: PreparedRequest, isVoid: Bool) async throws -> Data {
@@ -216,31 +224,55 @@ class APIClient: ObservableObject {
         return "GET \(url) auth:\(authorization.hashValue)"
     }
 
-    private func getOrCreateInFlightGETRequest(
+    /// Awaits the shared in-flight GET for `key`, creating it if needed. Deduplicates
+    /// concurrent identical GETs while honoring per-caller `Task` cancellation: a cancelled
+    /// caller resumes promptly with `CancellationError` and detaches, and the shared request
+    /// keeps running for any remaining callers, self-removing on completion.
+    private func joinInFlightGET(
         for key: String,
         operation: @escaping () async throws -> Data
-    ) -> Task<Data, Error> {
-        inFlightGETLock.lock()
-        defer { inFlightGETLock.unlock() }
-        if let existingTask = inFlightGETRequests[key] {
-            return existingTask
-        }
+    ) async throws -> Data {
+        let waiterID = UUID()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data, Error>) in
+                inFlightGETLock.lock()
+                if let entry = inFlightGETRequests[key] {
+                    entry.waiters[waiterID] = continuation
+                    inFlightGETLock.unlock()
+                    return
+                }
 
-        let task = Task<Data, Error> {
-            try await operation()
+                let entry = InFlightGET()
+                entry.waiters[waiterID] = continuation
+                inFlightGETRequests[key] = entry
+                entry.task = Task { [weak self] in
+                    let result: Result<Data, Error>
+                    do {
+                        result = .success(try await operation())
+                    } catch {
+                        result = .failure(error)
+                    }
+                    self?.completeInFlightGET(for: key, result: result)
+                    return try result.get()
+                }
+                inFlightGETLock.unlock()
+            }
+        } onCancel: {
+            inFlightGETLock.lock()
+            let continuation = inFlightGETRequests[key]?.waiters.removeValue(forKey: waiterID)
+            inFlightGETLock.unlock()
+            continuation?.resume(throwing: CancellationError())
         }
-        inFlightGETRequests[key] = task
-        Task { [weak self] in
-            _ = try? await task.value
-            self?.removeInFlightGETRequest(for: key)
-        }
-        return task
     }
 
-    private func removeInFlightGETRequest(for key: String) {
+    private func completeInFlightGET(for key: String, result: Result<Data, Error>) {
         inFlightGETLock.lock()
-        defer { inFlightGETLock.unlock() }
-        inFlightGETRequests[key] = nil
+        let entry = inFlightGETRequests.removeValue(forKey: key)
+        inFlightGETLock.unlock()
+        guard let entry else { return }
+        for continuation in entry.waiters.values {
+            continuation.resume(with: result)
+        }
     }
     
     private func serverErrorMessage(statusCode: Int, data: Data) -> String {
