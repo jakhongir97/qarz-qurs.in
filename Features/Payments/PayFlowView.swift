@@ -88,13 +88,31 @@ struct PayFlowView: View {
                     viewModel.errorMessage = nil
                 },
                 onConfirmCashRequest: { id in
-                    Task { _ = await viewModel.confirmCashPaymentRequest(id: id) }
+                    Task {
+                        if await viewModel.confirmCashPaymentRequest(id: id) {
+                            AppHaptics.success()
+                        } else {
+                            AppHaptics.error()
+                        }
+                    }
                 },
                 onCancelCashRequest: { id in
-                    Task { _ = await viewModel.cancelCashPaymentRequest(id: id) }
+                    Task {
+                        if await viewModel.cancelCashPaymentRequest(id: id) {
+                            AppHaptics.warning()
+                        } else {
+                            AppHaptics.error()
+                        }
+                    }
                 },
                 onDisputeCashRequest: { id in
-                    Task { _ = await viewModel.disputeCashPaymentRequest(id: id) }
+                    Task {
+                        if await viewModel.disputeCashPaymentRequest(id: id) {
+                            AppHaptics.warning()
+                        } else {
+                            AppHaptics.error()
+                        }
+                    }
                 },
                 amountText: { amount, currencyCode in
                     formatCurrency(amount, code: currencyCode)
@@ -187,15 +205,12 @@ struct PayFlowView: View {
             matching: input,
             paymentChannel: .cashOffline
         ) {
-            dismissIfLedgerSettledImmediately()
+            // Always land on the result card — an immediately settled payment
+            // deserves its success moment, not a vanishing sheet.
+            AppHaptics.success()
+        } else {
+            AppHaptics.error()
         }
-    }
-
-    private func dismissIfLedgerSettledImmediately() {
-        if viewModel.execution?.cashPaymentRequests?.isEmpty == false {
-            return
-        }
-        dismiss()
     }
 
     private func resolvedTarget() -> PayTarget? {

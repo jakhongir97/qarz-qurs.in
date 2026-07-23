@@ -113,7 +113,7 @@ struct PayFlowPreferencesCard: View {
             ) {
                 if isSourceCurrencyLocked {
                     Text(sourceCurrencySelection == "AUTO" ? "option_auto".localized : sourceCurrencySelection)
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(.secondary)
                 } else {
                     Picker("source_currency_optional".localized, selection: $sourceCurrencySelection) {
@@ -225,7 +225,7 @@ struct PayFlowTargetCard: View {
             if let targetLoadError,
                !targetLoadError.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Text(targetLoadError)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.caption.weight(.medium))
                     .foregroundStyle(AppColors.error)
             }
         }
@@ -304,7 +304,7 @@ private struct PayFlowTargetContent: View {
                 ProgressView()
                     .tint(.primary)
                 Text("loading_pay".localized)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.footnote.weight(.medium))
                     .foregroundStyle(palette.textSecondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -312,7 +312,7 @@ private struct PayFlowTargetContent: View {
             .appSurface(cornerRadius: AppRadius.small, shadow: .none, fill: palette.surfaceAlt)
         } else if filteredTargetOptions.isEmpty {
             Text("no_pay_items".localized)
-                .font(.system(size: 13, weight: .medium))
+                .font(.footnote.weight(.medium))
                 .foregroundStyle(palette.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(AppSpacing.medium)
@@ -378,6 +378,9 @@ private struct PayFlowTargetOptionButton: View {
             .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
         }
         .buttonStyle(.plain)
+        // The checkmark glyph is hidden from VoiceOver, so the selected state
+        // must be carried by the trait.
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 
     private var optionDescription: some View {

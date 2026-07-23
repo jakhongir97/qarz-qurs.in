@@ -74,7 +74,7 @@ struct PayFlowScreen: View {
 
                         if let error = visibleErrorMessage {
                             Text(error)
-                                .font(.system(size: 13, weight: .medium))
+                                .font(.footnote.weight(.medium))
                                 .foregroundStyle(AppColors.error)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
@@ -128,15 +128,15 @@ private struct PayFlowExecutionResultCard: View {
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
             HStack(spacing: AppSpacing.medium) {
                 Image(systemName: requests.isEmpty ? "checkmark.circle.fill" : "clock.badge.checkmark")
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.headline.weight(.bold))
                     .foregroundStyle(requests.isEmpty ? AppColors.success : AppColors.warning)
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(requests.isEmpty ? "pay_recorded".localized : "pay_cash_confirmation_pending".localized)
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
                     Text(requests.isEmpty ? "pay_recorded_desc".localized : "pay_cash_confirmation_desc".localized)
-                        .font(.system(size: 12, weight: .regular))
+                        .font(.caption.weight(.regular))
                         .foregroundStyle(palette.textSecondary)
                 }
 
@@ -149,7 +149,7 @@ private struct PayFlowExecutionResultCard: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text("type_cash_payment".localized)
-                                    .font(.system(size: 13, weight: .semibold))
+                                    .font(.footnote.weight(.semibold))
                                     .foregroundStyle(.primary)
                                 if let status = request.status {
                                     AppStatusPill(status, systemImage: "clock", tint: palette.textSecondary)
@@ -161,7 +161,7 @@ private struct PayFlowExecutionResultCard: View {
                                 fallbackCurrencyCode: fallbackCurrencyCode
                             ) {
                                 Text(amountText)
-                                    .font(.system(size: 13, weight: .bold))
+                                    .font(.footnote.weight(.bold))
                                     .foregroundStyle(.primary)
                             }
                         }
@@ -322,14 +322,14 @@ private struct PayFlowNothingToPayCard: View {
 
         HStack(spacing: AppSpacing.medium) {
             Image(systemName: "checkmark.seal.fill")
-                .font(.system(size: 16, weight: .bold))
+                .font(.subheadline.weight(.bold))
                 .foregroundStyle(AppColors.success)
             VStack(alignment: .leading, spacing: 3) {
                 Text("payment_already_paid_title".localized)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(.primary)
                 Text("payment_already_paid_subtitle".localized)
-                    .font(.system(size: 12, weight: .regular))
+                    .font(.caption.weight(.regular))
                     .foregroundStyle(palette.textSecondary)
             }
             Spacer(minLength: 8)
