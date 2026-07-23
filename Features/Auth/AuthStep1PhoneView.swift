@@ -194,13 +194,19 @@ struct Step2PhoneCodeView: View {
 
                 AuthErrorText(viewModel.errorMessage)
 
-                AuthSecondaryButton(
-                    title: "resend_code".localized,
-                    metrics: metrics,
-                    action: resendCode
-                )
-                .disabled(viewModel.isLoading)
-                .opacity(viewModel.isLoading ? 0.55 : 1)
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    let remaining = resendSecondsRemaining(at: context.date)
+                    AuthSecondaryButton(
+                        title: remaining > 0
+                            ? String(format: "resend_code_in".localized, remaining)
+                            : "resend_code".localized,
+                        metrics: metrics,
+                        action: resendCode
+                    )
+                    .monospacedDigit()
+                    .disabled(viewModel.isLoading || remaining > 0)
+                    .opacity(viewModel.isLoading || remaining > 0 ? 0.55 : 1)
+                }
             }
         } bottom: { _ in
             EmptyView()
@@ -250,6 +256,11 @@ struct Step2PhoneCodeView: View {
     private func goBackToPhone() {
         guard !viewModel.isLoading else { return }
         viewModel.goBack()
+    }
+
+    private func resendSecondsRemaining(at date: Date) -> Int {
+        guard let availableAt = viewModel.resendAvailableAt else { return 0 }
+        return max(0, Int(availableAt.timeIntervalSince(date).rounded(.up)))
     }
 
     private func resendCode() {

@@ -1049,3 +1049,6 @@
 "unknown_error_message" = "Something went wrong. Check your connection and try again.";
 "activity_load_failed" = "Your activity couldn't be loaded.";
 "chats_load_failed" = "Your chats couldn't be loaded.";
+"resend_code_in" = "Resend code in %d s";
+"archived_read_only" = "Archived — read-only";
+"split_each_pays" = "Split equally — each of %1$d pays ≈ %2$@";

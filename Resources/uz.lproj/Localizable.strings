@@ -1049,3 +1049,6 @@
 "unknown_error_message" = "Nimadir xato ketdi. Aloqani tekshirib, qayta urinib ko'ring.";
 "activity_load_failed" = "Faoliyatni yuklab bo'lmadi.";
 "chats_load_failed" = "Chatlarni yuklab bo'lmadi.";
+"resend_code_in" = "Qayta yuborish: %d soniya";
+"archived_read_only" = "Arxivda — faqat ko'rish";
+"split_each_pays" = "Teng bo'linadi — %1$d kishidan har biri ≈ %2$@ to'laydi";

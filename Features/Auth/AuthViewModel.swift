@@ -14,6 +14,7 @@ class AuthViewModel: ObservableObject {
     @Published var isPhoneOTPSent: Bool = false
     @Published var phoneConfirmationToken: String?
     @Published var phoneConfirmationExpiresAt: String?
+    @Published var resendAvailableAt: Date?
     @Published var phoneConfirmed: Bool = false
     @Published var myIDCode: String = ""
     @Published var myIDSessionId: String?
@@ -349,6 +350,9 @@ class AuthViewModel: ObservableObject {
             phoneConfirmationExpiresAt = response.data.expiresAt
             otpCode = ""
             isLoading = false
+            // Users double-tap resend when SMS is slow; a visible cooldown
+            // sets the expectation the backend already enforces.
+            resendAvailableAt = Date().addingTimeInterval(60)
             Analytics.track("auth_otp_requested")
             if originatingStep == 1, currentStep == originatingStep {
                 go(to: 2)
