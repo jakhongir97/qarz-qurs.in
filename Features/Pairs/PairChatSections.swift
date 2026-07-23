@@ -15,7 +15,7 @@ struct PairChatToolbarProfileButton: View {
             )
         ) {
             Image(systemName: "person.fill")
-                .font(.system(size: 18, weight: .semibold))
+                .font(.headline.weight(.semibold))
                 .foregroundStyle(ChatPalette(colorScheme: colorScheme).textSecondary)
         }
         .accessibilityLabel("profile_title".localized)
@@ -116,14 +116,26 @@ struct PairChatTimelineContent: View {
     let onOpenHistoryItem: (PairHistoryItem) -> Void
     let loadMoreHistoryIfNeeded: (String) async -> Void
     let refreshOnSuccess: () async -> Void
+    var loadErrorMessage: String? = nil
+    var onRetry: (() -> Void)? = nil
 
     @ViewBuilder
     var body: some View {
         if historyItems.isEmpty && chatItems.isEmpty && borrowRequests.isEmpty && latestConsolidationProposal == nil {
-            MoneyChatEmptyState(
-                title: "chat_no_activity".localized,
-                subtitle: "chat_no_activity_desc".localized
-            )
+            if let loadErrorMessage {
+                // A failed load must not read as an empty history.
+                MoneyChatEmptyState(
+                    title: "chats_load_failed".localized,
+                    subtitle: loadErrorMessage,
+                    actionTitle: onRetry == nil ? nil : "retry".localized,
+                    action: onRetry
+                )
+            } else {
+                MoneyChatEmptyState(
+                    title: "chat_no_activity".localized,
+                    subtitle: "chat_no_activity_desc".localized
+                )
+            }
         } else {
             LazyVStack(spacing: 14) {
                 if let latestConsolidationProposal {
@@ -299,7 +311,7 @@ private struct PairHistoryItemCard: View {
 
         return HStack(alignment: .top, spacing: 10) {
             Image(systemName: iconName)
-                .font(.system(size: 16, weight: .bold))
+                .font(.subheadline.weight(.bold))
                 .foregroundStyle(toneColor)
                 .frame(width: 28, height: 28)
                 .background(palette.surfaceAlt)
@@ -308,24 +320,24 @@ private struct PairHistoryItemCard: View {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
                     Text(typeTitle)
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.caption.weight(.bold))
                         .foregroundStyle(toneColor)
                         .textCase(.uppercase)
 
                     if let eventLabel {
                         Text(eventLabel)
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.caption.weight(.semibold))
                             .foregroundStyle(palette.textSecondary)
                     }
                 }
 
                 Text(item.title.isEmpty ? fallbackTitle : item.title)
-                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .font(.system(.subheadline, design: .rounded, weight: .bold))
                     .foregroundStyle(.primary)
 
                 if let statusText {
                     Text(statusText)
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.caption.weight(.medium))
                         .foregroundStyle(palette.textSecondary)
                 }
 
@@ -349,13 +361,13 @@ private struct PairHistoryItemCard: View {
             VStack(alignment: .trailing, spacing: 6) {
                 if let amount = item.amount {
                     Text(MoneyCodec.currencyString(fromMinorUnits: amount, code: item.currencyCode ?? "UZS"))
-                        .font(.system(size: 14, weight: .bold, design: .rounded))
+                        .font(.system(.footnote, design: .rounded, weight: .bold))
                         .foregroundStyle(.primary)
                 }
 
                 if item.canOpenDetail {
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.caption.weight(.bold))
                         .foregroundStyle(palette.textSecondary)
                 }
             }
@@ -469,7 +481,7 @@ private struct PairBorrowRequestsSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("title_borrow_requests".localized)
-                .font(.system(size: 15, weight: .bold, design: .rounded))
+                .font(.system(.subheadline, design: .rounded, weight: .bold))
                 .foregroundStyle(.primary)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -497,7 +509,7 @@ private struct PairBorrowRequestCard: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "hand.raised.fill")
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.subheadline.weight(.bold))
                     .foregroundStyle(AppColors.primary)
                     .frame(width: 28, height: 28)
                     .background(palette.surfaceAlt)
@@ -505,17 +517,17 @@ private struct PairBorrowRequestCard: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(request.title.isEmpty ? ObligationSourceType.borrowRequest.title : request.title)
-                        .font(.system(size: 15, weight: .bold, design: .rounded))
+                        .font(.system(.subheadline, design: .rounded, weight: .bold))
                         .foregroundStyle(.primary)
 
                     Text(participantLine)
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.caption.weight(.medium))
                         .foregroundStyle(palette.textSecondary)
 
                     if let note = request.note?.trimmingCharacters(in: .whitespacesAndNewlines),
                        !note.isEmpty {
                         Text(note)
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.caption.weight(.medium))
                             .foregroundStyle(palette.textSecondary)
                     }
                 }
@@ -524,11 +536,11 @@ private struct PairBorrowRequestCard: View {
 
                 VStack(alignment: .trailing, spacing: 6) {
                     Text(MoneyCodec.currencyString(fromMinorUnits: request.amount, code: request.currencyCode ?? "UZS"))
-                        .font(.system(size: 14, weight: .bold, design: .rounded))
+                        .font(.system(.footnote, design: .rounded, weight: .bold))
                         .foregroundStyle(.primary)
 
                     Text(statusTitle)
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.caption.weight(.semibold))
                         .foregroundStyle(statusColor)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
@@ -543,7 +555,7 @@ private struct PairBorrowRequestCard: View {
                     disbursement.id,
                     disbursementStatusTitle(disbursement.status)
                 ))
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(palette.textSecondary)
             }
 
@@ -558,7 +570,7 @@ private struct PairBorrowRequestCard: View {
                     }
                 } label: {
                     Label("section_actions".localized, systemImage: "ellipsis.circle.fill")
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.footnote.weight(.bold))
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
@@ -665,7 +677,7 @@ private struct PairConsolidationProposalCard: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 Image(systemName: "square.stack.3d.down.right.fill")
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.subheadline.weight(.bold))
                     .foregroundStyle(AppColors.primary)
                     .frame(width: 28, height: 28)
                     .background(palette.surfaceAlt)
@@ -673,13 +685,13 @@ private struct PairConsolidationProposalCard: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("title_consolidation_proposal".localized)
-                        .font(.system(size: 15, weight: .bold, design: .rounded))
+                        .font(.system(.subheadline, design: .rounded, weight: .bold))
                         .foregroundStyle(.primary)
                     Text(String(
                         format: "consolidation_obligation_count".localized,
                         proposal.items?.count ?? 0
                     ))
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.caption.weight(.medium))
                         .foregroundStyle(palette.textSecondary)
                 }
 
@@ -687,7 +699,7 @@ private struct PairConsolidationProposalCard: View {
 
                 if let amount = proposal.targetTotal {
                     Text(PairConsolidationPresentationSupport.amountText(amount, currencyCode: proposal.targetCurrencyCode))
-                        .font(.system(size: 14, weight: .bold, design: .rounded))
+                        .font(.system(.footnote, design: .rounded, weight: .bold))
                         .foregroundStyle(.primary)
                 }
             }

@@ -150,12 +150,12 @@ struct PairUserInfoView: View {
                             .frame(width: 84, height: 84)
                             .overlay(
                                 Text(initials)
-                                    .font(.system(size: 28, weight: .bold))
+                                    .font(.title.weight(.bold))
                                     .foregroundStyle(.primary)
                             )
 
                         Text(otherUserName)
-                            .font(.system(size: 22, weight: .bold))
+                            .font(.title2.weight(.bold))
                             .foregroundStyle(.primary)
                             .multilineTextAlignment(.center)
                     }
@@ -184,7 +184,7 @@ struct PairUserInfoView: View {
                             if let errorMessage = usersViewModel.errorMessage,
                                resolvedUser == nil {
                                 Text(errorMessage)
-                                    .font(.system(size: 11, weight: .medium))
+                                    .font(.caption.weight(.medium))
                                     .foregroundStyle(AppColors.error)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
@@ -237,18 +237,18 @@ private struct PairInfoMetricRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(title)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.footnote.weight(.semibold))
                 .foregroundStyle(.secondary)
 
             Spacer()
 
             Text(value)
-                .font(.system(size: 15, weight: .bold))
+                .font(.subheadline.weight(.bold))
                 .foregroundStyle(color)
 
             if let suffix {
                 Text(suffix)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
             }
         }
@@ -262,13 +262,13 @@ private struct PairInfoDetailRow: View {
     var body: some View {
         HStack(spacing: 8) {
             Text(title)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.footnote.weight(.semibold))
                 .foregroundStyle(.secondary)
 
             Spacer()
 
             Text(value)
-                .font(.system(size: 14, weight: .semibold))
+                .font(.footnote.weight(.semibold))
                 .foregroundStyle(.primary)
         }
     }

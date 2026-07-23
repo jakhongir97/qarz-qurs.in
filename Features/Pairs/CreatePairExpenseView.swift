@@ -300,7 +300,7 @@ struct CreatePairExpenseView: View {
 
     private var currencyBadge: some View {
         Text(draft.currencyCode)
-            .font(.system(size: 11, weight: .bold, design: .rounded))
+            .font(.system(.caption, design: .rounded, weight: .bold))
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .background(palette.surfaceAlt)

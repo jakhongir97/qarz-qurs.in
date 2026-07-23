@@ -113,7 +113,9 @@ struct PairChatView: View {
                 performCashRequestAction: performCashRequestAction(_:for:),
                 onOpenHistoryItem: openHistoryItem(_:),
                 loadMoreHistoryIfNeeded: viewModel.loadMoreHistoryIfNeeded(currentItemID:),
-                refreshOnSuccess: refreshPairDetailsNow
+                refreshOnSuccess: refreshPairDetailsNow,
+                loadErrorMessage: viewModel.errorMessage,
+                onRetry: { Task { await refreshPairDetailsNow() } }
             )
         } bottomBar: {
             PairChatActionBar(

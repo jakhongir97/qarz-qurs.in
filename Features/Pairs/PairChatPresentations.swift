@@ -116,7 +116,7 @@ private struct PairBorrowRequestSheet: View {
                 if let error = viewModel.errorMessage {
                     Section {
                         Text(error)
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.footnote.weight(.medium))
                             .foregroundStyle(AppColors.error)
                     }
                 }
@@ -175,10 +175,10 @@ private struct PairConsolidationSheet: View {
                 VStack(alignment: .leading, spacing: 18) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("title_consolidate_obligations".localized)
-                            .font(.system(size: 24, weight: .bold, design: .rounded))
+                            .font(.system(.title2, design: .rounded, weight: .bold))
                             .foregroundStyle(.primary)
                         Text("desc_consolidate_obligations".localized)
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.footnote.weight(.medium))
                             .foregroundStyle(.secondary)
                     }
 
@@ -202,13 +202,13 @@ private struct PairConsolidationSheet: View {
                         PairConsolidationPreviewCard(proposal: proposal)
                     } else {
                         Text("consolidation_preview_first".localized)
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.caption.weight(.medium))
                             .foregroundStyle(.secondary)
                     }
 
                     if let error = viewModel.errorMessage {
                         Text(error)
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.footnote.weight(.medium))
                             .foregroundStyle(AppColors.error)
                     }
                 }
@@ -323,12 +323,12 @@ private struct PairConsolidationPreviewCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(proposal.id > 0 ? "label_consolidation".localized : "button_preview".localized)
-                .font(.system(size: 16, weight: .bold, design: .rounded))
+                .font(.system(.subheadline, design: .rounded, weight: .bold))
                 .foregroundStyle(.primary)
 
             if let total = proposal.targetTotal {
                 Text(PairConsolidationPresentationSupport.amountText(total, currencyCode: proposal.targetCurrencyCode))
-                    .font(.system(size: 22, weight: .bold, design: .rounded))
+                    .font(.system(.title2, design: .rounded, weight: .bold))
                     .foregroundStyle(.primary)
             }
 
@@ -351,7 +351,7 @@ struct PairConsolidationTermsView: View {
 
             if let dueDate = proposal.dueDate {
                 Text(String(format: "due_date_value".localized, dueDate))
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
             }
 
@@ -372,7 +372,7 @@ struct PairConsolidationTermsView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(summary, id: \.self) { item in
                         Text("• \(item)")
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.caption.weight(.medium))
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -385,7 +385,7 @@ struct PairConsolidationTermsView: View {
                             Text(item.title?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
                                  ? item.title ?? ""
                                  : item.sourceType?.title ?? "label_obligation".localized)
-                                .font(.system(size: 13, weight: .semibold))
+                                .font(.footnote.weight(.semibold))
                                 .foregroundStyle(.primary)
 
                             if let originalAmount = item.originalAmount {
@@ -437,26 +437,26 @@ struct PairConsolidationTermsView: View {
             if let document = proposal.acceptanceDocument {
                 if let acceptanceText = document.acceptanceText {
                     Text(acceptanceText)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(.primary)
                 }
                 if let checkboxLabel = document.checkboxLabel {
                     Label(checkboxLabel, systemImage: "checkmark.square")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
                 }
                 if let legalNote = document.legalNote {
                     Text(legalNote)
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
                 }
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text("consolidation_document_hash".localized)
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.caption2.weight(.bold))
                         .foregroundStyle(.secondary)
                     Text(document.contentHash)
-                        .font(.system(size: 10, weight: .regular, design: .monospaced))
+                        .font(.system(.caption2, design: .monospaced, weight: .regular))
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
                 }
@@ -471,7 +471,7 @@ struct PairConsolidationTermsView: View {
             Text(value)
                 .multilineTextAlignment(.trailing)
         }
-        .font(.system(size: 11, weight: .medium))
+        .font(.caption.weight(.medium))
         .foregroundStyle(.secondary)
     }
 }
@@ -516,14 +516,14 @@ private struct PairConsolidationDetailView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         Text("label_consolidation".localized)
-                            .font(.system(size: 24, weight: .bold, design: .rounded))
+                            .font(.system(.title2, design: .rounded, weight: .bold))
 
                         if let total = proposal.targetTotal {
                             Text(PairConsolidationPresentationSupport.amountText(
                                 total,
                                 currencyCode: proposal.targetCurrencyCode
                             ))
-                            .font(.system(size: 30, weight: .bold, design: .rounded))
+                            .font(.system(.largeTitle, design: .rounded, weight: .bold))
                         }
 
                         PairConsolidationTermsView(proposal: proposal)
@@ -535,7 +535,7 @@ private struct PairConsolidationDetailView: View {
             } else {
                 VStack(spacing: 12) {
                     Image(systemName: "doc.text.magnifyingglass")
-                        .font(.system(size: 30, weight: .semibold))
+                        .font(.largeTitle.weight(.semibold))
                         .foregroundStyle(.secondary)
                     Text("title_consolidation_proposal".localized)
                         .font(.headline)
