@@ -15,6 +15,9 @@ struct BundleDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showAddItems = false
     @State private var showPaySheet = false
+    @State private var showFinalizeConfirmation = false
+    @State private var actionFailureMessage: String?
+    @State private var memberNames: [Int: String] = [:]
 
     private let shouldAutoLoadBundleData: Bool
     private let debugSeed: DebugSeed?
@@ -72,6 +75,8 @@ struct BundleDetailView: View {
                         snapshot: snapshot,
                         obligations: viewModel.bundleObligations,
                         isLoading: viewModel.isLoading,
+                        memberNames: memberNames,
+                        currentUserId: appState.currentUser?.id,
                         onNextStep: handleNextStep
                     )
                 }
@@ -104,6 +109,40 @@ struct BundleDetailView: View {
         .task {
             await loadBundleDataIfNeeded()
         }
+        .confirmationDialog(
+            "finalize_bundle_confirm_title".localized,
+            isPresented: $showFinalizeConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("finalize_bundle_confirm_action".localized) {
+                Task { await finalizeBundle() }
+            }
+            Button("cancel".localized, role: .cancel) {}
+        } message: {
+            Text("finalize_bundle_confirm_message".localized)
+        }
+        .alert(
+            "action_failed_title".localized,
+            isPresented: Binding(
+                get: { actionFailureMessage != nil },
+                set: { if !$0 { actionFailureMessage = nil } }
+            )
+        ) {
+            Button("ok".localized, role: .cancel) {}
+        } message: {
+            Text(actionFailureMessage ?? "")
+        }
+    }
+
+    private func finalizeBundle() async {
+        let succeeded = await viewModel.finalizeBundle(bundleId: bundleId)
+        if succeeded {
+            AppHaptics.success()
+        } else {
+            AppHaptics.error()
+            actionFailureMessage = viewModel.errorMessage
+                ?? ErrorMessageResolver.fallbackMessage
+        }
     }
 
     @ViewBuilder
@@ -135,7 +174,19 @@ struct BundleDetailView: View {
         await reloadBundleData()
     }
 
+    private func loadMemberNamesIfNeeded() async {
+        guard memberNames.isEmpty else { return }
+        if case .success(let group) = await GroupSnapshotRepository.shared.fetchGroup(id: groupId) {
+            memberNames = Dictionary(
+                uniqueKeysWithValues: (group.members ?? []).compactMap { member in
+                    member.resolvedFullName.map { (member.userId, $0) }
+                }
+            )
+        }
+    }
+
     private func reloadBundleData() async {
+        await loadMemberNamesIfNeeded()
         await viewModel.fetchBundleDetails(bundleId: bundleId)
         await viewModel.fetchBundleObligations(bundleId: bundleId)
     }
@@ -151,9 +202,7 @@ struct BundleDetailView: View {
         case .addExpenses:
             showAddItems = true
         case .finalize:
-            Task {
-                _ = await viewModel.finalizeBundle(bundleId: bundleId)
-            }
+            showFinalizeConfirmation = true
         case .pay:
             showPaySheet = true
         }

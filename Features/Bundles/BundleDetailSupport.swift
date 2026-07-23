@@ -72,9 +72,7 @@ struct BundleDetailSnapshot {
         guard let isoString else { return "—" }
         let formatter = ISO8601DateFormatter()
         guard let date = formatter.date(from: isoString) else { return "—" }
-        let display = DateFormatter()
-        display.dateFormat = "MMM d, yyyy"
-        return display.string(from: date)
+        return AppDateFormat.date(date)
     }
 
     private static func statusSteps(for status: BundleStatus) -> [MoneyFlowStep] {

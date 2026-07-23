@@ -89,7 +89,7 @@ struct BundleAddItemsView: View {
                             if expensesViewModel.expenses.isEmpty {
                                 Spacer()
                                 Text("no_expenses_available".localized)
-                                    .font(.system(size: 13, weight: .medium))
+                                    .font(.footnote.weight(.medium))
                                     .foregroundStyle(AppColors.muted)
                                     .frame(maxWidth: .infinity, alignment: .center)
                                     .padding(.vertical, 24)
@@ -108,18 +108,18 @@ struct BundleAddItemsView: View {
                                             HStack(spacing: 12) {
                                                 VStack(alignment: .leading, spacing: 4) {
                                                     Text(expense.title)
-                                                        .font(.system(size: 15, weight: .semibold))
+                                                        .font(.subheadline.weight(.semibold))
                                                         .foregroundStyle(.primary)
 
                                                     Text(expense.status.title)
-                                                        .font(.system(size: 12, weight: .medium))
+                                                        .font(.caption.weight(.medium))
                                                         .foregroundStyle(palette.textSecondary)
                                                 }
 
                                                 Spacer()
 
                                                 Text(ExpenseAmountPresentationSupport.primaryAmountText(for: expense))
-                                                    .font(.system(size: 14, weight: .bold))
+                                                    .font(.footnote.weight(.bold))
                                                     .foregroundStyle(.primary)
 
                                                 if isAdded {
@@ -133,7 +133,7 @@ struct BundleAddItemsView: View {
                                                         .clipShape(Capsule())
                                                 } else {
                                                     Image(systemName: selectedExpenseIds.contains(expense.id) ? "checkmark.circle.fill" : "circle")
-                                                        .font(.system(size: 20, weight: .semibold))
+                                                        .font(.title3.weight(.semibold))
                                                         .foregroundStyle(selectedExpenseIds.contains(expense.id) ? AppColors.primary : palette.textSecondary)
                                                 }
                                             }
@@ -176,9 +176,9 @@ struct BundleAddItemsView: View {
                                         ProgressView()
                                     } else {
                                         Image(systemName: "plus.circle.fill")
-                                            .font(.system(size: 18, weight: .bold))
+                                            .font(.headline.weight(.bold))
                                         Text("add_selected".localized)
-                                            .font(.system(size: 16, weight: .bold))
+                                            .font(.subheadline.weight(.bold))
                                     }
                                 }
                             }
@@ -217,11 +217,11 @@ private struct BundleAddItemsStatusCard: View {
 
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: icon)
-                .font(.system(size: 14, weight: .semibold))
+                .font(.footnote.weight(.semibold))
                 .foregroundStyle(tint)
 
             Text(text)
-                .font(.system(size: 13, weight: .medium))
+                .font(.footnote.weight(.medium))
                 .foregroundStyle(palette.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }

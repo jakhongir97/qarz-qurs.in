@@ -6,6 +6,8 @@ struct BundleDetailContent: View {
     let snapshot: BundleDetailSnapshot
     let obligations: [ObligationSnapshot]
     let isLoading: Bool
+    var memberNames: [Int: String] = [:]
+    var currentUserId: Int? = nil
     let onNextStep: (BundleDetailAction) -> Void
 
     @Environment(\.colorScheme) private var colorScheme
@@ -21,7 +23,11 @@ struct BundleDetailContent: View {
             }
 
             if !obligations.isEmpty {
-                BundleDetailObligationsSection(obligations: obligations)
+                BundleDetailObligationsSection(
+                    obligations: obligations,
+                    memberNames: memberNames,
+                    currentUserId: currentUserId
+                )
             }
 
             if let nextStep = snapshot.nextStep {
@@ -65,7 +71,7 @@ struct BundleDetailUnavailableState: View {
             }
 
             Text("bundle_not_found".localized)
-                .font(.system(size: 14, weight: .semibold))
+                .font(.footnote.weight(.semibold))
                 .foregroundStyle(palette.textSecondary)
         }
         .padding(.horizontal, 24)
@@ -169,6 +175,8 @@ private struct BundleDetailExpensesSection: View {
 
 private struct BundleDetailObligationsSection: View {
     let obligations: [ObligationSnapshot]
+    var memberNames: [Int: String] = [:]
+    var currentUserId: Int? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -179,7 +187,11 @@ private struct BundleDetailObligationsSection: View {
 
             VStack(spacing: 0) {
                 ForEach(Array(obligations.enumerated()), id: \.element.id) { index, obligation in
-                    BundleDetailObligationRow(obligation: obligation)
+                    BundleDetailObligationRow(
+                        obligation: obligation,
+                        memberNames: memberNames,
+                        currentUserId: currentUserId
+                    )
 
                     if index < obligations.count - 1 {
                         Divider().padding(.leading, 58)
@@ -194,6 +206,26 @@ private struct BundleDetailObligationsSection: View {
 
 private struct BundleDetailObligationRow: View {
     let obligation: ObligationSnapshot
+    var memberNames: [Int: String] = [:]
+    var currentUserId: Int? = nil
+
+    // "Aziza owes You" beats an anonymous "Obligation" in a debt product;
+    // fall back to the generic label only when names are unavailable.
+    private var directionText: String {
+        let debtorId = obligation.debtorId ?? obligation.fromUserId
+        let creditorId = obligation.creditorId ?? obligation.toUserId
+        guard let debtorName = displayName(for: debtorId),
+              let creditorName = displayName(for: creditorId) else {
+            return "label_obligation".localized
+        }
+        return String(format: "obligation_direction".localized, debtorName, creditorName)
+    }
+
+    private func displayName(for userId: Int?) -> String? {
+        guard let userId else { return nil }
+        if userId == currentUserId { return "obligation_you".localized }
+        return memberNames[userId]
+    }
 
     var body: some View {
         HStack {
@@ -203,9 +235,11 @@ private struct BundleDetailObligationRow: View {
                 .frame(width: AppIconSize.medium, height: AppIconSize.medium)
                 .background(AppColors.primary, in: RoundedRectangle(cornerRadius: AppRadius.small))
 
-            Text("label_obligation".localized)
+            Text(directionText)
                 .font(.headline.weight(.semibold))
                 .foregroundStyle(.primary)
+                .lineLimit(2)
+                .minimumScaleFactor(0.85)
 
             Spacer()
 
@@ -235,11 +269,11 @@ private struct BundleDetailStatusCard: View {
 
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: icon)
-                .font(.system(size: 14, weight: .bold))
+                .font(.footnote.weight(.bold))
                 .foregroundStyle(tint)
 
             Text(message)
-                .font(.system(size: 13, weight: .medium))
+                .font(.footnote.weight(.medium))
                 .foregroundStyle(.primary)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
