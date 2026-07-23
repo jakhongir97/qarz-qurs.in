@@ -7,8 +7,25 @@ struct SelectLendersView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
+    @State private var initialSelection: Set<Int>?
+    @State private var initialCustomAmounts: [Int: String] = [:]
 
     private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
+
+    private func snapshotInitialStateIfNeeded() {
+        guard initialSelection == nil else { return }
+        initialSelection = selectedMemberIds
+        initialCustomAmounts = customAmountInputs
+    }
+
+    private func cancelAndRestore() {
+        // Cancel must mean cancel: restore the selection the user arrived with.
+        if let initialSelection {
+            selectedMemberIds = initialSelection
+            customAmountInputs = initialCustomAmounts
+        }
+        dismiss()
+    }
 
     var body: some View {
         NavigationStack {
@@ -72,10 +89,11 @@ struct SelectLendersView: View {
                 }
 
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("cancel".localized) { dismiss() }
+                    Button("cancel".localized, action: cancelAndRestore)
                         .foregroundStyle(.secondary)
                 }
             }
+            .onAppear(perform: snapshotInitialStateIfNeeded)
         }
     }
 }
@@ -123,7 +141,7 @@ private struct CreateDebtLenderRow: View {
                             .fill(AppColors.primary)
                             .frame(width: 22, height: 22)
                         Image(systemName: "checkmark")
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.caption.weight(.bold))
                             .foregroundStyle(AppColors.onPrimary)
                     }
                 }
@@ -132,5 +150,6 @@ private struct CreateDebtLenderRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 }

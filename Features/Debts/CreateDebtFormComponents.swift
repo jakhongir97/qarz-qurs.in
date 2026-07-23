@@ -147,7 +147,7 @@ struct CreateDebtCurrencyBadge: View {
 
     var body: some View {
         Text(currencyCode)
-            .font(.system(size: 11, weight: .bold, design: .rounded))
+            .font(.system(.caption, design: .rounded, weight: .bold))
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .background(palette.surfaceAlt)
@@ -165,6 +165,8 @@ struct CreateDebtFieldChrome: ViewModifier {
             .font(isAmount ? .system(.largeTitle, design: .rounded, weight: .bold) : .body.weight(.medium))
             .monospacedDigit()
             .foregroundStyle(isAmount ? AppColors.onPrimary : Color.primary)
+            // Caret/selection must contrast with the inverse amount surface.
+            .tint(isAmount ? AppColors.onPrimary : AppColors.primary)
             .padding(.horizontal, AppSpacing.medium)
             .frame(minHeight: isAmount ? 82 : 58)
             .background(isAmount ? AppColors.primary : palette.surfaceAlt)

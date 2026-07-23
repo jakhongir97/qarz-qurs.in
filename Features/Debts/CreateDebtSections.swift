@@ -5,9 +5,21 @@ struct CreateDebtFormSection: View {
     let palette: ChatPalette
     let currencyOptions: [String]
     let totalAmountPreviewText: String?
+    var lenderNamesById: [Int: String] = [:]
     var focusedField: FocusState<CreateDebtView.FocusField?>.Binding
     let onSelectLenders: () -> Void
     @State private var showsOptions = false
+
+    // The single most important fact of a debt — who will owe whom — must be
+    // stated in words before submit, not implied by a picker count.
+    private var directionText: String? {
+        let names = draft.selectedMemberIds.compactMap { lenderNamesById[$0] }
+        guard !names.isEmpty else { return nil }
+        let joined = names.count <= 2
+            ? names.joined(separator: ", ")
+            : String(format: "lenders_selected_count".localized, names.count)
+        return String(format: "debt_direction_borrow".localized, joined)
+    }
 
     var body: some View {
         VStack(spacing: AppSpacing.large) {
@@ -39,6 +51,13 @@ struct CreateDebtFormSection: View {
                 palette: palette,
                 onSelectLenders: onSelectLenders
             )
+
+            if let directionText {
+                Label(directionText, systemImage: "arrow.uturn.left")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(palette.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
 
             if let totalAmountPreviewText {
                 Divider()
@@ -86,14 +105,10 @@ struct CreateDebtFormSection: View {
                         focusedField: focusedField
                     )
 
-                    CreateDebtDraftField(
+                    AppDueDateField(
                         title: "label_due_date".localized,
-                        placeholder: "YYYY-MM-DD",
-                        text: $draft.dueDate,
-                        currencyCode: draft.currencyCode,
-                        palette: palette,
-                        keyboard: .numbersAndPunctuation,
-                        focusedField: focusedField
+                        isoDate: $draft.dueDate,
+                        titleColor: palette.textSecondary
                     )
                 }
                 .padding(.top, AppSpacing.large)
@@ -180,7 +195,7 @@ private struct CreateDebtLenderPickerButton: View {
                 Spacer()
 
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(palette.textSecondary)
             }
             .padding(.horizontal, AppSpacing.medium)

@@ -9,6 +9,7 @@ struct DebtDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showPaymentSheet = false
     @State private var showDeleteConfirmation = false
+    @State private var actionFailureMessage: String?
 
     private var isInitialLoading: Bool {
         viewModel.isLoading && viewModel.selectedDebt == nil
@@ -45,8 +46,20 @@ struct DebtDetailView: View {
                     await loadDebtDetails()
                 }
             } else {
-                Text("debt_not_found".localized)
-                    .foregroundStyle(AppColors.muted)
+                // A failed load is not the same as a missing debt; say which,
+                // and always offer a way to try again in place.
+                VStack(spacing: AppSpacing.medium) {
+                    Text(viewModel.errorMessage ?? "debt_not_found".localized)
+                        .foregroundStyle(AppColors.muted)
+                        .multilineTextAlignment(.center)
+
+                    Button("retry".localized) {
+                        Task { await loadDebtDetails() }
+                    }
+                    .font(.headline)
+                    .foregroundStyle(AppColors.primary)
+                }
+                .padding(.horizontal, AppSpacing.xxLarge)
             }
         }
         .navigationTitle("debt_details".localized)
@@ -77,6 +90,29 @@ struct DebtDetailView: View {
             }
             Button("cancel".localized, role: .cancel) {}
         }
+        .alert(
+            "action_failed_title".localized,
+            isPresented: Binding(
+                get: { actionFailureMessage != nil },
+                set: { if !$0 { actionFailureMessage = nil } }
+            )
+        ) {
+            Button("ok".localized, role: .cancel) {}
+        } message: {
+            Text(actionFailureMessage ?? "")
+        }
+    }
+
+    private func performDebtAction(_ action: @escaping () async -> Bool) {
+        Task {
+            if await action() {
+                AppHaptics.success()
+            } else {
+                AppHaptics.error()
+                actionFailureMessage = viewModel.errorMessage
+                    ?? ErrorMessageResolver.fallbackMessage
+            }
+        }
     }
 
     private func loadDebtDetails() async {
@@ -92,20 +128,18 @@ struct DebtDetailView: View {
     private func handleNextStep(_ action: DebtDetailAction) {
         switch action {
         case .finalize:
-            Task {
-                _ = await viewModel.finalizeDebt(debtId: debtId)
-            }
+            performDebtAction { await viewModel.finalizeDebt(debtId: debtId) }
         case .accept:
-            Task {
-                guard let documentHash = viewModel.selectedDebt?.acceptanceDocument?.contentHash else { return }
-                _ = await viewModel.decideDebtParticipant(
+            guard let documentHash = viewModel.selectedDebt?.acceptanceDocument?.contentHash else { return }
+            performDebtAction {
+                await viewModel.decideDebtParticipant(
                     debtId: debtId,
                     request: .accept(documentHash: documentHash)
                 )
             }
         case .reject:
-            Task {
-                _ = await viewModel.decideDebtParticipant(
+            performDebtAction {
+                await viewModel.decideDebtParticipant(
                     debtId: debtId,
                     request: .reject()
                 )
@@ -118,7 +152,12 @@ struct DebtDetailView: View {
     private func deleteDraftDebt() async {
         guard let debt = viewModel.selectedDebt else { return }
         if await viewModel.deleteDraftDebt(debtId: debt.id) {
+            AppHaptics.success()
             dismiss()
+        } else {
+            AppHaptics.error()
+            actionFailureMessage = viewModel.errorMessage
+                ?? ErrorMessageResolver.fallbackMessage
         }
     }
 }

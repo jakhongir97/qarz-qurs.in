@@ -127,6 +127,7 @@ struct CreateDebtView: View {
                             palette: palette,
                             currencyOptions: currencyOptions,
                             totalAmountPreviewText: totalAmountPreviewText,
+                            lenderNamesById: lenderNamesById,
                             focusedField: $focusedField
                         ) {
                             showMemberSelection = true
