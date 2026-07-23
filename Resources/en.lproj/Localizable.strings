@@ -197,7 +197,7 @@
 "cancel" = "Cancel";
 "back" = "Back";
 "pay_expense" = "Pay Expense";
-"amount_uzs" = "AMOUNT (UZS)";
+"amount_uzs" = "Amount (UZS)";
 "confirm_payment" = "Confirm Payment";
 "expense_details" = "Expense Details";
 "remaining" = "Remaining:";
@@ -339,8 +339,8 @@
 "total_balance" = "Total balance";
 "home_balance_by_currency" = "By currency: %@";
 "home_balance_overall_converted" = "Overall (converted): %@";
-"home_receive_count" = "Receive %d";
-"home_pay_count" = "Pay %d";
+"home_receive_count" = "%d to receive";
+"home_pay_count" = "%d to pay";
 "button_receive" = "Receive";
 "button_pay" = "Pay";
 "welcome_back" = "Welcome back";
@@ -767,7 +767,7 @@
 "button_pay_now" = "Pay Now";
 "button_pay_all" = "Pay All";
 "select_scope_to_pay_all" = "Select scope to pay all";
-"label_amount_optional" = "AMOUNT (UZS, OPTIONAL FOR ALL)";
+"label_amount_optional" = "Amount (UZS) — optional when paying all";
 "label_pay_mode" = "PAY MODE";
 "mode_all" = "All";
 "mode_target" = "Target";
@@ -1028,3 +1028,24 @@
 "unlock_biometry_locked" = "Biometric authentication is locked. Use your device passcode.";
 "auth_myid_verification_expired" = "This identity verification is no longer valid. Start MyID verification again.";
 "account_delete_unresolved_borrow_activity" = "Finish or cancel every active borrowing and cash handover before deleting your account.";
+
+/* Action feedback and confirmations (2026-07-24 design audit) */
+"action_failed_title" = "That didn't go through";
+"retry" = "Try Again";
+"finalize_bundle_confirm_title" = "Finalize this bundle?";
+"finalize_bundle_confirm_message" = "All accepted items become final obligations for every participant. This can't be undone.";
+"finalize_bundle_confirm_action" = "Finalize Bundle";
+"leave_group_confirm_title" = "Leave this group?";
+"leave_group_confirm_message" = "You'll lose access to its chats and history. Recorded balances stay on the ledger.";
+"leave_group_confirm_action" = "Leave Group";
+"archive_group_confirm_title" = "Archive this group?";
+"archive_group_confirm_message" = "The group becomes read-only for everyone. This can't be undone from the app.";
+"archive_group_confirm_action" = "Archive Group";
+"discard_keep_editing" = "Keep Editing";
+"debt_direction_borrow" = "You will owe %@";
+"debt_direction_lend" = "%@ will owe you";
+"obligation_direction" = "%1$@ owes %2$@";
+"obligation_you" = "You";
+"unknown_error_message" = "Something went wrong. Check your connection and try again.";
+"activity_load_failed" = "Your activity couldn't be loaded.";
+"chats_load_failed" = "Your chats couldn't be loaded.";

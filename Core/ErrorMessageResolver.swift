@@ -1,6 +1,12 @@
 import Foundation
 
 enum ErrorMessageResolver {
+    /// Shown when an action fails but the underlying error carries no
+    /// user-readable message; failure must never be silent.
+    static var fallbackMessage: String {
+        "unknown_error_message".localized
+    }
+
     static func readableMessage(for error: Error) -> String {
         if let apiError = error as? APIError, let description = apiError.errorDescription {
             return readableServerMessage(description)

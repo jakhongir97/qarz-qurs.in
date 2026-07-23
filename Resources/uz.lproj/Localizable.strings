@@ -197,7 +197,7 @@
 "cancel" = "Bekor qilish";
 "back" = "Orqaga";
 "pay_expense" = "Xarajatni To'lash";
-"amount_uzs" = "SUMMA (UZS)";
+"amount_uzs" = "Summa (UZS)";
 "confirm_payment" = "To'lovni Tasdiqlash";
 "expense_details" = "Xarajat Tafsilotlari";
 "remaining" = "Qolgan:";
@@ -339,8 +339,8 @@
 "total_balance" = "Umumiy balans";
 "home_balance_by_currency" = "Valyuta bo'yicha: %@";
 "home_balance_overall_converted" = "Umumiy (konvertatsiya): %@";
-"home_receive_count" = "Olish %d";
-"home_pay_count" = "To'lash %d";
+"home_receive_count" = "Olinadigan: %d";
+"home_pay_count" = "To'lanadigan: %d";
 "button_receive" = "Olish";
 "button_pay" = "To'lash";
 "welcome_back" = "Xush kelibsiz";
@@ -556,7 +556,7 @@
 "button_pay_now" = "Hozir to'lash";
 "button_pay_all" = "Hammasini to'lash";
 "select_scope_to_pay_all" = "Hammasini to'lash uchun scope tanlang";
-"label_amount_optional" = "SUMMA (UZS, HAMMASI UCHUN IXTIYORIY)";
+"label_amount_optional" = "Summa (UZS) — hammasini to'lashda ixtiyoriy";
 "label_pay_mode" = "TO'LOV REJIMI";
 "mode_all" = "Hammasi";
 "mode_target" = "Maqsadli";
@@ -1028,3 +1028,24 @@
 "ui_state_pay_success_heading" = "To'lov bajarildi";
 "ui_state_pay_success_subtitle" = "Muvaffaqiyatli to'lovdan keyingi natija ekrani.";
 "ui_state_pay_success_title" = "To'lov / Muvaffaqiyat";
+
+/* Action feedback and confirmations (2026-07-24 design audit) */
+"action_failed_title" = "Amalga oshmadi";
+"retry" = "Qayta urinish";
+"finalize_bundle_confirm_title" = "Ushbu to'plam yakunlansinmi?";
+"finalize_bundle_confirm_message" = "Barcha qabul qilingan bandlar har bir ishtirokchi uchun yakuniy majburiyatga aylanadi. Buni bekor qilib bo'lmaydi.";
+"finalize_bundle_confirm_action" = "To'plamni yakunlash";
+"leave_group_confirm_title" = "Guruhdan chiqasizmi?";
+"leave_group_confirm_message" = "Guruh chatlari va tarixiga kirish yopiladi. Yozilgan balanslar daftarda saqlanadi.";
+"leave_group_confirm_action" = "Guruhdan chiqish";
+"archive_group_confirm_title" = "Guruh arxivlansinmi?";
+"archive_group_confirm_message" = "Guruh hamma uchun faqat o'qish rejimiga o'tadi. Buni ilovadan bekor qilib bo'lmaydi.";
+"archive_group_confirm_action" = "Arxivlash";
+"discard_keep_editing" = "Tahrirni davom ettirish";
+"debt_direction_borrow" = "Siz %@ ga qarzdor bo'lasiz";
+"debt_direction_lend" = "%@ sizga qarzdor bo'ladi";
+"obligation_direction" = "%1$@ %2$@ ga qarzdor";
+"obligation_you" = "Siz";
+"unknown_error_message" = "Nimadir xato ketdi. Aloqani tekshirib, qayta urinib ko'ring.";
+"activity_load_failed" = "Faoliyatni yuklab bo'lmadi.";
+"chats_load_failed" = "Chatlarni yuklab bo'lmadi.";

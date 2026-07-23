@@ -21,7 +21,7 @@ struct TelegramTopToolbar<Leading: View, Trailing: View>: View {
             leading
             Spacer(minLength: 8)
             Text(title)
-                .font(.system(size: 17, weight: .semibold))
+                .font(.headline.weight(.semibold))
                 .tracking(-0.43)
                 .lineLimit(1)
                 .foregroundStyle(.primary)
@@ -68,10 +68,10 @@ struct TelegramToolbarCapsuleButton: View {
             Group {
                 if let title, !title.isEmpty {
                     Text(title)
-                        .font(.system(size: 17, weight: .medium))
+                        .font(.body.weight(.medium))
                 } else {
                     Image(systemName: systemImage ?? "circle")
-                        .font(.system(size: 18, weight: .semibold))
+                        .font(.headline.weight(.semibold))
                 }
             }
             .foregroundStyle(primaryText)
@@ -137,7 +137,7 @@ struct TelegramLeadingIcon: View {
                 )
 
             Image(systemName: systemName)
-                .font(.system(size: 14, weight: .semibold))
+                .font(.footnote.weight(.semibold))
                 .foregroundStyle(tint)
         }
     }

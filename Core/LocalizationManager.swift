@@ -24,7 +24,29 @@ class LocalizationManager: ObservableObject {
            let lang = Language(rawValue: savedLanguage) {
             self.language = lang
         } else {
-            self.language = .english
+            self.language = Self.deviceDefaultLanguage()
+        }
+    }
+
+    static func deviceDefaultLanguage(
+        preferredLanguages: [String] = Locale.preferredLanguages
+    ) -> Language {
+        for identifier in preferredLanguages {
+            let code = Locale(identifier: identifier).language.languageCode?.identifier
+                ?? String(identifier.prefix(2)).lowercased()
+            if let match = Language(rawValue: code) {
+                return match
+            }
+        }
+        return .english
+    }
+
+    /// Locale matching the in-app language, for date and number formatting.
+    var locale: Locale {
+        switch language {
+        case .english: return Locale(identifier: "en_US")
+        case .uzbek: return Locale(identifier: "uz_Latn_UZ")
+        case .russian: return Locale(identifier: "ru_RU")
         }
     }
 

@@ -266,7 +266,7 @@ private struct AppPrivacyShield: View {
         ZStack {
             AppColors.background.ignoresSafeArea()
             Image(systemName: "lock.shield.fill")
-                .font(.system(size: 34, weight: .semibold))
+                .font(.largeTitle.weight(.semibold))
                 .foregroundStyle(AppColors.primary)
                 .accessibilityLabel("unlock_title".localized)
         }
@@ -289,7 +289,7 @@ private struct AppLockView: View {
 
                 VStack(spacing: AppSpacing.large) {
                     Image(systemName: "lock.shield.fill")
-                        .font(.system(size: 34, weight: .semibold))
+                        .font(.largeTitle.weight(.semibold))
                         .foregroundStyle(AppColors.primary)
                         .frame(width: 72, height: 72)
                         .background(AppColors.primarySoft, in: Circle())

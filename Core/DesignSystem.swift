@@ -120,7 +120,8 @@ struct AppStatusPill: View {
 
     var body: some View {
         Label {
-            Text(title.localizedCapitalized)
+            // Localized strings arrive fully cased; re-casing breaks ru/uz grammar.
+            Text(title)
         } icon: {
             if let systemImage {
                 Image(systemName: systemImage)
@@ -222,7 +223,9 @@ struct AppColors {
     static var accent: Color { primary }
 
     static var switchTint: Color {
-        dynamicColor(light: .black, dark: .systemGray)
+        // Dark ON-state must not read as the system OFF gray; use the inverse
+        // primary so an enabled switch is unambiguous in both modes.
+        dynamicColor(light: .black, dark: uiColor(0xD8D7D3))
     }
 
     static var onPrimary: Color {
@@ -304,6 +307,22 @@ struct AppColors {
 
     static func contactAccent(for index: Int) -> Color {
         primary
+    }
+}
+
+/// Physical punctuation for financial moments. The keypad already clicks;
+/// outcomes (money confirmed, action failed) deserve the same acknowledgment.
+enum AppHaptics {
+    static func success() {
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
+
+    static func error() {
+        UINotificationFeedbackGenerator().notificationOccurred(.error)
+    }
+
+    static func warning() {
+        UINotificationFeedbackGenerator().notificationOccurred(.warning)
     }
 }
 

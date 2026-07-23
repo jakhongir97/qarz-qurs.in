@@ -402,9 +402,92 @@ enum DateParser {
         let calendar = Calendar.current
         if calendar.isDateInToday(date) { return "today".localized }
         if calendar.isDateInYesterday(date) { return "yesterday".localized }
+        return AppDateFormat.day(date)
+    }
+}
+
+/// Optional due-date input backed by a real date picker; hand-typing
+/// "YYYY-MM-DD" invites format errors a picker can't produce. The bound
+/// string stays in the wire format ("yyyy-MM-dd", empty = no due date).
+struct AppDueDateField: View {
+    let title: String
+    @Binding var isoDate: String
+    var titleColor: Color = AppColors.textSecondary
+
+    private static let wireFormatter: DateFormatter = {
         let formatter = DateFormatter()
-        formatter.dateFormat = "MMM d"
-        return formatter.string(from: date)
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
+
+    private var hasDueDate: Binding<Bool> {
+        Binding(
+            get: { !isoDate.isEmpty },
+            set: { enabled in
+                isoDate = enabled ? Self.wireFormatter.string(from: Date()) : ""
+            }
+        )
+    }
+
+    private var dateBinding: Binding<Date> {
+        Binding(
+            get: { Self.wireFormatter.date(from: isoDate) ?? Date() },
+            set: { isoDate = Self.wireFormatter.string(from: $0) }
+        )
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Toggle(isOn: hasDueDate) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(titleColor)
+            }
+            .toggleStyle(.appSwitch)
+
+            if !isoDate.isEmpty {
+                DatePicker(
+                    title,
+                    selection: dateBinding,
+                    in: Date()...,
+                    displayedComponents: .date
+                )
+                .datePickerStyle(.compact)
+                .labelsHidden()
+                .environment(\.locale, LocalizationManager.shared.locale)
+                .tint(AppColors.primary)
+            }
+        }
+    }
+}
+
+/// Locale-aware date rendering that follows the in-app language.
+/// Hardcoded "MMM d" patterns render US-order dates for ru/uz users;
+/// localized templates let the locale decide order and separators.
+enum AppDateFormat {
+    private static var cache: [String: DateFormatter] = [:]
+
+    private static func formatter(template: String) -> DateFormatter {
+        let locale = LocalizationManager.shared.locale
+        let key = template + "|" + locale.identifier
+        if let cached = cache[key] { return cached }
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.setLocalizedDateFormatFromTemplate(template)
+        cache[key] = formatter
+        return formatter
+    }
+
+    /// e.g. en "Mar 9", ru "9 мар.", uz "9-mar"
+    static func day(_ date: Date) -> String {
+        formatter(template: "MMMd").string(from: date)
+    }
+
+    /// e.g. en "Mar 9, 2026", ru "9 мар. 2026 г."
+    static func date(_ date: Date) -> String {
+        formatter(template: "yMMMd").string(from: date)
     }
 }
 

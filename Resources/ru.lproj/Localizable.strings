@@ -192,7 +192,7 @@
 "cancel" = "Отмена";
 "back" = "Назад";
 "pay_expense" = "Оплатить расход";
-"amount_uzs" = "СУММА (UZS)";
+"amount_uzs" = "Сумма (UZS)";
 "confirm_payment" = "Подтвердить платёж";
 "expense_details" = "Сведения о расходе";
 "remaining" = "Осталось:";
@@ -334,8 +334,8 @@
 "total_balance" = "Общий баланс";
 "home_balance_by_currency" = "По валютам: %@";
 "home_balance_overall_converted" = "Итого (с конвертацией): %@";
-"home_receive_count" = "Получить: %d";
-"home_pay_count" = "Оплатить: %d";
+"home_receive_count" = "К получению: %d";
+"home_pay_count" = "К оплате: %d";
 "button_receive" = "Получить";
 "button_pay" = "Оплатить";
 "welcome_back" = "С возвращением";
@@ -551,7 +551,7 @@
 "button_pay_now" = "Оплатить сейчас";
 "button_pay_all" = "Оплатить всё";
 "select_scope_to_pay_all" = "Выберите область для полной оплаты";
-"label_amount_optional" = "СУММА (UZS, ДЛЯ ВСЕГО НЕОБЯЗАТЕЛЬНО)";
+"label_amount_optional" = "Сумма (UZS) — необязательно при оплате всего";
 "label_pay_mode" = "РЕЖИМ ОПЛАТЫ";
 "mode_all" = "Всё";
 "mode_target" = "Цель";
@@ -810,3 +810,24 @@
 "unlock_biometry_locked" = "Биометрическая аутентификация заблокирована. Используйте код-пароль устройства.";
 "auth_myid_verification_expired" = "Это подтверждение личности больше недействительно. Запустите проверку MyID заново.";
 "account_delete_unresolved_borrow_activity" = "Завершите или отмените все активные займы и передачи наличных перед удалением аккаунта.";
+
+/* Action feedback and confirmations (2026-07-24 design audit) */
+"action_failed_title" = "Не удалось выполнить";
+"retry" = "Повторить";
+"finalize_bundle_confirm_title" = "Завершить этот пакет?";
+"finalize_bundle_confirm_message" = "Все принятые позиции станут окончательными обязательствами для каждого участника. Это нельзя отменить.";
+"finalize_bundle_confirm_action" = "Завершить пакет";
+"leave_group_confirm_title" = "Выйти из группы?";
+"leave_group_confirm_message" = "Вы потеряете доступ к её чатам и истории. Записанные балансы сохранятся.";
+"leave_group_confirm_action" = "Выйти из группы";
+"archive_group_confirm_title" = "Архивировать группу?";
+"archive_group_confirm_message" = "Группа станет доступна всем только для чтения. Это нельзя отменить из приложения.";
+"archive_group_confirm_action" = "Архивировать";
+"discard_keep_editing" = "Продолжить редактирование";
+"debt_direction_borrow" = "Вы будете должны: %@";
+"debt_direction_lend" = "%@ будет вам должен(-на)";
+"obligation_direction" = "%1$@ должен(-на) %2$@";
+"obligation_you" = "Вы";
+"unknown_error_message" = "Что-то пошло не так. Проверьте соединение и повторите попытку.";
+"activity_load_failed" = "Не удалось загрузить активность.";
+"chats_load_failed" = "Не удалось загрузить чаты.";
