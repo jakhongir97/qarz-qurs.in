@@ -193,7 +193,7 @@ private struct AuthSyncedContactLine: View {
     var body: some View {
         HStack(spacing: AppSpacing.medium) {
             Text(initials)
-                .font(.system(size: 14, weight: .bold, design: .rounded))
+                .font(.system(.footnote, design: .rounded, weight: .bold))
                 .foregroundStyle(AppColors.onPrimary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)

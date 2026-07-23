@@ -34,7 +34,7 @@ struct CustomKeypad: View {
                 onDelete()
             } label: {
                 Image(systemName: "delete.left")
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.headline.weight(.semibold))
                     .frame(maxWidth: .infinity)
                     .frame(height: buttonHeight)
                     .foregroundStyle(OnboardingColors.textPrimary)
@@ -57,7 +57,7 @@ private struct KeypadButton: View {
             action()
         }) {
             Text(title)
-                .font(.system(size: 26, weight: .semibold, design: .rounded))
+                .font(.system(.title, design: .rounded, weight: .semibold))
                 .foregroundStyle(OnboardingColors.textPrimary)
                 .frame(maxWidth: .infinity)
                 .frame(height: height)

@@ -12,18 +12,18 @@ struct AuthSyncedContactRow: View {
                     .fill(palette.surfaceAlt)
                     .frame(width: 44, height: 44)
                 Text(initials)
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.footnote.weight(.bold))
                     .foregroundStyle(.primary)
             }
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(displayName)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
 
                 Text(contact.formattedPhone)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.caption.weight(.medium))
                     .foregroundStyle(palette.textSecondary)
                     .lineLimit(1)
             }
@@ -31,7 +31,7 @@ struct AuthSyncedContactRow: View {
             Spacer()
 
             Image(systemName: "bubble.left.and.bubble.right.fill")
-                .font(.system(size: 14, weight: .semibold))
+                .font(.footnote.weight(.semibold))
                 .foregroundStyle(.primary)
         }
         .padding(12)

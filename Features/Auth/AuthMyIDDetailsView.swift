@@ -84,12 +84,12 @@ struct AuthMyIDDetailsView: View {
                             HStack(spacing: 10) {
                                 ProgressView()
                                 Text("auth_loading_terms".localized)
-                                    .font(.system(size: 14, weight: .medium))
+                                    .font(.footnote.weight(.medium))
                                     .foregroundStyle(OnboardingColors.textSecondary)
                             }
                         } else if viewModel.requiredLegalDocuments.isEmpty {
                             Text("auth_no_legal_documents".localized)
-                                .font(.system(size: 14, weight: .medium))
+                                .font(.footnote.weight(.medium))
                                 .foregroundStyle(OnboardingColors.textSecondary)
                         } else {
                             ForEach(viewModel.requiredLegalDocuments) { document in

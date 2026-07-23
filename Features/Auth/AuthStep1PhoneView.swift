@@ -37,7 +37,7 @@ struct Step1PhoneView: View {
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.8)
                             Text("+998")
-                                .font(.system(size: 19, weight: .semibold, design: .rounded))
+                                .font(.system(.title3, design: .rounded, weight: .semibold))
                                 .foregroundStyle(OnboardingColors.textPrimary)
                                 .monospacedDigit()
                                 .lineLimit(1)
@@ -60,7 +60,7 @@ struct Step1PhoneView: View {
                                 prompt: Text("00 000 00 00")
                                     .foregroundColor(OnboardingColors.textSecondary.opacity(0.55))
                             )
-                            .font(.system(size: 19, weight: .semibold, design: .rounded))
+                            .font(.system(.title3, design: .rounded, weight: .semibold))
                             .foregroundStyle(OnboardingColors.textPrimary)
                             .tint(OnboardingColors.textPrimary)
                             .keyboardType(.numberPad)
@@ -154,8 +154,11 @@ struct Step2PhoneCodeView: View {
                 )
 
                 ZStack {
+                    // Decorative display only; the invisible field below is the
+                    // single accessible element so VoiceOver reads one control.
                     OTPRow(code: viewModel.otpCode, metrics: metrics)
                         .opacity(viewModel.isLoading ? 0.28 : 1)
+                        .accessibilityHidden(true)
 
                     TextField("", text: otpBinding)
                         .keyboardType(.numberPad)
@@ -165,18 +168,28 @@ struct Step2PhoneCodeView: View {
                         .accentColor(.clear)
                         .frame(maxWidth: .infinity, minHeight: metrics.otpBoxHeight)
                         .opacity(0.02)
-
-                    if viewModel.isLoading {
-                        ProgressView()
-                            .tint(AppColors.primary)
-                            .accessibilityLabel("verify".localized)
-                    }
+                        .accessibilityLabel("auth_otp_code".localized)
+                        .accessibilityValue(viewModel.otpCode)
                 }
                 .contentShape(Rectangle())
                 .onTapGesture {
                     if !viewModel.isLoading {
                         focusedField = .code
                     }
+                }
+
+                if viewModel.isLoading {
+                    // Below the digit run — an overlaid spinner reads as a
+                    // stray seventh glyph wedged between cells.
+                    HStack(spacing: AppSpacing.small) {
+                        ProgressView()
+                            .tint(AppColors.primary)
+                        Text("verify".localized)
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(AuthFlowPalette.textSecondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .accessibilityElement(children: .combine)
                 }
 
                 AuthErrorText(viewModel.errorMessage)

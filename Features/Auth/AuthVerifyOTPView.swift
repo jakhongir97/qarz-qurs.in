@@ -61,17 +61,17 @@ struct VerifyOTPView: View {
                                         .tint(AppColors.primary)
                                 } else {
                                     Image(systemName: "camera.viewfinder")
-                                        .font(.system(size: 17, weight: .bold))
+                                        .font(.headline.weight(.bold))
                                         .foregroundStyle(AppColors.primary)
                                 }
                             }
 
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(statusTitle)
-                                    .font(.system(size: 15, weight: .bold))
+                                    .font(.subheadline.weight(.bold))
                                     .foregroundStyle(OnboardingColors.textPrimary)
                                 Text(statusSubtitle)
-                                    .font(.system(size: 12, weight: .medium))
+                                    .font(.caption.weight(.medium))
                                     .foregroundStyle(OnboardingColors.textSecondary)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
