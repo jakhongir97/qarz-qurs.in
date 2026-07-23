@@ -248,10 +248,12 @@ class ActivityViewModel: ObservableObject {
             guard response.data.id == requestID else { throw APIError.decodingError }
             pendingCashPaymentRequests.removeAll { $0.id == requestID }
             Analytics.track("cash_payment_request_updated")
+            AppHaptics.success()
             return true
         } catch {
             cashPaymentErrorMessage = ErrorMessageResolver.readableMessage(for: error)
             Analytics.track("cash_payment_request_update_failed")
+            AppHaptics.error()
             return false
         }
     }

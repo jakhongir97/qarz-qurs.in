@@ -57,7 +57,7 @@ struct ActivityPendingCashSection: View {
                 if !requests.isEmpty {
                     HStack(alignment: .top) {
                         Image(systemName: "banknote.fill")
-                            .font(.system(size: 20, weight: .bold))
+                            .font(.title3.weight(.bold))
                             .foregroundStyle(AppColors.primary)
                             .frame(width: 52, height: 52)
                             .background(AppColors.onPrimary)
@@ -170,6 +170,8 @@ struct ActivityContentSection: View {
     let filteredSections: [ActivityViewModel.ActivitySection]
     let isLoadingMore: Bool
     let showsEmptyState: Bool
+    var hasLoadError: Bool = false
+    var onRetry: (() -> Void)? = nil
     let itemForObligation: (Obligation) -> MeBalanceItem?
     let makePayRequest: (Obligation) -> ActivityQuickPayRequest?
     let onSelectPayRequest: (ActivityQuickPayRequest) -> Void
@@ -177,13 +179,32 @@ struct ActivityContentSection: View {
 
     @ViewBuilder
     var body: some View {
-        if isLoading {
+        // Refreshing must not collapse an already-loaded timeline.
+        if isLoading, filteredSections.isEmpty {
             HStack(spacing: AppSpacing.small) {
                 ProgressView()
                     .tint(.primary)
                 Text("loading".localized)
                     .font(.subheadline)
                     .foregroundStyle(AppColors.textSecondary)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, AppSpacing.xLarge)
+            .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+        } else if filteredSections.isEmpty, hasLoadError {
+            // A failed load is not an empty ledger; never claim "no activity"
+            // while an error banner is on screen.
+            VStack(spacing: AppSpacing.medium) {
+                Text("activity_load_failed".localized)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+
+                if let onRetry {
+                    Button("retry".localized, action: onRetry)
+                        .font(.headline)
+                        .foregroundStyle(AppColors.primary)
+                }
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, AppSpacing.xLarge)
@@ -344,7 +365,7 @@ struct ActivityExportToolbarButton: View {
                         .tint(.primary)
                 } else {
                     Image(systemName: "square.and.arrow.up")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(palette.textSecondary)
                 }
             }
@@ -424,7 +445,7 @@ private struct ActivityStatusBanner: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: systemImage)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.caption.weight(.semibold))
             Text(message)
                 .font(.footnote)
                 .fixedSize(horizontal: false, vertical: true)
@@ -501,7 +522,7 @@ private struct ActivityEmptyState: View {
     var body: some View {
         VStack(spacing: AppSpacing.large) {
             Image(systemName: "clock.arrow.circlepath")
-                .font(.system(size: 26, weight: .bold))
+                .font(.title.weight(.bold))
                 .foregroundStyle(AppColors.onPrimary)
                 .frame(width: 60, height: 60)
                 .background(AppColors.primary)

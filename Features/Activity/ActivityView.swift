@@ -80,6 +80,8 @@ struct ActivityView: View {
                         filteredSections: filteredSections,
                         isLoadingMore: viewModel.isLoadingMore,
                         showsEmptyState: viewModel.pendingCashPaymentRequests.isEmpty,
+                        hasLoadError: viewModel.errorMessage != nil,
+                        onRetry: { Task { await refreshActivities() } },
                         itemForObligation: { obligation in
                             viewModel.item(for: obligation.id)
                         },
