@@ -54,6 +54,7 @@ class GroupDetailViewModel: ObservableObject {
             return true
         } catch {
             isLoading = false
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
             return false
         }
     }

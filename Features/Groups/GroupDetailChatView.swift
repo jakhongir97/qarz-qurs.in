@@ -43,6 +43,15 @@ struct GroupDetailChatView: View {
     @State private var detailNavigationTarget: DetailNavigationTarget?
     @State private var didConsumeInitialPushRoute = false
     @State private var didCompleteInitialLoad = false
+    @State private var pendingDestructiveAction: GroupDestructiveAction?
+    @State private var actionFailureMessage: String?
+
+    enum GroupDestructiveAction: Identifiable {
+        case archive
+        case leave
+
+        var id: Self { self }
+    }
 
     private let chatBottomAnchorId = "group-chat-bottom-anchor"
 
@@ -80,8 +89,8 @@ struct GroupDetailChatView: View {
                 groupId: groupId,
                 groupViewModel: viewModel,
                 colorScheme: colorScheme,
-                archiveGroup: archiveGroupAndDismiss,
-                leaveGroup: leaveGroupAndDismiss
+                onArchiveGroup: { pendingDestructiveAction = .archive },
+                onLeaveGroup: { pendingDestructiveAction = .leave }
             )
         } contextCard: {
             GroupDetailChatContextHeaderCard(snapshot: groupContextSnapshot)
@@ -98,7 +107,9 @@ struct GroupDetailChatView: View {
                 bundlePresentation: bundlePresentation(for:),
                 targetedPayRequestForExpense: makeTargetedPayRequest(for:),
                 targetedPayRequestForDebt: makeTargetedPayRequest(for:),
-                refreshOnSuccess: refreshGroupDetailsNow
+                refreshOnSuccess: refreshGroupDetailsNow,
+                loadErrorMessage: viewModel.errorMessage,
+                onRetry: { Task { await refreshGroupDetailsNow() } }
             )
         } bottomBar: {
             GroupDetailChatActionBar(
@@ -137,6 +148,79 @@ struct GroupDetailChatView: View {
             handlePendingPushNavigation: handlePendingPushNavigation,
             refreshNow: refreshGroupDetailsNow
         )
+        .confirmationDialog(
+            destructiveDialogTitle,
+            isPresented: Binding(
+                get: { pendingDestructiveAction != nil },
+                set: { if !$0 { pendingDestructiveAction = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            if let action = pendingDestructiveAction {
+                Button(
+                    destructiveDialogActionTitle(for: action),
+                    role: .destructive
+                ) {
+                    Task { await performDestructiveAction(action) }
+                }
+            }
+            Button("cancel".localized, role: .cancel) {}
+        } message: {
+            if let action = pendingDestructiveAction {
+                Text(destructiveDialogMessage(for: action))
+            }
+        }
+        .alert(
+            "action_failed_title".localized,
+            isPresented: Binding(
+                get: { actionFailureMessage != nil },
+                set: { if !$0 { actionFailureMessage = nil } }
+            )
+        ) {
+            Button("ok".localized, role: .cancel) {}
+        } message: {
+            Text(actionFailureMessage ?? "")
+        }
+    }
+
+    private var destructiveDialogTitle: String {
+        switch pendingDestructiveAction {
+        case .archive: return "archive_group_confirm_title".localized
+        case .leave: return "leave_group_confirm_title".localized
+        case nil: return ""
+        }
+    }
+
+    private func destructiveDialogMessage(for action: GroupDestructiveAction) -> String {
+        switch action {
+        case .archive: return "archive_group_confirm_message".localized
+        case .leave: return "leave_group_confirm_message".localized
+        }
+    }
+
+    private func destructiveDialogActionTitle(for action: GroupDestructiveAction) -> String {
+        switch action {
+        case .archive: return "archive_group_confirm_action".localized
+        case .leave: return "leave_group_confirm_action".localized
+        }
+    }
+
+    private func performDestructiveAction(_ action: GroupDestructiveAction) async {
+        let succeeded: Bool
+        switch action {
+        case .archive:
+            succeeded = await viewModel.archiveGroup()
+        case .leave:
+            succeeded = await viewModel.leaveGroup()
+        }
+        if succeeded {
+            AppHaptics.success()
+            dismiss()
+        } else {
+            AppHaptics.error()
+            actionFailureMessage = viewModel.errorMessage
+                ?? ErrorMessageResolver.fallbackMessage
+        }
     }
 
     private var chatItems: [MoneyChatTimelineItem] {
@@ -376,18 +460,6 @@ struct GroupDetailChatView: View {
 
     private func makeTargetedPayRequest(for debt: Debt) -> MoneyChatTargetedPayRequest {
         MoneyChatPaymentSupport.targetedPayRequest(for: debt, defaultAmount: payableAmount(for: debt))
-    }
-
-    private func archiveGroupAndDismiss() async {
-        if await viewModel.archiveGroup() {
-            dismiss()
-        }
-    }
-
-    private func leaveGroupAndDismiss() async {
-        if await viewModel.leaveGroup() {
-            dismiss()
-        }
     }
 
     private func refreshGroupDetailsNow() async {

@@ -119,9 +119,7 @@ struct GroupProfileSnapshot {
             return "unknown".localized
         }
 
-        let formatter = DateFormatter()
-        formatter.dateFormat = "MMM d, yyyy"
-        return formatter.string(from: date)
+        return AppDateFormat.date(date)
     }
 }
 

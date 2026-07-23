@@ -4,8 +4,8 @@ struct GroupDetailChatToolbarMenu: View {
     let groupId: Int
     let groupViewModel: GroupDetailViewModel
     let colorScheme: ColorScheme
-    let archiveGroup: () async -> Void
-    let leaveGroup: () async -> Void
+    let onArchiveGroup: () -> Void
+    let onLeaveGroup: () -> Void
 
     var body: some View {
         Menu {
@@ -17,24 +17,16 @@ struct GroupDetailChatToolbarMenu: View {
                 Label("menu_add_members".localized, systemImage: "person.badge.plus")
             }
 
-            Button {
-                Task {
-                    await archiveGroup()
-                }
-            } label: {
+            Button(action: onArchiveGroup) {
                 Label("menu_archive_group".localized, systemImage: "archivebox")
             }
 
-            Button(role: .destructive) {
-                Task {
-                    await leaveGroup()
-                }
-            } label: {
+            Button(role: .destructive, action: onLeaveGroup) {
                 Label("menu_leave_group".localized, systemImage: "rectangle.portrait.and.arrow.right")
             }
         } label: {
             Image(systemName: "ellipsis")
-                .font(.system(size: 19, weight: .semibold))
+                .font(.title3.weight(.semibold))
                 .foregroundStyle(ChatPalette(colorScheme: colorScheme).textSecondary)
         }
     }
@@ -105,14 +97,26 @@ struct GroupDetailChatTimelineContent: View {
     let targetedPayRequestForExpense: (Expense) -> MoneyChatTargetedPayRequest
     let targetedPayRequestForDebt: (Debt) -> MoneyChatTargetedPayRequest
     let refreshOnSuccess: () async -> Void
+    var loadErrorMessage: String? = nil
+    var onRetry: (() -> Void)? = nil
 
     @ViewBuilder
     var body: some View {
         if chatItems.isEmpty {
-            MoneyChatEmptyState(
-                title: "label_no_activity".localized,
-                subtitle: "subtitle_no_activity".localized
-            )
+            if let loadErrorMessage {
+                // A failed load must not read as an empty group.
+                MoneyChatEmptyState(
+                    title: "chats_load_failed".localized,
+                    subtitle: loadErrorMessage,
+                    actionTitle: onRetry == nil ? nil : "retry".localized,
+                    action: onRetry
+                )
+            } else {
+                MoneyChatEmptyState(
+                    title: "label_no_activity".localized,
+                    subtitle: "subtitle_no_activity".localized
+                )
+            }
         } else {
             LazyVStack(spacing: 14) {
                 ForEach(Array(chatItems.enumerated()), id: \.offset) { _, item in

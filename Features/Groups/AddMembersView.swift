@@ -6,6 +6,7 @@ struct AddMembersView: View {
     @ObservedObject var groupViewModel: GroupDetailViewModel
     @StateObject private var usersViewModel = UsersViewModel()
     @Environment(\.dismiss) var dismiss
+    @State private var addFailureMessage: String?
     @Environment(\.colorScheme) private var colorScheme
     
     @State private var searchText = ""
@@ -39,7 +40,7 @@ struct AddMembersView: View {
                 VStack(spacing: 14) {
                     HStack(spacing: 10) {
                         Image(systemName: "magnifyingglass")
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(palette.textSecondary)
 
                         TextField(
@@ -47,7 +48,7 @@ struct AddMembersView: View {
                             text: $searchText,
                             prompt: Text("placeholder_search_members".localized).foregroundColor(palette.textSecondary)
                         )
-                        .font(.system(size: 16, weight: .medium))
+                        .font(.subheadline.weight(.medium))
                         .foregroundStyle(.primary)
 
                         if !searchText.isEmpty {
@@ -55,7 +56,7 @@ struct AddMembersView: View {
                                 searchText = ""
                             } label: {
                                 Image(systemName: "xmark.circle.fill")
-                                    .font(.system(size: 18, weight: .semibold))
+                                    .font(.headline.weight(.semibold))
                                     .foregroundStyle(palette.textSecondary)
                             }
                             .buttonStyle(.plain)
@@ -67,17 +68,17 @@ struct AddMembersView: View {
 
                     HStack(spacing: 8) {
                         Image(systemName: "person.3.fill")
-                            .font(.system(size: 12, weight: .bold))
+                            .font(.caption.weight(.bold))
                             .foregroundStyle(AppColors.primary)
 
                         Text(String(format: "label_already_in_group".localized, existingMemberIds.count))
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.caption.weight(.semibold))
                             .foregroundStyle(palette.textSecondary)
 
                         Spacer()
 
                         Text(String(format: "label_selected_count".localized, addableSelectedUserIds.count))
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.caption.weight(.bold))
                             .foregroundStyle(.primary)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
@@ -96,7 +97,7 @@ struct AddMembersView: View {
                             ProgressView()
                                 .tint(.primary)
                             Text("loading_users".localized)
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(.footnote.weight(.semibold))
                                 .foregroundStyle(.primary)
                         }
                         .padding(16)
@@ -105,13 +106,13 @@ struct AddMembersView: View {
                     } else if filteredUsers.isEmpty {
                         VStack(spacing: 10) {
                             Image(systemName: "person.2.slash")
-                                .font(.system(size: 22, weight: .bold))
+                                .font(.title2.weight(.bold))
                                 .foregroundStyle(palette.textSecondary)
                             Text("label_no_users_found".localized)
-                                .font(.system(size: 15, weight: .bold))
+                                .font(.subheadline.weight(.bold))
                                 .foregroundStyle(.primary)
                             Text(searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "subtitle_no_users".localized : "subtitle_try_search".localized)
-                                .font(.system(size: 12, weight: .medium))
+                                .font(.caption.weight(.medium))
                                 .foregroundStyle(palette.textSecondary)
                                 .multilineTextAlignment(.center)
                         }
@@ -155,8 +156,16 @@ struct AddMembersView: View {
                 Task {
                     let newUserIds = Array(addableSelectedUserIds)
                     if !newUserIds.isEmpty {
-                        _ = await groupViewModel.addMembers(userIds: newUserIds)
-                        dismiss()
+                        // Keep the sheet and its selections when the request
+                        // fails; a silent dismiss reads as success.
+                        if await groupViewModel.addMembers(userIds: newUserIds) {
+                            AppHaptics.success()
+                            dismiss()
+                        } else {
+                            AppHaptics.error()
+                            addFailureMessage = groupViewModel.errorMessage
+                                ?? ErrorMessageResolver.fallbackMessage
+                        }
                     }
                 }
             } label: {
@@ -165,11 +174,11 @@ struct AddMembersView: View {
                         ProgressView()
                     } else {
                         Image(systemName: "person.badge.plus")
-                            .font(.system(size: 14, weight: .bold))
+                            .font(.footnote.weight(.bold))
                         Text(addableSelectedUserIds.isEmpty
                              ? "button_select_members".localized
                              : String(format: "button_add_members_count".localized, addableSelectedUserIds.count))
-                            .font(.system(size: 15, weight: .bold))
+                            .font(.subheadline.weight(.bold))
                     }
                 }
             }
@@ -181,6 +190,17 @@ struct AddMembersView: View {
         }
         .navigationTitle("title_add_members".localized)
         .navigationBarTitleDisplayMode(.inline)
+        .alert(
+            "action_failed_title".localized,
+            isPresented: Binding(
+                get: { addFailureMessage != nil },
+                set: { if !$0 { addFailureMessage = nil } }
+            )
+        ) {
+            Button("ok".localized, role: .cancel) {}
+        } message: {
+            Text(addFailureMessage ?? "")
+        }
         .task {
             await usersViewModel.fetchUsers()
         }
@@ -213,16 +233,16 @@ struct MemberSelectRow: View {
                 .frame(width: 50, height: 50)
                 .overlay(
                     Text(initials)
-                        .font(.system(size: 18, weight: .bold))
+                        .font(.headline.weight(.bold))
                         .foregroundStyle(.primary)
                 )
             
             VStack(alignment: .leading, spacing: 2) {
                 Text(name)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.primary)
                 Text(handle)
-                    .font(.system(size: 14))
+                    .font(.footnote)
                     .foregroundStyle(palette.textSecondary)
             }
             
@@ -231,7 +251,7 @@ struct MemberSelectRow: View {
             if isAlreadyMember {
                 HStack(spacing: 6) {
                     Text("label_included".localized)
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.caption.weight(.bold))
                         .foregroundStyle(palette.textSecondary)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 5)
@@ -239,7 +259,7 @@ struct MemberSelectRow: View {
                         .clipShape(Capsule())
 
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 18, weight: .bold))
+                        .font(.headline.weight(.bold))
                         .foregroundStyle(palette.textSecondary)
                 }
             } else {
@@ -254,7 +274,7 @@ struct MemberSelectRow: View {
                             .frame(width: 24, height: 24)
 
                         Image(systemName: "checkmark")
-                            .font(.system(size: 12, weight: .bold))
+                            .font(.caption.weight(.bold))
                             .foregroundStyle(AppColors.onPrimary)
                     }
                 }

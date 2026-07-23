@@ -38,10 +38,10 @@ struct GroupDetailContent: View {
             if members.isEmpty {
                 VStack(spacing: AppSpacing.small) {
                     Image(systemName: "person.3")
-                        .font(.system(size: 20, weight: .semibold))
+                        .font(.title3.weight(.semibold))
                         .foregroundStyle(palette.textSecondary)
                     Text("label_no_members".localized)
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(.primary)
                 }
                 .frame(maxWidth: .infinity)
@@ -86,12 +86,12 @@ private struct GroupProfileStatusCard: View {
                     .tint(tint)
             } else {
                 Image(systemName: icon)
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.footnote.weight(.bold))
                     .foregroundStyle(tint)
             }
 
             Text(message)
-                .font(.system(size: 13, weight: .medium))
+                .font(.footnote.weight(.medium))
                 .foregroundStyle(.primary)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -239,7 +239,7 @@ private struct GroupProfileMemberRow: View {
                 .frame(width: AppIconSize.medium, height: AppIconSize.medium)
                 .overlay(
                     Text(presentation.initials)
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.footnote.weight(.bold))
                         .foregroundStyle(.primary)
                 )
 
