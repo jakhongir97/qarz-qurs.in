@@ -18,8 +18,10 @@ struct HomeView: View {
     private let shouldAutoLoadData: Bool
     private let debugSeed: DebugSeed?
     private var totalBalanceText: String {
+        // The polarity pill ("You owe" / "You are owed") carries the sign;
+        // a signed amount beneath it reads as a double negative.
         MoneyCodec.currencyString(
-            fromMinorUnits: viewModel.stats.totalBalanceDisplayMinorUnits,
+            fromMinorUnits: abs(viewModel.stats.totalBalanceDisplayMinorUnits),
             code: viewModel.stats.totalBalanceCurrencyCode
         )
     }

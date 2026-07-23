@@ -8,7 +8,7 @@ struct BalanceEmptyStateCard: View {
     var body: some View {
         VStack(spacing: AppSpacing.large) {
             Image(systemName: icon)
-                .font(.system(size: 26, weight: .bold))
+                .font(.title.weight(.bold))
                 .foregroundStyle(AppColors.onPrimary)
                 .frame(width: AppIconSize.large, height: AppIconSize.large)
                 .background(AppColors.primary)
