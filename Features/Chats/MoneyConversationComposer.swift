@@ -3,6 +3,8 @@ import SwiftUI
 struct MoneyChatEmptyState: View {
     let title: String
     let subtitle: String
+    var actionTitle: String? = nil
+    var action: (() -> Void)? = nil
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -13,18 +15,25 @@ struct MoneyChatEmptyState: View {
                     .fill(palette.surfaceAlt)
                     .frame(width: 58, height: 58)
                 Image(systemName: "bubble.left.and.bubble.right.fill")
-                    .font(.system(size: 20, weight: .bold))
+                    .font(.title3.weight(.bold))
                     .foregroundStyle(.primary)
             }
 
             Text(title)
-                .font(.system(size: 18, weight: .bold))
+                .font(.headline.weight(.bold))
                 .foregroundStyle(.primary)
 
             Text(subtitle)
-                .font(.system(size: 13, weight: .medium))
+                .font(.footnote.weight(.medium))
                 .foregroundStyle(palette.textSecondary)
                 .multilineTextAlignment(.center)
+
+            if let actionTitle, let action {
+                Button(actionTitle, action: action)
+                    .font(.headline)
+                    .foregroundStyle(AppColors.primary)
+                    .padding(.top, 4)
+            }
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 18)

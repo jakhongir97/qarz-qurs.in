@@ -87,6 +87,8 @@ struct ChatsView: View {
                         emptyButtonTitle: "start_chat_button".localized,
                         items: conversationItems,
                         isLoading: pairsViewModel.isLoading || groupsViewModel.isLoading,
+                        hasLoadError: !chatErrorMessages.isEmpty,
+                        onRetry: { Task { await refreshAllChats() } },
                         emptyAction: presentContacts
                     )
                 }

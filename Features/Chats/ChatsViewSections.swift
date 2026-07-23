@@ -9,6 +9,8 @@ struct ChatsConversationSection: View {
     let emptyButtonTitle: String
     let items: [ChatsConversationRowItem]
     let isLoading: Bool
+    var hasLoadError: Bool = false
+    var onRetry: (() -> Void)? = nil
     let emptyAction: () -> Void
 
     var body: some View {
@@ -23,6 +25,23 @@ struct ChatsConversationSection: View {
                 ChatsLoadingRow(title: loadingTitle)
                     .padding(AppSpacing.large)
                     .appSurface(cornerRadius: AppRadius.medium, shadow: .subtle)
+            } else if items.isEmpty, hasLoadError {
+                // Never promise "no chats yet" beneath an error banner — a
+                // failed load is unknown state, and it must offer retry.
+                VStack(alignment: .leading, spacing: AppSpacing.medium) {
+                    Text("chats_load_failed".localized)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+
+                    if let onRetry {
+                        Button("retry".localized, action: onRetry)
+                            .font(.headline)
+                            .foregroundStyle(AppColors.primary)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(AppSpacing.large)
+                .appSurface(cornerRadius: AppRadius.medium, shadow: .subtle)
             } else if items.isEmpty {
                 ChatsEmptyRow(
                     title: emptyTitle,
@@ -109,7 +128,7 @@ private struct ChatsConversationRow: View {
                 }
                 .overlay(alignment: .bottomTrailing) {
                     Image(systemName: item.typeIcon)
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.caption2.weight(.bold))
                         .foregroundStyle(AppColors.onPrimary)
                         .frame(width: 22, height: 22)
                         .background(AppColors.primary, in: Circle())
@@ -158,9 +177,11 @@ private struct ChatsEmptyRow: View {
                     .foregroundStyle(.secondary)
             }
 
-            Button(buttonTitle, systemImage: "plus", action: action)
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
+            Button(action: action) {
+                Label(buttonTitle, systemImage: "plus")
+                    .font(.headline)
+            }
+            .buttonStyle(.appPrimary())
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, AppSpacing.small)

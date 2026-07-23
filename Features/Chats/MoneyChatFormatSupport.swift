@@ -103,9 +103,7 @@ enum MoneyChatFormatSupport {
         let calendar = Calendar.current
         if calendar.isDateInToday(date) { return todayLocalizationKey.localized }
         if calendar.isDateInYesterday(date) { return yesterdayLocalizationKey.localized }
-        let formatter = DateFormatter()
-        formatter.dateFormat = "MMM d"
-        return formatter.string(from: date)
+        return AppDateFormat.day(date)
     }
 
     static func sortedByCreatedAtAscending<Item>(

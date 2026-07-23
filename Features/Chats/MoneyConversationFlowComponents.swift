@@ -75,18 +75,18 @@ struct MoneyConversationListRow: View {
                             .stroke(typeColor.opacity(0.26), lineWidth: 1)
                     )
                 Text(avatar)
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.footnote.weight(.bold))
                     .foregroundStyle(typeColor)
             }
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
 
                 Text(subtitle)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.caption.weight(.medium))
                     .foregroundStyle(subtitleColor)
                     .lineLimit(2)
             }
@@ -94,7 +94,7 @@ struct MoneyConversationListRow: View {
             Spacer()
 
             Label(typeLabel, systemImage: typeIcon)
-                .font(.system(size: 11, weight: .semibold))
+                .font(.caption.weight(.semibold))
                 .foregroundStyle(typeColor)
                 .labelStyle(.titleAndIcon)
                 .padding(.horizontal, 8)
@@ -125,18 +125,18 @@ struct MoneyTagSelectionRow: View {
                     .frame(width: 34, height: 34)
                     .overlay(
                         Image(systemName: isSelected ? "checkmark" : "plus")
-                            .font(.system(size: 12, weight: .bold))
+                            .font(.caption.weight(.bold))
                             .foregroundStyle(isSelected ? AppColors.primary : .primary)
                     )
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                     if let subtitle {
                         Text(subtitle)
-                            .font(.system(size: 11, weight: .medium))
+                            .font(.caption.weight(.medium))
                             .foregroundStyle(palette.textSecondary)
                     }
                 }

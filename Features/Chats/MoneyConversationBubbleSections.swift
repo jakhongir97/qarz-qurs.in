@@ -67,7 +67,7 @@ struct MoneyChatBubbleAvatar: View {
             senderLabel: senderLabel,
             isOutgoing: isOutgoing
         ))
-        .font(.system(size: 10, weight: .bold))
+        .font(.caption2.weight(.bold))
         .foregroundStyle(colors.contentPrimary)
         .frame(width: 28, height: 28)
         .background(
@@ -236,7 +236,7 @@ private struct MoneyChatBubbleParticipantChip: View {
     var body: some View {
         HStack(spacing: 5) {
             Text(MoneyChatBubbleSupport.initials(from: participant.name))
-                .font(.system(size: 8, weight: .bold))
+                .font(.caption2.weight(.bold))
                 .foregroundStyle(colors.contentPrimary)
                 .frame(width: 15, height: 15)
                 .background(
@@ -269,7 +269,7 @@ private struct MoneyChatBubbleCompactParticipantsRow: View {
 
             if layout.hiddenCount > 0 {
                 Text("+\(layout.hiddenCount)")
-                    .font(.system(size: 9, weight: .bold))
+                    .font(.caption2.weight(.bold))
                     .foregroundStyle(colors.contentPrimary.opacity(0.86))
                     .padding(.horizontal, 7)
                     .padding(.vertical, 4)
@@ -295,7 +295,7 @@ private struct MoneyChatBubbleCompactParticipantCircle: View {
 
     var body: some View {
         Text(MoneyChatBubbleSupport.initials(from: participant.name))
-            .font(.system(size: 10, weight: .bold))
+            .font(.caption2.weight(.bold))
             .foregroundStyle(colors.contentPrimary)
             .frame(width: 24, height: 24)
             .background(

@@ -84,7 +84,7 @@ struct MoneyChatScreenScaffold<Trailing: View, Context: View, Content: View, Bot
             ToolbarItem(placement: .navigationBarLeading) {
                 Button(action: onBack) {
                     Image(systemName: "chevron.left")
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(palette.textSecondary)
                 }
                 .accessibilityLabel("back".localized)
@@ -92,7 +92,7 @@ struct MoneyChatScreenScaffold<Trailing: View, Context: View, Content: View, Bot
 
             ToolbarItem(placement: .principal) {
                 Text(title)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.primary)
             }
 
