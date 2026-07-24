@@ -5,9 +5,6 @@ struct PairUserInfoView: View {
     let currentUserId: Int?
     let displayCurrencyCode: String?
     @StateObject private var usersViewModel = UsersViewModel()
-    @Environment(\.colorScheme) private var colorScheme
-
-    private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
 
     private var otherUserId: Int? {
         if let id = pair?.other?.id {
@@ -71,17 +68,6 @@ struct PairUserInfoView: View {
 
     private var statusText: String {
         resolvedUser?.status?.title ?? "unknown".localized
-    }
-
-    private var initials: String {
-        let words = otherUserName.split(separator: " ")
-        if let first = words.first?.first {
-            if words.count > 1, let second = words.last?.first {
-                return "\(first)\(second)".uppercased()
-            }
-            return String(first).uppercased()
-        }
-        return "?"
     }
 
     private var owesMinor: Int {
@@ -179,14 +165,7 @@ struct PairUserInfoView: View {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 16) {
                     VStack(spacing: 10) {
-                        Circle()
-                            .fill(palette.surfaceAlt)
-                            .frame(width: 84, height: 84)
-                            .overlay(
-                                Text(initials)
-                                    .font(.title.weight(.bold))
-                                    .foregroundStyle(.primary)
-                            )
+                        AppAvatar(name: otherUserName, size: 84)
 
                         Text(otherUserName)
                             .font(.title2.weight(.bold))

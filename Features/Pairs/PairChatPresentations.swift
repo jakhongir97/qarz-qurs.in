@@ -3,6 +3,7 @@ import SwiftUI
 private struct PairChatPresentationModifier: ViewModifier {
     let pairId: Int
     let scopeContext: ScopeContext
+    let counterpartyName: String?
     let defaultPayAmount: Int
     let debtsViewModel: DebtsViewModel
     let expensesViewModel: ExpensesViewModel
@@ -39,7 +40,10 @@ private struct PairChatPresentationModifier: ViewModifier {
                 CreatePairExpenseView(viewModel: expensesViewModel)
             }
             .sheet(isPresented: $showCreateDebtSheet, onDismiss: scheduleRefresh) {
-                CreatePairDebtView(viewModel: debtsViewModel)
+                CreatePairDebtView(
+                    viewModel: debtsViewModel,
+                    counterpartyName: counterpartyName
+                )
             }
             .sheet(isPresented: $showBorrowRequestSheet, onDismiss: scheduleRefresh) {
                 PairBorrowRequestSheet(viewModel: pairDetailViewModel)
@@ -207,9 +211,7 @@ private struct PairConsolidationSheet: View {
                     }
 
                     if let error = viewModel.errorMessage {
-                        Text(error)
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(AppColors.error)
+                        AppErrorBanner(message: error)
                     }
                 }
                 .padding(20)
@@ -623,6 +625,7 @@ extension View {
     func pairChatPresentations(
         pairId: Int,
         scopeContext: ScopeContext,
+        counterpartyName: String?,
         defaultPayAmount: Int,
         debtsViewModel: DebtsViewModel,
         expensesViewModel: ExpensesViewModel,
@@ -642,6 +645,7 @@ extension View {
             PairChatPresentationModifier(
                 pairId: pairId,
                 scopeContext: scopeContext,
+                counterpartyName: counterpartyName,
                 defaultPayAmount: defaultPayAmount,
                 debtsViewModel: debtsViewModel,
                 expensesViewModel: expensesViewModel,

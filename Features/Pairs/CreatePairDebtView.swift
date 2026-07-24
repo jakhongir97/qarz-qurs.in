@@ -2,6 +2,8 @@ import SwiftUI
 
 struct CreatePairDebtView: View {
     @ObservedObject var viewModel: DebtsViewModel
+    /// Name of the pair partner — the lender who must accept this debt.
+    var counterpartyName: String? = nil
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage(AppPreferenceKey.preferredPayCurrencyCode)
@@ -12,8 +14,21 @@ struct CreatePairDebtView: View {
     @State private var draft = CreatePairDebtDraft()
     @State private var showDiscardDialog = false
     @State private var showsOptions = false
+    @State private var createdDebtId: Int?
+    @State private var showApprovalPrompt = false
+    @State private var finalizeFailureMessage: String?
 
     private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
+
+    // The two-sided contract — the partner must accept before the debt is
+    // real — is stated in words before submit, not discovered later in chat.
+    private var acceptanceFootnote: String {
+        let name = counterpartyName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !name.isEmpty {
+            return String(format: "debt_must_accept_named".localized, name)
+        }
+        return "debt_must_accept_partner".localized
+    }
 
     private var isFormValid: Bool {
         draft.isFormValid
@@ -109,12 +124,7 @@ struct CreatePairDebtView: View {
                         .appSurface(cornerRadius: AppRadius.xLarge, shadow: .raised)
 
                         if let error = viewModel.errorMessage, !error.isEmpty {
-                            Text(error)
-                                .font(.subheadline)
-                                .foregroundStyle(AppColors.error)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(AppSpacing.medium)
-                                .appSurface(cornerRadius: AppRadius.small, shadow: .subtle)
+                            AppErrorBanner(message: error)
                         }
                     }
                     .padding(.horizontal, AppSpacing.large)
@@ -135,6 +145,12 @@ struct CreatePairDebtView: View {
                     }
 
                     submitButton
+
+                    Text(acceptanceFootnote)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
                 }
                 .padding(.horizontal, AppSpacing.large)
                 .padding(.vertical, AppSpacing.small)
@@ -168,27 +184,46 @@ struct CreatePairDebtView: View {
         }
         // A dirty form may only leave through Cancel, which routes into the
         // discard-changes dialog; swipe-down must not silently destroy input.
-        .interactiveDismissDisabled(viewModel.isLoading || hasUnsavedChanges)
+        .interactiveDismissDisabled(
+            viewModel.isLoading || (createdDebtId == nil && hasUnsavedChanges)
+        )
+        // Creating only saves a draft; without this prompt the partner is never
+        // asked and the user leaves believing the debt was already sent.
+        .alert(
+            "debt_created_draft_title".localized,
+            isPresented: $showApprovalPrompt
+        ) {
+            Button("debt_send_for_approval".localized) {
+                sendForApproval()
+            }
+            Button("debt_keep_as_draft".localized, role: .cancel) {
+                dismiss()
+            }
+        } message: {
+            Text(acceptanceFootnote + "\n" + "debt_send_now_question".localized)
+        }
+        .alert(
+            "action_failed_title".localized,
+            isPresented: Binding(
+                get: { finalizeFailureMessage != nil },
+                set: { if !$0 { finalizeFailureMessage = nil } }
+            )
+        ) {
+            // The debt itself was created; only sending failed, so leaving the
+            // sheet is safe — the draft stays available in the chat.
+            Button("ok".localized, role: .cancel) { dismiss() }
+        } message: {
+            Text(
+                [finalizeFailureMessage, "debt_draft_kept_note".localized]
+                    .compactMap { $0 }
+                    .joined(separator: "\n")
+            )
+        }
     }
 
     private var submitButton: some View {
         Button {
-            Task {
-                guard let submission = draft.submission() else {
-                    return
-                }
-
-                if await viewModel.createPairDebt(
-                    title: submission.title,
-                    amount: submission.amount,
-                    mode: submission.mode,
-                    currencyCode: submission.currencyCode,
-                    period: submission.period,
-                    dueDate: submission.dueDate
-                ) {
-                    dismiss()
-                }
-            }
+            Task { await submitDebt() }
         } label: {
             HStack(spacing: 8) {
                 if viewModel.isLoading {
@@ -206,7 +241,53 @@ struct CreatePairDebtView: View {
             }
         }
         .buttonStyle(.appPrimary(isLoading: viewModel.isLoading))
-        .disabled(!isFormValid || viewModel.isLoading)
+        .disabled(!isFormValid || viewModel.isLoading || createdDebtId != nil)
+    }
+
+    private func submitDebt() async {
+        guard createdDebtId == nil, let submission = draft.submission() else {
+            return
+        }
+
+        let created = await viewModel.createPairDebt(
+            title: submission.title,
+            amount: submission.amount,
+            mode: submission.mode,
+            currencyCode: submission.currencyCode,
+            period: submission.period,
+            dueDate: submission.dueDate
+        )
+
+        guard created else {
+            AppHaptics.error()
+            return
+        }
+
+        AppHaptics.success()
+        // createPairDebt inserts the freshly created debt at the front of the list.
+        if let debtId = viewModel.debts.first?.id {
+            createdDebtId = debtId
+            showApprovalPrompt = true
+        } else {
+            dismiss()
+        }
+    }
+
+    private func sendForApproval() {
+        guard let debtId = createdDebtId else {
+            dismiss()
+            return
+        }
+        Task {
+            if await viewModel.finalizeDebt(debtId: debtId) {
+                AppHaptics.success()
+                dismiss()
+            } else {
+                AppHaptics.error()
+                finalizeFailureMessage = viewModel.errorMessage
+                    ?? ErrorMessageResolver.fallbackMessage
+            }
+        }
     }
 
     private var disabledReason: String? {
@@ -249,7 +330,7 @@ struct CreatePairDebtView: View {
 
     private func handleDismiss() {
         guard !viewModel.isLoading else { return }
-        if hasUnsavedChanges {
+        if createdDebtId == nil, hasUnsavedChanges {
             showDiscardDialog = true
         } else {
             dismiss()

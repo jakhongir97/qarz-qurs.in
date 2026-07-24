@@ -70,6 +70,14 @@ struct PairChatView: View {
         appState.currentUser?.id
     }
 
+    /// The partner's real name, or nil while the pair is still loading — the
+    /// create-debt sheet names whoever must accept the debt.
+    private var counterpartyName: String? {
+        guard viewModel.pair != nil else { return nil }
+        let name = titleText.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? nil : name
+    }
+
     private var scopeContext: ScopeContext {
         .pair(pairId)
     }
@@ -139,6 +147,7 @@ struct PairChatView: View {
         .pairChatPresentations(
             pairId: pairId,
             scopeContext: scopeContext,
+            counterpartyName: counterpartyName,
             defaultPayAmount: max(-pairNetAmount, 0),
             debtsViewModel: debtsViewModel,
             expensesViewModel: expensesViewModel,
