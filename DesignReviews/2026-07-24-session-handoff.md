@@ -13,8 +13,11 @@ Paste-ready context for the next working session on Qarz-Qurs design work.
   (iPhone 17 Pro `E61381E0-07B5-4D1E-8C96-F8F6878DE11A`, `-derivedDataPath build/audit-derived`).
 - **Audit report**: `DesignReviews/2026-07-24-apple-designer-ui-ux-audit.md` — two remediation
   logs at the top, all 566 findings stamped in Appendix A.
-- Machine-readable: `DesignScreenshots/2026-07-24-audit-findings.json` (carries
-  `measuredStatus` / `measuredNote` / `fixEffort` / `fixHint` per finding).
+- Machine-readable: `DesignReviews/2026-07-24-audit-findings.json` — carries `measuredStatus`,
+  `measuredNote`, `fixEffort` and `fixHint` per finding. It lives here rather than under
+  `DesignScreenshots/` because that whole directory is git-ignored.
+- Screenshot catalogs (git-ignored, regenerate as needed):
+  `DesignScreenshots/2026-07-24-final-light` / `-dark`, 97 states each.
 
 ## The ledger — all 566 findings now carry a verified stamp
 
