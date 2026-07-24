@@ -160,7 +160,11 @@ enum PayFlowComponentSupport {
             )
         }
 
-        if let fxRate = normalizedNonEmpty(preview.fxRate) {
+        if let fxRate = fxRateDisplayValue(
+            rate: preview.fxRate,
+            sourceCurrencyCode: preview.sourceCurrencyCode,
+            payCurrencyCode: preview.payCurrencyCode
+        ) {
             summaryRows.append(
                 PayFlowLabelValueRow(
                     id: "fx_rate",
@@ -260,6 +264,48 @@ enum PayFlowComponentSupport {
             )
         }
     }
+
+    /// A rate is a relationship between two currencies, so it renders as the
+    /// pair it is — "1 USD = 12 850 UZS" — never as the bare server decimal
+    /// ("12850.000000000000"), which reads like an amount and says nothing
+    /// about which way the conversion points. Grouping and the decimal mark
+    /// follow the same money grammar as every other figure on the screen.
+    static func fxRateDisplayValue(
+        rate: String?,
+        sourceCurrencyCode: String?,
+        payCurrencyCode: String?
+    ) -> String? {
+        // Without both currencies the number is unreadable, and a
+        // same-currency rate of 1 is pure noise.
+        guard let rawRate = nonEmpty(rate),
+              let source = MoneyCodec.normalizedCurrencyCode(sourceCurrencyCode),
+              let pay = MoneyCodec.normalizedCurrencyCode(payCurrencyCode),
+              source != pay else {
+            return nil
+        }
+
+        guard let decimal = Decimal(string: rawRate, locale: wireLocale) else {
+            return "1 \(source) = \(rawRate) \(pay)"
+        }
+
+        let rateText = fxRateFormatter.string(from: decimal as NSDecimalNumber) ?? rawRate
+        return "1 \(source) = \(rateText) \(pay)"
+    }
+
+    private static let wireLocale = Locale(identifier: "en_US_POSIX")
+
+    /// Space grouping like `MoneyCodec.currencyString`, and at most the six
+    /// decimals the backend itself keeps — enough for an inverse quote
+    /// ("1 UZS = 0,000078 USD") without inventing precision.
+    private static let fxRateFormatter: NumberFormatter = {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.usesGroupingSeparator = true
+        formatter.groupingSeparator = " "
+        formatter.minimumFractionDigits = 0
+        formatter.maximumFractionDigits = 6
+        return formatter
+    }()
 
     private static func normalizedNonEmpty(_ value: String?) -> String? {
         guard let value else { return nil }

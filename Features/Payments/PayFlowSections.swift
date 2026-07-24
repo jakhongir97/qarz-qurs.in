@@ -77,7 +77,10 @@ struct PayFlowScreen: View {
                         }
 
                         if let error = visibleErrorMessage {
-                            PayFlowInlineErrorCard(colorScheme: colorScheme, message: error)
+                            // No in-banner Retry here: the bottom bar's primary
+                            // action is the retry, and a second button would
+                            // leave "which one re-runs the payment?" ambiguous.
+                            AppErrorBanner(message: error)
                         }
                     }
                     .padding(.horizontal, AppSpacing.xLarge)
@@ -122,34 +125,6 @@ struct PayFlowScreen: View {
         .interactiveDismissDisabled(
             viewModel.isLoading || (viewModel.execution?.cashPaymentRequests?.isEmpty == false)
         )
-    }
-}
-
-/// Errors share the designed-card grammar (icon on a real surface, aligned to
-/// the content column) instead of a naked red line floating on the
-/// background. Red stays reserved for the icon; the message reads in primary.
-private struct PayFlowInlineErrorCard: View {
-    let colorScheme: ColorScheme
-    let message: String
-
-    var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-
-        HStack(alignment: .firstTextBaseline, spacing: AppSpacing.medium) {
-            Image(systemName: "exclamationmark.circle.fill")
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(AppColors.error)
-                .accessibilityHidden(true)
-
-            Text(message)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.primary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Spacer(minLength: 8)
-        }
-        .padding(AppSpacing.large)
-        .appSurface(cornerRadius: AppRadius.medium, shadow: .none, fill: palette.surfaceAlt)
     }
 }
 
