@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct ContactsSyncReminderSection: View {
     let palette: ChatPalette
@@ -49,6 +50,8 @@ struct ContactsFriendsSection: View {
     let isCreatingPair: Bool
     let onSync: () -> Void
     let onSelectContact: (Contact) -> Void
+    var loadError: String? = nil
+    var onRetry: () -> Void = {}
 
     var body: some View {
         Section("section_friends".localized) {
@@ -80,6 +83,26 @@ struct ContactsFriendsSection: View {
                     Text("loading_contacts".localized)
                         .foregroundStyle(.secondary)
                 }
+            } else if let loadError, !loadError.isEmpty {
+                // A load failure must replace the neutral empty state — never
+                // tell the user "you have no contacts" when the truth is
+                // "loading failed". Contacts that did load stay visible below.
+                ContactsLoadErrorRow(
+                    message: loadError,
+                    // The permissions failure is the one recoverable outside
+                    // the app; it carries this exact localized message.
+                    showsOpenSettings: loadError == "error_contacts_access".localized,
+                    onRetry: onRetry
+                )
+
+                ForEach(contacts) { contact in
+                    Button {
+                        onSelectContact(contact)
+                    } label: {
+                        ContactSettingsRow(contact: contact, isLoading: isCreatingPair)
+                    }
+                    .disabled(isCreatingPair)
+                }
             } else if contacts.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("no_contacts_title".localized)
@@ -101,6 +124,62 @@ struct ContactsFriendsSection: View {
                 }
             }
         }
+    }
+}
+
+struct ContactsLoadErrorRow: View {
+    let message: String
+    let showsOpenSettings: Bool
+    let onRetry: () -> Void
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.medium) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(AppColors.error)
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("contacts_load_failed_title".localized)
+                        .font(.body)
+                        .foregroundStyle(.primary)
+
+                    Text(message)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            HStack(spacing: AppSpacing.medium) {
+                Button(action: onRetry) {
+                    Text("retry".localized)
+                        .font(.footnote.weight(.bold))
+                        .foregroundStyle(AppColors.onPrimary)
+                        .padding(.horizontal, AppSpacing.large)
+                        .frame(height: 40)
+                        .background(AppColors.primary)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+                .buttonStyle(.borderless)
+
+                if showsOpenSettings {
+                    Button {
+                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                            openURL(url)
+                        }
+                    } label: {
+                        Text("action_open_settings".localized)
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .frame(height: 40)
+                    }
+                    .buttonStyle(.borderless)
+                }
+            }
+        }
+        .padding(.vertical, 4)
     }
 }
 
@@ -171,6 +250,7 @@ struct InviteContactSheetView: View {
     @Binding var invitePhone: String
     let inviteLink: String?
     var errorMessage: String? = nil
+    var isSubmitting: Bool = false
     let autoFocus: Bool
     let palette: ChatPalette
     let colorScheme: ColorScheme
@@ -218,16 +298,20 @@ struct InviteContactSheetView: View {
             .navigationTitle("title_invite_friend".localized)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                // One dominant surface per sheet: the confirming action is the
+                // inverse pill pinned below; Close stays a quiet text button.
                 ToolbarItem(placement: .cancellationAction) {
                     Button("close".localized, action: onClose)
+                        .tint(AppColors.textSecondary)
                 }
-
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("button_get_link".localized) {
-                        Task { await onSubmit() }
-                    }
-                    .disabled(invitePhone.isEmpty)
-                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                SheetPrimaryActionButton(
+                    title: "button_get_link".localized,
+                    isSubmitting: isSubmitting,
+                    isDisabled: invitePhone.isEmpty,
+                    action: { Task { await onSubmit() } }
+                )
             }
             .dismissKeyboardOnTap()
             .onAppear {
@@ -278,22 +362,20 @@ struct AcceptInviteSheetView: View {
             .navigationTitle("title_accept_invite".localized)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                // One dominant surface per sheet: the confirming action is the
+                // inverse pill pinned below; Close stays a quiet text button.
                 ToolbarItem(placement: .cancellationAction) {
                     Button("close".localized, action: onClose)
+                        .tint(AppColors.textSecondary)
                 }
-
-                ToolbarItem(placement: .confirmationAction) {
-                    Button {
-                        Task { await onSubmit() }
-                    } label: {
-                        if isSubmitting {
-                            ProgressView()
-                        } else {
-                            Text("button_accept".localized)
-                        }
-                    }
-                    .disabled(inviteToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSubmitting)
-                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                SheetPrimaryActionButton(
+                    title: "button_accept".localized,
+                    isSubmitting: isSubmitting,
+                    isDisabled: inviteToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                    action: { Task { await onSubmit() } }
+                )
             }
             .dismissKeyboardOnTap()
             .onAppear {
@@ -303,6 +385,39 @@ struct AcceptInviteSheetView: View {
                 }
             }
         }
+    }
+}
+
+/// The single hero surface of a sheet: an inverse near-black pill (white in
+/// dark mode) pinned above the keyboard/home indicator, with a spinner while
+/// the action is in flight.
+struct SheetPrimaryActionButton: View {
+    let title: String
+    let isSubmitting: Bool
+    let isDisabled: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                if isSubmitting {
+                    ProgressView()
+                        .tint(AppColors.onPrimary)
+                } else {
+                    Text(title)
+                        .font(.headline)
+                }
+            }
+            .foregroundStyle(AppColors.onPrimary)
+            .frame(maxWidth: .infinity)
+            .frame(minHeight: 50)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(AppColors.primary)
+        .disabled(isDisabled || isSubmitting)
+        .accessibilityLabel(title)
+        .padding(AppSpacing.large)
+        .background(.bar)
     }
 }
 

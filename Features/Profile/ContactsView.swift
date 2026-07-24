@@ -7,7 +7,7 @@ struct ContactsView: View {
     }
 
     struct DebugSeed {
-        struct StatusBanner {
+        struct StatusBanner: Equatable {
             enum Tone {
                 case success
                 case failure
@@ -72,6 +72,11 @@ struct ContactsView: View {
     @State private var inviteToken = ""
     @State private var acceptInviteError: String?
     @State private var isAcceptingInvite = false
+    @State private var isInvitingContact = false
+    // Load/sync failures render inside the Friends card in place of the empty
+    // state; kept separate from viewModel.errorMessage so invite failures
+    // (surfaced inside their sheet) never leak into the Friends card.
+    @State private var loadErrorMessage: String?
     @State private var statusBanner: DebugSeed.StatusBanner?
     @State private var showPairChat = false
     @State private var selectedPairId: Int?
@@ -120,6 +125,9 @@ struct ContactsView: View {
         _inviteToken = State(initialValue: debugSeed?.inviteToken ?? "")
         _isAcceptingInvite = State(initialValue: debugSeed?.isAcceptingInvite ?? false)
         _statusBanner = State(initialValue: debugSeed?.statusBanner)
+        // Debug fixtures seed a load failure through the view model before
+        // the view exists; production paths start from a fresh view model.
+        _loadErrorMessage = State(initialValue: viewModel.errorMessage)
         self.shouldAutoFetch = shouldAutoFetch
         self.debugAutoFocusField = debugSeed?.autoFocusField
     }
@@ -143,7 +151,9 @@ struct ContactsView: View {
                 onSync: triggerSyncContacts,
                 onSelectContact: { contact in
                     openPairChat(for: contact)
-                }
+                },
+                loadError: loadErrorMessage,
+                onRetry: retryLoadContacts
             )
 
             ContactsInvitesSection(
@@ -151,14 +161,8 @@ struct ContactsView: View {
                 onAcceptInvite: presentAcceptInviteSheet
             )
 
-            if let errorMessage = viewModel.errorMessage, !errorMessage.isEmpty {
-                ContactsStatusSection(
-                    icon: "exclamationmark.triangle.fill",
-                    text: errorMessage,
-                    tint: AppColors.error
-                )
-            }
-
+            // Load failures render inside the Friends card above; the bottom
+            // slot is reserved for transient status toasts only.
             if let syncStatusMessage = viewModel.syncStatusMessage, !syncStatusMessage.isEmpty {
                 ContactsStatusSection(
                     icon: "checkmark.circle.fill",
@@ -186,21 +190,37 @@ struct ContactsView: View {
         .task {
             await fetchContactsIfNeeded()
         }
+        // Success confirmations are transient toasts; failures stay until acted on.
+        .task(id: statusBanner) {
+            guard statusBanner?.tone == .success else { return }
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            guard !Task.isCancelled else { return }
+            statusBanner = nil
+        }
+        .task(id: viewModel.syncStatusMessage) {
+            guard let message = viewModel.syncStatusMessage, !message.isEmpty else { return }
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            guard !Task.isCancelled else { return }
+            viewModel.syncStatusMessage = nil
+        }
         .sheet(isPresented: $showInviteSheet) {
             InviteContactSheetView(
                 invitePhone: $invitePhone,
                 inviteLink: viewModel.inviteLink,
                 errorMessage: viewModel.errorMessage,
+                isSubmitting: isInvitingContact,
                 autoFocus: debugAutoFocusField == .invitePhone,
                 palette: palette,
                 colorScheme: colorScheme,
                 onClose: { showInviteSheet = false },
                 onSubmit: {
+                    isInvitingContact = true
                     if await viewModel.inviteContact(phone: invitePhone) {
                         AppHaptics.success()
                     } else {
                         AppHaptics.error()
                     }
+                    isInvitingContact = false
                 }
             )
         }
@@ -241,8 +261,19 @@ struct ContactsView: View {
         guard shouldAutoFetch else { return }
         appState.refreshContactsSyncReminder()
         await viewModel.fetchContacts()
+        loadErrorMessage = viewModel.errorMessage
         if !viewModel.contacts.isEmpty {
             appState.setContactsSyncStatus(synced: true)
+        }
+    }
+
+    private func retryLoadContacts() {
+        Task {
+            await viewModel.fetchContacts()
+            loadErrorMessage = viewModel.errorMessage
+            if !viewModel.contacts.isEmpty {
+                appState.setContactsSyncStatus(synced: true)
+            }
         }
     }
 
@@ -292,6 +323,7 @@ struct ContactsView: View {
             inviteToken = ""
             showAcceptInviteSheet = false
             await viewModel.fetchContacts()
+            loadErrorMessage = viewModel.errorMessage
 
             if let context = outcome.context {
                 switch context {
@@ -312,6 +344,7 @@ struct ContactsView: View {
 
     private func syncContacts() async {
         let success = await viewModel.syncDeviceContacts()
+        loadErrorMessage = viewModel.errorMessage
         if success {
             appState.setContactsSyncStatus(synced: true)
             Analytics.track("contacts_synced_from_profile")

@@ -1,4 +1,5 @@
 import SwiftUI
+import LocalAuthentication
 
 struct ProfileAccountSection: View {
     let presentation: ProfileAccountPresentation
@@ -160,16 +161,52 @@ struct ProfilePreferencesSection: View {
 
 struct ProfileSecuritySection: View {
     let faceID: Binding<Bool>
+    /// Overridable in previews/debug; defaults to a live LAContext check.
+    var checkLockAvailability: () -> Bool = {
+        var error: NSError?
+        return LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: &error)
+    }
+    @State private var isLockAvailable = true
 
     var body: some View {
-        Toggle(isOn: faceID) {
+        Toggle(isOn: gatedFaceID) {
             SettingsLabelRow(
                 icon: "faceid",
                 title: "pref_face_id".localized,
-                subtitle: "subtitle_face_id".localized
+                subtitle: isLockAvailable
+                    ? "subtitle_face_id".localized
+                    : "subtitle_face_id_unavailable".localized
             )
         }
+        .disabled(!isLockAvailable)
         .padding(.vertical, AppSpacing.large)
+        .onAppear(perform: refreshLockAvailability)
+    }
+
+    /// Never commit the lock on a device that cannot evaluate
+    /// `.deviceOwnerAuthentication` — the lock screen would dead-end with
+    /// Logout as the only escape.
+    private var gatedFaceID: Binding<Bool> {
+        Binding(
+            get: { faceID.wrappedValue && isLockAvailable },
+            set: { newValue in
+                guard !newValue || isLockAvailable else {
+                    AppHaptics.error()
+                    return
+                }
+                faceID.wrappedValue = newValue
+            }
+        )
+    }
+
+    private func refreshLockAvailability() {
+        isLockAvailable = checkLockAvailability()
+        // The stored preference defaults to on; if this device can't
+        // authenticate (no passcode set), force it off so the next launch
+        // doesn't lock the user out of the whole app.
+        if !isLockAvailable && faceID.wrappedValue {
+            faceID.wrappedValue = false
+        }
     }
 }
 
