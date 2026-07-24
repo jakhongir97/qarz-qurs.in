@@ -6,6 +6,9 @@ private enum PhoneCodeField {
 
 struct Step1PhoneView: View {
     @ObservedObject var viewModel: AuthViewModel
+    // Re-renders the localized copy immediately when the pre-sign-in
+    // language menu changes the app language.
+    @ObservedObject private var localization = LocalizationManager.shared
     @Environment(\.authLaunchAnimationActive) private var isLaunchAnimationActive
     @FocusState private var isPhoneFocused: Bool
     @State private var phoneText = ""
@@ -23,6 +26,11 @@ struct Step1PhoneView: View {
         ) { metrics in
             VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
                 AuthHeroBadge(icon: "phone.fill", metrics: metrics)
+                    .overlay(alignment: .trailing) {
+                        // Language stays choosable before any consent or
+                        // identity step, not only in post-login Profile.
+                        AuthLanguageMenu()
+                    }
 
                 AuthTitleBlock(
                     title: "enter_phone".localized,
@@ -58,7 +66,7 @@ struct Step1PhoneView: View {
                                 "",
                                 text: $phoneText,
                                 prompt: Text("00 000 00 00")
-                                    .foregroundColor(OnboardingColors.textSecondary.opacity(0.55))
+                                    .foregroundColor(OnboardingColors.textSecondary)
                             )
                             .font(.system(.title3, design: .rounded, weight: .semibold))
                             .foregroundStyle(OnboardingColors.textPrimary)

@@ -15,18 +15,51 @@ struct VerifyOTPView: View {
         myIDSDKBridge.isRunning || isCompletingMyID || viewModel.isLoading
     }
 
+    // The status card, the red detail line, and the CTA must tell one story:
+    // failure flips the whole cluster into an error state with a retry CTA,
+    // and "Ready to continue" only appears when Continue is actually enabled.
+    private var showsErrorState: Bool {
+        guard !isBusy else { return false }
+        return viewModel.errorMessage?.isEmpty == false
+    }
+
     private var statusTitle: String {
         if isCompletingMyID || viewModel.isLoading {
             return "auth_completing_myid".localized
         }
-        return myIDSDKBridge.isRunning ? "auth_opening_myid".localized : "auth_ready_to_continue".localized
+        if myIDSDKBridge.isRunning {
+            return "auth_opening_myid".localized
+        }
+        if showsErrorState {
+            return "auth_myid_problem_title".localized
+        }
+        if viewModel.myIDSDKSession == nil {
+            return "auth_myid_waiting_title".localized
+        }
+        return "auth_ready_to_continue".localized
     }
 
     private var statusSubtitle: String {
         if isBusy {
             return "auth_myid_camera_instructions".localized
         }
+        if showsErrorState {
+            return "auth_myid_problem_subtitle".localized
+        }
         return "auth_myid_secure_explanation".localized
+    }
+
+    private var primaryActionTitle: String {
+        if isCompletingMyID {
+            return "auth_completing_myid".localized
+        }
+        if isBusy {
+            return "auth_opening_myid_progress".localized
+        }
+        if showsErrorState {
+            return "retry".localized
+        }
+        return "continue".localized
     }
 
     var body: some View {
@@ -53,12 +86,16 @@ struct VerifyOTPView: View {
                         HStack(spacing: 10) {
                             ZStack {
                                 Circle()
-                                    .fill(AppColors.primary.opacity(0.14))
+                                    .fill((showsErrorState ? AppColors.error : AppColors.primary).opacity(0.14))
                                     .frame(width: 42, height: 42)
 
                                 if isBusy {
                                     ProgressView()
                                         .tint(AppColors.primary)
+                                } else if showsErrorState {
+                                    Image(systemName: "exclamationmark.triangle.fill")
+                                        .font(.headline.weight(.bold))
+                                        .foregroundStyle(AppColors.error)
                                 } else {
                                     Image(systemName: "camera.viewfinder")
                                         .font(.headline.weight(.bold))
@@ -84,13 +121,11 @@ struct VerifyOTPView: View {
             }
         } bottom: { metrics in
             AuthPrimaryButton(
-                title: isCompletingMyID
-                    ? "auth_completing_myid".localized
-                    : (isBusy ? "auth_opening_myid_progress".localized : "continue".localized),
+                title: primaryActionTitle,
                 isLoading: isBusy,
-                isEnabled: viewModel.myIDSDKSession != nil && !isBusy,
+                isEnabled: (viewModel.myIDSDKSession != nil || showsErrorState) && !isBusy,
                 metrics: metrics,
-                action: launchMyIDSDK
+                action: handlePrimaryAction
             )
         }
         .task(id: viewModel.myIDSDKSession?.sessionId) {
@@ -112,6 +147,19 @@ struct VerifyOTPView: View {
               viewModel.myIDSDKSession?.sessionId == sessionID,
               !isBusy else {
             return
+        }
+        launchMyIDSDK()
+    }
+
+    private func handlePrimaryAction() {
+        if showsErrorState {
+            viewModel.errorMessage = nil
+            // The failure may have invalidated the session; rebuild it from
+            // the details step instead of relaunching into a dead session.
+            if viewModel.myIDSDKSession == nil {
+                viewModel.go(to: 3)
+                return
+            }
         }
         launchMyIDSDK()
     }

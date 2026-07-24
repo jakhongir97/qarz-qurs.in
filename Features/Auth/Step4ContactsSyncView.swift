@@ -98,8 +98,8 @@ struct Step4ContactsSyncView: View {
             VStack(spacing: AppSpacing.small) {
                 AuthPrimaryButton(
                     title: hasSyncedContacts
-                        ? "continue".localized
-                        : (isSyncingDeviceContacts ? "syncing".localized : "contacts_sync_button".localized),
+                        ? (viewModel.isLoading ? "auth_continuing".localized : "continue".localized)
+                        : (isSyncingDeviceContacts || contactsViewModel.isLoading ? "syncing".localized : "contacts_sync_button".localized),
                     isLoading: hasSyncedContacts ? viewModel.isLoading : (isSyncingDeviceContacts || contactsViewModel.isLoading),
                     isEnabled: hasSyncedContacts
                         ? (!isSyncingDeviceContacts && !contactsViewModel.isLoading)

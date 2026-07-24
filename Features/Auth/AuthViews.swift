@@ -4,11 +4,23 @@ struct RequestOTPView: View {
     @StateObject private var viewModel = AuthViewModel()
     @EnvironmentObject var appState: AppState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hasSeenWelcome = false
+
+    // One screen of value proposition before the phone ask: the welcome page
+    // shows only ahead of step 1, never when onboarding resumes mid-flow.
+    private var showsWelcome: Bool {
+        !hasSeenWelcome && viewModel.currentStep == 1
+    }
 
     var body: some View {
         NavigationStack {
             ZStack {
-                if viewModel.currentStep == 1 {
+                if showsWelcome {
+                    AuthWelcomeView {
+                        hasSeenWelcome = true
+                    }
+                    .transition(.authSlide(.forward, reduceMotion: reduceMotion))
+                } else if viewModel.currentStep == 1 {
                     Step1PhoneView(viewModel: viewModel)
                         .transition(.authSlide(viewModel.navDirection, reduceMotion: reduceMotion))
                 } else if viewModel.currentStep == 2 {
@@ -32,6 +44,10 @@ struct RequestOTPView: View {
                 reduceMotion ? .easeOut(duration: 0.16) : .easeInOut(duration: 0.28),
                 value: viewModel.currentStep
             )
+            .animation(
+                reduceMotion ? .easeOut(duration: 0.16) : .easeInOut(duration: 0.28),
+                value: hasSeenWelcome
+            )
             .toolbar(.hidden, for: .navigationBar)
             .onAppear {
                 viewModel.bootstrap(appState: appState)
@@ -42,5 +58,102 @@ struct RequestOTPView: View {
                 }
             }
         }
+    }
+}
+
+/// The first thing a new user sees: what Qarz Qurs is and why it is worth a
+/// phone number — before any field, consent, or identity step.
+struct AuthWelcomeView: View {
+    let onContinue: () -> Void
+    @ObservedObject private var localization = LocalizationManager.shared
+
+    var body: some View {
+        GeometryReader { geo in
+            let metrics = AuthMetrics(
+                size: geo.size,
+                safeAreaTop: geo.safeAreaInsets.top,
+                safeAreaBottom: geo.safeAreaInsets.bottom
+            )
+
+            ZStack {
+                ChatBackground()
+
+                VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
+                    HStack {
+                        Spacer()
+                        AuthLanguageMenu()
+                    }
+
+                    Spacer(minLength: 0)
+
+                    VStack(alignment: .leading, spacing: metrics.isCondensed ? AppSpacing.large : AppSpacing.xLarge) {
+                        QarzQursLogo(size: metrics.isCondensed ? 34 : 40, variant: .lockup)
+                            .foregroundStyle(AppColors.onPrimary)
+
+                        Text("auth_welcome_value".localized)
+                            .font(.system(.title3, design: .rounded, weight: .semibold))
+                            .foregroundStyle(AppColors.onPrimary)
+                            .lineSpacing(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.horizontal, metrics.cardPaddingHorizontal)
+                    .padding(.vertical, metrics.isCondensed ? AppSpacing.xLarge : AppSpacing.xxLarge)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        RoundedRectangle(cornerRadius: metrics.cardRadius, style: .continuous)
+                            .fill(AppColors.primary)
+                    )
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Qarz Qurs. \("auth_welcome_value".localized)")
+
+                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: metrics.contentWidth)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, metrics.horizontalPadding)
+                .padding(.top, metrics.contentTopInset)
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                AuthPrimaryButton(
+                    title: "auth_get_started".localized,
+                    isLoading: false,
+                    isEnabled: true,
+                    metrics: metrics,
+                    action: onContinue
+                )
+                .frame(maxWidth: metrics.contentWidth)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, metrics.horizontalPadding)
+                .padding(.top, AppSpacing.small)
+                .padding(.bottom, AppSpacing.xSmall)
+            }
+        }
+    }
+}
+
+/// Compact globe menu so the app language can be changed before sign-in —
+/// the Profile switcher is only reachable after the whole onboarding.
+struct AuthLanguageMenu: View {
+    @ObservedObject private var localization = LocalizationManager.shared
+
+    var body: some View {
+        Menu {
+            Picker("language_title".localized, selection: $localization.language) {
+                ForEach(LocalizationManager.Language.allCases, id: \.self) { language in
+                    Text(language.displayName).tag(language)
+                }
+            }
+        } label: {
+            HStack(spacing: AppSpacing.xSmall) {
+                Image(systemName: "globe")
+                Text(localization.language.displayName)
+            }
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(OnboardingColors.textSecondary)
+            .padding(.horizontal, AppSpacing.small)
+            .padding(.vertical, AppSpacing.xSmall)
+            .contentShape(Capsule())
+        }
+        .accessibilityLabel("language_title".localized)
     }
 }

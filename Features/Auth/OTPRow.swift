@@ -15,7 +15,7 @@ struct OTPRow: View {
                             .foregroundStyle(OnboardingColors.textPrimary)
                     } else {
                         Text("•")
-                            .foregroundStyle(OnboardingColors.textTertiary.opacity(0.46))
+                            .foregroundStyle(OnboardingColors.textSecondary)
                     }
                 }
                 .font(.title3.bold().monospacedDigit())

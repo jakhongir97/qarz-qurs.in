@@ -69,6 +69,7 @@ struct AuthScaffold<Content: View, Bottom: View>: View {
 
     @ViewBuilder var content: (AuthMetrics) -> Content
     @ViewBuilder var bottom: (AuthMetrics) -> Bottom
+    @Environment(\.colorScheme) private var colorScheme
 
     init(
         step: Int,
@@ -104,10 +105,6 @@ struct AuthScaffold<Content: View, Bottom: View>: View {
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
                         content(metrics)
-
-                        if showsBottomSurface {
-                            bottom(metrics)
-                        }
                     }
                     .frame(maxWidth: metrics.contentWidth, alignment: .leading)
                     .frame(maxWidth: .infinity, alignment: .center)
@@ -127,7 +124,34 @@ struct AuthScaffold<Content: View, Bottom: View>: View {
                     metrics: metrics
                 )
             }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                // Pinned outside the scroll view so the primary CTA (and any
+                // consent controls in the bottom slot) stay visible above the
+                // keyboard and home indicator on every step.
+                if showsBottomSurface {
+                    bottomBar(metrics: metrics)
+                }
+            }
         }
+    }
+
+    private func bottomBar(metrics: AuthMetrics) -> some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        return bottom(metrics)
+            .frame(maxWidth: metrics.contentWidth)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, metrics.horizontalPadding)
+            .padding(.top, AppSpacing.small)
+            .padding(.bottom, AppSpacing.xSmall)
+            .background(
+                palette.background
+                    .overlay(alignment: .top) {
+                        Rectangle()
+                            .fill(palette.border.opacity(0.9))
+                            .frame(height: 1)
+                    }
+            )
     }
 }
 
@@ -220,19 +244,20 @@ struct AuthPrimaryButton: View {
         let foreground = isEnabled ? AppColors.onPrimary : AppColors.textSecondary
 
         Button(action: action) {
-            ZStack {
+            HStack(spacing: AppSpacing.small) {
                 if isLoading {
+                    // Keep the label alongside the spinner: a bare spinner on
+                    // the inverse pill reads as a blank, dead button.
                     ProgressView()
                         .tint(foreground)
                         .transition(.opacity)
-                } else {
-                    Text(title)
-                        .font(.headline.weight(.semibold))
-                        .multilineTextAlignment(.center)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .transition(.opacity)
                 }
+
+                Text(title)
+                    .font(.headline.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity)
             .padding(.horizontal, AppSpacing.medium)

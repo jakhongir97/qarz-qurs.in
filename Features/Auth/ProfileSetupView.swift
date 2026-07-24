@@ -55,7 +55,7 @@ struct ProfileSetupView: View {
         } bottom: { metrics in
             VStack(spacing: AppSpacing.small) {
                 AuthPrimaryButton(
-                    title: "continue".localized,
+                    title: viewModel.isLoading ? "auth_continuing".localized : "continue".localized,
                     isLoading: viewModel.isLoading,
                     isEnabled: hasValidName,
                     metrics: metrics,

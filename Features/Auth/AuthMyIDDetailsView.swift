@@ -45,7 +45,9 @@ struct AuthMyIDDetailsView: View {
             VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
                 AuthTitleBlock(
                     title: "auth_verify_with_myid".localized,
-                    subtitle: "auth_myid_details_subtitle".localized,
+                    // One plain-language sentence of rationale and reassurance
+                    // next to the ask — the legalese below is no substitute.
+                    subtitle: "\("auth_myid_details_subtitle".localized) \("auth_myid_details_rationale".localized)",
                     metrics: metrics
                 )
 
@@ -315,7 +317,7 @@ private struct MyIDInputRow: View {
                 "",
                 text: $text,
                 prompt: Text(prompt)
-                    .foregroundColor(OnboardingColors.textSecondary.opacity(0.55))
+                    .foregroundColor(OnboardingColors.textSecondary)
             )
             .font(.system(.title3, design: .rounded, weight: .semibold))
             .foregroundStyle(OnboardingColors.textPrimary)
@@ -335,7 +337,7 @@ private struct MyIDInputRow: View {
                 "",
                 text: $text,
                 prompt: Text(prompt)
-                    .foregroundColor(OnboardingColors.textSecondary.opacity(0.55))
+                    .foregroundColor(OnboardingColors.textSecondary)
             )
             .font(.system(.title3, design: .rounded, weight: .semibold))
             .foregroundStyle(OnboardingColors.textPrimary)
