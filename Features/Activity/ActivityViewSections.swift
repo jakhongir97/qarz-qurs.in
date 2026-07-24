@@ -6,6 +6,7 @@ struct ActivityHeaderSection: View {
     let summaryCounts: ActivitySummaryCounts
     let errorMessage: String?
     let exportErrorMessage: String?
+    var hasBlockingLoadError: Bool = false
     var onRetryLoad: (() -> Void)? = nil
     var onRetryExport: (() -> Void)? = nil
 
@@ -16,27 +17,23 @@ struct ActivityHeaderSection: View {
                 .foregroundStyle(AppColors.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            ActivityFilterBar(
-                selectedFilter: $selectedFilter,
-                summaryCounts: summaryCounts
-            )
-
-            if let errorMessage, !errorMessage.isEmpty {
-                ActivityStatusBanner(
-                    systemImage: "exclamationmark.triangle.fill",
-                    message: errorMessage,
-                    actionTitle: onRetryLoad == nil ? nil : "retry".localized,
-                    action: onRetryLoad
+            // A failed load knows nothing about the ledger. "0 Total / 0 Open /
+            // 0 Settled" beside an error reads as a confirmed-empty ledger, so
+            // the counts stay away until they are real, and the failure is
+            // stated once by the content card below.
+            if !hasBlockingLoadError {
+                ActivityFilterBar(
+                    selectedFilter: $selectedFilter,
+                    summaryCounts: summaryCounts
                 )
+
+                if let errorMessage, !errorMessage.isEmpty {
+                    AppErrorBanner(message: errorMessage, onRetry: onRetryLoad)
+                }
             }
 
             if let exportErrorMessage, !exportErrorMessage.isEmpty {
-                ActivityStatusBanner(
-                    systemImage: "arrow.down.doc.fill",
-                    message: exportErrorMessage,
-                    actionTitle: onRetryExport == nil ? nil : "retry".localized,
-                    action: onRetryExport
-                )
+                AppErrorBanner(message: exportErrorMessage, onRetry: onRetryExport)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -122,10 +119,7 @@ struct ActivityPendingCashSection: View {
                             .overlay(AppColors.onPrimary.opacity(0.16))
                             .padding(.vertical, AppSpacing.medium)
                     }
-                    ActivityStatusBanner(
-                        systemImage: "exclamationmark.triangle.fill",
-                        message: errorMessage
-                    )
+                    AppErrorBanner(message: errorMessage)
                 }
             }
             .padding(AppSpacing.xLarge)
@@ -202,7 +196,7 @@ struct ActivityContentSection: View {
     let filteredSections: [ActivityViewModel.ActivitySection]
     let isLoadingMore: Bool
     let showsEmptyState: Bool
-    var hasLoadError: Bool = false
+    var loadErrorMessage: String? = nil
     var activeFilter: ActivityFilter = .all
     var hasMorePages: Bool = false
     var loadedItemCount: Int = 0
@@ -227,24 +221,10 @@ struct ActivityContentSection: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, AppSpacing.xLarge)
             .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
-        } else if filteredSections.isEmpty, hasLoadError {
+        } else if filteredSections.isEmpty, let loadErrorMessage {
             // A failed load is not an empty ledger; never claim "no activity"
-            // while an error banner is on screen.
-            VStack(spacing: AppSpacing.medium) {
-                Text("activity_load_failed".localized)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-
-                if let onRetry {
-                    Button("retry".localized, action: onRetry)
-                        .font(.headline)
-                        .foregroundStyle(AppColors.primary)
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, AppSpacing.xLarge)
-            .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+            // while the failure is unresolved.
+            AppErrorBanner(message: loadErrorMessage, onRetry: onRetry)
         } else if filteredSections.isEmpty, activeFilter != .all, hasMorePages {
             // The loaded pages have no match for this filter, but deeper pages
             // may. Without a visible last row nothing drives pagination, so
@@ -530,42 +510,6 @@ private struct ActivityFilterBar: View {
     }
 }
 
-private struct ActivityStatusBanner: View {
-    let systemImage: String
-    let message: String
-    var actionTitle: String? = nil
-    var action: (() -> Void)? = nil
-
-    var body: some View {
-        HStack(alignment: .center, spacing: AppSpacing.small) {
-            HStack(spacing: 8) {
-                Image(systemName: systemImage)
-                    .font(.caption.weight(.semibold))
-                Text(message)
-                    .font(.footnote)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .foregroundStyle(AppColors.error)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
-
-            // Error copy stays red; the recovery action stays neutral and
-            // matches the Pay-now pill so "try again" is actually tappable.
-            if let actionTitle, let action {
-                Button(action: action) {
-                    Text(actionTitle)
-                        .font(.caption.bold())
-                        .foregroundStyle(AppColors.onPrimary)
-                        .padding(.horizontal, AppSpacing.medium)
-                        .frame(minHeight: 36)
-                        .background(AppColors.primary, in: Capsule())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-    }
-}
-
 private struct ActivityListSection: View {
     let filteredSections: [ActivityViewModel.ActivitySection]
     let isLoadingMore: Bool
@@ -768,7 +712,7 @@ private struct ActivityRowCard: View {
                             .font(.caption.bold())
                             .foregroundStyle(AppColors.onPrimary)
                             .padding(.horizontal, AppSpacing.medium)
-                            .frame(minHeight: 36)
+                            .frame(minHeight: 44)
                             .background(AppColors.primary, in: Capsule())
                     }
                     .buttonStyle(.plain)

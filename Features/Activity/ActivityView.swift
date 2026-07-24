@@ -39,6 +39,19 @@ struct ActivityView: View {
         filteredSections.last?.items.last?.id
     }
 
+    /// A failure that left nothing on screen. It owns the whole surface: the
+    /// summary chips have no counts to state and the header banner would only
+    /// repeat what the content card already says. A partial-direction failure
+    /// keeps data on screen and stays with the header banner instead.
+    private var blockingLoadErrorMessage: String? {
+        guard viewModel.obligations.isEmpty,
+              let message = viewModel.errorMessage,
+              !message.isEmpty else {
+            return nil
+        }
+        return message
+    }
+
     @MainActor
     init(
         viewModel: ActivityViewModel? = nil,
@@ -64,6 +77,7 @@ struct ActivityView: View {
                         summaryCounts: summaryCounts,
                         errorMessage: viewModel.errorMessage,
                         exportErrorMessage: viewModel.exportErrorMessage,
+                        hasBlockingLoadError: blockingLoadErrorMessage != nil,
                         onRetryLoad: { Task { await refreshActivities() } },
                         onRetryExport: { Task { await exportActivity() } }
                     )
@@ -83,9 +97,7 @@ struct ActivityView: View {
                         filteredSections: filteredSections,
                         isLoadingMore: viewModel.isLoadingMore,
                         showsEmptyState: viewModel.pendingCashPaymentRequests.isEmpty,
-                        // A partial-direction failure keeps data on screen and is
-                        // reported by the header banner, not the empty-list card.
-                        hasLoadError: viewModel.errorMessage != nil && viewModel.obligations.isEmpty,
+                        loadErrorMessage: blockingLoadErrorMessage,
                         activeFilter: selectedFilter,
                         hasMorePages: viewModel.hasMorePages,
                         loadedItemCount: viewModel.obligations.count,
@@ -133,7 +145,7 @@ struct ActivityView: View {
         .refreshable {
             await refreshActivities()
         }
-        .sheet(item: $quickPayRequest, onDismiss: refreshAfterQuickPay) { request in
+        .sheet(item: $quickPayRequest, onDismiss: reconcileAfterQuickPay) { request in
             quickPaySheet(for: request)
         }
         .sheet(item: $exportItem) { item in
@@ -157,9 +169,14 @@ struct ActivityView: View {
         await viewModel.refreshPendingCashPaymentRequests(currentUserId: currentUserId)
     }
 
-    private func refreshAfterQuickPay() {
+    /// The quick-pay sheet dismisses identically whether the payment went
+    /// through or the user backed out, and PayFlowView reports neither back.
+    /// So the follow-up reconciles in place — no loading card, no pagination
+    /// reset, no scroll jump — and cancelling Pay Now costs the reader nothing.
+    private func reconcileAfterQuickPay() {
         Task {
-            await refreshActivities()
+            await viewModel.reconcileAfterQuickPay()
+            await refreshPendingCashPaymentRequestsIfAvailable()
         }
     }
 

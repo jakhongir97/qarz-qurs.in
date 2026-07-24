@@ -26,6 +26,7 @@ class ActivityViewModel: ObservableObject {
     private let cashPaymentMaxPages = 100
     private var payItems: [MeBalanceItem] = []
     private var receiveItems: [MeBalanceItem] = []
+    private var isReconciling = false
     private var nextPageByType: [BalanceType: Int] = Dictionary(
         uniqueKeysWithValues: BalanceType.allCases.map { ($0, 1) }
     )
@@ -60,6 +61,47 @@ class ActivityViewModel: ObservableObject {
         resetPagination()
         let collectedErrors = await fetchNextPages(forceRefresh: forceRefresh)
         errorMessage = resolveLoadErrorMessage(from: collectedErrors)
+    }
+
+    /// Re-reads the pages already on screen without touching `isLoading` or the
+    /// pagination cursors, so the timeline updates in place instead of being
+    /// replaced by a loading card. Used after the quick-pay sheet closes, which
+    /// happens on cancel as often as on a completed payment.
+    func reconcileAfterQuickPay() async {
+        guard !isLoading, !isLoadingMore, !isReconciling else { return }
+        isReconciling = true
+        defer { isReconciling = false }
+
+        var refreshed: [BalanceType: [MeBalanceItem]] = [:]
+
+        for type in BalanceType.allCases {
+            let loadedPages = max((nextPageByType[type] ?? 1) - 1, 1)
+            var items: [MeBalanceItem] = []
+
+            for page in 1...loadedPages {
+                let result = await fetchBalancesPageResult(
+                    type: type,
+                    page: page,
+                    perPage: pageSize,
+                    forceRefresh: true
+                )
+                // A silent reconcile must never blank the ledger: on failure
+                // keep exactly what the reader is already looking at.
+                guard case .success(let data) = result else { return }
+                _ = PaginationSupport.appendUnique(data.items, to: &items)
+            }
+
+            refreshed[type] = items
+        }
+
+        payItems = refreshed[.pay] ?? payItems
+        receiveItems = refreshed[.receive] ?? receiveItems
+        let merged = ObligationProjectionSupport.makeObligations(
+            payItems: payItems,
+            receiveItems: receiveItems
+        )
+        obligations = merged.obligations
+        itemByObligationID = merged.itemLookup
     }
 
     var hasMorePages: Bool {
@@ -191,7 +233,9 @@ class ActivityViewModel: ObservableObject {
     private func resetPagination() {
         payItems = []
         receiveItems = []
-        itemByObligationID = [:]
+        // `itemByObligationID` is rebuilt wholesale at the end of the fetch;
+        // clearing it up front only strips Pay Now buttons and counterparty
+        // lines off rows that are still on screen mid-refresh.
         for type in BalanceType.allCases {
             nextPageByType[type] = 1
             hasMoreByType[type] = true
