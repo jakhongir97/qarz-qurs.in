@@ -16,6 +16,7 @@ struct BundleDetailSnapshot {
     let title: String
     let note: String?
     let statusText: String
+    let statusIconName: String
     let createdAtText: String
     let expenseCount: Int
     let plannedAmountText: String?
@@ -37,10 +38,13 @@ struct BundleDetailSnapshot {
             suggestedPayAmount: suggestedPayAmount
         )
 
+        let statusPresentation = statusPresentation(for: bundle.status)
+
         return BundleDetailSnapshot(
             title: bundle.title,
             note: normalizedNote(bundle.note),
-            statusText: bundle.status.title,
+            statusText: statusPresentation.text,
+            statusIconName: statusPresentation.icon,
             createdAtText: formattedDate(bundle.createdAt),
             expenseCount: bundle.summary?.expensesCount ?? bundle.expenses?.count ?? 0,
             plannedAmountText: bundle.summary.map {
@@ -60,6 +64,20 @@ struct BundleDetailSnapshot {
             nextStep: nextState.nextStep,
             statusFootnote: nextState.statusFootnote
         )
+    }
+
+    // Pending must never wear the finished state's clothes: the checkmark is
+    // reserved for settled bundles, and a finalized-but-unsettled bundle reads
+    // as an explicit waiting state (clock, "Awaiting settlement").
+    private static func statusPresentation(for status: BundleStatus) -> (text: String, icon: String) {
+        switch status {
+        case .draft:
+            return ("bundle_status_draft".localized, "pencil.circle.fill")
+        case .finalized:
+            return ("bundle_status_awaiting_settlement".localized, "clock.fill")
+        case .settled:
+            return ("status_settled".localized, "checkmark.circle.fill")
+        }
     }
 
     private static func normalizedNote(_ note: String?) -> String? {

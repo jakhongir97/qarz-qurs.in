@@ -64,8 +64,7 @@ struct BundleDetailView: View {
             ChatBackground()
 
             if isInitialLoading {
-                ProgressView()
-                    .tint(.primary)
+                BundleDetailLoadingSkeleton()
             } else if let bundle = viewModel.selectedBundle,
                       let snapshot {
                 ScrollView(showsIndicators: false) {
@@ -81,7 +80,10 @@ struct BundleDetailView: View {
                     )
                 }
             } else {
-                BundleDetailUnavailableState(errorMessage: viewModel.errorMessage)
+                BundleDetailUnavailableState(
+                    errorMessage: viewModel.errorMessage,
+                    onRetry: { Task { await reloadBundleData() } }
+                )
             }
         }
         .navigationTitle("bundle_details_title".localized)
@@ -188,6 +190,10 @@ struct BundleDetailView: View {
     private func reloadBundleData() async {
         await loadMemberNamesIfNeeded()
         await viewModel.fetchBundleDetails(bundleId: bundleId)
+        // If the details fetch failed there is nothing to hang obligations on,
+        // and a follow-up call would only overwrite the diagnosis the
+        // unavailable state (and its Retry) is about to show.
+        guard viewModel.selectedBundle != nil else { return }
         await viewModel.fetchBundleObligations(bundleId: bundleId)
     }
 

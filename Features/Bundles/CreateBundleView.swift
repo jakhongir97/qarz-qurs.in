@@ -69,7 +69,10 @@ struct CreateBundleView: View {
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(palette.textSecondary)
                                 
-                                TextField("", text: $title, prompt: Text("placeholder_bundle_title".localized).foregroundColor(palette.textSecondary))
+                                // Placeholders sit at tertiary strength with an
+                                // explicit "e.g." so a suggestive empty field can
+                                // never be mistaken for a completed one.
+                                TextField("", text: $title, prompt: Text("placeholder_bundle_title_hint".localized).foregroundColor(OnboardingColors.textTertiary))
                                     .font(.title3.weight(.semibold))
                                     .foregroundStyle(.primary)
                                     .padding(.horizontal, AppSpacing.medium)
@@ -91,7 +94,7 @@ struct CreateBundleView: View {
                                 TextField(
                                     "",
                                     text: $note,
-                                    prompt: Text("placeholder_note".localized).foregroundColor(palette.textSecondary),
+                                    prompt: Text("placeholder_note".localized).foregroundColor(OnboardingColors.textTertiary),
                                     axis: .vertical
                                 )
                                     .font(.body.weight(.medium))
@@ -111,12 +114,7 @@ struct CreateBundleView: View {
                         .appSurface(cornerRadius: AppRadius.xLarge, shadow: .raised)
 
                         if let error = viewModel.errorMessage, !error.isEmpty {
-                            Text(error)
-                                .font(.subheadline)
-                                .foregroundStyle(AppColors.error)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(AppSpacing.medium)
-                                .appSurface(cornerRadius: AppRadius.small, shadow: .subtle)
+                            BundleStatusBanner(message: error)
                         }
                     }
                     .padding(.horizontal, AppSpacing.large)
@@ -169,7 +167,9 @@ struct CreateBundleView: View {
         .discardChangesDialog(isPresented: $showDiscardDialog) {
             dismiss()
         }
-        .interactiveDismissDisabled(viewModel.isLoading)
+        // A dirty form may only leave through Cancel, which routes into the
+        // discard-changes dialog; swipe-down must not silently drop input.
+        .interactiveDismissDisabled(viewModel.isLoading || hasUnsavedChanges)
         .onAppear {
             guard autoFocusTitleField else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {

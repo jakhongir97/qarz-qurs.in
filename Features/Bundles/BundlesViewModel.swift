@@ -47,6 +47,7 @@ class BundlesViewModel: ObservableObject {
 
     func fetchBundleDetails(bundleId: Int) async {
         isLoading = true
+        errorMessage = nil
         do {
             let response: BundleResponse = try await apiClient.request(.bundle(groupId: groupId, bundleId: bundleId))
             self.selectedBundle = response.data
@@ -79,6 +80,7 @@ class BundlesViewModel: ObservableObject {
         }
 
         isLoading = true
+        errorMessage = nil
         do {
             let request = AddBundleItemsRequest(expenseIds: expenseIds)
             try await apiClient.requestVoid(.bundleItems(groupId: groupId, bundleId: bundleId), method: "POST", body: request)
@@ -87,9 +89,21 @@ class BundlesViewModel: ObservableObject {
             return true
         } catch {
             isLoading = false
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorMessage = Self.readableAddItemsMessage(for: error)
             return false
         }
+    }
+
+    // The bundle-items endpoint rejects ineligible expenses with raw
+    // `expense_bundle.*` keys / English sentences; surface those in the
+    // user's language instead of the server's.
+    private static func readableAddItemsMessage(for error: Error) -> String {
+        let message = ErrorMessageResolver.readableMessage(for: error)
+        let normalized = message.lowercased()
+        if normalized.contains("expense_bundle.") || normalized.contains("added to a bundle") {
+            return "bundle_add_items_ineligible_error".localized
+        }
+        return message
     }
 
     func fetchBundleObligations(bundleId: Int) async {

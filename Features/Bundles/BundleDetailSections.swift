@@ -55,26 +55,110 @@ struct BundleDetailContent: View {
 
 struct BundleDetailUnavailableState: View {
     let errorMessage: String?
+    var onRetry: (() -> Void)? = nil
 
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
+        // One diagnosis per failure: a transient load error gets the resolved
+        // message plus Retry; only a genuinely missing bundle (no error to
+        // recover from) says "not found" and leaves Close as the sole exit.
+        let transientMessage = errorMessage.flatMap { $0.isEmpty ? nil : $0 }
 
-        VStack(spacing: 14) {
-            if let errorMessage, !errorMessage.isEmpty {
-                BundleDetailStatusCard(
-                    icon: "exclamationmark.triangle.fill",
-                    tint: AppColors.error,
-                    message: errorMessage
-                )
+        VStack(spacing: AppSpacing.large) {
+            ZStack {
+                Circle()
+                    .fill(palette.surfaceAlt)
+                    .frame(width: 58, height: 58)
+
+                Image(systemName: transientMessage != nil ? "arrow.clockwise" : "questionmark.folder")
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(.primary)
             }
 
-            Text("bundle_not_found".localized)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(palette.textSecondary)
+            Text(transientMessage ?? "bundle_not_found".localized)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.primary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if transientMessage != nil, let onRetry {
+                Button {
+                    onRetry()
+                } label: {
+                    Text("retry".localized)
+                        .font(.headline.weight(.semibold))
+                }
+                .buttonStyle(.appPrimary())
+            }
         }
         .padding(.horizontal, 24)
+        .frame(maxWidth: 420)
+    }
+}
+
+/// The one inline-failure grammar for the bundles feature: card surface,
+/// filled warning triangle as the only red, near-black message text, and an
+/// optional trailing Retry so "try again" copy always has a tappable target.
+struct BundleStatusBanner: View {
+    let message: String
+    var onRetry: (() -> Void)? = nil
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.footnote.weight(.bold))
+                .foregroundStyle(AppColors.error)
+
+            Text(message)
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(.primary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            if let onRetry {
+                Button("retry".localized, action: onRetry)
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(AppColors.primary)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .chatCardStyle(cornerRadius: 18)
+    }
+}
+
+/// Loading placeholder shaped like the content it precedes (near-black hero
+/// block plus row capsules) so the screen never reads as an empty void with a
+/// lone spinner, and content arrival causes no full-page layout shift.
+struct BundleDetailLoadingSkeleton: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var isDimmed = false
+
+    var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        VStack(spacing: AppSpacing.xxLarge) {
+            RoundedRectangle(cornerRadius: AppRadius.xLarge, style: .continuous)
+                .fill(AppColors.primary.opacity(0.88))
+                .frame(height: 224)
+
+            VStack(spacing: AppSpacing.medium) {
+                ForEach(0..<3, id: \.self) { _ in
+                    RoundedRectangle(cornerRadius: AppRadius.large, style: .continuous)
+                        .fill(palette.surfaceAlt)
+                        .frame(height: 64)
+                }
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .opacity(isDimmed ? 0.6 : 1)
+        .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: isDimmed)
+        .onAppear { isDimmed = true }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("loading".localized)
     }
 }
 
@@ -84,7 +168,7 @@ private struct BundleDetailHeaderCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.xLarge) {
             HStack(spacing: AppSpacing.medium) {
-                Label(snapshot.statusText, systemImage: "checkmark.circle.fill")
+                Label(snapshot.statusText, systemImage: snapshot.statusIconName)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(AppColors.primary)
                     .padding(.horizontal, AppSpacing.medium)
@@ -243,48 +327,30 @@ private struct BundleDetailObligationRow: View {
 
             Spacer()
 
-            Text(
-                MoneyCodec.currencyString(
-                    fromMinorUnits: obligation.remainingAmount ?? obligation.amount,
-                    code: obligation.currencyCode ?? "UZS"
+            VStack(alignment: .trailing, spacing: AppSpacing.xSmall) {
+                Text(
+                    MoneyCodec.currencyString(
+                        fromMinorUnits: obligation.remainingAmount ?? obligation.amount,
+                        code: obligation.currencyCode ?? "UZS"
+                    )
                 )
-            )
-                .font(.headline.weight(.bold))
-                .monospacedDigit()
-                .foregroundStyle(.primary)
+                    .font(.headline.weight(.bold))
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
+
+                // Unsettled obligations carry their own waiting grammar so a
+                // pending settlement is distinguishable from a finished one;
+                // tint stays secondary — color is reserved for real errors.
+                if obligation.status == .open {
+                    AppStatusPill(
+                        "bundle_obligation_pending".localized,
+                        systemImage: "clock",
+                        tint: .secondary
+                    )
+                }
+            }
         }
         .padding(AppSpacing.medium)
-    }
-}
-
-private struct BundleDetailStatusCard: View {
-    let icon: String
-    let tint: Color
-    let message: String
-
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: icon)
-                .font(.footnote.weight(.bold))
-                .foregroundStyle(tint)
-
-            Text(message)
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(.primary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(palette.surfaceAlt)
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(palette.border, lineWidth: 1)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 }
 
