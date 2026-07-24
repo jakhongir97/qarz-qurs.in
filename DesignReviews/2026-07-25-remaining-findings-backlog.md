@@ -35,8 +35,10 @@ Also needs **new** keys (blocking a couple of applied-elsewhere context menus): 
 
 Ready to implement on your go, one at a time with screenshot verification:
 
-1. **Group "Settle up" / Balances view** — list every member's net + a prominent Settle-up button (the #1 group
-   question). *Verify the group detail payload already carries per-member balances first.*
+1. ~~**Group "Settle up" / Balances view**~~ — **VERIFIED BACKEND-BLOCKED (moved to C):** `GroupMember`
+   (`Models/Group.swift:102`) carries only userId/name/role/status — no per-member balance. Only the *current
+   user's* net is in the payload (already rendered by `GroupDetailSupport`). A group-wide "who owes whom" view
+   needs a new per-member-balances endpoint. → see C.
 2. **Home "Needs your action" inbox** — pin pending cash confirmations + incoming acceptances at the top of Home
    (they exist as `pendingCashPaymentRequestCount`); demote the triplicated count.
 3. **Home vs Chats role split** — Home = net position; Chats = the only per-relationship list (segmented
@@ -61,6 +63,9 @@ Document + coordinate with backend/product; do not force in iOS:
 - **PayFlow: drop the Type taxonomy; hide currency unless it differs** — pay-target + FX logic.
 - **Auto-finalize a bundle's draft expenses on bundle finalize** — commit state machine + `BundleFinalizeRule`.
 - **Remove standalone "New Bundle"** → multi-select "Combine into one bill" — eligibility rework.
+- **Group "Settle up" / Balances view** — needs a per-member-balances endpoint (`GroupMember` has no balance
+  field today; only the current user's net ships). Once the payload carries every member's net, the iOS view is
+  small: a `List` section of signed balance rows + a "Settle up" button into PayFlow.
 - **Group member remove**, **conversation mute / mark-read** — no API exists yet.
 - **Birth-date `DatePicker`**, **verbatim name storage** — feed the MyID/updateName pipeline (backend payload).
 
