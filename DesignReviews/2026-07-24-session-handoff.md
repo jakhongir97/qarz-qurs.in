@@ -25,21 +25,19 @@ core primitives (AppHaptics / AppDateFormat / AppDueDateField / `ErrorMessageRes
 
 ## Post-remediation ledger (verified by a 14-agent code pass)
 
-Of the 135 blocker/high findings in the audit report's Appendix A (after the second fix wave, 12 commits `ebd495f..d257154`): **120 fixed, 13 partial, 2 open** — each entry there now carries a ✅/🟡/⭕ status line with a one-sentence code-level note. Read the ⭕ notes before picking work; they name the exact file/line still at fault.
+Of the 135 blocker/high findings in the audit report's Appendix A (after three fix waves, 39 commits `11c29f9..93e6d35`): **124 fixed, 11 partial, 0 open** — each entry there now carries a ✅/🟡/⭕ status line with a one-sentence code-level note. Read the ⭕ notes before picking work; they name the exact file/line still at fault.
 
-## Next tasks, in order (updated after wave 2)
+## What remains
 
-The wave-2 fleet also shipped the tab badge, welcome screen, chat-row amounts, bubble sender-alignment, consolidation-card cleanup and history reordering — so the old task list is stale. What actually remains:
+Nothing is open. The 11 partials in Appendix A are scope-reduced remainders, each with a code-level note — the meaningful ones:
 
-1. The 2 ⭕ + 13 🟡 in Appendix A (biggest: settled/draft bubbles still shout as loudly as open ones; APIClient's raw "Request failed with status %d"; app-lock still defaults on and lock screen lacks an escape on incapable devices).
-2. Component consolidation (shared AppAvatar/section-header/error-banner; delete dead TelegramUI kit).
-3. Medium/low backlog: so'm/UZS unification, .stringsdict plurals, copy voice pass, dark-mode elevation.
+1. **Home/Activity obligation rows** are now pixel-identical but still two copies; extracting one shared `ObligationRow` into DesignSystem is the last consolidation step.
+2. **App lock** still defaults on and locks the whole app when enabled (the escape hatch and capability gate landed); inline authentication would be the real fix.
+3. **PayFlow pending rows** name the counterparty only for fixed-target flows — generic pay-all requests need the API to return payer/receiver names.
+4. **Bundle obligations fetch failure** sets an error the loaded detail view never renders (the section just disappears).
+5. **Unmapped server text** still passes through verbatim (machine codes and transport diction are now stripped/mapped).
 
-## Old task list (superseded)
-
-1. **Tab badge for pending cash confirmations** (the receiver currently gets no signal). Sketch: lightweight count on `AppState` (source: the cash-recovery feed `ActivityViewModel.refreshPendingCashPaymentRequests` uses), refreshed on foreground + after cash mutations; `.badge(count)` on the Activity tab in `Features/Main/MainTabView.swift`; clear on confirm/dispute/cancel.
-2. **Component consolidation**: one `AppAvatar` (8 hand-rolled variants, 5 initials algorithms), one section-header style (4 variants), one primary-CTA rule (4 styles — `.appPrimary` is the survivor), one error-banner component (5 grammars); then delete the dead `Core/TelegramUI.swift` kit. Verify by recapturing catalogs.
-3. **Backlog from Appendix A worth batching next**: so'm/UZS notation unification (route everything through `CurrencyDisplaySupport`), `.stringsdict` plurals (ru/uz rules; "(s)" hacks and "1 open debts"-class bugs), copy voice pass (robotic strings: "Receipt archived and timeline updated", "Cash (offline)", bare FX rate), dark-mode elevation pass (inverse hero loses dominance on near-black ground).
+Then the medium/low backlog: `.stringsdict` plurals, remaining copy-voice passes, dark-mode elevation refinements.
 
 ## Tooling cheatsheet
 
