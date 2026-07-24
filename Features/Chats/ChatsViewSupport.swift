@@ -4,6 +4,11 @@ struct ChatListSummary {
     let text: String
     let color: Color
     let polarity: ChatsBalancePolarity
+    // Split-out pieces for the trailing amount column: the bare amount and
+    // the short direction word rendered beneath it. Nil when there is no
+    // single-direction amount (settled, mixed, or no balance data).
+    var amountText: String? = nil
+    var directionText: String? = nil
 }
 
 enum ChatsBalancePolarity {
@@ -47,6 +52,12 @@ struct ChatsConversationRowItem: Identifiable {
     let typeIcon: String
     let typeColor: Color
     let balancePolarity: ChatsBalancePolarity
+    // Trailing cluster: relative last-activity date, right-aligned amount
+    // with its direction word, and an unsettled-balance indicator dot.
+    var timestampText: String? = nil
+    var amountText: String? = nil
+    var directionText: String? = nil
+    var isUnsettled: Bool = false
 }
 
 enum ChatsListSupport {
@@ -65,12 +76,16 @@ enum ChatsListSupport {
             destination: .pair(pair.id),
             avatar: MoneyChatFormatSupport.initials(from: displayName),
             title: displayName,
-            subtitle: summary.text,
+            subtitle: rowSubtitle(for: summary),
             subtitleColor: summary.color,
             typeLabel: "type_pair".localized,
             typeIcon: "person",
             typeColor: AppColors.pairAccent,
-            balancePolarity: summary.polarity
+            balancePolarity: summary.polarity,
+            timestampText: rowTimestamp(pair.updatedAt ?? pair.createdAt),
+            amountText: summary.amountText,
+            directionText: summary.directionText,
+            isUnsettled: summary.polarity != .settled
         )
     }
 
@@ -86,12 +101,31 @@ enum ChatsListSupport {
             destination: .group(group.id),
             avatar: MoneyChatFormatSupport.initials(from: group.title),
             title: group.title,
-            subtitle: summary.text,
+            subtitle: rowSubtitle(for: summary),
             subtitleColor: summary.color,
             typeLabel: (isArchived ? "status_archived" : "type_group").localized,
             typeIcon: isArchived ? "archivebox" : "person.3",
             typeColor: isArchived ? AppColors.textSecondary : AppColors.groupAccent,
-            balancePolarity: summary.polarity
+            balancePolarity: summary.polarity,
+            timestampText: rowTimestamp(group.createdAt),
+            amountText: summary.amountText,
+            directionText: summary.directionText,
+            isUnsettled: summary.polarity != .settled
+        )
+    }
+
+    // When the amount moves to the trailing column, the subtitle carries the
+    // status instead of repeating the balance sentence; mixed and settled
+    // summaries keep their full sentence because they have no single amount.
+    private static func rowSubtitle(for summary: ChatListSummary) -> String {
+        summary.amountText == nil ? summary.text : "chat_status_unsettled".localized
+    }
+
+    private static func rowTimestamp(_ isoString: String?) -> String? {
+        MoneyChatFormatSupport.timeLabel(
+            isoString,
+            todayLocalizationKey: "today",
+            yesterdayLocalizationKey: "yesterday"
         )
     }
 
@@ -206,23 +240,23 @@ enum ChatsListSupport {
     ) -> ChatListSummary {
         let net = balance.gets - balance.owes
         if net > 0 {
+            let amount = formatMinorCurrency(net, currencyCode: currencyCode)
             return ChatListSummary(
-                text: String(
-                    format: "you_get_format".localized,
-                    formatMinorCurrency(net, currencyCode: currencyCode)
-                ),
+                text: String(format: "you_get_format".localized, amount),
                 color: AppColors.moneyPositive,
-                polarity: .receivable
+                polarity: .receivable,
+                amountText: amount,
+                directionText: "label_you_get".localized
             )
         }
         if net < 0 {
+            let amount = formatMinorCurrency(-net, currencyCode: currencyCode)
             return ChatListSummary(
-                text: String(
-                    format: "you_owe".localized,
-                    formatMinorCurrency(-net, currencyCode: currencyCode)
-                ),
+                text: String(format: "you_owe".localized, amount),
                 color: AppColors.moneyNegative,
-                polarity: .payable
+                polarity: .payable,
+                amountText: amount,
+                directionText: "label_you_owe".localized
             )
         }
         return ChatListSummary(text: "settled".localized, color: .secondary, polarity: .settled)
@@ -248,18 +282,24 @@ enum ChatsListSupport {
         let negatives = netByCurrency.filter { $0.value < 0 }
 
         if negatives.isEmpty {
+            let amount = unsignedCurrencySummary(from: positives)
             return ChatListSummary(
-                text: String(format: "you_get_format".localized, unsignedCurrencySummary(from: positives)),
+                text: String(format: "you_get_format".localized, amount),
                 color: AppColors.moneyPositive,
-                polarity: .receivable
+                polarity: .receivable,
+                amountText: amount,
+                directionText: "label_you_get".localized
             )
         }
 
         if positives.isEmpty {
+            let amount = unsignedCurrencySummary(from: negatives)
             return ChatListSummary(
-                text: String(format: "you_owe".localized, unsignedCurrencySummary(from: negatives)),
+                text: String(format: "you_owe".localized, amount),
                 color: AppColors.moneyNegative,
-                polarity: .payable
+                polarity: .payable,
+                amountText: amount,
+                directionText: "label_you_owe".localized
             )
         }
 

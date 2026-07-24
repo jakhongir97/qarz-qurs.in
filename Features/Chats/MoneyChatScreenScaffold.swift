@@ -1,10 +1,20 @@
 import SwiftUI
 
+private struct MoneyChatBottomDistancePreferenceKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
+    }
+}
+
 struct MoneyChatScreenScaffold<Trailing: View, Context: View, Content: View, BottomBar: View>: View {
     let title: String
     let isInitialLoading: Bool
     let itemCount: Int
     let bottomAnchorId: String
+    /// Kept for call-site compatibility. Navigation back is handled by the
+    /// system back button so the interactive edge-swipe pop gesture works.
     let onBack: () -> Void
     let trailing: Trailing
     let contextCard: Context
@@ -12,6 +22,16 @@ struct MoneyChatScreenScaffold<Trailing: View, Context: View, Content: View, Bot
     let bottomBar: BottomBar
 
     @Environment(\.colorScheme) private var colorScheme
+    @State private var distanceFromBottom: CGFloat = 0
+    @State private var lastItemCount = 0
+
+    private static var scrollSpaceName: String { "moneyChatScrollSpace" }
+
+    /// Auto-scroll and the jump-to-latest affordance key off whether the
+    /// bottom anchor is within roughly one card of the viewport bottom.
+    private var isNearBottom: Bool {
+        distanceFromBottom < 160
+    }
 
     init(
         title: String,
@@ -36,8 +56,6 @@ struct MoneyChatScreenScaffold<Trailing: View, Context: View, Content: View, Bot
     }
 
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-
         ZStack {
             ChatBackground()
 
@@ -45,54 +63,80 @@ struct MoneyChatScreenScaffold<Trailing: View, Context: View, Content: View, Bot
                 ProgressView()
                     .tint(.primary)
             } else {
-                ScrollViewReader { scrollProxy in
-                    ScrollView(showsIndicators: false) {
-                        VStack(spacing: 18) {
-                            contextCard
-                                .padding(.horizontal, 20)
-                                .padding(.top, 2)
+                GeometryReader { viewport in
+                    ScrollViewReader { scrollProxy in
+                        ScrollView(showsIndicators: false) {
+                            VStack(spacing: 18) {
+                                contextCard
+                                    .padding(.horizontal, 20)
+                                    .padding(.top, 2)
 
-                            content
-                                .padding(.horizontal, 20)
-                                .padding(.bottom, 20)
+                                content
+                                    .padding(.horizontal, 20)
+                                    .padding(.bottom, 20)
 
-                            Color.clear
-                                .frame(height: 1)
-                                .id(bottomAnchorId)
+                                Color.clear
+                                    .frame(height: 1)
+                                    .id(bottomAnchorId)
+                                    .background(
+                                        GeometryReader { anchor in
+                                            Color.clear.preference(
+                                                key: MoneyChatBottomDistancePreferenceKey.self,
+                                                value: anchor.frame(in: .named(Self.scrollSpaceName)).minY
+                                                    - viewport.size.height
+                                            )
+                                        }
+                                    )
+                            }
                         }
-                    }
-                    .onAppear {
-                        MoneyChatPresentationSupport.scrollToBottom(
-                            anchorId: bottomAnchorId,
-                            using: scrollProxy,
-                            animated: false
-                        )
-                    }
-                    .onChange(of: itemCount) { _ in
-                        MoneyChatPresentationSupport.scrollToBottom(
-                            anchorId: bottomAnchorId,
-                            using: scrollProxy,
-                            animation: .easeOut(duration: 0.2)
-                        )
+                        .coordinateSpace(name: Self.scrollSpaceName)
+                        .onPreferenceChange(MoneyChatBottomDistancePreferenceKey.self) { distance in
+                            distanceFromBottom = distance
+                        }
+                        .onAppear {
+                            lastItemCount = itemCount
+                            MoneyChatPresentationSupport.scrollToBottom(
+                                anchorId: bottomAnchorId,
+                                using: scrollProxy,
+                                animated: false
+                            )
+                        }
+                        .onChange(of: itemCount) { newCount in
+                            let delta = newCount - lastItemCount
+                            lastItemCount = newCount
+
+                            // Only follow genuinely new latest items while the
+                            // reader is already at the bottom. Pagination merges
+                            // and refresh-driven array replacements must never
+                            // hijack the reading position.
+                            guard isNearBottom, delta > 0, delta <= 2 else { return }
+
+                            MoneyChatPresentationSupport.scrollToBottom(
+                                anchorId: bottomAnchorId,
+                                using: scrollProxy,
+                                animation: .easeOut(duration: 0.2)
+                            )
+                        }
+                        .overlay(alignment: .bottomTrailing) {
+                            if !isNearBottom && itemCount > 0 {
+                                jumpToLatestButton {
+                                    MoneyChatPresentationSupport.scrollToBottom(
+                                        anchorId: bottomAnchorId,
+                                        using: scrollProxy,
+                                        animation: .easeOut(duration: 0.2)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
-        .navigationBarBackButtonHidden(true)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .navigationBarLeading) {
-                Button(action: onBack) {
-                    Image(systemName: "chevron.left")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(palette.textSecondary)
-                }
-                .accessibilityLabel("back".localized)
-            }
-
             ToolbarItem(placement: .principal) {
                 Text(title)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.headline)
                     .foregroundStyle(.primary)
             }
 
@@ -103,6 +147,31 @@ struct MoneyChatScreenScaffold<Trailing: View, Context: View, Content: View, Bot
         .toolbar(.hidden, for: .tabBar)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             bottomBar
+                .environment(\.moneyChatThreadIsEmpty, itemCount == 0)
         }
+    }
+
+    private func jumpToLatestButton(action: @escaping () -> Void) -> some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        return Button(action: action) {
+            Image(systemName: "chevron.down")
+                .font(.headline.weight(.semibold))
+                .foregroundStyle(.primary)
+                .frame(width: AppIconSize.medium, height: AppIconSize.medium)
+                .background(
+                    Circle()
+                        .fill(palette.surface)
+                        .overlay(
+                            Circle()
+                                .stroke(palette.border, lineWidth: 1)
+                        )
+                )
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .padding(.trailing, 20)
+        .padding(.bottom, 16)
+        .accessibilityLabel("chat_jump_to_latest".localized)
     }
 }

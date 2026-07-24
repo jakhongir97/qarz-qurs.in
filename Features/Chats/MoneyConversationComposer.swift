@@ -56,8 +56,24 @@ struct MoneyChatTransactionAction: Identifiable {
     }
 }
 
+/// Communicates whether the surrounding money thread has zero timeline items,
+/// so the bottom action bar can make CTA emphasis state-aware: in an empty
+/// thread "Add" is the only action that can move the user forward, so it takes
+/// the filled inverse pill while "Pay" is demoted to the quiet outline style.
+private struct MoneyChatThreadIsEmptyKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var moneyChatThreadIsEmpty: Bool {
+        get { self[MoneyChatThreadIsEmptyKey.self] }
+        set { self[MoneyChatThreadIsEmptyKey.self] = newValue }
+    }
+}
+
 struct MoneyChatTransactionActions: View {
     let actions: [MoneyChatTransactionAction]
+    @Environment(\.moneyChatThreadIsEmpty) private var threadIsEmpty
 
     private var payAction: MoneyChatTransactionAction? {
         actions.first { $0.id == "pay" }
@@ -79,30 +95,22 @@ struct MoneyChatTransactionActions: View {
                             }
                         }
                     } label: {
-                        Label("chat_add".localized, systemImage: "plus")
-                            .font(.headline.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 56)
-                            .background(AppColors.surface)
-                            .overlay {
-                                RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous)
-                                    .stroke(AppColors.border, lineWidth: 0.75)
-                            }
-                            .clipShape(RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
+                        actionPill(
+                            title: "chat_add".localized,
+                            systemImage: "plus",
+                            isProminent: threadIsEmpty
+                        )
                     }
                     .buttonStyle(.plain)
                 }
 
                 if let payAction {
                     Button(action: payAction.action) {
-                        Label(payAction.title, systemImage: "arrow.up.right")
-                            .font(.headline.weight(.semibold))
-                            .foregroundStyle(AppColors.onPrimary)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 56)
-                            .background(AppColors.primary)
-                            .clipShape(RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
+                        actionPill(
+                            title: payAction.title,
+                            systemImage: "arrow.up.right",
+                            isProminent: !threadIsEmpty
+                        )
                     }
                     .buttonStyle(.plain)
                 }
@@ -112,5 +120,26 @@ struct MoneyChatTransactionActions: View {
             .padding(.vertical, AppSpacing.small)
             .background(AppColors.background)
         }
+    }
+
+    @ViewBuilder
+    private func actionPill(
+        title: String,
+        systemImage: String,
+        isProminent: Bool
+    ) -> some View {
+        Label(title, systemImage: systemImage)
+            .font(.headline.weight(.semibold))
+            .foregroundStyle(isProminent ? AppColors.onPrimary : Color.primary)
+            .frame(maxWidth: .infinity)
+            .frame(height: 56)
+            .background(isProminent ? AppColors.primary : AppColors.surface)
+            .overlay {
+                if !isProminent {
+                    RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous)
+                        .stroke(AppColors.border, lineWidth: 0.75)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
     }
 }

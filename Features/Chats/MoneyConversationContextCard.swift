@@ -23,15 +23,15 @@ struct MoneyChatContextCard: View {
     let subtitle: String
     let value: String
     let tone: MoneyChatContextTone
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-
+        // The context card is the ONE dominant financial hero surface of the
+        // thread: inverse fill, onPrimary content. Timeline bubbles stay on
+        // quiet surfaces with stepped-down amounts.
         VStack(alignment: .leading, spacing: AppSpacing.large) {
             HStack(spacing: AppSpacing.medium) {
                 RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
-                    .fill(AppColors.primary)
+                    .fill(AppColors.onPrimary.opacity(0.16))
                     .frame(width: AppIconSize.control, height: AppIconSize.control)
                     .overlay {
                         Image(systemName: icon)
@@ -41,7 +41,7 @@ struct MoneyChatContextCard: View {
 
                 Text(title)
                     .font(.headline.weight(.semibold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(AppColors.onPrimary)
 
                 Spacer(minLength: AppSpacing.small)
             }
@@ -49,7 +49,7 @@ struct MoneyChatContextCard: View {
             Text(value)
                 .font(.system(.largeTitle, design: .rounded, weight: .bold))
                 .monospacedDigit()
-                .foregroundStyle(.primary)
+                .foregroundStyle(AppColors.onPrimary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
                 .accessibilityLabel("\(title), \(value)")
@@ -57,7 +57,7 @@ struct MoneyChatContextCard: View {
             if !subtitle.isEmpty {
                 Text(subtitle)
                     .font(.body)
-                    .foregroundStyle(palette.textSecondary)
+                    .foregroundStyle(AppColors.onPrimary.opacity(0.72))
                     .lineLimit(2)
             }
         }
@@ -66,8 +66,8 @@ struct MoneyChatContextCard: View {
         .appSurface(
             cornerRadius: AppRadius.xLarge,
             shadow: .raised,
-            fill: palette.surface,
-            border: palette.border
+            fill: AppColors.primary,
+            border: AppColors.primary
         )
     }
 }

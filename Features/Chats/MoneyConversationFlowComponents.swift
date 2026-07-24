@@ -147,6 +147,7 @@ struct MoneyTagSelectionRow: View {
             .chatCardStyle(cornerRadius: 14)
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 }
 

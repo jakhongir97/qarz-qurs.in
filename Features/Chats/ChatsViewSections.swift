@@ -143,20 +143,82 @@ private struct ChatsConversationRow: View {
                     .lineLimit(1)
 
                 Label(item.subtitle, systemImage: item.balancePolarity.systemImage)
-                    .font(.body)
+                    .font(.subheadline)
                     .foregroundStyle(AppColors.textSecondary)
                     .lineLimit(2)
-                    .accessibilityLabel(item.subtitle)
             }
 
             Spacer(minLength: AppSpacing.small)
+
+            trailingCluster
         }
         .padding(AppSpacing.large)
         .frame(minHeight: 92)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(item.title), \(item.typeLabel), \(item.subtitle)")
+        .accessibilityLabel(accessibilityDescription)
         .accessibilityHint("chat_open_hint".localized)
+    }
+
+    // Trailing column: relative last-activity date and unsettled dot on top,
+    // the amount — the core datum — in semibold primary beneath, with the
+    // direction word under it. Weight and position carry meaning; the
+    // palette stays monochrome.
+    @ViewBuilder
+    private var trailingCluster: some View {
+        if item.timestampText != nil || item.amountText != nil || item.isUnsettled {
+            VStack(alignment: .trailing, spacing: 4) {
+                if item.timestampText != nil || item.isUnsettled {
+                    HStack(spacing: 5) {
+                        if let timestampText = item.timestampText {
+                            Text(timestampText)
+                                .font(.footnote)
+                                .foregroundStyle(AppColors.textSecondary)
+                                .lineLimit(1)
+                        }
+
+                        if item.isUnsettled {
+                            Circle()
+                                .fill(AppColors.textPrimary)
+                                .frame(width: 8, height: 8)
+                        }
+                    }
+                }
+
+                if let amountText = item.amountText {
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text(amountText)
+                            .font(.body.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(.primary)
+                            .multilineTextAlignment(.trailing)
+                            .lineLimit(2)
+
+                        if let directionText = item.directionText {
+                            Text(directionText)
+                                .font(.footnote)
+                                .foregroundStyle(AppColors.textSecondary)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+            }
+            .accessibilityHidden(true)
+        }
+    }
+
+    private var accessibilityDescription: String {
+        var parts = [item.title, item.typeLabel, item.subtitle]
+        if let directionText = item.directionText, let amountText = item.amountText {
+            parts.append("\(directionText) \(amountText)")
+        }
+        if let timestampText = item.timestampText {
+            parts.append(timestampText)
+        }
+        if item.isUnsettled {
+            parts.append("chats_unsettled_indicator".localized)
+        }
+        return parts.joined(separator: ", ")
     }
 }
 
@@ -208,18 +270,32 @@ struct ChatsStatusCard: View {
     let icon: String
     let text: String
     let tint: Color
+    // Optional in-place recovery: failure banners must never be dead ends.
+    var onRetry: (() -> Void)? = nil
 
     var body: some View {
-        Label {
-            Text(text)
-                .font(.subheadline)
-                .foregroundStyle(.primary)
-        } icon: {
-            Image(systemName: icon)
-                .foregroundStyle(tint)
+        HStack(spacing: AppSpacing.medium) {
+            Label {
+                Text(text)
+                    .font(.subheadline)
+                    .foregroundStyle(.primary)
+            } icon: {
+                Image(systemName: icon)
+                    .foregroundStyle(tint)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+
+            if let onRetry {
+                Button(action: onRetry) {
+                    Text("retry".localized)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(AppColors.primary)
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .buttonStyle(.plain)
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, AppSpacing.small)
-        .accessibilityElement(children: .combine)
+        .padding(.vertical, onRetry == nil ? AppSpacing.small : 0)
     }
 }

@@ -72,7 +72,8 @@ struct ChatsView: View {
                         ChatsStatusCard(
                             icon: "exclamationmark.triangle.fill",
                             text: errorMessage,
-                            tint: AppColors.error
+                            tint: AppColors.error,
+                            onRetry: { Task { await refreshAllChats() } }
                         )
                         .padding(AppSpacing.large)
                         .appSurface(cornerRadius: AppRadius.medium, shadow: .subtle)

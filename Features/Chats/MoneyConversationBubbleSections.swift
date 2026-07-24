@@ -110,7 +110,7 @@ struct MoneyChatBubbleCard: View {
                 .foregroundStyle(colors.contentPrimary)
 
             Text(amount)
-                .font(.system(.largeTitle, design: .rounded, weight: .bold))
+                .font(.system(.title2, design: .rounded, weight: .semibold))
                 .monospacedDigit()
                 .foregroundStyle(colors.amount)
                 .lineLimit(1)
@@ -161,7 +161,7 @@ struct MoneyChatBubbleCard: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(AppSpacing.xLarge)
+        .padding(AppSpacing.large)
         .appSurface(
             cornerRadius: AppRadius.large,
             shadow: .subtle,

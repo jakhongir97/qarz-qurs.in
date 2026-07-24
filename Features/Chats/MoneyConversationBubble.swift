@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct MoneyChatInteractiveBubble<Request, ItemID>: View {
     let presentation: MoneyChatItemPresentation
@@ -135,20 +136,37 @@ struct MoneyChatBubble: View {
     }
 
     var body: some View {
-        MoneyChatBubbleCard(
-            senderLabel: senderLabel,
-            title: title,
-            amount: amount,
-            detail: detail,
-            meta: meta,
-            status: status,
-            badge: badge,
-            participantLayout: participantLayout,
-            compactParticipantLayout: compactParticipantLayout,
-            timestamp: timestamp,
-            isOutgoing: isOutgoing,
-            colors: bubbleColors
-        )
-        .frame(maxWidth: .infinity, alignment: .leading)
+        HStack(alignment: .bottom, spacing: AppSpacing.small) {
+            if !isOutgoing {
+                MoneyChatBubbleAvatar(
+                    avatarText: avatarText,
+                    senderLabel: senderLabel,
+                    isOutgoing: isOutgoing,
+                    colors: bubbleColors
+                )
+            }
+
+            MoneyChatBubbleCard(
+                senderLabel: senderLabel,
+                title: title,
+                amount: amount,
+                detail: detail,
+                meta: meta,
+                status: status,
+                badge: badge,
+                participantLayout: participantLayout,
+                compactParticipantLayout: compactParticipantLayout,
+                timestamp: timestamp,
+                isOutgoing: isOutgoing,
+                colors: bubbleColors
+            )
+            .frame(
+                maxWidth: MoneyChatBubbleSupport.bubbleMaxWidth(
+                    screenWidth: UIScreen.main.bounds.width
+                ),
+                alignment: .leading
+            )
+        }
+        .frame(maxWidth: .infinity, alignment: isOutgoing ? .trailing : .leading)
     }
 }
