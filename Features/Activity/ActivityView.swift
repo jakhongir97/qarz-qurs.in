@@ -63,12 +63,15 @@ struct ActivityView: View {
                         selectedFilter: $selectedFilter,
                         summaryCounts: summaryCounts,
                         errorMessage: viewModel.errorMessage,
-                        exportErrorMessage: viewModel.exportErrorMessage
+                        exportErrorMessage: viewModel.exportErrorMessage,
+                        onRetryLoad: { Task { await refreshActivities() } },
+                        onRetryExport: { Task { await exportActivity() } }
                     )
 
                     ActivityPendingCashSection(
                         requests: viewModel.pendingCashPaymentRequests,
                         currentUserId: currentUserId,
+                        counterpartyNames: viewModel.cashRequestCounterpartyNames,
                         actionRequestID: viewModel.cashPaymentRequestActionID,
                         isBusy: viewModel.isLoading,
                         errorMessage: viewModel.cashPaymentErrorMessage,
@@ -80,8 +83,14 @@ struct ActivityView: View {
                         filteredSections: filteredSections,
                         isLoadingMore: viewModel.isLoadingMore,
                         showsEmptyState: viewModel.pendingCashPaymentRequests.isEmpty,
-                        hasLoadError: viewModel.errorMessage != nil,
+                        // A partial-direction failure keeps data on screen and is
+                        // reported by the header banner, not the empty-list card.
+                        hasLoadError: viewModel.errorMessage != nil && viewModel.obligations.isEmpty,
+                        activeFilter: selectedFilter,
+                        hasMorePages: viewModel.hasMorePages,
+                        loadedItemCount: viewModel.obligations.count,
                         onRetry: { Task { await refreshActivities() } },
+                        onLoadMore: { Task { await viewModel.loadNextPage() } },
                         itemForObligation: { obligation in
                             viewModel.item(for: obligation.id)
                         },
@@ -145,7 +154,7 @@ struct ActivityView: View {
 
     private func refreshPendingCashPaymentRequestsIfAvailable() async {
         guard appState.capabilities.cashPaymentRecoveryEnabled else { return }
-        await viewModel.refreshPendingCashPaymentRequests()
+        await viewModel.refreshPendingCashPaymentRequests(currentUserId: currentUserId)
     }
 
     private func refreshAfterQuickPay() {

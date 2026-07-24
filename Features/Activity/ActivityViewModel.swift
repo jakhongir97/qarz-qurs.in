@@ -14,6 +14,7 @@ class ActivityViewModel: ObservableObject {
     @Published var errorMessage: String?
     @Published var exportErrorMessage: String?
     @Published private(set) var pendingCashPaymentRequests: [CashPaymentRequest] = []
+    @Published private(set) var cashRequestCounterpartyNames: [Int: String] = [:]
     @Published private(set) var cashPaymentRequestActionID: Int?
     @Published var cashPaymentErrorMessage: String?
 
@@ -58,7 +59,36 @@ class ActivityViewModel: ObservableObject {
 
         resetPagination()
         let collectedErrors = await fetchNextPages(forceRefresh: forceRefresh)
-        errorMessage = obligations.isEmpty ? collectedErrors.first : nil
+        errorMessage = resolveLoadErrorMessage(from: collectedErrors)
+    }
+
+    var hasMorePages: Bool {
+        hasMoreByType.values.contains(true)
+    }
+
+    func loadNextPage() async {
+        await loadMore()
+    }
+
+    /// A one-direction failure must never be silent: half the ledger missing
+    /// misrepresents the user's financial position. Keep the loaded data on
+    /// screen, but say which direction is incomplete.
+    private func resolveLoadErrorMessage(from collectedErrors: [BalanceType: String]) -> String? {
+        guard !collectedErrors.isEmpty else { return nil }
+        guard !obligations.isEmpty else {
+            return BalanceType.allCases.compactMap { collectedErrors[$0] }.first
+        }
+        return Self.partialLoadFailureMessage(failedTypes: Set(collectedErrors.keys))
+    }
+
+    private static func partialLoadFailureMessage(failedTypes: Set<BalanceType>) -> String {
+        if failedTypes.contains(.pay), failedTypes.contains(.receive) {
+            return "activity_partial_load_failed".localized
+        }
+        if failedTypes.contains(.pay) {
+            return "activity_partial_pay_failed".localized
+        }
+        return "activity_partial_receive_failed".localized
     }
 
     func loadMoreIfNeeded(currentItemID: Int, lastVisibleItemID: Int?) async {
@@ -75,13 +105,16 @@ class ActivityViewModel: ObservableObject {
 
         let previousCount = obligations.count
         let collectedErrors = await fetchNextPages(forceRefresh: false)
-        if obligations.count == previousCount, let firstError = collectedErrors.first {
+        if obligations.count == previousCount,
+           let firstError = BalanceType.allCases.compactMap({ collectedErrors[$0] }).first {
             errorMessage = firstError
+        } else if !collectedErrors.isEmpty {
+            errorMessage = Self.partialLoadFailureMessage(failedTypes: Set(collectedErrors.keys))
         }
     }
 
-    private func fetchNextPages(forceRefresh: Bool) async -> [String] {
-        var collectedErrors: [String] = []
+    private func fetchNextPages(forceRefresh: Bool) async -> [BalanceType: String] {
+        var collectedErrors: [BalanceType: String] = [:]
 
         for type in BalanceType.allCases {
             guard hasMoreByType[type] == true else { continue }
@@ -98,7 +131,7 @@ class ActivityViewModel: ObservableObject {
             case .success(let data):
                 applyPage(data, for: type, requestedPage: page)
             case .failure(let error):
-                collectedErrors.append(ErrorMessageResolver.readableMessage(for: error))
+                collectedErrors[type] = ErrorMessageResolver.readableMessage(for: error)
             }
         }
 
@@ -193,7 +226,7 @@ class ActivityViewModel: ObservableObject {
         itemByObligationID[obligationID]
     }
 
-    func refreshPendingCashPaymentRequests() async {
+    func refreshPendingCashPaymentRequests(currentUserId: Int? = nil) async {
         cashPaymentErrorMessage = nil
 
         do {
@@ -209,9 +242,74 @@ class ActivityViewModel: ObservableObject {
                     pagination: response.pagination
                 )
             }
+            await resolveCashRequestCounterparties(currentUserId: currentUserId)
         } catch {
             cashPaymentErrorMessage = ErrorMessageResolver.readableMessage(for: error)
         }
+    }
+
+    /// Confirming cash is trust-critical: the row must say who handed it over.
+    /// The payload only carries payer/receiver IDs, so resolve display names
+    /// through the pair/group scope. Best-effort — a lookup failure just leaves
+    /// the generic row title, never an error state.
+    private func resolveCashRequestCounterparties(currentUserId: Int?) async {
+        guard let currentUserId else {
+            cashRequestCounterpartyNames = [:]
+            return
+        }
+
+        var resolved: [Int: String] = [:]
+        var groupMembersByGroupID: [Int: [GroupMember]] = [:]
+
+        for request in pendingCashPaymentRequests {
+            guard let counterpartyId = Self.counterpartyId(for: request, currentUserId: currentUserId),
+                  let scopeType = request.scopeType,
+                  let scopeId = request.scopeId else {
+                continue
+            }
+
+            switch scopeType {
+            case .pair:
+                if case .success(let pair) = await PairSnapshotRepository.shared.fetchPair(id: scopeId) {
+                    let name = pair.users?.first(where: { $0.id == counterpartyId })?.fullName
+                        ?? pair.other?.fullName
+                    if let name = Self.normalizedName(name) {
+                        resolved[request.id] = name
+                    }
+                }
+            case .group:
+                let members: [GroupMember]
+                if let cached = groupMembersByGroupID[scopeId] {
+                    members = cached
+                } else {
+                    let response: GroupMemberListResponse? = try? await apiClient.request(
+                        .groupMembers(groupId: scopeId)
+                    )
+                    members = response?.data ?? []
+                    groupMembersByGroupID[scopeId] = members
+                }
+                if let member = members.first(where: { $0.userId == counterpartyId }),
+                   let name = Self.normalizedName(member.resolvedFullName) {
+                    resolved[request.id] = name
+                }
+            }
+        }
+
+        cashRequestCounterpartyNames = resolved
+    }
+
+    private static func counterpartyId(
+        for request: CashPaymentRequest,
+        currentUserId: Int
+    ) -> Int? {
+        if request.payerId == currentUserId { return request.receiverId }
+        if request.receiverId == currentUserId { return request.payerId }
+        return nil
+    }
+
+    private static func normalizedName(_ raw: String?) -> String? {
+        let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed?.isEmpty == false ? trimmed : nil
     }
 
     func performCashPaymentRequestAction(
@@ -338,6 +436,7 @@ extension ActivityViewModel {
         obligations: [Obligation],
         itemLookup: [Int: MeBalanceItem] = [:],
         pendingCashPaymentRequests: [CashPaymentRequest] = [],
+        cashRequestCounterpartyNames: [Int: String] = [:],
         isLoading: Bool = false,
         isLoadingMore: Bool = false,
         errorMessage: String? = nil,
@@ -347,6 +446,7 @@ extension ActivityViewModel {
         self.itemByObligationID = itemLookup
         self.sections = makeSections(from: obligations)
         self.pendingCashPaymentRequests = pendingCashPaymentRequests
+        self.cashRequestCounterpartyNames = cashRequestCounterpartyNames
         self.isLoading = isLoading
         self.isLoadingMore = isLoadingMore
         self.errorMessage = errorMessage

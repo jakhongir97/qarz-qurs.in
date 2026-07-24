@@ -6,6 +6,8 @@ struct ActivityHeaderSection: View {
     let summaryCounts: ActivitySummaryCounts
     let errorMessage: String?
     let exportErrorMessage: String?
+    var onRetryLoad: (() -> Void)? = nil
+    var onRetryExport: (() -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.large) {
@@ -22,14 +24,18 @@ struct ActivityHeaderSection: View {
             if let errorMessage, !errorMessage.isEmpty {
                 ActivityStatusBanner(
                     systemImage: "exclamationmark.triangle.fill",
-                    message: errorMessage
+                    message: errorMessage,
+                    actionTitle: onRetryLoad == nil ? nil : "retry".localized,
+                    action: onRetryLoad
                 )
             }
 
             if let exportErrorMessage, !exportErrorMessage.isEmpty {
                 ActivityStatusBanner(
                     systemImage: "arrow.down.doc.fill",
-                    message: exportErrorMessage
+                    message: exportErrorMessage,
+                    actionTitle: onRetryExport == nil ? nil : "retry".localized,
+                    action: onRetryExport
                 )
             }
         }
@@ -40,6 +46,7 @@ struct ActivityHeaderSection: View {
 struct ActivityPendingCashSection: View {
     let requests: [CashPaymentRequest]
     let currentUserId: Int?
+    var counterpartyNames: [Int: String] = [:]
     let actionRequestID: Int?
     let isBusy: Bool
     let errorMessage: String?
@@ -91,6 +98,7 @@ struct ActivityPendingCashSection: View {
                             ActivityPendingCashRow(
                                 request: request,
                                 currentUserId: currentUserId,
+                                counterpartyName: counterpartyNames[request.id],
                                 isPerforming: actionRequestID == request.id,
                                 actionsDisabled: isBusy || actionRequestID != nil,
                                 usesInverseStyle: true,
@@ -140,8 +148,32 @@ struct ActivityPendingCashSection: View {
                 }
                 Button("cancel".localized, role: .cancel) {}
             } message: {
-                Text(pendingAction?.confirmationMessage ?? "")
+                Text(confirmationMessageText)
             }
+        }
+    }
+
+    /// "Confirm cash received?" with no name or amount invites confirming the
+    /// wrong handover; spell out both whenever they are known.
+    private var confirmationMessageText: String {
+        guard let action = pendingAction else { return "" }
+        guard action == .confirm, let request = pendingRequest else {
+            return action.confirmationMessage
+        }
+
+        let amountText = PayFlowComponentSupport.cashRequestAmountText(
+            request,
+            fallbackCurrencyCode: request.currencyCode ?? "UZS"
+        )
+        let counterpartyName = counterpartyNames[request.id]
+
+        switch (amountText, counterpartyName) {
+        case let (amount?, name?):
+            return String(format: "cash_request_confirm_message_detail".localized, amount, name)
+        case let (amount?, nil):
+            return String(format: "cash_request_confirm_message_amount".localized, amount)
+        default:
+            return action.confirmationMessage
         }
     }
 
@@ -171,7 +203,11 @@ struct ActivityContentSection: View {
     let isLoadingMore: Bool
     let showsEmptyState: Bool
     var hasLoadError: Bool = false
+    var activeFilter: ActivityFilter = .all
+    var hasMorePages: Bool = false
+    var loadedItemCount: Int = 0
     var onRetry: (() -> Void)? = nil
+    var onLoadMore: (() -> Void)? = nil
     let itemForObligation: (Obligation) -> MeBalanceItem?
     let makePayRequest: (Obligation) -> ActivityQuickPayRequest?
     let onSelectPayRequest: (ActivityQuickPayRequest) -> Void
@@ -209,6 +245,30 @@ struct ActivityContentSection: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, AppSpacing.xLarge)
             .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+        } else if filteredSections.isEmpty, activeFilter != .all, hasMorePages {
+            // The loaded pages have no match for this filter, but deeper pages
+            // may. Without a visible last row nothing drives pagination, so
+            // keep fetching from here instead of claiming "no activity yet".
+            ActivityFilteredGapCard(
+                activeFilter: activeFilter,
+                isLoadingMore: isLoadingMore,
+                onLoadMore: onLoadMore
+            )
+            .task(id: loadedItemCount) {
+                onLoadMore?()
+            }
+        } else if filteredSections.isEmpty, activeFilter != .all {
+            // Every page is loaded and nothing matches: say so per filter;
+            // the generic "no activity yet" would contradict the Total chip.
+            Text(activeFilter == .open
+                ? "activity_filter_empty_open".localized
+                : "activity_filter_empty_settled".localized)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, AppSpacing.xLarge)
+                .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
         } else if filteredSections.isEmpty, showsEmptyState {
             ActivityEmptyState()
         } else {
@@ -227,6 +287,7 @@ struct ActivityContentSection: View {
 private struct ActivityPendingCashRow: View {
     let request: CashPaymentRequest
     let currentUserId: Int?
+    var counterpartyName: String? = nil
     let isPerforming: Bool
     let actionsDisabled: Bool
     let usesInverseStyle: Bool
@@ -251,18 +312,34 @@ private struct ActivityPendingCashRow: View {
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
             HStack(alignment: .firstTextBaseline, spacing: AppSpacing.small) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("type_cash_payment".localized)
+                    // The counterparty is the fact the receiver is swearing to;
+                    // "Cash payment" alone cannot distinguish two handovers.
+                    Text(headlineText)
                         .font(.headline)
                         .foregroundStyle(primaryTextColor)
 
-                    if let scopeText {
-                        Text(scopeText)
-                            .font(.caption.bold())
-                            .foregroundStyle(usesInverseStyle ? AppColors.primary : AppColors.textSecondary)
-                            .padding(.horizontal, AppSpacing.small)
-                            .padding(.vertical, AppSpacing.xSmall)
-                            .background(usesInverseStyle ? AppColors.onPrimary : AppColors.secondaryBackground)
-                            .clipShape(Capsule())
+                    if counterpartyName != nil {
+                        Text("type_cash_payment".localized)
+                            .font(.caption)
+                            .foregroundStyle(secondaryTextColor)
+                    }
+
+                    HStack(spacing: AppSpacing.xSmall) {
+                        if let scopeText {
+                            Text(scopeText)
+                                .font(.caption.bold())
+                                .foregroundStyle(usesInverseStyle ? AppColors.primary : AppColors.textSecondary)
+                                .padding(.horizontal, AppSpacing.small)
+                                .padding(.vertical, AppSpacing.xSmall)
+                                .background(usesInverseStyle ? AppColors.onPrimary : AppColors.secondaryBackground)
+                                .clipShape(Capsule())
+                        }
+
+                        if let createdAtLabel {
+                            Text(createdAtLabel)
+                                .font(.caption)
+                                .foregroundStyle(secondaryTextColor)
+                        }
                     }
                 }
 
@@ -337,6 +414,21 @@ private struct ActivityPendingCashRow: View {
     private var scopeText: String? {
         guard let scopeType = request.scopeType else { return nil }
         return scopeType == .group ? "scope_group".localized : "scope_pair".localized
+    }
+
+    private var headlineText: String {
+        guard let counterpartyName else { return "type_cash_payment".localized }
+        if request.receiverId == currentUserId {
+            return String(format: "activity_cash_from_named".localized, counterpartyName)
+        }
+        if request.payerId == currentUserId {
+            return String(format: "activity_cash_to_named".localized, counterpartyName)
+        }
+        return counterpartyName
+    }
+
+    private var createdAtLabel: String? {
+        DateParser.shortDateLabel(from: request.createdAt)
     }
 
     private var roleHint: String? {
@@ -441,17 +533,36 @@ private struct ActivityFilterBar: View {
 private struct ActivityStatusBanner: View {
     let systemImage: String
     let message: String
+    var actionTitle: String? = nil
+    var action: (() -> Void)? = nil
 
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: systemImage)
-                .font(.caption.weight(.semibold))
-            Text(message)
-                .font(.footnote)
-                .fixedSize(horizontal: false, vertical: true)
+        HStack(alignment: .center, spacing: AppSpacing.small) {
+            HStack(spacing: 8) {
+                Image(systemName: systemImage)
+                    .font(.caption.weight(.semibold))
+                Text(message)
+                    .font(.footnote)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundStyle(AppColors.error)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+
+            // Error copy stays red; the recovery action stays neutral and
+            // matches the Pay-now pill so "try again" is actually tappable.
+            if let actionTitle, let action {
+                Button(action: action) {
+                    Text(actionTitle)
+                        .font(.caption.bold())
+                        .foregroundStyle(AppColors.onPrimary)
+                        .padding(.horizontal, AppSpacing.medium)
+                        .frame(minHeight: 36)
+                        .background(AppColors.primary, in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
         }
-        .foregroundStyle(AppColors.error)
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -542,6 +653,48 @@ private struct ActivityEmptyState: View {
         .padding(AppSpacing.xLarge)
         .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
         .accessibilityElement(children: .combine)
+    }
+}
+
+private struct ActivityFilteredGapCard: View {
+    let activeFilter: ActivityFilter
+    let isLoadingMore: Bool
+    let onLoadMore: (() -> Void)?
+
+    var body: some View {
+        VStack(spacing: AppSpacing.medium) {
+            Text(title)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+
+            if isLoadingMore {
+                HStack(spacing: AppSpacing.small) {
+                    ProgressView()
+                        .tint(.primary)
+                    Text("loading".localized)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            } else if let onLoadMore {
+                Button(action: onLoadMore) {
+                    Text("activity_load_more".localized)
+                        .font(.headline)
+                        .foregroundStyle(AppColors.primary)
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, AppSpacing.xLarge)
+        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+    }
+
+    private var title: String {
+        activeFilter == .open
+            ? "activity_filter_gap_open".localized
+            : "activity_filter_gap_settled".localized
     }
 }
 
