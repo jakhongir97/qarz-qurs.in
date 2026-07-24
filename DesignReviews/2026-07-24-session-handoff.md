@@ -27,6 +27,10 @@ core primitives (AppHaptics / AppDateFormat / AppDueDateField / `ErrorMessageRes
 
 Of the 135 blocker/high findings in the audit report's Appendix A (after three fix waves, 39 commits `11c29f9..93e6d35`): **124 fixed, 11 partial, 0 open** — each entry there now carries a ✅/🟡/⭕ status line with a one-sentence code-level note. Read the ⭕ notes before picking work; they name the exact file/line still at fault.
 
+## Scope truth: only the blocker/high tier was worked
+
+The report holds **566 findings**: 2 blocker, 133 high, 271 medium, 113 low, 47 polish. Only the **135 blocker+high** carry verified status stamps (124 fixed / 11 partial / 0 open). The **431 medium/low/polish findings were never verified or systematically worked** — many are certainly fixed as collateral from the Dynamic Type sweep, the component consolidation, and the locale/copy passes, but nobody measured which. Measuring them is the single highest-value next task; re-run the stamp workflow over that tier before assuming anything about it.
+
 ## What remains
 
 Nothing is open. The 11 partials in Appendix A are scope-reduced remainders, each with a code-level note — the meaningful ones:
