@@ -30,6 +30,14 @@ struct CreateExpenseFormSection: View {
                 focusedField: focusedField
             )
 
+            // How the amount is split is a core decision, not a secondary
+            // option — keep the Equal/Custom picker always visible, directly
+            // above the participants/custom-shares area it controls.
+            CreateExpenseSplitPicker(
+                selection: $draft.splitType,
+                palette: palette
+            )
+
             DisclosureGroup(isExpanded: $showsOptions) {
                 VStack(spacing: AppSpacing.large) {
                     CreateExpenseCurrencyPicker(
@@ -51,11 +59,6 @@ struct CreateExpenseFormSection: View {
                         title: "label_due_date".localized,
                         isoDate: $draft.dueDate,
                         titleColor: palette.textSecondary
-                    )
-
-                    CreateExpenseSplitPicker(
-                        selection: $draft.splitType,
-                        palette: palette
                     )
                 }
                 .padding(.top, AppSpacing.large)
@@ -160,8 +163,35 @@ struct CreateExpenseCustomSharesSection: View {
     let participantNamesById: [Int: String]
     @Binding var customShareInputs: [Int: String]
     let amountText: String
+    var currencyCode: String = "UZS"
     let totalsMatch: Bool
     let palette: ChatPalette
+
+    private var totalMinor: Int? {
+        guard let parsed = MoneyCodec.minorUnits(fromMajorString: amountText), parsed > 0 else {
+            return nil
+        }
+        return parsed
+    }
+
+    private var allocatedMinor: Int {
+        participantIds
+            .compactMap { participantId in
+                customShareInputs[participantId].flatMap { MoneyCodec.minorUnits(fromMajorString: $0) }
+            }
+            .reduce(0, +)
+    }
+
+    // Live running total so the user never has to sum shares in their head
+    // and only learn about a mismatch from the red error after the fact.
+    private var allocationSummaryText: String? {
+        guard let totalMinor else { return nil }
+        return String(
+            format: "split_allocated_of_total".localized,
+            MoneyCodec.currencyString(fromMinorUnits: allocatedMinor, code: currencyCode),
+            MoneyCodec.currencyString(fromMinorUnits: totalMinor, code: currencyCode)
+        )
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -179,6 +209,13 @@ struct CreateExpenseCustomSharesSection: View {
                     ),
                     palette: palette
                 )
+            }
+
+            if let allocationSummaryText {
+                Text(allocationSummaryText)
+                    .font(.footnote.weight(.medium))
+                    .monospacedDigit()
+                    .foregroundStyle(palette.textSecondary)
             }
 
             if !totalsMatch && !amountText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {

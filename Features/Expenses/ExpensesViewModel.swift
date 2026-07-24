@@ -47,6 +47,9 @@ class ExpensesViewModel: ObservableObject {
 
     func fetchExpenseDetails(expenseId: Int) async {
         isLoading = true
+        // A fresh attempt must not display last attempt's failure over
+        // successfully loaded content.
+        errorMessage = nil
 
         do {
             let response: ExpensePayloadResponse = try await apiClient.request(detailEndpoint(expenseId: expenseId))
@@ -54,7 +57,7 @@ class ExpensesViewModel: ObservableObject {
             isLoading = false
         } catch {
             isLoading = false
-            errorMessage = error.localizedDescription
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
         }
     }
 

@@ -68,9 +68,12 @@ struct ExpenseDetailView: View {
                     await viewModel.fetchExpenseDetails(expenseId: expenseId)
                 }
             } else {
-                Text("expense_details".localized)
-                    .font(.body)
-                    .foregroundStyle(.secondary)
+                // Failure must never dead-end on the screen title: show the
+                // resolved error plus a Retry that re-runs the fetch,
+                // mirroring the bundle-detail unavailable pattern.
+                ExpenseDetailUnavailableState(errorMessage: viewModel.errorMessage) {
+                    Task { await viewModel.fetchExpenseDetails(expenseId: expenseId) }
+                }
             }
         }
         .navigationTitle("expense_details".localized)
@@ -186,6 +189,53 @@ private struct ExpenseDetailNextStep {
     let subtitle: String
     let buttonTitle: String
     let action: () -> Void
+}
+
+/// Failure state for a detail record that could not be loaded: a transient
+/// load error gets the resolved message plus Retry; only a genuinely missing
+/// expense (no error to recover from) says "not found".
+private struct ExpenseDetailUnavailableState: View {
+    let errorMessage: String?
+    let onRetry: () -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+        let transientMessage = errorMessage.flatMap {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0
+        }
+
+        VStack(spacing: AppSpacing.large) {
+            ZStack {
+                Circle()
+                    .fill(palette.surfaceAlt)
+                    .frame(width: 58, height: 58)
+
+                Image(systemName: transientMessage != nil ? "arrow.clockwise" : "questionmark.folder")
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(.primary)
+            }
+
+            Text(transientMessage ?? "expense_not_found".localized)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.primary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if transientMessage != nil {
+                Button {
+                    onRetry()
+                } label: {
+                    Text("retry".localized)
+                        .font(.headline.weight(.semibold))
+                }
+                .buttonStyle(.appPrimary())
+            }
+        }
+        .padding(.horizontal, 24)
+        .frame(maxWidth: 420)
+    }
 }
 
 private struct ExpenseDetailContent: View {

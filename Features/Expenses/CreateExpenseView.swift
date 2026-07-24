@@ -177,6 +177,7 @@ struct CreateExpenseView: View {
                                 participantNamesById: participantNamesById,
                                 customShareInputs: $draft.customShareInputs,
                                 amountText: draft.amount,
+                                currencyCode: draft.currencyCode,
                                 totalsMatch: customShareTotalsMatch,
                                 palette: palette
                             )
@@ -272,7 +273,9 @@ struct CreateExpenseView: View {
         .discardChangesDialog(isPresented: $showDiscardDialog) {
             dismiss()
         }
-        .interactiveDismissDisabled(viewModel.isLoading)
+        // A dirty form must not be lost to a stray swipe-down: block the
+        // gesture so the only exit is Cancel, which runs the discard dialog.
+        .interactiveDismissDisabled(viewModel.isLoading || hasUnsavedChanges)
     }
 
     private func loadMembersIfNeeded() async {

@@ -30,6 +30,14 @@ struct ExpenseRow: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
+
+                // A draft creates no obligations and nobody was asked to
+                // approve it — it must not look identical to a live expense.
+                if expense.status == .draft {
+                    Label("expense_row_draft_hint".localized, systemImage: "pencil")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
             }
 
             Spacer()

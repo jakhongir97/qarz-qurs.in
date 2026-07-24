@@ -39,8 +39,12 @@ struct CreateExpenseMemberToggleRow: View {
                     .foregroundStyle(palette.textSecondary)
             } else {
                 ZStack {
+                    // The unselected ring must clear the 3:1 non-text contrast
+                    // minimum on the card in both modes — the hairline border
+                    // token all but vanishes in light mode, making the row
+                    // read as dead rather than includable.
                     Circle()
-                        .stroke(palette.border, lineWidth: 1.5)
+                        .stroke(Color.primary.opacity(0.45), lineWidth: 2)
                         .frame(width: 22, height: 22)
                     if isSelected {
                         Circle()
