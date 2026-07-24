@@ -28,6 +28,7 @@ struct MainTabView: View {
             .tabItem {
                 Label("chats_title".localized, systemImage: "bubble.left.and.bubble.right")
             }
+            .badge(appState.unsettledChatCount)
             .tag(MainTab.chat)
 
             NavigationStack {
@@ -36,6 +37,7 @@ struct MainTabView: View {
             .tabItem {
                 Label("activity_title".localized, systemImage: "clock")
             }
+            .badge(appState.pendingCashPaymentRequestCount)
             .tag(MainTab.activity)
 
             NavigationStack {
@@ -47,14 +49,23 @@ struct MainTabView: View {
             .tag(MainTab.profile)
         }
         .tint(AppColors.primary)
-        .onAppear(perform: activateChatTabIfNeeded)
+        .onAppear {
+            activateChatTabIfNeeded()
+            appState.refreshPendingCashPaymentRequestCount()
+        }
         .onChange(of: appState.pendingChatNavigation?.id) { _ in
             activateChatTabIfNeeded()
+        }
+        .onChange(of: appState.capabilities.cashPaymentRecoveryEnabled) { _ in
+            appState.refreshPendingCashPaymentRequestCount()
         }
         .onChange(of: selectedTab) { tab in
             if tab != .chat {
                 appState.setActivePushRoutingContext(nil)
             }
+            // Keep the Activity badge honest whenever the user moves between tabs
+            // (e.g. right after confirming a cash settlement inside Activity).
+            appState.refreshPendingCashPaymentRequestCount()
         }
     }
 

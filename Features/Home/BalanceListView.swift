@@ -67,11 +67,19 @@ struct BalanceListView: View {
                         subtitle: headerDescription,
                         amount: summaryAmountText,
                         itemCountText: itemCountText(viewModel.items.count),
-                        icon: type == .receive ? "arrow.down.left" : "arrow.up.right"
+                        icon: type == .receive ? "arrow.down.left" : "arrow.up.right",
+                        isPlaceholder: viewModel.items.isEmpty
+                            && (viewModel.isLoading || viewModel.errorMessage != nil)
                     )
 
                     if viewModel.isLoading && viewModel.items.isEmpty {
                         BalanceLoadingCard(title: type == .receive ? "loading_receive".localized : "loading_pay".localized)
+                    } else if let errorMessage = viewModel.errorMessage, viewModel.items.isEmpty {
+                        // A failed first page must never render as "no items": that would
+                        // assert the user owes nothing. Error and empty are never co-rendered.
+                        BalanceErrorStateCard(message: errorMessage) {
+                            Task { await retryLoad() }
+                        }
                     } else if viewModel.items.isEmpty {
                         BalanceEmptyStateCard(
                             icon: type == .receive ? "tray.fill" : "creditcard.fill",
@@ -90,13 +98,7 @@ struct BalanceListView: View {
                         LazyVStack(spacing: 0) {
                             ForEach(Array(viewModel.items.enumerated()), id: \.element.id) { index, item in
                                 let payRequest = type == .pay ? BalanceListSupport.quickPayRequest(for: item) : nil
-                                BalanceListRow(
-                                    item: item,
-                                    type: type,
-                                    onPayNow: type == .pay ? {
-                                        quickPay(from: item)
-                                    } : nil
-                                )
+                                balanceRow(for: item)
                                 .contextMenu {
                                     if let payRequest {
                                         Button {
@@ -176,16 +178,52 @@ struct BalanceListView: View {
         .alert(
             "error".localized,
             isPresented: Binding(
-                get: { viewModel.errorMessage != nil },
+                // When the list is empty the inline BalanceErrorStateCard owns the error;
+                // the one-shot alert only covers failures on top of loaded content.
+                get: { viewModel.errorMessage != nil && !viewModel.items.isEmpty },
                 set: { if !$0 { viewModel.errorMessage = nil } }
             ),
             actions: {
                 Button("ok".localized, role: .cancel) {}
             },
             message: {
-                Text(viewModel.errorMessage ?? "Unknown error")
+                Text(viewModel.errorMessage ?? ErrorMessageResolver.fallbackMessage)
             }
         )
+    }
+
+    @ViewBuilder
+    private func balanceRow(for item: MeBalanceItem) -> some View {
+        let row = BalanceListRow(
+            item: item,
+            type: type,
+            onPayNow: type == .pay ? {
+                quickPay(from: item)
+            } : nil
+        )
+
+        // Rows drill into the source detail (or the scoped money chat); Pay Now stays
+        // as the in-row secondary action.
+        if let scope = HomeObligationDestinationSupport.scope(for: item) {
+            NavigationLink {
+                HomeObligationDestinationSupport.destination(
+                    sourceType: item.sourceType,
+                    sourceId: item.sourceId,
+                    scope: scope
+                )
+            } label: {
+                row
+            }
+            .buttonStyle(HomeRowLinkButtonStyle())
+        } else {
+            row
+        }
+    }
+
+    @MainActor
+    private func retryLoad() async {
+        viewModel.errorMessage = nil
+        await viewModel.load(forceRefresh: true)
     }
 
     private func triggerPayAll() {

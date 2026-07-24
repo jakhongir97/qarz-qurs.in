@@ -6,7 +6,14 @@ struct BalanceOverviewCard: View {
     let amount: String
     let itemCountText: String
     let icon: String
+    /// While the first load is in flight (or failed with nothing to show) the card must
+    /// not assert "0 UZS · 0 items"; the numbers render as monochrome placeholders.
+    var isPlaceholder: Bool = false
     @ScaledMetric(relativeTo: .largeTitle) private var amountFontSize: CGFloat = 46
+
+    private var placeholderRedaction: RedactionReasons {
+        isPlaceholder ? .placeholder : []
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.xLarge) {
@@ -29,6 +36,8 @@ struct BalanceOverviewCard: View {
                 .foregroundStyle(AppColors.onPrimary)
                 .lineLimit(2)
                 .minimumScaleFactor(0.62)
+                .redacted(reason: placeholderRedaction)
+                .accessibilityLabel(isPlaceholder ? "loading".localized : amount)
 
             Text(subtitle)
                 .font(.body)
@@ -64,5 +73,6 @@ struct BalanceOverviewCard: View {
             .padding(.horizontal, AppSpacing.medium)
             .padding(.vertical, AppSpacing.small)
             .background(AppColors.onPrimary, in: Capsule())
+            .redacted(reason: placeholderRedaction)
     }
 }

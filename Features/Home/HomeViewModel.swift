@@ -109,6 +109,15 @@ class HomeViewModel: ObservableObject {
     @Published var isLoadingActivity = false
     @Published var activityErrorMessage: String?
     @Published var stats: HomeStats = HomeStats()
+    /// True once `stats` reflects real data (a fetched user or backend balance totals).
+    /// Until then the hero must render a placeholder, not a confident "0 UZS".
+    @Published private(set) var hasLoadedStats = false
+    /// Set when the very first stats load fails with nothing to show; surfaced inside the hero.
+    @Published private(set) var statsErrorMessage: String?
+    /// Backend-reported total open item counts (items_count of /me/balances), NOT the
+    /// truncated recent-obligations projection. Nil means the backend did not report one.
+    @Published private(set) var payItemsTotalCount: Int?
+    @Published private(set) var receiveItemsTotalCount: Int?
     private let balancesRepository: MeBalancesRepository
     private let tokenStore: SessionTokenStore
 
@@ -266,6 +275,20 @@ class HomeViewModel: ObservableObject {
 
         updateStatsFromGlobalBalanceTotals(payData: payBalancesData, receiveData: receiveBalancesData)
 
+        if let payBalancesData {
+            payItemsTotalCount = payBalancesData.itemsCount ?? payBalancesData.pagination?.total
+        }
+        if let receiveBalancesData {
+            receiveItemsTotalCount = receiveBalancesData.itemsCount ?? receiveBalancesData.pagination?.total
+        }
+
+        if payBalancesData != nil || receiveBalancesData != nil {
+            hasLoadedStats = true
+            statsErrorMessage = nil
+        } else if !hasLoadedStats {
+            statsErrorMessage = collectedErrors.first
+        }
+
         let merged = ObligationProjectionSupport.makeObligations(
             payItems: payItems,
             receiveItems: receiveItems
@@ -302,6 +325,11 @@ class HomeViewModel: ObservableObject {
             overallByViewCurrency: overallByViewCurrency,
             selectedCurrencyCode: selectedCurrencyCode
         )
+
+        if currentUser != nil {
+            hasLoadedStats = true
+            statsErrorMessage = nil
+        }
     }
 
     private func updateStatsFromGlobalBalanceTotals(payData: MeBalancesData?, receiveData: MeBalancesData?) {
@@ -409,13 +437,21 @@ extension HomeViewModel {
         balanceItemByObligationID: [Int: MeBalanceItem] = [:],
         isLoadingActivity: Bool = false,
         activityErrorMessage: String? = nil,
-        stats: HomeStats = HomeStats()
+        stats: HomeStats = HomeStats(),
+        hasLoadedStats: Bool = true,
+        statsErrorMessage: String? = nil,
+        payItemsTotalCount: Int? = nil,
+        receiveItemsTotalCount: Int? = nil
     ) {
         self.obligations = obligations
         self.balanceItemByObligationID = balanceItemByObligationID
         self.isLoadingActivity = isLoadingActivity
         self.activityErrorMessage = activityErrorMessage
         self.stats = stats
+        self.hasLoadedStats = hasLoadedStats
+        self.statsErrorMessage = statsErrorMessage
+        self.payItemsTotalCount = payItemsTotalCount
+        self.receiveItemsTotalCount = receiveItemsTotalCount
     }
 }
 #endif

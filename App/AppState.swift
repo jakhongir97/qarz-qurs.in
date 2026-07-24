@@ -98,6 +98,13 @@ class AppState: ObservableObject {
     @Published private(set) var pendingChatNavigation: PendingChatNavigation?
     @Published private(set) var activePushRoutingContext: ScopeContext?
     @Published private(set) var capabilities = AppCapabilities.unavailable
+    /// Two-sided cash settlements waiting on someone's confirmation. Hoisted here so the
+    /// tab bar can badge Activity and Home can surface an inbox row — otherwise the
+    /// receiver never learns money is waiting on them unless they open Activity.
+    @Published private(set) var pendingCashPaymentRequestCount: Int = 0
+    /// Count of conversations with unsettled balances, reported by the Chats feature
+    /// (see ChatsListSupport.unsettledChatCount) so the Chats tab can carry a badge.
+    @Published private(set) var unsettledChatCount: Int = 0
 
     private let apiClient: APIClient
     private let tokenStore: SessionTokenStore
@@ -378,6 +385,40 @@ class AppState: ObservableObject {
         }
     }
 
+    func setUnsettledChatCount(_ count: Int) {
+        unsettledChatCount = max(count, 0)
+    }
+
+    func refreshPendingCashPaymentRequestCount() {
+        Task {
+            await refreshPendingCashPaymentRequestCountNow()
+        }
+    }
+
+    private func refreshPendingCashPaymentRequestCountNow() async {
+        guard sessionState.isLoggedIn, capabilities.cashPaymentRecoveryEnabled else {
+            pendingCashPaymentRequestCount = 0
+            return
+        }
+
+        let requestRevision = sessionRevision
+        let requestSession = tokenStore.captureSessionIdentity()
+
+        do {
+            let response: FlexibleListPayload<CashPaymentRequest> = try await apiClient.request(
+                .meCashPaymentRequests(page: 1, perPage: 100)
+            )
+            guard isCurrentSession(revision: requestRevision, identity: requestSession) else { return }
+            pendingCashPaymentRequestCount = response.pagination?.total ?? response.items.count
+        } catch {
+            // The badge is a passive signal; keep the last known count on a failed refresh.
+            guard isCurrentSession(revision: requestRevision, identity: requestSession) else { return }
+#if DEBUG
+            print("Failed to refresh pending cash payment request count: \(error)")
+#endif
+        }
+    }
+
     func setContactsSyncStatus(synced: Bool) {
         if synced {
             defaults.set(false, forKey: contactsSyncSkippedKey)
@@ -448,6 +489,8 @@ class AppState: ObservableObject {
         pendingChatNavigation = nil
         activePushRoutingContext = nil
         capabilities = .unavailable
+        pendingCashPaymentRequestCount = 0
+        unsettledChatCount = 0
         isAcceptingLegalDocuments = false
         legalAcceptanceError = nil
     }

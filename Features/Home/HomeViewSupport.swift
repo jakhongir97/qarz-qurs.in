@@ -11,8 +11,76 @@ struct ToolbarLogoFrameKey: PreferenceKey {
 }
 
 struct HomeActivityMetrics {
-    var oweMeCount = 0
-    var iOweCount = 0
+    /// Backend-reported total open item counts. Nil means the backend did not report a
+    /// count, in which case the hero drops the number rather than showing a truncated one.
+    var oweMeCount: Int?
+    var iOweCount: Int?
+}
+
+/// Resolves the natural drill-in destination for an obligation row (Home recent activity,
+/// Receive/Pay lists): the source detail screen when one exists, otherwise the scoped chat.
+enum HomeObligationDestinationSupport {
+    static func scope(for item: MeBalanceItem?) -> ScopeContext? {
+        guard let item, let scopeType = item.scopeType, let scopeId = item.scopeId else {
+            return nil
+        }
+
+        switch scopeType {
+        case .group:
+            return .group(scopeId)
+        case .pair:
+            return .pair(scopeId)
+        }
+    }
+
+    @MainActor
+    @ViewBuilder
+    static func destination(
+        sourceType: ObligationSourceType?,
+        sourceId: Int?,
+        scope: ScopeContext
+    ) -> some View {
+        if let sourceType, let sourceId, sourceId > 0 {
+            switch sourceType {
+            case .debt:
+                DebtDetailView(scope: scope, debtId: sourceId)
+            case .expense:
+                ExpenseDetailView(scope: scope, expenseId: sourceId)
+            case .expenseBundle:
+                if case let .group(groupId) = scope {
+                    BundleDetailView(groupId: groupId, bundleId: sourceId)
+                } else {
+                    chatDestination(for: scope)
+                }
+            case .borrowRequest, .consolidation:
+                // No dedicated detail screen; the scoped money chat carries the history.
+                chatDestination(for: scope)
+            }
+        } else {
+            chatDestination(for: scope)
+        }
+    }
+
+    @MainActor
+    @ViewBuilder
+    private static func chatDestination(for scope: ScopeContext) -> some View {
+        switch scope {
+        case .pair(let pairId):
+            PairChatView(pairId: pairId)
+        case .group(let groupId):
+            GroupDetailView(groupId: groupId)
+        }
+    }
+}
+
+/// Chevron-free row link: no trailing decoration, but a clear pressed state so the
+/// tappable affordance matches behavior.
+struct HomeRowLinkButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(configuration.isPressed ? Color.primary.opacity(0.08) : Color.clear)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
 }
 
 enum HomeBalancePolarity {

@@ -5,6 +5,32 @@ struct HomeHeroBalanceSection: View {
     let totalBalanceSecondaryText: String?
     let activityMetrics: HomeActivityMetrics
     let polarity: HomeBalancePolarity
+    var isLoadingPlaceholder: Bool = false
+    var inlineErrorMessage: String? = nil
+
+    // Never assert "0 UZS" before the first stats result exists: render the ledger
+    // numbers as monochrome placeholders while loading or when the first load failed.
+    private var showsPlaceholder: Bool {
+        isLoadingPlaceholder || inlineErrorMessage != nil
+    }
+
+    private var placeholderRedaction: RedactionReasons {
+        showsPlaceholder ? .placeholder : []
+    }
+
+    private var receiveMetricText: String {
+        if let count = activityMetrics.oweMeCount {
+            return String(format: "home_receive_count".localized, count)
+        }
+        return "button_receive".localized
+    }
+
+    private var payMetricText: String {
+        if let count = activityMetrics.iOweCount {
+            return String(format: "home_pay_count".localized, count)
+        }
+        return "button_pay".localized
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.xLarge) {
@@ -18,6 +44,7 @@ struct HomeHeroBalanceSection: View {
                         AppColors.onPrimary,
                         in: RoundedRectangle(cornerRadius: AppRadius.small)
                     )
+                    .redacted(reason: placeholderRedaction)
 
                 Spacer()
 
@@ -35,8 +62,12 @@ struct HomeHeroBalanceSection: View {
                 .foregroundStyle(AppColors.onPrimary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.62)
+                .redacted(reason: placeholderRedaction)
+                .accessibilityLabel(
+                    showsPlaceholder ? "loading".localized : totalBalanceText
+                )
 
-            if let totalBalanceSecondaryText, !totalBalanceSecondaryText.isEmpty {
+            if let totalBalanceSecondaryText, !totalBalanceSecondaryText.isEmpty, !showsPlaceholder {
                 Text(totalBalanceSecondaryText)
                     .font(.body)
                     .foregroundStyle(AppColors.onPrimary.opacity(0.72))
@@ -45,19 +76,26 @@ struct HomeHeroBalanceSection: View {
             Divider()
                 .overlay(AppColors.onPrimary.opacity(0.24))
 
-            HStack(spacing: AppSpacing.medium) {
-                Label(
-                    String(format: "home_receive_count".localized, activityMetrics.oweMeCount),
-                    systemImage: "arrow.down.left"
-                )
-                Spacer()
-                Label(
-                    String(format: "home_pay_count".localized, activityMetrics.iOweCount),
-                    systemImage: "arrow.up.right"
-                )
+            if let inlineErrorMessage {
+                Label {
+                    Text(inlineErrorMessage)
+                        .font(.footnote)
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.footnote.weight(.semibold))
+                }
+                .foregroundStyle(AppColors.onPrimary.opacity(0.85))
+            } else {
+                HStack(spacing: AppSpacing.medium) {
+                    Label(receiveMetricText, systemImage: "arrow.down.left")
+                    Spacer()
+                    Label(payMetricText, systemImage: "arrow.up.right")
+                }
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(AppColors.onPrimary.opacity(0.78))
+                .redacted(reason: placeholderRedaction)
             }
-            .font(.subheadline.weight(.medium))
-            .foregroundStyle(AppColors.onPrimary.opacity(0.78))
         }
         .padding(AppSpacing.xLarge)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -67,6 +105,51 @@ struct HomeHeroBalanceSection: View {
             fill: AppColors.primary,
             border: AppColors.primary
         )
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct HomePendingCashConfirmationsRow: View {
+    let count: Int
+
+    private var message: String {
+        count == 1
+            ? "home_pending_cash_one".localized
+            : String(format: "home_pending_cash_other".localized, count)
+    }
+
+    var body: some View {
+        NavigationLink(destination: ActivityView()) {
+            HStack(spacing: AppSpacing.medium) {
+                Image(systemName: "banknote")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppColors.onPrimary)
+                    .frame(width: AppIconSize.small, height: AppIconSize.small)
+                    .background(
+                        AppColors.primary,
+                        in: RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                    )
+                    .accessibilityHidden(true)
+
+                Text(message)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+
+                Spacer(minLength: AppSpacing.small)
+
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(AppColors.textSecondary)
+                    .accessibilityHidden(true)
+            }
+            .padding(AppSpacing.medium)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .appSurface(cornerRadius: AppRadius.medium, shadow: .subtle)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
     }
 }
@@ -101,6 +184,7 @@ struct HomeFrequentContactsSection: View {
     let contacts: [HomeContactSummary]
     let isLoading: Bool
     let errorMessage: String?
+    var onRetry: (() -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
@@ -119,7 +203,9 @@ struct HomeFrequentContactsSection: View {
                 HomeStatusRow(
                     icon: "exclamationmark.triangle.fill",
                     tint: AppColors.error,
-                    message: errorMessage
+                    message: errorMessage,
+                    actionTitle: onRetry != nil ? "retry".localized : nil,
+                    action: onRetry
                 )
             } else if contacts.isEmpty {
                 Text("no_direct_chats".localized)
@@ -155,6 +241,7 @@ struct HomeRecentActivitiesSection: View {
     let isLoading: Bool
     let errorMessage: String?
     let onPayNow: (HomeQuickPayRequest) -> Void
+    var onRetry: (() -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
@@ -168,7 +255,9 @@ struct HomeRecentActivitiesSection: View {
                 }
             }
 
-            if isLoading {
+            // Keep stale rows on screen during a refresh; only an empty list may
+            // collapse to the loading indicator.
+            if isLoading && items.isEmpty {
                 ProgressView()
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, AppSpacing.xLarge)
@@ -176,7 +265,9 @@ struct HomeRecentActivitiesSection: View {
                 HomeStatusRow(
                     icon: "exclamationmark.triangle.fill",
                     tint: AppColors.error,
-                    message: errorMessage
+                    message: errorMessage,
+                    actionTitle: onRetry != nil ? "retry".localized : nil,
+                    action: onRetry
                 )
             } else if items.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
@@ -191,22 +282,45 @@ struct HomeRecentActivitiesSection: View {
             } else {
                 LazyVStack(spacing: 0) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                        HomeRecentActivityRow(
-                            obligation: item.obligation,
-                            item: item.item,
-                            onPayNow: item.payRequest.map { request in
-                                { onPayNow(request) }
-                            }
-                        )
+                        activityRow(for: item)
 
                         if index < items.count - 1 {
                             Divider()
-                                .padding(.leading, 52)
+                                .padding(.leading, AppSpacing.medium + AppIconSize.control + AppSpacing.medium)
                         }
                     }
                 }
                 .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
             }
+        }
+    }
+
+    @ViewBuilder
+    private func activityRow(for entry: HomeRecentActivityEntry) -> some View {
+        let row = HomeRecentActivityRow(
+            obligation: entry.obligation,
+            item: entry.item,
+            onPayNow: entry.payRequest.map { request in
+                { onPayNow(request) }
+            }
+        )
+
+        // Rows drill into the source detail (or the scoped money chat) so a debt can be
+        // reviewed from Home; Pay Now stays as the secondary in-row action.
+        if let scope = HomeObligationDestinationSupport.scope(for: entry.item) {
+            NavigationLink {
+                HomeObligationDestinationSupport.destination(
+                    sourceType: entry.item?.sourceType ?? entry.obligation.sourceType,
+                    sourceId: entry.item?.sourceId
+                        ?? (entry.obligation.sourceId > 0 ? entry.obligation.sourceId : nil),
+                    scope: scope
+                )
+            } label: {
+                row
+            }
+            .buttonStyle(HomeRowLinkButtonStyle())
+        } else {
+            row
         }
     }
 }
@@ -260,19 +374,33 @@ private struct HomeStatusRow: View {
     let icon: String
     let tint: Color
     let message: String
+    var actionTitle: String? = nil
+    var action: (() -> Void)? = nil
 
     var body: some View {
-        Label {
-            Text(message)
-                .font(.subheadline)
-                .foregroundStyle(.primary)
-        } icon: {
-            Image(systemName: icon)
-                .foregroundStyle(tint)
+        VStack(alignment: .leading, spacing: AppSpacing.small) {
+            Label {
+                Text(message)
+                    .font(.subheadline)
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                Image(systemName: icon)
+                    .foregroundStyle(tint)
+            }
+            .accessibilityElement(children: .combine)
+
+            // Every error must be recoverable in place, not via undiscoverable pull-to-refresh.
+            if let actionTitle, let action {
+                Button(actionTitle, action: action)
+                    .font(.subheadline.weight(.semibold))
+                    .buttonStyle(.bordered)
+                    .tint(AppColors.primary)
+                    .frame(minHeight: 44)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, AppSpacing.small)
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -318,11 +446,17 @@ private struct HomeRecentActivityRow: View {
 
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
             HStack(alignment: .top, spacing: AppSpacing.medium) {
+                // Same icon treatment as the Activity tab rows (ActivityRowCard): solid
+                // near-black rounded square with a filled glyph, so the identical item
+                // reads as the same object on both screens.
                 Image(systemName: sourceIconName)
-                    .font(.subheadline)
-                    .foregroundStyle(sourceAccentColor)
-                    .frame(width: 32, height: 32)
-                    .background(sourceAccentColor.opacity(0.10), in: Circle())
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(AppColors.onPrimary)
+                    .frame(width: AppIconSize.control, height: AppIconSize.control)
+                    .background(
+                        AppColors.primary,
+                        in: RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                    )
                     .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 3) {
@@ -379,28 +513,14 @@ private struct HomeRecentActivityRow: View {
         .padding(AppSpacing.medium)
     }
 
+    // Glyph set matches ActivityRowCard so Home and Activity render the same item alike.
     private var sourceIconName: String {
         switch obligation.sourceType {
-        case .expense: return "bag"
-        case .debt: return "creditcard"
-        case .expenseBundle: return "square.stack.3d.up"
-        case .borrowRequest: return "arrow.down.left.circle"
+        case .expense: return "bag.fill"
+        case .debt: return "creditcard.fill"
+        case .expenseBundle: return "square.stack.3d.up.fill"
+        case .borrowRequest: return "arrow.down.left.circle.fill"
         case .consolidation: return "arrow.triangle.merge"
-        }
-    }
-
-    private var sourceAccentColor: Color {
-        switch obligation.sourceType {
-        case .expense:
-            return AppColors.expenseAccent
-        case .debt:
-            return AppColors.debtAccent
-        case .expenseBundle:
-            return AppColors.bundleAccent
-        case .borrowRequest:
-            return AppColors.debtAccent
-        case .consolidation:
-            return AppColors.consolidationAccent
         }
     }
 

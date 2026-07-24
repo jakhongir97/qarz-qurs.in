@@ -35,14 +35,20 @@ struct HomeView: View {
     }
 
     private var activityMetrics: HomeActivityMetrics {
-        viewModel.obligations.reduce(into: HomeActivityMetrics()) { partialResult, obligation in
-            let units = minorUnits(from: obligation)
-            if units > 0 {
-                partialResult.oweMeCount += 1
-            } else if units < 0 {
-                partialResult.iOweCount += 1
-            }
-        }
+        // Backend totals (items_count of /me/balances), never the truncated 8-item
+        // recent projection — the hero must not contradict the Receive/Pay lists.
+        HomeActivityMetrics(
+            oweMeCount: viewModel.receiveItemsTotalCount,
+            iOweCount: viewModel.payItemsTotalCount
+        )
+    }
+
+    private var isHeroLoadingPlaceholder: Bool {
+        !viewModel.hasLoadedStats && viewModel.statsErrorMessage == nil
+    }
+
+    private var heroInlineErrorMessage: String? {
+        viewModel.hasLoadedStats ? nil : viewModel.statsErrorMessage
     }
 
     private var frequentContactItems: [HomeContactSummary] {
@@ -101,8 +107,18 @@ struct HomeView: View {
                         totalBalanceText: totalBalanceText,
                         totalBalanceSecondaryText: totalBalanceSecondaryText,
                         activityMetrics: activityMetrics,
-                        polarity: balancePolarity
+                        polarity: balancePolarity,
+                        isLoadingPlaceholder: isHeroLoadingPlaceholder,
+                        inlineErrorMessage: heroInlineErrorMessage
                     )
+
+                    // The receiver of a cash settlement must learn about it without
+                    // habitually opening Activity; the detail surface stays in Activity.
+                    if appState.pendingCashPaymentRequestCount > 0 {
+                        HomePendingCashConfirmationsRow(
+                            count: appState.pendingCashPaymentRequestCount
+                        )
+                    }
 
                     HomeBalanceBentoSection(
                         receiveSummaryText: viewModel.stats.receiveSummaryText,
@@ -112,14 +128,16 @@ struct HomeView: View {
                     HomeFrequentContactsSection(
                         contacts: frequentContactItems,
                         isLoading: pairsViewModel.isLoading,
-                        errorMessage: pairsViewModel.errorMessage
+                        errorMessage: pairsViewModel.errorMessage,
+                        onRetry: retryPairsLoad
                     )
 
                     HomeRecentActivitiesSection(
                         items: recentActivityEntries,
                         isLoading: viewModel.isLoadingActivity,
                         errorMessage: viewModel.activityErrorMessage,
-                        onPayNow: presentQuickPay
+                        onPayNow: presentQuickPay,
+                        onRetry: retryActivityLoad
                     )
                 }
                 .padding(.horizontal, AppSpacing.xLarge)
@@ -182,6 +200,7 @@ struct HomeView: View {
 
         guard shouldAutoLoadData else { return }
         appState.fetchMe(force: false)
+        appState.refreshPendingCashPaymentRequestCount()
 
         guard !hasLoadedHomeContent else { return }
         hasLoadedHomeContent = true
@@ -195,8 +214,21 @@ struct HomeView: View {
         guard shouldAutoLoadData else { return }
 
         appState.fetchMe(force: true)
+        appState.refreshPendingCashPaymentRequestCount()
         viewModel.updateStats(currentUser: appState.currentUser)
         await loadHomeContent(forceRefresh: true)
+    }
+
+    private func retryPairsLoad() {
+        Task {
+            await pairsViewModel.fetchPairs(forceRefresh: true)
+        }
+    }
+
+    private func retryActivityLoad() {
+        Task {
+            await viewModel.fetchRecentObligations(limit: 8, forceRefresh: true)
+        }
     }
 
     @MainActor
@@ -209,6 +241,7 @@ struct HomeView: View {
     private func handleQuickPayDismiss() {
         Task {
             appState.fetchMe(force: true)
+            appState.refreshPendingCashPaymentRequestCount()
             await viewModel.fetchRecentObligations(limit: 8, forceRefresh: true)
         }
     }
