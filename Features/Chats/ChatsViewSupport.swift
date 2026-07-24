@@ -44,7 +44,8 @@ enum ChatsConversationDestination: Hashable {
 struct ChatsConversationRowItem: Identifiable {
     let id: String
     let destination: ChatsConversationDestination
-    let avatar: String
+    // No precomputed initials: the row renders through AppAvatar, which
+    // derives them from `title` so every circle in the app matches.
     let title: String
     let subtitle: String
     let subtitleColor: Color
@@ -74,7 +75,6 @@ enum ChatsListSupport {
         return ChatsConversationRowItem(
             id: "pair-\(pair.id)",
             destination: .pair(pair.id),
-            avatar: MoneyChatFormatSupport.initials(from: displayName),
             title: displayName,
             subtitle: rowSubtitle(for: summary),
             subtitleColor: summary.color,
@@ -99,7 +99,6 @@ enum ChatsListSupport {
         return ChatsConversationRowItem(
             id: "group-\(group.id)",
             destination: .group(group.id),
-            avatar: MoneyChatFormatSupport.initials(from: group.title),
             title: group.title,
             subtitle: rowSubtitle(for: summary),
             subtitleColor: summary.color,

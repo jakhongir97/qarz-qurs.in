@@ -69,14 +69,10 @@ struct ChatsView: View {
             ScrollView(showsIndicators: false) {
                 LazyVStack(spacing: AppSpacing.large) {
                     ForEach(chatErrorMessages, id: \.self) { errorMessage in
-                        ChatsStatusCard(
-                            icon: "exclamationmark.triangle.fill",
-                            text: errorMessage,
-                            tint: AppColors.error,
+                        AppErrorBanner(
+                            message: errorMessage,
                             onRetry: { Task { await refreshAllChats() } }
                         )
-                        .padding(AppSpacing.large)
-                        .appSurface(cornerRadius: AppRadius.medium, shadow: .subtle)
                     }
 
                     ChatsConversationSection(

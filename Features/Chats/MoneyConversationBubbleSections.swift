@@ -26,7 +26,11 @@ struct MoneyChatBubbleColors {
     }
 
     var amount: Color {
-        contentPrimary
+        style.usesQuietAmount ? contentSecondary : contentPrimary
+    }
+
+    var amountFont: Font {
+        .system(style.usesQuietAmount ? .title3 : .title2, design: .rounded, weight: .semibold)
     }
 
     var chipText: Color {
@@ -110,7 +114,7 @@ struct MoneyChatBubbleCard: View {
                 .foregroundStyle(colors.contentPrimary)
 
             Text(amount)
-                .font(.system(.title2, design: .rounded, weight: .semibold))
+                .font(colors.amountFont)
                 .monospacedDigit()
                 .foregroundStyle(colors.amount)
                 .lineLimit(1)
@@ -185,12 +189,14 @@ private struct MoneyChatBubbleChipRow: View {
             Spacer(minLength: 8)
 
             if let status {
-                MoneyChatBubbleChip(title: status, colors: colors)
+                MoneyChatBubbleStatusPill(title: status, colors: colors)
             }
         }
     }
 }
 
+/// The type caption: plain text, no container. Status is deliberately NOT
+/// rendered this way so the two corners never read as the same kind of label.
 private struct MoneyChatBubbleChip: View {
     let title: String
     let colors: MoneyChatBubbleColors
@@ -203,6 +209,34 @@ private struct MoneyChatBubbleChip: View {
 
     private var displayTitle: String {
         title.localizedCapitalized
+    }
+}
+
+/// Status gets a hairline monochrome pill plus a state glyph, so a settled or
+/// draft card is identifiable by shape before the amount is even read.
+private struct MoneyChatBubbleStatusPill: View {
+    let title: String
+    let colors: MoneyChatBubbleColors
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if let symbolName = colors.style.statusSymbolName {
+                Image(systemName: symbolName)
+                    .font(.caption2.weight(.bold))
+            }
+
+            Text(title.localizedCapitalized)
+                .font(.caption.weight(.semibold))
+                .lineLimit(1)
+        }
+        .foregroundStyle(colors.contentSecondary)
+        .padding(.horizontal, AppSpacing.small)
+        .padding(.vertical, 3)
+        .overlay(
+            Capsule()
+                .stroke(colors.palette.border, lineWidth: 1)
+        )
+        .accessibilityElement(children: .combine)
     }
 }
 

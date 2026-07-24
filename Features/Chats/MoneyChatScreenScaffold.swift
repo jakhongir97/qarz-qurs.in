@@ -60,8 +60,7 @@ struct MoneyChatScreenScaffold<Trailing: View, Context: View, Content: View, Bot
             ChatBackground()
 
             if isInitialLoading {
-                ProgressView()
-                    .tint(.primary)
+                MoneyChatLoadingSkeleton()
             } else {
                 GeometryReader { viewport in
                     ScrollViewReader { scrollProxy in
@@ -173,5 +172,59 @@ struct MoneyChatScreenScaffold<Trailing: View, Context: View, Content: View, Bot
         .padding(.trailing, 20)
         .padding(.bottom, 16)
         .accessibilityLabel("chat_jump_to_latest".localized)
+    }
+}
+
+/// Loading placeholder shaped like the thread it precedes — the dominant
+/// context card plus alternating bubble placeholders above the composer — so
+/// the screen never reads as an empty void with a lone spinner and content
+/// arrival causes no full-page layout shift.
+private struct MoneyChatLoadingSkeleton: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var isDimmed = false
+
+    /// Incoming, outgoing, incoming: the same rhythm a loaded thread has.
+    private let placeholders: [(isOutgoing: Bool, height: CGFloat)] = [
+        (false, 124),
+        (true, 96),
+        (false, 124)
+    ]
+
+    var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        VStack(spacing: 18) {
+            RoundedRectangle(cornerRadius: AppRadius.xLarge, style: .continuous)
+                .fill(AppColors.primary.opacity(0.88))
+                .frame(height: 180)
+
+            VStack(spacing: AppSpacing.medium) {
+                ForEach(Array(placeholders.enumerated()), id: \.offset) { _, placeholder in
+                    HStack(spacing: 0) {
+                        if placeholder.isOutgoing {
+                            Spacer(minLength: AppSpacing.xxLarge)
+                        }
+
+                        RoundedRectangle(cornerRadius: AppRadius.large, style: .continuous)
+                            .fill(palette.surfaceAlt)
+                            .frame(height: placeholder.height)
+                            .frame(maxWidth: 300)
+
+                        if !placeholder.isOutgoing {
+                            Spacer(minLength: AppSpacing.xxLarge)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 2)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .redacted(reason: .placeholder)
+        .opacity(isDimmed ? 0.6 : 1)
+        .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: isDimmed)
+        .onAppear { isDimmed = true }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("loading".localized)
     }
 }

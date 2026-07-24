@@ -86,12 +86,33 @@ struct MoneyChatBubbleResolvedStyle: Equatable {
     let badgeTone: MoneyChatBubbleTone
     let statusTone: MoneyChatBubbleTone
 
-    var usesAccentAmount: Bool {
+    /// Resolved and not-yet-live cards (settled, closed, cancelled, draft) step
+    /// their amount down a type scale and into secondary ink, so the one open
+    /// obligation stays the loudest thing in the thread.
+    var usesQuietAmount: Bool {
         switch cardStatus {
-        case .draft, .settled, .cancelled:
+        case .draft, .settled, .closed, .cancelled:
             return true
-        case .active, .finalized, .closed, .unknown:
+        case .active, .finalized, .unknown:
             return false
+        }
+    }
+
+    /// Monochrome glyph for the status pill. It gives state a shape the plain
+    /// type caption on the opposite corner never has, so category and status
+    /// stop reading as the same thing.
+    var statusSymbolName: String? {
+        switch cardStatus {
+        case .settled:
+            return "checkmark"
+        case .closed:
+            return "lock.fill"
+        case .cancelled:
+            return "xmark"
+        case .draft:
+            return "pencil"
+        case .active, .finalized, .unknown:
+            return nil
         }
     }
 }
