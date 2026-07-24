@@ -125,27 +125,15 @@ struct GroupProfileSnapshot {
 
 struct GroupMemberPresentation {
     let displayName: String
-    let initials: String
     let roleText: String
     let statusText: String
 
+    // Monograms come from `AppAvatar` so one person wears one monogram in
+    // every list in the app.
     init(member: GroupMember) {
-        let displayName = member.resolvedFullName ?? "member".localized
-        self.displayName = displayName
-        initials = Self.initials(from: displayName)
+        displayName = member.resolvedFullName ?? "member".localized
         roleText = member.role.title
         statusText = Self.statusText(for: member.status)
-    }
-
-    private static func initials(from displayName: String) -> String {
-        let words = displayName.split(whereSeparator: \.isWhitespace)
-        if let first = words.first?.first {
-            if words.count > 1, let second = words.last?.first {
-                return "\(first)\(second)".uppercased()
-            }
-            return String(first).uppercased()
-        }
-        return "?"
     }
 
     private static func statusText(for status: MemberStatus) -> String {

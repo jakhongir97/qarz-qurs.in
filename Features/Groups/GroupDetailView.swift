@@ -60,8 +60,10 @@ struct GroupDetailView: View {
             ChatBackground()
 
             if isInitialLoading {
-                ProgressView()
-                    .tint(.primary)
+                // A skeleton shaped like the loaded screen, so the wait reads
+                // as "this is coming" instead of an empty, hung canvas — and
+                // content arrival causes no full-page layout shift.
+                GroupDetailLoadingSkeleton()
             } else {
                 ScrollView(showsIndicators: false) {
                     GroupDetailContent(

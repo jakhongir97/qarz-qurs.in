@@ -66,7 +66,7 @@ struct CreateGroupView: View {
                         formField(
                             title: "label_group_name".localized,
                             text: $title,
-                            placeholder: "placeholder_weekend_trip".localized,
+                            placeholder: "placeholder_group_name_hint".localized,
                             axis: .horizontal
                         )
                         .focused($focusedField, equals: .title)
@@ -74,7 +74,7 @@ struct CreateGroupView: View {
                         formField(
                             title: "label_description_optional".localized,
                             text: $description,
-                            placeholder: "placeholder_shared_costs".localized,
+                            placeholder: "placeholder_group_description_hint".localized,
                             axis: .vertical
                         )
                         .focused($focusedField, equals: .description)
@@ -155,10 +155,12 @@ struct CreateGroupView: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(palette.textSecondary)
 
+            // Tertiary ink, clearly lighter than entered text: an empty field
+            // must never read as filled while the CTA sits disabled.
             TextField(
                 "",
                 text: text,
-                prompt: Text(placeholder).foregroundColor(palette.textSecondary),
+                prompt: Text(placeholder).foregroundColor(OnboardingColors.textTertiary),
                 axis: axis
             )
             .font(axis == .horizontal ? .title3.weight(.semibold) : .body.weight(.medium))

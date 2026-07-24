@@ -17,25 +17,16 @@ struct GroupDetailContent: View {
             GroupProfileHeaderCard(snapshot: snapshot)
 
             if isRefreshing {
-                GroupProfileStatusCard(
-                    icon: "arrow.clockwise",
-                    tint: AppColors.primary,
-                    message: "group_profile_refreshing".localized,
-                    showsProgress: true
-                )
+                GroupProfileRefreshCard(message: "group_profile_refreshing".localized)
             }
 
             if let errorMessage, !errorMessage.isEmpty {
-                GroupProfileStatusCard(
-                    icon: "exclamationmark.triangle.fill",
-                    tint: AppColors.error,
-                    message: errorMessage,
-                    actionTitle: onRetry == nil ? nil : "retry".localized,
-                    action: onRetry
-                )
+                // One error grammar app-wide: message in primary ink, colour on
+                // the icon only, recovery offered in place.
+                AppErrorBanner(message: errorMessage, onRetry: onRetry)
             }
 
-            GroupProfileSectionHeader(
+            AppSectionHeader(
                 title: "label_members".localized,
                 // An empty group already says "no members yet" inside the
                 // card; a "0 people" subtitle would state the same fact twice.
@@ -97,13 +88,10 @@ struct GroupDetailContent: View {
 
 }
 
-private struct GroupProfileStatusCard: View {
-    let icon: String
-    let tint: Color
+/// Refresh-in-flight notice. Failures render through `AppErrorBanner`, so this
+/// carries the progress case only.
+private struct GroupProfileRefreshCard: View {
     let message: String
-    var showsProgress = false
-    var actionTitle: String? = nil
-    var action: (() -> Void)? = nil
 
     @Environment(\.colorScheme) private var colorScheme
 
@@ -111,28 +99,13 @@ private struct GroupProfileStatusCard: View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
         HStack(alignment: .center, spacing: AppSpacing.small) {
-            if showsProgress {
-                ProgressView()
-                    .tint(tint)
-            } else {
-                Image(systemName: icon)
-                    .font(.footnote.weight(.bold))
-                    .foregroundStyle(tint)
-            }
+            ProgressView()
+                .tint(AppColors.primary)
 
             Text(message)
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(.primary)
                 .frame(maxWidth: .infinity, alignment: .leading)
-
-            // An error the user cannot act on is a dead end; recovery must be
-            // offered in place, not left to pull-to-refresh archaeology.
-            if let actionTitle, let action {
-                Button(actionTitle, action: action)
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(AppColors.primary)
-                    .appMinimumHitTarget(AppIconSize.medium)
-            }
         }
         .padding(AppSpacing.medium)
         .appSurface(
@@ -141,6 +114,44 @@ private struct GroupProfileStatusCard: View {
             fill: palette.surfaceAlt,
             border: palette.border
         )
+    }
+}
+
+/// Loading placeholder shaped like the loaded profile — hero card block, a
+/// section-header bar, and member row capsules — sharing the skeleton
+/// vocabulary of `BundleDetailLoadingSkeleton`.
+struct GroupDetailLoadingSkeleton: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var isDimmed = false
+
+    var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        VStack(alignment: .leading, spacing: AppSpacing.xxLarge) {
+            RoundedRectangle(cornerRadius: AppRadius.xLarge, style: .continuous)
+                .fill(AppColors.primary.opacity(0.88))
+                .frame(height: 280)
+
+            RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                .fill(palette.surfaceAlt)
+                .frame(width: 148, height: 26)
+
+            VStack(spacing: AppSpacing.medium) {
+                ForEach(0..<3, id: \.self) { _ in
+                    RoundedRectangle(cornerRadius: AppRadius.large, style: .continuous)
+                        .fill(palette.surfaceAlt)
+                        .frame(height: 64)
+                }
+            }
+        }
+        .padding(.horizontal, AppSpacing.large)
+        .padding(.top, AppSpacing.medium)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .opacity(isDimmed ? 0.6 : 1)
+        .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: isDimmed)
+        .onAppear { isDimmed = true }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("loading".localized)
     }
 }
 
@@ -255,25 +266,6 @@ private struct GroupProfileMetric: View {
     }
 }
 
-private struct GroupProfileSectionHeader: View {
-    let title: String
-    var subtitle: String? = nil
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(.title2.weight(.bold))
-                .foregroundStyle(.primary)
-            if let subtitle {
-                Text(subtitle)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
 private struct GroupProfileMemberRow: View {
     let member: GroupMember
     @Environment(\.colorScheme) private var colorScheme
@@ -283,14 +275,7 @@ private struct GroupProfileMemberRow: View {
         let presentation = GroupMemberPresentation(member: member)
 
         HStack(spacing: AppSpacing.medium) {
-            Circle()
-                .fill(palette.surfaceAlt)
-                .frame(width: AppIconSize.medium, height: AppIconSize.medium)
-                .overlay(
-                    Text(presentation.initials)
-                        .font(.footnote.weight(.bold))
-                        .foregroundStyle(.primary)
-                )
+            AppAvatar(name: presentation.displayName, size: AppIconSize.medium)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(presentation.displayName)

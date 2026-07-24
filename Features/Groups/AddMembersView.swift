@@ -224,30 +224,12 @@ struct MemberSelectRow: View {
     let isSelected: Bool
     let isAlreadyMember: Bool
     @Environment(\.colorScheme) private var colorScheme
-    
-    var initials: String {
-        let words = name.split(separator: " ")
-        if let first = words.first?.first {
-            if words.count > 1, let second = words.last?.first {
-                return "\(first)\(second)".uppercased()
-            }
-            return String(first).uppercased()
-        }
-        return "?"
-    }
-    
+
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
         HStack(spacing: 16) {
-            Circle()
-                .fill(palette.surfaceAlt)
-                .frame(width: 50, height: 50)
-                .overlay(
-                    Text(initials)
-                        .font(.headline.weight(.bold))
-                        .foregroundStyle(.primary)
-                )
-            
+            AppAvatar(name: name, size: 50)
+
             VStack(alignment: .leading, spacing: 2) {
                 Text(name)
                     .font(.subheadline.weight(.semibold))
