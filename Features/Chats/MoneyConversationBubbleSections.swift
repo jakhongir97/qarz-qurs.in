@@ -258,6 +258,10 @@ private struct MoneyChatBubbleStatusPill: View {
             if let symbolName = colors.style.statusSymbolName {
                 Image(systemName: symbolName)
                     .font(.caption2.weight(.bold))
+                    // The state glyph morphs when a card moves draft → finalized →
+                    // settled, and a freshly settled card gives its checkmark one
+                    // bounce — the thread's quiet "done" moment.
+                    .modifier(ChatStatusGlyphTransition(status: colors.style.cardStatus))
             }
 
             Text(title)
@@ -272,6 +276,24 @@ private struct MoneyChatBubbleStatusPill: View {
                 .stroke(colors.palette.border, lineWidth: 1)
         )
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Reduce-Motion-gated symbol motion for the bubble status glyph: a replace
+/// transition when the state icon changes, plus a single bounce on reaching a
+/// settled state. iOS 16 keeps the plain glyph.
+private struct ChatStatusGlyphTransition: ViewModifier {
+    let status: MoneyChatCardStatus
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        if #available(iOS 17, *), !reduceMotion {
+            content
+                .contentTransition(.symbolEffect(.replace))
+                .symbolEffect(.bounce, value: status == .settled)
+        } else {
+            content
+        }
     }
 }
 
