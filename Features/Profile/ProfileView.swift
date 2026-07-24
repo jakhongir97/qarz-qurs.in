@@ -50,7 +50,7 @@ struct ProfileView: View {
         ZStack {
             ChatBackground()
 
-            ScrollView(showsIndicators: false) {
+            ScrollView {
                 VStack(alignment: .leading, spacing: AppSpacing.xxLarge) {
                     ProfileAccountSection(presentation: accountPresentation)
 
@@ -114,6 +114,7 @@ struct ProfileView: View {
                 .appScreenGutter(top: true)
                 .padding(.bottom, AppSpacing.xxLarge)
             }
+            .appBoundedScroll()
         }
         .navigationTitle("profile_title".localized)
         .navigationBarTitleDisplayMode(.large)

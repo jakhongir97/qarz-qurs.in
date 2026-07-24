@@ -636,6 +636,10 @@ struct ContactsSettingsIcon: View {
             .overlay {
                 Image(systemName: icon)
                     .font(.footnote.weight(.semibold))
+                    // person.badge.plus / link.badge.plus are compound badge
+                    // glyphs; hierarchical rendering tiers the badge instead of
+                    // stamping it flat.
+                    .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(AppColors.onPrimary)
             }
     }

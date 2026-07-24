@@ -63,7 +63,7 @@ struct AddMembersView: View {
         ZStack {
             ChatBackground()
 
-            ScrollView(showsIndicators: false) {
+            ScrollView {
                 VStack(spacing: 14) {
                     HStack(spacing: 10) {
                         Image(systemName: "magnifyingglass")
@@ -78,6 +78,7 @@ struct AddMembersView: View {
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(.primary)
                         .submitLabel(.search)
+                        .autocorrectionDisabled()
 
                         if !searchText.isEmpty {
                             Button {
@@ -113,6 +114,7 @@ struct AddMembersView: View {
                         Text(String(format: "label_selected_count".localized, addableSelectedUserIds.count))
                             .font(.caption.weight(.bold))
                             .foregroundStyle(.primary)
+                            .numericMoney(addableSelectedUserIds.count)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
                             .background(palette.surfaceAlt)
@@ -175,6 +177,10 @@ struct AddMembersView: View {
                                     } else {
                                         selectedUserIds.insert(user.id)
                                     }
+                                    // Selecting a person here feeds a money
+                                    // split; a light tick confirms the toggle
+                                    // the way the participant picker does.
+                                    AppHaptics.selection()
                                 } label: {
                                     MemberSelectRow(
                                         name: displayName,
@@ -205,6 +211,7 @@ struct AddMembersView: View {
                 // last row.
                 .padding(.bottom, AppSpacing.xxLarge)
             }
+            .scrollIndicators(.hidden)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Button {

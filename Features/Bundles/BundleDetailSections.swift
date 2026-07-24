@@ -79,6 +79,7 @@ struct BundleDetailUnavailableState: View {
                 Image(systemName: transientMessage != nil ? "arrow.clockwise" : "questionmark.folder")
                     .font(.title3.weight(.bold))
                     .foregroundStyle(.primary)
+                    .bundleSymbolReplaceTransition()
             }
 
             Text(transientMessage ?? "bundle_not_found".localized)
@@ -144,6 +145,9 @@ private struct BundleDetailHeaderCard: View {
                 Label(snapshot.statusText, systemImage: snapshot.statusIconName)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(AppColors.primary)
+                    // The status glyph tracks state (pencil → clock → checkmark);
+                    // cross-fade it rather than hard-cutting on a reload.
+                    .bundleSymbolReplaceTransition()
                     .padding(.horizontal, AppSpacing.medium)
                     .padding(.vertical, AppSpacing.small)
                     .background(AppColors.onPrimary, in: Capsule())
@@ -182,19 +186,20 @@ private struct BundleDetailHeaderCard: View {
 
                     Text(plannedAmountText)
                         .font(.system(.largeTitle, design: .rounded, weight: .bold))
-                        .monospacedDigit()
                         .foregroundStyle(AppColors.onPrimary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.68)
+                        // The hero total rolls its digits when a reload changes it.
+                        .numericMoney(plannedAmountText)
 
                     // Anticipate the pay sheet's prefill instead of letting it
                     // contradict the hero figure after the tap.
                     if let yourShareText = snapshot.yourShareText {
                         Text(String(format: "bundle_your_share_format".localized, yourShareText))
                             .font(.subheadline.weight(.semibold))
-                            .monospacedDigit()
                             .foregroundStyle(AppColors.onPrimary.opacity(0.72))
                             .fixedSize(horizontal: false, vertical: true)
+                            .numericMoney(yourShareText)
                     }
                 }
             }
@@ -308,13 +313,20 @@ private struct BundleDetailObligationRow: View {
         return memberNames[userId]
     }
 
+    private var amountText: String {
+        MoneyCodec.currencyString(
+            fromMinorUnits: obligation.remainingAmount ?? obligation.amount,
+            code: obligation.currencyCode ?? "UZS"
+        )
+    }
+
     var body: some View {
         HStack {
             Image(systemName: "arrow.up.right")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(AppColors.onPrimary)
                 .frame(width: AppIconSize.medium, height: AppIconSize.medium)
-                .background(AppColors.primary, in: RoundedRectangle(cornerRadius: AppRadius.small))
+                .background(AppColors.primary, in: RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
 
             Text(directionText)
                 .font(.headline.weight(.semibold))
@@ -325,15 +337,10 @@ private struct BundleDetailObligationRow: View {
             Spacer()
 
             VStack(alignment: .trailing, spacing: AppSpacing.xSmall) {
-                Text(
-                    MoneyCodec.currencyString(
-                        fromMinorUnits: obligation.remainingAmount ?? obligation.amount,
-                        code: obligation.currencyCode ?? "UZS"
-                    )
-                )
+                Text(amountText)
                     .font(.headline.weight(.bold))
-                    .monospacedDigit()
                     .foregroundStyle(.primary)
+                    .numericMoney(amountText)
 
                 // Unsettled obligations carry their own waiting grammar so a
                 // pending settlement is distinguishable from a finished one;
@@ -369,5 +376,19 @@ private struct BundleDetailStatRow: View {
                 .minimumScaleFactor(0.75)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private extension View {
+    /// Cross-fades an SF Symbol whose name tracks a state change, on iOS 17+.
+    /// Takes effect only inside an animated update, so a plain reload with no
+    /// animation transaction (and Reduce Motion) simply swaps without motion.
+    @ViewBuilder
+    func bundleSymbolReplaceTransition() -> some View {
+        if #available(iOS 17, *) {
+            self.contentTransition(.symbolEffect(.replace))
+        } else {
+            self
+        }
     }
 }

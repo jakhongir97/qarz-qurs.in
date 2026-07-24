@@ -437,6 +437,9 @@ class AuthViewModel: ObservableObject {
             phoneConfirmationToken = response.data.phoneConfirmationToken
             phoneConfirmationExpiresAt = response.data.expiresAt
             isLoading = false
+            // The step auto-submits on the sixth digit and only buzzed on
+            // failure; confirm the accepted code with a matching success tap.
+            AppHaptics.success()
             Analytics.track("auth_otp_verified")
 
             if originatingStep == 2, currentStep == originatingStep {

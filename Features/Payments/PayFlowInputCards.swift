@@ -215,6 +215,7 @@ struct PayFlowPreferencesCard: View {
                     }
                 }
                 .pickerStyle(.menu)
+                .paySelectionFeedback(payCurrencySelection)
             }
 
             Divider()
@@ -237,6 +238,7 @@ struct PayFlowPreferencesCard: View {
                         }
                     }
                     .pickerStyle(.menu)
+                    .paySelectionFeedback(sourceCurrencySelection)
                 }
             }
 
@@ -273,6 +275,7 @@ struct PayFlowModeCard: View {
             .padding(3)
             .background(palette.surfaceAlt)
             .clipShape(RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
+            .paySelectionFeedback(mode)
 
             Text(mode == .all ? "desc_auto_allocate".localized : "desc_target_payment".localized)
                 .font(.subheadline)
@@ -338,6 +341,7 @@ struct PayFlowTargetCard: View {
                 .background(palette.surfaceAlt)
                 .clipShape(RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
             }
+            .paySelectionFeedback(targetType)
             .accessibilityLabel("label_type".localized)
             .accessibilityValue(targetTypeTitle)
 
@@ -516,6 +520,7 @@ private struct PayFlowTargetOptionButton: View {
         // The checkmark glyph is hidden from VoiceOver, so the selected state
         // must be carried by the trait.
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+        .paySelectionFeedback(isSelected)
     }
 
     private var optionDescription: some View {
@@ -542,9 +547,23 @@ private struct PayFlowTargetOptionButton: View {
     }
 
     private var selectionIcon: some View {
-        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-            .font(.body.weight(.semibold))
-            .foregroundStyle(isSelected ? AppColors.primary : palette.textSecondary)
+        // The one selection mark: a circle that morphs into a filled checkmark.
+        // The trait is carried by the button, so the glyph stays VoiceOver-hidden.
+        AppSelectionGlyph(isSelected: isSelected, size: 20)
             .accessibilityHidden(true)
+    }
+}
+
+private extension View {
+    /// Crisp selection haptic when a picker / segmented control / selection row
+    /// changes: `.selection` sensory feedback on iOS 17+, with the AppHaptics
+    /// fallback in the change closure on iOS 16.
+    @ViewBuilder
+    func paySelectionFeedback<Value: Equatable>(_ value: Value) -> some View {
+        if #available(iOS 17, *) {
+            self.sensoryFeedback(.selection, trigger: value)
+        } else {
+            self.onChange(of: value) { _ in AppHaptics.selection() }
+        }
     }
 }

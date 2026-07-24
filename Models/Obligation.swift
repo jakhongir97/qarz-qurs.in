@@ -328,6 +328,20 @@ enum ObligationSourceType: Int, Codable {
         case .consolidation: return "label_consolidation".localized
         }
     }
+
+    /// One glyph per concept, shared by Home, Activity and the money chat so the same
+    /// debt / expense / combined-bill / borrow / combined-debt type never renders
+    /// three different icons across surfaces (three hand-maintained switch statements
+    /// had already drifted). `.fill` variants suit the app's solid icon tiles.
+    var symbolName: String {
+        switch self {
+        case .debt: return "creditcard.fill"
+        case .expense: return "bag.fill"
+        case .expenseBundle: return "shippingbox.fill"
+        case .borrowRequest: return "hand.raised.fill"
+        case .consolidation: return "arrow.triangle.merge"
+        }
+    }
 }
 
 enum ObligationStatus: Int, Codable {

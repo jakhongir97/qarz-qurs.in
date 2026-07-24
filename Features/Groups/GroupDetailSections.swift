@@ -92,6 +92,7 @@ private struct GroupProfileAddMembersRow: View {
                 Image(systemName: "person.badge.plus")
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(AppColors.primary)
+                    .symbolRenderingMode(.hierarchical)
             }
             .accessibilityHidden(true)
 
@@ -215,6 +216,9 @@ private struct GroupProfileHeaderCard: View {
                         .foregroundStyle(AppColors.onPrimary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.68)
+                        // The hero net figure rolls when a refresh moves the
+                        // balance, matching the Home total.
+                        .numericMoney(snapshot.netText)
                 } else {
                     // A group nothing has happened in yet gets a fresh start,
                     // not "Settled" in ledger type: nothing was ever owed, so
@@ -294,6 +298,9 @@ private struct GroupProfileMetric: View {
                 .foregroundStyle(AppColors.onPrimary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
+                // Total-spent and member-count metrics roll on refresh instead
+                // of hard-cutting to the new figure.
+                .numericMoney(value)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

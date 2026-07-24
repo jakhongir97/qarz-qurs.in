@@ -210,6 +210,8 @@ struct BundleAddItemsView: View {
         // living only inside the button left the rows claiming readiness.
         .opacity(isSubmitting ? 0.5 : 1)
         .disabled(isSubmitting)
+        // A tick of selection haptic each time a row is picked or unpicked.
+        .bundleSelectionFeedback(selectedExpenseIds)
     }
 
     /// The commit control is pinned to the bottom safe area in every state, so
@@ -300,10 +302,10 @@ struct BundleAddItemsView: View {
                     .background(palette.surfaceAlt)
                     .clipShape(Capsule())
                 } else if eligibility == .eligible {
-                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(isSelected ? AppColors.primary : palette.textSecondary)
-                        // Decoration: the trait below is what VoiceOver reads.
+                    // The one selection mark: an empty circle that morphs into a
+                    // filled checkmark. Decoration — the row-level trait below is
+                    // what VoiceOver reads.
+                    AppSelectionGlyph(isSelected: isSelected)
                         .accessibilityHidden(true)
                 }
             }
@@ -349,6 +351,20 @@ struct BundleAddItemsView: View {
             // Selection is intentionally preserved so Add Selected (or the
             // banner's Retry) can re-send exactly what just failed.
             AppHaptics.error()
+        }
+    }
+}
+
+private extension View {
+    /// Selection haptic that speaks the modern `sensoryFeedback` vocabulary on
+    /// iOS 17+ (fires only when the tracked value actually changes) and falls
+    /// back to the manual generator via `onChange` on iOS 16.
+    @ViewBuilder
+    func bundleSelectionFeedback<V: Equatable>(_ value: V) -> some View {
+        if #available(iOS 17, *) {
+            self.sensoryFeedback(.selection, trigger: value)
+        } else {
+            self.onChange(of: value) { _ in AppHaptics.selection() }
         }
     }
 }

@@ -81,7 +81,7 @@ struct CreateBundleView: View {
             ZStack {
                 ChatBackground()
                 
-                ScrollView(showsIndicators: false) {
+                ScrollView {
                     VStack(alignment: .leading, spacing: AppSpacing.large) {
                         // A first-time creator has no model of what a bundle is;
                         // the concept has to arrive before the two fields do.
@@ -117,6 +117,7 @@ struct CreateBundleView: View {
                                             )
                                     )
                                     .focused($focusedField, equals: .title)
+                                    .autocorrectionDisabled()
                             }
 
                             VStack(alignment: .leading, spacing: 8) {
@@ -154,6 +155,7 @@ struct CreateBundleView: View {
                     .appScreenGutter(top: true)
                     .padding(.bottom, AppSpacing.xxLarge)
                 }
+                .appBoundedScroll()
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: AppSpacing.small) {
@@ -209,6 +211,9 @@ struct CreateBundleView: View {
             }
             .scrollDismissesKeyboard(.interactively)
         }
+        // Form-heavy create sheet: large detent plus the grabber the dark-mode
+        // sheet edge cannot draw on its own.
+        .appSheetChrome(detents: [.large])
         .keyboardToolbar()
         .discardChangesDialog(isPresented: $showDiscardDialog) {
             dismiss()

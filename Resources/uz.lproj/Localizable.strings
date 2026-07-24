@@ -1284,3 +1284,6 @@
 "pay_next_step_settled" = "Ular tasdiqlagach, balans yangilanadi.";
 "auth_myid_paused_title" = "Tekshiruv yakunlanmadi";
 "auth_myid_paused_subtitle" = "Tayyor boʻlganingizda davom eting.";
+"copy_amount" = "Miqdorni nusxalash";
+"share_action" = "Ulashish";
+"chat_view_details" = "Batafsil";

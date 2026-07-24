@@ -249,6 +249,7 @@ struct ContactsView: View {
                     isInvitingContact = false
                 }
             )
+            .appSheetChrome(detents: [.large])
         }
         .sheet(isPresented: $showAcceptInviteSheet, onDismiss: { acceptInviteError = nil }) {
             AcceptInviteSheetView(
@@ -263,6 +264,7 @@ struct ContactsView: View {
                     await acceptInvite()
                 }
             )
+            .appSheetChrome(detents: [.large])
         }
         .navigationDestination(isPresented: $showPairChat) {
             if let pairId = selectedPairId {

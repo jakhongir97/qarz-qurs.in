@@ -953,3 +953,199 @@ extension View {
         background(ChatBackground())
     }
 }
+
+// MARK: - Apple-native primitives (2026-07-25 adaptation)
+// A small leverage layer: each modifier/view below propagates a native pattern the
+// app proved once and never spread — a rolling money figure, a selection tick, a
+// detented sheet, floating Liquid Glass chrome, a morphing checkmark, and one
+// long-press vocabulary. All gate their newer-OS refinements and honour Reduce
+// Motion, and all keep the restrained warm-monochrome aesthetic.
+
+extension AppHaptics {
+    /// A discrete selection tick for in-place choices — segmented pickers, filter
+    /// bars, participant/target rows, toggles. Kept distinct from the three
+    /// notification outcomes so a routine selection never borrows a success buzz.
+    static func selection() {
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
+    /// A light physical tap for momentary affordances (a swipe crossing its action
+    /// threshold, a menu reveal, a sheet commit).
+    static func impact(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .light) {
+        UIImpactFeedbackGenerator(style: style).impactOccurred()
+    }
+}
+
+private struct NumericMoneyModifier<Key: Equatable>: ViewModifier {
+    let key: Key
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .monospacedDigit()
+            .contentTransition(.numericText())
+            .animation(reduceMotion ? nil : AppMotion.standard, value: key)
+    }
+}
+
+private struct AppSheetChromeModifier: ViewModifier {
+    let detents: Set<PresentationDetent>
+    let showsDrag: Bool
+
+    func body(content: Content) -> some View {
+        let base = content
+            .presentationDetents(detents)
+            .presentationDragIndicator(showsDrag ? .visible : .hidden)
+
+        if #available(iOS 16.4, *) {
+            base
+                .presentationBackground(AppColors.background)
+                .presentationCornerRadius(AppRadius.xLarge)
+                .presentationContentInteraction(.scrolls)
+        } else {
+            base
+        }
+    }
+}
+
+/// The one selection mark: an empty circle that fills into a checkmark, morphing
+/// with a symbol-replace transition on iOS 17+. Unifies the three hand-rolled
+/// radios/checks and doubles as the settle-confirmed glyph — the app's signature
+/// satisfying moment.
+struct AppSelectionGlyph: View {
+    let isSelected: Bool
+    var size: CGFloat = 22
+    var tint: Color = AppColors.primary
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let symbol = isSelected ? "checkmark.circle.fill" : "circle"
+        Group {
+            if #available(iOS 17, *), !reduceMotion {
+                Image(systemName: symbol)
+                    .contentTransition(.symbolEffect(.replace))
+            } else {
+                Image(systemName: symbol)
+            }
+        }
+        .font(.system(size: size))
+        .symbolRenderingMode(.hierarchical)
+        .foregroundStyle(isSelected ? tint : AppColors.textSecondary)
+        .animation(reduceMotion ? nil : AppMotion.quick, value: isSelected)
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+    }
+}
+
+extension View {
+    /// Rolls a money figure when its value changes, the way the Home total already
+    /// does — monospaced digits, a `numericText` transition, Reduce-Motion-gated.
+    /// Pass the display string (or the raw amount) as the key so the digits animate
+    /// only when the number itself changes.
+    func numericMoney<Key: Equatable>(_ key: Key) -> some View {
+        modifier(NumericMoneyModifier(key: key))
+    }
+
+    /// The one sheet dress: detents so a small task presents small, a visible
+    /// grabber (the dark-mode sheet edge is otherwise invisible), the warm app
+    /// background and a soft continuous corner. iOS 16.4 refinements degrade to the
+    /// system defaults below.
+    func appSheetChrome(
+        detents: Set<PresentationDetent> = [.medium, .large],
+        showsDrag: Bool = true
+    ) -> some View {
+        modifier(AppSheetChromeModifier(detents: detents, showsDrag: showsDrag))
+    }
+
+    /// Floating foreground chrome — FABs, pinned action pills, filter bars — reads
+    /// as Liquid Glass on iOS 26 and keeps the app's opaque surface (with a hairline
+    /// edge) below it. Glass belongs ONLY on chrome that floats over scrolling
+    /// content, never on content cards.
+    @ViewBuilder
+    func appGlass<S: InsettableShape>(in shape: S) -> some View {
+        if #available(iOS 26.0, *) {
+            self.glassEffect(.regular, in: shape)
+        } else {
+            self
+                .background(AppColors.surface)
+                .clipShape(shape)
+                .overlay(shape.strokeBorder(AppColors.border, lineWidth: 0.75))
+        }
+    }
+
+    /// Standard scroll dress for a bounded/detail scroll surface: hidden indicators
+    /// and bounce only when the content actually overflows (iOS 16.4+), so short
+    /// screens and one- or two-item rows stop rubber-banding against empty space.
+    @ViewBuilder
+    func appBoundedScroll() -> some View {
+        if #available(iOS 16.4, *) {
+            self.scrollIndicators(.hidden).scrollBounceBehavior(.basedOnSize)
+        } else {
+            self.scrollIndicators(.hidden)
+        }
+    }
+
+    /// Presentation-safe autofocus: yields once so the field is in the hierarchy and
+    /// the sheet has settled before focusing, replacing the fragile `asyncAfter`
+    /// autofocus delays the create sheets use today.
+    func autoFocus<Value: Hashable>(
+        _ binding: FocusState<Value?>.Binding,
+        to value: Value
+    ) -> some View {
+        task {
+            await Task.yield()
+            binding.wrappedValue = value
+        }
+    }
+
+    /// The shared long-press vocabulary for any money row or bubble: Pay, View
+    /// details, Copy amount, Share, and a role-gated destructive verb — each shown
+    /// only when its handler is supplied. The system lifts the source row as the
+    /// preview, so the real card floats on long-press. Trust-critical confirms stay
+    /// visible on the card; this carries only the non-blocking shortcuts.
+    func appMoneyContextMenu(
+        onPay: (() -> Void)? = nil,
+        payTitle: String? = nil,
+        onDetails: (() -> Void)? = nil,
+        copyAmount: String? = nil,
+        shareText: String? = nil,
+        destructiveTitle: String? = nil,
+        onDestructive: (() -> Void)? = nil
+    ) -> some View {
+        contextMenu {
+            if let onPay {
+                Button {
+                    AppHaptics.selection()
+                    onPay()
+                } label: {
+                    Label(payTitle ?? "menu_pay".localized, systemImage: "arrow.up.right")
+                }
+            }
+            if let onDetails {
+                Button {
+                    onDetails()
+                } label: {
+                    Label("chat_view_details".localized, systemImage: "info.circle")
+                }
+            }
+            if let copyAmount {
+                Button {
+                    UIPasteboard.general.string = copyAmount
+                    AppHaptics.selection()
+                } label: {
+                    Label("copy_amount".localized, systemImage: "doc.on.doc")
+                }
+            }
+            if let shareText {
+                ShareLink(item: shareText) {
+                    Label("share_action".localized, systemImage: "square.and.arrow.up")
+                }
+            }
+            if let onDestructive, let destructiveTitle {
+                Divider()
+                Button(role: .destructive, action: onDestructive) {
+                    Label(destructiveTitle, systemImage: "trash")
+                }
+            }
+        }
+    }
+}

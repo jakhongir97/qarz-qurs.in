@@ -53,6 +53,14 @@ struct BalanceListRowCard: View {
         }
         .padding(.vertical, AppSpacing.large)
         .contentShape(Rectangle())
+        // Long-press for the per-obligation verbs: settle in place, copy or share
+        // the amount — the same vocabulary as the Home and Activity ledger rows.
+        .appMoneyContextMenu(
+            onPay: onPayNow,
+            payTitle: onPayNow == nil ? nil : "button_pay_now".localized,
+            copyAmount: presentation.amountText,
+            shareText: "\(presentation.directionAccessibilityTitle) · \(presentation.amountText)"
+        )
         // The card is one VoiceOver container instead of a loose pile of
         // fragments; the header inside it merges into a single announcement
         // (below), while Pay Now stays its own actionable element.
@@ -142,11 +150,11 @@ private struct BalanceListRowHeaderSection: View {
         VStack(alignment: alignment, spacing: AppSpacing.xSmall) {
             Text(presentation.amountText)
                 .font(.title3.bold())
-                .monospacedDigit()
                 .foregroundStyle(amountColor)
                 .multilineTextAlignment(alignment == .leading ? .leading : .trailing)
                 .lineLimit(2)
                 .minimumScaleFactor(0.85)
+                .numericMoney(presentation.amountText)
                 // The bare figure told VoiceOver nothing about who owes whom.
                 .accessibilityLabel(
                     "\(presentation.directionAccessibilityTitle), \(presentation.amountText)"
@@ -165,13 +173,14 @@ private struct BalanceListRowMetaSection: View {
     let badges: [String]
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        ScrollView(.horizontal) {
             HStack(spacing: AppSpacing.xSmall) {
                 ForEach(badges, id: \.self) { badge in
                     AppStatusPill(badge, tint: AppColors.textSecondary)
                 }
             }
         }
+        .appBoundedScroll()
     }
 }
 
@@ -179,13 +188,14 @@ private struct BalanceListRowParticipantsSection: View {
     let tags: [BalanceListRowPersonTag]
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        ScrollView(.horizontal) {
             HStack(spacing: AppSpacing.xSmall) {
                 ForEach(tags) { tag in
                     BalancePersonPill(tag: tag)
                 }
             }
         }
+        .appBoundedScroll()
     }
 }
 

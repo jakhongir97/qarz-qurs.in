@@ -104,6 +104,9 @@ struct CreateExpenseCurrencyPicker: View {
                 .pickerStyle(.menu)
             }
         }
+        // Switching the money currency is a deliberate choice; give it the
+        // same light selection tick the split control gets.
+        .expenseSelectionFeedback(selection)
     }
 }
 
@@ -124,6 +127,9 @@ struct CreateExpenseSplitPicker: View {
             }
             .pickerStyle(.segmented)
         }
+        // Equal vs Custom reshapes the form below it — a light tick confirms
+        // the segment landed.
+        .expenseSelectionFeedback(selection)
     }
 }
 
@@ -162,5 +168,41 @@ struct CreateExpenseFieldChrome: ViewModifier {
                     .stroke(isAmount ? AppColors.primary : palette.border, lineWidth: 0.75)
             )
             .keyboardType(keyboard)
+    }
+}
+
+// MARK: - Feature-local craft helpers
+
+/// Light selection tick for the expense flow's choice controls (currency and
+/// split pickers, participant rows). The modern `.sensoryFeedback` fires the
+/// system selection haptic on iOS 17+; the deployment floor (iOS 16) falls back
+/// to the shared `AppHaptics.selection()` driven off the same value change.
+private struct ExpenseSelectionFeedbackModifier<Value: Equatable>: ViewModifier {
+    let value: Value
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 17, *) {
+            content.sensoryFeedback(.selection, trigger: value)
+        } else {
+            content.onChange(of: value) { _ in AppHaptics.selection() }
+        }
+    }
+}
+
+extension View {
+    func expenseSelectionFeedback<Value: Equatable>(_ value: Value) -> some View {
+        modifier(ExpenseSelectionFeedbackModifier(value: value))
+    }
+
+    /// Cross-fades an SF Symbol whose name tracks state (status glyphs, the
+    /// paid/open payment mark) on iOS 17+, and is a no-op below the API floor.
+    @ViewBuilder
+    func expenseSymbolReplaceTransition() -> some View {
+        if #available(iOS 17, *) {
+            self.contentTransition(.symbolEffect(.replace))
+        } else {
+            self
+        }
     }
 }

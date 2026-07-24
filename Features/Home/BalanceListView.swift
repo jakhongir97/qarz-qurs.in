@@ -65,7 +65,7 @@ struct BalanceListView: View {
         ZStack {
             ChatBackground()
 
-            ScrollView(showsIndicators: false) {
+            ScrollView {
                 VStack(alignment: .leading, spacing: AppSpacing.xLarge) {
                     BalanceOverviewCard(
                         title: headerSubtitle,
@@ -152,6 +152,7 @@ struct BalanceListView: View {
                 .appScreenGutter(top: true)
                 .padding(.bottom, AppSpacing.xxLarge)
             }
+            .scrollIndicators(.hidden)
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)

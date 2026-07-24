@@ -41,6 +41,7 @@ struct ProfileSetupView: View {
                         .foregroundStyle(OnboardingColors.textPrimary)
                         .tint(OnboardingColors.textPrimary)
                         .textInputAutocapitalization(.words)
+                        .autocorrectionDisabled()
                         .textContentType(.name)
                         .submitLabel(.done)
                         .focused($isNameFocused)

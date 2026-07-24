@@ -87,32 +87,65 @@ struct MoneyChatBubbleCard: View {
     var payAction: (() -> Void)? = nil
 
     var body: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.medium) {
-            if badge != nil || status != nil {
-                MoneyChatBubbleChipRow(
-                    badge: badge,
-                    status: status,
-                    colors: colors
-                )
+        VStack(alignment: .leading, spacing: AppSpacing.small) {
+            // One quiet metadata strip opens the card — category and sender on the
+            // left, time and status on the right. The card used to open with a
+            // second title-weight line and close with a third metadata line; folding
+            // both into one caption row lets the amount be the only bold datum.
+            if badge != nil || status != nil || senderLabel != nil || timestamp != nil {
+                HStack(spacing: AppSpacing.xSmall) {
+                    if let badge {
+                        Text(badge)
+                            .foregroundStyle(colors.contentSecondary)
+                    }
+                    if let senderLabel {
+                        if badge != nil {
+                            Text("•").foregroundStyle(colors.contentTertiary)
+                        }
+                        Text(senderLabel)
+                            .foregroundStyle(colors.contentTertiary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: AppSpacing.small)
+                    if let timestamp {
+                        Text(timestamp)
+                            .monospacedDigit()
+                            .foregroundStyle(colors.contentTertiary)
+                    }
+                    if let status {
+                        // The pill keeps its intrinsic width so a longer status
+                        // ("Settled") never truncates to "Sett…" when it shares the
+                        // strip with a relative timestamp; the sender name yields first.
+                        MoneyChatBubbleStatusPill(title: status, colors: colors)
+                            .fixedSize()
+                    }
+                }
+                .font(.caption)
             }
 
-            Text(title)
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(colors.contentPrimary)
-
+            // The one dominant datum in the card. Everything else steps down from it.
             Text(amount)
                 .font(colors.amountFont)
-                .monospacedDigit()
                 .foregroundStyle(colors.amount)
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
+                .numericMoney(amount)
+
+            // What the amount is for — demoted below the hero to a quiet secondary
+            // line instead of competing with it at title weight above it.
+            if !title.isEmpty {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(colors.contentPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             if let detail {
                 // Direction is the pivotal fact in a debt app, and the palette
                 // is monochrome, so weight and ink carry it: an obligation the
                 // user owes reads at full strength, settled and owed stay quiet.
                 Text(detail.text)
-                    .font(Font.body.weight(detail.tone == .negative ? .semibold : .regular))
+                    .font(detail.tone == .negative ? .subheadline : .footnote)
                     .foregroundStyle(
                         detail.tone == .negative ? colors.contentPrimary : colors.contentSecondary
                     )
@@ -121,7 +154,7 @@ struct MoneyChatBubbleCard: View {
 
             if let meta {
                 Text(meta)
-                    .font(.subheadline)
+                    .font(.footnote)
                     .foregroundStyle(colors.contentSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -132,6 +165,7 @@ struct MoneyChatBubbleCard: View {
                     colors: colors,
                     action: payAction
                 )
+                .padding(.top, AppSpacing.xSmall)
             }
 
             if !participantLayout.visibleTags.isEmpty {
@@ -146,24 +180,6 @@ struct MoneyChatBubbleCard: View {
                     layout: compactParticipantLayout,
                     colors: colors
                 )
-            }
-
-            if senderLabel != nil || timestamp != nil {
-                HStack(spacing: AppSpacing.small) {
-                    if let senderLabel {
-                        Text(senderLabel)
-                    }
-                    if senderLabel != nil && timestamp != nil {
-                        Text("•")
-                    }
-                    if let timestamp {
-                        Text(timestamp)
-                    }
-                }
-                // Metadata stays regular so weight, not size alone, separates
-                // it from the title and the amount above it.
-                .font(.caption)
-                .foregroundStyle(colors.contentTertiary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -228,41 +244,6 @@ private struct MoneyChatBubblePayButtonStyle: ButtonStyle {
         configuration.label
             .opacity(configuration.isPressed ? 0.6 : 1)
             .animation(AppMotion.quick, value: configuration.isPressed)
-    }
-}
-
-private struct MoneyChatBubbleChipRow: View {
-    let badge: String?
-    let status: String?
-    let colors: MoneyChatBubbleColors
-
-    var body: some View {
-        HStack(spacing: AppSpacing.small) {
-            if let badge {
-                MoneyChatBubbleChip(title: badge, colors: colors)
-            }
-
-            Spacer(minLength: AppSpacing.small)
-
-            if let status {
-                MoneyChatBubbleStatusPill(title: status, colors: colors)
-            }
-        }
-    }
-}
-
-/// The type caption: plain text, no container. Status is deliberately NOT
-/// rendered this way so the two corners never read as the same kind of label.
-private struct MoneyChatBubbleChip: View {
-    let title: String
-    let colors: MoneyChatBubbleColors
-
-    var body: some View {
-        // Localized statuses arrive correctly cased; title-casing them turns
-        // "Частично принято" into "Частично Принято".
-        Text(title)
-            .font(.caption)
-            .foregroundStyle(colors.contentSecondary)
     }
 }
 

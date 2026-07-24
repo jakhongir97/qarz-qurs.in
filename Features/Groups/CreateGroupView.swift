@@ -68,7 +68,7 @@ struct CreateGroupView: View {
         ZStack {
             ChatBackground()
 
-            ScrollView(showsIndicators: false) {
+            ScrollView {
                 VStack(spacing: AppSpacing.xxLarge) {
                     VStack(alignment: .leading, spacing: AppSpacing.large) {
                         formField(
@@ -78,6 +78,9 @@ struct CreateGroupView: View {
                             axis: .horizontal
                         )
                         .focused($focusedField, equals: .title)
+                        // A group name is a proper noun, not prose: autocorrect
+                        // would fight names like "Fam" or "Uz Trip".
+                        .autocorrectionDisabled()
 
                         formField(
                             title: "label_description_optional".localized,
@@ -93,6 +96,7 @@ struct CreateGroupView: View {
                 .appScreenGutter(top: true)
                 .padding(.bottom, AppSpacing.xxLarge)
             }
+            .scrollIndicators(.hidden)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: AppSpacing.small) {

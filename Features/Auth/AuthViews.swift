@@ -155,5 +155,10 @@ struct AuthLanguageMenu: View {
             .contentShape(Capsule())
         }
         .accessibilityLabel("language_title".localized)
+        .onChange(of: localization.language) { _ in
+            // iOS 16 fallback; iOS 17+ gets the tap via `.authSelectionFeedback`.
+            if #unavailable(iOS 17) { AppHaptics.selection() }
+        }
+        .authSelectionFeedback(localization.language)
     }
 }

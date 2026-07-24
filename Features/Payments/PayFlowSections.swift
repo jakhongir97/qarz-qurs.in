@@ -144,6 +144,10 @@ struct PayFlowScreen: View {
                         .animation(AppMotion.standard, value: viewModel.execution == nil)
                         .animation(AppMotion.standard, value: visibleErrorMessage)
                     }
+                    // Hidden indicators and bounce only when the content
+                    // overflows, so the short review stage stops rubber-banding
+                    // against empty background.
+                    .appBoundedScroll()
                     // The decimal pad has no return key, so without these the
                     // keyboard covers the rest of the form until the flow ends.
                     .scrollDismissesKeyboard(.interactively)
@@ -229,6 +233,10 @@ private struct PayFlowExecutionResultCard: View {
             HStack(spacing: AppSpacing.medium) {
                 Image(systemName: requests.isEmpty ? "checkmark.circle.fill" : "clock.badge.checkmark")
                     .font(.headline.weight(.bold))
+                    // The badge glyph gains depth; the state swap (recorded ↔
+                    // pending) morphs instead of hard-cutting on iOS 17+.
+                    .symbolRenderingMode(.hierarchical)
+                    .paySymbolReplaceTransition()
                     .foregroundStyle(requests.isEmpty ? AppColors.success : AppColors.warning)
 
                 VStack(alignment: .leading, spacing: 3) {
@@ -519,5 +527,18 @@ private struct PayFlowNothingToPayCard: View {
         }
         .padding(AppSpacing.large)
         .appSurface(cornerRadius: AppRadius.medium, shadow: .none, fill: palette.surfaceAlt)
+    }
+}
+
+private extension View {
+    /// Symbol-replace transition for a status glyph whose name changes with
+    /// state, gated to iOS 17 where the effect exists (no-op below).
+    @ViewBuilder
+    func paySymbolReplaceTransition() -> some View {
+        if #available(iOS 17, *) {
+            self.contentTransition(.symbolEffect(.replace))
+        } else {
+            self
+        }
     }
 }

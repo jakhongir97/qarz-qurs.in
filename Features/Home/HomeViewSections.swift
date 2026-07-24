@@ -39,21 +39,30 @@ struct HomeHeroBalanceSection: View {
             VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
                 // The polarity is a caption, not a control: nothing on this card is
                 // tappable, so nothing on it may wear the app's 48pt chip dress.
-                Label(polarity.title, systemImage: polarity.systemImage)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(AppColors.onPrimary.opacity(0.88))
-                    .redacted(reason: placeholderRedaction)
+                Group {
+                    // The polarity glyph flips owe⇄owed⇄settled with the ledger: let it
+                    // morph in place rather than hard-cut when the number crosses zero.
+                    if #available(iOS 17, *), !reduceMotion {
+                        Label(polarity.title, systemImage: polarity.systemImage)
+                            .contentTransition(.symbolEffect(.replace))
+                    } else {
+                        Label(polarity.title, systemImage: polarity.systemImage)
+                    }
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(AppColors.onPrimary.opacity(0.88))
+                .animation(reduceMotion ? nil : AppMotion.quick, value: polarity.systemImage)
+                .redacted(reason: placeholderRedaction)
 
                 Text(totalBalanceText)
                     .font(.system(.largeTitle, design: .rounded, weight: .bold))
-                    .monospacedDigit()
                     .foregroundStyle(AppColors.onPrimary)
                     // Long UZS totals wrap before they shrink: the one number the app
                     // exists to communicate must not be the first thing to give size back.
                     .lineLimit(2)
                     .minimumScaleFactor(0.85)
-                    .contentTransition(.numericText())
-                    .animation(reduceMotion ? nil : AppMotion.standard, value: totalBalanceText)
+                    // Rolls the digits on change — monospaced, numericText, Reduce-Motion-gated.
+                    .numericMoney(totalBalanceText)
                     .redacted(reason: placeholderRedaction)
                     .accessibilityLabel(
                         showsPlaceholder ? "loading".localized : totalBalanceText
@@ -121,7 +130,7 @@ struct HomePendingCashConfirmationsRow: View {
             mainTabRouter?.select(.activity)
         } label: {
             HStack(spacing: AppSpacing.medium) {
-                Image(systemName: "banknote")
+                Image(systemName: "banknote.fill")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(AppColors.onPrimary)
                     .frame(width: AppIconSize.small, height: AppIconSize.small)
@@ -347,7 +356,7 @@ struct HomeNewDebtCounterpartyPicker: View {
             ZStack {
                 ChatBackground()
 
-                ScrollView(showsIndicators: false) {
+                ScrollView {
                     VStack(alignment: .leading, spacing: AppSpacing.medium) {
                         Text("home_new_debt_pick_person".localized)
                             .font(.subheadline)
@@ -360,6 +369,7 @@ struct HomeNewDebtCounterpartyPicker: View {
                     .appScreenGutter(top: true)
                     .padding(.bottom, AppSpacing.xxLarge)
                 }
+                .appBoundedScroll()
             }
             .navigationTitle("new_debt_title".localized)
             .navigationBarTitleDisplayMode(.inline)
@@ -370,6 +380,7 @@ struct HomeNewDebtCounterpartyPicker: View {
                 }
             }
         }
+        .appSheetChrome()
     }
 
     @ViewBuilder
@@ -391,6 +402,9 @@ struct HomeNewDebtCounterpartyPicker: View {
             LazyVStack(spacing: 0) {
                 ForEach(Array(contacts.enumerated()), id: \.element.id) { index, contact in
                     Button {
+                        // The counterparty choice is a selection: mark it with a light
+                        // selection tick before the picker hands off to the form.
+                        AppHaptics.selection()
                         onSelect(contact)
                     } label: {
                         counterpartyRow(name: contact.displayName)
@@ -496,10 +510,10 @@ private struct HomeBalanceNavigationCard: View {
 
                 Text(value)
                     .font(.title3.bold())
-                    .monospacedDigit()
                     .foregroundStyle(AppColors.textPrimary)
                     .lineLimit(2)
                     .minimumScaleFactor(0.72)
+                    .numericMoney(value)
             }
         }
         .padding(AppSpacing.xLarge)
@@ -600,10 +614,10 @@ private struct HomeRecentActivityRow: View {
             VStack(alignment: .trailing, spacing: AppSpacing.small) {
                 Text(formatAmountString(obligation.amount))
                     .font(.headline)
-                    .monospacedDigit()
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
+                    .numericMoney(formatAmountString(obligation.amount))
                     .accessibilityLabel(
                         "\(balanceAccessibilityTitle), \(formatAmountString(obligation.amount))"
                     )
@@ -626,17 +640,21 @@ private struct HomeRecentActivityRow: View {
             }
         }
         .padding(AppSpacing.medium)
+        // Long-press for the row's non-blocking verbs — settle in place, copy or
+        // share the amount — matching the Activity ledger rows this mirrors.
+        .appMoneyContextMenu(
+            onPay: onPayNow,
+            payTitle: onPayNow == nil ? nil : "button_pay_now".localized,
+            copyAmount: formatAmountString(obligation.amount),
+            shareText: "\(presentation.title) · \(formatAmountString(obligation.amount))"
+        )
     }
 
-    // Glyph set matches ActivityRowCard so Home and Activity render the same item alike.
+    // One glyph per concept, from the shared ObligationSourceType.symbolName source,
+    // so the same debt / expense / bundle / borrow / consolidation type renders the
+    // same icon on Home, Activity and the money chat instead of drifting per switch.
     private var sourceIconName: String {
-        switch obligation.sourceType {
-        case .expense: return "bag.fill"
-        case .debt: return "creditcard.fill"
-        case .expenseBundle: return "square.stack.3d.up.fill"
-        case .borrowRequest: return "arrow.down.left.circle.fill"
-        case .consolidation: return "arrow.triangle.merge"
-        }
+        obligation.sourceType.symbolName
     }
 
     private var amountMinorUnits: Int {

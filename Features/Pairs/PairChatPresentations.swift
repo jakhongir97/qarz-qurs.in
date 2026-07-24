@@ -175,7 +175,7 @@ private struct PairBorrowRequestSheet: View {
             ZStack {
                 ChatBackground()
 
-                ScrollView(showsIndicators: false) {
+                ScrollView {
                     VStack(spacing: AppSpacing.xxLarge) {
                         VStack(spacing: AppSpacing.large) {
                             borrowDraftField(
@@ -201,6 +201,7 @@ private struct PairBorrowRequestSheet: View {
                                     .padding(AppSpacing.xSmall)
                                     .background(palette.surfaceAlt)
                                     .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
+                                    .pairSelectionFeedback(currencyCode)
                             }
 
                             borrowDraftField(
@@ -220,6 +221,8 @@ private struct PairBorrowRequestSheet: View {
                     .appScreenGutter(top: true)
                     .padding(.bottom, AppSpacing.xxLarge)
                 }
+                .appBoundedScroll()
+                .scrollDismissesKeyboard(.interactively)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: AppSpacing.xSmall) {
@@ -276,6 +279,7 @@ private struct PairBorrowRequestSheet: View {
                 }
             }
         }
+        .appSheetChrome(detents: [.large])
         .keyboardToolbar()
         .discardChangesDialog(isPresented: $showDiscardDialog) {
             dismiss()
@@ -435,8 +439,10 @@ private struct PairConsolidationSheet: View {
                             }
                         }
                         .pickerStyle(.segmented)
+                        .pairSelectionFeedback(currencyCode)
 
                         Toggle("label_set_due_date".localized, isOn: $includeDueDate)
+                            .pairSelectionFeedback(includeDueDate)
                         if includeDueDate {
                             DatePicker("label_due_date".localized, selection: $dueDate, displayedComponents: .date)
                         }
@@ -459,6 +465,7 @@ private struct PairConsolidationSheet: View {
                 .appScreenGutter(top: true)
                 .padding(.bottom, 90)
             }
+            .appBoundedScroll()
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 // Creating a consolidation proposal is as consequential as any
                 // other create flow, so its CTA pair carries the same 56pt
@@ -501,6 +508,7 @@ private struct PairConsolidationSheet: View {
             .onChange(of: includeDueDate) { _ in invalidatePreview() }
             .onChange(of: dueDate) { _ in invalidatePreview() }
         }
+        .appSheetChrome(detents: [.large])
     }
 
     private func previewProposal() async {
@@ -582,6 +590,9 @@ private struct PairConsolidationPreviewCard: View {
                 Text(PairConsolidationPresentationSupport.amountText(total, currencyCode: proposal.targetCurrencyCode))
                     .font(.system(.title2, design: .rounded, weight: .bold))
                     .foregroundStyle(.primary)
+                    // The preview total re-rolls each time the currency or set of
+                    // obligations changes and a new preview lands.
+                    .numericMoney(total)
             }
 
             PairConsolidationTermsView(proposal: proposal)
@@ -855,6 +866,7 @@ private struct PairConsolidationDetailView: View {
                     .appScreenGutter(top: true)
                     .padding(.bottom, AppSpacing.xLarge)
                 }
+                .appBoundedScroll()
             } else {
                 VStack(spacing: AppSpacing.medium) {
                     Image(systemName: "doc.text.magnifyingglass")

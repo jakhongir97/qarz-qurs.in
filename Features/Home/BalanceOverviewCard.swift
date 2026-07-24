@@ -46,10 +46,10 @@ struct BalanceOverviewCard: View {
                 ForEach(Array(displayAmounts.enumerated()), id: \.offset) { _, amount in
                     Text(amount)
                         .font(.system(size: amountFontSize, weight: .bold, design: .rounded))
-                        .monospacedDigit()
                         .foregroundStyle(AppColors.onPrimary)
                         .lineLimit(2)
                         .minimumScaleFactor(0.62)
+                        .numericMoney(amount)
                 }
             }
             .redacted(reason: placeholderRedaction)
@@ -85,8 +85,8 @@ struct BalanceOverviewCard: View {
     private var countBadge: some View {
         Text(itemCountText)
             .font(.caption.bold())
-            .monospacedDigit()
             .foregroundStyle(AppColors.primary)
+            .numericMoney(itemCountText)
             .padding(.horizontal, AppSpacing.medium)
             .padding(.vertical, AppSpacing.small)
             .background(AppColors.onPrimary, in: Capsule())

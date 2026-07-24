@@ -66,7 +66,7 @@ struct BundleDetailView: View {
                 BundleDetailLoadingSkeleton()
             } else if let bundle = viewModel.selectedBundle,
                       let snapshot {
-                ScrollView(showsIndicators: false) {
+                ScrollView {
                     BundleDetailContent(
                         groupId: groupId,
                         bundle: bundle,
@@ -78,6 +78,7 @@ struct BundleDetailView: View {
                         onNextStep: handleNextStep
                     )
                 }
+                .appBoundedScroll()
             } else {
                 BundleDetailUnavailableState(
                     errorMessage: viewModel.errorMessage,

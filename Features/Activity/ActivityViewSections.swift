@@ -70,6 +70,7 @@ struct ActivityPendingCashSection: View {
                         Text("\(requests.count)")
                             .font(.subheadline.bold())
                             .monospacedDigit()
+                            .numericMoney(requests.count)
                             .foregroundStyle(AppColors.primary)
                             .frame(minWidth: 34, minHeight: 34)
                             .background(AppColors.onPrimary, in: Capsule())
@@ -199,6 +200,9 @@ struct ActivityPendingCashSection: View {
 struct ActivitySettledCashCard: View {
     let confirmation: ActivitySettledCashConfirmation
     @Environment(\.colorScheme) private var colorScheme
+    // The strongest action in the app just resolved: bounce the settle glyph
+    // once on appear so the outcome lands as a beat, not a silent swap.
+    @State private var didSettle = false
 
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
@@ -207,6 +211,7 @@ struct ActivitySettledCashCard: View {
             Image(systemName: "checkmark.circle.fill")
                 .font(.title3.weight(.bold))
                 .foregroundStyle(AppColors.primary)
+                .settleBounce(didSettle)
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
@@ -232,6 +237,7 @@ struct ActivitySettledCashCard: View {
             border: palette.border
         )
         .accessibilityElement(children: .combine)
+        .onAppear { didSettle = true }
     }
 
     private var headline: String {
@@ -409,6 +415,7 @@ private struct ActivityPendingCashRow: View {
                     Text(amountText)
                         .font(.title3.bold())
                         .monospacedDigit()
+                        .numericMoney(amountText)
                         .foregroundStyle(primaryTextColor)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
@@ -574,11 +581,15 @@ private struct ActivityFilterBar: View {
                     withAnimation(reduceMotion ? nil : AppMotion.standard) {
                         selectedFilter = filter
                     }
+                    // iOS 16 fallback; iOS 17+ gets the crisper .sensoryFeedback
+                    // on the bar itself so it fires once per landed selection.
+                    if #available(iOS 17, *) {} else { AppHaptics.selection() }
                 } label: {
                     VStack(spacing: 2) {
                         Text(summaryCounts.displayText(for: filter))
                             .font(.headline)
                             .monospacedDigit()
+                            .numericMoney(summaryCounts.displayText(for: filter))
                         Text(filter.title)
                             .font(.caption.weight(.semibold))
                             .lineLimit(1)
@@ -618,6 +629,7 @@ private struct ActivityFilterBar: View {
         .background(AppColors.secondaryBackground)
         .clipShape(RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
         .accessibilityElement(children: .contain)
+        .activitySelectionFeedback(selectedFilter)
     }
 }
 
@@ -792,7 +804,7 @@ private struct ActivityRowCard: View {
                     .fill(AppColors.primary)
                     .frame(width: AppIconSize.control, height: AppIconSize.control)
 
-                Image(systemName: iconName)
+                Image(systemName: obligation.sourceType.symbolName)
                     .font(.body.weight(.semibold))
                     .foregroundStyle(AppColors.onPrimary)
             }
@@ -834,6 +846,7 @@ private struct ActivityRowCard: View {
                 Text(formatAmountString(obligation.amount))
                     .font(.headline)
                     .monospacedDigit()
+                    .numericMoney(formatAmountString(obligation.amount))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
@@ -867,6 +880,15 @@ private struct ActivityRowCard: View {
         }
         .padding(.vertical, AppSpacing.large)
         .contentShape(Rectangle())
+        // Long-press the row for its non-blocking verbs: settle it in place when
+        // that is offered, copy the sum, or share it. Opening details stays the
+        // row's own tap, so it isn't duplicated here.
+        .appMoneyContextMenu(
+            onPay: onPayNow,
+            payTitle: onPayNow == nil ? nil : "button_pay_now".localized,
+            copyAmount: formatAmountString(obligation.amount),
+            shareText: "\(presentation.title) · \(formatAmountString(obligation.amount))"
+        )
         .accessibilityElement(children: .contain)
     }
 
@@ -884,21 +906,6 @@ private struct ActivityRowCard: View {
             .joined(separator: ", ")
     }
 
-    private var iconName: String {
-        switch obligation.sourceType {
-        case .expense:
-            return "bag.fill"
-        case .debt:
-            return "creditcard.fill"
-        case .expenseBundle:
-            return "square.stack.3d.up.fill"
-        case .borrowRequest:
-            return "arrow.down.left.circle.fill"
-        case .consolidation:
-            return "arrow.triangle.merge"
-        }
-    }
-
     private func formatAmountString(_ amount: String) -> String {
         if let minorUnits = MoneyCodec.minorUnits(fromMajorString: amount) {
             return MoneyCodec.currencyString(
@@ -910,5 +917,28 @@ private struct ActivityRowCard: View {
         let value = Double(amount) ?? 0
         let text = Self.fallbackAmountFormatter.string(from: NSNumber(value: value)) ?? amount
         return "\(text) \(obligation.currencyCode ?? "UZS")"
+    }
+}
+
+private extension View {
+    /// A single, landed haptic when the segmented filter changes. iOS 17+ only;
+    /// iOS 16 gets the `AppHaptics.selection()` fallback fired in the button.
+    @ViewBuilder
+    func activitySelectionFeedback<Value: Equatable>(_ value: Value) -> some View {
+        if #available(iOS 17, *) {
+            self.sensoryFeedback(.selection, trigger: value)
+        } else {
+            self
+        }
+    }
+
+    /// One-shot bounce for a settle/success glyph, gated to iOS 17+.
+    @ViewBuilder
+    func settleBounce<Value: Equatable>(_ value: Value) -> some View {
+        if #available(iOS 17, *) {
+            self.symbolEffect(.bounce, value: value)
+        } else {
+            self
+        }
     }
 }

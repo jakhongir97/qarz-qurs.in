@@ -1,6 +1,31 @@
 import SwiftUI
 import UIKit
 
+extension View {
+    /// Selection haptic that speaks the modern `sensoryFeedback` vocabulary on
+    /// iOS 17+ (fires only when the tracked value actually changes) and falls
+    /// back to the manual generator inside the change closure on iOS 16.
+    @ViewBuilder
+    func debtSelectionFeedback<V: Equatable>(_ value: V) -> some View {
+        if #available(iOS 17, *) {
+            self.sensoryFeedback(.selection, trigger: value)
+        } else {
+            self.onChange(of: value) { _ in AppHaptics.selection() }
+        }
+    }
+
+    /// A state-driven SF Symbol swaps with a symbol-replace transition on
+    /// iOS 17+, no-op below.
+    @ViewBuilder
+    func debtSymbolReplace() -> some View {
+        if #available(iOS 17, *) {
+            self.contentTransition(.symbolEffect(.replace))
+        } else {
+            self
+        }
+    }
+}
+
 struct CreateDebtDraftField: View {
     let title: String
     let placeholder: String
@@ -78,6 +103,7 @@ struct CreateDebtAmountHero: View {
                         .accessibilityLabel("\(title), \(currencyUnit)")
                     } else {
                         Text(readOnlyValue)
+                            .numericMoney(readOnlyValue)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .accessibilityLabel(title)
                             .accessibilityValue("\(readOnlyValue) \(currencyUnit)")
@@ -146,6 +172,7 @@ struct CreateDebtModePicker: View {
                 }
             }
             .pickerStyle(.segmented)
+            .debtSelectionFeedback(selection)
 
             Text(CreateDebtModeCopy.explanation(for: selection))
                 .font(.footnote)
@@ -173,6 +200,7 @@ struct CreateDebtSplitPicker: View {
                 }
             }
             .pickerStyle(.segmented)
+            .debtSelectionFeedback(selection)
         }
     }
 }
@@ -204,6 +232,7 @@ struct CreateDebtCurrencyPicker: View {
                 .pickerStyle(.menu)
             }
         }
+        .debtSelectionFeedback(selection)
     }
 }
 

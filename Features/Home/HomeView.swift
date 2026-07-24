@@ -116,7 +116,7 @@ struct HomeView: View {
         ZStack {
             ChatBackground()
 
-            ScrollView(showsIndicators: false) {
+            ScrollView {
                 LazyVStack(spacing: AppSpacing.xxLarge) {
                     HomeHeroBalanceSection(
                         totalBalanceText: totalBalanceText,
@@ -160,6 +160,7 @@ struct HomeView: View {
                 .appScreenGutter(top: true)
                 .padding(.bottom, AppSpacing.xxLarge)
             }
+            .scrollIndicators(.hidden)
             .refreshable {
                 await refreshHome()
             }

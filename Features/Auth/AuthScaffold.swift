@@ -105,7 +105,7 @@ struct AuthScaffold<Content: View, Bottom: View>: View {
             ZStack(alignment: .top) {
                 ChatBackground()
 
-                ScrollView(showsIndicators: false) {
+                ScrollView {
                     VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
                         content(metrics)
                     }
@@ -115,6 +115,7 @@ struct AuthScaffold<Content: View, Bottom: View>: View {
                     .padding(.top, metrics.contentTopInset)
                     .padding(.bottom, metrics.sectionSpacing)
                 }
+                .scrollIndicators(.hidden)
                 .scrollDismissesKeyboard(.interactively)
             }
             .safeAreaInset(edge: .top, spacing: 0) {
@@ -155,6 +156,10 @@ struct AuthScaffold<Content: View, Bottom: View>: View {
                             .fill(palette.border.opacity(0.9))
                             .frame(height: 1)
                     }
+                    // Extend the opaque fill through the home-indicator strip so the
+                    // last scroll item (e.g. the consent toggle) can't peek out
+                    // beneath the pinned CTA.
+                    .ignoresSafeArea(.container, edges: .bottom)
             )
     }
 }
@@ -333,6 +338,20 @@ struct AuthSecondaryButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+extension View {
+    /// Selection haptic for auth pickers/consent toggles: `.sensoryFeedback` on
+    /// iOS 17+, keyed to the value so it fires on change. On iOS 16 the call
+    /// site's own change closure supplies the `AppHaptics.selection()` fallback.
+    @ViewBuilder
+    func authSelectionFeedback<Value: Equatable>(_ value: Value) -> some View {
+        if #available(iOS 17, *) {
+            self.sensoryFeedback(.selection, trigger: value)
+        } else {
+            self
+        }
     }
 }
 

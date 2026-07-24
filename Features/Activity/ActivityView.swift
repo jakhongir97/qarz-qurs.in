@@ -79,7 +79,7 @@ struct ActivityView: View {
         ZStack {
             ChatBackground()
 
-            ScrollView(showsIndicators: false) {
+            ScrollView {
                 VStack(spacing: AppSpacing.xLarge) {
                     ActivityHeaderSection(
                         selectedFilter: $selectedFilter,
@@ -139,6 +139,7 @@ struct ActivityView: View {
                 .appScreenGutter(top: true)
                 .padding(.bottom, AppSpacing.xxLarge)
             }
+            .scrollIndicators(.hidden)
         }
         .navigationTitle("activity_title".localized)
         .navigationBarTitleDisplayMode(.large)

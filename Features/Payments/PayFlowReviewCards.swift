@@ -105,10 +105,10 @@ struct PayFlowPreviewCard: View {
 
                 Text(totalText)
                     .font(.system(.largeTitle, design: .rounded, weight: .bold))
-                    .monospacedDigit()
                     .foregroundStyle(heroForeground)
                     .minimumScaleFactor(0.72)
                     .lineLimit(1)
+                    .numericMoney(totalText)
                     .accessibilityLabel("label_allocated".localized)
                     .accessibilityValue(totalText)
 
@@ -117,6 +117,7 @@ struct PayFlowPreviewCard: View {
                         .font(.headline)
                         .foregroundStyle(heroForeground)
                         .fixedSize(horizontal: false, vertical: true)
+                        .numericMoney(payEquivalent)
                 }
             }
 
@@ -201,8 +202,8 @@ struct PayFlowPreviewCard: View {
 
                 Text(amount)
                     .font(.body.weight(.semibold))
-                    .monospacedDigit()
                     .foregroundStyle(heroForeground)
+                    .numericMoney(amount)
             }
 
             VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
@@ -212,8 +213,8 @@ struct PayFlowPreviewCard: View {
 
                 Text(amount)
                     .font(.body.weight(.semibold))
-                    .monospacedDigit()
                     .foregroundStyle(heroSecondary)
+                    .numericMoney(amount)
             }
         }
         .padding(.vertical, AppSpacing.medium)
@@ -383,10 +384,10 @@ struct PayFlowSummaryRowView: View {
             Spacer(minLength: AppSpacing.small)
             Text(row.value)
                 .font(.subheadline.weight(.semibold))
-                .monospacedDigit()
                 .foregroundStyle(resolvedPrimaryColor)
                 .multilineTextAlignment(.trailing)
                 .fixedSize(horizontal: false, vertical: true)
+                .numericMoney(row.value)
         }
     }
 }

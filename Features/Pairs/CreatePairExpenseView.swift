@@ -42,7 +42,7 @@ struct CreatePairExpenseView: View {
             ZStack {
                 ChatBackground()
 
-                ScrollView(showsIndicators: false) {
+                ScrollView {
                     VStack(spacing: AppSpacing.xxLarge) {
                         VStack(spacing: AppSpacing.large) {
                             pairDraftField(
@@ -75,6 +75,7 @@ struct CreatePairExpenseView: View {
                                 .padding(AppSpacing.xSmall)
                                 .background(palette.surfaceAlt)
                                 .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
+                                .pairSelectionFeedback(draft.splitType)
                             }
 
                             if let equalShareText {
@@ -82,6 +83,7 @@ struct CreatePairExpenseView: View {
                                     .font(.footnote.weight(.medium))
                                     .foregroundStyle(palette.textSecondary)
                                     .frame(maxWidth: .infinity, alignment: .leading)
+                                    .numericMoney(equalShareText)
                             }
 
                             DisclosureGroup(isExpanded: $showsOptions) {
@@ -95,6 +97,7 @@ struct CreatePairExpenseView: View {
                                             .padding(AppSpacing.xSmall)
                                             .background(palette.surfaceAlt)
                                             .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
+                                            .pairSelectionFeedback(draft.currencyCode)
                                     }
 
                                     pairDraftField(
@@ -167,6 +170,7 @@ struct CreatePairExpenseView: View {
                                     Text(allocatedSummaryText)
                                         .font(.footnote.weight(.medium))
                                         .foregroundStyle(palette.textSecondary)
+                                        .numericMoney(allocatedSummaryText)
                                 }
 
                                 if !customSharesMatchAmount && !draft.amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -187,6 +191,8 @@ struct CreatePairExpenseView: View {
                     .padding(.top, AppSpacing.medium)
                     .padding(.bottom, AppSpacing.xxLarge)
                 }
+                .appBoundedScroll()
+                .scrollDismissesKeyboard(.interactively)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: AppSpacing.xSmall) {
@@ -216,6 +222,7 @@ struct CreatePairExpenseView: View {
                 }
             }
         }
+        .appSheetChrome(detents: [.large])
         .keyboardToolbar()
         .task {
             guard draft.splitType == .custom || pairUsers.isEmpty else { return }
@@ -268,6 +275,9 @@ struct CreatePairExpenseView: View {
                     period: submission.period,
                     dueDate: submission.dueDate
                 ) {
+                    // A confirmed create is the outcome that matters; it earns
+                    // the same success tap the sibling debt sheet already gives.
+                    AppHaptics.success()
                     dismiss()
                 }
             }

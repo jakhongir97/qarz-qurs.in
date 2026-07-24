@@ -32,6 +32,16 @@ struct MoneyChatInteractiveBubble<Request, ItemID>: View {
             )
             .contentShape(Rectangle())
             .onTapGesture(perform: openSummary)
+            // Long-press lifts the card and offers its verbs — Pay in place, open
+            // details, copy or share the amount — so the common actions no longer
+            // cost a sheet round-trip.
+            .appMoneyContextMenu(
+                onPay: { inlinePay(inlinePayRequest) },
+                payTitle: payTitle,
+                onDetails: openSummary,
+                copyAmount: presentation.amount,
+                shareText: "\(presentation.title) · \(presentation.amount)"
+            )
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isButton)
             .accessibilityHint("chat_item_details_hint".localized)
@@ -44,6 +54,11 @@ struct MoneyChatInteractiveBubble<Request, ItemID>: View {
                 MoneyChatBubble(presentation: presentation)
             }
             .buttonStyle(.plain)
+            .appMoneyContextMenu(
+                onDetails: openSummary,
+                copyAmount: presentation.amount,
+                shareText: "\(presentation.title) · \(presentation.amount)"
+            )
             // The card is a plain-styled Button, so VoiceOver otherwise reads
             // the concatenated content and stops — never revealing that the
             // finalize and pay actions live one activation away.

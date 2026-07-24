@@ -88,6 +88,9 @@ struct PayFlowDoneBar: View {
                         .fill(palette.border.opacity(0.9))
                         .frame(height: 1)
                 }
+                // Extend the opaque fill through the home-indicator strip so the
+                // scroll content behind the pinned bar can't peek out beneath it.
+                .ignoresSafeArea(.container, edges: .bottom)
         )
     }
 }
@@ -145,6 +148,9 @@ struct PayFlowBottomActionBar: View {
                         .fill(palette.border.opacity(0.9))
                         .frame(height: 1)
                 }
+                // Extend the opaque fill through the home-indicator strip so the
+                // scroll content behind the pinned bar can't peek out beneath it.
+                .ignoresSafeArea(.container, edges: .bottom)
         )
     }
 

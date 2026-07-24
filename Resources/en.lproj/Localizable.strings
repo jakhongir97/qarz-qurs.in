@@ -1284,3 +1284,6 @@
 "pay_next_step_settled" = "The balance updates once they confirm.";
 "auth_myid_paused_title" = "Verification not finished";
 "auth_myid_paused_subtitle" = "Continue when you’re ready.";
+"copy_amount" = "Copy amount";
+"share_action" = "Share";
+"chat_view_details" = "View details";

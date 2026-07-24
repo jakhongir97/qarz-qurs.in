@@ -98,15 +98,11 @@ struct MoneyChatTransactionActions: View {
             .padding(.top, AppSpacing.small)
             .appScreenGutter()
             .padding(.vertical, AppSpacing.small)
-            // The bar and the thread share one background colour, so without a
-            // defined edge the cards under it looked clipped by nothing. A
-            // hairline gives the occlusion a boundary to happen at.
-            .background(AppColors.background)
-            .overlay(alignment: .top) {
-                Rectangle()
-                    .fill(AppColors.border)
-                    .frame(height: AppHairline.width(for: colorScheme))
-            }
+            // Floating chrome over the scrolling thread: Liquid Glass on iOS 26 so the
+            // bubbles refract under the bar, and the opaque background + hairline the
+            // bar carried before on everything older (the two share one page colour,
+            // so without a defined edge the cards under it looked clipped by nothing).
+            .modifier(MoneyChatComposerBarBackground(colorScheme: colorScheme))
         }
     }
 
@@ -121,13 +117,57 @@ struct MoneyChatTransactionActions: View {
             .foregroundStyle(isProminent ? AppColors.onPrimary : Color.primary)
             .frame(maxWidth: .infinity)
             .frame(height: 56)
-            .background(isProminent ? AppColors.primary : AppColors.surface)
-            .overlay {
-                if !isProminent {
-                    RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous)
-                        .stroke(AppColors.border, lineWidth: AppHairline.width(for: colorScheme))
+            .modifier(MoneyChatActionPillBackground(isProminent: isProminent, colorScheme: colorScheme))
+    }
+}
+
+/// The composer's floating-bar dress. On iOS 26 the glass lives on the Add / Pay
+/// controls themselves (see MoneyChatActionPillBackground), so the bar stays
+/// transparent and the thread reads cleanly right up to it — no glass tray with the
+/// timeline smeared behind it. Below 26 it keeps the opaque page fill and the single
+/// top hairline that gave the occlusion an edge to happen at.
+private struct MoneyChatComposerBarBackground: ViewModifier {
+    let colorScheme: ColorScheme
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content
+        } else {
+            content
+                .background(AppColors.background)
+                .overlay(alignment: .top) {
+                    Rectangle()
+                        .fill(AppColors.border)
+                        .frame(height: AppHairline.width(for: colorScheme))
                 }
+        }
+    }
+}
+
+/// Liquid Glass on the action controls themselves, the way iOS 26 intends: the
+/// primary action wears a primary-tinted prominent glass, the secondary action a
+/// clear interactive glass. Below 26 it is the original solid/outline pill pair.
+private struct MoneyChatActionPillBackground: ViewModifier {
+    let isProminent: Bool
+    let colorScheme: ColorScheme
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous)
+        if #available(iOS 26.0, *) {
+            if isProminent {
+                content.glassEffect(.regular.tint(AppColors.primary).interactive(), in: shape)
+            } else {
+                content.glassEffect(.regular.interactive(), in: shape)
             }
-            .clipShape(RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
+        } else {
+            content
+                .background(isProminent ? AppColors.primary : AppColors.surface)
+                .overlay {
+                    if !isProminent {
+                        shape.stroke(AppColors.border, lineWidth: AppHairline.width(for: colorScheme))
+                    }
+                }
+                .clipShape(shape)
+        }
     }
 }

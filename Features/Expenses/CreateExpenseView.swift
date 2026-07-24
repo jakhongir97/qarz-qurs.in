@@ -150,7 +150,7 @@ struct CreateExpenseView: View {
             ZStack {
                 ChatBackground()
 
-                ScrollView(showsIndicators: false) {
+                ScrollView {
                     VStack(spacing: AppSpacing.xxLarge) {
                         CreateExpenseFormSection(
                             draft: $draft,
@@ -187,6 +187,7 @@ struct CreateExpenseView: View {
                     .appScreenGutter(top: true)
                     .padding(.bottom, AppSpacing.xxLarge)
                 }
+                .scrollIndicators(.hidden)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: AppSpacing.xSmall) {

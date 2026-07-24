@@ -64,10 +64,12 @@ struct MoneyChatContextCard: View {
 
             Text(value)
                 .font(.system(.largeTitle, design: .rounded, weight: .bold))
-                .monospacedDigit()
                 .foregroundStyle(AppColors.onPrimary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
+                // The thread's one hero number rolls when a payment settles, the way
+                // the Home total already does, instead of hard-swapping.
+                .numericMoney(value)
                 .accessibilityLabel("\(title), \(value)")
 
             if !subtitle.isEmpty {

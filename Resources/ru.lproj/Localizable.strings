@@ -1068,3 +1068,6 @@
 "pay_next_step_settled" = "Баланс обновится после подтверждения.";
 "auth_myid_paused_title" = "Проверка не завершена";
 "auth_myid_paused_subtitle" = "Продолжите, когда будете готовы.";
+"copy_amount" = "Скопировать сумму";
+"share_action" = "Поделиться";
+"chat_view_details" = "Подробности";

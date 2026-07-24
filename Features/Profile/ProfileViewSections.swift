@@ -124,6 +124,7 @@ struct ProfileAppearanceSection: View {
                 .labelsHidden()
                 .pickerStyle(.menu)
                 .tint(AppColors.primary)
+                .settingsSelectionFeedback(appAppearance)
             }
             .padding(.vertical, AppSpacing.large)
 
@@ -146,6 +147,7 @@ struct ProfileAppearanceSection: View {
                 .labelsHidden()
                 .pickerStyle(.menu)
                 .tint(AppColors.primary)
+                .settingsSelectionFeedback(languageBinding.wrappedValue)
             }
             .padding(.vertical, AppSpacing.large)
         }
@@ -175,6 +177,7 @@ struct ProfilePaymentCurrencySection: View {
             .labelsHidden()
             .pickerStyle(.menu)
             .tint(AppColors.primary)
+            .settingsSelectionFeedback(preferredPayCurrencyCode.wrappedValue)
         }
         .padding(.vertical, AppSpacing.large)
     }
@@ -191,6 +194,7 @@ struct ProfilePreferencesSection: View {
                 subtitle: "subtitle_push".localized
             )
         }
+        .settingsSelectionFeedback(pushPreferenceEnabled.wrappedValue)
         .padding(.vertical, AppSpacing.large)
     }
 }
@@ -224,6 +228,7 @@ struct ProfileSecuritySection: View {
             )
         }
         .disabled(!isLockAvailable)
+        .settingsSelectionFeedback(gatedFaceID.wrappedValue)
         .padding(.vertical, AppSpacing.large)
         .onAppear(perform: refreshLockAvailability)
     }
@@ -385,6 +390,9 @@ private struct SettingsLabelRow: View {
             Image(systemName: icon)
                 .font(.body.weight(.semibold))
                 .foregroundStyle(AppColors.primary)
+                // Appearance and app-lock glyphs change name with state (sun ↔
+                // moon, faceid ↔ touchid); morph rather than hard-swap them.
+                .settingsGlyphTransition(icon)
                 .frame(width: ProfileRowMetrics.glyphSize, height: ProfileRowMetrics.glyphSize)
                 .background(AppColors.secondaryBackground)
                 .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
@@ -403,6 +411,31 @@ private struct SettingsLabelRow: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+        }
+    }
+}
+
+private extension View {
+    /// Selection haptic for the settings pickers/toggles: the native
+    /// `.sensoryFeedback` engine on iOS 17+, degrading to a no-op below (the
+    /// screen is otherwise unchanged there).
+    @ViewBuilder
+    func settingsSelectionFeedback<V: Equatable>(_ value: V) -> some View {
+        if #available(iOS 17, *) {
+            self.sensoryFeedback(.selection, trigger: value)
+        } else {
+            self
+        }
+    }
+
+    /// Morph a state-driven SF Symbol when its name changes rather than swapping
+    /// it out flat. iOS 16 keeps the plain swap.
+    @ViewBuilder
+    func settingsGlyphTransition(_ name: String) -> some View {
+        if #available(iOS 17, *) {
+            self.contentTransition(.symbolEffect(.replace))
+        } else {
+            self
         }
     }
 }

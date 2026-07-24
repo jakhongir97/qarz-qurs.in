@@ -51,7 +51,7 @@ struct SelectLendersView: View {
                     .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
                     .appScreenGutter()
                 } else {
-                    ScrollView(showsIndicators: false) {
+                    ScrollView {
                         VStack(spacing: 0) {
                             ForEach(Array(members.enumerated()), id: \.element.id) { index, member in
                                 if index > 0 {
@@ -78,6 +78,8 @@ struct SelectLendersView: View {
                         .appScreenGutter(top: true)
                         .padding(.bottom, AppSpacing.xLarge)
                     }
+                    .appBoundedScroll()
+                    .debtSelectionFeedback(stagedSelection)
                 }
             }
             .navigationTitle("select_lenders_title".localized)
@@ -125,20 +127,7 @@ private struct CreateDebtLenderRow: View {
 
                 Spacer()
 
-                ZStack {
-                    Circle()
-                        .stroke(palette.border, lineWidth: 1.5)
-                        .frame(width: 22, height: 22)
-
-                    if isSelected {
-                        Circle()
-                            .fill(AppColors.primary)
-                            .frame(width: 22, height: 22)
-                        Image(systemName: "checkmark")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(AppColors.onPrimary)
-                    }
-                }
+                AppSelectionGlyph(isSelected: isSelected)
             }
             .padding(.vertical, AppSpacing.small)
             .contentShape(Rectangle())

@@ -149,7 +149,7 @@ struct CreateDebtFormSection: View {
     private func derivedAmount(_ value: String, alignment: TextAlignment) -> some View {
         Text(value)
             .font(.title3.weight(.bold))
-            .monospacedDigit()
+            .numericMoney(value)
             .foregroundStyle(.primary)
             .multilineTextAlignment(alignment)
             .frame(maxWidth: .infinity, alignment: alignment == .trailing ? .trailing : .leading)
@@ -223,7 +223,7 @@ private struct CreateDebtLenderPickerButton: View {
                             if lenderNames.count > visibleAvatarNames.count {
                                 Text("+\(lenderNames.count - visibleAvatarNames.count)")
                                     .font(.footnote.weight(.bold))
-                                    .monospacedDigit()
+                                    .numericMoney(lenderNames.count)
                                     .foregroundStyle(palette.textSecondary)
                                     .padding(.leading, AppSpacing.small)
                             }
@@ -239,6 +239,7 @@ private struct CreateDebtLenderPickerButton: View {
                 if lenderNames.isEmpty {
                     Image(systemName: "person.crop.circle.badge.plus")
                         .font(.title3.weight(.semibold))
+                        .symbolRenderingMode(.hierarchical)
                         .foregroundStyle(AppColors.primary)
                 } else {
                     Text("edit".localized)

@@ -163,7 +163,7 @@ struct PairUserInfoView: View {
         ZStack {
             ChatBackground()
 
-            ScrollView(showsIndicators: false) {
+            ScrollView {
                 VStack(spacing: AppSpacing.large) {
                     VStack(spacing: AppSpacing.small) {
                         AppAvatar(name: otherUserName, size: 84)
@@ -248,6 +248,7 @@ struct PairUserInfoView: View {
                 .appScreenGutter(top: true)
                 .padding(.bottom, AppSpacing.xLarge)
             }
+            .appBoundedScroll()
         }
         // The screen is about a person, so it carries the person's name; the
         // internal "Direct Profile" entity label never reaches the user.
@@ -308,11 +309,13 @@ private struct PairInfoMetricRow: View {
 
             Spacer()
 
-            // Stacked money rows only align when the digits are tabular.
+            // Stacked money rows only align when the digits are tabular, and
+            // roll when a refresh changes the balance.
             Text(value)
                 .font(.subheadline.weight(.bold))
                 .monospacedDigit()
                 .foregroundStyle(color)
+                .numericMoney(value)
 
             if let suffix {
                 Text(suffix)

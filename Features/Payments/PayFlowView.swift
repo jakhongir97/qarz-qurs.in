@@ -135,6 +135,9 @@ struct PayFlowView: View {
                 },
                 allocationLabel: label(for:)
             )
+            // Form-heavy money flow: the app's one sheet dress (grabber, warm
+            // background, soft corner) at full height, matching the create forms.
+            .appSheetChrome(detents: [.large])
             .payFlowLifecycle(
                 form: $form,
                 preferredPayCurrencyCode: $preferredPayCurrencyCode,
@@ -220,6 +223,9 @@ struct PayFlowView: View {
             withAnimation(AppMotion.standard) {
                 form.stage = .review
             }
+            // The review is ready: a quiet forward tick, so success is felt and
+            // not only failure (which already buzzes below).
+            AppHaptics.selection()
         } else {
             AppHaptics.error()
         }
@@ -331,6 +337,6 @@ private struct PayFlowUnavailableScreen: View {
             }
         }
         // One paragraph does not earn a full-height sheet.
-        .presentationDetents([.medium])
+        .appSheetChrome(detents: [.medium])
     }
 }

@@ -45,7 +45,7 @@ struct AuthMyIDDetailsView: View {
             VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
                 // Steps 1/2/4/5/6 all open on the badge; without it here the
                 // title jumped ~70pt during the slide between steps.
-                AuthHeroBadge(icon: "person.text.rectangle", metrics: metrics)
+                AuthHeroBadge(icon: "person.text.rectangle.fill", metrics: metrics)
 
                 AuthTitleBlock(
                     title: "auth_verify_with_myid".localized,
@@ -109,6 +109,12 @@ struct AuthMyIDDetailsView: View {
                                 .foregroundStyle(OnboardingColors.textPrimary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
+                        .onChange(of: viewModel.acceptedLegalTerms) { _ in
+                            // iOS 16 fallback; iOS 17+ gets the same tap via
+                            // `.authSelectionFeedback` below.
+                            if #unavailable(iOS 17) { AppHaptics.selection() }
+                        }
+                        .authSelectionFeedback(viewModel.acceptedLegalTerms)
                     }
                 }
 
@@ -273,9 +279,26 @@ private struct MyIDInputRow: View {
     let inputKind: MyIDInputKind
     let focusedField: FocusState<MyIDDetailsField?>.Binding
     let field: MyIDDetailsField
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isFocused: Bool {
         focusedField.wrappedValue == field
+    }
+
+    // The valid-field checkmark gets a one-shot bounce the moment it appears,
+    // marking the field as done without adding a control.
+    @ViewBuilder
+    private var completionCheck: some View {
+        let image = Image(systemName: "checkmark")
+            .font(.subheadline.weight(.bold))
+            .foregroundStyle(AppColors.primary)
+            .opacity(isComplete ? 1 : 0)
+
+        if #available(iOS 17, *), !reduceMotion {
+            image.symbolEffect(.bounce, value: isComplete)
+        } else {
+            image
+        }
     }
 
     init(
@@ -314,10 +337,7 @@ private struct MyIDInputRow: View {
             // Status, not a control: a filled/empty circle pair reads as a
             // selection the user is expected to tap. A bare checkmark that
             // appears once the field is valid says the same thing quietly.
-            Image(systemName: "checkmark")
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(AppColors.primary)
-                .opacity(isComplete ? 1 : 0)
+            completionCheck
                 .frame(width: 20)
                 .accessibilityHidden(true)
         }

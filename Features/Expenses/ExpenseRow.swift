@@ -49,6 +49,7 @@ struct ExpenseRow: View {
                     .font(.headline.weight(.bold))
                     .monospacedDigit()
                     .foregroundStyle(.primary)
+                    .numericMoney(ExpenseAmountPresentationSupport.primaryAmountText(for: expense))
 
                 // Scanning a list is about what still needs doing, not how the
                 // amount was divided. Drafts already carry their own hint on

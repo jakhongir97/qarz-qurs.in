@@ -1,6 +1,21 @@
 import SwiftUI
 import UIKit
 
+extension View {
+    /// Selection feedback for the Pairs segmented pickers and consent toggles:
+    /// the native `.sensoryFeedback(.selection)` on iOS 17+, and the
+    /// generator-backed `AppHaptics.selection()` on iOS 16 via an
+    /// equatable-change closure so the deployment floor still gets the tap.
+    @ViewBuilder
+    func pairSelectionFeedback<Value: Equatable>(_ value: Value) -> some View {
+        if #available(iOS 17, *) {
+            self.sensoryFeedback(.selection, trigger: value)
+        } else {
+            self.onChange(of: value) { _ in AppHaptics.selection() }
+        }
+    }
+}
+
 struct PairChatToolbarProfileButton: View {
     let pair: Pair?
     let currentUserId: Int?
@@ -1032,6 +1047,7 @@ private struct PairConsolidationProposalCard: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .tint(AppColors.primary)
+                .pairSelectionFeedback(hasAcceptedTerms)
             }
 
             // Accepting a consolidation rewrites every debt in the thread; it

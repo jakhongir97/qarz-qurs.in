@@ -47,7 +47,7 @@ struct CreatePairDebtView: View {
             ZStack {
                 ChatBackground()
 
-                ScrollView(showsIndicators: false) {
+                ScrollView {
                     VStack(spacing: AppSpacing.xxLarge) {
                         VStack(spacing: AppSpacing.large) {
                             pairDraftField(
@@ -82,6 +82,7 @@ struct CreatePairDebtView: View {
                                             .padding(AppSpacing.xSmall)
                                             .background(palette.surfaceAlt)
                                             .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
+                                            .pairSelectionFeedback(draft.currencyCode)
                                     }
 
                                     pairDraftField(
@@ -110,6 +111,7 @@ struct CreatePairDebtView: View {
                                         .padding(AppSpacing.xSmall)
                                         .background(palette.surfaceAlt)
                                         .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
+                                        .pairSelectionFeedback(draft.mode)
 
                                         // "Collect Only" / "Repay Exact" are
                                         // settlement jargon; the same plain
@@ -136,6 +138,8 @@ struct CreatePairDebtView: View {
                     .appScreenGutter(top: true)
                     .padding(.bottom, AppSpacing.xxLarge)
                 }
+                .appBoundedScroll()
+                .scrollDismissesKeyboard(.interactively)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: AppSpacing.xSmall) {
@@ -181,6 +185,7 @@ struct CreatePairDebtView: View {
                 }
             }
         }
+        .appSheetChrome(detents: [.large])
         .keyboardToolbar()
         .onChange(of: supportedCurrencyCodesStorage) { _ in
             ensureValidCurrency()

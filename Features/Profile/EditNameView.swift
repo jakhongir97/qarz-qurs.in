@@ -33,8 +33,10 @@ struct EditNameView: View {
             Section {
                 TextField("placeholder_first_name".localized, text: $firstName)
                     .textContentType(.givenName)
+                    .autocorrectionDisabled()
                 TextField("placeholder_last_name".localized, text: $lastName)
                     .textContentType(.familyName)
+                    .autocorrectionDisabled()
             } header: {
                 Text("edit_name_title".localized)
             } footer: {

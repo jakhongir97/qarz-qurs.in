@@ -47,10 +47,14 @@ struct ExpenseDetailView: View {
                         errorMessage: viewModel.errorMessage,
                         onAccept: { document in
                             Task {
-                                _ = await viewModel.decideExpenseParticipant(
+                                // Accepting the terms is a positive, committed
+                                // outcome; confirm it with a success tap.
+                                if await viewModel.decideExpenseParticipant(
                                     expenseId: currentExpense.id,
                                     request: .accept(documentHash: document.contentHash)
-                                )
+                                ) {
+                                    AppHaptics.success()
+                                }
                             }
                         },
                         onReject: {
@@ -119,7 +123,7 @@ struct ExpenseDetailView: View {
             return ExpenseDetailNextStep(
                 subtitle: "finalize_desc".localized,
                 buttonTitle: "finalize_expense".localized,
-                action: { Task { _ = await viewModel.finalizeExpense(expenseId: currentExpense.id) } }
+                action: { Task { if await viewModel.finalizeExpense(expenseId: currentExpense.id) { AppHaptics.success() } } }
             )
         case .finalized:
             guard suggestedPayAmount != nil else { return nil }
@@ -142,7 +146,7 @@ struct ExpenseDetailView: View {
             return ExpenseDetailNextStep(
                 subtitle: "close_desc".localized,
                 buttonTitle: "close_expense".localized,
-                action: { Task { _ = await viewModel.closeExpense(expenseId: currentExpense.id) } }
+                action: { Task { if await viewModel.closeExpense(expenseId: currentExpense.id) { AppHaptics.success() } } }
             )
         case .closed:
             return nil
@@ -365,6 +369,9 @@ private struct ExpenseDetailHeroCard: View {
                 Label(expense.status.title, systemImage: statusIcon)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(expense.status == .rejected ? AppColors.error : AppColors.primary)
+                    // The status glyph tracks the lifecycle (pencil → clock →
+                    // checkmark → lock); cross-fade it as the state advances.
+                    .expenseSymbolReplaceTransition()
                     .padding(.horizontal, AppSpacing.medium)
                     .padding(.vertical, AppSpacing.small)
                     .background(AppColors.onPrimary, in: Capsule())
@@ -393,6 +400,7 @@ private struct ExpenseDetailHeroCard: View {
                     .foregroundStyle(AppColors.onPrimary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.62)
+                    .numericMoney(ExpenseAmountPresentationSupport.primaryAmountText(for: expense))
                     .accessibilityLabel("planned_amount_label".localized)
                     // A label alone replaces the spoken text — the amount
                     // itself must be the value.
@@ -450,6 +458,7 @@ private struct ExpenseHeroStat: View {
                 .foregroundStyle(AppColors.onPrimary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
+                .numericMoney(value)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -585,6 +594,7 @@ private struct ExpenseParticipantRow: View {
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.72)
+                    .numericMoney(ExpenseAmountPresentationSupport.amountText(shareAmount, currencyCode: currencyCode))
             }
         }
         .padding(.vertical, AppSpacing.medium)
@@ -641,6 +651,9 @@ private struct ExpensePaymentRow: View {
             Image(systemName: obligation.status == .open ? "arrow.up.right" : "checkmark")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(AppColors.onPrimary)
+                // The glyph flips as a payment settles; cross-fade the two
+                // marks instead of hard-swapping them.
+                .expenseSymbolReplaceTransition()
                 .frame(width: AppIconSize.medium, height: AppIconSize.medium)
                 .background(
                     AppColors.primary,
@@ -665,6 +678,7 @@ private struct ExpensePaymentRow: View {
                 .foregroundStyle(.primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
+                .numericMoney(amountText)
         }
         .padding(.vertical, AppSpacing.medium)
     }

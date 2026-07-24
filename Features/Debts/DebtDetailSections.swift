@@ -170,6 +170,7 @@ private struct DebtDetailSummaryCard: View {
                 Label(snapshot.statusText, systemImage: statusIcon)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(snapshot.status == .rejected ? AppColors.error : AppColors.primary)
+                    .debtSymbolReplace()
                     .padding(.horizontal, AppSpacing.medium)
                     .padding(.vertical, AppSpacing.small)
                     .background(AppColors.onPrimary, in: Capsule())
@@ -180,7 +181,7 @@ private struct DebtDetailSummaryCard: View {
                     .font(.headline)
                     .foregroundStyle(AppColors.primary)
                     .frame(width: AppIconSize.control, height: AppIconSize.control)
-                    .background(AppColors.onPrimary, in: RoundedRectangle(cornerRadius: AppRadius.small))
+                    .background(AppColors.onPrimary, in: RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
             }
 
             Text(snapshot.title)
@@ -191,7 +192,7 @@ private struct DebtDetailSummaryCard: View {
             if let amountText = snapshot.amountText {
                 Text(amountText)
                     .font(.system(size: amountFontSize, weight: .bold, design: .rounded))
-                    .monospacedDigit()
+                    .numericMoney(amountText)
                     .foregroundStyle(AppColors.onPrimary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.62)
@@ -251,7 +252,7 @@ private struct DebtHeroStat: View {
                 .foregroundStyle(AppColors.onPrimary.opacity(0.68))
             Text(value)
                 .font(.headline.weight(.bold))
-                .monospacedDigit()
+                .numericMoney(value)
                 .foregroundStyle(AppColors.onPrimary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
@@ -382,7 +383,7 @@ private struct DebtDetailParticipantRow: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(AppColors.onPrimary)
                 .frame(width: AppIconSize.medium, height: AppIconSize.medium)
-                .background(AppColors.primary, in: RoundedRectangle(cornerRadius: AppRadius.small))
+                .background(AppColors.primary, in: RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
 
             Text(participant.displayName)
                 .font(.body.weight(.semibold))
@@ -394,7 +395,7 @@ private struct DebtDetailParticipantRow: View {
             if let plannedAmountText = participant.plannedAmountText {
                 Text(plannedAmountText)
                     .font(.body.weight(.bold))
-                    .monospacedDigit()
+                    .numericMoney(plannedAmountText)
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.72)
@@ -438,11 +439,11 @@ private struct DebtDetailObligationRow: View {
         HStack(spacing: AppSpacing.medium) {
             // An incoming-money arrow read as "already paid"; an obligation is
             // the opposite, so the glyph is neutral.
-            Image(systemName: "doc.text")
+            Image(systemName: "doc.text.fill")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(AppColors.onPrimary)
                 .frame(width: AppIconSize.medium, height: AppIconSize.medium)
-                .background(AppColors.primary, in: RoundedRectangle(cornerRadius: AppRadius.small))
+                .background(AppColors.primary, in: RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
 
             VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
                 Text(String(format: "obligation_index".localized, sequence))
@@ -457,7 +458,7 @@ private struct DebtDetailObligationRow: View {
             VStack(alignment: .trailing, spacing: AppSpacing.xSmall) {
                 Text(obligation.remainingText)
                     .font(.body.weight(.bold))
-                    .monospacedDigit()
+                    .numericMoney(obligation.remainingText)
                     .lineLimit(1)
                     .minimumScaleFactor(0.72)
                 Text(String(format: "amount_of_total".localized, obligation.totalText))

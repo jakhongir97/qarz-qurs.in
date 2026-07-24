@@ -158,26 +158,20 @@ struct MoneyChatScreenScaffold<Trailing: View, Context: View, Content: View, Bot
     }
 
     private func jumpToLatestButton(action: @escaping () -> Void) -> some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-
-        return Button(action: action) {
+        Button(action: action) {
             Image(systemName: "chevron.down")
                 .font(.headline.weight(.semibold))
                 .foregroundStyle(.primary)
                 .frame(width: AppIconSize.medium, height: AppIconSize.medium)
-                .background(
-                    Circle()
-                        .fill(palette.surface)
-                        .overlay(
-                            Circle()
-                                .stroke(palette.border, lineWidth: 1)
-                        )
-                )
+                // A floating overlay control is the canonical Liquid Glass placement:
+                // glass on iOS 26, the app's surface disc with a hairline below it.
+                .appGlass(in: Circle())
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .padding(.trailing, AppSpacing.screenGutter)
         .padding(.bottom, AppSpacing.large)
+        .transition(.scale.combined(with: .opacity))
         .accessibilityLabel("chat_jump_to_latest".localized)
     }
 }

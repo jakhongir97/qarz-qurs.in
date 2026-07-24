@@ -142,6 +142,9 @@ struct CreateExpenseParticipantsSection: View {
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(palette.textSecondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    // The per-head share recomputes as members are toggled on
+                    // and off; roll the figure instead of hard-cutting it.
+                    .numericMoney(perPersonShareText)
             }
 
             if let membersLoadError {
@@ -150,6 +153,9 @@ struct CreateExpenseParticipantsSection: View {
         }
         .padding(AppSpacing.xLarge)
         .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+        // Adding or dropping a participant reshapes who owes money — a light
+        // selection tick confirms the toggle registered.
+        .expenseSelectionFeedback(selectedMemberIds)
     }
 }
 
@@ -209,6 +215,9 @@ struct CreateExpenseCustomSharesSection: View {
                     .font(.footnote.weight(.medium))
                     .monospacedDigit()
                     .foregroundStyle(palette.textSecondary)
+                    // The allocated-of-total figure updates on every keystroke
+                    // in a share field, so the running total rolls.
+                    .numericMoney(allocationSummaryText)
             }
 
             if !totalsMatch && !amountText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {

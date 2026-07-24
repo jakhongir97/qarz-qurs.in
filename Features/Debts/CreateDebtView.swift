@@ -149,7 +149,7 @@ struct CreateDebtView: View {
             ZStack {
                 ChatBackground()
 
-                ScrollView(showsIndicators: false) {
+                ScrollView {
                     VStack(spacing: AppSpacing.xxLarge) {
                         CreateDebtFormSection(
                             draft: $draft,
@@ -173,6 +173,7 @@ struct CreateDebtView: View {
                     .appScreenGutter(top: true)
                     .padding(.bottom, AppSpacing.xxLarge)
                 }
+                .scrollIndicators(.hidden)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: AppSpacing.xSmall) {
@@ -249,6 +250,7 @@ struct CreateDebtView: View {
                     selectedMemberIds: $draft.selectedMemberIds,
                     customAmountInputs: $draft.customAmountInputs
                 )
+                .appSheetChrome(detents: [.medium, .large])
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

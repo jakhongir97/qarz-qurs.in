@@ -353,8 +353,18 @@ struct Step2PhoneCodeView: View {
                         // code stays valid, were both invisible before.
                         if let notice = codeNotice(at: context.date) {
                             HStack(spacing: AppSpacing.xSmall) {
-                                Image(systemName: notice.icon)
-                                    .accessibilityHidden(true)
+                                // The notice glyph changes with state (sent →
+                                // counting down → expired); morph it rather than
+                                // hard-cut when the run replaces the symbol.
+                                Group {
+                                    if #available(iOS 17, *) {
+                                        Image(systemName: notice.icon)
+                                            .contentTransition(.symbolEffect(.replace))
+                                    } else {
+                                        Image(systemName: notice.icon)
+                                    }
+                                }
+                                .accessibilityHidden(true)
                                 Text(notice.text)
                                     .multilineTextAlignment(.center)
                             }

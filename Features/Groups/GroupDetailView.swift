@@ -72,7 +72,7 @@ struct GroupDetailView: View {
                 // content arrival causes no full-page layout shift.
                 GroupDetailLoadingSkeleton()
             } else {
-                ScrollView(showsIndicators: false) {
+                ScrollView {
                     GroupDetailContent(
                         groupId: groupId,
                         snapshot: profileSnapshot,
@@ -83,6 +83,7 @@ struct GroupDetailView: View {
                         onRetry: { Task { await refreshGroupDetails() } }
                     )
                 }
+                .scrollIndicators(.hidden)
             }
         }
         .navigationTitle(displayTitle)
@@ -98,6 +99,10 @@ struct GroupDetailView: View {
                         Image(systemName: "person.badge.plus")
                             .font(.body.weight(.semibold))
                             .foregroundStyle(.primary)
+                            // A compound badge glyph reads flat in a single
+                            // ink; hierarchical rendering gives the "+" badge
+                            // its own weight.
+                            .symbolRenderingMode(.hierarchical)
                     }
                     .accessibilityLabel("menu_add_members".localized)
                 }

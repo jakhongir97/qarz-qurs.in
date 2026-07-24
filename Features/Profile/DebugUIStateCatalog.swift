@@ -695,7 +695,7 @@ struct DebugUIStateCatalogView: View {
         ZStack {
             ChatBackground()
 
-            ScrollView(showsIndicators: false) {
+            ScrollView {
                 VStack(spacing: 16) {
                     DebugCatalogSectionCard(title: "section_ui_state_catalog".localized) {
                         VStack(spacing: 10) {
@@ -733,6 +733,7 @@ struct DebugUIStateCatalogView: View {
                 .padding(.top, 16)
                 .padding(.bottom, 24)
             }
+            .appBoundedScroll()
         }
         .navigationTitle("title_ui_state_catalog".localized)
         .navigationBarTitleDisplayMode(.inline)
@@ -1502,7 +1503,7 @@ private struct DebugPayFixtureScreen: View {
         ZStack {
             ChatBackground()
 
-            ScrollView(showsIndicators: false) {
+            ScrollView {
                 VStack(spacing: 20) {
                     PayFlowPreviewCard(
                         colorScheme: colorScheme,
@@ -1526,6 +1527,7 @@ private struct DebugPayFixtureScreen: View {
                 .padding(.top, 16)
                 .padding(.bottom, showsActionBar ? 96 : 32)
             }
+            .appBoundedScroll()
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
