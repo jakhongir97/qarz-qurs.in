@@ -3,8 +3,10 @@ import Foundation
 struct ProfileAccountPresentation: Equatable {
     let displayName: String
     let phoneText: String
-    let roleText: String
-    let statusText: String
+    /// Account metadata worth a pill on the hero. An ordinary active member has
+    /// nothing to report, so the hero stays name + phone; only a role or a
+    /// status that actually differs earns the badge.
+    let metadataText: String?
     let initials: String
 
     init(user: User?) {
@@ -16,11 +18,39 @@ struct ProfileAccountPresentation: Equatable {
 
         displayName = resolvedName
         phoneText = user?.phone ?? "no_phone".localized
-        roleText = user?.role?.capitalized ?? "role_member".localized
-        statusText = user?.status?.title ?? "status_active".localized
+        metadataText = Self.metadataText(role: user?.role, status: user?.status)
         // The hero keeps its brand-inverse tile, but the initials rule itself
         // lives in one place: AppAvatar.
         initials = AppAvatar.initials(from: resolvedName)
+    }
+
+    /// The backend role arrives as a raw English string ("MEMBER"), which would
+    /// stay English inside Russian or Uzbek copy; map it through the same
+    /// localized keys the group role enum already uses.
+    private static func localizedRole(_ rawRole: String?) -> String? {
+        guard let key = rawRole?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased(),
+              !key.isEmpty else {
+            return nil
+        }
+
+        switch key {
+        case "OWNER": return "role_owner".localized
+        case "ADMIN": return "role_admin".localized
+        case "MEMBER", "USER": return nil
+        default: return nil
+        }
+    }
+
+    private static func metadataText(role: String?, status: UserStatus?) -> String? {
+        let roleText = localizedRole(role)
+        let statusText = (status == nil || status == .active) ? nil : status?.title
+
+        switch (roleText, statusText) {
+        case let (role?, status?): return "\(role) • \(status)"
+        case let (role?, nil): return role
+        case let (nil, status?): return status
+        default: return nil
+        }
     }
 }
 

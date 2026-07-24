@@ -7,23 +7,33 @@ struct SelectLendersView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
-    @State private var initialSelection: Set<Int>?
-    @State private var initialCustomAmounts: [Int: String] = [:]
+    // Taps land on a staged copy so Cancel — and a swipe-down, which never
+    // reaches a button — discard exactly what Done would have committed.
+    @State private var stagedSelection: Set<Int> = []
+    @State private var stagedCustomAmounts: [Int: String] = [:]
+    @State private var hasStagedInitialState = false
 
     private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
 
-    private func snapshotInitialStateIfNeeded() {
-        guard initialSelection == nil else { return }
-        initialSelection = selectedMemberIds
-        initialCustomAmounts = customAmountInputs
+    private func stageInitialStateIfNeeded() {
+        guard !hasStagedInitialState else { return }
+        hasStagedInitialState = true
+        stagedSelection = selectedMemberIds
+        stagedCustomAmounts = customAmountInputs
     }
 
-    private func cancelAndRestore() {
-        // Cancel must mean cancel: restore the selection the user arrived with.
-        if let initialSelection {
-            selectedMemberIds = initialSelection
-            customAmountInputs = initialCustomAmounts
+    private func toggle(_ userId: Int) {
+        if stagedSelection.contains(userId) {
+            stagedSelection.remove(userId)
+            stagedCustomAmounts.removeValue(forKey: userId)
+        } else {
+            stagedSelection.insert(userId)
         }
+    }
+
+    private func commitAndDismiss() {
+        selectedMemberIds = stagedSelection
+        customAmountInputs = stagedCustomAmounts
         dismiss()
     }
 
@@ -33,49 +43,39 @@ struct SelectLendersView: View {
                 ChatBackground()
 
                 if members.isEmpty {
-                    VStack(spacing: AppSpacing.small) {
-                        Image(systemName: "person.2.slash")
-                            .font(.title2.weight(.bold))
-                            .foregroundStyle(palette.textSecondary)
-                        Text("no_members_available_title".localized)
-                            .font(.title3.weight(.bold))
-                            .foregroundStyle(.primary)
-                        Text("add_members_first".localized)
-                            .font(.subheadline)
-                            .foregroundStyle(palette.textSecondary)
-                            .multilineTextAlignment(.center)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(AppSpacing.xLarge)
+                    AppEmptyState(
+                        systemImage: "person.2.slash",
+                        title: "no_members_available_title".localized,
+                        subtitle: "add_members_first".localized
+                    )
                     .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
-                    .padding(.horizontal, AppSpacing.large)
+                    .appScreenGutter()
                 } else {
                     ScrollView(showsIndicators: false) {
                         VStack(spacing: 0) {
                             ForEach(Array(members.enumerated()), id: \.element.id) { index, member in
                                 if index > 0 {
-                                    Divider()
-                                        .padding(.leading, AppIconSize.medium + AppSpacing.medium)
+                                    AppRowSeparator(
+                                        leadingInset: AppRowSeparator.textColumnInset(
+                                            rowPadding: 0,
+                                            glyphSize: AppIconSize.medium,
+                                            gap: AppSpacing.medium
+                                        )
+                                    )
                                 }
 
                                 CreateDebtLenderRow(
                                     member: member,
-                                    isSelected: selectedMemberIds.contains(member.userId),
+                                    isSelected: stagedSelection.contains(member.userId),
                                     palette: palette
                                 ) {
-                                    if selectedMemberIds.contains(member.userId) {
-                                        selectedMemberIds.remove(member.userId)
-                                        customAmountInputs.removeValue(forKey: member.userId)
-                                    } else {
-                                        selectedMemberIds.insert(member.userId)
-                                    }
+                                    toggle(member.userId)
                                 }
                             }
                         }
                         .padding(.horizontal, AppSpacing.medium)
                         .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
-                        .padding(.horizontal, AppSpacing.large)
-                        .padding(.top, AppSpacing.medium)
+                        .appScreenGutter(top: true)
                         .padding(.bottom, AppSpacing.xLarge)
                     }
                 }
@@ -84,16 +84,17 @@ struct SelectLendersView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("done".localized) { dismiss() }
-                        .disabled(selectedMemberIds.isEmpty)
+                    // Deselecting everyone is a legitimate outcome; the parent
+                    // form is what refuses to submit an empty selection.
+                    Button("done".localized, action: commitAndDismiss)
                 }
 
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("cancel".localized, action: cancelAndRestore)
+                    Button("cancel".localized) { dismiss() }
                         .foregroundStyle(.secondary)
                 }
             }
-            .onAppear(perform: snapshotInitialStateIfNeeded)
+            .onAppear(perform: stageInitialStateIfNeeded)
         }
     }
 }

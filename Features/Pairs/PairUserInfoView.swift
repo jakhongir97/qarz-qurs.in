@@ -40,7 +40,9 @@ struct PairUserInfoView: View {
             return name
         }
 
-        return "direct_user".localized
+        // The screen title falls back to a plain word for a person, never the
+        // internal "Direct User" entity label.
+        return "user_default_name".localized
     }
 
     private var resolvedUser: User? {
@@ -60,10 +62,6 @@ struct PairUserInfoView: View {
             return "no_phone".localized
         }
         return value
-    }
-
-    private var roleText: String {
-        resolvedUser?.role?.capitalized ?? "member".localized
     }
 
     private var statusText: String {
@@ -135,7 +133,7 @@ struct PairUserInfoView: View {
     }
 
     private var netTitle: String {
-        if isMultiCurrency { return "label_net_position".localized }
+        if isMultiCurrency { return "label_balance".localized }
         if displayNetMinor > 0 { return "you_are_owed".localized.replacingOccurrences(of: "%@", with: "") }
         if displayNetMinor < 0 { return "you_need_to_pay".localized }
         return "you_are_settled".localized
@@ -172,9 +170,9 @@ struct PairUserInfoView: View {
                             .foregroundStyle(.primary)
                             .multilineTextAlignment(.center)
                     }
-                    .padding(20)
+                    .padding(AppSpacing.xLarge)
                     .frame(maxWidth: .infinity)
-                    .chatCardStyle(cornerRadius: 20)
+                    .chatCardStyle(cornerRadius: AppRadius.medium)
 
                     MoneyChatContextCard(
                         icon: netIcon,
@@ -190,22 +188,21 @@ struct PairUserInfoView: View {
                                 .tint(.primary)
                                 .frame(maxWidth: .infinity)
                         } else {
+                            // "Role" is an account-level backend attribute with
+                            // no meaning inside a two-person chat; only facts
+                            // about the person stay on the card.
                             PairInfoDetailRow(title: "label_phone".localized, value: phoneText)
-                            PairInfoDetailRow(title: "label_role".localized, value: roleText)
                             PairInfoDetailRow(title: "label_status".localized, value: statusText)
 
                             if let errorMessage = usersViewModel.errorMessage,
                                resolvedUser == nil {
-                                Text(errorMessage)
-                                    .font(.caption.weight(.medium))
-                                    .foregroundStyle(AppColors.error)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                AppErrorBanner(message: errorMessage)
                             }
                         }
                     }
-                    .padding(16)
+                    .padding(AppSpacing.large)
                     .frame(maxWidth: .infinity)
-                    .chatCardStyle(cornerRadius: 20)
+                    .chatCardStyle(cornerRadius: AppRadius.medium)
 
                     // Ordinary balances stay monochrome — red is reserved for
                     // genuine failures; direction is carried by the labels and
@@ -232,7 +229,7 @@ struct PairUserInfoView: View {
                                 suffix: getsMinor == 0 ? nil : "suffix_receive".localized
                             )
                             PairInfoMetricRow(
-                                title: "label_net_position".localized,
+                                title: "label_balance".localized,
                                 value: formattedCurrency(abs(netMinor)),
                                 color: AppColors.textPrimary,
                                 suffix: netMinor == 0
@@ -241,14 +238,17 @@ struct PairUserInfoView: View {
                             )
                         }
                     }
-                    .padding(16)
+                    .padding(AppSpacing.large)
                     .frame(maxWidth: .infinity)
-                    .chatCardStyle(cornerRadius: 20)
+                    .chatCardStyle(cornerRadius: AppRadius.medium)
                 }
-                .padding(16)
+                .appScreenGutter(top: true)
+                .padding(.bottom, AppSpacing.xLarge)
             }
         }
-        .navigationTitle("direct_profile_title".localized)
+        // The screen is about a person, so it carries the person's name; the
+        // internal "Direct Profile" entity label never reaches the user.
+        .navigationTitle(otherUserName)
         .navigationBarTitleDisplayMode(.inline)
         .task {
             guard otherUserId != nil else { return }
@@ -280,7 +280,7 @@ struct PairUserInfoView: View {
                 suffix: gets == 0 ? nil : "suffix_receive".localized
             )
             PairInfoMetricRow(
-                title: "label_net_position".localized,
+                title: "label_balance".localized,
                 value: MoneyCodec.currencyString(fromMinorUnits: abs(net), code: code),
                 color: AppColors.textPrimary,
                 suffix: net == 0
@@ -305,8 +305,10 @@ private struct PairInfoMetricRow: View {
 
             Spacer()
 
+            // Stacked money rows only align when the digits are tabular.
             Text(value)
                 .font(.subheadline.weight(.bold))
+                .monospacedDigit()
                 .foregroundStyle(color)
 
             if let suffix {

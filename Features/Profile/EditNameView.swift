@@ -9,8 +9,11 @@ struct EditNameView: View {
     @State private var firstName: String = ""
     @State private var lastName: String = ""
     @State private var isLoading = false
+    @State private var saveErrorMessage: String?
 
     private var isSaveDisabled: Bool {
+        // Both names stay required: `/me/name` rejects an empty last_name, so
+        // enabling Save without one would only produce a server rejection.
         isLoading
             || firstName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || lastName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -47,7 +50,13 @@ struct EditNameView: View {
                         let success = await appState.updateName(firstName: firstName, lastName: lastName)
                         isLoading = false
                         if success {
+                            AppHaptics.success()
                             dismiss()
+                        } else {
+                            // A stopped spinner is not an answer: the screen has
+                            // to say the name did not save, and stay open.
+                            AppHaptics.error()
+                            saveErrorMessage = ErrorMessageResolver.fallbackMessage
                         }
                     }
                 } label: {
@@ -60,6 +69,17 @@ struct EditNameView: View {
                 .disabled(isSaveDisabled)
             }
         }
+        .alert(
+            "action_failed_title".localized,
+            isPresented: Binding(
+                get: { saveErrorMessage != nil },
+                set: { if !$0 { saveErrorMessage = nil } }
+            )
+        ) {
+            Button("ok".localized, role: .cancel) {}
+        } message: {
+            Text(saveErrorMessage ?? ErrorMessageResolver.fallbackMessage)
+        }
         .onAppear {
             if firstName.isEmpty {
                 firstName = appState.currentUser?.firstName ?? ""
@@ -69,6 +89,5 @@ struct EditNameView: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
-        .dismissKeyboardOnTap()
     }
 }

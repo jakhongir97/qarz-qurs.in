@@ -50,10 +50,10 @@ struct MoneyTagSelectionRow: View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
         Button(action: action) {
-            HStack(spacing: 12) {
+            HStack(spacing: AppSpacing.medium) {
                 Circle()
                     .fill(isSelected ? AppColors.primary.opacity(0.18) : palette.surfaceAlt)
-                    .frame(width: 34, height: 34)
+                    .frame(width: AppIconSize.small, height: AppIconSize.small)
                     .overlay(
                         Image(systemName: isSelected ? "checkmark" : "plus")
                             .font(.caption.weight(.bold))
@@ -62,20 +62,21 @@ struct MoneyTagSelectionRow: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.footnote.weight(.semibold))
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                     if let subtitle {
                         Text(subtitle)
-                            .font(.caption.weight(.medium))
+                            .font(.caption)
                             .foregroundStyle(palette.textSecondary)
                     }
                 }
 
                 Spacer()
             }
-            .padding(12)
-            .chatCardStyle(cornerRadius: 14)
+            .padding(AppSpacing.medium)
+            .frame(minHeight: AppIconSize.medium)
+            .chatCardStyle(cornerRadius: AppRadius.small)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
@@ -104,7 +105,7 @@ struct MoneyNextStepCard: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             Button(action: action) {
-                HStack(spacing: 8) {
+                HStack(spacing: AppSpacing.small) {
                     if isLoading {
                         ProgressView()
                     }

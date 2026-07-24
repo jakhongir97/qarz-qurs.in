@@ -94,16 +94,59 @@ enum MoneyChatFormatSupport {
         DateParser.parse(isoString)
     }
 
+    /// Relative for the last two days, day+month within this year, day+month+year
+    /// beyond it. Same-day items also carry a short clock time — without it a
+    /// thread with several transactions today gave no ordering cue at all.
     static func timeLabel(
         _ isoString: String?,
         todayLocalizationKey: String,
-        yesterdayLocalizationKey: String
+        yesterdayLocalizationKey: String,
+        includesTimeOfDay: Bool = true,
+        now: Date = Date()
     ) -> String? {
         guard let date = parseDate(isoString) else { return nil }
         let calendar = Calendar.current
-        if calendar.isDateInToday(date) { return todayLocalizationKey.localized }
-        if calendar.isDateInYesterday(date) { return yesterdayLocalizationKey.localized }
+
+        if calendar.isDateInToday(date) {
+            return relativeLabel(todayLocalizationKey, date: date, includesTimeOfDay: includesTimeOfDay)
+        }
+        if calendar.isDateInYesterday(date) {
+            return relativeLabel(yesterdayLocalizationKey, date: date, includesTimeOfDay: includesTimeOfDay)
+        }
+        if calendar.component(.year, from: date) != calendar.component(.year, from: now) {
+            return AppDateFormat.date(date)
+        }
         return AppDateFormat.day(date)
+    }
+
+    private static func relativeLabel(
+        _ key: String,
+        date: Date,
+        includesTimeOfDay: Bool
+    ) -> String {
+        guard includesTimeOfDay else { return key.localized }
+        return "\(key.localized) \(shortTime(date))"
+    }
+
+    /// Locale-short clock time in the in-app language, so ru/uz users get a
+    /// 24-hour reading rather than an English AM/PM one. Cached like
+    /// AppDateFormat's templates because it runs per timeline row.
+    private static var shortTimeFormatters: [String: DateFormatter] = [:]
+
+    private static func shortTime(_ date: Date) -> String {
+        let locale = LocalizationManager.shared.locale
+        let formatter: DateFormatter
+        if let cached = shortTimeFormatters[locale.identifier] {
+            formatter = cached
+        } else {
+            let created = DateFormatter()
+            created.locale = locale
+            created.dateStyle = .none
+            created.timeStyle = .short
+            shortTimeFormatters[locale.identifier] = created
+            formatter = created
+        }
+        return formatter.string(from: date)
     }
 
     static func sortedByCreatedAtAscending<Item>(

@@ -77,6 +77,12 @@ struct ContactsView: View {
     // state; kept separate from viewModel.errorMessage so invite failures
     // (surfaced inside their sheet) never leak into the Friends card.
     @State private var loadErrorMessage: String?
+    // A pair-creation failure is scoped to the row that produced it, so it
+    // renders inside the Friends card instead of a page-level banner.
+    @State private var pairErrorMessage: String?
+    @State private var pairErrorContactId: Int?
+    // Only the tapped contact spins while its chat is being opened.
+    @State private var creatingPairContactId: Int?
     @State private var statusBanner: DebugSeed.StatusBanner?
     @State private var showPairChat = false
     @State private var selectedPairId: Int?
@@ -124,7 +130,14 @@ struct ContactsView: View {
         _invitePhone = State(initialValue: debugSeed?.invitePhone ?? "")
         _inviteToken = State(initialValue: debugSeed?.inviteToken ?? "")
         _isAcceptingInvite = State(initialValue: debugSeed?.isAcceptingInvite ?? false)
-        _statusBanner = State(initialValue: debugSeed?.statusBanner)
+        // Success stays a page-level toast; a seeded failure lands in the card
+        // whose action it belongs to, exactly like a real one.
+        _statusBanner = State(
+            initialValue: debugSeed?.statusBanner.flatMap { $0.tone == .success ? $0 : nil }
+        )
+        _pairErrorMessage = State(
+            initialValue: debugSeed?.statusBanner.flatMap { $0.tone == .failure ? $0.text : nil }
+        )
         // Debug fixtures seed a load failure through the view model before
         // the view exists; production paths start from a fresh view model.
         _loadErrorMessage = State(initialValue: viewModel.errorMessage)
@@ -147,13 +160,17 @@ struct ContactsView: View {
             ContactsFriendsSection(
                 contacts: viewModel.contacts,
                 isLoadingContacts: viewModel.isLoading,
-                isCreatingPair: pairsViewModel.isLoading,
+                isSyncing: viewModel.isSyncingContacts,
+                creatingPairContactId: creatingPairContactId,
                 onSync: triggerSyncContacts,
                 onSelectContact: { contact in
                     openPairChat(for: contact)
                 },
                 loadError: loadErrorMessage,
-                onRetry: retryLoadContacts
+                onRetry: retryLoadContacts,
+                actionError: pairErrorMessage,
+                actionErrorContactId: pairErrorContactId,
+                onInvite: presentInviteSheet
             )
 
             ContactsInvitesSection(
@@ -171,22 +188,14 @@ struct ContactsView: View {
                 )
             }
 
+            // Failures render next to the control that produced them; this slot
+            // carries success confirmations only.
             if let statusBanner {
-                // Failures speak the shared error grammar; success stays a
-                // quiet, self-dismissing status line.
-                if statusBanner.tone == .failure {
-                    Section {
-                        AppErrorBanner(message: statusBanner.text)
-                            .listRowInsets(EdgeInsets())
-                            .listRowBackground(Color.clear)
-                    }
-                } else {
-                    ContactsStatusSection(
-                        icon: statusBanner.tone.icon,
-                        text: statusBanner.text,
-                        tint: statusBanner.tone.tint
-                    )
-                }
+                ContactsStatusSection(
+                    icon: statusBanner.tone.icon,
+                    text: statusBanner.text,
+                    tint: statusBanner.tone.tint
+                )
             }
         }
         .listStyle(.insetGrouped)
@@ -199,6 +208,12 @@ struct ContactsView: View {
         .navigationBarTitleDisplayMode(.large)
         .task {
             await fetchContactsIfNeeded()
+        }
+        // Every other server-backed list in the app answers the pull gesture;
+        // this one taught users it does nothing.
+        .refreshable {
+            await viewModel.fetchContacts()
+            loadErrorMessage = viewModel.errorMessage
         }
         // Success confirmations are transient toasts; failures stay until acted on.
         .task(id: statusBanner) {
@@ -309,11 +324,20 @@ struct ContactsView: View {
 
     private func openPairChat(for contact: Contact) {
         Task {
-            if let pair = await pairsViewModel.createPair(with: contact.id) {
+            creatingPairContactId = contact.id
+            pairErrorMessage = nil
+            pairErrorContactId = nil
+            let pair = await pairsViewModel.createPair(with: contact.id)
+            creatingPairContactId = nil
+
+            if let pair {
                 selectedPairId = pair.id
                 showPairChat = true
-            } else if let errorMessage = pairsViewModel.errorMessage, !errorMessage.isEmpty {
-                statusBanner = .init(text: errorMessage, tone: .failure)
+            } else {
+                AppHaptics.error()
+                let failure = pairsViewModel.errorMessage.flatMap { $0.isEmpty ? nil : $0 }
+                pairErrorMessage = failure ?? ErrorMessageResolver.fallbackMessage
+                pairErrorContactId = contact.id
             }
         }
     }

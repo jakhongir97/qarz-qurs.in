@@ -30,6 +30,20 @@ class AuthViewModel: ObservableObject {
     
     @Published var currentStep: Int = 1
     @Published private(set) var navDirection: AuthNavDirection = .forward
+    /// True on relaunch when the app was killed mid-verification. Nothing about
+    /// the attempt is resumable before MyID completes, so the restart is
+    /// deliberate — it just has to be said out loud instead of silently
+    /// dropping the user back on a blank phone screen.
+    @Published private(set) var showsVerificationRestartNotice = false
+
+    /// Non-sensitive marker: only that a verification was in flight, never any
+    /// phone number, code, or document data.
+    private static let verificationInProgressKey = "auth.verificationInProgress"
+
+    /// When the current SMS code stops being accepted, if the API said so.
+    var phoneConfirmationExpiresDate: Date? {
+        DateParser.parse(phoneConfirmationExpiresAt)
+    }
 
     init(
         apiClient: APIClient = .shared,
@@ -56,6 +70,8 @@ class AuthViewModel: ObservableObject {
                 go(to: resumeStep)
             }
         case .signedOut:
+            showsVerificationRestartNotice = Self.wasVerificationInProgress()
+            Self.setVerificationInProgress(false)
             navDirection = .back
             currentStep = 1
             isLoading = false
@@ -81,6 +97,23 @@ class AuthViewModel: ObservableObject {
         }
     }
     
+    private static func wasVerificationInProgress(
+        defaults: UserDefaults = .standard
+    ) -> Bool {
+        defaults.bool(forKey: verificationInProgressKey)
+    }
+
+    private static func setVerificationInProgress(
+        _ value: Bool,
+        defaults: UserDefaults = .standard
+    ) {
+        if value {
+            defaults.set(true, forKey: verificationInProgressKey)
+        } else {
+            defaults.removeObject(forKey: verificationInProgressKey)
+        }
+    }
+
     func setOTPCode(from rawValue: String) {
         errorMessage = nil
         otpCode = String(rawValue.filter(\.isNumber).prefix(6))
@@ -337,6 +370,7 @@ class AuthViewModel: ObservableObject {
 
         isLoading = true
         errorMessage = nil
+        showsVerificationRestartNotice = false
 
         do {
             let response: APIResponse<OTPRequestPayload> = try await apiClient.request(
@@ -353,6 +387,9 @@ class AuthViewModel: ObservableObject {
             // Users double-tap resend when SMS is slow; a visible cooldown
             // sets the expectation the backend already enforces.
             resendAvailableAt = Date().addingTimeInterval(60)
+            // Steps 1-4 cannot be resumed after a relaunch; remember that an
+            // attempt was under way so the restart can be explained.
+            Self.setVerificationInProgress(true)
             Analytics.track("auth_otp_requested")
             if originatingStep == 1, currentStep == originatingStep {
                 go(to: 2)
@@ -390,7 +427,9 @@ class AuthViewModel: ObservableObject {
             )
             guard response.data.phoneConfirmed else {
                 isLoading = false
+                otpCode = ""
                 errorMessage = "auth_phone_confirmation_failed".localized
+                AppHaptics.error()
                 return
             }
             phone = String(response.data.phone.filter(\.isNumber).suffix(9))
@@ -405,7 +444,12 @@ class AuthViewModel: ObservableObject {
             }
         } catch {
             isLoading = false
+            // Six wrong digits stay rendered until the user backspaces through
+            // an invisible field, and a mistyped code otherwise feels exactly
+            // like a network stall. Clear the row and say so physically.
+            otpCode = ""
             errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            AppHaptics.error()
             Analytics.track("auth_otp_verify_failed")
         }
     }
@@ -565,6 +609,9 @@ class AuthViewModel: ObservableObject {
 
             isLoading = false
             clearSensitiveMyIDState()
+            // From here the session resumes on relaunch, so the restart notice
+            // no longer applies.
+            Self.setVerificationInProgress(false)
             Analytics.track("auth_myid_completed", properties: ["has_name": hasName ? "true" : "false"])
 
             if hasName {

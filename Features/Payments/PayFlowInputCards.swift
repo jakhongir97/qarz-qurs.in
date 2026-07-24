@@ -75,6 +75,12 @@ struct PayFlowAmountCard: View {
 
     @FocusState private var isAmountFieldFocused: Bool
 
+    /// Grouping spaces make VoiceOver read "12 000" as two numbers.
+    private var accessibleAmountValue: String {
+        let digits = amountText.replacingOccurrences(of: " ", with: "")
+        return digits.isEmpty ? "0" : digits
+    }
+
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
@@ -86,6 +92,9 @@ struct PayFlowAmountCard: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(palette.textSecondary)
                 .tracking(0.6)
+                // The caption is decoration for VoiceOver: the field itself
+                // carries the label, so the two must not be read as siblings.
+                .accessibilityHidden(true)
 
             HStack(alignment: .firstTextBaseline, spacing: AppSpacing.small) {
                 TextField("0", text: $amountText)
@@ -94,10 +103,16 @@ struct PayFlowAmountCard: View {
                     .foregroundStyle(.primary)
                     .keyboardType(.decimalPad)
                     .focused($isAmountFieldFocused)
+                    // Without this the placeholder becomes the label and the
+                    // most important field in the app announces itself as "0".
+                    .accessibilityLabel(String(format: "a11y_pay_amount_field".localized, currencyCode))
+                    .accessibilityValue(accessibleAmountValue)
+                    .accessibilityHint(guidance ?? "")
 
                 Text(currencyCode)
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(palette.textSecondary)
+                    .accessibilityHidden(true)
             }
             .padding(.vertical, AppSpacing.large)
             .frame(minHeight: 72)
@@ -138,10 +153,19 @@ struct PayFlowPreferencesCard: View {
     @Binding var sourceCurrencySelection: String
     let currencyOptions: [String]
     let isSourceCurrencyLocked: Bool
+    /// What "Default" actually resolves to, so the payer never has to guess
+    /// which currency the number they typed is in.
+    let defaultPayCurrencyCode: String
+
+    private var defaultOptionTitle: String {
+        String(format: "option_default_currency_resolved".localized, defaultPayCurrencyCode)
+    }
 
     var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
-            Text("section_preferences".localized)
+            Text("pay_currency_section_title".localized)
                 .font(.headline)
                 .foregroundStyle(.primary)
 
@@ -150,7 +174,7 @@ struct PayFlowPreferencesCard: View {
                 title: "label_pay_currency".localized
             ) {
                 Picker("label_pay_currency".localized, selection: $payCurrencySelection) {
-                    Text("option_default_currency".localized).tag("DEFAULT")
+                    Text(defaultOptionTitle).tag("DEFAULT")
                     ForEach(currencyOptions, id: \.self) { code in
                         Text(code).tag(code)
                     }
@@ -180,6 +204,13 @@ struct PayFlowPreferencesCard: View {
                     .pickerStyle(.menu)
                 }
             }
+
+            // Two currency pickers with no stated consequence is a config
+            // panel; one line makes the money outcome predictable.
+            Text("pay_currency_conversion_note".localized)
+                .font(.footnote)
+                .foregroundStyle(palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(AppSpacing.large)
         .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
@@ -227,6 +258,13 @@ struct PayFlowTargetCard: View {
     let targetLoadError: String?
     let amountText: (Int, String) -> String
     let onSelectOption: (PayTargetOption) -> Void
+    let onRetryTargets: () -> Void
+
+    private var loadErrorMessage: String? {
+        guard let trimmed = targetLoadError?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty else { return nil }
+        return trimmed
+    }
 
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
@@ -268,20 +306,24 @@ struct PayFlowTargetCard: View {
             .accessibilityLabel("label_type".localized)
             .accessibilityValue(targetTypeTitle)
 
-            PayFlowTargetContent(
-                palette: palette,
-                isLoadingTargets: isLoadingTargets,
-                filteredTargetOptions: filteredTargetOptions,
-                selectedTargetOptionId: $selectedTargetOptionId,
-                amountText: amountText,
-                onSelectOption: onSelectOption
-            )
+            // An empty list caused by a failed fetch must never read as
+            // "nothing to pay": the banner replaces it and carries the retry
+            // that was previously reachable only by toggling the mode control.
+            if let loadError = loadErrorMessage, filteredTargetOptions.isEmpty, !isLoadingTargets {
+                AppErrorBanner(message: loadError, onRetry: onRetryTargets)
+            } else {
+                PayFlowTargetContent(
+                    palette: palette,
+                    isLoadingTargets: isLoadingTargets,
+                    filteredTargetOptions: filteredTargetOptions,
+                    selectedTargetOptionId: $selectedTargetOptionId,
+                    amountText: amountText,
+                    onSelectOption: onSelectOption
+                )
 
-            if let targetLoadError,
-               !targetLoadError.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Text(targetLoadError)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(AppColors.error)
+                if let loadError = loadErrorMessage {
+                    AppErrorBanner(message: loadError, onRetry: onRetryTargets)
+                }
             }
         }
         .padding(AppSpacing.large)
@@ -366,9 +408,12 @@ private struct PayFlowTargetContent: View {
             .padding(AppSpacing.medium)
             .appSurface(cornerRadius: AppRadius.small, shadow: .none, fill: palette.surfaceAlt)
         } else if filteredTargetOptions.isEmpty {
-            Text("no_pay_items".localized)
+            // Guidance, not a verdict: name the way forward instead of leaving
+            // the payer parked on a disabled path.
+            Text("pay_no_target_items_guidance".localized)
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(AppSpacing.medium)
                 .appSurface(cornerRadius: AppRadius.small, shadow: .none, fill: palette.surfaceAlt)

@@ -53,6 +53,10 @@ struct BalanceListRowCard: View {
         }
         .padding(.vertical, AppSpacing.large)
         .contentShape(Rectangle())
+        // The card is one VoiceOver container instead of a loose pile of
+        // fragments; the header inside it merges into a single announcement
+        // (below), while Pay Now stays its own actionable element.
+        .accessibilityElement(children: .contain)
     }
 }
 
@@ -62,59 +66,97 @@ private struct BalanceListRowHeaderSection: View {
     let statusColor: Color
     let amountColor: Color
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
-        HStack(alignment: .top, spacing: AppSpacing.medium) {
-            Image(systemName: presentation.directionIconName)
-                .font(.headline.bold())
-                .foregroundStyle(AppColors.onPrimary)
-                .frame(width: AppIconSize.control, height: AppIconSize.control)
-                .background(AppColors.primary)
-                .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
-                .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
-                Text(presentation.primaryTitle)
-                    .font(.headline)
-                    .foregroundStyle(.primary)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                if let subtitle = presentation.subtitle {
-                    Text(subtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(palette.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                HStack(spacing: AppSpacing.small) {
-                    Text(presentation.directionText)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(palette.textSecondary)
-
-                    if let statusLabel = presentation.statusLabel {
-                        AppStatusPill(statusLabel, tint: statusColor)
+        // At accessibility sizes the amount drops below the title as a full-width
+        // line: a truncated financial figure ("1 500 0…") can be misread by orders
+        // of magnitude, and the user asked for bigger text, not smaller money.
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: AppSpacing.medium) {
+                    HStack(alignment: .top, spacing: AppSpacing.medium) {
+                        directionGlyph
+                        textColumn
                     }
+
+                    amountColumn(alignment: .leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            } else {
+                HStack(alignment: .top, spacing: AppSpacing.medium) {
+                    directionGlyph
+                    textColumn
+
+                    Spacer(minLength: AppSpacing.xSmall)
+
+                    amountColumn(alignment: .trailing)
+                        // The money outranks the title for width; a long title wraps
+                        // instead of squeezing the number into a 132pt column.
+                        .layoutPriority(1)
                 }
             }
-            .layoutPriority(1)
+        }
+        // Title, counterparty, direction, amount and date read as one sentence
+        // rather than six swipes that leave the figure detached from its owner.
+        .accessibilityElement(children: .combine)
+    }
 
-            Spacer(minLength: AppSpacing.xSmall)
+    private var directionGlyph: some View {
+        Image(systemName: presentation.directionIconName)
+            .font(.headline.bold())
+            .foregroundStyle(AppColors.onPrimary)
+            .frame(width: AppIconSize.control, height: AppIconSize.control)
+            .background(AppColors.primary)
+            .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
+            .accessibilityHidden(true)
+    }
 
-            VStack(alignment: .trailing, spacing: AppSpacing.xSmall) {
-                Text(presentation.amountText)
-                    .font(.title3.bold())
-                    .monospacedDigit()
-                    .foregroundStyle(amountColor)
-                    .multilineTextAlignment(.trailing)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.64)
+    private var textColumn: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+            Text(presentation.primaryTitle)
+                .font(.headline)
+                .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
 
-                if let createdAtLabel = presentation.createdAtLabel {
-                    Text(createdAtLabel)
-                        .font(.caption)
-                        .foregroundStyle(palette.textSecondary)
+            if let subtitle = presentation.subtitle {
+                Text(subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            HStack(spacing: AppSpacing.small) {
+                Text(presentation.directionText)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(palette.textSecondary)
+
+                if let statusLabel = presentation.statusLabel {
+                    AppStatusPill(statusLabel, tint: statusColor)
                 }
             }
-            .frame(maxWidth: 132, alignment: .trailing)
+        }
+    }
+
+    private func amountColumn(alignment: HorizontalAlignment) -> some View {
+        VStack(alignment: alignment, spacing: AppSpacing.xSmall) {
+            Text(presentation.amountText)
+                .font(.title3.bold())
+                .monospacedDigit()
+                .foregroundStyle(amountColor)
+                .multilineTextAlignment(alignment == .leading ? .leading : .trailing)
+                .lineLimit(2)
+                .minimumScaleFactor(0.85)
+                // The bare figure told VoiceOver nothing about who owes whom.
+                .accessibilityLabel(
+                    "\(presentation.directionAccessibilityTitle), \(presentation.amountText)"
+                )
+
+            if let createdAtLabel = presentation.createdAtLabel {
+                Text(createdAtLabel)
+                    .font(.caption)
+                    .foregroundStyle(palette.textSecondary)
+            }
         }
     }
 }

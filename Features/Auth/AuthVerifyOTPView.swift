@@ -9,7 +9,6 @@ struct VerifyOTPView: View {
     @EnvironmentObject var appState: AppState
     @StateObject private var myIDSDKBridge = MyIDSDKBridge()
     @State private var isCompletingMyID = false
-    @State private var autoLaunchedSessionID: String?
 
     private var isBusy: Bool {
         myIDSDKBridge.isRunning || isCompletingMyID || viewModel.isLoading
@@ -66,7 +65,11 @@ struct VerifyOTPView: View {
         AuthScaffold(
             step: 4,
             totalSteps: 6,
-            showBackButton: !isBusy,
+            // Keep the control mounted and visibly disabled while the SDK or
+            // the completion call owns the screen: removing it collapsed the
+            // header and left no orientation at all.
+            showBackButton: true,
+            isBackEnabled: !isBusy,
             onBack: {
                 guard !isBusy else { return }
                 viewModel.goBack()
@@ -122,33 +125,14 @@ struct VerifyOTPView: View {
         } bottom: { metrics in
             AuthPrimaryButton(
                 title: primaryActionTitle,
-                isLoading: isBusy,
+                // One indicator per process: the status card already spins.
+                // A second spinner in the pill reads as two things happening.
+                isLoading: false,
                 isEnabled: (viewModel.myIDSDKSession != nil || showsErrorState) && !isBusy,
                 metrics: metrics,
                 action: handlePrimaryAction
             )
         }
-        .task(id: viewModel.myIDSDKSession?.sessionId) {
-            await autoLaunchMyIDSDKIfNeeded()
-        }
-    }
-
-    private func autoLaunchMyIDSDKIfNeeded() async {
-        guard !RuntimeEnvironment.isRunningTests,
-              let sessionID = viewModel.myIDSDKSession?.sessionId,
-              autoLaunchedSessionID != sessionID else {
-            return
-        }
-
-        autoLaunchedSessionID = sessionID
-        try? await Task.sleep(nanoseconds: 450_000_000)
-        guard !Task.isCancelled,
-              viewModel.currentStep == 4,
-              viewModel.myIDSDKSession?.sessionId == sessionID,
-              !isBusy else {
-            return
-        }
-        launchMyIDSDK()
     }
 
     private func handlePrimaryAction() {
@@ -243,9 +227,12 @@ private final class MyIDSDKBridge: NSObject, ObservableObject, MyIdClientDelegat
         }
         config.entryType = .identification
         config.residency = .resident
-        config.locale = .uzbek
+        // The identity check is the most sensitive screen of onboarding; it has
+        // to arrive in the language the rest of the app is speaking.
+        config.locale = Self.sdkLocale(for: LocalizationManager.shared.language)
         config.presentationStyle = .sheet
         config.showErrorScreen = true
+        config.appearance = Self.sdkAppearance()
 
         guard let presenter = topViewController(),
               presenter.view.window != nil else {
@@ -272,6 +259,41 @@ private final class MyIDSDKBridge: NSObject, ObservableObject, MyIdClientDelegat
         }
 
         MyIdClient.start(withConfig: config, withDelegate: self)
+    }
+
+    private static func sdkLocale(for language: LocalizationManager.Language) -> MyIdLocale {
+        switch language {
+        case .uzbek: return .uzbek
+        case .russian: return .russian
+        case .english: return .english
+        }
+    }
+
+    /// The SDK ships an off-palette (purple) accent and exposes no surface
+    /// token, so its pages stay white in both modes. Resolving our tokens
+    /// against the light trait keeps the handoff legible on that white while
+    /// still replacing the foreign accent with the product's own.
+    private static func sdkAppearance() -> MyIdAppearance {
+        let lightTraits = UITraitCollection(userInterfaceStyle: .light)
+        func onWhite(_ color: Color) -> UIColor {
+            UIColor(color).resolvedColor(with: lightTraits)
+        }
+
+        let appearance = MyIdAppearance()
+        appearance.colorPrimary = onWhite(AppColors.primary)
+        appearance.colorOnPrimary = onWhite(AppColors.onPrimary)
+        appearance.colorError = onWhite(AppColors.error)
+        appearance.colorOnError = onWhite(AppColors.onPrimary)
+        appearance.colorSuccess = onWhite(AppColors.success)
+        appearance.colorOutline = onWhite(AppColors.border)
+        appearance.colorDivider = onWhite(AppColors.border)
+        appearance.colorButtonContainer = onWhite(AppColors.primary)
+        appearance.colorButtonContent = onWhite(AppColors.onPrimary)
+        appearance.colorButtonContainerDisabled = onWhite(AppColors.tertiaryBackground)
+        appearance.colorButtonContentDisabled = onWhite(AppColors.textSecondary)
+        appearance.colorScanButtonContainer = onWhite(AppColors.primary)
+        appearance.buttonCornerRadius = Float(AppRadius.medium)
+        return appearance
     }
 
     func onSuccess(result: MyIdResult) {

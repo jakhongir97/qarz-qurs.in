@@ -106,7 +106,7 @@ class GroupDetailViewModel: ObservableObject {
                 async let bundlesTask: Void = fetchBundles()
                 _ = await (expensesTask, debtsTask, bundlesTask)
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = ErrorMessageResolver.readableMessage(for: error)
             }
         }
     }
@@ -116,30 +116,45 @@ class GroupDetailViewModel: ObservableObject {
             let summaries = try await fetchAllGroupExpenses()
             self.expenses = await enrichExpensesIfNeeded(summaries)
         } catch {
-#if DEBUG
-            print("Failed to fetch expenses: \(error)")
-#endif
+            recordSectionFailure(error, section: "expenses")
         }
     }
-    
+
     func fetchDebts() async {
         do {
             self.debts = try await fetchAllGroupDebts()
         } catch {
-#if DEBUG
-            print("Failed to fetch debts: \(error)")
-#endif
+            recordSectionFailure(error, section: "debts")
         }
     }
-    
+
     func fetchBundles() async {
         do {
             self.bundles = try await fetchAllGroupBundles()
         } catch {
-#if DEBUG
-            print("Failed to fetch bundles: \(error)")
-#endif
+            recordSectionFailure(error, section: "bundles")
         }
+    }
+
+    /// A section that failed silently drops transactions out of the timeline,
+    /// which in a debt ledger reads as "your debts are gone". The first
+    /// failure surfaces; later ones do not overwrite it.
+    private func recordSectionFailure(_ error: Error, section: String) {
+#if DEBUG
+        print("Failed to fetch \(section): \(error)")
+#endif
+        guard !isTransientCancellation(error) else { return }
+        if errorMessage == nil {
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+        }
+    }
+
+    /// A superseded refresh is not a failure the user should read about.
+    private func isTransientCancellation(_ error: Error) -> Bool {
+        if error is CancellationError { return true }
+        if let urlError = error as? URLError, urlError.code == .cancelled { return true }
+        let nsError = error as NSError
+        return nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled
     }
 
     private func handleRealtimeEvent(_ event: ScopeUpdatedEvent) async {
@@ -204,6 +219,9 @@ class GroupDetailViewModel: ObservableObject {
         let groupResponse: GroupResponse = try await apiClient.request(.group(id: groupId))
         let snapshot = groupResponse.data
         group = snapshot
+        // Remembering the name means the next push from any named row opens
+        // with the real title instead of the generic "Group".
+        GroupTitleCache.record(snapshot)
         return snapshot
     }
 

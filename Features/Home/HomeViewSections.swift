@@ -8,6 +8,8 @@ struct HomeHeroBalanceSection: View {
     var isLoadingPlaceholder: Bool = false
     var inlineErrorMessage: String? = nil
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     // Never assert "0 UZS" before the first stats result exists: render the ledger
     // numbers as monochrome placeholders while loading or when the first load failed.
     private var showsPlaceholder: Bool {
@@ -34,43 +36,35 @@ struct HomeHeroBalanceSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.xLarge) {
-            HStack {
+            VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+                // The polarity is a caption, not a control: nothing on this card is
+                // tappable, so nothing on it may wear the app's 48pt chip dress.
                 Label(polarity.title, systemImage: polarity.systemImage)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(AppColors.primary)
-                    .padding(.horizontal, AppSpacing.medium)
-                    .frame(minHeight: AppIconSize.control)
-                    .background(
-                        AppColors.onPrimary,
-                        in: RoundedRectangle(cornerRadius: AppRadius.small)
-                    )
+                    .foregroundStyle(AppColors.onPrimary.opacity(0.88))
                     .redacted(reason: placeholderRedaction)
 
-                Spacer()
+                Text(totalBalanceText)
+                    .font(.system(.largeTitle, design: .rounded, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(AppColors.onPrimary)
+                    // Long UZS totals wrap before they shrink: the one number the app
+                    // exists to communicate must not be the first thing to give size back.
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.85)
+                    .contentTransition(.numericText())
+                    .animation(reduceMotion ? nil : AppMotion.standard, value: totalBalanceText)
+                    .redacted(reason: placeholderRedaction)
+                    .accessibilityLabel(
+                        showsPlaceholder ? "loading".localized : totalBalanceText
+                    )
 
-                Image(systemName: "chart.line.uptrend.xyaxis")
-                    .font(.headline)
-                    .foregroundStyle(AppColors.primary)
-                    .frame(width: AppIconSize.control, height: AppIconSize.control)
-                    .background(AppColors.onPrimary, in: RoundedRectangle(cornerRadius: AppRadius.small))
-                    .accessibilityHidden(true)
-            }
-
-            Text(totalBalanceText)
-                .font(.system(.largeTitle, design: .rounded, weight: .bold))
-                .monospacedDigit()
-                .foregroundStyle(AppColors.onPrimary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.62)
-                .redacted(reason: placeholderRedaction)
-                .accessibilityLabel(
-                    showsPlaceholder ? "loading".localized : totalBalanceText
-                )
-
-            if let totalBalanceSecondaryText, !totalBalanceSecondaryText.isEmpty, !showsPlaceholder {
-                Text(totalBalanceSecondaryText)
-                    .font(.body)
-                    .foregroundStyle(AppColors.onPrimary.opacity(0.72))
+                if let totalBalanceSecondaryText, !totalBalanceSecondaryText.isEmpty, !showsPlaceholder {
+                    Text(totalBalanceSecondaryText)
+                        .font(.body)
+                        .foregroundStyle(AppColors.onPrimary.opacity(0.72))
+                        .padding(.top, AppSpacing.xSmall)
+                }
             }
 
             Divider()
@@ -185,28 +179,27 @@ struct HomeFrequentContactsSection: View {
     let isLoading: Bool
     let errorMessage: String?
     var onRetry: (() -> Void)? = nil
+    var onStartChat: (() -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
             AppSectionHeader(title: "section_direct_messages".localized)
 
             if isLoading && contacts.isEmpty {
-                HStack(spacing: AppSpacing.medium) {
-                    ProgressView()
-                    Text("loading_direct_chats".localized)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, AppSpacing.small)
+                HomeSectionLoadingRow(title: "loading_direct_chats".localized)
             } else if let errorMessage, contacts.isEmpty {
                 AppErrorBanner(message: errorMessage, onRetry: onRetry)
             } else if contacts.isEmpty {
-                Text("no_direct_chats".localized)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, AppSpacing.small)
+                // The flagship screen gets the same empty treatment as the Chats
+                // tab, next action included — not a bare gray line.
+                AppEmptyState(
+                    systemImage: "bubble.left.and.bubble.right",
+                    title: "no_direct_chats".localized,
+                    subtitle: "start_chat_desc".localized,
+                    actionTitle: onStartChat == nil ? nil : "start_chat_button".localized,
+                    action: onStartChat
+                )
+                .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: AppSpacing.large) {
@@ -238,38 +231,35 @@ struct HomeRecentActivitiesSection: View {
             HStack(alignment: .firstTextBaseline) {
                 AppSectionHeader(title: "recent_activity".localized)
 
-                NavigationLink(destination: ActivityView()) {
-                    Text("view_all".localized)
-                        .font(.subheadline)
+                // "View all" must not stay lit while it leads to an empty screen.
+                if !items.isEmpty {
+                    NavigationLink(destination: ActivityView()) {
+                        Text("view_all".localized)
+                            .font(.subheadline)
+                    }
                 }
             }
 
             // Keep stale rows on screen during a refresh; only an empty list may
             // collapse to the loading indicator.
             if isLoading && items.isEmpty {
-                ProgressView()
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, AppSpacing.xLarge)
+                HomeSectionLoadingRow(title: "loading_activity".localized)
             } else if let errorMessage, items.isEmpty {
                 AppErrorBanner(message: errorMessage, onRetry: onRetry)
             } else if items.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("no_activity".localized)
-                        .font(.headline)
-                    Text("no_activity_desc".localized)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, AppSpacing.medium)
+                AppEmptyState(
+                    systemImage: "clock",
+                    title: "no_activity".localized,
+                    subtitle: "no_activity_desc".localized
+                )
+                .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
             } else {
                 LazyVStack(spacing: 0) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                         activityRow(for: item)
 
                         if index < items.count - 1 {
-                            Divider()
-                                .padding(.leading, AppSpacing.medium + AppIconSize.control + AppSpacing.medium)
+                            AppRowSeparator()
                         }
                     }
                 }
@@ -305,6 +295,24 @@ struct HomeRecentActivitiesSection: View {
         } else {
             row
         }
+    }
+}
+
+/// One loading grammar for both Home sections: a leading spinner with the
+/// specific thing being loaded, never a bare centered spinner in whitespace.
+private struct HomeSectionLoadingRow: View {
+    let title: String
+
+    var body: some View {
+        HStack(spacing: AppSpacing.medium) {
+            ProgressView()
+            Text(title)
+                .font(.subheadline)
+                .foregroundStyle(AppColors.textSecondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, AppSpacing.small)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -346,14 +354,25 @@ private struct HomeBalanceNavigationCard: View {
 private struct HomeContactItem: View {
     let displayName: String
 
+    /// Under an avatar the given name identifies the person; the full name only
+    /// bought an ellipsis on every Uzbek fixture. The link keeps the full name
+    /// as its accessibility label.
+    private var captionName: String {
+        displayName
+            .split(separator: " ")
+            .first
+            .map(String.init) ?? displayName
+    }
+
     var body: some View {
         VStack(spacing: AppSpacing.small) {
             AppAvatar(name: displayName, size: AppIconSize.large)
 
-            Text(displayName)
+            Text(captionName)
                 .font(.subheadline)
                 .foregroundStyle(AppColors.textSecondary)
-                .lineLimit(1)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
         }
         .frame(width: 88)
         .frame(minHeight: 96)

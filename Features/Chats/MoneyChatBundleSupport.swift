@@ -42,7 +42,9 @@ enum MoneyChatBundleSupport {
             parts.append("meta_finalize_expenses_first".localized)
         }
 
-        return parts.isEmpty ? nil : parts.joined(separator: " | ")
+        // A middot, not a pipe: the pipe is a programmer separator and these
+        // fragments sit on the most-read rows in a money thread.
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     static func canFinalize(_ bundle: ExpenseBundle, currentUserId: Int?) -> Bool {

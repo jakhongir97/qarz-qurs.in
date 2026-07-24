@@ -1,49 +1,71 @@
 import SwiftUI
 
+/// The sheet's hero: what the item is, what it is worth, and where it stands.
+/// It replaces four generic key-value rows ("Result", "Info", "User", "When")
+/// that read like placeholder output and gave the amount no hierarchy at all.
 struct ChatItemSummaryOverviewSection: View {
     let summary: ChatSummaryItem
     let statusText: String
 
     var body: some View {
-        Section("section_overview".localized) {
-            ChatItemSummaryInfoRow(
-                title: "row_type".localized,
-                value: summary.type
-            )
-            ChatItemSummaryInfoRow(
-                title: "row_title".localized,
-                value: summary.title
-            )
-            ChatItemSummaryInfoRow(
-                title: "row_amount".localized,
-                value: summary.amount
-            )
+        VStack(alignment: .leading, spacing: AppSpacing.small) {
+            Text(summary.type)
+                .font(.caption)
+                .foregroundStyle(AppColors.textSecondary)
+
+            Text(summary.title)
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Text(summary.amount)
+                .font(.system(.largeTitle, design: .rounded, weight: .bold))
+                .monospacedDigit()
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
 
             if !statusText.isEmpty {
-                ChatItemSummaryInfoRow(
-                    title: "row_status".localized,
-                    value: statusText
-                )
+                AppStatusPill(statusText)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
+/// A supporting line. Only lines the bubble did not already carry survive, and
+/// they read as sentences rather than as `label → value` rows.
 struct ChatItemSummaryValueSection: View {
     let sectionTitle: String
-    let rowTitle: String
     let value: String
+    var isProminent: Bool = false
+
+    private var valueFont: Font {
+        isProminent ? Font.body.weight(.medium) : Font.subheadline
+    }
+
+    private var valueColor: Color {
+        isProminent ? Color.primary : AppColors.textSecondary
+    }
 
     var body: some View {
-        Section(sectionTitle) {
-            ChatItemSummaryInfoRow(
-                title: rowTitle,
-                value: value
-            )
+        VStack(alignment: .leading, spacing: 2) {
+            Text(sectionTitle)
+                .font(.caption)
+                .foregroundStyle(AppColors.textSecondary)
+
+            Text(value)
+                .font(valueFont)
+                .foregroundStyle(valueColor)
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
+/// Pay and Finalize are the reason the sheet exists, so they are full-width
+/// primary buttons pinned above the safe area — not plain text rows buried at
+/// the bottom of a settings form.
 struct ChatItemSummaryActionsSection: View {
     let summary: ChatSummaryItem
     let state: ChatItemSummaryState
@@ -51,13 +73,16 @@ struct ChatItemSummaryActionsSection: View {
     let finalize: (@escaping () async -> Bool) -> Void
 
     var body: some View {
-        Section("section_actions".localized) {
+        VStack(spacing: AppSpacing.small) {
             if state.canPay,
                let payTitle = summary.payTitle,
                let onPay = summary.onPay {
                 Button(payTitle) {
                     pay(onPay)
                 }
+                .font(.headline)
+                .buttonStyle(.appPrimary())
+                .disabled(state.isSubmitting)
             }
 
             if state.canFinalize,
@@ -67,32 +92,18 @@ struct ChatItemSummaryActionsSection: View {
                     finalize(onFinalize)
                 } label: {
                     if state.isSubmitting {
-                        HStack(spacing: 8) {
+                        HStack(spacing: AppSpacing.small) {
                             ProgressView()
                             Text("status_finalizing".localized)
                         }
-                        .frame(maxWidth: .infinity, alignment: .center)
                     } else {
                         Text(finalizeTitle)
                     }
                 }
+                .font(.headline)
+                .buttonStyle(.appPrimary(isLoading: state.isSubmitting))
                 .disabled(state.isSubmitting)
             }
-        }
-    }
-}
-
-private struct ChatItemSummaryInfoRow: View {
-    let title: String
-    let value: String
-
-    var body: some View {
-        HStack {
-            Text(title)
-            Spacer()
-            Text(value)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.trailing)
         }
     }
 }

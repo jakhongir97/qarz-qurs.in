@@ -47,6 +47,11 @@ struct InviteResponse: Codable {
 class ContactsViewModel: ObservableObject {
     @Published var contacts: [Contact] = []
     @Published var isLoading = false
+    /// A device sync is the only fetch the user explicitly asked for, so it is
+    /// the only one that may spin in the Sync row; the initial fetch spins in
+    /// the inline loading row instead. Two spinners for one operation read as
+    /// two operations.
+    @Published var isSyncingContacts = false
     @Published var errorMessage: String?
     @Published var syncStatusMessage: String?
     @Published var inviteLink: String?
@@ -86,6 +91,7 @@ class ContactsViewModel: ObservableObject {
         guard !isLoading else { return false }
 
         isLoading = true
+        isSyncingContacts = true
         errorMessage = nil
         syncStatusMessage = nil
         let previousCount = contacts.count
@@ -98,29 +104,34 @@ class ContactsViewModel: ObservableObject {
             let response: ContactListResponse = try await apiClient.request(.contacts)
             contacts = response.data
 
+            // The confirmation states the user's win, not the sync's bookkeeping.
             let newContactsCount = max(response.data.count - previousCount, 0)
             let contactWord = newContactsCount == 1 ? "contact_singular".localized : "contact_plural".localized
             if newContactsCount > 0 {
-                syncStatusMessage = String(format: "sync_status_found".localized, phones.count, newContactsCount, contactWord)
+                syncStatusMessage = String(format: "sync_status_ready".localized, newContactsCount, contactWord)
             } else {
-                syncStatusMessage = String(format: "sync_status_no_new".localized, phones.count)
+                syncStatusMessage = "sync_status_up_to_date".localized
             }
 
             isLoading = false
+            isSyncingContacts = false
             return true
         } catch {
             errorMessage = readableMessage(for: error)
             isLoading = false
+            isSyncingContacts = false
             return false
         }
     }
-    
+
     func inviteContact(phone: String) async -> Bool {
         isLoading = true
         errorMessage = nil
-        
+
         do {
-            let body = InviteContactRequest(phone: phone)
+            // The field groups digits as they are typed; the wire format stays
+            // the same canonical 998XXXXXXXXX the sync payload uses.
+            let body = InviteContactRequest(phone: ContactPhoneNormalization.normalize(phone) ?? phone)
             let response: InviteResponse = try await apiClient.request(.inviteContact, method: "POST", body: body)
             inviteLink = response.inviteLink
             isLoading = false
@@ -134,12 +145,12 @@ class ContactsViewModel: ObservableObject {
 
     private func readableMessage(for error: Error) -> String {
         if let contactError = error as? ContactSyncService.SyncError {
-            return contactError.errorDescription ?? "Failed to read contacts."
+            return contactError.errorDescription ?? "error_contacts_read_failed".localized
         }
-        if let apiError = error as? APIError, let message = apiError.errorDescription {
-            return message
-        }
-        return error.localizedDescription
+        // Everything else is server or transport diction. The resolver is the one
+        // place that turns a bare code or an English backend sentence into copy in
+        // the app's own language, so this screen must not answer it on its own.
+        return ErrorMessageResolver.readableMessage(for: error)
     }
 }
 

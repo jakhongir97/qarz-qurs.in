@@ -56,6 +56,9 @@ struct ChatsConversationRowItem: Identifiable {
     // Trailing cluster: relative last-activity date, right-aligned amount
     // with its direction word, and an unsettled-balance indicator dot.
     var timestampText: String? = nil
+    // The sortable twin of `timestampText`. The formatted string collapses
+    // today/yesterday into words, so ordering has to read the real date.
+    var lastActivityAt: Date? = nil
     var amountText: String? = nil
     var directionText: String? = nil
     var isUnsettled: Bool = false
@@ -72,6 +75,7 @@ enum ChatsListSupport {
             currentUserId: currentUserId
         )
         let summary = pairSummary(for: pair, cachedBalance: cachedBalance)
+        let lastActivity = pair.updatedAt ?? pair.createdAt
         return ChatsConversationRowItem(
             id: "pair-\(pair.id)",
             destination: .pair(pair.id),
@@ -82,7 +86,8 @@ enum ChatsListSupport {
             typeIcon: "person",
             typeColor: AppColors.pairAccent,
             balancePolarity: summary.polarity,
-            timestampText: rowTimestamp(pair.updatedAt ?? pair.createdAt),
+            timestampText: rowTimestamp(lastActivity),
+            lastActivityAt: MoneyChatFormatSupport.parseDate(lastActivity),
             amountText: summary.amountText,
             directionText: summary.directionText,
             isUnsettled: summary.polarity != .settled
@@ -107,10 +112,29 @@ enum ChatsListSupport {
             typeColor: isArchived ? AppColors.textSecondary : AppColors.groupAccent,
             balancePolarity: summary.polarity,
             timestampText: rowTimestamp(group.createdAt),
+            lastActivityAt: MoneyChatFormatSupport.parseDate(group.createdAt),
             amountText: summary.amountText,
             directionText: summary.directionText,
             isUnsettled: summary.polarity != .settled
         )
+    }
+
+    /// Newest activity first; rows without a parsable date sink to the bottom
+    /// and settle alphabetically so the order never flickers between renders.
+    static func isMoreRecent(
+        _ lhs: ChatsConversationRowItem,
+        _ rhs: ChatsConversationRowItem
+    ) -> Bool {
+        switch (lhs.lastActivityAt, rhs.lastActivityAt) {
+        case let (left?, right?) where left != right:
+            return left > right
+        case (_?, nil):
+            return true
+        case (nil, _?):
+            return false
+        default:
+            return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
+        }
     }
 
     // When the amount moves to the trailing column, the subtitle carries the
@@ -120,11 +144,15 @@ enum ChatsListSupport {
         summary.amountText == nil ? summary.text : "chat_status_unsettled".localized
     }
 
+    // The list's trailing column is one narrow line, so it keeps the bare
+    // relative word; the clock time belongs in the thread, where several
+    // items can share a day and need ordering.
     private static func rowTimestamp(_ isoString: String?) -> String? {
         MoneyChatFormatSupport.timeLabel(
             isoString,
             todayLocalizationKey: "today",
-            yesterdayLocalizationKey: "yesterday"
+            yesterdayLocalizationKey: "yesterday",
+            includesTimeOfDay: false
         )
     }
 

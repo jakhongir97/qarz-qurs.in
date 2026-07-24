@@ -9,6 +9,7 @@ struct DebtDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showPaymentSheet = false
     @State private var showDeleteConfirmation = false
+    @State private var showRejectConfirmation = false
     @State private var actionFailureMessage: String?
 
     private var isInitialLoading: Bool {
@@ -45,6 +46,17 @@ struct DebtDetailView: View {
                 .refreshable {
                     await loadDebtDetails()
                 }
+                // The one action this screen exists for stays reachable without
+                // scrolling past facts, participants and obligations.
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if snapshot.acceptanceDocument == nil, let nextStep = snapshot.nextStep {
+                        DebtDetailPrimaryActionBar(
+                            nextStep: nextStep,
+                            isLoading: viewModel.isLoading,
+                            action: { handleNextStep(nextStep.action) }
+                        )
+                    }
+                }
             } else {
                 // A failed load is not the same as a missing debt; say which,
                 // and always offer a way to try again in place.
@@ -53,7 +65,7 @@ struct DebtDetailView: View {
                 ) {
                     Task { await loadDebtDetails() }
                 }
-                .padding(.horizontal, AppSpacing.xxLarge)
+                .appScreenGutter()
             }
         }
         .navigationTitle("debt_details".localized)
@@ -82,7 +94,28 @@ struct DebtDetailView: View {
             Button("debt_cancel".localized, role: .destructive) {
                 Task { await deleteDraftDebt() }
             }
+            // "Cancel debt" beside "Cancel" makes the user parse which cancel
+            // means abort; the safe option names what it keeps instead.
+            Button("debt_keep".localized, role: .cancel) {}
+        }
+        // Rejecting is irreversible for this participant, so it gets at least
+        // the friction the far milder draft cancellation already has.
+        .confirmationDialog(
+            "debt_reject_confirm_title".localized,
+            isPresented: $showRejectConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("button_reject".localized, role: .destructive) {
+                performDebtAction {
+                    await viewModel.decideDebtParticipant(
+                        debtId: debtId,
+                        request: .reject()
+                    )
+                }
+            }
             Button("cancel".localized, role: .cancel) {}
+        } message: {
+            Text("debt_reject_confirm_message".localized)
         }
         .alert(
             "action_failed_title".localized,
@@ -132,12 +165,7 @@ struct DebtDetailView: View {
                 )
             }
         case .reject:
-            performDebtAction {
-                await viewModel.decideDebtParticipant(
-                    debtId: debtId,
-                    request: .reject()
-                )
-            }
+            showRejectConfirmation = true
         case .pay:
             showPaymentSheet = true
         }

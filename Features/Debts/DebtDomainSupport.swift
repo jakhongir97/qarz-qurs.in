@@ -209,7 +209,9 @@ enum DebtCreationSupport {
         return cleaned.isEmpty ? nil : cleaned
     }
 
-    private static func distributeAmount(_ amount: Int, across participantIds: [Int]) -> [Int: Int] {
+    /// Even split with the remainder spread one minor unit at a time over the
+    /// first participants. The create form previews the same numbers it sends.
+    static func distributeAmount(_ amount: Int, across participantIds: [Int]) -> [Int: Int] {
         guard !participantIds.isEmpty else { return [:] }
         let base = amount / participantIds.count
         let remainder = amount % participantIds.count

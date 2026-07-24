@@ -109,6 +109,33 @@ enum PayFlowComponentSupport {
         return MoneyCodec.currencyString(fromMinorUnits: amount, code: currencyCode)
     }
 
+    /// The backend speaks its own status vocabulary (and sometimes a bare
+    /// numeric code). A money status is only worth showing when it can be
+    /// stated in the payer's language, so anything unmapped renders no pill at
+    /// all rather than an English word or a "1".
+    static func cashRequestStatusLabel(_ status: String?) -> String? {
+        guard let normalized = status?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased(),
+              !normalized.isEmpty else {
+            return nil
+        }
+
+        switch normalized {
+        // "1" is the pending alias the action logic already trusts.
+        case "pending", "1":
+            return "cash_status_pending".localized
+        case "confirmed", "accepted":
+            return "cash_status_confirmed".localized
+        case "disputed", "rejected":
+            return "cash_status_disputed".localized
+        case "cancelled", "canceled":
+            return "cash_status_cancelled".localized
+        default:
+            return nil
+        }
+    }
+
     static func previewPresentation(preview: PayPreviewResult) -> PayFlowPreviewPresentation {
         let displayCurrencyCode = MoneyCodec.normalizedCurrencyCode(preview.sourceCurrencyCode)
             ?? MoneyCodec.normalizedCurrencyCode(preview.payCurrencyCode)

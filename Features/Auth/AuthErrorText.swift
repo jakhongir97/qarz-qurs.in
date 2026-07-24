@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct AuthErrorText: View {
     let message: String?
@@ -12,14 +13,18 @@ struct AuthErrorText: View {
         Group {
             if let message, !message.isEmpty {
                 HStack(alignment: .firstTextBaseline, spacing: AppSpacing.small) {
+                    // Red is the icon's job. A red paragraph shouts and reads
+                    // worse than near-black copy at the same size, so the
+                    // message itself stays in primary ink like AppErrorBanner.
                     Image(systemName: "exclamationmark.circle.fill")
+                        .foregroundStyle(AppColors.error)
                         .accessibilityHidden(true)
 
                     Text(message)
+                        .foregroundStyle(.primary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(OnboardingColors.error)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .transition(
                     reduceMotion
@@ -28,6 +33,13 @@ struct AuthErrorText: View {
                 )
             }
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: message)
+        .animation(reduceMotion ? nil : AppMotion.standard, value: message)
+        .onChange(of: message) { newValue in
+            // The OTP step submits on the sixth digit with no button press, so
+            // a VoiceOver user gets total silence when it fails. Speak every
+            // auth failure the moment it appears.
+            guard let newValue, !newValue.isEmpty else { return }
+            UIAccessibility.post(notification: .announcement, argument: newValue)
+        }
     }
 }

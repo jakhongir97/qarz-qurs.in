@@ -2,24 +2,27 @@ import SwiftUI
 
 struct ChatsConversationSection: View {
     let title: String
-    let subtitle: String
     let loadingTitle: String
     let emptyTitle: String
     let emptySubtitle: String
     let emptyButtonTitle: String
+    let emptySecondaryButtonTitle: String
     let items: [ChatsConversationRowItem]
     let isLoading: Bool
     var hasLoadError: Bool = false
     var onRetry: (() -> Void)? = nil
     let emptyAction: () -> Void
+    let emptySecondaryAction: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
-            AppSectionHeader(
-                title: title,
-                subtitle: subtitle,
-                count: items.isEmpty ? nil : items.count
-            )
+            // A populated list needs no in-content header: the large nav title
+            // already names the screen, and a bare trailing count reads as an
+            // unexplained alert in a debt app. The header returns only for the
+            // states that have no rows to speak for themselves.
+            if items.isEmpty {
+                AppSectionHeader(title: title)
+            }
 
             if isLoading && items.isEmpty {
                 ChatsLoadingRow(title: loadingTitle)
@@ -47,7 +50,9 @@ struct ChatsConversationSection: View {
                     title: emptyTitle,
                     subtitle: emptySubtitle,
                     buttonTitle: emptyButtonTitle,
-                    action: emptyAction
+                    secondaryButtonTitle: emptySecondaryButtonTitle,
+                    action: emptyAction,
+                    secondaryAction: emptySecondaryAction
                 )
                 .padding(AppSpacing.large)
                 .appSurface(cornerRadius: AppRadius.medium, shadow: .subtle)
@@ -60,8 +65,16 @@ struct ChatsConversationSection: View {
                         .buttonStyle(.plain)
 
                         if index < items.count - 1 {
-                            Divider()
-                                .padding(.leading, 78)
+                            // Derived from the row's own metrics so the rule
+                            // underlines the title column instead of cutting
+                            // into the avatar at a magic 78pt.
+                            AppRowSeparator(
+                                leadingInset: AppRowSeparator.textColumnInset(
+                                    rowPadding: AppSpacing.large,
+                                    glyphSize: ChatsConversationRow.avatarBaseSize,
+                                    gap: AppSpacing.medium
+                                )
+                            )
                         }
                     }
                 }
@@ -82,16 +95,26 @@ struct ChatsConversationSection: View {
 }
 
 private struct ChatsConversationRow: View {
+    /// The unscaled avatar diameter. The separator inset is derived from it,
+    /// so the two must read the same number.
+    static let avatarBaseSize: CGFloat = 58
+
     let item: ChatsConversationRowItem
+
+    // The whole avatar cluster grows with the user's text size: initials use a
+    // scaling text style, so a frozen circle crowds them at the first step and
+    // the pair/group badge — the only visual type cue — stays sub-legible.
+    @ScaledMetric(relativeTo: .body) private var avatarSize: CGFloat = ChatsConversationRow.avatarBaseSize
+    @ScaledMetric(relativeTo: .body) private var badgeSize: CGFloat = 22
 
     var body: some View {
         HStack(spacing: AppSpacing.medium) {
-            AppAvatar(name: item.title, size: 58)
+            AppAvatar(name: item.title, size: avatarSize)
                 .overlay(alignment: .bottomTrailing) {
                     Image(systemName: item.typeIcon)
                         .font(.caption2.weight(.bold))
                         .foregroundStyle(AppColors.onPrimary)
-                        .frame(width: 22, height: 22)
+                        .frame(width: badgeSize, height: badgeSize)
                         .background(AppColors.primary, in: Circle())
                         .overlay(Circle().stroke(AppColors.surface, lineWidth: 2))
                 }
@@ -187,11 +210,13 @@ private struct ChatsEmptyRow: View {
     let title: String
     let subtitle: String
     let buttonTitle: String
+    let secondaryButtonTitle: String
     let action: () -> Void
+    let secondaryAction: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
                 Text(title)
                     .font(.headline)
 
@@ -200,11 +225,17 @@ private struct ChatsEmptyRow: View {
                     .foregroundStyle(.secondary)
             }
 
-            Button(action: action) {
-                Label(buttonTitle, systemImage: "plus")
-                    .font(.headline)
-            }
-            .buttonStyle(.appPrimary())
+            // The copy offers two routes, so the card does too: the toolbar "+"
+            // menu was previously the only way to reach group creation.
+            Button(buttonTitle, action: action)
+                .font(.headline)
+                .buttonStyle(.appPrimary())
+
+            Button(secondaryButtonTitle, action: secondaryAction)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(AppColors.primary)
+                .frame(maxWidth: .infinity)
+                .appMinimumHitTarget()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, AppSpacing.small)

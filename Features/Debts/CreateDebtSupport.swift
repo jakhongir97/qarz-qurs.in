@@ -1,11 +1,13 @@
 import Foundation
 
-struct CreateGroupDebtDraft {
+struct CreateGroupDebtDraft: Equatable {
     var title: String = ""
     var mode: DebtMode = .repayExact
     var splitType: SplitType = .equal
     var currencyCode: String = CurrencyPreferences.defaultSelectionFromDefaults()
-    var perMemberAmount: String = ""
+    /// The hero holds the figure a borrower actually knows — the total they
+    /// took — and the per-member share is derived from it, never the reverse.
+    var totalAmount: String = ""
     var period: String = ""
     var dueDate: String = ""
     var selectedMemberIds: Set<Int> = []
@@ -21,7 +23,7 @@ struct CreateGroupDebtDraft {
 
     var hasUnsavedChanges: Bool {
         !normalizedTitle.isEmpty ||
-        !perMemberAmount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+        !totalAmount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
         !period.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
         !dueDate.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
         !selectedMemberIds.isEmpty ||
@@ -33,11 +35,13 @@ struct CreateGroupDebtDraft {
 
         switch splitType {
         case .equal:
-            guard let perMemberMinor = MoneyCodec.minorUnits(fromMajorString: perMemberAmount),
-                  perMemberMinor > 0 else {
+            // Every lender has to end up with at least one minor unit, which is
+            // also the floor the create endpoint enforces.
+            guard let totalMinor = MoneyCodec.minorUnits(fromMajorString: totalAmount),
+                  totalMinor >= selectedMemberIds.count else {
                 return nil
             }
-            return perMemberMinor * selectedMemberIds.count
+            return totalMinor
         case .custom:
             var total = 0
             for lenderId in selectedLenderIds {
@@ -52,9 +56,34 @@ struct CreateGroupDebtDraft {
         }
     }
 
-    var totalAmountPreviewText: String? {
-        guard let amountMinor = totalAmountForRequestMinor else { return nil }
-        return MoneyCodec.currencyString(fromMinorUnits: amountMinor, code: currencyCode)
+    /// The hero's read-only face in custom split: grouped digits only, because
+    /// the field renders the currency word as its own trailing unit.
+    var totalAmountDigitsText: String {
+        guard let amountMinor = totalAmountForRequestMinor else { return "0" }
+        return PayFlowAmountFormatting.grouped(MoneyCodec.inputString(fromMinorUnits: amountMinor))
+    }
+
+    /// Even split of the total across lenders, the remainder spread one minor
+    /// unit at a time — the same rule the custom path already uses — so a total
+    /// that does not divide evenly is still a legal equal split.
+    var perMemberSplitMinor: [Int: Int] {
+        guard splitType == .equal, let totalMinor = totalAmountForRequestMinor else { return [:] }
+        return DebtCreationSupport.distributeAmount(totalMinor, across: selectedLenderIds)
+    }
+
+    /// What each lender ends up owed, shown as a range when the total cannot be
+    /// divided to the minor unit.
+    var perMemberAmountPreviewText: String? {
+        let shares = perMemberSplitMinor.values
+        guard let lowest = shares.min(), let highest = shares.max() else { return nil }
+
+        let lowestText = MoneyCodec.currencyString(fromMinorUnits: lowest, code: currencyCode)
+        let highestText = MoneyCodec.currencyString(fromMinorUnits: highest, code: currencyCode)
+        // A sub-display remainder (UZS hides tiyin) must not render as a range
+        // between two identical figures.
+        guard lowestText != highestText else { return lowestText }
+
+        return String(format: "amount_range".localized, lowestText, highestText)
     }
 
     var isFormValid: Bool {
@@ -90,14 +119,24 @@ struct CreateGroupDebtDraft {
             return nil
         }
 
+        // A total that does not divide evenly is still an equal split to the
+        // user; it travels as explicit planned amounts so the leftover tiyin
+        // lands on a real lender instead of coming back as a rejected request.
+        let needsRemainderSplit = splitType == .equal
+            && totalMinor % selectedLenderIds.count != 0
+        let resolvedSplitType: SplitType = needsRemainderSplit ? .custom : splitType
+        let resolvedCustomAmounts: [Int: String] = needsRemainderSplit
+            ? perMemberSplitMinor.mapValues { MoneyCodec.decimalString(fromMinorUnits: $0) }
+            : filteredCustomAmountsByLenderId
+
         return CreateGroupDebtSubmission(
             title: normalizedTitle,
             amount: MoneyCodec.decimalString(fromMinorUnits: totalMinor),
             borrowerId: borrowerId,
             lenderIds: selectedLenderIds,
             mode: mode,
-            splitType: splitType,
-            customAmountsByLenderId: filteredCustomAmountsByLenderId,
+            splitType: resolvedSplitType,
+            customAmountsByLenderId: resolvedCustomAmounts,
             currencyCode: MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS",
             period: period.trimmingCharacters(in: .whitespacesAndNewlines),
             dueDate: dueDate.trimmingCharacters(in: .whitespacesAndNewlines)

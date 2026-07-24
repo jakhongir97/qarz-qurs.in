@@ -6,30 +6,14 @@ struct BalanceEmptyStateCard: View {
     let subtitle: String
 
     var body: some View {
-        VStack(spacing: AppSpacing.large) {
-            Image(systemName: icon)
-                .font(.title.weight(.bold))
-                .foregroundStyle(AppColors.onPrimary)
-                .frame(width: AppIconSize.large, height: AppIconSize.large)
-                .background(AppColors.primary)
-                .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
-                .accessibilityHidden(true)
-
-            Text(title)
-                .font(.title2.bold())
-                .foregroundStyle(.primary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Text(subtitle)
-                .font(.subheadline)
-                .foregroundStyle(AppColors.textSecondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: 320)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(AppSpacing.xLarge)
+        // One empty-state grammar app-wide: the tinted-circle glyph of AppEmptyState,
+        // placed on the list's own card surface. A solid near-black tile is reserved
+        // for actionable feature icons, never for "nothing here yet".
+        AppEmptyState(
+            systemImage: icon,
+            title: title,
+            subtitle: subtitle
+        )
         .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
         .accessibilityElement(children: .combine)
     }

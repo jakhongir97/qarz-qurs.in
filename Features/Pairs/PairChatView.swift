@@ -470,8 +470,11 @@ struct PairChatView: View {
             switch decision {
             case .accept:
                 guard let documentHash = proposal.acceptanceDocument?.contentHash else {
-                    viewModel.errorMessage = "Missing consolidation document hash."
-                    actionErrorMessage = ErrorMessageResolver.fallbackMessage
+                    // The missing agreement hash is a developer fact; the user
+                    // gets a localized instruction they can act on.
+                    let message = "consolidation_accept_unavailable".localized
+                    viewModel.errorMessage = message
+                    actionErrorMessage = message
                     AppHaptics.error()
                     return
                 }

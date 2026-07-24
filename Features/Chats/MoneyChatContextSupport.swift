@@ -52,7 +52,6 @@ enum MoneyChatContextSupport {
             ),
             value: value(
                 for: displayNetMinor,
-                copyStyle: copyStyle,
                 summaryCurrencyCode: summaryCurrencyCode
             ),
             tone: tone,
@@ -66,7 +65,10 @@ enum MoneyChatContextSupport {
     ) -> String {
         switch copyStyle {
         case .pair:
-            if displayNetMinor > 0 { return "you_are_owed".localized.replacingOccurrences(of: "%@", with: "") }
+            // A dedicated amount-less key, not `you_are_owed` with its %@ torn
+            // out: that left "You are owed " trailing a space in English and
+            // "Sizga  qarz" — a hole mid-sentence — in Uzbek.
+            if displayNetMinor > 0 { return "title_you_are_owed".localized }
             if displayNetMinor < 0 { return "you_need_to_pay".localized }
             return "you_are_settled".localized
         case .group:
@@ -107,22 +109,21 @@ enum MoneyChatContextSupport {
                 let key = openItemCount == 1 ? "subtitle_one_open_item" : "subtitle_open_items"
                 return String(format: key.localized, openItemCount)
             }
-            return "subtitle_no_pending".localized
+            // One settled vocabulary for both thread types: the group hero used
+            // to say "No pending actions right now" where the pair hero said
+            // "Everything is settled", and the two drifted further in Uzbek.
+            return "chat_all_settled".localized
         }
     }
 
     private static func value(
         for displayNetMinor: Int,
-        copyStyle: MoneyChatContextCopyStyle,
         summaryCurrencyCode: String?
     ) -> String {
+        // Both thread types report a zero balance with the same word; `settled`
+        // and `label_settled` had already drifted apart in Uzbek.
         if displayNetMinor == 0 {
-            switch copyStyle {
-            case .pair:
-                return "settled".localized
-            case .group:
-                return "label_settled".localized
-            }
+            return "settled".localized
         }
 
         return MoneyCodec.currencyString(

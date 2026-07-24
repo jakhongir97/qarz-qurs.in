@@ -79,12 +79,14 @@ struct PayFlowView: View {
                 visibleErrorMessage: visibleErrorMessage,
                 debugSeed: debugSeed,
                 currentUserId: appState.currentUser?.id,
+                defaultPayCurrencyCode: resolvedDefaultPayCurrencyCode,
                 form: $form,
                 viewModel: viewModel,
                 onClose: { dismiss() },
                 onPreview: { Task { await runPreview() } },
                 onExecute: { Task { await runExecute() } },
                 onEditDetails: invalidateReviewState,
+                onRetryTargets: { scheduleTargetOptionsFetch(forceRefresh: true) },
                 onSelectTargetOption: { _ in
                     viewModel.errorMessage = nil
                 },
@@ -163,18 +165,27 @@ struct PayFlowView: View {
         guard let input = viewModel.reviewedSnapshot?.input else { return nil }
         if input.mode == .all {
             guard fixedTarget != nil else { return nil }
-            return fixedTargetOption?.title ?? "desc_target_payment".localized
+            // A mode description is not a title; name the thing being settled.
+            return fixedTargetOption?.title ?? "pay_hero_title_selected_item".localized
         }
         if let target = input.target,
            let option = viewModel.targetOptions.first(where: { $0.target == target }) {
             return option.title
         }
         guard input.target != nil else { return nil }
-        return fixedTargetOption?.title ?? "desc_target_payment".localized
+        // A mode description is not a title; name the thing being settled.
+        return fixedTargetOption?.title ?? "pay_hero_title_selected_item".localized
     }
 
     private var defaultDisplayCurrencyCode: String {
         form.defaultDisplayCurrencyCode(defaultPayCurrencyCode: defaultPayCurrencyCode)
+    }
+
+    /// What the "Default" pay-currency option resolves to, independent of the
+    /// current selection, so the picker can name it instead of saying
+    /// "Default" and leaving the payer to guess.
+    private var resolvedDefaultPayCurrencyCode: String {
+        MoneyCodec.normalizedCurrencyCode(defaultPayCurrencyCode) ?? "UZS"
     }
 
     private func syncSelectedTargetOption() {
@@ -192,7 +203,12 @@ struct PayFlowView: View {
         guard !viewModel.isLoading else { return }
         guard let input = operationInput() else { return }
         if await viewModel.previewPay(input: input) {
-            form.stage = .review
+            // A stage swap is a step forward, not a jump cut.
+            withAnimation(AppMotion.standard) {
+                form.stage = .review
+            }
+        } else {
+            AppHaptics.error()
         }
     }
 
@@ -253,6 +269,8 @@ struct PayFlowView: View {
             )
         case .invalid(let messageKey):
             viewModel.errorMessage = messageKey.localized
+            // The banner may be a scroll away; the refusal still has to be felt.
+            AppHaptics.error()
             return nil
         }
     }
@@ -266,8 +284,10 @@ struct PayFlowView: View {
     }
 
     private func invalidateReviewState() {
-        viewModel.invalidateReview()
-        form.invalidateReviewStage()
+        withAnimation(AppMotion.standard) {
+            viewModel.invalidateReview()
+            form.invalidateReviewStage()
+        }
     }
 }
 
@@ -276,34 +296,28 @@ private struct PayFlowUnavailableScreen: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: AppSpacing.large) {
-                Image(systemName: "creditcard.trianglebadge.exclamationmark")
-                    .font(.largeTitle)
-                    .foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
+            ZStack {
+                ChatBackground()
 
-                VStack(spacing: AppSpacing.small) {
-                    Text("payments_unavailable_title".localized)
-                        .font(.title2.bold())
-                        .multilineTextAlignment(.center)
-
-                    Text("payments_unavailable_message".localized)
-                        .font(.body)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                }
-
+                // The app's one empty state, so this dead end reads as designed
+                // rather than broken — same glyph treatment as every other.
+                AppEmptyState(
+                    systemImage: "banknote",
+                    title: "payments_unavailable_title".localized,
+                    subtitle: "payments_unavailable_message".localized
+                )
+                .appScreenGutter()
             }
-            .frame(maxWidth: 420)
-            .padding(AppSpacing.xLarge)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .navigationTitle("title_send_payment".localized)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
+                    // Read-only sheet: "Close" is the right verb here.
                     Button("close".localized, action: onClose)
                 }
             }
         }
+        // One paragraph does not earn a full-height sheet.
+        .presentationDetents([.medium])
     }
 }

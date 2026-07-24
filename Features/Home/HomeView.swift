@@ -14,6 +14,7 @@ struct HomeView: View {
     @State private var quickPayRequest: HomeQuickPayRequest?
     @State private var showDebugQuickPaySheet = false
     @State private var hasLoadedHomeContent = false
+    @State private var showContacts = false
 
     private let shouldAutoLoadData: Bool
     private let debugSeed: DebugSeed?
@@ -126,7 +127,8 @@ struct HomeView: View {
                         contacts: frequentContactItems,
                         isLoading: pairsViewModel.isLoading,
                         errorMessage: pairsViewModel.errorMessage,
-                        onRetry: retryPairsLoad
+                        onRetry: retryPairsLoad,
+                        onStartChat: { showContacts = true }
                     )
 
                     HomeRecentActivitiesSection(
@@ -137,8 +139,7 @@ struct HomeView: View {
                         onRetry: retryActivityLoad
                     )
                 }
-                .padding(.horizontal, AppSpacing.xLarge)
-                .padding(.top, AppSpacing.medium)
+                .appScreenGutter(top: true)
                 .padding(.bottom, AppSpacing.xxLarge)
             }
             .refreshable {
@@ -146,6 +147,9 @@ struct HomeView: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
+        // No Profile shortcut here: Profile is a root tab in the same tab bar, and
+        // pushing its root left the user on the Profile screen with a back button
+        // while Home stayed selected — two live copies with independent state.
         .toolbar {
             ToolbarItem(placement: .navigationBarLeading) {
                 QarzQursLogo(size: 28, variant: .icon, animateWordmark: false)
@@ -162,13 +166,11 @@ struct HomeView: View {
                     )
                     .opacity(appState.isLaunchHeroActive ? 0 : 1)
             }
-
-            ToolbarItem(placement: .navigationBarTrailing) {
-                NavigationLink(destination: ProfileView()) {
-                    Image(systemName: "person.crop.circle")
-                }
-                .accessibilityLabel("profile_title".localized)
-            }
+        }
+        // "Start chat" from the empty Direct-chats section, same destination the
+        // Chats tab uses for the identical call to action.
+        .navigationDestination(isPresented: $showContacts) {
+            ContactsView()
         }
         .onAppear(perform: handleAppear)
         .onDisappear {
@@ -176,6 +178,11 @@ struct HomeView: View {
         }
         .onChange(of: appState.currentUser) { currentUser in
             viewModel.updateStats(currentUser: currentUser)
+        }
+        .onChange(of: showContacts) { isActive in
+            // A chat started from the empty state must appear on the way back.
+            guard !isActive else { return }
+            retryPairsLoad()
         }
         .sheet(item: $quickPayRequest, onDismiss: handleQuickPayDismiss) { request in
             PayFlowView(

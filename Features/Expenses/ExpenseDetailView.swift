@@ -40,6 +40,7 @@ struct ExpenseDetailView: View {
                 ScrollView {
                     ExpenseDetailContent(
                         expense: currentExpense,
+                        currentUserId: currentUserId,
                         nextStep: expenseNextStep(for: currentExpense.status),
                         canDelete: canDeleteDraftExpense(currentExpense),
                         isLoading: viewModel.isLoading,
@@ -233,13 +234,14 @@ private struct ExpenseDetailUnavailableState: View {
                 .buttonStyle(.appPrimary())
             }
         }
-        .padding(.horizontal, 24)
+        .appScreenGutter()
         .frame(maxWidth: 420)
     }
 }
 
 private struct ExpenseDetailContent: View {
     let expense: Expense
+    let currentUserId: Int?
     let nextStep: ExpenseDetailNextStep?
     let canDelete: Bool
     let isLoading: Bool
@@ -260,7 +262,12 @@ private struct ExpenseDetailContent: View {
             }
 
             if let obligations = expense.obligations, !obligations.isEmpty {
-                ExpenseDetailPaymentsSection(obligations: obligations, fallbackCurrencyCode: expense.currencyCode)
+                ExpenseDetailPaymentsSection(
+                    obligations: obligations,
+                    participants: expense.participants ?? [],
+                    currentUserId: currentUserId,
+                    fallbackCurrencyCode: expense.currencyCode
+                )
             }
 
             if let document = expense.acceptanceDocument {
@@ -297,8 +304,7 @@ private struct ExpenseDetailContent: View {
                 .disabled(isLoading)
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.top, AppSpacing.medium)
+        .appScreenGutter(top: true)
         .padding(.bottom, 40)
     }
 }
@@ -335,7 +341,10 @@ private struct ExpenseDetailHeroCard: View {
                     .font(.headline)
                     .foregroundStyle(AppColors.primary)
                     .frame(width: AppIconSize.control, height: AppIconSize.control)
-                    .background(AppColors.onPrimary, in: RoundedRectangle(cornerRadius: AppRadius.small))
+                    .background(
+                        AppColors.onPrimary,
+                        in: RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                    )
             }
 
             VStack(alignment: .leading, spacing: AppSpacing.small) {
@@ -362,18 +371,12 @@ private struct ExpenseDetailHeroCard: View {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: AppSpacing.large) {
                     ExpenseHeroStat(title: "label_paid".localized, value: paidText)
-                    ExpenseHeroStat(
-                        title: "remaining".localized.trimmingCharacters(in: CharacterSet(charactersIn: ":")),
-                        value: remainingText
-                    )
+                    ExpenseHeroStat(title: "remaining_label".localized, value: remainingText)
                 }
 
                 VStack(alignment: .leading, spacing: AppSpacing.medium) {
                     ExpenseHeroStat(title: "label_paid".localized, value: paidText)
-                    ExpenseHeroStat(
-                        title: "remaining".localized.trimmingCharacters(in: CharacterSet(charactersIn: ":")),
-                        value: remainingText
-                    )
+                    ExpenseHeroStat(title: "remaining_label".localized, value: remainingText)
                 }
             }
         }
@@ -500,7 +503,9 @@ private struct ExpenseDetailParticipantsSection: View {
                 ForEach(Array(participants.enumerated()), id: \.element.id) { index, participant in
                     ExpenseParticipantRow(participant: participant, currencyCode: currencyCode)
                     if index < participants.count - 1 {
-                        Divider().padding(.leading, 62)
+                        AppRowSeparator(
+                            leadingInset: AppRowSeparator.textColumnInset(glyphSize: AppIconSize.medium)
+                        )
                     }
                 }
             }
@@ -518,10 +523,24 @@ private struct ExpenseParticipantRow: View {
         HStack(spacing: AppSpacing.medium) {
             AppAvatar(name: displayName)
 
-            Text(displayName)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(.primary)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+                Text(displayName)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                // Knowing the expense is "partially accepted" is useless
+                // without knowing whom to chase; red is reserved for the one
+                // status that actually blocks.
+                if let status = participant.status {
+                    Text(status.title)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(
+                            status == .rejected ? AppColors.error : AppColors.textSecondary
+                        )
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
 
             Spacer(minLength: AppSpacing.small)
 
@@ -545,6 +564,8 @@ private struct ExpenseParticipantRow: View {
 
 private struct ExpenseDetailPaymentsSection: View {
     let obligations: [ObligationSnapshot]
+    let participants: [ExpenseParticipant]
+    let currentUserId: Int?
     let fallbackCurrencyCode: String?
 
     var body: some View {
@@ -557,10 +578,14 @@ private struct ExpenseDetailPaymentsSection: View {
                     ExpensePaymentRow(
                         sequence: index + 1,
                         obligation: obligation,
+                        participants: participants,
+                        currentUserId: currentUserId,
                         fallbackCurrencyCode: fallbackCurrencyCode
                     )
                     if index < obligations.count - 1 {
-                        Divider().padding(.leading, 62)
+                        AppRowSeparator(
+                            leadingInset: AppRowSeparator.textColumnInset(glyphSize: AppIconSize.medium)
+                        )
                     }
                 }
             }
@@ -573,6 +598,8 @@ private struct ExpenseDetailPaymentsSection: View {
 private struct ExpensePaymentRow: View {
     let sequence: Int
     let obligation: ObligationSnapshot
+    let participants: [ExpenseParticipant]
+    let currentUserId: Int?
     let fallbackCurrencyCode: String?
 
     var body: some View {
@@ -581,12 +608,16 @@ private struct ExpensePaymentRow: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(AppColors.onPrimary)
                 .frame(width: AppIconSize.medium, height: AppIconSize.medium)
-                .background(AppColors.primary, in: RoundedRectangle(cornerRadius: AppRadius.small))
+                .background(
+                    AppColors.primary,
+                    in: RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                )
 
             VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
-                Text("\("payment".localized) \(sequence)")
+                Text(title)
                     .font(.body.weight(.semibold))
                     .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(obligation.status.title)
                     .font(.subheadline)
                     .foregroundStyle(AppColors.textSecondary)
@@ -602,6 +633,28 @@ private struct ExpensePaymentRow: View {
                 .minimumScaleFactor(0.72)
         }
         .padding(.vertical, AppSpacing.medium)
+    }
+
+    /// Who pays whom is the row's whole point — the sequence number only
+    /// survives as a fallback when neither side of the obligation resolves to
+    /// a name we can show.
+    private var title: String {
+        guard let debtor = name(for: obligation.debtorId ?? obligation.fromUserId),
+              let creditor = name(for: obligation.creditorId ?? obligation.toUserId) else {
+            return "\("payment".localized) \(sequence)"
+        }
+        return String(format: "payment_direction_format".localized, debtor, creditor)
+    }
+
+    private func name(for userId: Int?) -> String? {
+        guard let userId else { return nil }
+        if let currentUserId, userId == currentUserId { return "you".localized }
+        let resolved = participants
+            .first { $0.userId == userId }?
+            .fullName?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let resolved, !resolved.isEmpty else { return nil }
+        return resolved
     }
 
     private var amountText: String {

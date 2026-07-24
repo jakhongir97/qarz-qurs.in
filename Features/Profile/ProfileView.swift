@@ -55,8 +55,7 @@ struct ProfileView: View {
                     ProfileAccountSection(presentation: accountPresentation)
 
                     VStack(alignment: .leading, spacing: AppSpacing.medium) {
-                        Text("section_preferences".localized)
-                            .font(.title3.bold())
+                        AppSectionHeader(title: "section_preferences".localized)
 
                         VStack(spacing: 0) {
                             ProfileAppearanceSection(
@@ -65,14 +64,14 @@ struct ProfileView: View {
                                 languageBinding: languageBinding
                             )
 
-                            Divider()
+                            AppRowSeparator(leadingInset: ProfileRowMetrics.separatorInset)
 
                             ProfilePaymentCurrencySection(
                                 currencyOptions: currencyOptions,
                                 preferredPayCurrencyCode: $preferredPayCurrencyCode
                             )
 
-                            Divider()
+                            AppRowSeparator(leadingInset: ProfileRowMetrics.separatorInset)
 
                             ProfilePreferencesSection(
                                 pushPreferenceEnabled: pushPreferenceBinding
@@ -83,8 +82,7 @@ struct ProfileView: View {
                     }
 
                     VStack(alignment: .leading, spacing: AppSpacing.medium) {
-                        Text("section_security".localized)
-                            .font(.title3.bold())
+                        AppSectionHeader(title: "section_security".localized)
 
                         ProfileSecuritySection(faceID: $faceID)
                             .padding(.horizontal, AppSpacing.large)
@@ -92,8 +90,7 @@ struct ProfileView: View {
                     }
 
                     VStack(alignment: .leading, spacing: AppSpacing.medium) {
-                        Text("section_legal_privacy".localized)
-                            .font(.title3.bold())
+                        AppSectionHeader(title: "section_legal_privacy".localized)
 
                         ProfileLegalSection()
                             .padding(.horizontal, AppSpacing.large)
@@ -101,8 +98,7 @@ struct ProfileView: View {
                     }
 
                     VStack(alignment: .leading, spacing: AppSpacing.medium) {
-                        Text("section_actions".localized)
-                            .font(.title3.bold())
+                        AppSectionHeader(title: "section_actions".localized)
 
                         ProfileActionsSection(logout: logout, deleteAccount: deleteAccount)
                             .padding(.horizontal, AppSpacing.large)
@@ -111,8 +107,7 @@ struct ProfileView: View {
 
                     ProfileVersionSection(versionString: versionString)
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, AppSpacing.medium)
+                .appScreenGutter(top: true)
                 .padding(.bottom, AppSpacing.xxLarge)
             }
         }

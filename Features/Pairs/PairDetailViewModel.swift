@@ -469,7 +469,7 @@ class PairDetailViewModel: ObservableObject {
         let normalizedAmount = amount.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !normalizedTitle.isEmpty,
               MoneyCodec.minorUnits(fromMajorString: normalizedAmount) ?? 0 > 0 else {
-            errorMessage = "Enter a title and valid amount."
+            errorMessage = "enter_title_and_valid_amount".localized
             return false
         }
 

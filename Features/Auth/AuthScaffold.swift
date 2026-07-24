@@ -63,6 +63,7 @@ struct AuthScaffold<Content: View, Bottom: View>: View {
     let step: Int
     let totalSteps: Int
     let showBackButton: Bool
+    let isBackEnabled: Bool
     let onBack: (() -> Void)?
     let showLogo: Bool
     let showsBottomSurface: Bool
@@ -77,6 +78,7 @@ struct AuthScaffold<Content: View, Bottom: View>: View {
         showBackButton: Bool,
         showLogo: Bool = true,
         showsBottomSurface: Bool = true,
+        isBackEnabled: Bool = true,
         onBack: (() -> Void)?,
         @ViewBuilder content: @escaping (AuthMetrics) -> Content,
         @ViewBuilder bottom: @escaping (AuthMetrics) -> Bottom
@@ -84,6 +86,7 @@ struct AuthScaffold<Content: View, Bottom: View>: View {
         self.step = step
         self.totalSteps = totalSteps
         self.showBackButton = showBackButton
+        self.isBackEnabled = isBackEnabled
         self.showLogo = showLogo
         self.showsBottomSurface = showsBottomSurface
         self.onBack = onBack
@@ -119,6 +122,7 @@ struct AuthScaffold<Content: View, Bottom: View>: View {
                     step: step,
                     totalSteps: totalSteps,
                     showBackButton: showBackButton,
+                    isBackEnabled: isBackEnabled,
                     showLogo: showLogo,
                     onBack: onBack,
                     metrics: metrics
@@ -159,34 +163,46 @@ private struct AuthHeader: View {
     let step: Int
     let totalSteps: Int
     let showBackButton: Bool
+    let isBackEnabled: Bool
     let showLogo: Bool
     let onBack: (() -> Void)?
     let metrics: AuthMetrics
 
     var body: some View {
-        HStack {
-            if showBackButton {
-                backButton
-            } else {
-                Color.clear
-                    .frame(width: metrics.headerButtonSize, height: metrics.headerButtonSize)
-            }
+        // One header geometry for every step: two identical slots around the
+        // centered mark, with the progress cluster centered beneath it. A bar
+        // anchored in one corner reads as a stray rule, not as progress.
+        VStack(spacing: AppSpacing.xSmall) {
+            HStack {
+                if showBackButton {
+                    backButton
+                } else {
+                    headerSlotPlaceholder
+                }
 
-            Spacer()
+                Spacer()
+
+                headerSlotPlaceholder
+            }
+            .overlay {
+                if showLogo {
+                    QarzQursLogo(size: 28, variant: .icon, animateWordmark: false)
+                        .foregroundStyle(.primary)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Qarz Qurs")
+                }
+            }
 
             AuthStepProgress(step: step, totalSteps: totalSteps)
-        }
-        .overlay {
-            if showLogo {
-                QarzQursLogo(size: 28, variant: .icon, animateWordmark: false)
-                    .foregroundStyle(.primary)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Qarz Qurs")
-            }
         }
         .padding(.horizontal, metrics.horizontalPadding)
         .padding(.top, metrics.headerTopPadding)
         .padding(.bottom, metrics.headerBottomPadding)
+    }
+
+    private var headerSlotPlaceholder: some View {
+        Color.clear
+            .frame(width: metrics.headerButtonSize, height: metrics.headerButtonSize)
     }
 
     @ViewBuilder
@@ -208,6 +224,10 @@ private struct AuthHeader: View {
                 .frame(width: metrics.headerButtonSize, height: metrics.headerButtonSize)
                 .contentShape(Rectangle())
         }
+        // Busy steps keep the control mounted and visibly disabled instead of
+        // dropping it, so the chrome never changes shape mid-flow.
+        .disabled(!isBackEnabled)
+        .opacity(isBackEnabled ? 1 : 0.35)
         .accessibilityLabel("back".localized)
     }
 }
@@ -217,12 +237,21 @@ private struct AuthStepProgress: View {
     let totalSteps: Int
 
     var body: some View {
-        ProgressView(value: progress)
-            .progressViewStyle(.linear)
-            .tint(AppColors.primary)
-            .frame(width: 64)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(String(format: "auth_step_progress".localized, step, totalSteps))
+        HStack(spacing: AppSpacing.small) {
+            ProgressView(value: progress)
+                .progressViewStyle(.linear)
+                .tint(AppColors.primary)
+                .frame(width: 64)
+
+            // The step count was VoiceOver-only, so sighted users had to judge
+            // remaining effort from a sliver of bar.
+            Text(verbatim: "\(step) / \(totalSteps)")
+                .font(.footnote.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(AppColors.textSecondary)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(String(format: "auth_step_progress".localized, step, totalSteps))
     }
 
     private var progress: Double {
@@ -269,7 +298,7 @@ struct AuthPrimaryButton: View {
         }
         .disabled(!isEnabled || isLoading)
         .buttonStyle(AuthPrimaryButtonStyle(reduceMotion: reduceMotion))
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: isLoading)
+        .animation(reduceMotion ? nil : AppMotion.standard, value: isLoading)
     }
 }
 
@@ -280,7 +309,7 @@ private struct AuthPrimaryButtonStyle: ButtonStyle {
         configuration.label
             .scaleEffect(reduceMotion || !configuration.isPressed ? 1 : 0.985)
             .animation(
-                reduceMotion ? nil : .easeOut(duration: 0.10),
+                reduceMotion ? nil : AppMotion.quick,
                 value: configuration.isPressed
             )
     }

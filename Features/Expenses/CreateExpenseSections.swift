@@ -20,7 +20,7 @@ struct CreateExpenseFormSection: View {
             )
 
             CreateExpenseDraftField(
-                title: "planned_amount".localized,
+                title: String(format: "planned_amount_format".localized, draft.currencyCode),
                 placeholder: "0",
                 text: $draft.amount,
                 currencyCode: draft.currencyCode,
@@ -227,26 +227,49 @@ private struct CreateExpenseCustomShareRow: View {
     @Binding var amountText: String
     let palette: ChatPalette
 
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
-        HStack(spacing: 8) {
-            Text(displayName)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.primary)
-            Spacer()
-            TextField("0", text: $amountText)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.primary)
-                .multilineTextAlignment(.trailing)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(palette.surfaceAlt)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .stroke(palette.border, lineWidth: 1)
-                )
-                .keyboardType(.decimalPad)
-                .frame(width: 124)
+        // Money entry is a 44pt-minimum target, and a fixed-width field clips
+        // long names and amounts at accessibility sizes — so the row falls back
+        // to a stacked layout exactly like the pair flow's custom shares.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: AppSpacing.medium) {
+                nameLabel
+                Spacer(minLength: AppSpacing.medium)
+                amountField
+                    .frame(minWidth: 112, idealWidth: 140, maxWidth: 160)
+            }
+
+            VStack(alignment: .leading, spacing: AppSpacing.small) {
+                nameLabel
+                amountField
+            }
         }
+        .padding(.vertical, AppSpacing.xSmall)
+    }
+
+    private var nameLabel: some View {
+        Text(displayName)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.primary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var amountField: some View {
+        TextField("0", text: $amountText)
+            .font(.footnote.weight(.semibold))
+            .monospacedDigit()
+            .foregroundStyle(.primary)
+            .multilineTextAlignment(.trailing)
+            .padding(.horizontal, AppSpacing.medium)
+            .frame(minHeight: 48)
+            .background(palette.surfaceAlt)
+            .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                    .stroke(palette.border, lineWidth: AppHairline.width(for: colorScheme))
+            )
+            .keyboardType(.decimalPad)
     }
 }

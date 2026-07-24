@@ -49,6 +49,13 @@ struct BundleAddItemsView: View {
 
     private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
 
+    /// A sheet has to read as a layer. Light mode gets that from the dimmed
+    /// backdrop, but the dark background is the same near-black as the scrim,
+    /// so the sheet steps one elevation up instead of dissolving into it.
+    private var sheetBackground: Color {
+        colorScheme == .dark ? AppColors.secondaryBackground : AppColors.background
+    }
+
     @MainActor
     init(
         groupId: Int,
@@ -92,92 +99,59 @@ struct BundleAddItemsView: View {
         expensesViewModel.expenses.contains { eligibility(for: $0) == .eligible }
     }
 
+    private var isSubmitting: Bool { bundleViewModel.isLoading }
+
+    /// The CTA carries its own instruction while it is dead, and the live count
+    /// once it is not, so the user never has to guess why it will not fire.
+    private var submitTitle: String {
+        selectedExpenseIds.isEmpty
+            ? "add_selected_hint".localized
+            : String(format: "add_selected_count".localized, selectedExpenseIds.count)
+    }
+
     var body: some View {
         NavigationStack {
             ZStack {
-                ChatBackground()
+                sheetBackground.ignoresSafeArea()
 
                 if expensesViewModel.isLoading {
-                    BundleAddItemsLoadingSkeleton()
-                } else {
-                    ScrollView {
-                        VStack(spacing: 16) {
-                            AppSectionHeader(
-                                title: "add_expenses".localized,
-                                subtitle: "select_expenses_subtitle".localized
-                            )
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(16)
-                            .chatCardStyle(cornerRadius: 20)
-                            .padding(.top, 12)
+                    // The scaffold survives loading: the sheet keeps its title
+                    // and its section line, and only the rows are skeletonised.
+                    VStack(alignment: .leading, spacing: AppSpacing.medium) {
+                        AppSectionHeader(
+                            title: "select_expenses_subtitle".localized,
+                            style: .eyebrow
+                        )
 
-                            // Error and empty are mutually exclusive: a failed
-                            // fetch must never masquerade as "no expenses yet".
-                            if let loadError = expensesViewModel.errorMessage,
-                               !loadError.isEmpty,
-                               expensesViewModel.expenses.isEmpty {
-                                AppErrorBanner(message: loadError) {
-                                    Task { await expensesViewModel.fetchExpenses() }
-                                }
-                            } else if expensesViewModel.expenses.isEmpty {
-                                MoneyChatEmptyState(
-                                    title: "bundle_add_items_empty_title".localized,
-                                    subtitle: "bundle_add_items_empty_subtitle".localized
-                                )
-                                .padding(.top, 12)
-                            } else {
-                                VStack(spacing: 12) {
-                                    ForEach(expensesViewModel.expenses) { expense in
-                                        expenseRow(for: expense)
-                                    }
-                                }
-
-                                if !hasEligibleExpenses {
-                                    Text("bundle_no_eligible_expenses".localized)
-                                        .font(.footnote.weight(.medium))
-                                        .foregroundStyle(palette.textSecondary)
-                                        .multilineTextAlignment(.center)
-                                        .frame(maxWidth: .infinity, alignment: .center)
-                                        .padding(.vertical, 8)
-                                }
-
-                                if let error = bundleViewModel.errorMessage, !error.isEmpty {
-                                    AppErrorBanner(
-                                        message: error,
-                                        onRetry: selectedExpenseIds.isEmpty
-                                            ? nil
-                                            : { Task { await submitSelected() } }
-                                    )
-                                }
-
-                                // A CTA that can never enable is dead weight;
-                                // only offer it while something is attachable.
-                                if hasEligibleExpenses {
-                                    Button {
-                                        Task { await submitSelected() }
-                                    } label: {
-                                        HStack(spacing: 8) {
-                                            if bundleViewModel.isLoading {
-                                                ProgressView()
-                                            } else {
-                                                Image(systemName: "plus.circle.fill")
-                                                    .font(.headline.weight(.bold))
-                                                Text("add_selected".localized)
-                                                    .font(.subheadline.weight(.bold))
-                                            }
-                                        }
-                                    }
-                                    .buttonStyle(.appPrimary(isLoading: bundleViewModel.isLoading))
-                                    .disabled(selectedExpenseIds.isEmpty || bundleViewModel.isLoading)
-                                }
-                            }
-
-                            Spacer()
-                        }
-                        .padding(24)
+                        BundleAddItemsLoadingSkeleton()
                     }
+                    .appScreenGutter(top: true)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                } else if let loadError = expensesViewModel.errorMessage,
+                          !loadError.isEmpty,
+                          expensesViewModel.expenses.isEmpty {
+                    // Error and empty are mutually exclusive: a failed
+                    // fetch must never masquerade as "no expenses yet".
+                    AppErrorBanner(message: loadError) {
+                        Task { await expensesViewModel.fetchExpenses() }
+                    }
+                    .appScreenGutter()
+                } else if expensesViewModel.expenses.isEmpty {
+                    // With nothing to pick, the invitation to pick disappears
+                    // too — only the explanation and a way out remain.
+                    AppEmptyState(
+                        systemImage: "cart",
+                        title: "bundle_add_items_empty_title".localized,
+                        subtitle: "bundle_add_items_empty_subtitle".localized,
+                        actionTitle: "close".localized,
+                        action: { dismiss() }
+                    )
+                    .appScreenGutter()
+                } else {
+                    expenseList
                 }
             }
+            .navigationTitle("add_expenses".localized)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -185,12 +159,99 @@ struct BundleAddItemsView: View {
                     // Close stays reserved for read-only sheets.
                     Button("cancel".localized) { dismiss() }
                         .foregroundStyle(palette.textSecondary)
+                        .disabled(isSubmitting)
+                        .opacity(isSubmitting ? 0.5 : 1)
                 }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                submitBar
             }
         }
         .task {
             guard shouldAutoLoadExpenses else { return }
             await expensesViewModel.fetchExpenses()
+        }
+    }
+
+    private var expenseList: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: AppSpacing.medium) {
+                AppSectionHeader(
+                    title: "select_expenses_subtitle".localized,
+                    count: selectedExpenseIds.isEmpty ? nil : selectedExpenseIds.count,
+                    style: .eyebrow
+                )
+
+                // One grouped card with hairline separators, like every other
+                // list in the app — not a stack of floating per-row cards.
+                VStack(spacing: 0) {
+                    ForEach(Array(expensesViewModel.expenses.enumerated()), id: \.element.id) { index, expense in
+                        expenseRow(for: expense)
+
+                        if index < expensesViewModel.expenses.count - 1 {
+                            AppRowSeparator(leadingInset: AppSpacing.medium)
+                        }
+                    }
+                }
+                .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+
+                if !hasEligibleExpenses {
+                    Text("bundle_no_eligible_expenses".localized)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(palette.textSecondary)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                }
+            }
+            .appScreenGutter(top: true)
+            .padding(.bottom, AppSpacing.xLarge)
+        }
+        // While the batch is in flight the whole sheet reads busy; the spinner
+        // living only inside the button left the rows claiming readiness.
+        .opacity(isSubmitting ? 0.5 : 1)
+        .disabled(isSubmitting)
+    }
+
+    /// The commit control is pinned to the bottom safe area in every state, so
+    /// it cannot migrate up and down the screen as rows and errors come and go.
+    @ViewBuilder
+    private var submitBar: some View {
+        if hasEligibleExpenses {
+            VStack(spacing: AppSpacing.small) {
+                // The failure docks with the control that produced it instead
+                // of drifting into the middle of the list.
+                if let error = bundleViewModel.errorMessage, !error.isEmpty {
+                    AppErrorBanner(
+                        message: error,
+                        onRetry: selectedExpenseIds.isEmpty
+                            ? nil
+                            : { Task { await submitSelected() } }
+                    )
+                }
+
+                Button {
+                    Task { await submitSelected() }
+                } label: {
+                    HStack(spacing: AppSpacing.small) {
+                        if isSubmitting {
+                            ProgressView()
+                        } else {
+                            Image(systemName: "plus.circle.fill")
+                                .font(.headline.weight(.bold))
+                        }
+
+                        Text(submitTitle)
+                            .font(.subheadline.weight(.bold))
+                            .lineLimit(2)
+                            .multilineTextAlignment(.center)
+                    }
+                }
+                .buttonStyle(.appPrimary(isLoading: isSubmitting))
+                .disabled(selectedExpenseIds.isEmpty || isSubmitting)
+            }
+            .appScreenGutter()
+            .padding(.vertical, AppSpacing.small)
+            .background(sheetBackground)
         }
     }
 
@@ -206,7 +267,7 @@ struct BundleAddItemsView: View {
                 selectedExpenseIds.insert(expense.id)
             }
         } label: {
-            HStack(spacing: 12) {
+            HStack(spacing: AppSpacing.medium) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(expense.title)
                         .font(.subheadline.weight(.semibold))
@@ -242,20 +303,21 @@ struct BundleAddItemsView: View {
                     Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(isSelected ? AppColors.primary : palette.textSecondary)
+                        // Decoration: the trait below is what VoiceOver reads.
+                        .accessibilityHidden(true)
                 }
             }
-            .padding(16)
-            .chatCardStyle(cornerRadius: 18)
-            .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(
-                        isSelected ? AppColors.primary.opacity(0.45) : Color.clear,
-                        lineWidth: 1.2
-                    )
-            )
+            .padding(AppSpacing.medium)
+            .frame(minHeight: 56)
+            .background(isSelected ? AppColors.primary.opacity(0.06) : Color.clear)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(eligibility != .eligible)
+        // A glyph swap reads identically to VoiceOver; the selected trait is
+        // the only way to audit a selection before committing it.
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+        .accessibilityHint(eligibility == .alreadyAdded ? "bundle_item_already_added_hint".localized : "")
     }
 
     private func eligibility(for expense: Expense) -> ExpenseBundleEligibility {
@@ -291,8 +353,8 @@ struct BundleAddItemsView: View {
     }
 }
 
-/// Loading placeholder shaped like the picker (header card plus row capsules)
-/// instead of a lone spinner on an empty canvas.
+/// Loading placeholder shaped like the grouped list it precedes, so the arrival
+/// of real rows fills the card in rather than replacing the whole sheet.
 private struct BundleAddItemsLoadingSkeleton: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var isDimmed = false
@@ -300,22 +362,19 @@ private struct BundleAddItemsLoadingSkeleton: View {
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        VStack(spacing: 16) {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(palette.surfaceAlt)
-                .frame(height: 88)
-                .padding(.top, 12)
+        VStack(spacing: 0) {
+            ForEach(0..<3, id: \.self) { index in
+                RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                    .fill(palette.surfaceAlt)
+                    .frame(height: 40)
+                    .padding(AppSpacing.medium)
 
-            VStack(spacing: 12) {
-                ForEach(0..<3, id: \.self) { _ in
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .fill(palette.surfaceAlt)
-                        .frame(height: 72)
+                if index < 2 {
+                    AppRowSeparator(leadingInset: AppSpacing.medium)
                 }
             }
         }
-        .padding(24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
         .opacity(isDimmed ? 0.6 : 1)
         .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: isDimmed)
         .onAppear { isDimmed = true }

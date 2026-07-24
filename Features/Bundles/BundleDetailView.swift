@@ -106,7 +106,11 @@ struct BundleDetailView: View {
             )
         }
         .sheet(isPresented: $showAddItems, onDismiss: reloadBundleDataAfterSheet) {
+            // In dark mode the sheet fill and the dimmed backdrop are the same
+            // near-black; the grabber restores the layer boundary the shadow
+            // cannot draw there.
             addItemsSheet()
+                .presentationDragIndicator(.visible)
         }
         .task {
             await loadBundleDataIfNeeded()
@@ -188,12 +192,16 @@ struct BundleDetailView: View {
     }
 
     private func reloadBundleData() async {
-        await loadMemberNamesIfNeeded()
+        // The bundle request goes first. Awaiting the member-name lookup ahead
+        // of it left `isLoading` false for the whole cold-cache group fetch, so
+        // the screen showed "Bundle not found" instead of its skeleton.
         await viewModel.fetchBundleDetails(bundleId: bundleId)
         // If the details fetch failed there is nothing to hang obligations on,
         // and a follow-up call would only overwrite the diagnosis the
         // unavailable state (and its Retry) is about to show.
         guard viewModel.selectedBundle != nil else { return }
+        // Names must land before the obligations they label.
+        await loadMemberNamesIfNeeded()
         await viewModel.fetchBundleObligations(bundleId: bundleId)
     }
 

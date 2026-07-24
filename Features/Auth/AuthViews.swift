@@ -41,11 +41,11 @@ struct RequestOTPView: View {
                 }
             }
             .animation(
-                reduceMotion ? .easeOut(duration: 0.16) : .easeInOut(duration: 0.28),
+                reduceMotion ? AppMotion.quick : AppMotion.emphasized,
                 value: viewModel.currentStep
             )
             .animation(
-                reduceMotion ? .easeOut(duration: 0.16) : .easeInOut(duration: 0.28),
+                reduceMotion ? AppMotion.quick : AppMotion.emphasized,
                 value: hasSeenWelcome
             )
             .toolbar(.hidden, for: .navigationBar)

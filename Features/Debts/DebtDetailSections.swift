@@ -16,8 +16,8 @@ struct DebtDetailContent: View {
                 DebtDetailParticipantsSection(participants: snapshot.participants)
             }
 
-            if !snapshot.payments.isEmpty {
-                DebtDetailPaymentsSection(payments: snapshot.payments)
+            if !snapshot.obligations.isEmpty {
+                DebtDetailObligationsSection(obligations: snapshot.obligations)
             }
 
             if let document = snapshot.acceptanceDocument {
@@ -28,11 +28,13 @@ struct DebtDetailContent: View {
                     onReject: { onNextStep(.reject) }
                 )
             } else if let nextStep = snapshot.nextStep {
-                DebtNextStepSection(
-                    nextStep: nextStep,
-                    isLoading: isLoading,
-                    action: { onNextStep(nextStep.action) }
-                )
+                // The button itself is pinned above the fold; only the sentence
+                // explaining it belongs in the scroll.
+                Text(nextStep.subtitle)
+                    .font(.body)
+                    .foregroundStyle(AppColors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             if snapshot.canCancel {
@@ -55,9 +57,44 @@ struct DebtDetailContent: View {
 
             Spacer(minLength: 16)
         }
-        .padding(.horizontal, 20)
+        .appScreenGutter(top: true)
+        .padding(.bottom, AppSpacing.xxLarge)
+    }
+}
+
+/// The primary next step, pinned so it never sits below the fold on a debt with
+/// several participants — the same place the create sheet keeps its CTA.
+struct DebtDetailPrimaryActionBar: View {
+    let nextStep: DebtDetailNextStep
+    let isLoading: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: AppSpacing.small) {
+                if isLoading {
+                    ProgressView()
+                }
+                Text(nextStep.buttonTitle)
+                    .font(.headline.weight(.semibold))
+            }
+        }
+        .buttonStyle(.appPrimary(isLoading: isLoading))
+        .disabled(isLoading)
+        .appScreenGutter()
         .padding(.top, AppSpacing.medium)
-        .padding(.bottom, 40)
+        .padding(.bottom, AppSpacing.small)
+        .background(
+            LinearGradient(
+                stops: [
+                    .init(color: AppColors.background.opacity(0), location: 0),
+                    .init(color: AppColors.background, location: 0.35),
+                    .init(color: AppColors.background, location: 1)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        )
     }
 }
 
@@ -232,7 +269,11 @@ private struct DebtDetailFactsSection: View {
                 .padding(.horizontal, AppSpacing.xSmall)
 
             VStack(spacing: 0) {
-                DebtFactRow(title: "label_mode".localized, value: snapshot.modeText)
+                DebtFactRow(
+                    title: "label_mode".localized,
+                    value: snapshot.modeText,
+                    caption: snapshot.modeExplanation
+                )
 
                 if let splitTypeText = snapshot.splitTypeText {
                     Divider()
@@ -264,18 +305,29 @@ private struct DebtDetailFactsSection: View {
 private struct DebtFactRow: View {
     let title: String
     let value: String
+    var caption: String? = nil
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .firstTextBaseline, spacing: AppSpacing.large) {
-                label
-                Spacer(minLength: AppSpacing.large)
-                detail.multilineTextAlignment(.trailing)
+        VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: AppSpacing.large) {
+                    label
+                    Spacer(minLength: AppSpacing.large)
+                    detail.multilineTextAlignment(.trailing)
+                }
+
+                VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+                    label
+                    detail.multilineTextAlignment(.leading)
+                }
             }
 
-            VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
-                label
-                detail.multilineTextAlignment(.leading)
+            if let caption, !caption.isEmpty {
+                Text(caption)
+                    .font(.footnote)
+                    .foregroundStyle(AppColors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .padding(.vertical, AppSpacing.large)
@@ -307,7 +359,11 @@ private struct DebtDetailParticipantsSection: View {
                 ForEach(Array(participants.enumerated()), id: \.element.id) { index, participant in
                     DebtDetailParticipantRow(participant: participant)
                     if index < participants.count - 1 {
-                        Divider().padding(.leading, 62)
+                        AppRowSeparator(
+                            leadingInset: AppRowSeparator.textColumnInset(
+                                glyphSize: AppIconSize.medium
+                            )
+                        )
                     }
                 }
             }
@@ -348,19 +404,23 @@ private struct DebtDetailParticipantRow: View {
     }
 }
 
-private struct DebtDetailPaymentsSection: View {
-    let payments: [DebtDetailPaymentPresentation]
+private struct DebtDetailObligationsSection: View {
+    let obligations: [DebtDetailObligationPresentation]
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
-            AppSectionHeader(title: "payments".localized.localizedCapitalized)
+            AppSectionHeader(title: "obligations".localized)
                 .padding(.horizontal, AppSpacing.xSmall)
 
             VStack(spacing: 0) {
-                ForEach(Array(payments.enumerated()), id: \.element.id) { index, payment in
-                    DebtDetailPaymentRow(sequence: index + 1, payment: payment)
-                    if index < payments.count - 1 {
-                        Divider().padding(.leading, 62)
+                ForEach(Array(obligations.enumerated()), id: \.element.id) { index, obligation in
+                    DebtDetailObligationRow(sequence: index + 1, obligation: obligation)
+                    if index < obligations.count - 1 {
+                        AppRowSeparator(
+                            leadingInset: AppRowSeparator.textColumnInset(
+                                glyphSize: AppIconSize.medium
+                            )
+                        )
                     }
                 }
             }
@@ -370,61 +430,52 @@ private struct DebtDetailPaymentsSection: View {
     }
 }
 
-private struct DebtDetailPaymentRow: View {
+private struct DebtDetailObligationRow: View {
     let sequence: Int
-    let payment: DebtDetailPaymentPresentation
+    let obligation: DebtDetailObligationPresentation
 
     var body: some View {
         HStack(spacing: AppSpacing.medium) {
-            Image(systemName: "arrow.down.left")
+            // An incoming-money arrow read as "already paid"; an obligation is
+            // the opposite, so the glyph is neutral.
+            Image(systemName: "doc.text")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(AppColors.onPrimary)
                 .frame(width: AppIconSize.medium, height: AppIconSize.medium)
                 .background(AppColors.primary, in: RoundedRectangle(cornerRadius: AppRadius.small))
 
             VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
-                Text("\("payment".localized) \(sequence)")
+                Text(String(format: "obligation_index".localized, sequence))
                     .font(.body.weight(.semibold))
-                Text(payment.statusText)
+                Text(obligation.statusText)
                     .font(.subheadline)
                     .foregroundStyle(AppColors.textSecondary)
             }
 
             Spacer(minLength: AppSpacing.small)
 
-            Text(payment.amountText)
-                .font(.body.weight(.bold))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.72)
+            VStack(alignment: .trailing, spacing: AppSpacing.xSmall) {
+                Text(obligation.remainingText)
+                    .font(.body.weight(.bold))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.72)
+                Text(String(format: "amount_of_total".localized, obligation.totalText))
+                    .font(.caption)
+                    .monospacedDigit()
+                    .foregroundStyle(AppColors.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.72)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(
+                String(
+                    format: "amount_remaining_of_total".localized,
+                    obligation.remainingText,
+                    obligation.totalText
+                )
+            )
         }
         .padding(.vertical, AppSpacing.medium)
-    }
-}
-
-private struct DebtNextStepSection: View {
-    let nextStep: DebtDetailNextStep
-    let isLoading: Bool
-    let action: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.medium) {
-            Text(nextStep.subtitle)
-                .font(.body)
-                .foregroundStyle(AppColors.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Button(action: action) {
-                HStack(spacing: AppSpacing.small) {
-                    if isLoading {
-                        ProgressView()
-                    }
-                    Text(nextStep.buttonTitle)
-                        .font(.headline.weight(.semibold))
-                }
-            }
-            .buttonStyle(.appPrimary(isLoading: isLoading))
-            .disabled(isLoading)
-        }
     }
 }

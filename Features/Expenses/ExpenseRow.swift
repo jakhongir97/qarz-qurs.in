@@ -8,14 +8,16 @@ struct ExpenseRow: View {
         let palette = ChatPalette(colorScheme: colorScheme)
         HStack(spacing: 12) {
             ZStack {
-                RoundedRectangle(cornerRadius: 12)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(palette.surfaceAlt)
                     .frame(width: 42, height: 42)
                     .overlay(
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .stroke(palette.border, lineWidth: 1)
                     )
-                Image(systemName: "cart.fill")
+                // Same glyph the expense detail hero carries, so the object
+                // keeps one identity across list and detail.
+                Image(systemName: "receipt.fill")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.primary)
             }
@@ -48,9 +50,16 @@ struct ExpenseRow: View {
                     .monospacedDigit()
                     .foregroundStyle(.primary)
 
-                Text(expense.splitType.title.capitalized)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                // Scanning a list is about what still needs doing, not how the
+                // amount was divided. Drafts already carry their own hint on
+                // the leading side, so they don't repeat it here.
+                if expense.status != .draft {
+                    Text(expense.status.title)
+                        .font(.caption)
+                        .foregroundStyle(
+                            expense.status == .rejected ? AppColors.error : Color.secondary
+                        )
+                }
             }
         }
         .padding(AppSpacing.medium)

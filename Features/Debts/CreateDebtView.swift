@@ -4,6 +4,8 @@ import UIKit
 struct CreateDebtView: View {
     enum FocusField: Hashable {
         case title
+        case amount
+        case period
     }
 
     struct DebugSeed {
@@ -11,6 +13,8 @@ struct CreateDebtView: View {
         let mode: DebtMode
         let splitType: SplitType
         let currencyCode: String
+        /// Seeds the hero amount. The label predates the hero becoming the
+        /// total; catalog fixtures still pass it under the old name.
         let perMemberAmount: String
         let period: String
         let dueDate: String
@@ -73,12 +77,20 @@ struct CreateDebtView: View {
         CreateDebtSectionSupport.lenderNamesById(from: availableLenders)
     }
 
-    private var totalAmountPreviewText: String? {
-        draft.totalAmountPreviewText
-    }
-
     private var isFormValid: Bool {
         draft.isFormValid
+    }
+
+    /// A grayed-out CTA that never says why reads as a broken form.
+    private var disabledReason: String? {
+        guard !isFormValid else { return nil }
+        if draft.normalizedTitle.isEmpty {
+            return "form_reason_enter_title".localized
+        }
+        if draft.selectedMemberIds.isEmpty {
+            return "form_reason_select_lenders".localized
+        }
+        return "form_reason_enter_amount".localized
     }
 
     private var currencyOptions: [String] {
@@ -119,7 +131,7 @@ struct CreateDebtView: View {
                     mode: debugSeed.mode,
                     splitType: debugSeed.splitType,
                     currencyCode: debugSeed.currencyCode,
-                    perMemberAmount: debugSeed.perMemberAmount,
+                    totalAmount: debugSeed.perMemberAmount,
                     period: debugSeed.period,
                     dueDate: debugSeed.dueDate,
                     selectedMemberIds: debugSeed.selectedMemberIds,
@@ -141,7 +153,6 @@ struct CreateDebtView: View {
                             draft: $draft,
                             palette: palette,
                             currencyOptions: currencyOptions,
-                            totalAmountPreviewText: totalAmountPreviewText,
                             lenderNamesById: lenderNamesById,
                             focusedField: $focusedField
                         ) {
@@ -156,18 +167,29 @@ struct CreateDebtView: View {
                                 palette: palette
                             )
                         }
-
-                        if let error = viewModel.errorMessage, !error.isEmpty {
-                            AppErrorBanner(message: error)
-                        }
                     }
-                    .padding(.horizontal, AppSpacing.large)
-                    .padding(.top, AppSpacing.medium)
+                    .appScreenGutter(top: true)
                     .padding(.bottom, AppSpacing.xxLarge)
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: AppSpacing.xSmall) {
+                    // A failed submit has to be visible at the moment of the
+                    // tap, so the message sits with the button, not below a
+                    // scroll the keyboard is covering.
+                    if let error = viewModel.errorMessage, !error.isEmpty {
+                        AppErrorBanner(message: error)
+                            .padding(.bottom, AppSpacing.xSmall)
+                    }
+
+                    if let disabledReason, !viewModel.isLoading {
+                        Text(disabledReason)
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(palette.textSecondary)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                            .multilineTextAlignment(.center)
+                    }
+
                     Button {
                         Task { await submitDebt() }
                     } label: {
@@ -179,6 +201,8 @@ struct CreateDebtView: View {
                                     .multilineTextAlignment(.center)
                                     .lineLimit(2)
                             } else {
+                                // Same CTA anatomy as the sibling expense form.
+                                Image(systemName: "checkmark.circle.fill")
                                 Text("create_debt_button".localized)
                                     .font(.headline.weight(.semibold))
                                     .multilineTextAlignment(.center)
@@ -195,9 +219,24 @@ struct CreateDebtView: View {
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
                 }
-                .padding(.horizontal, AppSpacing.large)
-                .padding(.vertical, AppSpacing.small)
-                .background(AppColors.background)
+                .appScreenGutter()
+                .padding(.top, AppSpacing.medium)
+                .padding(.bottom, AppSpacing.small)
+                // Cards resolve into the pinned bar through a fade instead of
+                // being cut by a flat opaque edge.
+                .background(
+                    LinearGradient(
+                        stops: [
+                            .init(color: AppColors.background.opacity(0), location: 0),
+                            .init(color: AppColors.background, location: 0.35),
+                            .init(color: AppColors.background, location: 1)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+                .animation(AppMotion.standard, value: viewModel.errorMessage)
+                .animation(AppMotion.standard, value: disabledReason)
             }
             .navigationTitle("new_debt_title".localized)
             .navigationBarTitleDisplayMode(.inline)
@@ -224,10 +263,18 @@ struct CreateDebtView: View {
         .onChange(of: preferredPayCurrencyCode) { _ in
             ensureValidCurrency()
         }
-        .onChange(of: draft.currencyCode) { newValue in
-            preferredPayCurrencyCode = MoneyCodec.normalizedCurrencyCode(newValue) ?? "DEFAULT"
+        // A per-draft currency choice is not a settings change; the Profile
+        // row stays authoritative over the global preference.
+        .onChange(of: draft) { _ in
+            // A stale validation error must stop accusing a form the user has
+            // already corrected.
+            guard viewModel.errorMessage != nil else { return }
+            viewModel.errorMessage = nil
         }
         .onAppear {
+            // errorMessage is shared with the chat-scoped view model, so a
+            // failed list fetch must not greet a brand-new form.
+            viewModel.errorMessage = nil
             ensureValidCurrency()
             guard autoFocusTitleField else { return }
             DispatchQueue.main.async {

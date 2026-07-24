@@ -87,55 +87,158 @@ private struct PairChatDetailDestination: View {
     }
 }
 
+/// Third sibling of the "Add" menu. It used to be a stock grouped `Form`, so
+/// the app's design language dropped away mid-flow; it now carries the same
+/// warm background, hero amount field, 34pt card and pinned CTA as the
+/// create-expense and create-debt sheets.
 private struct PairBorrowRequestSheet: View {
     @ObservedObject var viewModel: PairDetailViewModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
     @AppStorage(AppPreferenceKey.supportedCurrencyCodes)
     private var supportedCurrencyCodesStorage = AppPreferenceDefaults.supportedCurrencyCodes
     @State private var title = ""
     @State private var amount = ""
     @State private var note = ""
     @State private var currencyCode = "UZS"
+    @State private var showDiscardDialog = false
+
+    private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
 
     private var currencyOptions: [String] {
         PayFlowCurrencySupport.currencyOptions(from: supportedCurrencyCodesStorage)
     }
 
+    private var normalizedTitle: String {
+        title.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var amountMinor: Int? {
+        let value = MoneyCodec.minorUnits(
+            fromMajorString: amount.trimmingCharacters(in: .whitespacesAndNewlines)
+        )
+        guard let value, value > 0 else { return nil }
+        return value
+    }
+
+    // An amount that cannot be parsed is not a valid request; gating the CTA
+    // on it keeps the failure message off the common path.
+    private var isFormValid: Bool {
+        !normalizedTitle.isEmpty && amountMinor != nil
+    }
+
+    private var hasUnsavedChanges: Bool {
+        !normalizedTitle.isEmpty
+            || !amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var disabledReason: String? {
+        guard !isFormValid else { return nil }
+        if normalizedTitle.isEmpty {
+            return "form_reason_enter_title".localized
+        }
+        return "form_reason_enter_amount".localized
+    }
+
     var body: some View {
         NavigationStack {
-            Form {
-                Section("label_request".localized) {
-                    TextField("label_title".localized, text: $title)
-                    TextField("label_amount".localized, text: $amount)
-                        .keyboardType(.decimalPad)
-                    Picker("label_currency".localized, selection: $currencyCode) {
-                        ForEach(currencyOptions, id: \.self) { code in
-                            Text(code).tag(code)
+            ZStack {
+                ChatBackground()
+
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: AppSpacing.xxLarge) {
+                        VStack(spacing: AppSpacing.large) {
+                            borrowDraftField(
+                                title: "label_title".localized,
+                                placeholder: "placeholder_loan".localized,
+                                text: $title
+                            )
+
+                            borrowDraftField(
+                                title: "label_amount".localized,
+                                placeholder: "0",
+                                text: $amount,
+                                keyboard: .decimalPad,
+                                showCurrency: true
+                            )
+
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("label_currency".localized)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(palette.textSecondary)
+
+                                currencyPicker
+                                    .padding(4)
+                                    .background(palette.surfaceAlt)
+                                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
+                            }
+
+                            borrowDraftField(
+                                title: "label_note_optional".localized,
+                                placeholder: "placeholder_note".localized,
+                                text: $note,
+                                multiline: true
+                            )
+                        }
+                        .padding(AppSpacing.xLarge)
+                        .appSurface(cornerRadius: AppRadius.xLarge, shadow: .raised)
+
+                        if let error = viewModel.errorMessage, !error.isEmpty {
+                            AppErrorBanner(message: error)
                         }
                     }
-                    TextField("label_note_optional".localized, text: $note, axis: .vertical)
-                        .lineLimit(2...4)
+                    .appScreenGutter(top: true)
+                    .padding(.bottom, AppSpacing.xxLarge)
                 }
-
-                if let error = viewModel.errorMessage {
-                    Section {
-                        Text(error)
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VStack(spacing: AppSpacing.xSmall) {
+                    // A disabled CTA must explain itself; a silently gray button
+                    // reads as a broken form.
+                    if let disabledReason, !viewModel.isLoading {
+                        Text(disabledReason)
                             .font(.footnote.weight(.medium))
-                            .foregroundStyle(AppColors.error)
+                            .foregroundStyle(palette.textSecondary)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                            .multilineTextAlignment(.center)
                     }
+
+                    Button {
+                        Task { await createRequest() }
+                    } label: {
+                        HStack(spacing: 8) {
+                            if viewModel.isLoading {
+                                ProgressView()
+                            }
+                            Text(viewModel.isLoading
+                                 ? "status_creating".localized
+                                 : "borrow_request_send_button".localized)
+                                .font(.headline.weight(.semibold))
+                                .multilineTextAlignment(.center)
+                                .lineLimit(2)
+                        }
+                    }
+                    .buttonStyle(.appPrimary(isLoading: viewModel.isLoading))
+                    .disabled(!isFormValid || viewModel.isLoading)
+
+                    Text("borrow_request_partner_accepts_note".localized)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
                 }
+                .padding(.horizontal, AppSpacing.screenGutter)
+                .padding(.vertical, AppSpacing.small)
+                .background(AppColors.background)
             }
             .navigationTitle("menu_borrow_request_plain".localized)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("cancel".localized) { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(viewModel.isLoading ? "status_creating".localized : "button_create".localized) {
-                        Task { await createRequest() }
-                    }
-                    .disabled(viewModel.isLoading || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button("cancel".localized) { handleDismiss() }
+                        .foregroundStyle(.secondary)
+                        .disabled(viewModel.isLoading)
                 }
             }
             .onAppear {
@@ -143,6 +246,99 @@ private struct PairBorrowRequestSheet: View {
                     currencyCode = currencyOptions.first ?? "UZS"
                 }
             }
+        }
+        .keyboardToolbar()
+        .discardChangesDialog(isPresented: $showDiscardDialog) {
+            dismiss()
+        }
+        // A dirty form may only leave through Cancel, which routes into the
+        // discard-changes dialog; swipe-down must not silently destroy input.
+        .interactiveDismissDisabled(viewModel.isLoading || hasUnsavedChanges)
+    }
+
+    @ViewBuilder
+    private var currencyPicker: some View {
+        if currencyOptions.count <= 3 {
+            Picker("label_currency".localized, selection: $currencyCode) {
+                ForEach(currencyOptions, id: \.self) { code in
+                    Text(code).tag(code)
+                }
+            }
+            .pickerStyle(.segmented)
+        } else {
+            Picker("label_currency".localized, selection: $currencyCode) {
+                ForEach(currencyOptions, id: \.self) { code in
+                    Text(code).tag(code)
+                }
+            }
+            .pickerStyle(.menu)
+        }
+    }
+
+    private var currencyBadge: some View {
+        Text(currencyCode)
+            .font(.system(.caption, design: .rounded, weight: .bold))
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(palette.surfaceAlt)
+            .clipShape(Capsule())
+    }
+
+    private func borrowDraftField(
+        title fieldTitle: String,
+        placeholder: String,
+        text: Binding<String>,
+        keyboard: UIKeyboardType = .default,
+        showCurrency: Bool = false,
+        multiline: Bool = false
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text(fieldTitle)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(palette.textSecondary)
+                if showCurrency {
+                    currencyBadge
+                }
+            }
+
+            TextField(
+                "",
+                text: text,
+                prompt: Text(placeholder).foregroundColor(
+                    showCurrency ? AppColors.onPrimary.opacity(0.62) : palette.textSecondary
+                ),
+                axis: multiline ? .vertical : .horizontal
+            )
+                .lineLimit(multiline ? 2...4 : 1...1)
+                .font(showCurrency ? .system(.largeTitle, design: .rounded, weight: .bold) : .body.weight(.medium))
+                .monospacedDigit()
+                .foregroundStyle(showCurrency ? AppColors.onPrimary : Color.primary)
+                .padding(.horizontal, AppSpacing.medium)
+                .padding(.vertical, multiline ? AppSpacing.medium : 0)
+                .frame(minHeight: showCurrency ? 82 : 58)
+                .background(showCurrency ? AppColors.primary : palette.surfaceAlt)
+                .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                        .stroke(
+                            showCurrency ? AppColors.primary : palette.border,
+                            lineWidth: AppHairline.width(for: colorScheme)
+                        )
+                )
+                // The global tint equals this field's background on the inverse
+                // amount field; without an explicit override the caret vanishes.
+                .tint(showCurrency ? AppColors.onPrimary : AppColors.primary)
+                .keyboardType(keyboard)
+        }
+    }
+
+    private func handleDismiss() {
+        guard !viewModel.isLoading else { return }
+        if hasUnsavedChanges {
+            showDiscardDialog = true
+        } else {
+            dismiss()
         }
     }
 
@@ -154,7 +350,10 @@ private struct PairBorrowRequestSheet: View {
             currencyCode: currencyCode
         )
         if success {
+            AppHaptics.success()
             dismiss()
+        } else {
+            AppHaptics.error()
         }
     }
 }
@@ -200,7 +399,7 @@ private struct PairConsolidationSheet: View {
                         }
                     }
                     .padding(16)
-                    .chatCardStyle(cornerRadius: 18)
+                    .chatCardStyle(cornerRadius: AppRadius.small)
 
                     if let proposal = preview {
                         PairConsolidationPreviewCard(proposal: proposal)
@@ -214,7 +413,7 @@ private struct PairConsolidationSheet: View {
                         AppErrorBanner(message: error)
                     }
                 }
-                .padding(20)
+                .appScreenGutter(top: true)
                 .padding(.bottom, 90)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -237,7 +436,8 @@ private struct PairConsolidationSheet: View {
                     .buttonStyle(.borderedProminent)
                     .disabled(viewModel.isLoading || !canCreateReviewedProposal)
                 }
-                .padding(16)
+                .padding(.horizontal, AppSpacing.screenGutter)
+                .padding(.vertical, AppSpacing.medium)
                 .background(AppColors.background)
             }
             .navigationTitle("menu_consolidate_plain".localized)
@@ -337,13 +537,17 @@ private struct PairConsolidationPreviewCard: View {
             PairConsolidationTermsView(proposal: proposal)
         }
         .padding(16)
-        .chatCardStyle(cornerRadius: 18)
+        .chatCardStyle(cornerRadius: AppRadius.small)
     }
 }
 
 struct PairConsolidationTermsView: View {
     let proposal: ConsolidationProposal
     var currentUserId: Int? = nil
+    /// Read-only surfaces (preview, detail) restate the acceptance sentence;
+    /// the proposal card turns it into a real Toggle and switches this off so
+    /// the sentence is never shown twice.
+    var showsAcceptanceCheckbox: Bool = true
     @State private var showsAgreementReference = false
 
     var body: some View {
@@ -440,10 +644,14 @@ struct PairConsolidationTermsView: View {
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(.primary)
                 }
-                if let checkboxLabel = document.checkboxLabel {
-                    Label(checkboxLabel, systemImage: "checkmark.square")
+                // A "checkmark.square" glyph on a static line reads as a
+                // control the user must tick; here the sentence is only being
+                // quoted, so it stays plain text.
+                if showsAcceptanceCheckbox, let checkboxLabel = document.checkboxLabel {
+                    Text(checkboxLabel)
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if let legalNote = document.legalNote {
                     Text(legalNote)
@@ -591,10 +799,11 @@ private struct PairConsolidationDetailView: View {
                         }
 
                         PairConsolidationTermsView(proposal: proposal)
-                            .padding(16)
-                            .chatCardStyle(cornerRadius: 20)
+                            .padding(AppSpacing.large)
+                            .chatCardStyle(cornerRadius: AppRadius.medium)
                     }
-                    .padding(20)
+                    .appScreenGutter(top: true)
+                    .padding(.bottom, AppSpacing.xLarge)
                 }
             } else {
                 VStack(spacing: 12) {

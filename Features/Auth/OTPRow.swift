@@ -3,6 +3,16 @@ import SwiftUI
 struct OTPRow: View {
     let code: String
     let metrics: AuthMetrics
+    /// The real input is an invisible field stacked on top of this row, so the
+    /// row itself has to show that it is accepting input and where the next
+    /// digit lands.
+    var isFocused: Bool = false
+
+    private var activeIndex: Int? {
+        guard isFocused else { return nil }
+        let next = code.count
+        return next < 6 ? next : nil
+    }
 
     var body: some View {
         let digits = Array(code)
@@ -23,6 +33,14 @@ struct OTPRow: View {
                 .minimumScaleFactor(0.7)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: metrics.otpBoxHeight)
+                .overlay(alignment: .bottom) {
+                    if index == activeIndex {
+                        Capsule()
+                            .fill(AppColors.primary)
+                            .frame(width: 22, height: 2)
+                            .padding(.bottom, AppSpacing.medium)
+                    }
+                }
                 .overlay(alignment: .trailing) {
                     if index < 5 {
                         Rectangle()
@@ -35,6 +53,10 @@ struct OTPRow: View {
         .appSurface(
             cornerRadius: metrics.cardRadius,
             shadow: .subtle,
+            // The capsule sits directly on the page, so it takes the raised
+            // surface (surfaceInset is the page color in light mode and would
+            // dissolve the field); its edge comes from the hairline, which
+            // .appSurface already widens in dark where the shadow is lost.
             fill: AppColors.surface,
             border: AppColors.border
         )

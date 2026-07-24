@@ -78,7 +78,7 @@ struct PayFlowDoneBar: View {
             .buttonStyle(.appPrimary())
             .disabled(isLoading)
         }
-        .padding(.horizontal, AppSpacing.xLarge)
+        .appScreenGutter()
         .padding(.top, AppSpacing.small)
         .padding(.bottom, AppSpacing.xSmall)
         .background(
@@ -119,7 +119,7 @@ struct PayFlowBottomActionBar: View {
                 editDetailsButton(palette: palette)
             }
         }
-        .padding(.horizontal, AppSpacing.xLarge)
+        .appScreenGutter()
         .padding(.top, AppSpacing.small)
         .padding(.bottom, AppSpacing.xSmall)
         .background(

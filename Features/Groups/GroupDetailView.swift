@@ -43,10 +43,17 @@ struct GroupDetailView: View {
     }
 
     private var displayTitle: String {
-        if viewModel.group == nil,
-           let initialTitle,
-           !initialTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return initialTitle
+        if viewModel.group == nil {
+            if let initialTitle,
+               !initialTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return initialTitle
+            }
+            // Call sites that cannot pass a title (a Home balance row, a push
+            // route) still open on the real name whenever the app has seen
+            // this group before.
+            if let cachedTitle = GroupTitleCache.title(for: groupId) {
+                return cachedTitle
+            }
         }
         return profileSnapshot.title
     }

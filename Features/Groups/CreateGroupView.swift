@@ -8,6 +8,13 @@ struct CreateGroupView: View {
     @State private var title = ""
     @State private var description = ""
     @State private var showDiscardDialog = false
+    /// Set once the group exists on the server, so creation continues straight
+    /// into picking members instead of dropping the user back on the list.
+    @State private var createdGroupId: Int?
+    @State private var showAddMembers = false
+    /// Debug-catalog fixtures seed a failure into the shared view model on
+    /// purpose; only production entries clear it on appear.
+    private let isDebugSeeded: Bool
     @FocusState private var focusedField: Field?
 
     struct DebugSeed {
@@ -49,6 +56,7 @@ struct CreateGroupView: View {
     ) {
         self._viewModel = ObservedObject(wrappedValue: viewModel)
         self.autoFocusTitleField = autoFocusTitleField
+        self.isDebugSeeded = debugSeed != nil
         if let debugSeed {
             _title = State(initialValue: debugSeed.title)
             _description = State(initialValue: debugSeed.description)
@@ -83,16 +91,13 @@ struct CreateGroupView: View {
                     .appSurface(cornerRadius: AppRadius.xLarge, shadow: .raised)
 
                     if let error = viewModel.errorMessage, !error.isEmpty {
-                        Text(error)
-                            .font(.subheadline)
-                            .foregroundStyle(AppColors.error)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(AppSpacing.medium)
-                            .appSurface(cornerRadius: AppRadius.small, shadow: .subtle)
+                        // One error grammar app-wide: colour on the icon, the
+                        // message in primary ink — a red paragraph shouts and
+                        // reads worse at the same size.
+                        AppErrorBanner(message: error)
                     }
                 }
-                .padding(.horizontal, AppSpacing.large)
-                .padding(.top, AppSpacing.medium)
+                .appScreenGutter(top: true)
                 .padding(.bottom, AppSpacing.xxLarge)
             }
         }
@@ -101,8 +106,18 @@ struct CreateGroupView: View {
                 Task {
                     let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
                     let trimmedDescription = description.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if await viewModel.createGroup(title: trimmedTitle, description: trimmedDescription) {
-                        dismiss()
+                    if let created = await viewModel.createGroup(
+                        title: trimmedTitle,
+                        description: trimmedDescription
+                    ) {
+                        AppHaptics.success()
+                        // Straight into the member picker: a group with only
+                        // its creator in it cannot split anything, and the
+                        // add-members entry is otherwise three taps away.
+                        createdGroupId = created.id
+                        showAddMembers = true
+                    } else {
+                        AppHaptics.error()
                     }
                 }
             } label: {
@@ -118,17 +133,26 @@ struct CreateGroupView: View {
                 }
             }
             .buttonStyle(.appPrimary(isLoading: viewModel.isLoading))
-            .padding(.horizontal, AppSpacing.large)
+            .padding(.horizontal, AppSpacing.screenGutter)
             .padding(.vertical, AppSpacing.small)
-            .disabled(!isFormValid || viewModel.isLoading)
+            .disabled(!isFormValid || viewModel.isLoading || createdGroupId != nil)
             .background(AppColors.background)
         }
         .navigationTitle("title_new_group".localized)
         .navigationBarTitleDisplayMode(.inline)
+        // One exit, one behaviour: the system back button (and its swipe)
+        // discarded a typed draft silently while Cancel politely asked.
+        .navigationBarBackButtonHidden(true)
+        .interactiveDismissDisabled(hasUnsavedChanges)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("cancel".localized) { handleDismiss() }
                     .foregroundStyle(.secondary)
+            }
+        }
+        .navigationDestination(isPresented: $showAddMembers) {
+            if let createdGroupId {
+                AddMembersView(groupId: createdGroupId) { dismiss() }
             }
         }
         .scrollDismissesKeyboard(.interactively)
@@ -137,6 +161,11 @@ struct CreateGroupView: View {
             dismiss()
         }
         .onAppear {
+            // The shared GroupsViewModel also carries list-refresh failures;
+            // an unrelated stale error must not sit under an untouched form.
+            if !isDebugSeeded {
+                viewModel.errorMessage = nil
+            }
             guard autoFocusTitleField else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                 focusedField = .title

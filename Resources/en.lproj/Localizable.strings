@@ -6,14 +6,14 @@
 */
 
 // MARK: - Auth
-"enter_phone" = "Enter your phone";
+"enter_phone" = "Enter your phone number";
 "secure_code_message" = "We’ll text you a 6-digit code.";
 "region" = "Region";
 "phone_number" = "Phone number";
 "send_code" = "Send Code";
 "verify_phone" = "Verify your phone";
 "enter_code_sent_to" = "Enter the code sent to %@";
-"resend_code" = "Resend Code";
+"resend_code" = "Resend code";
 "verify" = "Verify";
 "set_name" = "Set your name";
 "name_visible_message" = "This is how your contacts will see you.";
@@ -28,7 +28,7 @@
 "synced_contacts" = "Matched contacts";
 "no_synced_contacts" = "No matching Qarz-Qurs contacts yet.";
 "syncing" = "Syncing…";
-"contacts_sync_button" = "Sync Contacts";
+"contacts_sync_button" = "Sync contacts";
 "auth_step_progress" = "Step %d of %d";
 "auth_otp_code" = "Verification code";
 "auth_full_terms" = "Full terms";
@@ -81,11 +81,11 @@
 "invalid_url" = "Couldn’t reach the server. Please try again.";
 "no_data" = "The server didn’t send anything back. Please try again.";
 "decoding_error" = "Couldn’t read the server’s reply. Please try again.";
-"session_expired" = "Session expired. Please log in again.";
+"session_expired" = "Your session expired. Verify your phone number to continue.";
 "unknown_response" = "Unknown response";
 "request_failed" = "Request failed with status %d.";
 "missing_token" = "Missing auth token. Please verify your phone again.";
-"failed_complete_signin" = "Failed to complete sign in";
+"failed_complete_signin" = "Sign-in couldn’t be completed. Check your connection and try again.";
 
 // MARK: - Groups
 "groups_title" = "Groups";
@@ -136,13 +136,13 @@
 "title_consolidation_proposal" = "Consolidation proposal";
 "type_cash_payment" = "Cash payment";
 "status_number" = "Status %d";
-"borrow_action_accept" = "Accept request";
-"borrow_action_reject" = "Reject request";
-"borrow_action_start_cash" = "Start cash handover";
-"borrow_action_mark_cash_handed_over" = "Mark cash handed over";
-"borrow_action_confirm_receipt" = "Confirm receipt";
-"borrow_action_dispute_receipt" = "Dispute receipt";
-"borrow_action_cancel_cash" = "Cancel cash handover";
+"borrow_action_accept" = "Accept Request";
+"borrow_action_reject" = "Reject Request";
+"borrow_action_start_cash" = "Start Cash Handover";
+"borrow_action_mark_cash_handed_over" = "Mark Cash Handed Over";
+"borrow_action_confirm_receipt" = "Confirm Receipt";
+"borrow_action_dispute_receipt" = "Dispute Receipt";
+"borrow_action_cancel_cash" = "Cancel Cash Handover";
 "borrow_request_number" = "Borrow request #%d";
 "cash_attempt_status" = "Cash handover #%d: %@";
 "label_borrower" = "Borrower";
@@ -173,7 +173,7 @@
 "due_date_value" = "Due: %@";
 "obligation_terms" = "Obligation terms";
 "button_reject" = "Reject";
-"button_accept_terms" = "Accept terms";
+"button_accept_terms" = "Accept Terms";
 "debt_review_terms_desc" = "Review the obligation terms before accepting this debt.";
 "debt_cancellation_reason_required" = "Select a cancellation reason.";
 "pay_recorded" = "Payment recorded";
@@ -218,8 +218,8 @@
 "select_participant" = "Select at least one participant";
 "enter_custom_shares" = "Enter custom shares";
 "custom_share_invalid" = "Each participant must have a valid share";
-"pair_split_both" = "Could not resolve both pair users for custom split.";
-"pair_split_inclusive" = "Custom pair split must include both pair users.";
+"pair_split_both" = "We couldn't identify both people in this direct chat for a custom split.";
+"pair_split_inclusive" = "A custom split has to include both people in this direct chat.";
 
 // MARK: - Enums
 "status_active" = "Active";
@@ -255,12 +255,12 @@
 "create_debt_subtitle" = "Create a group debt and select lenders.";
 "placeholder_loan" = "Loan for trip";
 "mode" = "Mode";
-"per_member_amount" = "Per Member Amount (UZS)";
+"per_member_amount" = "Per member amount";
 "lenders" = "Lenders";
 "select_lenders" = "Select lenders";
 "lenders_selected_count" = "%d selected";
 "custom_amounts" = "Custom Amounts";
-"total_amount" = "Total Amount";
+"total_amount" = "Total amount";
 "create_debt_button" = "Create Debt";
 "new_debt_title" = "New Debt";
 "user_id_format" = "User #%d";
@@ -288,13 +288,13 @@
 "enter_custom_amounts" = "Enter custom participant amounts";
 "custom_amount_invalid" = "Each participant must have a valid custom amount";
 "custom_amounts_total_mismatch" = "Custom participant amounts must match total amount";
-"pair_debt_only_in_pairs" = "Pair debt creation is only available in pairs";
+"pair_debt_only_in_pairs" = "Debts here can only be created inside a direct chat.";
 
 // MARK: - Activity
 "activity_title" = "Activity";
 "activity_overview" = "Activity Overview";
 "activity_header_subtitle" = "Track payments and obligations across your chats.";
-"total" = "Total";
+"total" = "All";
 "open" = "Open";
 "settled" = "Settled";
 "no_activity" = "No activity yet";
@@ -318,8 +318,8 @@
 "item_count_other" = "%d items";
 "should_receive" = "You should receive";
 "should_pay" = "You should pay";
-"incoming_balances_desc" = "Incoming balances from your open obligations";
-"outstanding_balances_desc" = "Outstanding balances you need to settle";
+"incoming_balances_desc" = "Money people owe you right now";
+"outstanding_balances_desc" = "Money you still need to pay";
 "incoming_items" = "Incoming Items";
 "outgoing_items" = "Outgoing Items";
 "who_owes_you" = "Who owes you and from where";
@@ -332,7 +332,7 @@
 "no_pay_desc" = "When you owe someone, it will appear here.";
 "error" = "Error";
 "ok" = "OK";
-"balance_item" = "Balance item";
+"balance_item" = "Untitled item";
 "incoming" = "Incoming";
 "outgoing" = "Outgoing";
 "paid_format" = "Paid %@ of %@";
@@ -358,7 +358,7 @@
 "pay_this_expense" = "Pay This Expense";
 "pay_this_debt" = "Pay This Debt";
 "finalize_to_calculate" = "Finalize to calculate";
-"expense_meta_format" = "%@ | %d people";
+"expense_meta_format" = "%@ · %d people";
 "you_are_owed" = "You are owed %@";
 "you_owe" = "You owe %@";
 "open_items_count" = "%@ open items in this conversation";
@@ -393,10 +393,10 @@
 // MARK: - Payment UX
 "pay_channel_cash_offline" = "Cash";
 "pay_action_record_cash_payment" = "Record cash payment";
-"option_auto" = "Auto";
+"option_auto" = "Same as the debt";
 "button_export_csv" = "Export CSV";
-"button_review_payment" = "Review Payment";
-"button_edit_details" = "Edit Details";
+"button_review_payment" = "Review payment";
+"button_edit_details" = "Edit details";
 "section_debug_tools" = "Debug Tools";
 "section_ui_state_catalog" = "UI State Catalog";
 "section_ui_state_launch_args" = "Launch Arguments";
@@ -645,10 +645,10 @@
 "bundle_finalized" = "Bundle is finalized. Keep tracking payments in chat.";
 "bundle_not_found" = "Bundle not found";
 "bundle_details_title" = "Bundle Details";
-"bundle_step_add_expenses" = "Add expense drafts before finalizing this bundle.";
-"bundle_step_finalize" = "Items are ready. Finalize to create obligations.";
+"bundle_step_add_expenses" = "Add finalized expenses to this bundle. Drafts have to be finalized first.";
+"bundle_step_finalize" = "Everything is in. Finalize the bundle so everyone gets their amount to pay.";
 "finalize_bundle" = "Finalize Bundle";
-"bundle_step_pay" = "Your bundle obligations are open. Pay using targeted bundle payment.";
+"bundle_step_pay" = "You still owe part of this bundle — record your payment here.";
 
 // MARK: - Chats
 "chat_add" = "Add";
@@ -665,12 +665,12 @@
 "chats_status_format" = "%d active chats • %d need attention";
 "all_settled" = "All settled";
 "open_chats_count" = "%d open";
-"section_direct_messages" = "Direct Messages";
+"section_direct_messages" = "Direct chats";
 "direct_messages_subtitle" = "One-on-one settlements";
 "loading_direct_chats" = "Loading direct chats…";
 "no_direct_chats" = "No direct chats yet";
 "start_chat_desc" = "Start a money conversation with a contact.";
-"start_chat_button" = "Start Chat";
+"start_chat_button" = "Start chat";
 "type_pair" = "Pair";
 "section_group_chats" = "Group Chats";
 "group_chats_subtitle" = "Shared expenses and debts";
@@ -680,7 +680,7 @@
 "create_group_button" = "Create Group";
 "type_group" = "Group";
 "chats_title" = "Chats";
-"new_direct_chat" = "New Direct Chat";
+"new_direct_chat" = "New chat from contacts";
 "new_group_chat" = "New Group Chat";
 "user_default_name" = "User";
 "chat_default_description" = "Draft, finalize, and settle in chat";
@@ -700,10 +700,10 @@
 "section_security" = "Security";
 "pref_face_id" = "Face ID";
 "subtitle_face_id" = "Quick unlock";
-"logout" = "Logout";
+"logout" = "Log Out";
 "delete_account" = "Delete Account";
 "delete_account_confirm_title" = "Delete your account?";
-"delete_account_confirm_message" = "This action cannot be undone.";
+"delete_account_confirm_message" = "Your profile, chats, and debt history will be permanently deleted. Records you shared may stay visible to your friends. This cannot be undone.";
 "profile_title" = "Profile";
 "appearance_title" = "Appearance";
 "appearance_system" = "System";
@@ -715,7 +715,7 @@
 "legal_updated_title" = "Updated terms";
 "legal_updated_subtitle" = "Review and accept the latest Qarz-Qurs terms before continuing.";
 "legal_accept_fallback" = "I have read and accept the required terms.";
-"legal_accept_continue" = "Accept and continue";
+"legal_accept_continue" = "Accept and Continue";
 "legal_full_text" = "Full text";
 "section_legal_privacy" = "Legal & privacy";
 "privacy_policy" = "Privacy policy";
@@ -742,36 +742,36 @@
 "subtitle_invites" = "Bring new friends into chat";
 "action_invite_friend" = "Invite a Friend";
 "subtitle_invite_friend" = "Generate an invite link by phone number";
-"action_accept_token" = "Accept Invite Token";
-"subtitle_accept_token" = "Join with a shared token";
+"action_accept_token" = "Enter Invite Code";
+"subtitle_accept_token" = "Join with a code a friend shared";
 "label_phone_number" = "Phone Number";
 "placeholder_phone" = "Phone";
 "section_invite_link" = "Invite Link";
 "button_share_link" = "Share Link";
 "title_invite_friend" = "Invite Friend";
 "button_get_link" = "Get Link";
-"section_invite_token" = "Invite Token";
-"placeholder_token" = "Token";
+"section_invite_token" = "Invite code";
+"placeholder_token" = "Invite code";
 "title_accept_invite" = "Accept Invite";
 "button_accept" = "Accept";
 "msg_invite_accepted" = "Invite accepted successfully.";
-"msg_invite_failed" = "Couldn’t accept that invite. Check the link and try again.";
+"msg_invite_failed" = "Couldn’t accept that invite code. Check it and try again.";
 
 // MARK: - Payments
-"title_send_payment" = "Send Payment";
+"title_send_payment" = "Record payment";
 "desc_pay_mode_all" = "Auto-allocate across your open balances or send to a specific target.";
 "desc_pay_mode_target" = "Payment will be applied to one fixed target.";
-"desc_auto_allocate" = "Auto-allocates across outstanding debts, expenses, and bundles.";
-"desc_target_payment" = "Applies payment only to the selected target.";
+"desc_auto_allocate" = "Covers all your open debts, expenses, and bundles.";
+"desc_target_payment" = "Goes only to the item you choose.";
 "button_preview" = "Preview";
-"button_pay_now" = "Pay Now";
+"button_pay_now" = "Pay now";
 "button_pay_all" = "Pay All";
-"select_scope_to_pay_all" = "Select scope to pay all";
+"select_scope_to_pay_all" = "Which chat do you want to settle?";
 "label_amount_optional" = "Amount (UZS) — optional when paying all";
-"label_pay_mode" = "PAY MODE";
-"mode_all" = "All";
-"mode_target" = "Target";
-"label_target" = "Target";
+"label_pay_mode" = "WHAT TO PAY";
+"mode_all" = "Everything";
+"mode_target" = "One item";
+"label_target" = "What you’re paying";
 "type_debt" = "Debt";
 "type_expense" = "Expense";
 "type_bundle" = "Bundle";
@@ -807,7 +807,7 @@
 "loading_users" = "Loading users…";
 
 // MARK: - Pay Flow & Bundles
-"title_preview" = "Preview";
+"title_preview" = "What this covers";
 "error_enter_amount" = "Enter a valid amount";
 "title_new_bundle" = "New Bundle";
 
@@ -893,7 +893,7 @@
 "subtitle_no_users" = "No available users to add.";
 "subtitle_try_search" = "Try another search keyword.";
 "label_no_phone" = "No phone";
-"label_included" = "Included";
+"label_included" = "In group";
 
 // MARK: - GroupDetailChatView
 "label_group_info" = "Group Info";
@@ -912,10 +912,10 @@
 "detail_finalize_calculate" = "Finalize to calculate";
 "detail_you_owed" = "You are owed %@";
 "detail_you_owe" = "You owe %@";
-"meta_people_count" = "%@ | %d people";
+"meta_people_count" = "%@ · %d people";
 "meta_items_count" = "%d items";
 "meta_planned" = "Planned %@";
-"meta_waiting_finalize" = "Waiting for creator finalize";
+"meta_waiting_finalize" = "Waiting for the creator to finalize";
 "meta_finalize_expenses_first" = "Finalize all bundle expenses first";
 "time_today" = "Today";
 "time_yesterday" = "Yesterday";
@@ -992,11 +992,11 @@
 "subtitle_pair_create_expense" = "Track a shared payment in this direct chat.";
 "unknown" = "Unknown";
 "unknown_date" = "Unknown date";
-"view_all" = "View All";
-"label_pay_currency" = "Pay Currency";
-"label_pay_equivalent" = "Pay Equivalent";
+"view_all" = "View all";
+"label_pay_currency" = "Pay in";
+"label_pay_equivalent" = "You pay";
 "option_default_currency" = "Default";
-"label_source_currency" = "Source Currency";
+"label_source_currency" = "Debt currency";
 "label_fx_rate" = "FX Rate";
 "consolidation_preview_first" = "Preview the current obligations before creating the proposal.";
 "consolidation_original_amount" = "Original amount";
@@ -1005,19 +1005,19 @@
 "label_debtor" = "Debtor";
 "label_creditor" = "Creditor";
 "section_payment_currency" = "Payment Currency";
-"label_default_pay_currency" = "Default Pay Currency";
-"option_backend_default_currency" = "Backend Default";
-"subtitle_payment_currency_backend" = "Applies to pay preview and execute requests.";
-"payment_channel" = "Payment Channel";
+"label_default_pay_currency" = "Payment currency";
+"option_backend_default_currency" = "Automatic";
+"subtitle_payment_currency_backend" = "Used when you pay someone back";
+"payment_channel" = "Payment method";
 "request_in_progress_error" = "A payment request is already in progress.";
-"source_currency_optional" = "Source Currency (optional)";
+"source_currency_optional" = "Debt currency (optional)";
 "payment_already_paid_title" = "Already Paid";
 "payment_already_paid_subtitle" = "Nothing left to pay for this item.";
 "pay_amount_optional_all_hint" = "Leave amount empty to pay all outstanding items.";
 "payments_unavailable_title" = "Payments are unavailable";
-"payments_unavailable_message" = "This payment feature is not enabled by the server. Please try again later.";
+"payments_unavailable_message" = "Payments aren’t available right now. You can still record a cash handover in the chat.";
 "unlock_title" = "App Locked";
-"unlock_subtitle" = "Use Face ID or your device passcode to continue.";
+"unlock_subtitle" = "Confirm it’s you with Face ID, Touch ID, or your device passcode.";
 "unlock_now" = "Unlock";
 "unlocking" = "Unlocking…";
 "unlock_required_reason" = "Authenticate to unlock Qarz-Qurs.";
@@ -1059,8 +1059,8 @@
 "cash_request_dispute_message_amount" = "The %@ cash request will be marked as disputed and will not settle the balance.";
 "cash_request_cancel_message_amount" = "The %@ cash request will be cancelled and can no longer be confirmed.";
 "pay_cash_request_waiting_for" = "Waiting for %@ to confirm";
-"menu_borrow_request_plain" = "Ask to borrow cash";
-"menu_consolidate_plain" = "Combine what you owe";
+"menu_borrow_request_plain" = "Ask to Borrow Cash";
+"menu_consolidate_plain" = "Combine What You Owe";
 "desc_consolidate_plain" = "All open debts you owe in this chat will be combined into a single amount.";
 "consolidation_debt_count_replaced" = "%d debts will be combined into one";
 "pair_debt_direction" = "You will owe your partner this amount.";
@@ -1183,3 +1183,95 @@
 "participant_status_pending" = "Pending";
 "participant_status_accepted" = "Accepted";
 "participant_status_rejected" = "Rejected";
+"auth_verification_restarted" = "For your security, verification starts over. Your number is safe to enter again.";
+"find_friends_matched_message" = "People you know are already here.";
+"contacts_synced_title" = "Contacts synced";
+"contacts_resync_button" = "Re-sync contacts";
+"contacts_on_app_badge" = "On Qarz Qurs";
+"auth_code_sent" = "New code sent";
+"auth_code_expires_in" = "Code expires in %@";
+"auth_code_expired" = "This code has expired. Request a new one.";
+"label_bundle_name" = "Bundle Name";
+"create_bundle_explainer" = "A bundle groups finalized expenses so everyone settles one combined amount.";
+"add_selected_hint" = "Select Expenses to Add";
+"add_selected_count" = "Add Selected (%d)";
+"bundle_item_already_added_hint" = "Already in this bundle";
+"bundle_your_share_format" = "Your share: %@";
+"loading_chats" = "Loading chats…";
+"no_chats_yet" = "No chats yet";
+"chats_empty_desc" = "Start a direct chat with a contact, or create a group to split shared costs.";
+"title_you_are_owed" = "You are owed";
+"chat_item_details_hint" = "Shows details and actions.";
+"form_reason_select_lenders" = "Select at least one lender to continue";
+"amount_range" = "%1$@ – %2$@";
+"names_plus_more" = "%1$@ +%2$d";
+"edit" = "Edit";
+"debt_mode_collect_only_desc" = "Lenders only track what they gave; no exact repayment is required.";
+"debt_mode_repay_exact_desc" = "You return exactly this amount, and every repayment is confirmed until it is settled.";
+"debt_keep" = "Keep debt";
+"debt_reject_confirm_title" = "Reject this debt?";
+"debt_reject_confirm_message" = "Rejecting cannot be undone. The debt stays on record as rejected.";
+"obligations" = "Obligations";
+"obligation_index" = "Obligation %d";
+"amount_of_total" = "of %@";
+"amount_remaining_of_total" = "%1$@ remaining of %2$@";
+"loading_activity" = "Loading activity…";
+"a11y_pay_amount_field" = "Amount in %@";
+"pay_no_target_items_guidance" = "Nothing to pay here yet. Pick another type, or switch to Everything to settle it all.";
+"pay_currency_section_title" = "Currency";
+"option_default_currency_resolved" = "Default (%@)";
+"pay_currency_conversion_note" = "If the two differ, we convert at the rate shown when you review the payment.";
+"pay_hero_title_all_items" = "All outstanding items";
+"pay_hero_title_selected_item" = "Selected item";
+"pay_hero_eyebrow_pending" = "Awaiting confirmation";
+"pay_hero_eyebrow_recorded" = "Recorded";
+"pay_hand_over_format" = "You hand over %@";
+"cash_status_pending" = "Pending";
+"cash_status_confirmed" = "Confirmed";
+"accessibility_clear_search" = "Clear search";
+"button_skip_for_now" = "Skip for now";
+"plural_members_in_group_one" = "%d person in this group";
+"plural_members_in_group_few" = "%d people in this group";
+"plural_members_in_group_many" = "%d people in this group";
+"plural_add_members_one" = "Add %d member";
+"plural_add_members_few" = "Add %d members";
+"plural_add_members_many" = "Add %d members";
+"plural_expenses_one" = "%d expense";
+"plural_expenses_few" = "%d expenses";
+"plural_expenses_many" = "%d expenses";
+"plural_open_debts_one" = "%d open debt";
+"plural_open_debts_few" = "%d open debts";
+"plural_open_debts_many" = "%d open debts";
+"plural_bundles_one" = "%d bundle";
+"plural_bundles_few" = "%d bundles";
+"plural_bundles_many" = "%d bundles";
+"loading_obligations" = "Loading obligations…";
+"activity_empty_go_to_chats" = "Go to Chats";
+"button_export" = "Export";
+"activity_cash_settled_desc" = "Balances updated.";
+"pref_touch_id" = "Touch ID";
+"pref_app_lock" = "App Lock";
+"sync_status_ready" = "You can now chat and settle up with %d new %@.";
+"sync_status_up_to_date" = "Your contacts are up to date. Invite a friend to add more.";
+"label_balance" = "Balance";
+"menu_new_debt_plain" = "Record a Debt";
+"enter_title_and_valid_amount" = "Enter a title and a valid amount.";
+"consolidation_accept_unavailable" = "This proposal can't be accepted right now. Refresh the chat and try again.";
+"borrow_request_send_button" = "Send Request";
+"borrow_request_partner_accepts_note" = "Your partner has to accept before any cash changes hands.";
+"borrow_confirm_accept_title" = "Accept this request?";
+"borrow_confirm_accept_message" = "You agree to lend this amount. The cash handover starts next.";
+"borrow_confirm_reject_title" = "Reject this request?";
+"borrow_confirm_reject_message" = "The request is closed and can't be reopened.";
+"borrow_confirm_handover_title" = "Mark the cash as handed over?";
+"borrow_confirm_handover_message" = "Confirm this only after you have actually given the cash.";
+"borrow_confirm_receipt_title" = "Confirm you received the cash?";
+"borrow_confirm_receipt_message" = "This closes the handover and records the money as received.";
+"borrow_confirm_dispute_title" = "Dispute this handover?";
+"borrow_confirm_dispute_message" = "Use this only if you never received the cash.";
+"borrow_confirm_cancel_title" = "Cancel the cash handover?";
+"borrow_confirm_cancel_message" = "The handover stops. You can start it again later.";
+"planned_amount_format" = "Planned Amount (%@)";
+"remaining_label" = "Remaining";
+"payment_direction_format" = "%1$@ → %2$@";
+"error_contacts_read_failed" = "Couldn’t read your contacts. Please try again.";

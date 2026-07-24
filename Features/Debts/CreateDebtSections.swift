@@ -4,21 +4,33 @@ struct CreateDebtFormSection: View {
     @Binding var draft: CreateGroupDebtDraft
     let palette: ChatPalette
     let currencyOptions: [String]
-    let totalAmountPreviewText: String?
     var lenderNamesById: [Int: String] = [:]
     var focusedField: FocusState<CreateDebtView.FocusField?>.Binding
     let onSelectLenders: () -> Void
     @State private var showsOptions = false
 
+    private var selectedLenderNames: [String] {
+        draft.selectedMemberIds.sorted().compactMap { lenderNamesById[$0] }
+    }
+
+    /// Creating a debt against the wrong person is the worst error this screen
+    /// can produce, so the names stay visible instead of collapsing to a count.
+    private var lendersSummaryText: String {
+        let names = selectedLenderNames
+        guard !names.isEmpty else { return "select_lenders".localized }
+        guard names.count > 2 else { return names.joined(separator: ", ") }
+        return String(
+            format: "names_plus_more".localized,
+            names.prefix(2).joined(separator: ", "),
+            names.count - 2
+        )
+    }
+
     // The single most important fact of a debt — who will owe whom — must be
     // stated in words before submit, not implied by a picker count.
     private var directionText: String? {
-        let names = draft.selectedMemberIds.compactMap { lenderNamesById[$0] }
-        guard !names.isEmpty else { return nil }
-        let joined = names.count <= 2
-            ? names.joined(separator: ", ")
-            : String(format: "lenders_selected_count".localized, names.count)
-        return String(format: "debt_direction_borrow".localized, joined)
+        guard !selectedLenderNames.isEmpty else { return nil }
+        return String(format: "debt_direction_borrow".localized, lendersSummaryText)
     }
 
     var body: some View {
@@ -27,27 +39,45 @@ struct CreateDebtFormSection: View {
                 title: "title".localized,
                 placeholder: "placeholder_loan".localized,
                 text: $draft.title,
-                currencyCode: draft.currencyCode,
                 palette: palette,
                 focusedField: focusedField,
-                isTitleField: true
+                focusValue: .title,
+                submitLabel: .next,
+                onSubmit: { focusedField.wrappedValue = .amount }
             )
 
-            if draft.splitType == .equal {
-                CreateDebtDraftField(
-                    title: "per_member_amount".localized,
-                    placeholder: "0",
-                    text: $draft.perMemberAmount,
-                    currencyCode: draft.currencyCode,
-                    palette: palette,
-                    keyboard: .decimalPad,
-                    showCurrency: true,
-                    focusedField: focusedField
-                )
+            // A borrower knows the total they took, not the per-head share, so
+            // the hero asks for the total and derives the rest.
+            CreateDebtAmountHero(
+                title: "total_amount".localized,
+                text: $draft.totalAmount,
+                currencyCode: draft.currencyCode,
+                palette: palette,
+                isEditable: draft.splitType == .equal,
+                readOnlyValue: draft.totalAmountDigitsText,
+                focusedField: focusedField
+            )
+
+            if draft.splitType == .equal, let perMemberText = draft.perMemberAmountPreviewText {
+                Divider()
+
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: AppSpacing.medium) {
+                        perMemberLabel
+                        Spacer(minLength: AppSpacing.medium)
+                        derivedAmount(perMemberText, alignment: .trailing)
+                    }
+
+                    VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+                        perMemberLabel
+                        derivedAmount(perMemberText, alignment: .leading)
+                    }
+                }
             }
 
             CreateDebtLenderPickerButton(
-                selectedCount: draft.selectedMemberIds.count,
+                lenderNames: selectedLenderNames,
+                summary: lendersSummaryText,
                 palette: palette,
                 onSelectLenders: onSelectLenders
             )
@@ -57,23 +87,6 @@ struct CreateDebtFormSection: View {
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(palette.textSecondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-            if let totalAmountPreviewText {
-                Divider()
-
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: AppSpacing.medium) {
-                        totalAmountLabel
-                        Spacer(minLength: AppSpacing.medium)
-                        totalAmount(totalAmountPreviewText, alignment: .trailing)
-                    }
-
-                    VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
-                        totalAmountLabel
-                        totalAmount(totalAmountPreviewText, alignment: .leading)
-                    }
-                }
             }
 
             DisclosureGroup(isExpanded: $showsOptions) {
@@ -100,9 +113,9 @@ struct CreateDebtFormSection: View {
                         title: "label_period".localized,
                         placeholder: "placeholder_period".localized,
                         text: $draft.period,
-                        currencyCode: draft.currencyCode,
                         palette: palette,
-                        focusedField: focusedField
+                        focusedField: focusedField,
+                        focusValue: .period
                     )
 
                     AppDueDateField(
@@ -121,15 +134,19 @@ struct CreateDebtFormSection: View {
         }
         .padding(AppSpacing.xLarge)
         .appSurface(cornerRadius: AppRadius.xLarge, shadow: .raised)
+        // The card grows and shrinks as rows resolve; it should not jump.
+        .animation(AppMotion.standard, value: draft.splitType)
+        .animation(AppMotion.standard, value: draft.perMemberAmountPreviewText)
+        .animation(AppMotion.standard, value: draft.selectedMemberIds)
     }
 
-    private var totalAmountLabel: some View {
-        Text("total_amount".localized)
+    private var perMemberLabel: some View {
+        Text("per_member_amount".localized)
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(palette.textSecondary)
     }
 
-    private func totalAmount(_ value: String, alignment: TextAlignment) -> some View {
+    private func derivedAmount(_ value: String, alignment: TextAlignment) -> some View {
         Text(value)
             .font(.title3.weight(.bold))
             .monospacedDigit()
@@ -170,42 +187,79 @@ struct CreateDebtCustomAmountsSection: View {
 }
 
 private struct CreateDebtLenderPickerButton: View {
-    let selectedCount: Int
+    let lenderNames: [String]
+    let summary: String
     let palette: ChatPalette
     let onSelectLenders: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var visibleAvatarNames: [String] {
+        Array(lenderNames.prefix(4))
+    }
 
     var body: some View {
         Button(action: onSelectLenders) {
-            HStack {
+            HStack(spacing: AppSpacing.medium) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("lenders".localized)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(palette.textSecondary)
-                    Text(
-                        selectedCount == 0
-                            ? "select_lenders".localized
-                            : String(format: "lenders_selected_count".localized, selectedCount)
-                    )
-                    .font(.headline.weight(.semibold))
-                    .foregroundStyle(.primary)
+
+                    Text(summary)
+                        .font(.headline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+
+                    if !lenderNames.isEmpty {
+                        HStack(spacing: -AppSpacing.xSmall) {
+                            ForEach(Array(visibleAvatarNames.enumerated()), id: \.offset) { _, name in
+                                AppAvatar(name: name, size: AppIconSize.small)
+                                    .overlay(
+                                        Circle().stroke(palette.surfaceAlt, lineWidth: 2)
+                                    )
+                            }
+
+                            if lenderNames.count > visibleAvatarNames.count {
+                                Text("+\(lenderNames.count - visibleAvatarNames.count)")
+                                    .font(.footnote.weight(.bold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(palette.textSecondary)
+                                    .padding(.leading, AppSpacing.small)
+                            }
+                        }
+                        .padding(.top, 2)
+                    }
                 }
 
-                Spacer()
+                Spacer(minLength: AppSpacing.small)
 
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(palette.textSecondary)
+                // A modal picker is not a navigation push, so the affordance
+                // says "edit" rather than pointing forward.
+                if lenderNames.isEmpty {
+                    Image(systemName: "person.crop.circle.badge.plus")
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(AppColors.primary)
+                } else {
+                    Text("edit".localized)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(AppColors.primary)
+                        .lineLimit(1)
+                }
             }
             .padding(.horizontal, AppSpacing.medium)
+            .padding(.vertical, AppSpacing.medium)
             .frame(minHeight: 64)
             .background(palette.surfaceAlt)
             .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
-                    .stroke(palette.border, lineWidth: 0.75)
+                    .stroke(palette.border, lineWidth: AppHairline.width(for: colorScheme))
             )
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("lenders".localized)
+        .accessibilityValue(summary)
     }
 }
 
@@ -213,6 +267,7 @@ private struct CreateDebtCustomAmountRow: View {
     let displayName: String
     @Binding var amountText: String
     let palette: ChatPalette
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -245,13 +300,24 @@ private struct CreateDebtCustomAmountRow: View {
             .foregroundStyle(.primary)
             .multilineTextAlignment(.trailing)
             .padding(.horizontal, AppSpacing.medium)
-            .frame(minHeight: 48)
+            .frame(minHeight: AppIconSize.control)
             .background(palette.surfaceAlt)
             .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
-                    .stroke(palette.border, lineWidth: 0.75)
+                    .stroke(palette.border, lineWidth: AppHairline.width(for: colorScheme))
             )
             .keyboardType(.decimalPad)
+            // The person's name is the only thing naming this field on screen.
+            .accessibilityLabel(displayName)
+            .onChange(of: amountText) { newValue in
+                let grouped = PayFlowAmountFormatting.grouped(newValue)
+                if grouped != newValue {
+                    amountText = grouped
+                }
+            }
+            .onAppear {
+                amountText = PayFlowAmountFormatting.grouped(amountText)
+            }
     }
 }

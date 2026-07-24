@@ -3,17 +3,44 @@ import SwiftUI
 
 struct AddMembersView: View {
     let groupId: Int
-    @ObservedObject var groupViewModel: GroupDetailViewModel
+    @StateObject private var groupViewModel: GroupDetailViewModel
     @StateObject private var usersViewModel = UsersViewModel()
     @Environment(\.dismiss) var dismiss
     @State private var addFailureMessage: String?
     @Environment(\.colorScheme) private var colorScheme
-    
+
+    /// Set when this screen continues another flow (creating a group). Going
+    /// "back" would return to a form whose group already exists, so the
+    /// continuation owns the exit instead.
+    private let onFinish: (() -> Void)?
+
     @State private var searchText = ""
     @State private var selectedUserIds: Set<Int> = []
 
+    @MainActor
+    init(groupId: Int, groupViewModel: GroupDetailViewModel) {
+        self.groupId = groupId
+        _groupViewModel = StateObject(wrappedValue: groupViewModel)
+        self.onFinish = nil
+    }
+
+    /// Standalone entry, straight after the group was created: the screen
+    /// loads the freshly created group itself.
+    init(groupId: Int, onFinish: @escaping () -> Void) {
+        self.groupId = groupId
+        _groupViewModel = StateObject(wrappedValue: GroupDetailViewModel(groupId: groupId))
+        self.onFinish = onFinish
+    }
+
+    /// Only people who are actually in the group. Someone who left is addable
+    /// again — dimming them behind an "in group" pill states the opposite of
+    /// their real state and dead-ends the re-invite.
     private var existingMemberIds: Set<Int> {
-        Set(groupViewModel.members.map(\.userId))
+        Set(
+            groupViewModel.members
+                .filter { $0.status == .active || $0.status == .invited }
+                .map(\.userId)
+        )
     }
 
     private var addableSelectedUserIds: Set<Int> {
@@ -50,6 +77,7 @@ struct AddMembersView: View {
                         )
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(.primary)
+                        .submitLabel(.search)
 
                         if !searchText.isEmpty {
                             Button {
@@ -58,8 +86,13 @@ struct AddMembersView: View {
                                 Image(systemName: "xmark.circle.fill")
                                     .font(.headline.weight(.semibold))
                                     .foregroundStyle(palette.textSecondary)
+                                    // A ~20pt glyph is a mis-tap into the text
+                                    // field; the clear control gets the full
+                                    // minimum target like every other button.
+                                    .appMinimumHitTarget(44)
                             }
                             .buttonStyle(.plain)
+                            .accessibilityLabel("accessibility_clear_search".localized)
                         }
                     }
                     .padding(.horizontal, 14)
@@ -103,26 +136,27 @@ struct AddMembersView: View {
                         .padding(16)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .chatCardStyle(cornerRadius: 16)
-                    } else if filteredUsers.isEmpty {
-                        VStack(spacing: 10) {
-                            Image(systemName: "person.2.slash")
-                                .font(.title2.weight(.bold))
-                                .foregroundStyle(palette.textSecondary)
-                            Text("label_no_users_found".localized)
-                                .font(.subheadline.weight(.bold))
-                                .foregroundStyle(.primary)
-                            Text(searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "subtitle_no_users".localized : "subtitle_try_search".localized)
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(palette.textSecondary)
-                                .multilineTextAlignment(.center)
+                    } else if let loadError = usersViewModel.errorMessage, !loadError.isEmpty {
+                        // A failed /users request must never read as "you have
+                        // nobody to add"; recovery is offered in place.
+                        AppErrorBanner(message: loadError) {
+                            Task { await usersViewModel.fetchUsers() }
                         }
-                        .frame(maxWidth: .infinity)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 22)
+                    } else if filteredUsers.isEmpty {
+                        AppEmptyState(
+                            systemImage: "person.2.slash",
+                            title: "label_no_users_found".localized,
+                            subtitle: searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                ? "subtitle_no_users".localized
+                                : "subtitle_try_search".localized
+                        )
                         .chatCardStyle(cornerRadius: 18)
                     } else {
-                        VStack(spacing: 10) {
-                            ForEach(filteredUsers) { user in
+                        // One card, one divider inset: the picker reads as a
+                        // single list, like the expense participant picker,
+                        // instead of a stack of per-person cards.
+                        LazyVStack(spacing: 0) {
+                            ForEach(Array(filteredUsers.enumerated()), id: \.element.id) { index, user in
                                 let isAlreadyMember = existingMemberIds.contains(user.id)
                                 let displayName = user.fullName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                                     ? "user_default_name".localized
@@ -153,13 +187,23 @@ struct AddMembersView: View {
                                 .disabled(isAlreadyMember)
                                 .accessibilityElement(children: .combine)
                                 .accessibilityAddTraits(isSelected ? .isSelected : [])
+
+                                if index < filteredUsers.count - 1 {
+                                    AppRowSeparator(
+                                        leadingInset: AppRowSeparator.textColumnInset(glyphSize: AppIconSize.medium)
+                                    )
+                                }
                             }
                         }
+                        .padding(.vertical, AppSpacing.xSmall)
+                        .chatCardStyle(cornerRadius: 16)
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 14)
-                .padding(.bottom, 100)
+                .appScreenGutter(top: true)
+                // `safeAreaInset` below already reserves room for the pinned
+                // button; a second hardcoded 100pt left a dead void under the
+                // last row.
+                .padding(.bottom, AppSpacing.xxLarge)
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -171,7 +215,7 @@ struct AddMembersView: View {
                         // fails; a silent dismiss reads as success.
                         if await groupViewModel.addMembers(userIds: newUserIds) {
                             AppHaptics.success()
-                            dismiss()
+                            finish()
                         } else {
                             AppHaptics.error()
                             addFailureMessage = groupViewModel.errorMessage
@@ -184,23 +228,34 @@ struct AddMembersView: View {
                     if groupViewModel.isLoading {
                         ProgressView()
                     } else {
-                        Image(systemName: "person.badge.plus")
-                            .font(.footnote.weight(.bold))
+                        // The primary CTA carries a label only — no decorative
+                        // glyph — like every other screen's primary action.
                         Text(addableSelectedUserIds.isEmpty
                              ? "button_select_members".localized
-                             : String(format: "button_add_members_count".localized, addableSelectedUserIds.count))
+                             : GroupCountCopy.addMembers(addableSelectedUserIds.count))
                             .font(.subheadline.weight(.bold))
                     }
                 }
             }
             .buttonStyle(.appPrimary(isLoading: groupViewModel.isLoading))
-            .padding(.horizontal, AppSpacing.large)
+            .padding(.horizontal, AppSpacing.screenGutter)
             .padding(.vertical, AppSpacing.small)
             .background(AppColors.background)
             .disabled(addableSelectedUserIds.isEmpty || groupViewModel.isLoading)
         }
         .navigationTitle("title_add_members".localized)
         .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(onFinish != nil)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                // The continuation from group creation owns the only exit:
+                // "back" would return to a form whose group already exists.
+                if onFinish != nil {
+                    Button("button_skip_for_now".localized) { finish() }
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
         .alert(
             "action_failed_title".localized,
             isPresented: Binding(
@@ -215,6 +270,20 @@ struct AddMembersView: View {
         .task {
             await usersViewModel.fetchUsers()
         }
+        .task {
+            // A standalone entry arrives without a member list; without it
+            // everyone looks addable, including people already in the group.
+            guard groupViewModel.members.isEmpty else { return }
+            await groupViewModel.fetchGroupDetails()
+        }
+    }
+
+    private func finish() {
+        if let onFinish {
+            onFinish()
+        } else {
+            dismiss()
+        }
     }
 }
 
@@ -227,47 +296,45 @@ struct MemberSelectRow: View {
 
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
-        HStack(spacing: 16) {
-            AppAvatar(name: name, size: 50)
+
+        // Same anatomy as the expense participant picker — 44pt avatar, 22pt
+        // indicator, Dynamic Type — so picking people looks the same wherever
+        // the app asks for it.
+        HStack(spacing: AppSpacing.medium) {
+            AppAvatar(name: name)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(name)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.headline.weight(.semibold))
                     .foregroundStyle(.primary)
                 Text(handle)
-                    .font(.footnote)
+                    .font(.subheadline)
                     .foregroundStyle(palette.textSecondary)
             }
-            
-            Spacer()
+
+            Spacer(minLength: AppSpacing.small)
 
             if isAlreadyMember {
-                HStack(spacing: 6) {
-                    Text("label_included".localized)
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(palette.textSecondary)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
-                        .background(palette.surfaceAlt)
-                        .clipShape(Capsule())
-
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.headline.weight(.bold))
-                        .foregroundStyle(palette.textSecondary)
-                        .accessibilityHidden(true)
-                }
+                Text("label_included".localized)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(palette.textSecondary)
+                    .padding(.horizontal, AppSpacing.small)
+                    .padding(.vertical, 5)
+                    .background(palette.surfaceAlt, in: Capsule())
             } else {
                 // Selection state is announced via the row's .isSelected
                 // trait; the drawn indicator is purely decorative.
                 ZStack {
+                    // The unselected ring must clear the 3:1 non-text contrast
+                    // minimum; the hairline border token all but vanishes.
                     Circle()
-                        .stroke(palette.border, lineWidth: 2)
-                        .frame(width: 24, height: 24)
+                        .stroke(Color.primary.opacity(0.45), lineWidth: 2)
+                        .frame(width: 22, height: 22)
 
                     if isSelected {
                         Circle()
                             .fill(AppColors.primary)
-                            .frame(width: 24, height: 24)
+                            .frame(width: 22, height: 22)
 
                         Image(systemName: "checkmark")
                             .font(.caption.weight(.bold))
@@ -277,12 +344,23 @@ struct MemberSelectRow: View {
                 .accessibilityHidden(true)
             }
         }
-        .padding(16)
-        .background(
-            isAlreadyMember
-                ? palette.surfaceAlt.opacity(0.32)
-                : (isSelected ? AppColors.primary.opacity(0.08) : Color.clear)
-        )
-        .chatCardStyle(cornerRadius: 16)
+        .padding(.horizontal, AppSpacing.medium)
+        .padding(.vertical, AppSpacing.small)
+        .frame(minHeight: 44)
+        // A tinted fill alone is a weak signal for a choice that changes who
+        // owes money; the selected row is also outlined in the accent.
+        .background {
+            if isSelected {
+                RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                    .fill(AppColors.primary.opacity(0.10))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                            .stroke(AppColors.primary, lineWidth: 2)
+                    )
+                    .padding(.horizontal, AppSpacing.xSmall)
+            }
+        }
+        .opacity(isAlreadyMember ? 0.55 : 1)
+        .contentShape(Rectangle())
     }
 }

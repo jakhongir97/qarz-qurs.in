@@ -183,18 +183,20 @@ struct CreateExpenseView: View {
                                 palette: palette
                             )
                         }
-
-                        if let error = viewModel.errorMessage, !error.isEmpty {
-                            AppErrorBanner(message: error)
-                        }
                     }
-                    .padding(.horizontal, AppSpacing.large)
-                    .padding(.top, AppSpacing.medium)
+                    .appScreenGutter(top: true)
                     .padding(.bottom, AppSpacing.xxLarge)
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: AppSpacing.xSmall) {
+                    // A submit failure explains the button that just stopped
+                    // spinning, so it rides with the button instead of sitting
+                    // below the fold at the end of a long form.
+                    if let error = viewModel.errorMessage, !error.isEmpty {
+                        AppErrorBanner(message: error)
+                    }
+
                     // A disabled CTA must explain itself; a silently gray button
                     // reads as a broken form.
                     if let disabledReason, !viewModel.isLoading {
@@ -207,7 +209,7 @@ struct CreateExpenseView: View {
 
                     submitButton
                 }
-                .padding(.horizontal, AppSpacing.large)
+                .appScreenGutter()
                 .padding(.vertical, AppSpacing.small)
                 .background(AppColors.background)
             }
@@ -236,9 +238,6 @@ struct CreateExpenseView: View {
         .onChange(of: preferredPayCurrencyCode) { _ in
             ensureValidCurrency()
         }
-        .onChange(of: draft.currencyCode) { newValue in
-            preferredPayCurrencyCode = MoneyCodec.normalizedCurrencyCode(newValue) ?? "DEFAULT"
-        }
         .discardChangesDialog(isPresented: $showDiscardDialog) {
             dismiss()
         }
@@ -264,7 +263,14 @@ struct CreateExpenseView: View {
                     period: submission.period,
                     dueDate: submission.dueDate
                 ) {
+                    // The currency is only a lasting preference once it has
+                    // actually been used to create something; mid-edit
+                    // exploration must not rewrite the app-wide default.
+                    preferredPayCurrencyCode = submission.currencyCode
+                    AppHaptics.success()
                     dismiss()
+                } else {
+                    AppHaptics.error()
                 }
             }
         } label: {
@@ -274,8 +280,6 @@ struct CreateExpenseView: View {
                     Text("status_creating".localized)
                         .font(.headline.weight(.semibold))
                 } else {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.headline.weight(.bold))
                     Text("create_expense_button".localized)
                         .font(.headline.weight(.semibold))
                 }

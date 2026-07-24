@@ -4,17 +4,21 @@ struct PayFlowPreviewCard: View {
     let colorScheme: ColorScheme
     let preview: PayPreviewResult
     let reviewTitle: String?
+    /// Overrides the "REVIEW" eyebrow once the payment has actually landed.
+    let eyebrowTitle: String?
     let allocationLabel: (PayAllocation) -> String
 
     init(
         colorScheme: ColorScheme,
         preview: PayPreviewResult,
         reviewTitle: String? = nil,
+        eyebrowTitle: String? = nil,
         allocationLabel: @escaping (PayAllocation) -> String
     ) {
         self.colorScheme = colorScheme
         self.preview = preview
         self.reviewTitle = reviewTitle
+        self.eyebrowTitle = eyebrowTitle
         self.allocationLabel = allocationLabel
     }
 
@@ -34,12 +38,37 @@ struct PayFlowPreviewCard: View {
             switch row.id {
             case "left":
                 return preview.amountLeft != 0
-            case "pay_equivalent", "fx_rate":
+            case "fx_rate":
                 return true
             default:
                 return false
             }
         }
+    }
+
+    /// The cash actually leaving the payer's hand is the one figure they act
+    /// on, so it sits under the total rather than in the fine print below.
+    private var payEquivalentText: String? {
+        presentation.summaryRows.first { $0.id == "pay_equivalent" }?.value
+    }
+
+    /// A single allocation whose name and amount already match the hero adds
+    /// nothing — it just says the same sentence twice inside one card.
+    private var showsAllocationBreakdown: Bool {
+        guard preview.allocations.count == 1, let only = preview.allocations.first else {
+            return !preview.allocations.isEmpty
+        }
+
+        let heroTitle = (reviewTitle ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let label = allocationLabel(only).trimmingCharacters(in: .whitespacesAndNewlines)
+        let amount = MoneyCodec.currencyString(
+            fromMinorUnits: only.allocateAmount,
+            code: presentation.displayCurrencyCode
+        )
+        let repeatsHero = !heroTitle.isEmpty
+            && label.caseInsensitiveCompare(heroTitle) == .orderedSame
+            && amount == totalText
+        return !repeatsHero
     }
 
     // The financial hero keeps its dominance in both modes by flipping to
@@ -85,23 +114,32 @@ struct PayFlowPreviewCard: View {
                     .lineLimit(1)
                     .accessibilityLabel("label_allocated".localized)
                     .accessibilityValue(totalText)
+
+                if let payEquivalent = payEquivalentText {
+                    Text(String(format: "pay_hand_over_format".localized, payEquivalent))
+                        .font(.headline)
+                        .foregroundStyle(heroForeground)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
-            Divider()
-                .overlay(heroForeground.opacity(0.18))
+            if showsAllocationBreakdown {
+                Divider()
+                    .overlay(heroForeground.opacity(0.18))
 
-            VStack(alignment: .leading, spacing: 0) {
-                Text("title_preview".localized)
-                    .font(.headline)
-                    .foregroundStyle(heroForeground)
-                    .padding(.bottom, AppSpacing.small)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("title_preview".localized)
+                        .font(.headline)
+                        .foregroundStyle(heroForeground)
+                        .padding(.bottom, AppSpacing.small)
 
-                ForEach(preview.allocations) { allocation in
-                    allocationRow(allocation)
+                    ForEach(preview.allocations) { allocation in
+                        allocationRow(allocation)
 
-                    if allocation.id != preview.allocations.last?.id {
-                        Divider()
-                            .overlay(heroForeground.opacity(0.14))
+                        if allocation.id != preview.allocations.last?.id {
+                            Divider()
+                                .overlay(heroForeground.opacity(0.14))
+                        }
                     }
                 }
             }
@@ -132,7 +170,7 @@ struct PayFlowPreviewCard: View {
     }
 
     private var reviewEyebrow: some View {
-        Text("title_review".localized.uppercased())
+        Text((eyebrowTitle ?? "title_review".localized).uppercased())
             .font(.caption.weight(.semibold))
             .foregroundStyle(heroSecondary)
             .tracking(0.8)

@@ -18,6 +18,11 @@ struct BundleDetailContent: View {
         VStack(spacing: AppSpacing.xxLarge) {
             BundleDetailHeaderCard(snapshot: snapshot)
 
+            // Drafted → Finalized → Settled is the one thing a first-time user
+            // has to understand about a bundle; the snapshot has always
+            // computed the stages, and nothing ever rendered them.
+            MoneyFlowTimeline(steps: snapshot.statusSteps)
+
             if let expenses = bundle.expenses, !expenses.isEmpty {
                 BundleDetailExpensesSection(groupId: groupId, expenses: expenses)
             }
@@ -47,8 +52,7 @@ struct BundleDetailContent: View {
 
             Spacer(minLength: 16)
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 16)
+        .appScreenGutter(top: true)
         .padding(.bottom, 40)
     }
 }
@@ -93,7 +97,7 @@ struct BundleDetailUnavailableState: View {
                 .buttonStyle(.appPrimary())
             }
         }
-        .padding(.horizontal, 24)
+        .appScreenGutter()
         .frame(maxWidth: 420)
     }
 }
@@ -121,8 +125,7 @@ struct BundleDetailLoadingSkeleton: View {
                 }
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 16)
+        .appScreenGutter(top: true)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .opacity(isDimmed ? 0.6 : 1)
         .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: isDimmed)
@@ -147,11 +150,12 @@ private struct BundleDetailHeaderCard: View {
 
                 Spacer(minLength: AppSpacing.small)
 
+                // The bundle mark is decoration, not a control. Wearing the
+                // status pill's chip made it look tappable with nothing to tap.
                 Image(systemName: "square.stack.3d.up.fill")
                     .font(.headline)
-                    .foregroundStyle(AppColors.primary)
-                    .frame(width: AppIconSize.control, height: AppIconSize.control)
-                    .background(AppColors.onPrimary, in: RoundedRectangle(cornerRadius: AppRadius.small))
+                    .foregroundStyle(AppColors.onPrimary.opacity(0.45))
+                    .accessibilityHidden(true)
             }
 
             VStack(alignment: .leading, spacing: AppSpacing.small) {
@@ -169,18 +173,38 @@ private struct BundleDetailHeaderCard: View {
             }
 
             if let plannedAmountText = snapshot.plannedAmountText {
-                Text(plannedAmountText)
-                    .font(.system(.largeTitle, design: .rounded, weight: .bold))
-                    .monospacedDigit()
-                    .foregroundStyle(AppColors.onPrimary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.68)
+                // The biggest number on the screen has to say what it is: it is
+                // the bundle total, not the amount the pay sheet will ask for.
+                VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+                    Text("label_planned".localized)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(AppColors.onPrimary.opacity(0.68))
+
+                    Text(plannedAmountText)
+                        .font(.system(.largeTitle, design: .rounded, weight: .bold))
+                        .monospacedDigit()
+                        .foregroundStyle(AppColors.onPrimary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.68)
+
+                    // Anticipate the pay sheet's prefill instead of letting it
+                    // contradict the hero figure after the tap.
+                    if let yourShareText = snapshot.yourShareText {
+                        Text(String(format: "bundle_your_share_format".localized, yourShareText))
+                            .font(.subheadline.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(AppColors.onPrimary.opacity(0.72))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
             }
 
             Divider()
                 .overlay(AppColors.onPrimary.opacity(0.24))
 
-            HStack(spacing: AppSpacing.large) {
+            // Top-aligned so a two-line date value cannot push the "Created"
+            // label a line above its neighbours and break the stat row.
+            HStack(alignment: .top, spacing: AppSpacing.large) {
                 BundleDetailStatRow(title: "label_created".localized, value: snapshot.createdAtText)
                 BundleDetailStatRow(title: "label_expenses".localized, value: "\(snapshot.expenseCount)")
                 if let paidAmountText = snapshot.paidAmountText {
@@ -215,7 +239,9 @@ private struct BundleDetailExpensesSection: View {
                     .buttonStyle(.plain)
 
                     if index < expenses.count - 1 {
-                        Divider().padding(.leading, 58)
+                        AppRowSeparator(
+                            leadingInset: AppRowSeparator.textColumnInset(glyphSize: 42, gap: 12)
+                        )
                     }
                 }
             }
@@ -244,7 +270,12 @@ private struct BundleDetailObligationsSection: View {
                     )
 
                     if index < obligations.count - 1 {
-                        Divider().padding(.leading, 58)
+                        AppRowSeparator(
+                            leadingInset: AppRowSeparator.textColumnInset(
+                                glyphSize: AppIconSize.medium,
+                                gap: AppSpacing.small
+                            )
+                        )
                     }
                 }
             }
@@ -334,6 +365,8 @@ private struct BundleDetailStatRow: View {
                 .font(.subheadline.weight(.bold))
                 .monospacedDigit()
                 .foregroundStyle(AppColors.onPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

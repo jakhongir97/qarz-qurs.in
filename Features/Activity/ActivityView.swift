@@ -6,6 +6,7 @@ struct ActivityView: View {
     @State private var quickPayRequest: ActivityQuickPayRequest?
     @State private var isExporting = false
     @State private var exportItem: ActivityExportShareItem?
+    @State private var settledCashConfirmation: ActivitySettledCashConfirmation?
     @EnvironmentObject private var appState: AppState
     private let shouldAutoFetch: Bool
     private let debugCurrentUserId: Int?
@@ -14,8 +15,16 @@ struct ActivityView: View {
         debugCurrentUserId ?? appState.currentUser?.id
     }
 
+    /// The chips count what is loaded, and the ledger is paged. Until the last
+    /// page lands the numbers are a floor; before the first one they are simply
+    /// unknown. Saying so is the difference between a filter and a wrong total.
     private var summaryCounts: ActivitySummaryCounts {
-        ActivitySummaryCounts.make(from: viewModel.obligations)
+        ActivitySummaryCounts.make(
+            from: viewModel.obligations,
+            isComplete: !viewModel.hasMorePages,
+            isUnknown: viewModel.obligations.isEmpty
+                && (viewModel.isLoading || viewModel.hasMorePages)
+        )
     }
 
     private var filteredSections: [ActivityViewModel.ActivitySection] {
@@ -28,7 +37,6 @@ struct ActivityView: View {
             guard !items.isEmpty else { return nil }
             return ActivityViewModel.ActivitySection(
                 id: section.id,
-                title: section.title,
                 date: section.date,
                 items: items
             )
@@ -76,11 +84,21 @@ struct ActivityView: View {
                         selectedFilter: $selectedFilter,
                         summaryCounts: summaryCounts,
                         errorMessage: viewModel.errorMessage,
-                        exportErrorMessage: viewModel.exportErrorMessage,
                         hasBlockingLoadError: blockingLoadErrorMessage != nil,
-                        onRetryLoad: { Task { await refreshActivities() } },
-                        onRetryExport: { Task { await exportActivity() } }
+                        onRetryLoad: { Task { await refreshActivities() } }
                     )
+
+                    if let settledCashConfirmation {
+                        ActivitySettledCashCard(confirmation: settledCashConfirmation)
+                            .task(id: settledCashConfirmation.id) {
+                                try? await Task.sleep(nanoseconds: 3_500_000_000)
+                                guard !Task.isCancelled else { return }
+                                withAnimation(AppMotion.standard) {
+                                    self.settledCashConfirmation = nil
+                                }
+                            }
+                            .transition(.opacity)
+                    }
 
                     ActivityPendingCashSection(
                         requests: viewModel.pendingCashPaymentRequests,
@@ -117,8 +135,7 @@ struct ActivityView: View {
                         }
                     )
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, AppSpacing.medium)
+                .appScreenGutter(top: true)
                 .padding(.bottom, AppSpacing.xxLarge)
             }
         }
@@ -151,6 +168,27 @@ struct ActivityView: View {
         .sheet(item: $exportItem) { item in
             ActivityShareSheet(items: [item.fileURL])
         }
+        // An export that fails while the reader is scrolled into the ledger has
+        // to report where the tap happened, not as a banner two screens up.
+        .alert("action_failed_title".localized, isPresented: exportFailureAlertPresented) {
+            Button("retry".localized) {
+                Task { await exportActivity() }
+            }
+            Button("cancel".localized, role: .cancel) {}
+        } message: {
+            Text(viewModel.exportErrorMessage ?? ErrorMessageResolver.fallbackMessage)
+        }
+    }
+
+    private var exportFailureAlertPresented: Binding<Bool> {
+        Binding(
+            get: { viewModel.exportErrorMessage?.isEmpty == false },
+            set: { presented in
+                if !presented {
+                    viewModel.exportErrorMessage = nil
+                }
+            }
+        )
     }
 
     private func fetchIfNeeded() async {
@@ -220,12 +258,28 @@ struct ActivityView: View {
         request: CashPaymentRequest
     ) {
         Task {
+            let counterpartyName = viewModel.cashRequestCounterpartyNames[request.id]
             let succeeded = await viewModel.performCashPaymentRequestAction(
                 action,
                 requestID: request.id,
                 currentUserId: currentUserId
             )
             if succeeded {
+                // Acknowledging received cash is the heaviest action here; it
+                // must resolve into a visible "settled", not into the row
+                // silently leaving the card.
+                if action == .confirm {
+                    withAnimation(AppMotion.standard) {
+                        settledCashConfirmation = ActivitySettledCashConfirmation(
+                            id: request.id,
+                            amountText: PayFlowComponentSupport.cashRequestAmountText(
+                                request,
+                                fallbackCurrencyCode: request.currencyCode ?? "UZS"
+                            ),
+                            counterpartyName: counterpartyName
+                        )
+                    }
+                }
                 await refreshActivities()
             }
         }

@@ -58,7 +58,9 @@ struct PairChatActionBar: View {
             ),
             MoneyChatTransactionAction(
                 id: "debt",
-                title: "menu_new_debt".localized,
+                // Intent, not entity: "New Debt" next to "Ask to borrow cash"
+                // gives no clue which flow records an already-agreed debt.
+                title: "menu_new_debt_plain".localized,
                 systemImage: "banknote.fill",
                 action: onCreateDebt
             ),
@@ -283,6 +285,48 @@ enum PairBorrowRequestAction: String, CaseIterable, Identifiable {
         case .cancelDisbursement: return "arrow.uturn.backward.circle.fill"
         }
     }
+
+    /// The forward move of the handshake, rendered as the filled capsule.
+    var isPrimary: Bool {
+        switch self {
+        case .accept, .startCash, .markCashHandedOver, .confirmReceipt:
+            return true
+        case .reject, .disputeReceipt, .cancelDisbursement:
+            return false
+        }
+    }
+
+    var isDestructive: Bool {
+        switch self {
+        case .reject, .disputeReceipt, .cancelDisbursement:
+            return true
+        case .accept, .startCash, .markCashHandedOver, .confirmReceipt:
+            return false
+        }
+    }
+
+    /// Every borrow decision moves real money or ends a live request, so it
+    /// gets the same confirmation the cash-payment actions already get.
+    /// Starting a handover is the one recoverable step (it can be cancelled),
+    /// so it stays a single tap.
+    var confirmation: (title: String, message: String)? {
+        switch self {
+        case .startCash:
+            return nil
+        case .accept:
+            return ("borrow_confirm_accept_title".localized, "borrow_confirm_accept_message".localized)
+        case .reject:
+            return ("borrow_confirm_reject_title".localized, "borrow_confirm_reject_message".localized)
+        case .markCashHandedOver:
+            return ("borrow_confirm_handover_title".localized, "borrow_confirm_handover_message".localized)
+        case .confirmReceipt:
+            return ("borrow_confirm_receipt_title".localized, "borrow_confirm_receipt_message".localized)
+        case .disputeReceipt:
+            return ("borrow_confirm_dispute_title".localized, "borrow_confirm_dispute_message".localized)
+        case .cancelDisbursement:
+            return ("borrow_confirm_cancel_title".localized, "borrow_confirm_cancel_message".localized)
+        }
+    }
 }
 
 private struct PairHistoryItemCard: View {
@@ -399,7 +443,7 @@ private struct PairHistoryItemCard: View {
             }
         }
         .padding(14)
-        .chatCardStyle(cornerRadius: 18)
+        .chatCardStyle(cornerRadius: AppRadius.small)
     }
 
     @ViewBuilder
@@ -593,12 +637,33 @@ private struct PairBorrowRequestCard: View {
     let currentUserId: Int?
     let performAction: (PairBorrowRequestAction, BorrowRequest) -> Void
     @Environment(\.colorScheme) private var colorScheme
+    @State private var pendingAction: PairBorrowRequestAction?
 
     var body: some View {
+        card
+            .confirmationDialog(
+                pendingAction?.confirmation?.title ?? "",
+                isPresented: confirmationPresented,
+                titleVisibility: .visible
+            ) {
+                if let action = pendingAction {
+                    if action.isDestructive {
+                        Button(action.title, role: .destructive) { performConfirmedAction(action) }
+                    } else {
+                        Button(action.title) { performConfirmedAction(action) }
+                    }
+                }
+                Button("cancel".localized, role: .cancel) {}
+            } message: {
+                Text(pendingAction?.confirmation?.message ?? "")
+            }
+    }
+
+    private var card: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
         let actions = availableActions
 
-        VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "hand.raised.fill")
                     .font(.subheadline.weight(.bold))
@@ -653,24 +718,60 @@ private struct PairBorrowRequestCard: View {
             }
 
             if !actions.isEmpty {
-                Menu {
-                    ForEach(actions) { action in
-                        Button {
-                            performAction(action, request)
-                        } label: {
-                            Label(action.title, systemImage: action.systemImage)
-                        }
+                // Accepting or rejecting a loan is the app's core trust move;
+                // it belongs on the card as a visible >=44pt capsule pair, not
+                // hidden behind a generic "Actions ⋯" menu.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        actionButtons(actions, expand: false)
                     }
-                } label: {
-                    Label("section_actions".localized, systemImage: "ellipsis.circle.fill")
-                        .font(.footnote.weight(.bold))
-                        .frame(maxWidth: .infinity)
+
+                    VStack(spacing: 8) {
+                        actionButtons(actions, expand: true)
+                    }
                 }
-                .buttonStyle(.bordered)
             }
         }
         .padding(14)
-        .chatCardStyle(cornerRadius: 18)
+        .chatCardStyle(cornerRadius: AppRadius.small)
+    }
+
+    @ViewBuilder
+    private func actionButtons(_ actions: [PairBorrowRequestAction], expand: Bool) -> some View {
+        ForEach(actions) { action in
+            Button {
+                if action.confirmation == nil {
+                    performAction(action, request)
+                } else {
+                    pendingAction = action
+                }
+            } label: {
+                Text(action.title)
+                    .font(.subheadline.bold())
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(action.isPrimary ? AppColors.onPrimary : AppColors.textPrimary)
+                    .frame(maxWidth: expand ? .infinity : nil)
+                    .frame(minHeight: 44)
+                    .padding(.horizontal, AppSpacing.large)
+                    .background(action.isPrimary ? AppColors.primary : AppColors.secondaryBackground)
+                    .clipShape(Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var confirmationPresented: Binding<Bool> {
+        Binding(
+            get: { pendingAction != nil },
+            set: { isPresented in
+                if !isPresented { pendingAction = nil }
+            }
+        )
+    }
+
+    private func performConfirmedAction(_ action: PairBorrowRequestAction) {
+        pendingAction = nil
+        performAction(action, request)
     }
 
     private var participantLine: String {
@@ -764,6 +865,15 @@ private struct PairConsolidationProposalCard: View {
     let onAccept: () -> Void
     let onReject: () -> Void
     @Environment(\.colorScheme) private var colorScheme
+    @State private var hasAcceptedTerms = false
+
+    /// The legal sentence the server wants ticked, when there is one.
+    private var checkboxLabel: String? {
+        guard let label = proposal.acceptanceDocument?.checkboxLabel?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+              !label.isEmpty else { return nil }
+        return label
+    }
 
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
@@ -798,22 +908,35 @@ private struct PairConsolidationProposalCard: View {
                 }
             }
 
-            PairConsolidationTermsView(proposal: proposal, currentUserId: currentUserId)
+            PairConsolidationTermsView(
+                proposal: proposal,
+                currentUserId: currentUserId,
+                showsAcceptanceCheckbox: checkboxLabel == nil
+            )
+
+            // The affordance that looks like a checkbox is now the one that
+            // acts: the legal sentence is a real Toggle, and the button that
+            // commits carries a short verb instead of the whole sentence.
+            if let checkboxLabel {
+                Toggle(isOn: $hasAcceptedTerms) {
+                    Text(checkboxLabel)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .tint(AppColors.primary)
+            }
 
             HStack(spacing: 10) {
                 Button("button_reject".localized, role: .destructive, action: onReject)
                     .buttonStyle(.bordered)
-                Button(action: onAccept) {
-                    Text(proposal.acceptanceDocument?.checkboxLabel ?? "button_accept".localized)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.8)
-                }
-                .buttonStyle(.borderedProminent)
+                Button("button_accept".localized, action: onAccept)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(checkboxLabel != nil && !hasAcceptedTerms)
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(14)
-        .chatCardStyle(cornerRadius: 18)
+        .chatCardStyle(cornerRadius: AppRadius.small)
     }
 }

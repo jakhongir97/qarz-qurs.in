@@ -1,44 +1,23 @@
 import SwiftUI
 
+/// The thread's empty card. It is now just `AppEmptyState` on a chat surface,
+/// so the glyph, type ramp and CTA treatment match every other empty state in
+/// the app instead of being a fourth hand-rolled variant.
 struct MoneyChatEmptyState: View {
     let title: String
     let subtitle: String
     var actionTitle: String? = nil
     var action: (() -> Void)? = nil
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-        VStack(spacing: 12) {
-            ZStack {
-                Circle()
-                    .fill(palette.surfaceAlt)
-                    .frame(width: 58, height: 58)
-                Image(systemName: "bubble.left.and.bubble.right.fill")
-                    .font(.title3.weight(.bold))
-                    .foregroundStyle(.primary)
-            }
-
-            Text(title)
-                .font(.headline.weight(.bold))
-                .foregroundStyle(.primary)
-
-            Text(subtitle)
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(palette.textSecondary)
-                .multilineTextAlignment(.center)
-
-            if let actionTitle, let action {
-                Button(actionTitle, action: action)
-                    .font(.headline)
-                    .foregroundStyle(AppColors.primary)
-                    .padding(.top, 4)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, 18)
-        .padding(.vertical, 28)
-        .chatCardStyle(cornerRadius: 24)
+        AppEmptyState(
+            systemImage: "bubble.left.and.bubble.right.fill",
+            title: title,
+            subtitle: subtitle,
+            actionTitle: actionTitle,
+            action: action
+        )
+        .chatCardStyle(cornerRadius: AppRadius.large)
     }
 }
 
@@ -74,6 +53,7 @@ extension EnvironmentValues {
 struct MoneyChatTransactionActions: View {
     let actions: [MoneyChatTransactionAction]
     @Environment(\.moneyChatThreadIsEmpty) private var threadIsEmpty
+    @Environment(\.colorScheme) private var colorScheme
 
     private var payAction: MoneyChatTransactionAction? {
         actions.first { $0.id == "pay" }
@@ -116,9 +96,17 @@ struct MoneyChatTransactionActions: View {
                 }
             }
             .padding(.top, AppSpacing.small)
-            .padding(.horizontal, AppSpacing.large)
+            .appScreenGutter()
             .padding(.vertical, AppSpacing.small)
+            // The bar and the thread share one background colour, so without a
+            // defined edge the cards under it looked clipped by nothing. A
+            // hairline gives the occlusion a boundary to happen at.
             .background(AppColors.background)
+            .overlay(alignment: .top) {
+                Rectangle()
+                    .fill(AppColors.border)
+                    .frame(height: AppHairline.width(for: colorScheme))
+            }
         }
     }
 
@@ -137,7 +125,7 @@ struct MoneyChatTransactionActions: View {
             .overlay {
                 if !isProminent {
                     RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous)
-                        .stroke(AppColors.border, lineWidth: 0.75)
+                        .stroke(AppColors.border, lineWidth: AppHairline.width(for: colorScheme))
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))

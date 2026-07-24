@@ -1,4 +1,14 @@
 import SwiftUI
+import UIKit
+
+/// Anchors the scroll has to be able to reach on its own: the payer must never
+/// tap a pinned button and see nothing change because the answer landed
+/// off-screen.
+private enum PayFlowScrollAnchor: Hashable {
+    case stage
+    case execution
+    case error
+}
 
 struct PayFlowScreen: View {
     let colorScheme: ColorScheme
@@ -13,12 +23,14 @@ struct PayFlowScreen: View {
     let visibleErrorMessage: String?
     let debugSeed: PayFlowDebugSeed?
     let currentUserId: Int?
+    let defaultPayCurrencyCode: String
     @Binding var form: PayFlowFormState
     @ObservedObject var viewModel: PayViewModel
     let onClose: () -> Void
     let onPreview: () -> Void
     let onExecute: () -> Void
     let onEditDetails: () -> Void
+    let onRetryTargets: () -> Void
     let onSelectTargetOption: (PayTargetOption) -> Void
     let onConfirmCashRequest: (Int) -> Void
     let onCancelCashRequest: (Int) -> Void
@@ -26,66 +38,123 @@ struct PayFlowScreen: View {
     let amountText: (Int, String) -> String
     let allocationLabel: (PayAllocation) -> String
 
-    var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
+    /// Once the payment lands, the hero must stop shouting "REVIEW" — the card
+    /// is a receipt now, not a decision.
+    private var executionEyebrow: String? {
+        guard let execution = viewModel.execution else { return nil }
+        return execution.cashPaymentRequests?.isEmpty == false
+            ? "pay_hero_eyebrow_pending".localized
+            : "pay_hero_eyebrow_recorded".localized
+    }
 
+    private func scroll(
+        _ proxy: ScrollViewProxy,
+        to target: PayFlowScrollAnchor,
+        anchor: UnitPoint
+    ) {
+        withAnimation(AppMotion.standard) {
+            proxy.scrollTo(target, anchor: anchor)
+        }
+    }
+
+    var body: some View {
         NavigationStack {
             ZStack {
                 ChatBackground()
 
-                ScrollView {
-                    VStack(spacing: AppSpacing.xLarge) {
-                        if form.stage == .details {
-                            PayFlowDetailsStageContent(
-                                colorScheme: colorScheme,
-                                allowTargetSelection: allowTargetSelection,
-                                fixedTarget: fixedTarget,
-                                fixedTargetOption: fixedTargetOption,
-                                displayCurrencyCode: defaultDisplayCurrencyCode,
-                                filteredTargetOptions: filteredTargetOptions,
-                                currencyOptions: currencyOptions,
-                                isLoadingTargets: viewModel.isLoadingTargets,
-                                targetLoadError: viewModel.targetLoadError,
-                                debugSeed: debugSeed,
-                                form: $form,
-                                onSelectTargetOption: onSelectTargetOption,
-                                amountText: amountText
-                            )
-                        } else if let reviewedSnapshot = viewModel.reviewedSnapshot {
-                            PayFlowReviewStageContent(
-                                colorScheme: colorScheme,
-                                preview: reviewedSnapshot.preview,
-                                mode: reviewedSnapshot.input.mode,
-                                reviewTargetTitle: reviewTargetTitle,
-                                isNothingToPayState: isNothingToPayState,
-                                allocationLabel: allocationLabel
-                            )
-                        }
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(spacing: AppSpacing.xLarge) {
+                            if form.stage == .details {
+                                PayFlowDetailsStageContent(
+                                    colorScheme: colorScheme,
+                                    allowTargetSelection: allowTargetSelection,
+                                    fixedTarget: fixedTarget,
+                                    fixedTargetOption: fixedTargetOption,
+                                    displayCurrencyCode: defaultDisplayCurrencyCode,
+                                    defaultPayCurrencyCode: defaultPayCurrencyCode,
+                                    filteredTargetOptions: filteredTargetOptions,
+                                    currencyOptions: currencyOptions,
+                                    isLoadingTargets: viewModel.isLoadingTargets,
+                                    targetLoadError: viewModel.targetLoadError,
+                                    debugSeed: debugSeed,
+                                    form: $form,
+                                    onSelectTargetOption: onSelectTargetOption,
+                                    onRetryTargets: onRetryTargets,
+                                    amountText: amountText
+                                )
+                                .transition(.opacity)
+                            } else if let reviewedSnapshot = viewModel.reviewedSnapshot {
+                                PayFlowReviewStageContent(
+                                    colorScheme: colorScheme,
+                                    preview: reviewedSnapshot.preview,
+                                    mode: reviewedSnapshot.input.mode,
+                                    reviewTargetTitle: reviewTargetTitle,
+                                    isNothingToPayState: isNothingToPayState,
+                                    executionEyebrow: executionEyebrow,
+                                    allocationLabel: allocationLabel
+                                )
+                                .transition(.opacity)
+                            }
 
-                        if let execution = viewModel.execution {
-                            PayFlowExecutionResultCard(
-                                colorScheme: colorScheme,
-                                execution: execution,
-                                currentUserId: currentUserId,
-                                counterpartyName: fixedTargetOption?.counterpartyName,
-                                isLoading: viewModel.isLoading,
-                                onConfirm: onConfirmCashRequest,
-                                onCancel: onCancelCashRequest,
-                                onDispute: onDisputeCashRequest,
-                                fallbackCurrencyCode: defaultDisplayCurrencyCode
-                            )
-                        }
+                            if let execution = viewModel.execution {
+                                PayFlowExecutionResultCard(
+                                    colorScheme: colorScheme,
+                                    execution: execution,
+                                    currentUserId: currentUserId,
+                                    counterpartyName: fixedTargetOption?.counterpartyName,
+                                    isLoading: viewModel.isLoading,
+                                    onConfirm: onConfirmCashRequest,
+                                    onCancel: onCancelCashRequest,
+                                    onDispute: onDisputeCashRequest,
+                                    fallbackCurrencyCode: defaultDisplayCurrencyCode
+                                )
+                                .id(PayFlowScrollAnchor.execution)
+                                .transition(.opacity)
+                            }
 
-                        if let error = visibleErrorMessage {
-                            // No in-banner Retry here: the bottom bar's primary
-                            // action is the retry, and a second button would
-                            // leave "which one re-runs the payment?" ambiguous.
-                            AppErrorBanner(message: error)
+                            if let error = visibleErrorMessage {
+                                // No in-banner Retry here: the bottom bar's primary
+                                // action is the retry, and a second button would
+                                // leave "which one re-runs the payment?" ambiguous.
+                                AppErrorBanner(message: error)
+                                    .id(PayFlowScrollAnchor.error)
+                                    .transition(.opacity)
+                            }
                         }
+                        .appScreenGutter()
+                        .padding(.top, AppSpacing.large)
+                        .padding(.bottom, AppSpacing.xxLarge)
+                        // The whole column is the "top" anchor: entering review
+                        // must start at the hero, not at the offset the taller
+                        // form left behind.
+                        .id(PayFlowScrollAnchor.stage)
+                        // The result card and the failure banner arrive from
+                        // async work, so they fade in from here rather than
+                        // from a withAnimation at every call site.
+                        .animation(AppMotion.standard, value: viewModel.execution == nil)
+                        .animation(AppMotion.standard, value: visibleErrorMessage)
                     }
-                    .padding(.horizontal, AppSpacing.xLarge)
-                    .padding(.top, AppSpacing.large)
-                    .padding(.bottom, AppSpacing.xxLarge)
+                    // The decimal pad has no return key, so without these the
+                    // keyboard covers the rest of the form until the flow ends.
+                    .scrollDismissesKeyboard(.interactively)
+                    .keyboardToolbar()
+                    .onChange(of: form.stage) { stage in
+                        // Review is much shorter than the form; keeping the old
+                        // offset drops the payer into the middle of the total.
+                        guard stage == .review else { return }
+                        scroll(proxy, to: .stage, anchor: .top)
+                    }
+                    .onChange(of: viewModel.execution != nil) { hasExecution in
+                        guard hasExecution else { return }
+                        scroll(proxy, to: .execution, anchor: .top)
+                    }
+                    .onChange(of: visibleErrorMessage) { message in
+                        guard let message, !message.isEmpty else { return }
+                        scroll(proxy, to: .error, anchor: .bottom)
+                        // A failure the payer cannot see reads as a dead button.
+                        UIAccessibility.post(notification: .announcement, argument: message)
+                    }
                 }
             }
             .navigationTitle("title_send_payment".localized)
@@ -113,8 +182,9 @@ struct PayFlowScreen: View {
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("close".localized, action: onClose)
-                        .foregroundStyle(palette.textSecondary)
+                    // "Cancel" for sheets that abandon input, "Close" only for
+                    // read-only ones — and the default bar tint in both cases.
+                    Button("cancel".localized, action: onClose)
                 }
             }
         }
@@ -220,8 +290,10 @@ private struct PayFlowExecutionResultCard: View {
                             .foregroundStyle(palette.textSecondary)
                     }
 
-                    if let status = request.status {
-                        AppStatusPill(status, systemImage: "clock", tint: palette.textSecondary)
+                    // Only mapped statuses earn a pill: echoing the raw server
+                    // value shows ru/uz payers an English word — or a bare "1".
+                    if let statusLabel = PayFlowComponentSupport.cashRequestStatusLabel(request.status) {
+                        AppStatusPill(statusLabel, systemImage: "clock", tint: palette.textSecondary)
                     }
                 }
                 Spacer()
@@ -298,6 +370,7 @@ private struct PayFlowDetailsStageContent: View {
     let fixedTarget: PayTarget?
     let fixedTargetOption: PayTargetOption?
     let displayCurrencyCode: String
+    let defaultPayCurrencyCode: String
     let filteredTargetOptions: [PayTargetOption]
     let currencyOptions: [String]
     let isLoadingTargets: Bool
@@ -305,6 +378,7 @@ private struct PayFlowDetailsStageContent: View {
     let debugSeed: PayFlowDebugSeed?
     @Binding var form: PayFlowFormState
     let onSelectTargetOption: (PayTargetOption) -> Void
+    let onRetryTargets: () -> Void
     let amountText: (Int, String) -> String
 
     var body: some View {
@@ -341,7 +415,8 @@ private struct PayFlowDetailsStageContent: View {
                     selectedTargetOptionId: $form.selectedTargetOptionId,
                     targetLoadError: targetLoadError,
                     amountText: amountText,
-                    onSelectOption: onSelectTargetOption
+                    onSelectOption: onSelectTargetOption,
+                    onRetryTargets: onRetryTargets
                 )
             }
 
@@ -350,7 +425,8 @@ private struct PayFlowDetailsStageContent: View {
                 payCurrencySelection: $form.payCurrencySelection,
                 sourceCurrencySelection: $form.sourceCurrencySelection,
                 currencyOptions: currencyOptions,
-                isSourceCurrencyLocked: fixedTarget != nil
+                isSourceCurrencyLocked: fixedTarget != nil,
+                defaultPayCurrencyCode: defaultPayCurrencyCode
             )
         }
     }
@@ -362,6 +438,7 @@ private struct PayFlowReviewStageContent: View {
     let mode: PayMode
     let reviewTargetTitle: String?
     let isNothingToPayState: Bool
+    let executionEyebrow: String?
     let allocationLabel: (PayAllocation) -> String
 
     var body: some View {
@@ -369,7 +446,10 @@ private struct PayFlowReviewStageContent: View {
             PayFlowPreviewCard(
                 colorScheme: colorScheme,
                 preview: preview,
-                reviewTitle: reviewTargetTitle ?? (mode == .all ? "title_send_payment".localized : nil),
+                // All-mode names what is being settled instead of echoing the
+                // nav title that sits directly above the card.
+                reviewTitle: reviewTargetTitle ?? (mode == .all ? "pay_hero_title_all_items".localized : nil),
+                eyebrowTitle: executionEyebrow,
                 allocationLabel: allocationLabel
             )
 

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 private enum PhoneCodeField {
     case code
@@ -10,11 +11,18 @@ struct Step1PhoneView: View {
     // language menu changes the app language.
     @ObservedObject private var localization = LocalizationManager.shared
     @Environment(\.authLaunchAnimationActive) private var isLaunchAnimationActive
-    @FocusState private var isPhoneFocused: Bool
+    @State private var isPhoneFocused = false
     @State private var phoneText = ""
 
     private var canAutoFocusPhone: Bool {
         !isLaunchAnimationActive && !RuntimeEnvironment.isRunningTests
+    }
+
+    /// Stepping back from the identity screen must not cost another SMS: the
+    /// confirmation token is still live while the number is unchanged, and
+    /// editing a digit clears it (see AuthViewModel.setPhoneDigits).
+    private var hasLiveConfirmation: Bool {
+        viewModel.phoneConfirmed && viewModel.phoneConfirmationToken?.isEmpty == false
     }
 
     var body: some View {
@@ -38,59 +46,56 @@ struct Step1PhoneView: View {
                     metrics: metrics
                 )
 
+                if viewModel.showsVerificationRestartNotice {
+                    // Relaunching mid-verification drops every field; saying so
+                    // keeps the reset from reading as a bug.
+                    HStack(alignment: .firstTextBaseline, spacing: AppSpacing.small) {
+                        Image(systemName: "info.circle.fill")
+                            .accessibilityHidden(true)
+
+                        Text("auth_verification_restarted".localized)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(OnboardingColors.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
                 AuthCard(metrics: metrics, verticalPadding: AppSpacing.small) {
-                    HStack(alignment: .top, spacing: AppSpacing.xSmall) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            AuthFieldCaption("region".localized)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
+                    VStack(alignment: .leading, spacing: 2) {
+                        AuthFieldCaption("phone_number".localized)
+
+                        HStack(alignment: .center, spacing: AppSpacing.xSmall) {
+                            // A fixed prefix, not a country picker: a labelled
+                            // column with no chevron only implies a control
+                            // that does not exist.
                             Text("+998")
                                 .font(.system(.title3, design: .rounded, weight: .semibold))
-                                .foregroundStyle(OnboardingColors.textPrimary)
+                                .foregroundStyle(OnboardingColors.textSecondary)
                                 .monospacedDigit()
                                 .lineLimit(1)
-                                .frame(height: 44)
-                        }
-                        .fixedSize(horizontal: true, vertical: false)
+                                .accessibilityHidden(true)
 
-                        Rectangle()
-                            .fill(AppColors.tertiaryBackground)
-                            .frame(width: 1, height: 52)
-                            .padding(.top, AppSpacing.xSmall)
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            AuthFieldCaption("phone_number".localized)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                            TextField(
-                                "",
+                            PhoneNumberTextField(
                                 text: $phoneText,
-                                prompt: Text("00 000 00 00")
-                                    .foregroundColor(OnboardingColors.textSecondary)
+                                isFocused: $isPhoneFocused,
+                                placeholder: "00 000 00 00",
+                                accessibilityLabel: "phone_number".localized
                             )
-                            .font(.system(.title3, design: .rounded, weight: .semibold))
-                            .foregroundStyle(OnboardingColors.textPrimary)
-                            .tint(OnboardingColors.textPrimary)
-                            .keyboardType(.numberPad)
-                            .textContentType(.telephoneNumber)
-                            .monospacedDigit()
-                            .focused($isPhoneFocused)
-                            .lineLimit(1)
-                            .frame(height: 44)
-                            .accessibilityLabel("phone_number".localized)
+                            .frame(minHeight: 44)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
                 AuthErrorText(viewModel.errorMessage)
             }
         } bottom: { metrics in
             AuthPrimaryButton(
-                title: "send_code".localized,
+                title: hasLiveConfirmation ? "continue".localized : "send_code".localized,
                 isLoading: viewModel.isLoading,
-                isEnabled: viewModel.canRequestOTP,
+                isEnabled: hasLiveConfirmation ? true : viewModel.canRequestOTP,
                 metrics: metrics,
-                action: requestOTP
+                action: hasLiveConfirmation ? continueWithConfirmedPhone : requestOTP
             )
         }
         .onAppear(perform: focusPhoneIfReady)
@@ -108,6 +113,10 @@ struct Step1PhoneView: View {
 
     private func requestOTP() {
         Task { await viewModel.requestOTP() }
+    }
+
+    private func continueWithConfirmedPhone() {
+        viewModel.go(to: 3)
     }
 
     private func updatePhoneText(_ rawValue: String) {
@@ -131,10 +140,136 @@ struct Step1PhoneView: View {
     }
 }
 
+/// Formatting the number on every keystroke through a SwiftUI `TextField`
+/// reassigns its text, which snaps the caret to the end — so correcting one
+/// digit in the middle of "90 123 45 67" was impossible. A UIKit field lets the
+/// caret be restored to the same digit after the grouping spaces are re-added.
+private struct PhoneNumberTextField: UIViewRepresentable {
+    @Binding var text: String
+    @Binding var isFocused: Bool
+    let placeholder: String
+    let accessibilityLabel: String
+
+    func makeUIView(context: Context) -> UITextField {
+        let field = UITextField()
+        field.delegate = context.coordinator
+        field.keyboardType = .numberPad
+        field.textContentType = .telephoneNumber
+        field.font = Self.inputFont
+        field.adjustsFontForContentSizeCategory = true
+        field.textColor = UIColor.label
+        field.tintColor = UIColor.label
+        field.attributedPlaceholder = NSAttributedString(
+            string: placeholder,
+            attributes: [.foregroundColor: UIColor(OnboardingColors.textSecondary)]
+        )
+        field.accessibilityLabel = accessibilityLabel
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        field.addTarget(
+            context.coordinator,
+            action: #selector(Coordinator.editingChanged(_:)),
+            for: .editingChanged
+        )
+        field.text = text
+        return field
+    }
+
+    func updateUIView(_ uiView: UITextField, context: Context) {
+        context.coordinator.parent = self
+
+        if uiView.text != text {
+            uiView.text = text
+        }
+
+        if isFocused, !uiView.isFirstResponder {
+            uiView.becomeFirstResponder()
+        } else if !isFocused, uiView.isFirstResponder {
+            uiView.resignFirstResponder()
+        }
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(self)
+    }
+
+    /// Dynamic Type on a UIKit field needs a descriptor that keeps its text
+    /// style, so the rounded semibold face still grows with the user setting.
+    private static var inputFont: UIFont {
+        let traits: [UIFontDescriptor.TraitKey: Any] = [.weight: UIFont.Weight.semibold]
+        let attributes: [UIFontDescriptor.AttributeName: Any] = [.traits: traits]
+        let base = UIFont.preferredFont(forTextStyle: .title3)
+            .fontDescriptor
+            .addingAttributes(attributes)
+        let descriptor = base.withDesign(.rounded) ?? base
+        return UIFont(descriptor: descriptor, size: 0)
+    }
+
+    final class Coordinator: NSObject, UITextFieldDelegate {
+        var parent: PhoneNumberTextField
+
+        init(_ parent: PhoneNumberTextField) {
+            self.parent = parent
+        }
+
+        @objc func editingChanged(_ field: UITextField) {
+            let raw = field.text ?? ""
+            let caretOffset = field.selectedTextRange.map {
+                field.offset(from: field.beginningOfDocument, to: $0.start)
+            } ?? raw.count
+            // Count digits, not characters: the grouping spaces move around.
+            let digitsBeforeCaret = raw.prefix(caretOffset).filter(\.isNumber).count
+            let formatted = AuthViewModel.formattedPhoneDigits(
+                AuthViewModel.normalizedPhoneDigits(from: raw)
+            )
+
+            if field.text != formatted {
+                field.text = formatted
+            }
+            restoreCaret(in: field, after: digitsBeforeCaret, of: formatted)
+
+            if parent.text != formatted {
+                parent.text = formatted
+            }
+        }
+
+        func textFieldDidBeginEditing(_ textField: UITextField) {
+            guard !parent.isFocused else { return }
+            parent.isFocused = true
+        }
+
+        func textFieldDidEndEditing(_ textField: UITextField) {
+            guard parent.isFocused else { return }
+            parent.isFocused = false
+        }
+
+        private func restoreCaret(in field: UITextField, after digitCount: Int, of formatted: String) {
+            var offset = 0
+            var seenDigits = 0
+            for character in formatted {
+                if seenDigits >= digitCount { break }
+                if character.isNumber { seenDigits += 1 }
+                offset += 1
+            }
+
+            guard let position = field.position(from: field.beginningOfDocument, offset: offset) else {
+                return
+            }
+            field.selectedTextRange = field.textRange(from: position, to: position)
+        }
+    }
+}
+
 struct Step2PhoneCodeView: View {
     @ObservedObject var viewModel: AuthViewModel
     @FocusState private var focusedField: PhoneCodeField?
     @State private var autoSubmittedCode: String?
+    @State private var codeSentConfirmationUntil: Date?
+
+    private struct CodeNotice {
+        let icon: String
+        let text: String
+        let isConfirmation: Bool
+    }
 
     private var otpBinding: Binding<String> {
         Binding(
@@ -155,6 +290,10 @@ struct Step2PhoneCodeView: View {
             onBack: goBackToPhone
         ) { metrics in
             VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
+                // Every other step opens on the badge; dropping it here made
+                // the title jump vertically mid-flow.
+                AuthHeroBadge(icon: "message.fill", metrics: metrics)
+
                 AuthTitleBlock(
                     title: "verify_phone".localized,
                     subtitle: String(format: "enter_code_sent_to".localized, "+998 \(viewModel.formattedPhone)"),
@@ -164,9 +303,13 @@ struct Step2PhoneCodeView: View {
                 ZStack {
                     // Decorative display only; the invisible field below is the
                     // single accessible element so VoiceOver reads one control.
-                    OTPRow(code: viewModel.otpCode, metrics: metrics)
-                        .opacity(viewModel.isLoading ? 0.28 : 1)
-                        .accessibilityHidden(true)
+                    OTPRow(
+                        code: viewModel.otpCode,
+                        metrics: metrics,
+                        isFocused: focusedField == .code
+                    )
+                    .opacity(viewModel.isLoading ? 0.28 : 1)
+                    .accessibilityHidden(true)
 
                     TextField("", text: otpBinding)
                         .keyboardType(.numberPad)
@@ -204,16 +347,38 @@ struct Step2PhoneCodeView: View {
 
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     let remaining = resendSecondsRemaining(at: context.date)
-                    AuthSecondaryButton(
-                        title: remaining > 0
-                            ? String(format: "resend_code_in".localized, remaining)
-                            : "resend_code".localized,
-                        metrics: metrics,
-                        action: resendCode
-                    )
-                    .monospacedDigit()
-                    .disabled(viewModel.isLoading || remaining > 0)
-                    .opacity(viewModel.isLoading || remaining > 0 ? 0.55 : 1)
+
+                    VStack(spacing: AppSpacing.xSmall) {
+                        // Whether a resend actually went out, and how long the
+                        // code stays valid, were both invisible before.
+                        if let notice = codeNotice(at: context.date) {
+                            HStack(spacing: AppSpacing.xSmall) {
+                                Image(systemName: notice.icon)
+                                    .accessibilityHidden(true)
+                                Text(notice.text)
+                                    .multilineTextAlignment(.center)
+                            }
+                            .font(.footnote.weight(.medium))
+                            .monospacedDigit()
+                            .foregroundStyle(
+                                notice.isConfirmation
+                                    ? OnboardingColors.textPrimary
+                                    : AuthFlowPalette.textSecondary
+                            )
+                            .frame(maxWidth: .infinity)
+                        }
+
+                        AuthSecondaryButton(
+                            title: remaining > 0
+                                ? String(format: "resend_code_in".localized, remaining)
+                                : "resend_code".localized,
+                            metrics: metrics,
+                            action: resendCode
+                        )
+                        .monospacedDigit()
+                        .disabled(viewModel.isLoading || remaining > 0)
+                        .opacity(viewModel.isLoading || remaining > 0 ? 0.55 : 1)
+                    }
                 }
             }
         } bottom: { _ in
@@ -226,6 +391,36 @@ struct Step2PhoneCodeView: View {
         .onChange(of: viewModel.otpCode) { code in
             submitOTPIfComplete(code)
         }
+    }
+
+    private func codeNotice(at date: Date) -> CodeNotice? {
+        if let confirmationUntil = codeSentConfirmationUntil, date < confirmationUntil {
+            return CodeNotice(
+                icon: "checkmark.circle.fill",
+                text: "auth_code_sent".localized,
+                isConfirmation: true
+            )
+        }
+
+        guard let expiresAt = viewModel.phoneConfirmationExpiresDate else { return nil }
+        let remaining = Int(expiresAt.timeIntervalSince(date).rounded(.up))
+        guard remaining > 0 else {
+            return CodeNotice(
+                icon: "exclamationmark.circle",
+                text: "auth_code_expired".localized,
+                isConfirmation: false
+            )
+        }
+
+        return CodeNotice(
+            icon: "clock",
+            text: String(format: "auth_code_expires_in".localized, Self.clockLabel(for: remaining)),
+            isConfirmation: false
+        )
+    }
+
+    private static func clockLabel(for seconds: Int) -> String {
+        String(format: "%d:%02d", seconds / 60, seconds % 60)
     }
 
     private func focusCodeFieldAfterTransition() {
@@ -274,6 +469,9 @@ struct Step2PhoneCodeView: View {
     private func resendCode() {
         Task {
             await viewModel.requestOTP()
+            if viewModel.errorMessage == nil {
+                codeSentConfirmationUntil = Date().addingTimeInterval(4)
+            }
             focusCodeFieldAfterTransition()
         }
     }

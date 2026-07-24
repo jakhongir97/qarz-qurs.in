@@ -8,6 +8,9 @@ final class BalanceListViewModel: ObservableObject {
     @Published var isLoading = false
     @Published var isLoadingMore = false
     @Published var errorMessage: String?
+    /// Backend total for the whole list, not the loaded page. The summary badge
+    /// must not read "20 items" for 57 and then grow while the user scrolls.
+    @Published private(set) var totalItemCount: Int?
 
     private let type: BalanceType
     private let apiClient: APIClient
@@ -57,6 +60,9 @@ final class BalanceListViewModel: ObservableObject {
         defer { isLoading = false }
 
         do {
+            // Only the cursor resets up front. Clearing `items` here collapsed the
+            // whole list into the loading card on every pull-to-refresh — the user
+            // watched their financial data vanish and reappear.
             if forceRefresh || items.isEmpty {
                 resetPagination()
             }
@@ -64,6 +70,7 @@ final class BalanceListViewModel: ObservableObject {
             let data = try await fetchPage(page: 1, forceRefresh: forceRefresh)
             totals = data.totals
             items = sortedItems(data.items)
+            totalItemCount = data.itemsCount ?? data.pagination?.total
             hasMorePages = PaginationSupport.resolveHasMoreForBalances(
                 pagination: data.pagination,
                 totalCount: data.itemsCount,
@@ -78,11 +85,7 @@ final class BalanceListViewModel: ObservableObject {
                 return
             }
 
-            if let apiError = error as? APIError, let description = apiError.errorDescription {
-                errorMessage = description
-            } else {
-                errorMessage = error.localizedDescription
-            }
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
         }
     }
 
@@ -100,6 +103,7 @@ final class BalanceListViewModel: ObservableObject {
             let page = nextPage
             let data = try await fetchPage(page: page, forceRefresh: false)
             totals = data.totals
+            totalItemCount = data.itemsCount ?? data.pagination?.total ?? totalItemCount
 
             var merged = items
             let appendedCount = PaginationSupport.appendUnique(data.items, to: &merged)
@@ -120,16 +124,11 @@ final class BalanceListViewModel: ObservableObject {
             nextPage = page + 1
         } catch {
             if isTransientCancellation(error) { return }
-            if let apiError = error as? APIError, let description = apiError.errorDescription {
-                errorMessage = description
-            } else {
-                errorMessage = error.localizedDescription
-            }
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
         }
     }
 
     private func resetPagination() {
-        items = []
         nextPage = 1
         hasMorePages = true
     }

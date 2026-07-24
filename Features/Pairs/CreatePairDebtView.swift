@@ -81,7 +81,7 @@ struct CreatePairDebtView: View {
                                         currencyPicker
                                             .padding(4)
                                             .background(palette.surfaceAlt)
-                                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                            .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
                                     }
 
                                     pairDraftField(
@@ -109,7 +109,7 @@ struct CreatePairDebtView: View {
                                         .pickerStyle(.segmented)
                                         .padding(4)
                                         .background(palette.surfaceAlt)
-                                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                        .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
                                     }
                                 }
                                 .padding(.top, AppSpacing.large)
@@ -127,7 +127,7 @@ struct CreatePairDebtView: View {
                             AppErrorBanner(message: error)
                         }
                     }
-                    .padding(.horizontal, AppSpacing.large)
+                    .padding(.horizontal, AppSpacing.screenGutter)
                     .padding(.top, AppSpacing.medium)
                     .padding(.bottom, AppSpacing.xxLarge)
                 }
@@ -152,7 +152,7 @@ struct CreatePairDebtView: View {
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
                 }
-                .padding(.horizontal, AppSpacing.large)
+                .padding(.horizontal, AppSpacing.screenGutter)
                 .padding(.vertical, AppSpacing.small)
                 .background(AppColors.background)
             }

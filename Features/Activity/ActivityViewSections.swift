@@ -5,10 +5,8 @@ struct ActivityHeaderSection: View {
     @Binding var selectedFilter: ActivityFilter
     let summaryCounts: ActivitySummaryCounts
     let errorMessage: String?
-    let exportErrorMessage: String?
     var hasBlockingLoadError: Bool = false
     var onRetryLoad: (() -> Void)? = nil
-    var onRetryExport: (() -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.large) {
@@ -31,10 +29,6 @@ struct ActivityHeaderSection: View {
                     AppErrorBanner(message: errorMessage, onRetry: onRetryLoad)
                 }
             }
-
-            if let exportErrorMessage, !exportErrorMessage.isEmpty {
-                AppErrorBanner(message: exportErrorMessage, onRetry: onRetryExport)
-            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -50,6 +44,7 @@ struct ActivityPendingCashSection: View {
     let onAction: (CashPaymentRequestUserAction, CashPaymentRequest) -> Void
     @State private var pendingAction: CashPaymentRequestUserAction?
     @State private var pendingRequest: CashPaymentRequest?
+    @State private var performingAction: CashPaymentRequestUserAction?
     @Environment(\.colorScheme) private var colorScheme
 
     @ViewBuilder
@@ -66,15 +61,21 @@ struct ActivityPendingCashSection: View {
                             .frame(width: 52, height: 52)
                             .background(AppColors.onPrimary)
                             .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
+                            .accessibilityHidden(true)
 
                         Spacer(minLength: AppSpacing.large)
 
+                        // A bare "3" tells a listener nothing; name what is
+                        // being counted.
                         Text("\(requests.count)")
                             .font(.subheadline.bold())
                             .monospacedDigit()
                             .foregroundStyle(AppColors.primary)
                             .frame(minWidth: 34, minHeight: 34)
                             .background(AppColors.onPrimary, in: Capsule())
+                            .accessibilityLabel(
+                                "\("pay_cash_confirmation_pending".localized): \(requests.count)"
+                            )
                     }
 
                     Text("pay_cash_confirmation_pending".localized)
@@ -97,6 +98,7 @@ struct ActivityPendingCashSection: View {
                                 currentUserId: currentUserId,
                                 counterpartyName: counterpartyNames[request.id],
                                 isPerforming: actionRequestID == request.id,
+                                performingAction: performingAction,
                                 actionsDisabled: isBusy || actionRequestID != nil,
                                 usesInverseStyle: true,
                                 onSelectAction: { action in
@@ -187,7 +189,61 @@ struct ActivityPendingCashSection: View {
         guard let request = pendingRequest else { return }
         pendingAction = nil
         pendingRequest = nil
+        performingAction = action
         onAction(action, request)
+    }
+}
+
+/// The visible resolution of a confirmed cash handover: the amount that was
+/// acknowledged, and where the change landed. Shown for a beat, then gone.
+struct ActivitySettledCashCard: View {
+    let confirmation: ActivitySettledCashConfirmation
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        HStack(alignment: .top, spacing: AppSpacing.medium) {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.title3.weight(.bold))
+                .foregroundStyle(AppColors.primary)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+                Text(headline)
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Text("activity_cash_settled_desc".localized)
+                    .font(.subheadline)
+                    .foregroundStyle(AppColors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding(AppSpacing.large)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .appSurface(
+            cornerRadius: AppRadius.large,
+            shadow: .subtle,
+            fill: palette.surface,
+            border: palette.border
+        )
+        .accessibilityElement(children: .combine)
+    }
+
+    private var headline: String {
+        let title = "label_settled".localized
+        switch (confirmation.amountText, confirmation.counterpartyName) {
+        case let (amount?, name?):
+            return "\(title) · \(amount) · \(name)"
+        case let (amount?, nil):
+            return "\(title) · \(amount)"
+        default:
+            return title
+        }
     }
 }
 
@@ -211,16 +267,19 @@ struct ActivityContentSection: View {
     var body: some View {
         // Refreshing must not collapse an already-loaded timeline.
         if isLoading, filteredSections.isEmpty {
+            // Name what is loading: a generic "Loading…" in the slot the
+            // ledger will occupy says nothing the spinner didn't.
             HStack(spacing: AppSpacing.small) {
                 ProgressView()
                     .tint(.primary)
-                Text("loading".localized)
+                Text("loading_obligations".localized)
                     .font(.subheadline)
                     .foregroundStyle(AppColors.textSecondary)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, AppSpacing.xLarge)
             .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+            .accessibilityElement(children: .combine)
         } else if filteredSections.isEmpty, let loadErrorMessage {
             // A failed load is not an empty ledger; never claim "no activity"
             // while the failure is unresolved.
@@ -239,7 +298,7 @@ struct ActivityContentSection: View {
             }
         } else if filteredSections.isEmpty, activeFilter != .all {
             // Every page is loaded and nothing matches: say so per filter;
-            // the generic "no activity yet" would contradict the Total chip.
+            // the generic "no activity yet" would contradict the All chip.
             Text(activeFilter == .open
                 ? "activity_filter_empty_open".localized
                 : "activity_filter_empty_settled".localized)
@@ -269,6 +328,8 @@ private struct ActivityPendingCashRow: View {
     let currentUserId: Int?
     var counterpartyName: String? = nil
     let isPerforming: Bool
+    /// Which pill the reader actually pressed, so progress shows up there.
+    var performingAction: CashPaymentRequestUserAction? = nil
     let actionsDisabled: Bool
     let usesInverseStyle: Bool
     let onSelectAction: (CashPaymentRequestUserAction) -> Void
@@ -325,9 +386,9 @@ private struct ActivityPendingCashRow: View {
 
                 Spacer(minLength: AppSpacing.small)
 
-                if isPerforming {
-                    ProgressView().controlSize(.small)
-                } else if let amountText {
+                // The amount is the fact being sworn to; it stays put while the
+                // request is in flight. Progress belongs in the tapped button.
+                if let amountText {
                     Text(amountText)
                         .font(.title3.bold())
                         .monospacedDigit()
@@ -363,23 +424,40 @@ private struct ActivityPendingCashRow: View {
     @ViewBuilder
     private func actionButtons(expand: Bool) -> some View {
         ForEach(actions) { action in
+            let foreground = action == .confirm ? AppColors.primary : primaryTextColor
+
             Button {
                 onSelectAction(action)
             } label: {
-                Text(action.title)
-                    .font(.subheadline.bold())
-                    .foregroundStyle(action == .confirm ? AppColors.primary : primaryTextColor)
-                    .frame(maxWidth: expand ? .infinity : nil)
-                    .frame(minHeight: 44)
-                    .padding(.horizontal, AppSpacing.large)
-                    .background(
-                        action == .confirm
-                            ? AppColors.onPrimary
-                            : (usesInverseStyle ? AppColors.onPrimary.opacity(0.14) : AppColors.secondaryBackground)
-                    )
-                    .clipShape(Capsule())
+                HStack(spacing: AppSpacing.xSmall) {
+                    // Progress sits in the button that was pressed, tinted
+                    // against its own fill — an untinted spinner disappears
+                    // into the inverse card in light mode.
+                    if isPerforming, performingAction == action {
+                        ProgressView()
+                            .controlSize(.small)
+                            .tint(foreground)
+                    }
+
+                    Text(action.title)
+                        .font(.subheadline.bold())
+                }
+                .foregroundStyle(foreground)
+                .frame(maxWidth: expand ? .infinity : nil)
+                .frame(minHeight: 44)
+                .padding(.horizontal, AppSpacing.large)
+                .background(
+                    action == .confirm
+                        ? AppColors.onPrimary
+                        : (usesInverseStyle ? AppColors.onPrimary.opacity(0.14) : AppColors.secondaryBackground)
+                )
+                .clipShape(Capsule())
             }
             .buttonStyle(.plain)
+            // A disabled pill that renders exactly like an enabled one turns a
+            // blocked tap into a bug report. The pill that is actually working
+            // stays at full strength so its spinner reads as progress.
+            .opacity(actionsDisabled && !isPerforming ? 0.4 : 1)
             .disabled(actionsDisabled)
         }
     }
@@ -425,22 +503,25 @@ private struct ActivityPendingCashRow: View {
 struct ActivityExportToolbarButton: View {
     let isExporting: Bool
     let onExport: () -> Void
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-
+        // A lone share glyph is indistinguishable from "share this screen".
+        // The word says what the tap does; the glyph only decorates it.
         Button(action: onExport) {
-            Group {
+            HStack(spacing: AppSpacing.xSmall) {
                 if isExporting {
                     ProgressView()
-                        .tint(.primary)
+                        .controlSize(.small)
+                        .tint(AppColors.primary)
                 } else {
                     Image(systemName: "square.and.arrow.up")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(palette.textSecondary)
                 }
+
+                Text("button_export".localized)
+                    .font(.subheadline.weight(.semibold))
             }
+            .foregroundStyle(AppColors.primary)
         }
         .disabled(isExporting)
         .accessibilityLabel("button_export_csv".localized)
@@ -460,53 +541,61 @@ struct ActivityShareSheet: UIViewControllerRepresentable {
 private struct ActivityFilterBar: View {
     @Binding var selectedFilter: ActivityFilter
     let summaryCounts: ActivitySummaryCounts
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         HStack(spacing: AppSpacing.xSmall) {
             ForEach(ActivityFilter.allCases) { filter in
+                let isSelected = selectedFilter == filter
+
                 Button {
-                    withAnimation(.easeInOut(duration: 0.18)) {
+                    withAnimation(AppMotion.standard) {
                         selectedFilter = filter
                     }
                 } label: {
                     VStack(spacing: 2) {
-                        Text("\(count(for: filter))")
+                        Text(summaryCounts.displayText(for: filter))
                             .font(.headline)
                             .monospacedDigit()
                         Text(filter.title)
                             .font(.caption.weight(.semibold))
                             .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                     }
-                    .foregroundStyle(selectedFilter == filter ? AppColors.onPrimary : AppColors.textSecondary)
+                    .foregroundStyle(isSelected ? AppColors.onPrimary : AppColors.textPrimary)
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: 54)
+                    // Every segment is a tappable option, so every segment gets
+                    // an edge. Only the fill says which one is on: an unpilled
+                    // label on the track reads as a static statistic.
                     .background {
-                        if selectedFilter == filter {
+                        RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                            .fill(isSelected ? AppColors.primary : AppColors.surface)
+                    }
+                    .overlay {
+                        if !isSelected {
                             RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
-                                .fill(AppColors.primary)
+                                .strokeBorder(
+                                    AppColors.border,
+                                    lineWidth: AppHairline.width(for: colorScheme)
+                                )
                         }
                     }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityAddTraits(selectedFilter == filter ? .isSelected : [])
+                .accessibilityLabel(
+                    summaryCounts.isUnknown
+                        ? filter.title
+                        : "\(filter.title), \(summaryCounts.displayText(for: filter))"
+                )
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
         .padding(AppSpacing.xSmall)
         .background(AppColors.secondaryBackground)
         .clipShape(RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
         .accessibilityElement(children: .contain)
-    }
-
-    private func count(for filter: ActivityFilter) -> Int {
-        switch filter {
-        case .all:
-            return summaryCounts.total
-        case .open:
-            return summaryCounts.open
-        case .settled:
-            return summaryCounts.settled
-        }
     }
 }
 
@@ -529,22 +618,18 @@ private struct ActivityListSection: View {
 
                     LazyVStack(spacing: 0) {
                         ForEach(Array(section.items.enumerated()), id: \.element.id) { index, obligation in
-                            let balanceItem = itemForObligation(obligation)
-                            let payRequest = makePayRequest(obligation)
-                            ActivityRowCard(
-                                obligation: obligation,
-                                item: balanceItem,
-                                onPayNow: payRequest.map { request in
-                                    { onSelectPayRequest(request) }
+                            row(for: obligation)
+                                .onAppear {
+                                    onItemVisible(obligation.id)
                                 }
-                            )
-                            .onAppear {
-                                onItemVisible(obligation.id)
-                            }
 
                             if index < section.items.count - 1 {
-                                Divider()
-                                    .padding(.leading, 72)
+                                // Inside the card's own 18pt inset, so the rule
+                                // is measured from the glyph, not from a magic
+                                // number that overshoots into the text column.
+                                AppRowSeparator(
+                                    leadingInset: AppRowSeparator.textColumnInset(rowPadding: 0)
+                                )
                             }
                         }
                     }
@@ -559,44 +644,74 @@ private struct ActivityListSection: View {
             }
 
             if isLoadingMore {
-                HStack(spacing: 10) {
+                HStack(spacing: AppSpacing.small) {
                     ProgressView()
                         .tint(.primary)
-                    Text("loading".localized)
+                    Text("loading_obligations".localized)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
+                .padding(.vertical, AppSpacing.small)
+                .accessibilityElement(children: .combine)
             }
+        }
+    }
+
+    /// Rows drill into the source detail (or the scoped money chat) exactly as
+    /// Home's do: an obligation the reader does not recognise has to be
+    /// openable from the ledger it appears in, not hunted for in Chats.
+    @ViewBuilder
+    private func row(for obligation: Obligation) -> some View {
+        let balanceItem = itemForObligation(obligation)
+        let payRequest = makePayRequest(obligation)
+        let destinationScope = HomeObligationDestinationSupport.scope(for: balanceItem)
+        let card = ActivityRowCard(
+            obligation: obligation,
+            item: balanceItem,
+            showsDisclosure: destinationScope != nil,
+            onPayNow: payRequest.map { request in
+                { onSelectPayRequest(request) }
+            }
+        )
+
+        if let scope = destinationScope {
+            NavigationLink {
+                HomeObligationDestinationSupport.destination(
+                    sourceType: balanceItem?.sourceType ?? obligation.sourceType,
+                    sourceId: balanceItem?.sourceId
+                        ?? (obligation.sourceId > 0 ? obligation.sourceId : nil),
+                    scope: scope
+                )
+            } label: {
+                card
+            }
+            .buttonStyle(HomeRowLinkButtonStyle())
+        } else {
+            card
         }
     }
 }
 
 private struct ActivityEmptyState: View {
+    @State private var showsChats = false
+
     var body: some View {
-        VStack(spacing: AppSpacing.large) {
-            Image(systemName: "clock.arrow.circlepath")
-                .font(.title.weight(.bold))
-                .foregroundStyle(AppColors.onPrimary)
-                .frame(width: 60, height: 60)
-                .background(AppColors.primary)
-                .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
-
-            Text("no_activity".localized)
-                .font(.title2.bold())
-                .foregroundStyle(.primary)
-
-            Text("no_activity_desc".localized)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 320)
-        }
+        // Activity is only ever born in a chat. Explaining the emptiness
+        // without offering the way out leaves the reader in a cul-de-sac, so
+        // the shared empty state carries its one call to action.
+        AppEmptyState(
+            systemImage: "clock.arrow.circlepath",
+            title: "no_activity".localized,
+            subtitle: "no_activity_desc".localized,
+            actionTitle: "activity_empty_go_to_chats".localized,
+            action: { showsChats = true }
+        )
         .frame(maxWidth: .infinity)
-        .padding(AppSpacing.xLarge)
         .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
-        .accessibilityElement(children: .combine)
+        .navigationDestination(isPresented: $showsChats) {
+            ChatsView()
+        }
     }
 }
 
@@ -645,6 +760,7 @@ private struct ActivityFilteredGapCard: View {
 private struct ActivityRowCard: View {
     let obligation: Obligation
     let item: MeBalanceItem?
+    var showsDisclosure: Bool = false
     let onPayNow: (() -> Void)?
     private static let fallbackAmountFormatter: NumberFormatter = {
         let formatter = NumberFormatter()
@@ -663,12 +779,13 @@ private struct ActivityRowCard: View {
             ZStack {
                 RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
                     .fill(AppColors.primary)
-                    .frame(width: 48, height: 48)
+                    .frame(width: AppIconSize.control, height: AppIconSize.control)
 
                 Image(systemName: iconName)
                     .font(.body.weight(.semibold))
                     .foregroundStyle(AppColors.onPrimary)
             }
+            .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
                 Text(presentation.title)
@@ -695,6 +812,10 @@ private struct ActivityRowCard: View {
                         .lineLimit(2)
                 }
             }
+            // One obligation is one thing to hear: title, what it is, and the
+            // amount — not five separate VoiceOver stops per row.
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(rowAccessibilityLabel(for: presentation))
 
             Spacer(minLength: AppSpacing.small)
 
@@ -705,6 +826,7 @@ private struct ActivityRowCard: View {
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
+                    .accessibilityHidden(true)
 
                 if let onPayNow {
                     Button(action: onPayNow) {
@@ -716,11 +838,39 @@ private struct ActivityRowCard: View {
                             .background(AppColors.primary, in: Capsule())
                     }
                     .buttonStyle(.plain)
+                    // "Pay Now" alone names neither the debt nor the sum it
+                    // moves — the one button here that spends money.
+                    .accessibilityLabel(
+                        "\("button_pay_now".localized), \(presentation.title), \(formatAmountString(obligation.amount))"
+                    )
                 }
+            }
+
+            if showsDisclosure {
+                Image(systemName: "chevron.forward")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(AppColors.textSecondary)
+                    .padding(.top, AppSpacing.xSmall)
+                    .accessibilityHidden(true)
             }
         }
         .padding(.vertical, AppSpacing.large)
         .contentShape(Rectangle())
+        .accessibilityElement(children: .contain)
+    }
+
+    private func rowAccessibilityLabel(for presentation: ActivityItemPresentation) -> String {
+        let parts: [String?] = [
+            presentation.title,
+            presentation.subtitle,
+            presentation.detail,
+            presentation.progress,
+            formatAmountString(obligation.amount)
+        ]
+        return parts
+            .compactMap { $0 }
+            .filter { !$0.isEmpty }
+            .joined(separator: ", ")
     }
 
     private var iconName: String {

@@ -3,7 +3,9 @@ import SwiftUI
 struct BalanceOverviewCard: View {
     let title: String
     let subtitle: String
-    let amount: String
+    /// One line per currency. Multi-currency totals stack as full-size lines
+    /// instead of being joined with " + " and then shrunk for containing a "+".
+    let amounts: [String]
     let itemCountText: String
     let icon: String
     /// While the first load is in flight (or failed with nothing to show) the card must
@@ -13,6 +15,16 @@ struct BalanceOverviewCard: View {
 
     private var placeholderRedaction: RedactionReasons {
         isPlaceholder ? .placeholder : []
+    }
+
+    /// The hero always shows a figure; an empty list of totals renders as "—"
+    /// rather than as a blank card.
+    private var displayAmounts: [String] {
+        amounts.isEmpty ? ["—"] : amounts
+    }
+
+    private var accessibilityAmount: String {
+        displayAmounts.joined(separator: ", ")
     }
 
     var body: some View {
@@ -30,14 +42,19 @@ struct BalanceOverviewCard: View {
                 }
             }
 
-            Text(amount)
-                .font(.system(size: amount.contains("+") ? amountFontSize * 0.74 : amountFontSize, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(AppColors.onPrimary)
-                .lineLimit(2)
-                .minimumScaleFactor(0.62)
-                .redacted(reason: placeholderRedaction)
-                .accessibilityLabel(isPlaceholder ? "loading".localized : amount)
+            VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+                ForEach(Array(displayAmounts.enumerated()), id: \.offset) { _, amount in
+                    Text(amount)
+                        .font(.system(size: amountFontSize, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(AppColors.onPrimary)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.62)
+                }
+            }
+            .redacted(reason: placeholderRedaction)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(isPlaceholder ? "loading".localized : accessibilityAmount)
 
             Text(subtitle)
                 .font(.body)

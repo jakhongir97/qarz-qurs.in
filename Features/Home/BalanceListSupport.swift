@@ -33,34 +33,32 @@ struct BalancePayAllScopeOption: Identifiable, Hashable {
 }
 
 enum BalanceListSupport {
-    static func summaryAmountText(
+    /// One formatted line per currency. The card stacks them at full size; joining
+    /// them into a single "A + B" string is what used to make a two-currency hero
+    /// render smaller than a one-currency one.
+    static func summaryAmountLines(
         type: BalanceType,
         totals: MeBalanceTotals,
         items: [MeBalanceItem]
-    ) -> String {
+    ) -> [String] {
         let nonZeroByCurrency = resolvedSummaryByCurrency(type: type, totals: totals, items: items)
 
         if !nonZeroByCurrency.isEmpty {
-            let sortedAmounts = nonZeroByCurrency.sorted { lhs, rhs in
-                if lhs.key == "USD" && rhs.key != "USD" { return true }
-                if lhs.key != "USD" && rhs.key == "USD" { return false }
-                return lhs.key < rhs.key
-            }
-
-            if sortedAmounts.count == 1,
-               let single = sortedAmounts.first {
-                return MoneyCodec.currencyString(fromMinorUnits: single.value, code: single.key)
-            }
-
-            return sortedAmounts
+            return nonZeroByCurrency
+                .sorted { lhs, rhs in
+                    if lhs.key == "USD" && rhs.key != "USD" { return true }
+                    if lhs.key != "USD" && rhs.key == "USD" { return false }
+                    return lhs.key < rhs.key
+                }
                 .map { MoneyCodec.currencyString(fromMinorUnits: $0.value, code: $0.key) }
-                .joined(separator: " + ")
         }
 
-        return MoneyCodec.currencyString(
-            fromMinorUnits: summaryAmount(type: type, totals: totals),
-            code: summaryCurrencyCode(totals: totals)
-        )
+        return [
+            MoneyCodec.currencyString(
+                fromMinorUnits: summaryAmount(type: type, totals: totals),
+                code: summaryCurrencyCode(totals: totals)
+            )
+        ]
     }
 
     static func payAllScopeOptions(

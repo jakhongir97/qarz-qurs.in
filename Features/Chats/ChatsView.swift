@@ -38,8 +38,11 @@ struct ChatsView: View {
         }
     }
 
+    // One recency-ordered list. Concatenating pairs then groups buried every
+    // group under every direct chat regardless of activity; the avatar badge
+    // already says which kind a row is, so type must not drive order.
     private var conversationItems: [ChatsConversationRowItem] {
-        pairItems + groupItems
+        (pairItems + groupItems).sorted(by: ChatsListSupport.isMoreRecent)
     }
 
     @MainActor
@@ -75,22 +78,25 @@ struct ChatsView: View {
                         )
                     }
 
+                    // The section covers pairs AND groups, so every state word
+                    // is scope-neutral ("chats"), and the onboarding hint lives
+                    // only in the empty card — never above a populated list.
                     ChatsConversationSection(
                         title: "money_chats_title".localized,
-                        subtitle: "start_chat_hint".localized,
-                        loadingTitle: "loading_direct_chats".localized,
-                        emptyTitle: "no_direct_chats".localized,
-                        emptySubtitle: "start_chat_desc".localized,
+                        loadingTitle: "loading_chats".localized,
+                        emptyTitle: "no_chats_yet".localized,
+                        emptySubtitle: "chats_empty_desc".localized,
                         emptyButtonTitle: "start_chat_button".localized,
+                        emptySecondaryButtonTitle: "create_group_button".localized,
                         items: conversationItems,
                         isLoading: pairsViewModel.isLoading || groupsViewModel.isLoading,
                         hasLoadError: !chatErrorMessages.isEmpty,
                         onRetry: { Task { await refreshAllChats() } },
-                        emptyAction: presentContacts
+                        emptyAction: presentContacts,
+                        emptySecondaryAction: presentCreateGroup
                     )
                 }
-                .padding(.horizontal, AppSpacing.xLarge)
-                .padding(.top, AppSpacing.small)
+                .appScreenGutter(top: true)
                 .padding(.bottom, AppSpacing.xxLarge)
             }
         }
@@ -254,10 +260,25 @@ struct ChatsView: View {
             }
             isLoadingChats = false
             lastChatsLoadFinishedAt = Date()
+            publishUnsettledChatCount()
 
             nextTargets = queuedReloadTargets
             nextForceRefresh = queuedForceRefresh
         } while !nextTargets.isEmpty
+    }
+
+    /// The Chats tab badge is the only shell-level cue that a conversation is
+    /// waiting on the user, so every completed load republishes the count.
+    @MainActor
+    private func publishUnsettledChatCount() {
+        appState.setUnsettledChatCount(
+            ChatsListSupport.unsettledChatCount(
+                pairs: pairsViewModel.pairs,
+                groups: groupsViewModel.groups,
+                pairBalances: pairsViewModel.balanceByPairId,
+                groupBalances: groupsViewModel.balanceByGroupId
+            )
+        )
     }
 
     @MainActor

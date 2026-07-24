@@ -15,7 +15,10 @@ struct CreateExpenseDraftField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                Text(title.replacingOccurrences(of: "UZS", with: currencyCode))
+                // The caller composes the currency into the title through a
+                // format string; substituting inside a translation would break
+                // the moment a translator drops the literal code.
+                Text(title)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(palette.textSecondary)
                 if showCurrency {
@@ -64,26 +67,24 @@ struct CreateExpenseCurrencyPicker: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(palette.textSecondary)
 
-            Group {
-                if options.count <= 3 {
-                    Picker("label_currency".localized, selection: $selection) {
-                        ForEach(options, id: \.self) { code in
-                            Text(code).tag(code)
-                        }
+            // The control sits flat under its caption: a gray pill around a gray
+            // segmented control inside a white card is three nested surfaces,
+            // and the extra chrome only shrinks the segments' hit area.
+            if options.count <= 3 {
+                Picker("label_currency".localized, selection: $selection) {
+                    ForEach(options, id: \.self) { code in
+                        Text(code).tag(code)
                     }
-                    .pickerStyle(.segmented)
-                } else {
-                    Picker("label_currency".localized, selection: $selection) {
-                        ForEach(options, id: \.self) { code in
-                            Text(code).tag(code)
-                        }
-                    }
-                    .pickerStyle(.menu)
                 }
+                .pickerStyle(.segmented)
+            } else {
+                Picker("label_currency".localized, selection: $selection) {
+                    ForEach(options, id: \.self) { code in
+                        Text(code).tag(code)
+                    }
+                }
+                .pickerStyle(.menu)
             }
-            .padding(4)
-            .background(palette.surfaceAlt)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
     }
 }
@@ -104,9 +105,6 @@ struct CreateExpenseSplitPicker: View {
                 }
             }
             .pickerStyle(.segmented)
-            .padding(4)
-            .background(palette.surfaceAlt)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
     }
 }

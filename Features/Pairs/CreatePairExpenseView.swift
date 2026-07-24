@@ -74,7 +74,7 @@ struct CreatePairExpenseView: View {
                                 .pickerStyle(.segmented)
                                 .padding(4)
                                 .background(palette.surfaceAlt)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
                             }
 
                             if let equalShareText {
@@ -94,7 +94,7 @@ struct CreatePairExpenseView: View {
                                         currencyPicker
                                             .padding(4)
                                             .background(palette.surfaceAlt)
-                                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                            .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
                                     }
 
                                     pairDraftField(
@@ -183,7 +183,7 @@ struct CreatePairExpenseView: View {
                             AppErrorBanner(message: error)
                         }
                     }
-                    .padding(.horizontal, AppSpacing.large)
+                    .padding(.horizontal, AppSpacing.screenGutter)
                     .padding(.top, AppSpacing.medium)
                     .padding(.bottom, AppSpacing.xxLarge)
                 }
@@ -202,7 +202,7 @@ struct CreatePairExpenseView: View {
 
                     submitButton
                 }
-                .padding(.horizontal, AppSpacing.large)
+                .padding(.horizontal, AppSpacing.screenGutter)
                 .padding(.vertical, AppSpacing.small)
                 .background(AppColors.background)
             }

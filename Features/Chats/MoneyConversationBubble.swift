@@ -27,6 +27,10 @@ struct MoneyChatInteractiveBubble<Request, ItemID>: View {
             MoneyChatBubble(presentation: presentation)
         }
         .buttonStyle(.plain)
+        // The card is a plain-styled Button, so VoiceOver otherwise reads the
+        // concatenated content and stops — never revealing that the finalize
+        // and pay actions live one activation away.
+        .accessibilityHint("chat_item_details_hint".localized)
     }
 }
 
@@ -39,6 +43,7 @@ struct MoneyChatNavigationBubble<Destination: View>: View {
             MoneyChatBubble(presentation: presentation)
         }
         .buttonStyle(.plain)
+        .accessibilityHint("chat_item_details_hint".localized)
     }
 }
 
@@ -59,6 +64,9 @@ struct MoneyChatBubble: View {
     let compactParticipantTags: [MoneyChatParticipantTag]
     let timestamp: String?
     let isOutgoing: Bool
+    /// Non-nil only when this card is still payable; the card then carries a
+    /// visible settle affordance instead of looking like inert content.
+    let payTitle: String?
 
     private var resolvedStyle: MoneyChatBubbleResolvedStyle {
         MoneyChatBubbleSupport.resolvedStyle(
@@ -99,7 +107,8 @@ struct MoneyChatBubble: View {
         participantTags: [MoneyChatParticipantTag] = [],
         compactParticipantTags: [MoneyChatParticipantTag] = [],
         timestamp: String?,
-        isOutgoing: Bool
+        isOutgoing: Bool,
+        payTitle: String? = nil
     ) {
         self.senderLabel = senderLabel
         self.avatarText = avatarText
@@ -115,6 +124,7 @@ struct MoneyChatBubble: View {
         self.compactParticipantTags = compactParticipantTags
         self.timestamp = timestamp
         self.isOutgoing = isOutgoing
+        self.payTitle = payTitle
     }
 
     init(presentation: MoneyChatItemPresentation) {
@@ -131,7 +141,8 @@ struct MoneyChatBubble: View {
             cardStatus: presentation.cardStatus,
             participantTags: presentation.participantTags,
             timestamp: presentation.timestamp,
-            isOutgoing: presentation.isOutgoing
+            isOutgoing: presentation.isOutgoing,
+            payTitle: presentation.canPay ? presentation.payTitle : nil
         )
     }
 
@@ -158,7 +169,8 @@ struct MoneyChatBubble: View {
                 compactParticipantLayout: compactParticipantLayout,
                 timestamp: timestamp,
                 isOutgoing: isOutgoing,
-                colors: bubbleColors
+                colors: bubbleColors,
+                payTitle: payTitle
             )
             .frame(
                 maxWidth: MoneyChatBubbleSupport.bubbleMaxWidth(

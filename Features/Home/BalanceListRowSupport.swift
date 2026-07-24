@@ -42,6 +42,9 @@ struct BalanceListRowPresentation: Equatable {
     let amountText: String
     let currencyCode: String
     let directionText: String
+    /// People-first direction wording for VoiceOver ("You are owed" / "You owe"),
+    /// the same pair the Home hero and recent-activity rows announce.
+    let directionAccessibilityTitle: String
     let directionIconName: String
     let sourceBadge: String?
     let scopeBadge: String?
@@ -90,6 +93,9 @@ enum BalanceListRowSupport {
             amountText: amountText,
             currencyCode: currencyCode,
             directionText: directionText(for: type),
+            directionAccessibilityTitle: type == .receive
+                ? "home_balance_receivable".localized
+                : "home_balance_payable".localized,
             directionIconName: type == .receive ? "arrow.down.left" : "arrow.up.right",
             sourceBadge: item.quickPayResolvedSourceType?.title,
             scopeBadge: scopeBadge(for: item),
@@ -327,7 +333,11 @@ enum BalanceListRowSupport {
             .lowercased() else {
             return false
         }
-        return normalized.contains("draft") || normalized.contains("qoralama")
+        // Russian ships as a first-class locale: without "черновик" a backend-titled
+        // draft reads to a Russian user as an open, payable obligation.
+        return normalized.contains("draft")
+            || normalized.contains("qoralama")
+            || normalized.contains("черновик")
     }
 
     private static func nonEmpty(_ value: String?) -> String? {

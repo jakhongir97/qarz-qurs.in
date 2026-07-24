@@ -40,12 +40,17 @@ struct ProfileAccountSection: View {
                         .foregroundStyle(AppColors.onPrimary.opacity(0.68))
                 }
 
-                Text("\(presentation.roleText) • \(presentation.statusText)")
-                    .font(.caption.bold())
-                    .foregroundStyle(AppColors.primary)
-                    .padding(.horizontal, AppSpacing.medium)
-                    .padding(.vertical, AppSpacing.small)
-                    .background(AppColors.onPrimary, in: Capsule())
+                // The one inverse hero surface carries name and phone; the pill
+                // appears only when the account has something the user needs
+                // to know (elevated role, non-active status).
+                if let metadataText = presentation.metadataText {
+                    Text(metadataText)
+                        .font(.caption.bold())
+                        .foregroundStyle(AppColors.primary)
+                        .padding(.horizontal, AppSpacing.medium)
+                        .padding(.vertical, AppSpacing.small)
+                        .background(AppColors.onPrimary, in: Capsule())
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(AppSpacing.xLarge)
@@ -90,8 +95,7 @@ struct ProfileAppearanceSection: View {
             }
             .padding(.vertical, AppSpacing.large)
 
-            Divider()
-                .padding(.leading, 56)
+            AppRowSeparator(leadingInset: ProfileRowMetrics.separatorInset)
 
             HStack(spacing: AppSpacing.medium) {
                 SettingsLabelRow(
@@ -166,13 +170,22 @@ struct ProfileSecuritySection: View {
         var error: NSError?
         return LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: &error)
     }
+    /// The policy is `deviceOwnerAuthentication`, so the row must name whatever
+    /// this device actually has. A Touch ID phone offered a "Face ID" switch
+    /// reads as a bug and stops people enabling protection at all.
+    var resolveBiometryType: () -> LABiometryType = {
+        let context = LAContext()
+        _ = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
+        return context.biometryType
+    }
     @State private var isLockAvailable = true
+    @State private var biometryType: LABiometryType = .faceID
 
     var body: some View {
         Toggle(isOn: gatedFaceID) {
             SettingsLabelRow(
-                icon: "faceid",
-                title: "pref_face_id".localized,
+                icon: lockIcon,
+                title: lockTitle,
                 subtitle: isLockAvailable
                     ? "subtitle_face_id".localized
                     : "subtitle_face_id_unavailable".localized
@@ -181,6 +194,22 @@ struct ProfileSecuritySection: View {
         .disabled(!isLockAvailable)
         .padding(.vertical, AppSpacing.large)
         .onAppear(perform: refreshLockAvailability)
+    }
+
+    private var lockTitle: String {
+        switch biometryType {
+        case .faceID: return "pref_face_id".localized
+        case .touchID: return "pref_touch_id".localized
+        default: return "pref_app_lock".localized
+        }
+    }
+
+    private var lockIcon: String {
+        switch biometryType {
+        case .faceID: return "faceid"
+        case .touchID: return "touchid"
+        default: return "lock.fill"
+        }
     }
 
     /// Never commit the lock on a device that cannot evaluate
@@ -201,6 +230,7 @@ struct ProfileSecuritySection: View {
 
     private func refreshLockAvailability() {
         isLockAvailable = checkLockAvailability()
+        biometryType = resolveBiometryType()
         // The stored preference defaults to on; if this device can't
         // authenticate (no passcode set), force it off so the next launch
         // doesn't lock the user out of the whole app.
@@ -301,6 +331,18 @@ struct ProfileVersionSection: View {
     }
 }
 
+/// Every settings row shares one glyph column, so their separators share one
+/// inset instead of a per-file literal.
+enum ProfileRowMetrics {
+    static let glyphSize: CGFloat = 42
+
+    static let separatorInset = AppRowSeparator.textColumnInset(
+        rowPadding: 0,
+        glyphSize: ProfileRowMetrics.glyphSize,
+        gap: AppSpacing.medium
+    )
+}
+
 private struct SettingsLabelRow: View {
     let icon: String
     let title: String
@@ -311,7 +353,7 @@ private struct SettingsLabelRow: View {
             Image(systemName: icon)
                 .font(.body.weight(.semibold))
                 .foregroundStyle(AppColors.primary)
-                .frame(width: 42, height: 42)
+                .frame(width: ProfileRowMetrics.glyphSize, height: ProfileRowMetrics.glyphSize)
                 .background(AppColors.secondaryBackground)
                 .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
                 .accessibilityHidden(true)

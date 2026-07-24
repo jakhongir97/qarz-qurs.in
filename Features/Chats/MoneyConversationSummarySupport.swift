@@ -5,21 +5,13 @@ struct MoneyChatDetail {
     let tone: MoneyChatDetailTone
 }
 
-enum MoneyChatDetailTone {
+/// Direction of the detail line. It drives weight and ink in the bubble — the
+/// old `color` ramp was never read and masked the fact that owing and being
+/// owed rendered identically.
+enum MoneyChatDetailTone: Equatable {
     case positive
     case negative
     case neutral
-
-    var color: Color {
-        switch self {
-        case .positive:
-            return AppColors.success
-        case .negative:
-            return AppColors.error
-        case .neutral:
-            return .secondary
-        }
-    }
 }
 
 struct ChatSummaryItem: Identifiable {
@@ -130,11 +122,13 @@ enum ChatItemSummarySupport {
         return nextState
     }
 
+    /// One transition, not two. The action itself clears `selectedSummary`,
+    /// which dismisses this sheet and hands off to PayFlow through the sheet's
+    /// own `onDismiss`; the old `dismiss()` + 0.05s requeue raced that handoff
+    /// and read on screen as a glitchy sheet swap.
     static func performPay(
         from state: ChatItemSummaryState,
-        dismiss: () -> Void,
-        schedule: (@escaping () -> Void) -> Void,
-        action: @escaping () -> Void
+        action: () -> Void
     ) -> ChatItemSummaryState? {
         guard !state.hasTriggeredPay else {
             return nil
@@ -144,13 +138,8 @@ enum ChatItemSummarySupport {
         nextState.hasTriggeredPay = true
         nextState.canPay = false
 
-        dismiss()
-        schedule(action)
+        action()
         return nextState
-    }
-
-    static func schedulePayAction(_ action: @escaping () -> Void) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: action)
     }
 
     private static func canFinalize(

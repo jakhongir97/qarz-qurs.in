@@ -65,14 +65,14 @@ struct MoneyChatScreenScaffold<Trailing: View, Context: View, Content: View, Bot
                 GeometryReader { viewport in
                     ScrollViewReader { scrollProxy in
                         ScrollView(showsIndicators: false) {
-                            VStack(spacing: 18) {
+                            VStack(spacing: AppSpacing.large) {
                                 contextCard
-                                    .padding(.horizontal, 20)
+                                    .appScreenGutter()
                                     .padding(.top, 2)
 
                                 content
-                                    .padding(.horizontal, 20)
-                                    .padding(.bottom, 20)
+                                    .appScreenGutter()
+                                    .padding(.bottom, AppSpacing.screenGutter)
 
                                 Color.clear
                                     .frame(height: 1)
@@ -169,8 +169,8 @@ struct MoneyChatScreenScaffold<Trailing: View, Context: View, Content: View, Bot
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .padding(.trailing, 20)
-        .padding(.bottom, 16)
+        .padding(.trailing, AppSpacing.screenGutter)
+        .padding(.bottom, AppSpacing.large)
         .accessibilityLabel("chat_jump_to_latest".localized)
     }
 }
@@ -193,7 +193,7 @@ private struct MoneyChatLoadingSkeleton: View {
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        VStack(spacing: 18) {
+        VStack(spacing: AppSpacing.large) {
             RoundedRectangle(cornerRadius: AppRadius.xLarge, style: .continuous)
                 .fill(AppColors.primary.opacity(0.88))
                 .frame(height: 180)
@@ -217,7 +217,7 @@ private struct MoneyChatLoadingSkeleton: View {
                 }
             }
         }
-        .padding(.horizontal, 20)
+        .appScreenGutter()
         .padding(.top, 2)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .redacted(reason: .placeholder)

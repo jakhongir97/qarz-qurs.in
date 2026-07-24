@@ -60,6 +60,9 @@ class BundlesViewModel: ObservableObject {
 
     func finalizeBundle(bundleId: Int) async -> Bool {
         isLoading = true
+        // Every request clears the previous diagnosis, otherwise a stale error
+        // from one screen greets the user on the next one.
+        errorMessage = nil
         do {
             try await apiClient.requestVoid(.finalizeBundle(groupId: groupId, bundleId: bundleId), method: "POST")
             await fetchBundleDetails(bundleId: bundleId)
@@ -108,6 +111,7 @@ class BundlesViewModel: ObservableObject {
 
     func fetchBundleObligations(bundleId: Int) async {
         isLoading = true
+        errorMessage = nil
         do {
             let response: APIResponse<[ObligationSnapshot]> = try await apiClient.request(.bundleObligations(groupId: groupId, bundleId: bundleId))
             self.bundleObligations = response.data

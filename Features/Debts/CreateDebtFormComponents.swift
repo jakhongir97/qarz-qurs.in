@@ -5,55 +5,122 @@ struct CreateDebtDraftField: View {
     let title: String
     let placeholder: String
     @Binding var text: String
-    let currencyCode: String
     let palette: ChatPalette
     var keyboard: UIKeyboardType = .default
-    var showCurrency: Bool = false
     var focusedField: FocusState<CreateDebtView.FocusField?>.Binding
-    var isTitleField: Bool = false
+    let focusValue: CreateDebtView.FocusField
+    var submitLabel: SubmitLabel = .return
+    var onSubmit: (() -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Text(title.replacingOccurrences(of: "UZS", with: currencyCode))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(palette.textSecondary)
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(palette.textSecondary)
 
-                if showCurrency {
-                    CreateDebtCurrencyBadge(currencyCode: currencyCode, palette: palette)
+            TextField(
+                "",
+                text: $text,
+                prompt: Text(placeholder).foregroundColor(palette.textSecondary)
+            )
+                .modifier(
+                    CreateDebtFieldChrome(
+                        palette: palette,
+                        keyboard: keyboard,
+                        isAmount: false
+                    )
+                )
+                .focused(focusedField, equals: focusValue)
+                .submitLabel(submitLabel)
+                .onSubmit { onSubmit?() }
+                // A caption above a field is not a name VoiceOver can read, so
+                // the visible label is attached to the control itself.
+                .accessibilityLabel(title)
+        }
+    }
+}
+
+/// The screen's one dominant money surface. It survives both split modes: the
+/// borrower types the total in equal split and reads the computed total in
+/// custom split, so the form never loses its financial hero.
+struct CreateDebtAmountHero: View {
+    let title: String
+    @Binding var text: String
+    let currencyCode: String
+    let palette: ChatPalette
+    let isEditable: Bool
+    let readOnlyValue: String
+    var focusedField: FocusState<CreateDebtView.FocusField?>.Binding
+
+    private var currencyUnit: String {
+        MoneyCodec.currencySymbol(for: currencyCode)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(palette.textSecondary)
+
+            HStack(alignment: .firstTextBaseline, spacing: AppSpacing.small) {
+                Group {
+                    if isEditable {
+                        TextField(
+                            "",
+                            text: $text,
+                            prompt: Text("0").foregroundColor(AppColors.onPrimary.opacity(0.62))
+                        )
+                        .focused(focusedField, equals: .amount)
+                        .accessibilityLabel(title)
+                    } else {
+                        Text(readOnlyValue)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityLabel(title)
+                            .accessibilityValue("\(readOnlyValue) \(currencyUnit)")
+                    }
+                }
+                .font(.system(.largeTitle, design: .rounded, weight: .bold))
+                .monospacedDigit()
+                .foregroundStyle(AppColors.onPrimary)
+
+                // One currency word, the same one the totals use — no chip, no
+                // parenthetical in the label.
+                Text(currencyUnit)
+                    .font(.headline.weight(.semibold))
+                    .foregroundStyle(AppColors.onPrimary.opacity(0.72))
+                    .accessibilityHidden(true)
+            }
+            .modifier(
+                CreateDebtFieldChrome(
+                    palette: palette,
+                    keyboard: .decimalPad,
+                    isAmount: true
+                )
+            )
+            // Six- and seven-digit soʻm sums are unreadable ungrouped; group
+            // them while typing, exactly as the pay flow does.
+            .onChange(of: text) { newValue in
+                guard isEditable else { return }
+                let grouped = PayFlowAmountFormatting.grouped(newValue)
+                if grouped != newValue {
+                    text = grouped
                 }
             }
-
-            if isTitleField {
-                TextField(
-                    "",
-                    text: $text,
-                    prompt: Text(placeholder).foregroundColor(palette.textSecondary)
-                )
-                    .modifier(
-                        CreateDebtFieldChrome(
-                            palette: palette,
-                            keyboard: keyboard,
-                            isAmount: false
-                        )
-                    )
-                    .focused(focusedField, equals: .title)
-            } else {
-                TextField(
-                    "",
-                    text: $text,
-                    prompt: Text(placeholder).foregroundColor(
-                        showCurrency ? AppColors.onPrimary.opacity(0.62) : palette.textSecondary
-                    )
-                )
-                    .modifier(
-                        CreateDebtFieldChrome(
-                            palette: palette,
-                            keyboard: keyboard,
-                            isAmount: showCurrency
-                        )
-                    )
+            .onAppear {
+                text = PayFlowAmountFormatting.grouped(text)
             }
+        }
+    }
+}
+
+/// Plain-language reading of the settlement modes. "Collect Only" and "Repay
+/// Exact" are backend vocabulary; nobody can predict what either does to their
+/// money from the label alone, so the choice always carries its consequence.
+enum CreateDebtModeCopy {
+    static func explanation(for mode: DebtMode) -> String {
+        switch mode {
+        case .collectOnly: return "debt_mode_collect_only_desc".localized
+        case .repayExact: return "debt_mode_repay_exact_desc".localized
         }
     }
 }
@@ -75,9 +142,12 @@ struct CreateDebtModePicker: View {
                 }
             }
             .pickerStyle(.segmented)
-            .padding(4)
-            .background(palette.surfaceAlt)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+            Text(CreateDebtModeCopy.explanation(for: selection))
+                .font(.footnote)
+                .foregroundStyle(palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .animation(AppMotion.standard, value: selection)
         }
     }
 }
@@ -99,9 +169,6 @@ struct CreateDebtSplitPicker: View {
                 }
             }
             .pickerStyle(.segmented)
-            .padding(4)
-            .background(palette.surfaceAlt)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
     }
 }
@@ -117,41 +184,22 @@ struct CreateDebtCurrencyPicker: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(palette.textSecondary)
 
-            Group {
-                if options.count <= 3 {
-                    Picker("label_currency".localized, selection: $selection) {
-                        ForEach(options, id: \.self) { code in
-                            Text(code).tag(code)
-                        }
+            if options.count <= 3 {
+                Picker("label_currency".localized, selection: $selection) {
+                    ForEach(options, id: \.self) { code in
+                        Text(code).tag(code)
                     }
-                    .pickerStyle(.segmented)
-                } else {
-                    Picker("label_currency".localized, selection: $selection) {
-                        ForEach(options, id: \.self) { code in
-                            Text(code).tag(code)
-                        }
-                    }
-                    .pickerStyle(.menu)
                 }
+                .pickerStyle(.segmented)
+            } else {
+                Picker("label_currency".localized, selection: $selection) {
+                    ForEach(options, id: \.self) { code in
+                        Text(code).tag(code)
+                    }
+                }
+                .pickerStyle(.menu)
             }
-            .padding(4)
-            .background(palette.surfaceAlt)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
-    }
-}
-
-struct CreateDebtCurrencyBadge: View {
-    let currencyCode: String
-    let palette: ChatPalette
-
-    var body: some View {
-        Text(currencyCode)
-            .font(.system(.caption, design: .rounded, weight: .bold))
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(palette.surfaceAlt)
-            .clipShape(Capsule())
     }
 }
 
@@ -159,6 +207,7 @@ struct CreateDebtFieldChrome: ViewModifier {
     let palette: ChatPalette
     let keyboard: UIKeyboardType
     let isAmount: Bool
+    @Environment(\.colorScheme) private var colorScheme
 
     func body(content: Content) -> some View {
         content
@@ -173,7 +222,10 @@ struct CreateDebtFieldChrome: ViewModifier {
             .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
-                    .stroke(isAmount ? AppColors.primary : palette.border, lineWidth: 0.75)
+                    .stroke(
+                        isAmount ? AppColors.primary : palette.border,
+                        lineWidth: AppHairline.width(for: colorScheme)
+                    )
             )
             .keyboardType(keyboard)
     }

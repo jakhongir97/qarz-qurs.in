@@ -8,17 +8,13 @@ struct GroupDetailContent: View {
     let errorMessage: String?
     let groupViewModel: GroupDetailViewModel
     var onRetry: (() -> Void)? = nil
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-
         VStack(spacing: AppSpacing.xxLarge) {
-            GroupProfileHeaderCard(snapshot: snapshot)
-
-            if isRefreshing {
-                GroupProfileRefreshCard(message: "group_profile_refreshing".localized)
-            }
+            // The refresh indicator rides on the hero instead of being a card
+            // in the flow: a passive status must never push the rows the user
+            // is reading down and then snap them back.
+            GroupProfileHeaderCard(snapshot: snapshot, isRefreshing: isRefreshing)
 
             if let errorMessage, !errorMessage.isEmpty {
                 // One error grammar app-wide: message in primary ink, colour on
@@ -32,88 +28,87 @@ struct GroupDetailContent: View {
                 // card; a "0 people" subtitle would state the same fact twice.
                 subtitle: members.isEmpty
                     ? nil
-                    : String(format: "subtitle_members_count".localized, snapshot.memberCount)
+                    : GroupCountCopy.membersInGroup(snapshot.memberCount)
             )
 
-            if members.isEmpty {
-                // Inviting people is the single most important next step for a
-                // fresh group, so the empty card carries the action itself.
-                VStack(spacing: AppSpacing.small) {
-                    Image(systemName: "person.3")
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(palette.textSecondary)
-                        .accessibilityHidden(true)
-                    Text("label_no_members_yet".localized)
-                        .font(.headline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                    Text("subtitle_no_members_yet".localized)
-                        .font(.footnote)
-                        .foregroundStyle(palette.textSecondary)
-                        .multilineTextAlignment(.center)
+            LazyVStack(spacing: 0) {
+                // Adding people is the reason this screen gets opened, so the
+                // action lives here permanently instead of only inside the
+                // empty branch or behind the chat's ellipsis menu.
+                if !snapshot.isArchived {
+                    NavigationLink(
+                        destination: AddMembersView(groupId: groupId, groupViewModel: groupViewModel)
+                    ) {
+                        GroupProfileAddMembersRow()
+                    }
+                    .buttonStyle(.plain)
 
-                    if !snapshot.isArchived {
-                        NavigationLink(
-                            destination: AddMembersView(groupId: groupId, groupViewModel: groupViewModel)
-                        ) {
-                            Label("button_invite_members".localized, systemImage: "person.badge.plus")
-                                .font(.subheadline.weight(.bold))
-                        }
-                        .buttonStyle(.appPrimary())
-                        .padding(.top, AppSpacing.xSmall)
+                    if !members.isEmpty {
+                        AppRowSeparator(
+                            leadingInset: AppRowSeparator.textColumnInset(glyphSize: AppIconSize.medium)
+                        )
                     }
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, AppSpacing.large)
-                .padding(.vertical, AppSpacing.xLarge)
-                .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
-            } else {
-                LazyVStack(spacing: 0) {
+
+                if members.isEmpty {
+                    AppEmptyState(
+                        systemImage: "person.3",
+                        title: "label_no_members_yet".localized,
+                        subtitle: "subtitle_no_members_yet".localized
+                    )
+                } else {
                     ForEach(Array(members.enumerated()), id: \.element.id) { index, member in
                         GroupProfileMemberRow(member: member)
 
                         if index < members.count - 1 {
-                            Divider()
-                                .padding(.leading, 64)
-                                .padding(.trailing, AppSpacing.medium)
+                            AppRowSeparator(
+                                leadingInset: AppRowSeparator.textColumnInset(glyphSize: AppIconSize.medium)
+                            )
                         }
                     }
                 }
-                .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
             }
+            .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
         }
-        .padding(.horizontal, AppSpacing.large)
-        .padding(.top, AppSpacing.medium)
+        .appScreenGutter(top: true)
         .padding(.bottom, AppSpacing.xxLarge)
     }
 
 }
 
-/// Refresh-in-flight notice. Failures render through `AppErrorBanner`, so this
-/// carries the progress case only.
-private struct GroupProfileRefreshCard: View {
-    let message: String
-
+/// Persistent entry into the member picker, shaped like a member row so the
+/// card reads as one list.
+private struct GroupProfileAddMembersRow: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        HStack(alignment: .center, spacing: AppSpacing.small) {
-            ProgressView()
-                .tint(AppColors.primary)
+        HStack(spacing: AppSpacing.medium) {
+            ZStack {
+                Circle()
+                    .fill(palette.surfaceAlt)
+                    .frame(width: AppIconSize.medium, height: AppIconSize.medium)
+                Image(systemName: "person.badge.plus")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(AppColors.primary)
+            }
+            .accessibilityHidden(true)
 
-            Text(message)
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(.primary)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            Text("button_invite_members".localized)
+                .font(.headline.weight(.semibold))
+                .foregroundStyle(AppColors.primary)
+
+            Spacer(minLength: AppSpacing.small)
+
+            Image(systemName: "chevron.right")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(palette.textSecondary)
+                .accessibilityHidden(true)
         }
-        .padding(AppSpacing.medium)
-        .appSurface(
-            cornerRadius: AppRadius.medium,
-            shadow: .none,
-            fill: palette.surfaceAlt,
-            border: palette.border
-        )
+        .padding(.horizontal, AppSpacing.medium)
+        .padding(.vertical, AppSpacing.medium)
+        .contentShape(Rectangle())
     }
 }
 
@@ -144,8 +139,7 @@ struct GroupDetailLoadingSkeleton: View {
                 }
             }
         }
-        .padding(.horizontal, AppSpacing.large)
-        .padding(.top, AppSpacing.medium)
+        .appScreenGutter(top: true)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .opacity(isDimmed ? 0.6 : 1)
         .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: isDimmed)
@@ -157,6 +151,7 @@ struct GroupDetailLoadingSkeleton: View {
 
 private struct GroupProfileHeaderCard: View {
     let snapshot: GroupProfileSnapshot
+    var isRefreshing: Bool = false
 
     var body: some View {
         // The one dominant inverse financial surface of the screen — same
@@ -197,15 +192,21 @@ private struct GroupProfileHeaderCard: View {
                 Spacer(minLength: AppSpacing.small)
             }
 
-            Text(snapshot.description)
-                .font(.footnote)
-                .foregroundStyle(AppColors.onPrimary.opacity(0.72))
-                .fixedSize(horizontal: false, vertical: true)
+            if let description = snapshot.description {
+                Text(description)
+                    .font(.footnote)
+                    .foregroundStyle(AppColors.onPrimary.opacity(0.72))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             VStack(alignment: .leading, spacing: 4) {
-                Text("label_your_net_position".localized)
+                // Direction in words above the figure: a hyphen-minus is the
+                // easiest cue on the screen to miss, and owe vs. owed is the
+                // single most important fact in a debt ledger.
+                Text(snapshot.netDirectionText)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(AppColors.onPrimary.opacity(0.72))
+                    .fixedSize(horizontal: false, vertical: true)
 
                 Text(snapshot.netText)
                     .font(.system(.largeTitle, design: .rounded, weight: .bold))
@@ -230,7 +231,9 @@ private struct GroupProfileHeaderCard: View {
                 }
             }
 
-            Text("\(snapshot.expenseCount) \("label_expenses".localized.lowercased())  ·  \(snapshot.openDebtsCount) \("label_open_debts".localized.lowercased())  ·  \(snapshot.bundleCount) \("label_bundles".localized.lowercased())")
+            // Plural-aware counts: lowercasing a standalone noun produced
+            // "1 expenses" in English and the wrong case in Russian.
+            Text("\(GroupCountCopy.expenses(snapshot.expenseCount))  ·  \(GroupCountCopy.openDebts(snapshot.openDebtsCount))  ·  \(GroupCountCopy.bundles(snapshot.bundleCount))")
                 .font(.subheadline)
                 .foregroundStyle(AppColors.onPrimary.opacity(0.78))
                 .fixedSize(horizontal: false, vertical: true)
@@ -242,6 +245,14 @@ private struct GroupProfileHeaderCard: View {
             fill: AppColors.primary,
             border: AppColors.primary
         )
+        .overlay(alignment: .topTrailing) {
+            if isRefreshing {
+                ProgressView()
+                    .tint(AppColors.onPrimary)
+                    .padding(AppSpacing.medium)
+                    .accessibilityLabel("group_profile_refreshing".localized)
+            }
+        }
         .accessibilityElement(children: .combine)
     }
 }
@@ -288,12 +299,19 @@ private struct GroupProfileMemberRow: View {
 
             Spacer(minLength: 8)
 
-            Text(presentation.statusText)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(palette.textSecondary)
+            // Status appears only when it is exceptional. Repeating "Active"
+            // on every row adds weight without adding information — and the
+            // hero already uses that word for the group's own state.
+            if let statusText = presentation.statusText {
+                Text(statusText)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(palette.textSecondary)
+            }
         }
         .padding(.horizontal, AppSpacing.medium)
         .padding(.vertical, AppSpacing.medium)
+        // People who left are kept for history but must not read as present.
+        .opacity(presentation.isDeparted ? 0.5 : 1)
         .contentShape(Rectangle())
     }
 }

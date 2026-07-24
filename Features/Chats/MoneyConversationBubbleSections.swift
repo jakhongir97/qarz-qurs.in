@@ -13,16 +13,19 @@ struct MoneyChatBubbleColors {
         palette.border
     }
 
+    // Bubble ink rides the app-wide warm ramp. Hand-rolled white-opacity steps
+    // made chat type read cool-gray next to every other screen and had to be
+    // re-tuned by hand each time the palette moved.
     var contentPrimary: Color {
-        colorScheme == .dark ? Color.white.opacity(0.95) : .primary
+        AppColors.textPrimary
     }
 
     var contentSecondary: Color {
-        colorScheme == .dark ? Color.white.opacity(0.84) : Color.primary.opacity(0.72)
+        AppColors.textSecondary
     }
 
     var contentTertiary: Color {
-        colorScheme == .dark ? Color.white.opacity(0.72) : .secondary
+        AppColors.textSecondary.opacity(0.82)
     }
 
     var amount: Color {
@@ -32,31 +35,6 @@ struct MoneyChatBubbleColors {
     var amountFont: Font {
         .system(style.usesQuietAmount ? .title3 : .title2, design: .rounded, weight: .semibold)
     }
-
-    var chipText: Color {
-        colorScheme == .dark ? Color.white.opacity(0.95) : .primary
-    }
-
-    func accent(for tone: MoneyChatBubbleTone) -> Color {
-        switch tone {
-        case .expense:
-            return AppColors.warning
-        case .debt:
-            return AppColors.primary
-        case .bundle:
-            return AppColors.success
-        case .draft:
-            return AppColors.warning
-        case .settled:
-            return AppColors.success
-        case .closed:
-            return AppColors.muted
-        case .cancelled:
-            return AppColors.error
-        case .neutral:
-            return AppColors.muted
-        }
-    }
 }
 
 struct MoneyChatBubbleAvatar: View {
@@ -64,6 +42,8 @@ struct MoneyChatBubbleAvatar: View {
     let senderLabel: String?
     let isOutgoing: Bool
     let colors: MoneyChatBubbleColors
+
+    @ScaledMetric(relativeTo: .body) private var diameter: CGFloat = 28
 
     var body: some View {
         Text(MoneyChatBubbleSupport.avatarLabel(
@@ -73,7 +53,8 @@ struct MoneyChatBubbleAvatar: View {
         ))
         .font(.caption2.weight(.bold))
         .foregroundStyle(colors.contentPrimary)
-        .frame(width: 28, height: 28)
+        .minimumScaleFactor(0.7)
+        .frame(width: diameter, height: diameter)
         .background(
             Circle()
                 .fill(colors.palette.surfaceAlt)
@@ -98,6 +79,9 @@ struct MoneyChatBubbleCard: View {
     let timestamp: String?
     let isOutgoing: Bool
     let colors: MoneyChatBubbleColors
+    /// Set only on cards the user can settle. It is the card's one affordance:
+    /// without it nothing said a money card was even tappable.
+    var payTitle: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
@@ -121,9 +105,14 @@ struct MoneyChatBubbleCard: View {
                 .minimumScaleFactor(0.72)
 
             if let detail {
+                // Direction is the pivotal fact in a debt app, and the palette
+                // is monochrome, so weight and ink carry it: an obligation the
+                // user owes reads at full strength, settled and owed stay quiet.
                 Text(detail.text)
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(colors.contentSecondary)
+                    .font(Font.body.weight(detail.tone == .negative ? .semibold : .regular))
+                    .foregroundStyle(
+                        detail.tone == .negative ? colors.contentPrimary : colors.contentSecondary
+                    )
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -132,6 +121,10 @@ struct MoneyChatBubbleCard: View {
                     .font(.subheadline)
                     .foregroundStyle(colors.contentSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if let payTitle {
+                MoneyChatBubblePayAffordance(title: payTitle, colors: colors)
             }
 
             if !participantLayout.visibleTags.isEmpty {
@@ -160,7 +153,9 @@ struct MoneyChatBubbleCard: View {
                         Text(timestamp)
                     }
                 }
-                .font(.caption.weight(.semibold))
+                // Metadata stays regular so weight, not size alone, separates
+                // it from the title and the amount above it.
+                .font(.caption)
                 .foregroundStyle(colors.contentTertiary)
             }
         }
@@ -175,18 +170,45 @@ struct MoneyChatBubbleCard: View {
     }
 }
 
+/// The inline settle affordance. It is a label, not a button — the whole card
+/// is the tap target — but it tells the user at a glance which cards are still
+/// owed and that opening one leads to Pay.
+private struct MoneyChatBubblePayAffordance: View {
+    let title: String
+    let colors: MoneyChatBubbleColors
+
+    var body: some View {
+        HStack(spacing: AppSpacing.xSmall) {
+            Image(systemName: "arrow.up.right")
+                .font(.caption.weight(.bold))
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+        }
+        .foregroundStyle(colors.contentPrimary)
+        .padding(.horizontal, AppSpacing.medium)
+        .padding(.vertical, AppSpacing.small)
+        .frame(minHeight: AppIconSize.medium)
+        .background(colors.palette.surfaceInset, in: Capsule())
+        .accessibilityElement(children: .combine)
+    }
+}
+
 private struct MoneyChatBubbleChipRow: View {
     let badge: String?
     let status: String?
     let colors: MoneyChatBubbleColors
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: AppSpacing.small) {
             if let badge {
                 MoneyChatBubbleChip(title: badge, colors: colors)
             }
 
-            Spacer(minLength: 8)
+            Spacer(minLength: AppSpacing.small)
 
             if let status {
                 MoneyChatBubbleStatusPill(title: status, colors: colors)
@@ -202,13 +224,11 @@ private struct MoneyChatBubbleChip: View {
     let colors: MoneyChatBubbleColors
 
     var body: some View {
-        Text(displayTitle)
-            .font(.caption.weight(.semibold))
+        // Localized statuses arrive correctly cased; title-casing them turns
+        // "Частично принято" into "Частично Принято".
+        Text(title)
+            .font(.caption)
             .foregroundStyle(colors.contentSecondary)
-    }
-
-    private var displayTitle: String {
-        title.localizedCapitalized
     }
 }
 
@@ -225,8 +245,8 @@ private struct MoneyChatBubbleStatusPill: View {
                     .font(.caption2.weight(.bold))
             }
 
-            Text(title.localizedCapitalized)
-                .font(.caption.weight(.semibold))
+            Text(title)
+                .font(.caption)
                 .lineLimit(1)
         }
         .foregroundStyle(colors.contentSecondary)
@@ -245,7 +265,7 @@ private struct MoneyChatBubbleParticipantTagsRow: View {
     let colors: MoneyChatBubbleColors
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: AppSpacing.xSmall) {
             ForEach(layout.visibleTags) { participant in
                 MoneyChatBubbleParticipantChip(
                     participant: participant,
@@ -255,7 +275,7 @@ private struct MoneyChatBubbleParticipantTagsRow: View {
 
             if layout.hiddenCount > 0 {
                 Text("+\(layout.hiddenCount)")
-                    .font(.caption.weight(.bold))
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(colors.contentSecondary)
             }
         }
@@ -267,21 +287,27 @@ private struct MoneyChatBubbleParticipantChip: View {
     let participant: MoneyChatParticipantTag
     let colors: MoneyChatBubbleColors
 
+    // The initials use a scaling text style, so the circle has to scale with
+    // them; a frozen 15pt well clipped two characters at the first step.
+    @ScaledMetric(relativeTo: .caption2) private var diameter: CGFloat = 20
+
     var body: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: AppSpacing.xSmall) {
             Text(MoneyChatBubbleSupport.initials(from: participant.name))
                 .font(.caption2.weight(.bold))
                 .foregroundStyle(colors.contentPrimary)
-                .frame(width: 15, height: 15)
+                .minimumScaleFactor(0.7)
+                .lineLimit(1)
+                .frame(width: diameter, height: diameter)
                 .background(
                     Circle()
                         .fill(colors.palette.surfaceAlt)
                 )
 
             Text(MoneyChatBubbleSupport.participantLabel(participant))
-                .font(.caption.weight(.semibold))
+                .font(.caption)
                 .lineLimit(1)
-                .foregroundStyle(colors.contentPrimary.opacity(0.88))
+                .foregroundStyle(colors.contentPrimary)
         }
     }
 }
@@ -290,6 +316,10 @@ private struct MoneyChatBubbleCompactParticipantsRow: View {
     let layout: MoneyChatBubbleParticipantLayout
     let colors: MoneyChatBubbleColors
 
+    // The overlap has to track the circle, otherwise a scaled-up stack either
+    // separates or swallows its neighbours.
+    @ScaledMetric(relativeTo: .caption2) private var overlap: CGFloat = 8
+
     var body: some View {
         HStack(spacing: 0) {
             ForEach(Array(layout.visibleTags.enumerated()), id: \.element.id) { index, participant in
@@ -297,15 +327,15 @@ private struct MoneyChatBubbleCompactParticipantsRow: View {
                     participant: participant,
                     colors: colors
                 )
-                .offset(x: CGFloat(-index * 8))
+                .offset(x: -CGFloat(index) * overlap)
                 .zIndex(Double(layout.visibleTags.count - index))
             }
 
             if layout.hiddenCount > 0 {
                 Text("+\(layout.hiddenCount)")
                     .font(.caption2.weight(.bold))
-                    .foregroundStyle(colors.contentPrimary.opacity(0.86))
-                    .padding(.horizontal, 7)
+                    .foregroundStyle(colors.contentPrimary)
+                    .padding(.horizontal, AppSpacing.xSmall)
                     .padding(.vertical, 4)
                     .background(
                         Capsule()
@@ -315,7 +345,7 @@ private struct MoneyChatBubbleCompactParticipantsRow: View {
                         Capsule()
                             .stroke(colors.palette.border, lineWidth: 1)
                     )
-                    .offset(x: CGFloat(-layout.visibleTags.count * 8))
+                    .offset(x: -CGFloat(layout.visibleTags.count) * overlap)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -327,11 +357,15 @@ private struct MoneyChatBubbleCompactParticipantCircle: View {
     let participant: MoneyChatParticipantTag
     let colors: MoneyChatBubbleColors
 
+    @ScaledMetric(relativeTo: .caption2) private var diameter: CGFloat = 26
+
     var body: some View {
         Text(MoneyChatBubbleSupport.initials(from: participant.name))
             .font(.caption2.weight(.bold))
             .foregroundStyle(colors.contentPrimary)
-            .frame(width: 24, height: 24)
+            .minimumScaleFactor(0.7)
+            .lineLimit(1)
+            .frame(width: diameter, height: diameter)
             .background(
                 Circle()
                     .fill(colors.palette.surfaceAlt)

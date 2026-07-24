@@ -1,5 +1,33 @@
 import Foundation
 
+/// Group names already seen, by id. A detail screen pushed from a named row
+/// reads it so the title never degrades to the generic "Group" while the
+/// snapshot loads — the user tapped "Studio Board", not "Group".
+/// Written by the main-actor view models, read while rendering: main thread only.
+enum GroupTitleCache {
+    private static var titlesById: [Int: String] = [:]
+
+    static func title(for groupId: Int) -> String? {
+        titlesById[groupId]
+    }
+
+    static func record(_ group: AppGroup) {
+        let trimmed = group.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        titlesById[group.id] = trimmed
+    }
+
+    static func record(_ groups: [AppGroup]) {
+        for group in groups {
+            record(group)
+        }
+    }
+
+    static func clear() {
+        titlesById.removeAll()
+    }
+}
+
 actor GroupSnapshotRepository {
     static let shared = GroupSnapshotRepository()
 

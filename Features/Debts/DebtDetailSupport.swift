@@ -76,18 +76,24 @@ struct DebtDetailParticipantPresentation: Identifiable {
     }
 }
 
-struct DebtDetailPaymentPresentation: Identifiable {
+/// An outstanding obligation, not a completed payment. The figure is what is
+/// still owed, so it is labelled as remaining and paired with the planned total
+/// instead of standing alone under a "Payment" heading that inverts its meaning.
+struct DebtDetailObligationPresentation: Identifiable {
     let id: Int
     let statusText: String
-    let amountText: String
+    let remainingText: String
+    let totalText: String
 
     init(obligation: ObligationSnapshot, fallbackCurrencyCode: String) {
+        let code = MoneyCodec.normalizedCurrencyCode(obligation.currencyCode) ?? fallbackCurrencyCode
         id = obligation.id
         statusText = obligation.status.title
-        amountText = MoneyCodec.currencyString(
+        remainingText = MoneyCodec.currencyString(
             fromMinorUnits: obligation.remainingAmount ?? obligation.amount,
-            code: MoneyCodec.normalizedCurrencyCode(obligation.currencyCode) ?? fallbackCurrencyCode
+            code: code
         )
+        totalText = MoneyCodec.currencyString(fromMinorUnits: obligation.amount, code: code)
     }
 }
 
@@ -97,10 +103,11 @@ struct DebtDetailSnapshot {
     let statusText: String
     let amountText: String?
     let modeText: String
+    let modeExplanation: String
     let splitTypeText: String?
     let progress: DebtDetailProgressSnapshot?
     let participants: [DebtDetailParticipantPresentation]
-    let payments: [DebtDetailPaymentPresentation]
+    let obligations: [DebtDetailObligationPresentation]
     let nextStep: DebtDetailNextStep?
     let period: String?
     let dueDate: String?
@@ -120,6 +127,9 @@ struct DebtDetailSnapshot {
             statusText: debt.status.title,
             amountText: resolveAmountText(for: debt, currencyCode: currencyCode),
             modeText: debt.mode.title,
+            // The same plain-language line the create form shows, so the mode
+            // is not raw jargon on the screen that reports it back.
+            modeExplanation: CreateDebtModeCopy.explanation(for: debt.mode),
             splitTypeText: debt.splitType?.title,
             progress: DebtDetailProgressSnapshot.make(
                 from: debt.obligations,
@@ -128,8 +138,8 @@ struct DebtDetailSnapshot {
             participants: (debt.participants ?? []).map {
                 DebtDetailParticipantPresentation(participant: $0, currencyCode: currencyCode)
             },
-            payments: (debt.obligations ?? []).map {
-                DebtDetailPaymentPresentation(obligation: $0, fallbackCurrencyCode: currencyCode)
+            obligations: (debt.obligations ?? []).map {
+                DebtDetailObligationPresentation(obligation: $0, fallbackCurrencyCode: currencyCode)
             },
             nextStep: resolveNextStep(
                 debt: debt,
@@ -137,7 +147,9 @@ struct DebtDetailSnapshot {
                 suggestedPayAmount: suggestedPayAmount
             ),
             period: debt.period,
-            dueDate: debt.dueDate,
+            // A stored "2026-08-01" reads as machine output in every language;
+            // show the same locale-aware date the rest of the app uses.
+            dueDate: DateParser.parse(debt.dueDate).map(AppDateFormat.date) ?? debt.dueDate,
             overdueBucket: debt.overdue?.bucket,
             acceptanceDocument: debt.acceptanceDocument,
             suggestedPayAmount: suggestedPayAmount,

@@ -25,6 +25,7 @@ class GroupsViewModel: ObservableObject {
 
     static func clearCache() {
         cache.clear()
+        GroupTitleCache.clear()
         Task {
             await GroupSnapshotRepository.shared.clear()
         }
@@ -100,6 +101,7 @@ class GroupsViewModel: ObservableObject {
             self.groups = hydratedGroups
             self.balanceByGroupId = balances
             self.hasLoaded = true
+            GroupTitleCache.record(hydratedGroups)
             SessionScopedListCacheSupport.save(
                 CachePayload(items: hydratedGroups, balancesById: balances),
                 to: &Self.cache,
@@ -114,18 +116,21 @@ class GroupsViewModel: ObservableObject {
         }
     }
     
-    func createGroup(title: String, description: String?) async -> Bool {
+    /// Returns the created group so the caller can continue into it — a new
+    /// group with nobody in it is a dead end if creation just dismisses.
+    @discardableResult
+    func createGroup(title: String, description: String?) async -> AppGroup? {
         let requestSession = tokenStore.captureSessionIdentity()
         isLoading = true
         errorMessage = nil
-        
+
         do {
             let body: [String: String] = [
                 "title": title,
                 "description": description ?? ""
             ]
             let response: GroupResponse = try await apiClient.request(.groups(), method: "POST", body: body)
-            guard tokenStore.isCurrentSession(requestSession) else { return false }
+            guard tokenStore.isCurrentSession(requestSession) else { return nil }
             self.groups.insert(response.data, at: 0)
             if let balance = SessionScopedListBalanceSupport.makeBalance(
                 owes: owes(for: response.data),
@@ -139,13 +144,14 @@ class GroupsViewModel: ObservableObject {
                 to: &Self.cache,
                 session: requestSession
             )
+            GroupTitleCache.record(response.data)
             isLoading = false
-            return true
+            return response.data
         } catch {
-            guard tokenStore.isCurrentSession(requestSession) else { return false }
+            guard tokenStore.isCurrentSession(requestSession) else { return nil }
             isLoading = false
             errorMessage = ErrorMessageResolver.readableMessage(for: error)
-            return false
+            return nil
         }
     }
 

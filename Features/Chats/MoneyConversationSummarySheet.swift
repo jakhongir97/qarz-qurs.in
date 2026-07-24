@@ -1,5 +1,8 @@
 import SwiftUI
 
+/// A medium-detent review card, not a full-height settings Form. The sheet
+/// exists to confirm one item and act on it, so it leads with the amount and
+/// pins its actions — the form it replaced buried Pay under eight rows.
 struct ChatItemSummarySheet: View {
     @Environment(\.dismiss) private var dismiss
 
@@ -13,44 +16,42 @@ struct ChatItemSummarySheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                ChatItemSummaryOverviewSection(
-                    summary: summary,
-                    statusText: state.statusText
-                )
-
-                if let detail = summary.detail {
-                    ChatItemSummaryValueSection(
-                        sectionTitle: "section_your_position".localized,
-                        rowTitle: "row_result".localized,
-                        value: detail
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: AppSpacing.large) {
+                    ChatItemSummaryOverviewSection(
+                        summary: summary,
+                        statusText: state.statusText
                     )
-                }
 
-                if let meta = summary.meta {
-                    ChatItemSummaryValueSection(
-                        sectionTitle: "section_details".localized,
-                        rowTitle: "row_info".localized,
-                        value: meta
-                    )
-                }
+                    if let detail = summary.detail {
+                        ChatItemSummaryValueSection(
+                            sectionTitle: "section_your_position".localized,
+                            value: detail,
+                            isProminent: true
+                        )
+                    }
 
-                if let sender = summary.sender {
-                    ChatItemSummaryValueSection(
-                        sectionTitle: "section_created_by".localized,
-                        rowTitle: "row_user".localized,
-                        value: sender
-                    )
-                }
+                    if let meta = summary.meta {
+                        ChatItemSummaryValueSection(
+                            sectionTitle: "section_details".localized,
+                            value: meta
+                        )
+                    }
 
-                if let timestamp = summary.timestamp {
-                    ChatItemSummaryValueSection(
-                        sectionTitle: "section_created".localized,
-                        rowTitle: "row_when".localized,
-                        value: timestamp
-                    )
+                    if let footnote = provenanceFootnote {
+                        Text(footnote)
+                            .font(.footnote)
+                            .foregroundStyle(AppColors.textSecondary)
+                    }
                 }
-
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .appScreenGutter(top: true)
+                .padding(.bottom, AppSpacing.xLarge)
+            }
+            .background(ChatBackground())
+            .navigationTitle("title_review".localized)
+            .navigationBarTitleDisplayMode(.inline)
+            .safeAreaInset(edge: .bottom) {
                 if ChatItemSummarySupport.shouldShowActions(
                     summary: summary,
                     state: state
@@ -61,11 +62,11 @@ struct ChatItemSummarySheet: View {
                         pay: triggerPay,
                         finalize: triggerFinalize
                     )
+                    .appScreenGutter()
+                    .padding(.vertical, AppSpacing.small)
+                    .background(.bar)
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background(ChatBackground())
-            .navigationTitle("title_review".localized)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("button_done".localized, action: close)
@@ -81,10 +82,21 @@ struct ChatItemSummarySheet: View {
             ) {
                 Button("button_ok".localized, role: .cancel) {}
             } message: {
-                Text(state.errorMessage ?? "")
+                // Never present a blank alert body: an empty message reads as a
+                // rendering bug rather than a failure the user can act on.
+                Text(state.errorMessage ?? "error_try_again".localized)
             }
         }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
         .interactiveDismissDisabled(state.isSubmitting)
+    }
+
+    /// Author and time collapse into one quiet line; as separate "Created By →
+    /// User" and "Created → When" rows they read like debug output.
+    private var provenanceFootnote: String? {
+        let parts = [summary.sender, summary.timestamp].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     private func close() {
@@ -115,8 +127,6 @@ struct ChatItemSummarySheet: View {
     private func triggerPay(using action: @escaping () -> Void) {
         guard let nextState = ChatItemSummarySupport.performPay(
             from: state,
-            dismiss: close,
-            schedule: ChatItemSummarySupport.schedulePayAction,
             action: action
         ) else {
             return

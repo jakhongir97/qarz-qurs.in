@@ -36,9 +36,15 @@ class ActivityViewModel: ObservableObject {
 
     struct ActivitySection: Identifiable {
         let id: String
-        let title: String
         let date: Date
         let items: [Obligation]
+
+        /// Resolved on read, not on fetch: a section whose title was localized
+        /// when the page arrived keeps speaking the old language after the user
+        /// switches it in Profile.
+        var title: String {
+            ActivitySectionTitleSupport.title(for: date)
+        }
     }
 
     init(
@@ -452,18 +458,11 @@ class ActivityViewModel: ObservableObject {
 
             return ActivitySection(
                 id: "\(day.timeIntervalSince1970)",
-                title: sectionTitle(for: day),
                 date: day,
                 items: sortedItems
             )
         }
         .sorted { $0.date > $1.date }
-    }
-
-    private func sectionTitle(for date: Date) -> String {
-        if date == Date.distantPast { return "unknown_date".localized }
-
-        return DateParser.shortDateLabel(from: date)
     }
 
     private static let exportFileTimestampFormatter: DateFormatter = {

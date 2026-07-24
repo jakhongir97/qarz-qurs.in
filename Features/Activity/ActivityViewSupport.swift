@@ -51,6 +51,9 @@ enum ActivityFilter: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    /// "Total" named a sum where the control offers a filter. These are three
+    /// equal options — All / Open / Settled — and the numeral above them is the
+    /// only thing allowed to make a claim about size.
     var title: String {
         switch self {
         case .all:
@@ -78,9 +81,22 @@ struct ActivitySummaryCounts {
     var total = 0
     var open = 0
     var settled = 0
+    /// Counts are computed over the pages already fetched. Until the last page
+    /// is in, they are a floor, not a total — the chips say so rather than
+    /// printing a number that grows as the reader scrolls.
+    var isComplete = false
+    /// Nothing has been fetched yet, so the ledger's size is simply unknown.
+    /// A confident "0" here would read as a settled ledger, not as loading.
+    var isUnknown = false
 
-    static func make(from obligations: [Obligation]) -> ActivitySummaryCounts {
+    static func make(
+        from obligations: [Obligation],
+        isComplete: Bool = true,
+        isUnknown: Bool = false
+    ) -> ActivitySummaryCounts {
         var counts = ActivitySummaryCounts()
+        counts.isComplete = isComplete
+        counts.isUnknown = isUnknown
 
         for obligation in obligations {
             counts.total += 1
@@ -92,6 +108,52 @@ struct ActivitySummaryCounts {
         counts.settled = max(counts.total - counts.open, 0)
         return counts
     }
+
+    /// The chip numeral: an em-dash while the size is unknown, an "at least"
+    /// form while pages remain, the plain count once the ledger is whole.
+    func displayText(for filter: ActivityFilter) -> String {
+        if isUnknown { return "—" }
+
+        let value: Int
+        switch filter {
+        case .all:
+            value = total
+        case .open:
+            value = open
+        case .settled:
+            value = settled
+        }
+
+        return isComplete ? "\(value)" : "\(value)+"
+    }
+}
+
+/// Day-header copy for the timeline. Resolved where it is drawn rather than
+/// where the page is fetched: switching the app language mid-session must not
+/// leave English "Today" headers standing under Russian chrome. Dates outside
+/// the current year carry their year, so a debt from last July cannot be read
+/// as this one's.
+enum ActivitySectionTitleSupport {
+    static func title(for date: Date) -> String {
+        if date == .distantPast { return "unknown_date".localized }
+
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) { return "today".localized }
+        if calendar.isDateInYesterday(date) { return "yesterday".localized }
+        if !calendar.isDate(date, equalTo: Date(), toGranularity: .year) {
+            return AppDateFormat.date(date)
+        }
+        return AppDateFormat.day(date)
+    }
+}
+
+/// The moment after a cash handover is acknowledged. Held briefly so the
+/// strongest action in the app resolves into something the reader can see —
+/// a vanishing row is indistinguishable from a background refresh.
+struct ActivitySettledCashConfirmation: Identifiable, Equatable {
+    let id: Int
+    let amountText: String?
+    let counterpartyName: String?
 }
 
 struct ActivityItemPresentation {
@@ -109,9 +171,11 @@ enum ActivityItemPresentationSupport {
         let title = normalizedText(item?.sourceTitle)
             ?? normalizedText(item?.title)
             ?? obligation.sourceType.title
+        // A middot separates metadata; a spaced hyphen reads as a minus sign
+        // one glyph away from a money amount.
         let subtitle = [obligation.sourceType.title, obligation.status.title]
             .filter { !$0.isEmpty }
-            .joined(separator: " - ")
+            .joined(separator: " · ")
 
         return ActivityItemPresentation(
             title: title,
@@ -141,7 +205,7 @@ enum ActivityItemPresentationSupport {
             parts.append(String(format: "activity_detail_in_scope".localized, scopeTitle))
         }
 
-        return parts.isEmpty ? nil : parts.joined(separator: " - ")
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     private static func progressText(

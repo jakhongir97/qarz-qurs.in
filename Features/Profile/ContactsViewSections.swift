@@ -7,7 +7,7 @@ struct ContactsSyncReminderSection: View {
     let onSnooze: () -> Void
 
     var body: some View {
-        Section("sync_contacts".localized) {
+        Section {
             VStack(alignment: .leading, spacing: 10) {
                 Text("find_friends_message".localized)
                     .font(.subheadline)
@@ -40,21 +40,34 @@ struct ContactsSyncReminderSection: View {
                 }
             }
             .padding(.vertical, 4)
+        } header: {
+            AppSectionHeader(title: "sync_contacts".localized, style: .eyebrow)
         }
+        .textCase(nil)
     }
 }
 
 struct ContactsFriendsSection: View {
     let contacts: [Contact]
     let isLoadingContacts: Bool
-    let isCreatingPair: Bool
+    /// A device sync is user-initiated and owns the Sync row's spinner; the
+    /// initial fetch spins in the inline loading row instead.
+    let isSyncing: Bool
+    /// Only the tapped row may spin. A global flag turned every visible row
+    /// into a progress indicator for a single action.
+    let creatingPairContactId: Int?
     let onSync: () -> Void
     let onSelectContact: (Contact) -> Void
     var loadError: String? = nil
     var onRetry: () -> Void = {}
+    /// An action failure belongs under the row that caused it, not in a
+    /// page-level banner two sections below the card.
+    var actionError: String? = nil
+    var actionErrorContactId: Int? = nil
+    var onInvite: () -> Void = {}
 
     var body: some View {
-        Section("section_friends".localized) {
+        Section {
             Button(action: onSync) {
                 HStack(spacing: 10) {
                     ContactsSettingsIcon(icon: "arrow.triangle.2.circlepath", color: AppColors.primary)
@@ -70,14 +83,21 @@ struct ContactsFriendsSection: View {
 
                     Spacer()
 
-                    if isLoadingContacts {
+                    // The resting state has to advertise the action: the
+                    // sibling Invites rows carry this same chevron, so without
+                    // it this row reads as static description.
+                    if isSyncing {
                         ProgressView()
+                    } else {
+                        Image(systemName: "chevron.right")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.tertiary)
                     }
                 }
             }
             .disabled(isLoadingContacts)
 
-            if isLoadingContacts && contacts.isEmpty {
+            if isLoadingContacts && !isSyncing && contacts.isEmpty {
                 HStack(spacing: 10) {
                     ProgressView()
                     Text("loading_contacts".localized)
@@ -95,33 +115,56 @@ struct ContactsFriendsSection: View {
                     onRetry: onRetry
                 )
 
-                ForEach(contacts) { contact in
-                    Button {
-                        onSelectContact(contact)
-                    } label: {
-                        ContactSettingsRow(contact: contact, isLoading: isCreatingPair)
-                    }
-                    .disabled(isCreatingPair)
-                }
+                contactRows
             } else if contacts.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("no_contacts_title".localized)
-                        .font(.body)
-                        .foregroundStyle(.primary)
-                    Text("no_contacts_desc".localized)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.vertical, 2)
+                // Centred on its own glyph so the block stops fighting the
+                // sync row's text column, and carrying the one action that
+                // resolves it.
+                AppEmptyState(
+                    systemImage: "person.2",
+                    title: "no_contacts_title".localized,
+                    subtitle: "no_contacts_desc".localized,
+                    actionTitle: "action_invite_friend".localized,
+                    action: onInvite
+                )
+                .listRowInsets(EdgeInsets())
+                .listRowSeparator(.hidden)
             } else {
-                ForEach(contacts) { contact in
-                    Button {
-                        onSelectContact(contact)
-                    } label: {
-                        ContactSettingsRow(contact: contact, isLoading: isCreatingPair)
-                    }
-                    .disabled(isCreatingPair)
-                }
+                contactRows
+            }
+
+            // A failure that names no row still stays inside the card whose
+            // action produced it.
+            if let actionError, !actionError.isEmpty, actionErrorContactId == nil {
+                AppErrorBanner(message: actionError)
+                    .padding(.vertical, 4)
+            }
+        } header: {
+            AppSectionHeader(
+                title: "section_friends".localized,
+                count: contacts.isEmpty ? nil : contacts.count,
+                style: .eyebrow
+            )
+        }
+        .textCase(nil)
+    }
+
+    @ViewBuilder
+    private var contactRows: some View {
+        ForEach(contacts) { contact in
+            Button {
+                onSelectContact(contact)
+            } label: {
+                ContactSettingsRow(
+                    contact: contact,
+                    isLoading: creatingPairContactId == contact.id
+                )
+            }
+            .disabled(creatingPairContactId != nil)
+
+            if let actionError, !actionError.isEmpty, actionErrorContactId == contact.id {
+                AppErrorBanner(message: actionError)
+                    .padding(.vertical, 4)
             }
         }
     }
@@ -163,7 +206,7 @@ struct ContactsInvitesSection: View {
     let onAcceptInvite: () -> Void
 
     var body: some View {
-        Section("section_invites".localized) {
+        Section {
             Button(action: onInvite) {
                 HStack(spacing: 10) {
                     ContactsSettingsIcon(icon: "person.badge.plus", color: AppColors.primary)
@@ -205,7 +248,10 @@ struct ContactsInvitesSection: View {
                         .foregroundStyle(.tertiary)
                 }
             }
+        } header: {
+            AppSectionHeader(title: "section_invites".localized, style: .eyebrow)
         }
+        .textCase(nil)
     }
 }
 
@@ -233,14 +279,27 @@ struct InviteContactSheetView: View {
     let onSubmit: () async -> Void
     @FocusState private var isPhoneFocused: Bool
 
+    /// Entry is grouped as it is typed (+998 90 123 45 67) so the number the
+    /// user is checking digit by digit matches the contact rows behind the
+    /// sheet; the wire format is normalized at submit.
+    private var groupedPhone: Binding<String> {
+        Binding(
+            get: { ContactPhoneNormalization.formattedWhileTyping(invitePhone) },
+            set: { invitePhone = ContactPhoneNormalization.formattedWhileTyping($0) }
+        )
+    }
+
     var body: some View {
         NavigationStack {
             Form {
-                Section("label_phone_number".localized) {
-                    TextField("placeholder_phone".localized, text: $invitePhone)
+                Section {
+                    TextField("placeholder_phone".localized, text: groupedPhone)
                         .keyboardType(.phonePad)
                         .focused($isPhoneFocused)
+                } header: {
+                    AppSectionHeader(title: "label_phone_number".localized, style: .eyebrow)
                 }
+                .textCase(nil)
 
                 // Failures must surface inside the sheet; the list behind it
                 // is invisible while this is presented.
@@ -253,7 +312,7 @@ struct InviteContactSheetView: View {
                 }
 
                 if let inviteLink {
-                    Section("section_invite_link".localized) {
+                    Section {
                         ShareLink(item: inviteLink) {
                             Label("button_share_link".localized, systemImage: "square.and.arrow.up")
                         }
@@ -261,7 +320,10 @@ struct InviteContactSheetView: View {
                         Text(inviteLink)
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                    } header: {
+                        AppSectionHeader(title: "section_invite_link".localized, style: .eyebrow)
                     }
+                    .textCase(nil)
                 }
             }
             .listStyle(.insetGrouped)
@@ -288,7 +350,10 @@ struct InviteContactSheetView: View {
                     action: { Task { await onSubmit() } }
                 )
             }
-            .dismissKeyboardOnTap()
+            // A phone pad has no return key, so Done is the only affordance
+            // that reliably puts the keyboard away here.
+            .keyboardToolbar()
+            .scrollDismissesKeyboard(.interactively)
             .onAppear {
                 guard autoFocus else { return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
@@ -313,12 +378,15 @@ struct AcceptInviteSheetView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("section_invite_token".localized) {
+                Section {
                     TextField("placeholder_token".localized, text: $inviteToken)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .focused($isTokenFocused)
+                } header: {
+                    AppSectionHeader(title: "section_invite_token".localized, style: .eyebrow)
                 }
+                .textCase(nil)
 
                 if let errorMessage, !errorMessage.isEmpty {
                     Section {
@@ -352,7 +420,7 @@ struct AcceptInviteSheetView: View {
                     action: { Task { await onSubmit() } }
                 )
             }
-            .dismissKeyboardOnTap()
+            .scrollDismissesKeyboard(.interactively)
             .onAppear {
                 guard autoFocus else { return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
@@ -406,9 +474,12 @@ struct ContactsStatusRow: View {
             Image(systemName: icon)
                 .foregroundStyle(tint)
 
+            // Colour stays on the glyph; the sentence itself reads in primary
+            // ink, like every other banner in the app.
             Text(text)
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.vertical, 2)

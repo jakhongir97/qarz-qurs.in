@@ -1,13 +1,16 @@
 import SwiftUI
+import UIKit
 
 struct Step4ContactsSyncView: View {
     @ObservedObject var viewModel: AuthViewModel
     @EnvironmentObject var appState: AppState
     @StateObject private var contactsViewModel: ContactsViewModel
+    @Environment(\.openURL) private var openURL
     @State private var loadedExistingContacts = false
     @State private var didSyncContacts = false
     @State private var isSyncingDeviceContacts = false
     @State private var showContactAccessPicker = false
+    @State private var showsSyncSuccess = false
     private let shouldLoadExistingContacts: Bool
 
     init(
@@ -25,11 +28,22 @@ struct Step4ContactsSyncView: View {
     var body: some View {
         AuthScaffold(step: 6, totalSteps: 6, showBackButton: true, onBack: goBack) { metrics in
             VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
-                AuthHeroBadge(icon: "person.2.fill", metrics: metrics)
+                // Completion needs its own moment: without it the screen simply
+                // reverts to something the user has already seen.
+                AuthHeroBadge(
+                    icon: showsSyncSuccess ? "checkmark" : "person.2.fill",
+                    metrics: metrics
+                )
 
                 AuthTitleBlock(
-                    title: "sync_contacts".localized,
-                    subtitle: "find_friends_message".localized,
+                    title: showsSyncSuccess
+                        ? "contacts_synced_title".localized
+                        : "sync_contacts".localized,
+                    // The default subtitle offers a skip that no longer exists
+                    // once matches are on screen.
+                    subtitle: hasSyncedContacts
+                        ? "find_friends_matched_message".localized
+                        : "find_friends_message".localized,
                     metrics: metrics
                 )
 
@@ -40,44 +54,10 @@ struct Step4ContactsSyncView: View {
                             .foregroundStyle(OnboardingColors.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
 
-                        if !contactsViewModel.contacts.isEmpty {
-                            Text(String(format: "synced_contacts_count".localized, contactsViewModel.contacts.count))
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(OnboardingColors.textPrimary)
-                        }
-
-                        if let message = contactsViewModel.syncStatusMessage {
-                            Text(message)
-                                .font(.footnote.weight(.medium))
-                                .foregroundStyle(OnboardingColors.textSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-
-                        Rectangle()
-                            .fill(AppColors.tertiaryBackground)
-                            .frame(height: 1)
-
-                        Text("synced_contacts".localized)
-                            .font(.headline.weight(.bold))
-                            .foregroundStyle(OnboardingColors.textPrimary)
-
-                        if contactsViewModel.contacts.isEmpty && !contactsViewModel.isLoading {
-                            Text("no_synced_contacts".localized)
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(OnboardingColors.textSecondary)
-                        } else {
-                            ForEach(Array(contactsViewModel.contacts.enumerated()), id: \.element.id) { index, contact in
-                                AuthSyncedContactLine(contact: contact)
-
-                                if index < contactsViewModel.contacts.count - 1 {
-                                    Rectangle()
-                                        .fill(AppColors.tertiaryBackground)
-                                        .frame(height: 1)
-                                }
-                            }
-                        }
-
-                        if contactsViewModel.isLoading {
+                        // Before a sync there is nothing to report, so the card
+                        // stays a single privacy line instead of stacking two
+                        // "nothing yet" paragraphs under an empty header.
+                        if isSyncingContacts {
                             HStack(spacing: AppSpacing.small) {
                                 ProgressView()
                                     .tint(OnboardingColors.textPrimary)
@@ -86,31 +66,61 @@ struct Step4ContactsSyncView: View {
                                     .font(.subheadline.weight(.medium))
                                     .foregroundStyle(OnboardingColors.textSecondary)
                             }
+                        } else if !contactsViewModel.contacts.isEmpty {
+                            AppRowSeparator(leadingInset: 0)
+
+                            AppSectionHeader(
+                                title: "synced_contacts".localized,
+                                count: contactsViewModel.contacts.count,
+                                style: .eyebrow
+                            )
+
+                            ForEach(Array(contactsViewModel.contacts.enumerated()), id: \.element.id) { index, contact in
+                                AuthSyncedContactLine(contact: contact)
+
+                                if index < contactsViewModel.contacts.count - 1 {
+                                    AppRowSeparator(leadingInset: AppIconSize.medium + AppSpacing.medium)
+                                }
+                            }
+                        } else if let message = contactsViewModel.syncStatusMessage {
+                            AppRowSeparator(leadingInset: 0)
+
+                            Text(message)
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(OnboardingColors.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }
 
-                AuthErrorText(contactsViewModel.errorMessage)
+                if let contactsError = contactsViewModel.errorMessage, !contactsError.isEmpty {
+                    AuthContactsErrorNotice(
+                        message: contactsError,
+                        // Never two Open Settings controls at once: the primary
+                        // CTA takes the job whenever it is free to.
+                        showsOpenSettings: isContactsPermissionDenied && !primaryOpensSettings,
+                        onOpenSettings: openSystemSettings
+                    )
+                }
+
                 AuthErrorText(viewModel.errorMessage)
             }
             .task { await loadContactsIfNeeded() }
         } bottom: { metrics in
             VStack(spacing: AppSpacing.small) {
                 AuthPrimaryButton(
-                    title: hasSyncedContacts
-                        ? (viewModel.isLoading ? "auth_continuing".localized : "continue".localized)
-                        : (isSyncingDeviceContacts || contactsViewModel.isLoading ? "syncing".localized : "contacts_sync_button".localized),
-                    isLoading: hasSyncedContacts ? viewModel.isLoading : (isSyncingDeviceContacts || contactsViewModel.isLoading),
-                    isEnabled: hasSyncedContacts
-                        ? (!isSyncingDeviceContacts && !contactsViewModel.isLoading)
-                        : !viewModel.isLoading,
+                    title: primaryButtonTitle,
+                    // One spinner per process: the card carries sync progress,
+                    // the pill only carries the finish-sign-in call.
+                    isLoading: hasSyncedContacts ? viewModel.isLoading : false,
+                    isEnabled: isPrimaryButtonEnabled,
                     metrics: metrics,
-                    action: hasSyncedContacts ? completeAuth : syncContacts
+                    action: primaryButtonAction
                 )
 
                 AuthSecondaryButton(
                     title: hasSyncedContacts
-                        ? (isSyncingDeviceContacts ? "syncing".localized : "contacts_sync_button".localized)
+                        ? (isSyncingContacts ? "syncing".localized : "contacts_resync_button".localized)
                         : "skip_for_now".localized,
                     metrics: metrics,
                     action: hasSyncedContacts ? syncContacts : completeAuth
@@ -128,8 +138,53 @@ struct Step4ContactsSyncView: View {
         didSyncContacts || !contactsViewModel.contacts.isEmpty
     }
 
+    private var isSyncingContacts: Bool {
+        isSyncingDeviceContacts || contactsViewModel.isLoading
+    }
+
     private var isBusy: Bool {
-        isSyncingDeviceContacts || contactsViewModel.isLoading || viewModel.isLoading
+        isSyncingContacts || viewModel.isLoading
+    }
+
+    /// A denied permission cannot be fixed by tapping Sync again, so the copy
+    /// that says "allow it in Settings" needs a control that goes there.
+    private var isContactsPermissionDenied: Bool {
+        contactsViewModel.errorMessage == "error_contacts_access".localized
+    }
+
+    private var primaryOpensSettings: Bool {
+        isContactsPermissionDenied && !hasSyncedContacts
+    }
+
+    private var primaryButtonTitle: String {
+        if primaryOpensSettings {
+            return "action_open_settings".localized
+        }
+        if hasSyncedContacts {
+            return viewModel.isLoading ? "auth_continuing".localized : "continue".localized
+        }
+        return isSyncingContacts ? "syncing".localized : "contacts_sync_button".localized
+    }
+
+    private var isPrimaryButtonEnabled: Bool {
+        if primaryOpensSettings { return true }
+        if hasSyncedContacts { return !isSyncingContacts }
+        return !viewModel.isLoading && !isSyncingContacts
+    }
+
+    private func primaryButtonAction() {
+        if primaryOpensSettings {
+            openSystemSettings()
+        } else if hasSyncedContacts {
+            completeAuth()
+        } else {
+            syncContacts()
+        }
+    }
+
+    private func openSystemSettings() {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        openURL(url)
     }
 
     private func loadContactsIfNeeded() async {
@@ -156,8 +211,18 @@ struct Step4ContactsSyncView: View {
             let success = await contactsViewModel.syncDeviceContacts()
             if success {
                 didSyncContacts = true
+                AppHaptics.success()
+                announceSyncSuccess()
                 Analytics.track("auth_contacts_synced")
             }
+        }
+    }
+
+    private func announceSyncSuccess() {
+        Task { @MainActor in
+            withAnimation(AppMotion.standard) { showsSyncSuccess = true }
+            try? await Task.sleep(nanoseconds: 2_400_000_000)
+            withAnimation(AppMotion.standard) { showsSyncSuccess = false }
         }
     }
 
@@ -173,6 +238,46 @@ struct Step4ContactsSyncView: View {
     }
 }
 
+/// The onboarding twin of the Contacts tab's load-error row: red on the icon
+/// only, a local tinted surface instead of red text on bare near-black, and the
+/// same Settings escape hatch when the failure is a denied permission.
+private struct AuthContactsErrorNotice: View {
+    let message: String
+    let showsOpenSettings: Bool
+    let onOpenSettings: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.small) {
+            HStack(alignment: .firstTextBaseline, spacing: AppSpacing.small) {
+                Image(systemName: "exclamationmark.circle.fill")
+                    .foregroundStyle(AppColors.error)
+                    .accessibilityHidden(true)
+
+                Text(message)
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .font(.footnote.weight(.semibold))
+
+            if showsOpenSettings {
+                Button("action_open_settings".localized, action: onOpenSettings)
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(AppColors.onPrimary)
+                    .padding(.horizontal, AppSpacing.medium)
+                    .frame(minHeight: 44)
+                    .background(AppColors.primary, in: Capsule())
+                    .contentShape(Capsule())
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(AppSpacing.medium)
+        .background(
+            RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                .fill(AppColors.errorSoft)
+        )
+    }
+}
+
 private struct AuthSyncedContactLine: View {
     let contact: Contact
 
@@ -181,26 +286,9 @@ private struct AuthSyncedContactLine: View {
         return name.isEmpty ? "contact_default_name".localized : name
     }
 
-    private var initials: String {
-        let words = displayName.split(separator: " ")
-        guard let first = words.first?.first else { return "?" }
-        guard words.count > 1, let last = words.last?.first else {
-            return String(first).uppercased()
-        }
-        return "\(first)\(last)".uppercased()
-    }
-
     var body: some View {
         HStack(spacing: AppSpacing.medium) {
-            Text(initials)
-                .font(.system(.footnote, design: .rounded, weight: .bold))
-                .foregroundStyle(AppColors.onPrimary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .frame(width: 42, height: 42)
-                .background(AppColors.primary)
-                .clipShape(Circle())
-                .accessibilityHidden(true)
+            AppAvatar(name: displayName)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(displayName)
@@ -217,10 +305,14 @@ private struct AuthSyncedContactLine: View {
 
             Spacer(minLength: AppSpacing.small)
 
-            Image(systemName: "checkmark")
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(OnboardingColors.textSecondary)
-                .accessibilityHidden(true)
+            // An unlabelled gray tick could mean verified, selected, or already
+            // synced — and offered no way to deselect. Say what it means, as
+            // status rather than as a control.
+            AppStatusPill(
+                "contacts_on_app_badge".localized,
+                systemImage: "checkmark",
+                tint: AppColors.primary
+            )
         }
         .frame(minHeight: 52)
         .accessibilityElement(children: .combine)

@@ -43,6 +43,10 @@ struct AuthMyIDDetailsView: View {
             onBack: goBack
         ) { metrics in
             VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
+                // Steps 1/2/4/5/6 all open on the badge; without it here the
+                // title jumped ~70pt during the slide between steps.
+                AuthHeroBadge(icon: "person.text.rectangle", metrics: metrics)
+
                 AuthTitleBlock(
                     title: "auth_verify_with_myid".localized,
                     // One plain-language sentence of rationale and reassurance
@@ -221,10 +225,19 @@ private struct MyIDLegalDocumentSummary: View {
 
             if let summary = document.summary {
                 ForEach(summary, id: \.self) { item in
-                    Text("• \(item)")
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(OnboardingColors.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    // A hanging indent: an inlined "• " lets wrapped lines fall
+                    // back to the bullet's own margin, which reads as a ragged
+                    // left edge on a card that carries legal weight.
+                    HStack(alignment: .firstTextBaseline, spacing: AppSpacing.xSmall) {
+                        Text(verbatim: "•")
+                            .accessibilityHidden(true)
+
+                        Text(item)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(OnboardingColors.textSecondary)
                 }
             }
 
@@ -298,9 +311,14 @@ private struct MyIDInputRow: View {
                 inputField
             }
 
-            Image(systemName: isComplete ? "checkmark.circle.fill" : "circle")
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(isComplete ? AppColors.success : OnboardingColors.textSecondary.opacity(0.45))
+            // Status, not a control: a filled/empty circle pair reads as a
+            // selection the user is expected to tap. A bare checkmark that
+            // appears once the field is valid says the same thing quietly.
+            Image(systemName: "checkmark")
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(AppColors.primary)
+                .opacity(isComplete ? 1 : 0)
+                .frame(width: 20)
                 .accessibilityHidden(true)
         }
         .contentShape(Rectangle())

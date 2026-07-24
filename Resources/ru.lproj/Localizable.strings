@@ -76,11 +76,11 @@
 "invalid_url" = "Не удалось связаться с сервером. Попробуйте ещё раз.";
 "no_data" = "Сервер ничего не вернул. Попробуйте ещё раз.";
 "decoding_error" = "Не удалось прочитать ответ сервера. Попробуйте ещё раз.";
-"session_expired" = "Сессия истекла. Войдите снова.";
+"session_expired" = "Сессия истекла. Подтвердите номер телефона, чтобы продолжить.";
 "unknown_response" = "Неизвестный ответ";
 "request_failed" = "Запрос завершился с кодом %d.";
 "missing_token" = "Токен авторизации отсутствует. Подтвердите номер телефона повторно.";
-"failed_complete_signin" = "Не удалось завершить вход";
+"failed_complete_signin" = "Не удалось завершить вход. Проверьте подключение и попробуйте ещё раз.";
 
 // MARK: - Groups
 "groups_title" = "Группы";
@@ -213,8 +213,8 @@
 "select_participant" = "Выберите хотя бы одного участника";
 "enter_custom_shares" = "Введите доли";
 "custom_share_invalid" = "Для каждого участника должна быть указана действительная доля";
-"pair_split_both" = "Не удалось определить обоих пользователей пары для разделения по долям.";
-"pair_split_inclusive" = "Разделение в паре должно включать обоих пользователей.";
+"pair_split_both" = "Не удалось определить обоих участников личного чата для разделения по долям.";
+"pair_split_inclusive" = "Разделение по долям должно включать обоих участников личного чата.";
 
 // MARK: - Enums
 "status_active" = "Активен";
@@ -250,7 +250,7 @@
 "create_debt_subtitle" = "Создайте долг группы и выберите кредиторов.";
 "placeholder_loan" = "Заём на поездку";
 "mode" = "Режим";
-"per_member_amount" = "Сумма на участника (UZS)";
+"per_member_amount" = "Сумма на участника";
 "lenders" = "Кредиторы";
 "select_lenders" = "Выбрать кредиторов";
 "lenders_selected_count" = "Выбрано: %d";
@@ -283,13 +283,13 @@
 "enter_custom_amounts" = "Введите суммы участников";
 "custom_amount_invalid" = "Для каждого участника должна быть указана действительная сумма";
 "custom_amounts_total_mismatch" = "Суммы участников должны совпадать с общей суммой";
-"pair_debt_only_in_pairs" = "Создать долг пары можно только в паре";
+"pair_debt_only_in_pairs" = "Долги здесь можно создавать только в личном чате.";
 
 // MARK: - Activity
 "activity_title" = "Активность";
 "activity_overview" = "Обзор активности";
 "activity_header_subtitle" = "Отслеживайте платежи и обязательства во всех чатах.";
-"total" = "Всего";
+"total" = "Все";
 "open" = "Открыто";
 "settled" = "Погашено";
 "no_activity" = "Активности пока нет";
@@ -313,8 +313,8 @@
 "item_count_other" = "Позиций: %d";
 "should_receive" = "Вы должны получить";
 "should_pay" = "Вы должны оплатить";
-"incoming_balances_desc" = "Входящие балансы по вашим открытым обязательствам";
-"outstanding_balances_desc" = "Непогашенные балансы, которые нужно оплатить";
+"incoming_balances_desc" = "Деньги, которые вам сейчас должны";
+"outstanding_balances_desc" = "Деньги, которые вам ещё нужно заплатить";
 "incoming_items" = "Входящие позиции";
 "outgoing_items" = "Исходящие позиции";
 "who_owes_you" = "Кто и за что вам должен";
@@ -327,7 +327,7 @@
 "no_pay_desc" = "Когда вы будете кому-то должны, это появится здесь.";
 "error" = "Ошибка";
 "ok" = "ОК";
-"balance_item" = "Позиция баланса";
+"balance_item" = "Без названия";
 "incoming" = "Входящие";
 "outgoing" = "Исходящие";
 "paid_format" = "Оплачено %@ из %@";
@@ -353,7 +353,7 @@
 "pay_this_expense" = "Оплатить этот расход";
 "pay_this_debt" = "Погасить этот долг";
 "finalize_to_calculate" = "Завершите для расчёта";
-"expense_meta_format" = "%@ | участников: %d";
+"expense_meta_format" = "%@ · участников: %d";
 "you_are_owed" = "Вам должны %@";
 "you_owe" = "Вы должны %@";
 "open_items_count" = "%@ открытых позиций в этом чате";
@@ -388,7 +388,7 @@
 // MARK: - Payment UX
 "pay_channel_cash_offline" = "Наличные";
 "pay_action_record_cash_payment" = "Записать оплату наличными";
-"option_auto" = "Авто";
+"option_auto" = "Как у долга";
 "button_export_csv" = "Экспорт CSV";
 "button_review_payment" = "Проверить платёж";
 "button_edit_details" = "Изменить данные";
@@ -429,10 +429,10 @@
 "bundle_finalized" = "Подборка завершена. Продолжайте отслеживать платежи в чате.";
 "bundle_not_found" = "Подборка не найдена";
 "bundle_details_title" = "Сведения о подборке";
-"bundle_step_add_expenses" = "Добавьте черновики расходов перед завершением подборки.";
-"bundle_step_finalize" = "Позиции готовы. Завершите, чтобы создать обязательства.";
+"bundle_step_add_expenses" = "Добавьте в подборку завершённые расходы. Черновики сначала нужно завершить.";
+"bundle_step_finalize" = "Все расходы на месте. Завершите подборку — и каждый получит свою сумму к оплате.";
 "finalize_bundle" = "Завершить подборку";
-"bundle_step_pay" = "Обязательства по подборке открыты. Оплатите их целевым платежом.";
+"bundle_step_pay" = "По этой подборке за вами ещё есть сумма — отметьте оплату здесь.";
 
 // MARK: - Chats
 "chat_add" = "Добавить";
@@ -449,7 +449,7 @@
 "chats_status_format" = "Активных чатов: %d • требуют внимания: %d";
 "all_settled" = "Всё погашено";
 "open_chats_count" = "Открыто: %d";
-"section_direct_messages" = "Личные сообщения";
+"section_direct_messages" = "Личные чаты";
 "direct_messages_subtitle" = "Расчёты один на один";
 "loading_direct_chats" = "Загрузка личных чатов…";
 "no_direct_chats" = "Личных чатов пока нет";
@@ -464,7 +464,7 @@
 "create_group_button" = "Создать группу";
 "type_group" = "Группа";
 "chats_title" = "Чаты";
-"new_direct_chat" = "Новый личный чат";
+"new_direct_chat" = "Новый чат из контактов";
 "new_group_chat" = "Новый групповой чат";
 "user_default_name" = "Пользователь";
 "chat_default_description" = "Создавайте черновики, завершайте и рассчитывайтесь в чате";
@@ -487,7 +487,7 @@
 "logout" = "Выйти";
 "delete_account" = "Удалить аккаунт";
 "delete_account_confirm_title" = "Удалить аккаунт?";
-"delete_account_confirm_message" = "Это действие нельзя отменить.";
+"delete_account_confirm_message" = "Ваш профиль, чаты и история долгов будут удалены навсегда. Записи, которыми вы делились, могут остаться видимыми друзьям. Отменить это нельзя.";
 "profile_title" = "Профиль";
 "appearance_title" = "Оформление";
 "appearance_system" = "Системное";
@@ -526,36 +526,36 @@
 "subtitle_invites" = "Пригласите новых друзей в чат";
 "action_invite_friend" = "Пригласить друга";
 "subtitle_invite_friend" = "Создать ссылку-приглашение по номеру телефона";
-"action_accept_token" = "Принять токен приглашения";
-"subtitle_accept_token" = "Присоединиться по общему токену";
+"action_accept_token" = "Ввести код приглашения";
+"subtitle_accept_token" = "Присоединиться по коду от друга";
 "label_phone_number" = "Номер телефона";
 "placeholder_phone" = "Телефон";
 "section_invite_link" = "Ссылка-приглашение";
 "button_share_link" = "Поделиться ссылкой";
 "title_invite_friend" = "Пригласить друга";
 "button_get_link" = "Получить ссылку";
-"section_invite_token" = "Токен приглашения";
-"placeholder_token" = "Токен";
+"section_invite_token" = "Код приглашения";
+"placeholder_token" = "Код приглашения";
 "title_accept_invite" = "Принять приглашение";
 "button_accept" = "Принять";
 "msg_invite_accepted" = "Приглашение успешно принято.";
-"msg_invite_failed" = "Не удалось принять приглашение. Проверьте ссылку и попробуйте ещё раз.";
+"msg_invite_failed" = "Не удалось принять код приглашения. Проверьте его и попробуйте ещё раз.";
 
 // MARK: - Payments
-"title_send_payment" = "Отправить платёж";
+"title_send_payment" = "Записать платёж";
 "desc_pay_mode_all" = "Автоматически распределите платёж по открытым балансам или выберите конкретную цель.";
 "desc_pay_mode_target" = "Платёж будет применён к одной выбранной цели.";
-"desc_auto_allocate" = "Автоматическое распределение по непогашенным долгам, расходам и подборкам.";
-"desc_target_payment" = "Платёж применяется только к выбранной цели.";
+"desc_auto_allocate" = "Покроет все ваши открытые долги, расходы и подборки.";
+"desc_target_payment" = "Пойдёт только на выбранную вами позицию.";
 "button_preview" = "Предпросмотр";
 "button_pay_now" = "Оплатить сейчас";
 "button_pay_all" = "Оплатить всё";
-"select_scope_to_pay_all" = "Выберите область для полной оплаты";
+"select_scope_to_pay_all" = "Какой чат оплатить?";
 "label_amount_optional" = "Сумма (UZS) — необязательно при оплате всего";
-"label_pay_mode" = "РЕЖИМ ОПЛАТЫ";
+"label_pay_mode" = "ЧТО ОПЛАТИТЬ";
 "mode_all" = "Всё";
-"mode_target" = "Цель";
-"label_target" = "Цель";
+"mode_target" = "Одна позиция";
+"label_target" = "Что вы оплачиваете";
 "type_debt" = "Долг";
 "type_expense" = "Расход";
 "type_bundle" = "Подборка";
@@ -591,7 +591,7 @@
 "loading_users" = "Загрузка пользователей…";
 
 // MARK: - Pay Flow & Bundles
-"title_preview" = "Предпросмотр";
+"title_preview" = "Что покрывает платёж";
 "error_enter_amount" = "Введите действительную сумму";
 "title_new_bundle" = "Новая подборка";
 
@@ -677,7 +677,7 @@
 "subtitle_no_users" = "Нет доступных пользователей для добавления.";
 "subtitle_try_search" = "Попробуйте другой поисковый запрос.";
 "label_no_phone" = "Номер не указан";
-"label_included" = "Включено";
+"label_included" = "Уже в группе";
 
 // MARK: - GroupDetailChatView
 "label_group_info" = "Информация о группе";
@@ -696,7 +696,7 @@
 "detail_finalize_calculate" = "Завершите для расчёта";
 "detail_you_owed" = "Вам должны %@";
 "detail_you_owe" = "Вы должны %@";
-"meta_people_count" = "%@ | участников: %d";
+"meta_people_count" = "%@ · участников: %d";
 "meta_items_count" = "Позиций: %d";
 "meta_planned" = "Запланировано %@";
 "meta_waiting_finalize" = "Ожидается завершение создателем";
@@ -775,10 +775,10 @@
 "unknown" = "Неизвестно";
 "unknown_date" = "Неизвестная дата";
 "view_all" = "Показать всё";
-"label_pay_currency" = "Валюта оплаты";
-"label_pay_equivalent" = "Эквивалент оплаты";
+"label_pay_currency" = "Платить в";
+"label_pay_equivalent" = "Вы платите";
 "option_default_currency" = "По умолчанию";
-"label_source_currency" = "Исходная валюта";
+"label_source_currency" = "Валюта долга";
 "label_fx_rate" = "Обменный курс";
 "consolidation_preview_first" = "Проверьте текущие обязательства перед созданием предложения.";
 "consolidation_original_amount" = "Исходная сумма";
@@ -787,19 +787,19 @@
 "label_debtor" = "Должник";
 "label_creditor" = "Кредитор";
 "section_payment_currency" = "Валюта платежа";
-"label_default_pay_currency" = "Валюта оплаты по умолчанию";
-"option_backend_default_currency" = "По умолчанию сервера";
-"subtitle_payment_currency_backend" = "Применяется к предпросмотру и выполнению платежей.";
-"payment_channel" = "Канал оплаты";
+"label_default_pay_currency" = "Валюта оплаты";
+"option_backend_default_currency" = "Автоматически";
+"subtitle_payment_currency_backend" = "Используется, когда вы возвращаете деньги";
+"payment_channel" = "Способ оплаты";
 "request_in_progress_error" = "Запрос платежа уже выполняется.";
-"source_currency_optional" = "Исходная валюта (необязательно)";
+"source_currency_optional" = "Валюта долга (необязательно)";
 "payment_already_paid_title" = "Уже оплачено";
 "payment_already_paid_subtitle" = "По этой позиции больше нечего оплачивать.";
 "pay_amount_optional_all_hint" = "Оставьте сумму пустой, чтобы оплатить все непогашенные позиции.";
 "payments_unavailable_title" = "Платежи недоступны";
-"payments_unavailable_message" = "Эта функция платежей не включена на сервере. Повторите попытку позже.";
+"payments_unavailable_message" = "Платежи сейчас недоступны. Передачу наличных всё ещё можно записать в чате.";
 "unlock_title" = "Приложение заблокировано";
-"unlock_subtitle" = "Для продолжения используйте Face ID или код-пароль устройства.";
+"unlock_subtitle" = "Подтвердите личность через Face ID, Touch ID или код-пароль устройства.";
 "unlock_now" = "Разблокировать";
 "unlocking" = "Разблокировка…";
 "unlock_required_reason" = "Подтвердите личность, чтобы разблокировать Qarz-Qurs.";
@@ -965,3 +965,95 @@
 "participant_status_pending" = "Ожидает";
 "participant_status_accepted" = "Принято";
 "participant_status_rejected" = "Отклонено";
+"auth_verification_restarted" = "В целях безопасности проверка начинается заново. Номер можно ввести снова.";
+"find_friends_matched_message" = "Ваши знакомые уже здесь.";
+"contacts_synced_title" = "Контакты синхронизированы";
+"contacts_resync_button" = "Синхронизировать ещё раз";
+"contacts_on_app_badge" = "В Qarz Qurs";
+"auth_code_sent" = "Новый код отправлен";
+"auth_code_expires_in" = "Код действителен ещё %@";
+"auth_code_expired" = "Срок действия кода истёк. Запросите новый.";
+"label_bundle_name" = "Название подборки";
+"create_bundle_explainer" = "Подборка объединяет завершённые расходы, чтобы все рассчитались одной суммой.";
+"add_selected_hint" = "Выберите расходы для добавления";
+"add_selected_count" = "Добавить выбранные (%d)";
+"bundle_item_already_added_hint" = "Уже в этой подборке";
+"bundle_your_share_format" = "Ваша доля: %@";
+"loading_chats" = "Загрузка чатов…";
+"no_chats_yet" = "Чатов пока нет";
+"chats_empty_desc" = "Начните личный чат с контактом или создайте группу, чтобы делить общие расходы.";
+"title_you_are_owed" = "Вам должны";
+"chat_item_details_hint" = "Открывает детали и действия.";
+"form_reason_select_lenders" = "Выберите хотя бы одного кредитора, чтобы продолжить";
+"amount_range" = "%1$@ – %2$@";
+"names_plus_more" = "%1$@ +%2$d";
+"edit" = "Изменить";
+"debt_mode_collect_only_desc" = "Кредиторы просто фиксируют выданное — точный возврат не требуется.";
+"debt_mode_repay_exact_desc" = "Вы возвращаете ровно эту сумму, и каждый платёж подтверждается до полного погашения.";
+"debt_keep" = "Оставить долг";
+"debt_reject_confirm_title" = "Отклонить этот долг?";
+"debt_reject_confirm_message" = "Отклонение нельзя отменить. Долг останется в записях как отклонённый.";
+"obligations" = "Обязательства";
+"obligation_index" = "Обязательство %d";
+"amount_of_total" = "из %@";
+"amount_remaining_of_total" = "осталось %1$@ из %2$@";
+"loading_activity" = "Загрузка активности…";
+"a11y_pay_amount_field" = "Сумма в %@";
+"pay_no_target_items_guidance" = "Здесь пока нечего оплачивать. Выберите другой тип или переключитесь на «Всё», чтобы закрыть всё сразу.";
+"pay_currency_section_title" = "Валюта";
+"option_default_currency_resolved" = "По умолчанию (%@)";
+"pay_currency_conversion_note" = "Если валюты различаются, пересчёт идёт по курсу, который вы увидите при проверке платежа.";
+"pay_hero_title_all_items" = "Все открытые позиции";
+"pay_hero_title_selected_item" = "Выбранная позиция";
+"pay_hero_eyebrow_pending" = "Ожидает подтверждения";
+"pay_hero_eyebrow_recorded" = "Записано";
+"pay_hand_over_format" = "Вы отдаёте %@";
+"cash_status_pending" = "Ожидает";
+"cash_status_confirmed" = "Подтверждено";
+"accessibility_clear_search" = "Очистить поиск";
+"button_skip_for_now" = "Пропустить";
+"plural_members_in_group_one" = "%d участник в этой группе";
+"plural_members_in_group_few" = "%d участника в этой группе";
+"plural_members_in_group_many" = "%d участников в этой группе";
+"plural_add_members_one" = "Добавить %d участника";
+"plural_add_members_few" = "Добавить %d участника";
+"plural_add_members_many" = "Добавить %d участников";
+"plural_expenses_one" = "%d расход";
+"plural_expenses_few" = "%d расхода";
+"plural_expenses_many" = "%d расходов";
+"plural_open_debts_one" = "%d открытый долг";
+"plural_open_debts_few" = "%d открытых долга";
+"plural_open_debts_many" = "%d открытых долгов";
+"plural_bundles_one" = "%d подборка";
+"plural_bundles_few" = "%d подборки";
+"plural_bundles_many" = "%d подборок";
+"loading_obligations" = "Загрузка обязательств…";
+"activity_empty_go_to_chats" = "Перейти в чаты";
+"button_export" = "Экспорт";
+"activity_cash_settled_desc" = "Балансы обновлены.";
+"pref_touch_id" = "Touch ID";
+"pref_app_lock" = "Блокировка приложения";
+"sync_status_ready" = "Теперь вы можете общаться и рассчитываться. Новых: %d %@.";
+"sync_status_up_to_date" = "Контакты обновлены. Пригласите друга, чтобы добавить ещё.";
+"label_balance" = "Баланс";
+"menu_new_debt_plain" = "Записать долг";
+"enter_title_and_valid_amount" = "Введите название и корректную сумму.";
+"consolidation_accept_unavailable" = "Сейчас это предложение принять нельзя. Обновите чат и попробуйте снова.";
+"borrow_request_send_button" = "Отправить запрос";
+"borrow_request_partner_accepts_note" = "Партнёр должен принять запрос — только после этого передаются наличные.";
+"borrow_confirm_accept_title" = "Принять этот запрос?";
+"borrow_confirm_accept_message" = "Вы соглашаетесь одолжить эту сумму. Далее начнётся передача наличных.";
+"borrow_confirm_reject_title" = "Отклонить этот запрос?";
+"borrow_confirm_reject_message" = "Запрос будет закрыт, и открыть его снова нельзя.";
+"borrow_confirm_handover_title" = "Отметить наличные переданными?";
+"borrow_confirm_handover_message" = "Подтверждайте только после того, как действительно передали наличные.";
+"borrow_confirm_receipt_title" = "Подтвердить, что вы получили наличные?";
+"borrow_confirm_receipt_message" = "Это завершит передачу и зафиксирует деньги как полученные.";
+"borrow_confirm_dispute_title" = "Оспорить эту передачу?";
+"borrow_confirm_dispute_message" = "Используйте это, только если вы не получали наличные.";
+"borrow_confirm_cancel_title" = "Отменить передачу наличных?";
+"borrow_confirm_cancel_message" = "Передача остановится. Позже её можно начать заново.";
+"planned_amount_format" = "Плановая сумма (%@)";
+"remaining_label" = "Осталось";
+"payment_direction_format" = "%1$@ → %2$@";
+"error_contacts_read_failed" = "Не удалось прочитать контакты. Попробуйте ещё раз.";

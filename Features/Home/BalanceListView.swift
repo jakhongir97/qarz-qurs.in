@@ -11,8 +11,11 @@ struct BalanceListView: View {
         _viewModel = StateObject(wrappedValue: BalanceListViewModel(type: type))
     }
 
+    // One vocabulary from Home to here: the bento tile says Receive/Pay, the screen
+    // states the same polarity the Home hero states ("You are owed" / "You owe"),
+    // and the list below is simply the details.
     private var title: String {
-        type == .receive ? "receive_list".localized : "pay_list".localized
+        type == .receive ? "home_balance_receivable".localized : "home_balance_payable".localized
     }
 
     private func itemCountText(_ count: Int) -> String {
@@ -20,7 +23,7 @@ struct BalanceListView: View {
     }
 
     private var headerSubtitle: String {
-        type == .receive ? "should_receive".localized : "should_pay".localized
+        type == .receive ? "button_receive".localized : "button_pay".localized
     }
 
     private var headerDescription: String {
@@ -30,15 +33,15 @@ struct BalanceListView: View {
     }
 
     private var sectionTitle: String {
-        type == .receive ? "incoming_items".localized : "outgoing_items".localized
+        "section_details".localized
     }
 
     private var sectionSubtitle: String {
         type == .receive ? "who_owes_you".localized : "what_you_owe".localized
     }
 
-    private var summaryAmountText: String {
-        BalanceListSupport.summaryAmountText(
+    private var summaryAmountLines: [String] {
+        BalanceListSupport.summaryAmountLines(
             type: type,
             totals: viewModel.totals,
             items: viewModel.items
@@ -65,8 +68,10 @@ struct BalanceListView: View {
                     BalanceOverviewCard(
                         title: headerSubtitle,
                         subtitle: headerDescription,
-                        amount: summaryAmountText,
-                        itemCountText: itemCountText(viewModel.items.count),
+                        amounts: summaryAmountLines,
+                        // The backend total, not the loaded page: the badge must not
+                        // grow from "20 items" to "57 items" while the user scrolls.
+                        itemCountText: itemCountText(viewModel.totalItemCount ?? viewModel.items.count),
                         icon: type == .receive ? "arrow.down.left" : "arrow.up.right",
                         isPlaceholder: viewModel.items.isEmpty
                             && (viewModel.isLoading || viewModel.errorMessage != nil)
@@ -82,7 +87,7 @@ struct BalanceListView: View {
                         }
                     } else if viewModel.items.isEmpty {
                         BalanceEmptyStateCard(
-                            icon: type == .receive ? "tray.fill" : "creditcard.fill",
+                            icon: type == .receive ? "tray" : "creditcard",
                             title: type == .receive ? "no_receive_items".localized : "no_pay_items".localized,
                             subtitle: type == .receive
                                 ? "no_receive_desc".localized
@@ -118,8 +123,9 @@ struct BalanceListView: View {
                                 }
 
                                 if index < viewModel.items.count - 1 {
-                                    Divider()
-                                        .padding(.leading, AppIconSize.control + AppSpacing.medium)
+                                    AppRowSeparator(
+                                        leadingInset: AppRowSeparator.textColumnInset(rowPadding: 0)
+                                    )
                                 }
                             }
 
@@ -141,8 +147,7 @@ struct BalanceListView: View {
                         .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
                     }
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, AppSpacing.medium)
+                .appScreenGutter(top: true)
                 .padding(.bottom, AppSpacing.xxLarge)
             }
         }

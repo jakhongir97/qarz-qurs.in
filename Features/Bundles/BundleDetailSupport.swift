@@ -23,6 +23,10 @@ struct BundleDetailSnapshot {
     let paidAmountText: String?
     let statusSteps: [MoneyFlowStep]
     let suggestedPayAmount: Int?
+    /// The user's own outstanding share, formatted. The hero shows the bundle
+    /// total, but the pay sheet prefills this — the two must not disagree
+    /// silently on the same screen.
+    let yourShareText: String?
     let nextStep: BundleDetailNextStep?
     let statusFootnote: String?
 
@@ -61,6 +65,12 @@ struct BundleDetailSnapshot {
             },
             statusSteps: statusSteps(for: bundle.status),
             suggestedPayAmount: suggestedPayAmount,
+            yourShareText: suggestedPayAmount.map {
+                MoneyCodec.currencyString(
+                    fromMinorUnits: $0,
+                    code: bundle.summary?.currencyCode ?? "UZS"
+                )
+            },
             nextStep: nextState.nextStep,
             statusFootnote: nextState.statusFootnote
         )
@@ -160,7 +170,11 @@ struct BundleDetailSnapshot {
                 )
             }
 
-            if expenses.allSatisfy({ $0.status == .finalized }) {
+            // The server finalizes a bundle whose expenses are finalized *or*
+            // partially accepted. Gating on .finalized alone stranded the
+            // creator behind "finalize every expense first" for an expense
+            // that is already finalized and cannot be finalized again.
+            if expenses.allSatisfy({ $0.status == .finalized || $0.status == .partiallyAccepted }) {
                 return (
                     BundleDetailNextStep(
                         subtitle: "bundle_step_finalize".localized,
