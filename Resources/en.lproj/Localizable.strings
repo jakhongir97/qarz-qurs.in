@@ -24,7 +24,7 @@
 "sync_contacts" = "Sync your contacts";
 "find_friends_message" = "Find people you know, or skip for now.";
 "contact_sync_info" = "Contact sync only uploads normalized phone numbers for matching.";
-"synced_contacts_count" = "Found %d verified Qarz-Qurs contact(s).";
+"synced_contacts_count" = "Contacts on Qarz Qurs: %d";
 "synced_contacts" = "Matched contacts";
 "no_synced_contacts" = "No matching Qarz-Qurs contacts yet.";
 "syncing" = "Syncing...";
@@ -362,7 +362,7 @@
 "you_are_owed" = "You are owed %@";
 "you_owe" = "You owe %@";
 "open_items_count" = "%@ open items in this conversation";
-"chat_open_items_count" = "%d open item(s)";
+"chat_open_items_count" = "Open items: %d";
 "chat_one_open_item" = "%d open item";
 "chat_all_settled" = "Everything is settled";
 "direct_profile_balance_subtitle" = "Your balance with this person";
@@ -391,7 +391,7 @@
 "close" = "Close";
 
 // MARK: - Payment UX
-"pay_channel_cash_offline" = "Cash (offline)";
+"pay_channel_cash_offline" = "Cash";
 "pay_action_record_cash_payment" = "Record cash payment";
 "option_auto" = "Auto";
 "button_export_csv" = "Export CSV";
@@ -1128,3 +1128,10 @@
 "expense_row_draft_hint" = "Draft — not sent to participants";
 "expense_not_found" = "Expense not found";
 "split_allocated_of_total" = "Allocated %1$@ of %2$@";
+
+/* Final consolidation wave (2026-07-24) */
+"placeholder_group_name_hint" = "e.g. Weekend Trip";
+"placeholder_group_description_hint" = "e.g. Shared costs for flights, hotel, and food";
+"debt_must_accept_partner" = "Your partner must accept before this debt becomes active.";
+"app_lock_turn_off" = "Turn off app lock";
+"app_lock_turn_off_hint" = "This device can't verify you right now. Turning off app lock opens the app — switch it back on in Profile once you set a device passcode.";

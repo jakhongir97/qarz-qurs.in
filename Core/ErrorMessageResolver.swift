@@ -15,7 +15,15 @@ enum ErrorMessageResolver {
     }
 
     private static func readableServerMessage(_ message: String) -> String {
+        // Match against the full message: the trailing machine code is what
+        // identifies the case. It is stripped only from the raw passthrough
+        // at the bottom, so users never read "… [payment.review_expired]".
         let normalized = message.lowercased()
+        // Transport diction ("Request failed with status 500") is developer
+        // text; users get the plain-language fallback instead.
+        if normalized.hasPrefix("request failed with status") {
+            return fallbackMessage
+        }
         if normalized.contains("auth.otp_rate_limited") {
             return "auth_otp_rate_limited".localized
         }
@@ -45,6 +53,11 @@ enum ErrorMessageResolver {
         if normalized.contains("payment.review_") {
             return "payment_review_again".localized
         }
-        return message
+        // Unmapped server text passes through, minus any machine-code suffix.
+        var passthrough = message
+        if let codeRange = passthrough.range(of: #" \[[A-Za-z0-9_.]+\]$"#, options: .regularExpression) {
+            passthrough.removeSubrange(codeRange)
+        }
+        return passthrough
     }
 }

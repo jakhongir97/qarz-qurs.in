@@ -24,7 +24,7 @@
 "sync_contacts" = "Kontaktlarni sinxronlash";
 "find_friends_message" = "Tanishlaringizni toping yoki hozircha o'tkazib yuboring.";
 "contact_sync_info" = "Kontaktlarni sinxronlash faqat moslashtirish uchun raqamlarni yuklaydi.";
-"synced_contacts_count" = "Qarz-Qurs'da %d ta tasdiqlangan kontaktingiz topildi.";
+"synced_contacts_count" = "Qarz Qursdagi kontaktlar: %d";
 "synced_contacts" = "Mos kontaktlar";
 "no_synced_contacts" = "Hozircha Qarz-Qurs'da mos kontaktlar topilmadi.";
 "syncing" = "Sinxronlanmoqda...";
@@ -362,7 +362,7 @@
 "you_are_owed" = "Sizga %@ qarz";
 "you_owe" = "Siz %@ qarzsiz";
 "open_items_count" = "Bu suhbatda %@ ochiq element";
-"chat_open_items_count" = "%d ochiq element";
+"chat_open_items_count" = "Ochiq yozuvlar: %d";
 "chat_one_open_item" = "%d ochiq element";
 "chat_all_settled" = "Hammasi hisoblashgan";
 "direct_profile_balance_subtitle" = "Ushbu odam bilan balans";
@@ -391,7 +391,7 @@
 "close" = "Yopish";
 
 // MARK: - Payment UX
-"pay_channel_cash_offline" = "Naqd (oflayn)";
+"pay_channel_cash_offline" = "Naqd pul";
 "pay_action_record_cash_payment" = "Naqd to'lovni qayd etish";
 "option_auto" = "Avto";
 "button_export_csv" = "CSV eksport";
@@ -1128,3 +1128,10 @@
 "expense_row_draft_hint" = "Qoralama — ishtirokchilarga yuborilmagan";
 "expense_not_found" = "Xarajat topilmadi";
 "split_allocated_of_total" = "Jami %2$@ dan %1$@ taqsimlandi";
+
+/* Final consolidation wave (2026-07-24) */
+"placeholder_group_name_hint" = "mas., Dam olish sayohati";
+"placeholder_group_description_hint" = "mas., Parvoz, mehmonxona va ovqat uchun umumiy xarajatlar";
+"debt_must_accept_partner" = "Qarz kuchga kirishi uchun suhbatdoshingiz uni qabul qilishi kerak.";
+"app_lock_turn_off" = "Ilova qulfini o'chirish";
+"app_lock_turn_off_hint" = "Bu qurilma hozir sizni tasdiqlay olmaydi. Qulfni o'chirsangiz, ilova ochiladi — qurilmaga parol o'rnatganingizdan so'ng uni profilda qayta yoqing.";

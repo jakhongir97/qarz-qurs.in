@@ -310,6 +310,102 @@ struct AppColors {
     }
 }
 
+/// The one avatar. Every person or group circle in the app renders through
+/// this so initials, fill, and typography cannot drift between features.
+struct AppAvatar: View {
+    let name: String
+    var size: CGFloat = AppIconSize.medium
+    @Environment(\.colorScheme) private var colorScheme
+
+    static func initials(from name: String) -> String {
+        let parts = name
+            .split(separator: " ")
+            .prefix(2)
+            .compactMap { $0.first.map(String.init) }
+        let joined = parts.joined().uppercased()
+        return joined.isEmpty ? "•" : joined
+    }
+
+    var body: some View {
+        Circle()
+            .fill(ChatPalette(colorScheme: colorScheme).surfaceAlt)
+            .frame(width: size, height: size)
+            .overlay(
+                Text(Self.initials(from: name))
+                    .font(size >= AppIconSize.large ? .title3.weight(.bold) : .subheadline.weight(.bold))
+                    .foregroundStyle(.primary)
+            )
+            .accessibilityHidden(true)
+    }
+}
+
+/// The one section header: bold title, optional muted subtitle, optional
+/// tabular count on the trailing edge.
+struct AppSectionHeader: View {
+    let title: String
+    var subtitle: String? = nil
+    var count: Int? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title)
+                    .font(.title2.weight(.bold))
+                    .foregroundStyle(.primary)
+                Spacer()
+                if let count {
+                    Text("\(count)")
+                        .font(.subheadline.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(AppColors.textSecondary)
+                }
+            }
+            if let subtitle, !subtitle.isEmpty {
+                Text(subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(AppColors.textSecondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The one error surface: message plus an in-place Retry. Color stays on the
+/// icon only — the message reads in primary ink per the color-for-danger rule.
+struct AppErrorBanner: View {
+    let message: String
+    var onRetry: (() -> Void)? = nil
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.small) {
+            Label {
+                Text(message)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(AppColors.error)
+            }
+
+            if let onRetry {
+                Button("retry".localized, action: onRetry)
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(AppColors.onPrimary)
+                    .padding(.horizontal, AppSpacing.medium)
+                    .frame(minHeight: 44)
+                    .background(AppColors.primary, in: Capsule())
+                    .contentShape(Capsule())
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(AppSpacing.medium)
+        .appSurface(cornerRadius: AppRadius.small, shadow: .none,
+                    fill: ChatPalette(colorScheme: colorScheme).surfaceAlt)
+    }
+}
+
 /// Physical punctuation for financial moments. The keypad already clicks;
 /// outcomes (money confirmed, action failed) deserve the same acknowledgment.
 enum AppHaptics {

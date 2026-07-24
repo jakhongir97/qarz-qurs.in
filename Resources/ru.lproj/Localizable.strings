@@ -19,7 +19,7 @@
 "sync_contacts" = "Синхронизируйте контакты";
 "find_friends_message" = "Найдите знакомых или пока пропустите этот шаг.";
 "contact_sync_info" = "Для поиска совпадений загружаются только нормализованные номера телефонов.";
-"synced_contacts_count" = "Найдено подтверждённых контактов Qarz-Qurs: %d.";
+"synced_contacts_count" = "Контакты в Qarz Qurs: %d";
 "synced_contacts" = "Найденные контакты";
 "no_synced_contacts" = "Совпадений среди контактов Qarz-Qurs пока нет.";
 "syncing" = "Синхронизация...";
@@ -357,7 +357,7 @@
 "you_are_owed" = "Вам должны %@";
 "you_owe" = "Вы должны %@";
 "open_items_count" = "%@ открытых позиций в этом чате";
-"chat_open_items_count" = "Открытых позиций: %d";
+"chat_open_items_count" = "Открытые записи: %d";
 "chat_one_open_item" = "Открытая позиция: %d";
 "chat_all_settled" = "Всё погашено";
 "direct_profile_balance_subtitle" = "Ваш баланс с этим человеком";
@@ -386,7 +386,7 @@
 "close" = "Закрыть";
 
 // MARK: - Payment UX
-"pay_channel_cash_offline" = "Наличные (офлайн)";
+"pay_channel_cash_offline" = "Наличные";
 "pay_action_record_cash_payment" = "Записать оплату наличными";
 "option_auto" = "Авто";
 "button_export_csv" = "Экспорт CSV";
@@ -910,3 +910,10 @@
 "expense_row_draft_hint" = "Черновик — участникам не отправлен";
 "expense_not_found" = "Расход не найден";
 "split_allocated_of_total" = "Распределено %1$@ из %2$@";
+
+/* Final consolidation wave (2026-07-24) */
+"placeholder_group_name_hint" = "напр., Поездка на выходные";
+"placeholder_group_description_hint" = "напр., Общие расходы на перелёт, гостиницу и питание";
+"debt_must_accept_partner" = "Долг станет активным после подтверждения собеседником.";
+"app_lock_turn_off" = "Отключить блокировку приложения";
+"app_lock_turn_off_hint" = "Это устройство сейчас не может подтвердить вашу личность. Отключение блокировки откроет приложение — включите её снова в профиле, когда установите код-пароль.";
