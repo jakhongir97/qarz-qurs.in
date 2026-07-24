@@ -23,6 +23,10 @@ core primitives (AppHaptics / AppDateFormat / AppDueDateField / `ErrorMessageRes
 - New strings go to **all three** catalogs (en/ru/uz) and must pass `plutil -lint`.
 - Dates: `AppDateFormat.day/date`; wire format stays `en_US_POSIX yyyy-MM-dd`.
 
+## Post-remediation ledger (verified by a 14-agent code pass)
+
+Of the 135 blocker/high findings in the audit report's Appendix A: **41 fixed, 23 partial, 71 open** — each entry there now carries a ✅/🟡/⭕ status line with a one-sentence code-level note. Read the ⭕ notes before picking work; they name the exact file/line still at fault.
+
 ## Next tasks, in order
 
 1. **Tab badge for pending cash confirmations** (the receiver currently gets no signal). Sketch: lightweight count on `AppState` (source: the cash-recovery feed `ActivityViewModel.refreshPendingCashPaymentRequests` uses), refreshed on foreground + after cash mutations; `.badge(count)` on the Activity tab in `Features/Main/MainTabView.swift`; clear on confirm/dispute/cancel.
