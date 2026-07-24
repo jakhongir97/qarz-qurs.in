@@ -58,6 +58,9 @@ struct CreateDebtView: View {
     @State private var draft = CreateGroupDebtDraft()
     @State private var showMemberSelection = false
     @State private var showDiscardDialog = false
+    @State private var createdDebtId: Int?
+    @State private var showApprovalPrompt = false
+    @State private var finalizeFailureMessage: String?
     @FocusState private var focusedField: FocusField?
 
     private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
@@ -84,6 +87,18 @@ struct CreateDebtView: View {
 
     private var hasUnsavedChanges: Bool {
         draft.hasUnsavedChanges
+    }
+
+    // The two-sided contract — lenders must accept before the debt is real —
+    // is stated in words before submit, not discovered later in the chat.
+    private var acceptanceFootnote: String {
+        if let names = CreateDebtSectionSupport.acceptanceNamesSummary(
+            selectedMemberIds: draft.selectedMemberIds,
+            lenderNamesById: lenderNamesById
+        ) {
+            return String(format: "debt_must_accept_named".localized, names)
+        }
+        return "debt_must_accept_generic".localized
     }
 
     init(
@@ -157,46 +172,34 @@ struct CreateDebtView: View {
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                Button {
-                    Task {
-                        guard let borrowerId = appState.currentUser?.id,
-                              let submission = draft.submission(borrowerId: borrowerId) else {
-                            return
+                VStack(spacing: AppSpacing.xSmall) {
+                    Button {
+                        Task { await submitDebt() }
+                    } label: {
+                        HStack(spacing: 8) {
+                            if viewModel.isLoading {
+                                ProgressView()
+                                Text("status_creating".localized)
+                                    .font(.headline.weight(.semibold))
+                                    .multilineTextAlignment(.center)
+                                    .lineLimit(2)
+                            } else {
+                                Text("create_debt_button".localized)
+                                    .font(.headline.weight(.semibold))
+                                    .multilineTextAlignment(.center)
+                                    .lineLimit(2)
+                            }
                         }
+                    }
+                    .buttonStyle(.appPrimary(isLoading: viewModel.isLoading))
+                    .disabled(!isFormValid || viewModel.isLoading || createdDebtId != nil)
 
-                        if await viewModel.createDebt(
-                            title: submission.title,
-                            amount: submission.amount,
-                            borrowerId: submission.borrowerId,
-                            lenderIds: submission.lenderIds,
-                            mode: submission.mode,
-                            splitType: submission.splitType,
-                            customAmountsByLenderId: submission.customAmountsByLenderId,
-                            currencyCode: submission.currencyCode,
-                            period: submission.period,
-                            dueDate: submission.dueDate
-                        ) {
-                            dismiss()
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 8) {
-                        if viewModel.isLoading {
-                            ProgressView()
-                            Text("status_creating".localized)
-                                .font(.headline.weight(.semibold))
-                                .multilineTextAlignment(.center)
-                                .lineLimit(2)
-                        } else {
-                            Text("create_debt_button".localized)
-                                .font(.headline.weight(.semibold))
-                                .multilineTextAlignment(.center)
-                                .lineLimit(2)
-                        }
-                    }
+                    Text(acceptanceFootnote)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.appPrimary(isLoading: viewModel.isLoading))
-                .disabled(!isFormValid || viewModel.isLoading)
                 .padding(.horizontal, AppSpacing.large)
                 .padding(.vertical, AppSpacing.small)
                 .background(AppColors.background)
@@ -239,15 +242,101 @@ struct CreateDebtView: View {
         .discardChangesDialog(isPresented: $showDiscardDialog) {
             dismiss()
         }
-        .interactiveDismissDisabled(viewModel.isLoading)
+        // A dirty form may only leave through Cancel (which offers the discard
+        // dialog); a stray swipe-down must never silently destroy typed input.
+        .interactiveDismissDisabled(
+            viewModel.isLoading || (createdDebtId == nil && hasUnsavedChanges)
+        )
+        .alert(
+            "debt_created_draft_title".localized,
+            isPresented: $showApprovalPrompt
+        ) {
+            Button("debt_send_for_approval".localized) {
+                sendForApproval()
+            }
+            Button("debt_keep_as_draft".localized, role: .cancel) {
+                dismiss()
+            }
+        } message: {
+            Text(acceptanceFootnote + "\n" + "debt_send_now_question".localized)
+        }
+        .alert(
+            "action_failed_title".localized,
+            isPresented: Binding(
+                get: { finalizeFailureMessage != nil },
+                set: { if !$0 { finalizeFailureMessage = nil } }
+            )
+        ) {
+            // The debt itself was created; only sending failed, so leaving the
+            // sheet is safe — the draft stays available in the chat.
+            Button("ok".localized, role: .cancel) { dismiss() }
+        } message: {
+            Text(
+                [finalizeFailureMessage, "debt_draft_kept_note".localized]
+                    .compactMap { $0 }
+                    .joined(separator: "\n")
+            )
+        }
     }
 
     private func handleDismiss() {
         guard !viewModel.isLoading else { return }
-        if hasUnsavedChanges {
+        if createdDebtId == nil, hasUnsavedChanges {
             showDiscardDialog = true
         } else {
             dismiss()
+        }
+    }
+
+    private func submitDebt() async {
+        guard createdDebtId == nil,
+              let borrowerId = appState.currentUser?.id,
+              let submission = draft.submission(borrowerId: borrowerId) else {
+            return
+        }
+
+        let created = await viewModel.createDebt(
+            title: submission.title,
+            amount: submission.amount,
+            borrowerId: submission.borrowerId,
+            lenderIds: submission.lenderIds,
+            mode: submission.mode,
+            splitType: submission.splitType,
+            customAmountsByLenderId: submission.customAmountsByLenderId,
+            currencyCode: submission.currencyCode,
+            period: submission.period,
+            dueDate: submission.dueDate
+        )
+
+        guard created else {
+            AppHaptics.error()
+            return
+        }
+
+        AppHaptics.success()
+        // createDebt inserts the freshly created debt at the front of the list.
+        if let debtId = viewModel.debts.first?.id {
+            createdDebtId = debtId
+            showApprovalPrompt = true
+        } else {
+            dismiss()
+        }
+    }
+
+    private func sendForApproval() {
+        guard let debtId = createdDebtId else {
+            dismiss()
+            return
+        }
+        Task {
+            if await viewModel.finalizeDebt(debtId: debtId) {
+                AppHaptics.success()
+                dismiss()
+            } else {
+                AppHaptics.error()
+                finalizeFailureMessage = viewModel.errorMessage
+                    ?? ErrorMessageResolver.fallbackMessage
+            }
         }
     }
 

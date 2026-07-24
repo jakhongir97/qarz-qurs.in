@@ -24,6 +24,18 @@ enum CreateDebtSectionSupport {
         )
     }
 
+    /// Short, name-based summary of who must accept the debt. Returns the
+    /// joined names for one or two lenders; nil for none or 3+ so callers can
+    /// fall back to a generic plural phrase instead of clumsy count grammar.
+    static func acceptanceNamesSummary(
+        selectedMemberIds: Set<Int>,
+        lenderNamesById: [Int: String]
+    ) -> String? {
+        let names = selectedMemberIds.sorted().compactMap { lenderNamesById[$0] }
+        guard !names.isEmpty, names.count <= 2 else { return nil }
+        return names.joined(separator: ", ")
+    }
+
     static func initials(from displayName: String) -> String {
         let words = displayName.split(separator: " ")
         if let first = words.first?.first {
