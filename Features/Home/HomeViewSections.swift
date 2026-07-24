@@ -106,6 +106,8 @@ struct HomeHeroBalanceSection: View {
 struct HomePendingCashConfirmationsRow: View {
     let count: Int
 
+    @Environment(\.mainTabRouter) private var mainTabRouter
+
     private var message: String {
         count == 1
             ? "home_pending_cash_one".localized
@@ -113,7 +115,11 @@ struct HomePendingCashConfirmationsRow: View {
     }
 
     var body: some View {
-        NavigationLink(destination: ActivityView()) {
+        // Activity is a tab, not a Home detail: select it rather than pushing a
+        // second live copy of its root under Home's stack.
+        Button {
+            mainTabRouter?.select(.activity)
+        } label: {
             HStack(spacing: AppSpacing.medium) {
                 Image(systemName: "banknote")
                     .font(.subheadline.weight(.semibold))
@@ -181,6 +187,8 @@ struct HomeFrequentContactsSection: View {
     var onRetry: (() -> Void)? = nil
     var onStartChat: (() -> Void)? = nil
 
+    @EnvironmentObject private var appState: AppState
+
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
             AppSectionHeader(title: "section_direct_messages".localized)
@@ -204,7 +212,14 @@ struct HomeFrequentContactsSection: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: AppSpacing.large) {
                         ForEach(contacts) { contact in
-                            NavigationLink(destination: PairChatView(pairId: contact.pairId)) {
+                            // Hand the conversation to the Chats tab through the
+                            // existing routing hook instead of opening a second
+                            // chat stack under Home: the user lands on the same
+                            // conversation the Chats tab owns, and Back returns to
+                            // the chat list rather than to Home.
+                            Button {
+                                appState.requestNavigation(to: .pair(contact.pairId))
+                            } label: {
                                 HomeContactItem(displayName: contact.displayName)
                             }
                             .buttonStyle(.plain)
@@ -227,6 +242,8 @@ struct HomeRecentActivitiesSection: View {
     var onRetry: (() -> Void)? = nil
     var onCreateDebt: (() -> Void)? = nil
 
+    @Environment(\.mainTabRouter) private var mainTabRouter
+
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
             HStack(alignment: .firstTextBaseline) {
@@ -234,9 +251,15 @@ struct HomeRecentActivitiesSection: View {
 
                 // "View all" must not stay lit while it leads to an empty screen.
                 if !items.isEmpty {
-                    NavigationLink(destination: ActivityView()) {
+                    // Activity is a sibling tab: select it instead of pushing its
+                    // root, which used to leave Home highlighted behind a back button.
+                    Button {
+                        mainTabRouter?.select(.activity)
+                    } label: {
                         Text("view_all".localized)
                             .font(.subheadline)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                 }
             }
@@ -292,7 +315,8 @@ struct HomeRecentActivitiesSection: View {
                     sourceType: entry.item?.sourceType ?? entry.obligation.sourceType,
                     sourceId: entry.item?.sourceId
                         ?? (entry.obligation.sourceId > 0 ? entry.obligation.sourceId : nil),
-                    scope: scope
+                    scope: scope,
+                    scopeTitle: HomeObligationDestinationSupport.scopeTitle(for: entry.item)
                 )
             } label: {
                 row

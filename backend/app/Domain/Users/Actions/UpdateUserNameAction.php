@@ -26,9 +26,13 @@ final class UpdateUserNameAction
             );
         }
 
+        // Store an omitted surname as NULL, not '': clients join the two parts
+        // with a space, and an empty string would render a trailing space.
+        $trimmedLastName = trim($lastName);
+
         $user->update([
-            'first_name' => $firstName,
-            'last_name' => $lastName,
+            'first_name' => trim($firstName),
+            'last_name' => $trimmedLastName === '' ? null : $trimmedLastName,
         ]);
 
         return $user->fresh();

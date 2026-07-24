@@ -56,8 +56,11 @@ enum MoneyChatBundleSupport {
             return knownCount > 0
         }
 
-        guard !expenses.isEmpty else { return false }
-        return expenses.allSatisfy { $0.status == .finalized }
+        // The server's precondition, shared with bundle detail: an expense that
+        // is partially accepted is already past finalize and cannot be
+        // finalized again, so gating on `.finalized` alone stranded the creator
+        // behind an impossible "finalize every expense first" footnote.
+        return BundleFinalizeRule.canFinalize(expenses: expenses)
     }
 
     static func currencyCode(_ bundle: ExpenseBundle) -> String? {

@@ -117,7 +117,9 @@ struct CreateDebtView: View {
         groupId: Int,
         viewModel: DebtsViewModel,
         members: [GroupMember],
-        autoFocusTitleField: Bool = false,
+        // A creation form that opens with a dead keyboard costs every user an
+        // extra tap; only the test runner wants the field left unfocused.
+        autoFocusTitleField: Bool = !RuntimeEnvironment.isRunningTests,
         debugSeed: DebugSeed? = nil
     ) {
         self.groupId = groupId
@@ -277,7 +279,10 @@ struct CreateDebtView: View {
             viewModel.errorMessage = nil
             ensureValidCurrency()
             guard autoFocusTitleField else { return }
-            DispatchQueue.main.async {
+            // The form arrives in a sheet: focus claimed during the presentation
+            // transition is dropped and the keyboard never rises, so wait it out
+            // (same beat CreateBundleView uses).
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                 focusedField = .title
             }
         }

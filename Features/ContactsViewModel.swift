@@ -43,6 +43,26 @@ struct InviteResponse: Codable {
     }
 }
 
+/// The outcome of a device-contacts sync, held as data rather than as a
+/// finished sentence. The copy is resolved where it is drawn — mirroring
+/// `ActivitySectionTitleSupport` — so switching the app language in Profile
+/// cannot leave the confirmation standing in the previous language.
+enum ContactsSyncStatus: Equatable {
+    case found(Int)
+    case upToDate
+
+    var message: String {
+        switch self {
+        case .found(let count):
+            // The plural rule lives in Localizable.stringsdict; injecting a
+            // separately-pluralized noun cannot agree in Russian.
+            return String(format: "contacts_found_count".localized, count)
+        case .upToDate:
+            return "sync_status_up_to_date".localized
+        }
+    }
+}
+
 @MainActor
 class ContactsViewModel: ObservableObject {
     @Published var contacts: [Contact] = []
@@ -53,8 +73,12 @@ class ContactsViewModel: ObservableObject {
     /// two operations.
     @Published var isSyncingContacts = false
     @Published var errorMessage: String?
-    @Published var syncStatusMessage: String?
+    @Published var syncStatus: ContactsSyncStatus?
     @Published var inviteLink: String?
+
+    /// Resolved on read, not on fetch, so the sentence always speaks the
+    /// language the screen is currently drawn in.
+    var syncStatusMessage: String? { syncStatus?.message }
     private let apiClient: APIClient
     private let phoneCollector: () async throws -> [String]
 
@@ -93,7 +117,7 @@ class ContactsViewModel: ObservableObject {
         isLoading = true
         isSyncingContacts = true
         errorMessage = nil
-        syncStatusMessage = nil
+        syncStatus = nil
         let previousCount = contacts.count
 
         do {
@@ -104,15 +128,11 @@ class ContactsViewModel: ObservableObject {
             let response: ContactListResponse = try await apiClient.request(.contacts)
             contacts = response.data
 
-            // The confirmation states the user's win, not the sync's bookkeeping.
+            // The confirmation states the user's win, not the sync's
+            // bookkeeping. It is stored as data; the sentence is built at
+            // render time so a mid-session language switch is not stranded.
             let newContactsCount = max(response.data.count - previousCount, 0)
-            if newContactsCount > 0 {
-                // The plural rule lives in Localizable.stringsdict; injecting a
-                // separately-pluralized noun cannot agree in Russian.
-                syncStatusMessage = String(format: "contacts_found_count".localized, newContactsCount)
-            } else {
-                syncStatusMessage = "sync_status_up_to_date".localized
-            }
+            syncStatus = newContactsCount > 0 ? .found(newContactsCount) : .upToDate
 
             isLoading = false
             isSyncingContacts = false
@@ -175,13 +195,13 @@ extension ContactsViewModel {
         contacts: [Contact],
         isLoading: Bool = false,
         errorMessage: String? = nil,
-        syncStatusMessage: String? = nil,
+        syncStatus: ContactsSyncStatus? = nil,
         inviteLink: String? = nil
     ) {
         self.contacts = contacts
         self.isLoading = isLoading
         self.errorMessage = errorMessage
-        self.syncStatusMessage = syncStatusMessage
+        self.syncStatus = syncStatus
         self.inviteLink = inviteLink
     }
 }

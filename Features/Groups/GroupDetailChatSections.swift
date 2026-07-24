@@ -168,9 +168,12 @@ struct GroupDetailChatTimelineContent: View {
                     action: onRetry
                 )
             } else {
+                // One key pair for one sentence: the pair chat and the group
+                // chat say the same thing, so they must not drift apart in
+                // two separate catalogs entries.
                 MoneyChatEmptyState(
-                    title: "label_no_activity".localized,
-                    subtitle: "subtitle_no_activity".localized
+                    title: "chat_no_activity".localized,
+                    subtitle: "chat_no_activity_desc".localized
                 )
             }
         } else {

@@ -2,48 +2,76 @@ import SwiftUI
 import UIKit
 
 struct ContactsSyncReminderSection: View {
-    let palette: ChatPalette
     let onSync: () -> Void
     let onSnooze: () -> Void
 
     var body: some View {
         Section {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: AppSpacing.medium) {
                 Text("find_friends_message".localized)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AppColors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
 
-                HStack(spacing: 10) {
+                // The app's one CTA anatomy — 56pt tall, AppRadius.medium — in
+                // place of the 40pt/10pt pair this card had invented for
+                // itself. Stacked rather than side by side because
+                // "Синхронизировать контакты" and "Hozircha oʻtkazib yuborish"
+                // cannot share a row at .headline without shredding.
+                VStack(spacing: AppSpacing.small) {
                     Button(action: onSync) {
                         Text("button_sync_contacts".localized)
-                            .font(.footnote.weight(.bold))
-                            .foregroundStyle(AppColors.onPrimary)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 40)
-                            .background(AppColors.primary)
-                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .font(.headline.weight(.semibold))
+                            .lineLimit(2)
+                            .multilineTextAlignment(.center)
                     }
+                    .buttonStyle(.appPrimary())
 
                     Button(action: onSnooze) {
                         Text("skip_for_now".localized)
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 40)
-                            .background(palette.surface)
-                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .stroke(palette.border, lineWidth: 1)
-                            )
+                            .font(.headline.weight(.semibold))
+                            .lineLimit(2)
+                            .multilineTextAlignment(.center)
                     }
+                    .buttonStyle(ContactsSecondaryButtonStyle())
                 }
             }
-            .padding(.vertical, 4)
+            .padding(.vertical, AppSpacing.xSmall)
         } header: {
             AppSectionHeader(title: "sync_contacts".localized, style: .eyebrow)
         }
         .textCase(nil)
+    }
+}
+
+/// The quiet half of a CTA pair. It borrows `AppPrimaryButtonStyle`'s geometry
+/// — 56pt tall, `AppRadius.medium` continuous, the one press response — so a
+/// secondary action reads as the same family of control instead of a shorter
+/// capsule with its own corner radius.
+private struct ContactsSecondaryButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous)
+        let foreground = isEnabled ? AppColors.textPrimary : AppColors.textSecondary
+
+        return configuration.label
+            .foregroundStyle(foreground)
+            .tint(foreground)
+            .padding(.horizontal, AppSpacing.medium)
+            .frame(maxWidth: .infinity)
+            .frame(minHeight: 56)
+            .background(
+                isEnabled ? AppColors.surfaceHighlight : AppColors.tertiaryBackground,
+                in: shape
+            )
+            .overlay(
+                shape.stroke(AppColors.border, lineWidth: AppHairline.width(for: colorScheme))
+            )
+            .contentShape(shape)
+            .appPressFeedback(isPressed: configuration.isPressed, reduceMotion: reduceMotion)
     }
 }
 
@@ -98,11 +126,7 @@ struct ContactsFriendsSection: View {
             .disabled(isLoadingContacts)
 
             if isLoadingContacts && !isSyncing && contacts.isEmpty {
-                HStack(spacing: 10) {
-                    ProgressView()
-                    Text("loading_contacts".localized)
-                        .foregroundStyle(.secondary)
-                }
+                ContactsLoadingRow(title: "loading_contacts".localized)
             } else if let loadError, !loadError.isEmpty {
                 // A load failure must replace the neutral empty state — never
                 // tell the user "you have no contacts" when the truth is
@@ -171,6 +195,30 @@ struct ContactsFriendsSection: View {
                     .padding(.vertical, 4)
             }
         }
+    }
+}
+
+/// The one labeled loading row — the same shape Activity, Home and Chats use
+/// (`AppSpacing.small` gutter, `.subheadline` secondary copy, one combined
+/// VoiceOver stop). This screen used to render its wait at `.body` with a
+/// literal 10pt gutter and two separate accessibility elements, so an identical
+/// pause looked and sounded like a different state here.
+struct ContactsLoadingRow: View {
+    let title: String
+
+    var body: some View {
+        HStack(spacing: AppSpacing.small) {
+            ProgressView()
+                .tint(.primary)
+
+            Text(title)
+                .font(.subheadline)
+                .foregroundStyle(AppColors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        // One spoken sentence: "Loading contacts", not a spinner and a label
+        // as two separate stops.
+        .accessibilityElement(children: .combine)
     }
 }
 

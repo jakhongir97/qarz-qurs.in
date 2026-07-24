@@ -89,62 +89,67 @@ struct CreateGroupView: View {
                     }
                     .padding(AppSpacing.xLarge)
                     .appSurface(cornerRadius: AppRadius.xLarge, shadow: .raised)
-
-                    if let error = viewModel.errorMessage, !error.isEmpty {
-                        // One error grammar app-wide: colour on the icon, the
-                        // message in primary ink — a red paragraph shouts and
-                        // reads worse at the same size.
-                        AppErrorBanner(message: error)
-                    }
                 }
                 .appScreenGutter(top: true)
                 .padding(.bottom, AppSpacing.xxLarge)
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            Button {
-                Task {
-                    let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
-                    let trimmedDescription = description.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if let created = await viewModel.createGroup(
-                        title: trimmedTitle,
-                        description: trimmedDescription
-                    ) {
-                        AppHaptics.success()
-                        // Straight into the member picker: a group with only
-                        // its creator in it cannot split anything, and the
-                        // add-members entry is otherwise three taps away.
-                        createdGroupId = created.id
-                        showAddMembers = true
-                    } else {
-                        AppHaptics.error()
+            VStack(spacing: AppSpacing.small) {
+                // One error grammar app-wide: colour on the icon, the message
+                // in primary ink — a red paragraph shouts and reads worse at
+                // the same size. And like Create Bundle, the failure docks with
+                // the button that produced it instead of floating mid-scroll
+                // where a scrolled-down form hides it entirely.
+                if let error = viewModel.errorMessage, !error.isEmpty {
+                    AppErrorBanner(message: error)
+                }
+
+                Button {
+                    Task {
+                        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let trimmedDescription = description.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if let created = await viewModel.createGroup(
+                            title: trimmedTitle,
+                            description: trimmedDescription
+                        ) {
+                            AppHaptics.success()
+                            // Straight into the member picker: a group with only
+                            // its creator in it cannot split anything, and the
+                            // add-members entry is otherwise three taps away.
+                            createdGroupId = created.id
+                            showAddMembers = true
+                        } else {
+                            AppHaptics.error()
+                        }
+                    }
+                } label: {
+                    HStack(spacing: AppSpacing.small) {
+                        if viewModel.isLoading {
+                            // Same pending grammar as Create Bundle, the sibling
+                            // form a user meets minutes later: the button keeps a
+                            // label instead of collapsing to an unlabelled slab
+                            // whose meaning depends on remembering what was there.
+                            ProgressView()
+                            Text("status_creating".localized)
+                                .font(.headline.weight(.semibold))
+                                .multilineTextAlignment(.center)
+                                .lineLimit(2)
+                        } else {
+                            Text("button_create_group".localized)
+                                .font(.headline.weight(.semibold))
+                                .multilineTextAlignment(.center)
+                                .lineLimit(2)
+                        }
                     }
                 }
-            } label: {
-                HStack(spacing: AppSpacing.small) {
-                    if viewModel.isLoading {
-                        // Same pending grammar as Create Bundle, the sibling
-                        // form a user meets minutes later: the button keeps a
-                        // label instead of collapsing to an unlabelled slab
-                        // whose meaning depends on remembering what was there.
-                        ProgressView()
-                        Text("status_creating".localized)
-                            .font(.headline.weight(.semibold))
-                            .multilineTextAlignment(.center)
-                            .lineLimit(2)
-                    } else {
-                        Text("button_create_group".localized)
-                            .font(.headline.weight(.semibold))
-                            .multilineTextAlignment(.center)
-                            .lineLimit(2)
-                    }
-                }
+                .buttonStyle(.appPrimary(isLoading: viewModel.isLoading))
+                .disabled(!isFormValid || viewModel.isLoading || createdGroupId != nil)
             }
-            .buttonStyle(.appPrimary(isLoading: viewModel.isLoading))
-            .padding(.horizontal, AppSpacing.screenGutter)
+            .appScreenGutter()
             .padding(.vertical, AppSpacing.small)
-            .disabled(!isFormValid || viewModel.isLoading || createdGroupId != nil)
             .background(AppColors.background)
+            .animation(AppMotion.quick, value: viewModel.errorMessage)
         }
         .navigationTitle("title_new_group".localized)
         .navigationBarTitleDisplayMode(.inline)

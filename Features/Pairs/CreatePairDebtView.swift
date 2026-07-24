@@ -73,13 +73,13 @@ struct CreatePairDebtView: View {
 
                             DisclosureGroup(isExpanded: $showsOptions) {
                                 VStack(spacing: AppSpacing.large) {
-                                    VStack(alignment: .leading, spacing: 8) {
+                                    VStack(alignment: .leading, spacing: AppSpacing.small) {
                                         Text("label_currency".localized)
                                             .font(.subheadline.weight(.semibold))
                                             .foregroundStyle(palette.textSecondary)
 
                                         currencyPicker
-                                            .padding(4)
+                                            .padding(AppSpacing.xSmall)
                                             .background(palette.surfaceAlt)
                                             .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
                                     }
@@ -96,7 +96,7 @@ struct CreatePairDebtView: View {
                                         titleColor: palette.textSecondary
                                     )
 
-                                    VStack(alignment: .leading, spacing: 8) {
+                                    VStack(alignment: .leading, spacing: AppSpacing.small) {
                                         Text("mode".localized)
                                             .font(.subheadline.weight(.semibold))
                                             .foregroundStyle(palette.textSecondary)
@@ -107,7 +107,7 @@ struct CreatePairDebtView: View {
                                             }
                                         }
                                         .pickerStyle(.segmented)
-                                        .padding(4)
+                                        .padding(AppSpacing.xSmall)
                                         .background(palette.surfaceAlt)
                                         .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
 
@@ -247,7 +247,7 @@ struct CreatePairDebtView: View {
         Button {
             Task { await submitDebt() }
         } label: {
-            HStack(spacing: 8) {
+            HStack(spacing: AppSpacing.small) {
                 if viewModel.isLoading {
                     ProgressView()
                     Text("status_creating".localized)
@@ -370,10 +370,13 @@ struct CreatePairDebtView: View {
     private var currencyBadge: some View {
         Text(draft.currencyCode)
             .font(.system(.caption, design: .rounded, weight: .bold))
-            .padding(.horizontal, 6)
+            .padding(.horizontal, AppSpacing.xSmall)
             .padding(.vertical, 2)
             .background(palette.surfaceAlt)
             .clipShape(Capsule())
+            // The amount field's own label already names the currency; read
+            // twice it becomes chatter.
+            .accessibilityHidden(true)
     }
 
     private func pairDraftField(
@@ -383,11 +386,16 @@ struct CreatePairDebtView: View {
         keyboard: UIKeyboardType = .default,
         showCurrency: Bool = false
     ) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Text(title.replacingOccurrences(of: "UZS", with: draft.currencyCode))
+        VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+            HStack(spacing: AppSpacing.small) {
+                // The caption is a plain label; the live currency is carried by
+                // the badge beside it, never patched into the translated string.
+                Text(title)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(palette.textSecondary)
+                    // The field itself carries the label, so the caption must
+                    // not be announced as a separate element.
+                    .accessibilityHidden(true)
                 if showCurrency {
                     currencyBadge
                 }
@@ -418,6 +426,14 @@ struct CreatePairDebtView: View {
                 // amount field; without an explicit override the caret vanishes.
                 .tint(showCurrency ? AppColors.onPrimary : AppColors.primary)
                 .keyboardType(keyboard)
+                // The caption sits in a sibling view, so without this the
+                // placeholder becomes the label and the amount field
+                // announces itself as "0".
+                .accessibilityLabel(
+                    showCurrency
+                        ? String(format: "a11y_pay_amount_field".localized, draft.currencyCode)
+                        : title
+                )
         }
     }
 }

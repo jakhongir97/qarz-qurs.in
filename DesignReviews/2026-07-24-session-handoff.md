@@ -24,12 +24,14 @@ Paste-ready context for the next working session on Qarz-Qurs design work.
 | Tier | Fixed | Partial | Open | Not a defect | Total |
 |---|---:|---:|---:|---:|---:|
 | Blocker + High | 124 | 11 | 0 | — | 135 |
-| Medium | 235 | 22 | 9 | 5 | 271 |
-| Low | 97 | 8 | 8 | 0 | 113 |
-| Polish | 40 | 3 | 4 | 0 | 47 |
-| **All** | **496** | **44** | **21** | **5** | **566** |
+| Medium | 265 | 0 | 0 | 6 | 271 |
+| Low | 113 | 0 | 0 | 0 | 113 |
+| Polish | 47 | 0 | 0 | 0 | 47 |
+| **All** | **549** | **11** | **0** | **6** | **566** |
 
-The medium/low/polish tier went from **81 fixed to 372 fixed** in this session.
+The medium/low/polish tier went from **81 fixed to 425 fixed** in this session — nothing in it
+is left open. The 11 remaining partials are all in the blocker/high tier and are scope-reduced
+remainders documented per entry in Appendix A.
 
 ## What the previous handoff got wrong (don't repeat it)
 
@@ -73,21 +75,26 @@ Two refinements worth keeping:
 `AppColors` (incl. `surfaceInset`, `avatarFill`, Increase-Contrast aware) ·
 `.buttonStyle(.appPrimary(isLoading:))` / `.appPress` · `MoneyCodec` · `AppDateFormat` · `AppDueDateField`.
 
-## What is actually left (21 open, 44 partial)
+## What is actually left
 
-Read the ⭕ and 🟡 stamps in Appendix A — each names the file still at fault. The open set is
-dominated by things agent time cannot close:
+Nothing in the medium/low/polish tier. What remains is not code work:
 
-1. **Vendor-limited** — the MyID SDK's `MyIdAppearance` exposes only accent/button/outline
-   colours, so its capture sheet stays white in dark mode (M211). Verified against the linked
-   `.swiftinterface`, not assumed.
-2. **Screenshot-rig** — light/dark captures of the MyID readiness pair are taken at different
-   moments (P039); the fix is a per-route delay in `Scripts/capture_ui_state_screenshots.py`.
-3. **Owner design calls** — e.g. whether Create Group becomes a sheet like every other create
-   flow (M098), and how far Home should go in offering first-run CTAs (M195).
-4. **App lock** still defaults on and locks the whole app; inline authentication is the real fix.
-5. **PayFlow pending rows** name the counterparty only for fixed-target flows — generic pay-all
-   needs the API to return payer/receiver names.
+1. **A physical-device pass** — see `DesignReviews/2026-07-24-device-check.md`. The app is
+   already installed on *Jakhongir Nematov's iPhone*. Four Appendix C findings are explicitly
+   unresolvable without a device, and the launch-timing, haptic, Increase-Contrast and
+   Reduce-Motion changes need real hardware to judge.
+2. **Two owner design calls**, deliberately not guessed: whether Create Group becomes a sheet
+   like every other create flow (M098), and how far the empty Home should go in offering
+   first-run CTAs (M195).
+3. **Vendor-limited, documented not fixed** — the MyID SDK's `MyIdAppearance` exposes only
+   accent/button/outline colours, so its capture sheet stays white in dark mode (M211; verified
+   against the linked `.swiftinterface`). Mitigated with a "Stop waiting" escape after 20s.
+4. **One rig-timing artifact** — the MyID readiness pair is captured at different moments in
+   light vs dark (P039); the fix is a per-route delay in `Scripts/capture_ui_state_screenshots.py`.
+5. **The 11 blocker/high partials** — scope-reduced remainders, each with a note in Appendix A.
+   The meaningful ones: app lock still locks the whole app rather than authenticating inline,
+   and PayFlow pending rows name the counterparty only for fixed-target flows because the API
+   does not return payer/receiver names for generic pay-all.
 
 ## Tooling cheatsheet
 

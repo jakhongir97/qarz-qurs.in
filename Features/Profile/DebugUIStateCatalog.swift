@@ -3211,7 +3211,7 @@ private struct DebugGroupChatEmptyThreadStateView: View {
         } content: {
             MoneyChatEmptyState(
                 title: "chat_no_activity".localized,
-                subtitle: "subtitle_no_activity".localized
+                subtitle: "chat_no_activity_desc".localized
             )
             .padding(.top, 48)
         } bottomBar: {
@@ -4226,7 +4226,9 @@ private enum DebugUIStateFixtures {
         let viewModel = ContactsViewModel()
         viewModel.applyDebugSnapshot(
             contacts: syncedContacts,
-            syncStatusMessage: "ui_state_auth_contacts_sync_status".localized
+            // Seeded as data, exactly like production: the fixture now renders
+            // the real localized confirmation instead of a debug-only string.
+            syncStatus: .found(syncedContacts.count)
         )
         return viewModel
     }
@@ -4236,7 +4238,7 @@ private enum DebugUIStateFixtures {
         let viewModel = ContactsViewModel()
         viewModel.applyDebugSnapshot(
             contacts: [],
-            syncStatusMessage: "ui_state_auth_contacts_sync_empty_message".localized
+            syncStatus: .upToDate
         )
         return viewModel
     }

@@ -10,6 +10,9 @@ struct VerifyOTPView: View {
     @StateObject private var myIDSDKBridge = MyIDSDKBridge()
     @State private var isCompletingMyID = false
     @State private var showsLaunchEscape = false
+    /// Backing out of the camera is a decision, not a failure, so it gets its
+    /// own neutral state instead of the red error cluster.
+    @State private var didLeaveMyIDEarly = false
 
     private var isBusy: Bool {
         myIDSDKBridge.isRunning || isCompletingMyID || viewModel.isLoading
@@ -33,6 +36,9 @@ struct VerifyOTPView: View {
         if showsErrorState {
             return "auth_myid_problem_title".localized
         }
+        if didLeaveMyIDEarly {
+            return "auth_myid_paused_title".localized
+        }
         if viewModel.myIDSDKSession == nil {
             return "auth_myid_waiting_title".localized
         }
@@ -45,6 +51,9 @@ struct VerifyOTPView: View {
         }
         if showsErrorState {
             return "auth_myid_problem_subtitle".localized
+        }
+        if didLeaveMyIDEarly {
+            return "auth_myid_paused_subtitle".localized
         }
         return "auth_myid_secure_explanation".localized
     }
@@ -176,6 +185,7 @@ struct VerifyOTPView: View {
     }
 
     private func handlePrimaryAction() {
+        didLeaveMyIDEarly = false
         if showsErrorState {
             viewModel.errorMessage = nil
             // The failure may have invalidated the session; rebuild it from
@@ -211,6 +221,16 @@ struct VerifyOTPView: View {
                 }
             case .failure(let error):
                 let bridgeError = error as? MyIDSDKBridgeError
+                // Closing the camera on purpose is not a failure: it leaves the
+                // card in its normal viewfinder/primary look with a "continue
+                // when you're ready" line, no red, no retry framing.
+                if bridgeError?.reason == "sdk_user_exit" {
+                    Analytics.track("auth_myid_sdk_user_exited")
+                    viewModel.errorMessage = nil
+                    withAnimation(AppMotion.standard) { didLeaveMyIDEarly = true }
+                    return
+                }
+                didLeaveMyIDEarly = false
                 viewModel.setMyIDSDKError(
                     ErrorMessageResolver.readableMessage(for: error),
                     code: bridgeError?.code,
@@ -233,6 +253,8 @@ private struct MyIDSDKBridgeError: LocalizedError {
 private final class MyIDSDKBridge: NSObject, ObservableObject, MyIdClientDelegate {
     @Published var isRunning = false
     private var completion: ((Result<String, Error>) -> Void)?
+    private weak var styledWindow: UIWindow?
+    private var previousInterfaceStyle: UIUserInterfaceStyle = .unspecified
 
     @MainActor
     func start(session: MyIDSDKSession, completion: @escaping (Result<String, Error>) -> Void) {
@@ -275,7 +297,7 @@ private final class MyIDSDKBridge: NSObject, ObservableObject, MyIdClientDelegat
         config.appearance = Self.sdkAppearance()
 
         guard let presenter = topViewController(),
-              presenter.view.window != nil else {
+              let presenterWindow = presenter.view.window else {
             isRunning = false
             self.completion = nil
             completion(.failure(MyIDSDKBridgeError(
@@ -298,6 +320,7 @@ private final class MyIDSDKBridge: NSObject, ObservableObject, MyIdClientDelegat
             return
         }
 
+        adoptLightInterface(in: presenterWindow)
         MyIdClient.start(withConfig: config, withDelegate: self)
     }
 
@@ -309,6 +332,38 @@ private final class MyIDSDKBridge: NSObject, ObservableObject, MyIdClientDelegat
     func abandonLaunch() {
         guard isRunning else { return }
         isRunning = false
+        restoreInterfaceStyle()
+    }
+
+    /// The vendor sheet has no dark surface — its pages are white in both
+    /// modes — so in dark mode the handoff was a near-black screen cutting to
+    /// a full-white one. Taking the whole window light for the length of the
+    /// flow makes it read as one deliberate light surface, and the fade means
+    /// the switch is seen rather than flashed. Reverted the moment the SDK
+    /// hands the screen back.
+    private func adoptLightInterface(in window: UIWindow) {
+        guard styledWindow == nil else { return }
+        styledWindow = window
+        previousInterfaceStyle = window.overrideUserInterfaceStyle
+        guard window.traitCollection.userInterfaceStyle == .dark else { return }
+        UIView.transition(
+            with: window,
+            duration: 0.22,
+            options: .transitionCrossDissolve,
+            animations: { window.overrideUserInterfaceStyle = .light }
+        )
+    }
+
+    /// Called on the main thread from every terminal path of the flow.
+    private func restoreInterfaceStyle() {
+        guard let window = styledWindow else { return }
+        styledWindow = nil
+        let restored = previousInterfaceStyle
+        previousInterfaceStyle = .unspecified
+        guard window.overrideUserInterfaceStyle != restored else { return }
+        // No cross-dissolve here: the SDK is animating its own dismissal over
+        // this window, and a snapshot transition would freeze that slide.
+        window.overrideUserInterfaceStyle = restored
     }
 
     private static func sdkLocale(for language: LocalizationManager.Language) -> MyIdLocale {
@@ -322,7 +377,9 @@ private final class MyIDSDKBridge: NSObject, ObservableObject, MyIdClientDelegat
     /// The SDK ships an off-palette (purple) accent and exposes no surface
     /// token, so its pages stay white in both modes. Resolving our tokens
     /// against the light trait keeps the handoff legible on that white while
-    /// still replacing the foreign accent with the product's own.
+    /// still replacing the foreign accent with the product's own. The app
+    /// itself goes light for the duration (`adoptLightInterface`) so the two
+    /// surfaces match instead of colliding.
     private static func sdkAppearance() -> MyIdAppearance {
         let lightTraits = UITraitCollection(userInterfaceStyle: .light)
         func onWhite(_ color: Color) -> UIColor {
@@ -354,6 +411,7 @@ private final class MyIDSDKBridge: NSObject, ObservableObject, MyIdClientDelegat
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.isRunning = false
+            self.restoreInterfaceStyle()
             guard !code.isEmpty else {
                 self.finish(.failure(MyIDSDKBridgeError(
                     message: "auth_myid_code_missing".localized,
@@ -375,6 +433,7 @@ private final class MyIDSDKBridge: NSObject, ObservableObject, MyIdClientDelegat
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.isRunning = false
+            self.restoreInterfaceStyle()
             self.finish(.failure(MyIDSDKBridgeError(
                 message: fallbackMessage,
                 reason: "sdk_callback_error",
@@ -387,6 +446,7 @@ private final class MyIDSDKBridge: NSObject, ObservableObject, MyIdClientDelegat
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.isRunning = false
+            self.restoreInterfaceStyle()
             self.finish(.failure(MyIDSDKBridgeError(
                 message: "auth_myid_cancelled".localized,
                 reason: "sdk_user_exit"

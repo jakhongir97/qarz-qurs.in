@@ -146,7 +146,7 @@ struct PairChatTimelineContent: View {
                 )
             }
         } else {
-            LazyVStack(spacing: 14) {
+            LazyVStack(spacing: AppSpacing.medium) {
                 if !historyItems.isEmpty {
                     // The API returns history newest-first; a chat reads oldest
                     // at the top and newest at the bottom, where the scaffold's
@@ -155,7 +155,7 @@ struct PairChatTimelineContent: View {
                     if isLoadingMoreHistory {
                         ProgressView()
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 8)
+                            .padding(.vertical, AppSpacing.small)
                     }
 
                     if let oldestHistoryItem = historyItems.last {
@@ -380,7 +380,11 @@ private struct PairHistoryItemCard: View {
             Group {
                 if item.canOpenDetail {
                     Button(action: onOpen) {
+                        // One destination, one announcement: type, title,
+                        // direction, status, amount and byline are facets of
+                        // the same row, not six stops in the rotor.
                         content
+                            .accessibilityElement(children: .combine)
                     }
                     .buttonStyle(.plain)
                 } else {
@@ -411,15 +415,18 @@ private struct PairHistoryItemCard: View {
     private var content: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        return HStack(alignment: .top, spacing: 10) {
+        return HStack(alignment: .top, spacing: AppSpacing.small) {
+            // The tile restates the type word printed right beside it; left
+            // exposed it announces as a raw SF Symbol name.
             Image(systemName: iconName)
                 .font(.subheadline.weight(.bold))
                 .foregroundStyle(toneColor)
                 .frame(width: 28, height: 28)
                 .background(palette.surfaceAlt)
                 .clipShape(Circle())
+                .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
                 Text(typeTitle)
                     .font(.caption.weight(.bold))
                     .foregroundStyle(toneColor)
@@ -448,15 +455,15 @@ private struct PairHistoryItemCard: View {
                     // Confirming cash is the app's trust-critical action; it
                     // gets the same >=44pt capsule pair here as in Activity.
                     ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 8) {
+                        HStack(spacing: AppSpacing.small) {
                             cashActionButtons(expand: false)
                         }
 
-                        VStack(spacing: 8) {
+                        VStack(spacing: AppSpacing.small) {
                             cashActionButtons(expand: true)
                         }
                     }
-                    .padding(.top, 4)
+                    .padding(.top, AppSpacing.xSmall)
                 }
 
                 // Byline last, the way a chat message is read: who, then when.
@@ -469,7 +476,7 @@ private struct PairHistoryItemCard: View {
 
             Spacer(minLength: AppSpacing.xSmall)
 
-            VStack(alignment: .trailing, spacing: 6) {
+            VStack(alignment: .trailing, spacing: AppSpacing.xSmall) {
                 if let amount = item.amount {
                     // An attributed card is bubble-width, so the sum yields a
                     // little rather than starving the title column.
@@ -481,13 +488,16 @@ private struct PairHistoryItemCard: View {
                 }
 
                 if item.canOpenDetail {
+                    // Pure affordance: the surrounding Button already tells
+                    // VoiceOver the row opens.
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(palette.textSecondary)
+                        .accessibilityHidden(true)
                 }
             }
         }
-        .padding(14)
+        .padding(AppSpacing.cardInset)
         .chatCardStyle(cornerRadius: AppRadius.small)
     }
 
@@ -710,7 +720,7 @@ private struct PairBorrowRequestsSection: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: AppSpacing.small) {
             Text("title_borrow_requests".localized)
                 .font(.system(.subheadline, design: .rounded, weight: .bold))
                 .foregroundStyle(.primary)
@@ -758,16 +768,17 @@ private struct PairBorrowRequestCard: View {
         let palette = ChatPalette(colorScheme: colorScheme)
         let actions = availableActions
 
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 10) {
+        return VStack(alignment: .leading, spacing: AppSpacing.medium) {
+            HStack(alignment: .top, spacing: AppSpacing.small) {
                 Image(systemName: "hand.raised.fill")
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(AppColors.primary)
                     .frame(width: 28, height: 28)
                     .background(palette.surfaceAlt)
                     .clipShape(Circle())
+                    .accessibilityHidden(true)
 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
                     Text(request.title.isEmpty ? ObligationSourceType.borrowRequest.title : request.title)
                         .font(.system(.subheadline, design: .rounded, weight: .bold))
                         .foregroundStyle(.primary)
@@ -784,9 +795,9 @@ private struct PairBorrowRequestCard: View {
                     }
                 }
 
-                Spacer(minLength: 8)
+                Spacer(minLength: AppSpacing.small)
 
-                VStack(alignment: .trailing, spacing: 6) {
+                VStack(alignment: .trailing, spacing: AppSpacing.xSmall) {
                     Text(MoneyCodec.currencyString(fromMinorUnits: request.amount, code: request.currencyCode ?? "UZS"))
                         .font(.system(.footnote, design: .rounded, weight: .bold))
                         .foregroundStyle(.primary)
@@ -817,17 +828,17 @@ private struct PairBorrowRequestCard: View {
                 // it belongs on the card as a visible >=44pt capsule pair, not
                 // hidden behind a generic "Actions ⋯" menu.
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) {
+                    HStack(spacing: AppSpacing.small) {
                         actionButtons(actions, expand: false)
                     }
 
-                    VStack(spacing: 8) {
+                    VStack(spacing: AppSpacing.small) {
                         actionButtons(actions, expand: true)
                     }
                 }
             }
         }
-        .padding(14)
+        .padding(AppSpacing.cardInset)
         .chatCardStyle(cornerRadius: AppRadius.small)
     }
 
@@ -973,16 +984,17 @@ private struct PairConsolidationProposalCard: View {
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: AppSpacing.medium) {
+            HStack(spacing: AppSpacing.small) {
                 Image(systemName: "square.stack.3d.down.right.fill")
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(AppColors.primary)
                     .frame(width: 28, height: 28)
                     .background(palette.surfaceAlt)
                     .clipShape(Circle())
+                    .accessibilityHidden(true)
 
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
                     Text("title_consolidation_proposal".localized)
                         .font(.system(.subheadline, design: .rounded, weight: .bold))
                         .foregroundStyle(.primary)
@@ -994,7 +1006,7 @@ private struct PairConsolidationProposalCard: View {
                         .foregroundStyle(palette.textSecondary)
                 }
 
-                Spacer(minLength: 8)
+                Spacer(minLength: AppSpacing.small)
 
                 if let amount = proposal.targetTotal {
                     Text(PairConsolidationPresentationSupport.amountText(amount, currencyCode: proposal.targetCurrencyCode))
@@ -1035,7 +1047,7 @@ private struct PairConsolidationProposalCard: View {
                 }
             }
         }
-        .padding(14)
+        .padding(AppSpacing.cardInset)
         .chatCardStyle(cornerRadius: AppRadius.small)
     }
 

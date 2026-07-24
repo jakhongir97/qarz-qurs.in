@@ -13,10 +13,11 @@ enum ErrorMessageResolver {
         }
         if let apiError = error as? APIError {
             switch apiError {
-            case .invalidURL, .noData, .decodingError:
+            case .invalidURL, .noData, .decodingError, .invalidResponse:
                 // Developer diction ("Invalid request URL.", "Failed to decode
-                // server response.") is not user copy; all three are the same
-                // "something went wrong, try again" state to the person.
+                // server response.", "Unknown response") is not user copy; all
+                // four are the same "something went wrong, try again" state to
+                // the person.
                 return fallbackMessage
             case .serverError, .unauthorized, .staleSession:
                 break

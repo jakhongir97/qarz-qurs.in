@@ -11,12 +11,19 @@ struct EditNameView: View {
     @State private var isLoading = false
     @State private var saveErrorMessage: String?
 
+    private var trimmedFirstName: String {
+        firstName.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var trimmedLastName: String {
+        lastName.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     private var isSaveDisabled: Bool {
-        // Both names stay required: `/me/name` rejects an empty last_name, so
-        // enabling Save without one would only produce a server rejection.
-        isLoading
-            || firstName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            || lastName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        // Only the first name is required. Plenty of people go by a single
+        // name, and gating Save on a surname left them unable to correct even
+        // their first name.
+        isLoading || trimmedFirstName.isEmpty
     }
 
     var body: some View {
@@ -47,7 +54,10 @@ struct EditNameView: View {
                 Button {
                     Task {
                         isLoading = true
-                        let success = await appState.updateName(firstName: firstName, lastName: lastName)
+                        let success = await appState.updateName(
+                            firstName: trimmedFirstName,
+                            lastName: trimmedLastName
+                        )
                         isLoading = false
                         if success {
                             AppHaptics.success()

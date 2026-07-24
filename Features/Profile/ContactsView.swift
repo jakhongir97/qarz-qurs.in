@@ -151,7 +151,6 @@ struct ContactsView: View {
         List {
             if appState.shouldShowContactsSyncReminder {
                 ContactsSyncReminderSection(
-                    palette: palette,
                     onSync: triggerSyncContacts,
                     onSnooze: snoozeContactsReminder
                 )
@@ -180,10 +179,12 @@ struct ContactsView: View {
 
             // Load failures render inside the Friends card above; the bottom
             // slot is reserved for transient status toasts only.
-            if let syncStatusMessage = viewModel.syncStatusMessage, !syncStatusMessage.isEmpty {
+            if let syncStatus = viewModel.syncStatus {
                 ContactsStatusSection(
                     icon: "checkmark.circle.fill",
-                    text: syncStatusMessage,
+                    // Resolved here, not at fetch time, so switching the app
+                    // language leaves no English sentence under Russian chrome.
+                    text: syncStatus.message,
                     tint: AppColors.success
                 )
             }
@@ -222,11 +223,11 @@ struct ContactsView: View {
             guard !Task.isCancelled else { return }
             statusBanner = nil
         }
-        .task(id: viewModel.syncStatusMessage) {
-            guard let message = viewModel.syncStatusMessage, !message.isEmpty else { return }
+        .task(id: viewModel.syncStatus) {
+            guard viewModel.syncStatus != nil else { return }
             try? await Task.sleep(nanoseconds: 4_000_000_000)
             guard !Task.isCancelled else { return }
-            viewModel.syncStatusMessage = nil
+            viewModel.syncStatus = nil
         }
         .sheet(isPresented: $showInviteSheet) {
             InviteContactSheetView(

@@ -61,7 +61,7 @@ struct CreatePairExpenseView: View {
 
                             // Uneven splits are a first-class choice; buried inside
                             // "More options" they have no visible affordance.
-                            VStack(alignment: .leading, spacing: 8) {
+                            VStack(alignment: .leading, spacing: AppSpacing.small) {
                                 Text("split_type".localized)
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(palette.textSecondary)
@@ -72,7 +72,7 @@ struct CreatePairExpenseView: View {
                                     }
                                 }
                                 .pickerStyle(.segmented)
-                                .padding(4)
+                                .padding(AppSpacing.xSmall)
                                 .background(palette.surfaceAlt)
                                 .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
                             }
@@ -86,13 +86,13 @@ struct CreatePairExpenseView: View {
 
                             DisclosureGroup(isExpanded: $showsOptions) {
                                 VStack(spacing: AppSpacing.large) {
-                                    VStack(alignment: .leading, spacing: 8) {
+                                    VStack(alignment: .leading, spacing: AppSpacing.small) {
                                         Text("label_currency".localized)
                                             .font(.subheadline.weight(.semibold))
                                             .foregroundStyle(palette.textSecondary)
 
                                         currencyPicker
-                                            .padding(4)
+                                            .padding(AppSpacing.xSmall)
                                             .background(palette.surfaceAlt)
                                             .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
                                     }
@@ -127,7 +127,7 @@ struct CreatePairExpenseView: View {
                                     .foregroundStyle(.primary)
 
                                 if isLoadingParticipants {
-                                    HStack(spacing: 10) {
+                                    HStack(spacing: AppSpacing.small) {
                                         ProgressView()
                                             .tint(.primary)
                                         Text("loading_members".localized)
@@ -272,7 +272,7 @@ struct CreatePairExpenseView: View {
                 }
             }
         } label: {
-            HStack(spacing: 8) {
+            HStack(spacing: AppSpacing.small) {
                 if viewModel.isLoading {
                     ProgressView()
                     Text("status_creating".localized)
@@ -375,10 +375,13 @@ struct CreatePairExpenseView: View {
     private var currencyBadge: some View {
         Text(draft.currencyCode)
             .font(.system(.caption, design: .rounded, weight: .bold))
-            .padding(.horizontal, 6)
+            .padding(.horizontal, AppSpacing.xSmall)
             .padding(.vertical, 2)
             .background(palette.surfaceAlt)
             .clipShape(Capsule())
+            // The amount field's own label already names the currency; read
+            // twice it becomes chatter.
+            .accessibilityHidden(true)
     }
 
     private func participantName(_ userId: Int) -> some View {
@@ -386,6 +389,9 @@ struct CreatePairExpenseView: View {
             .font(.headline.weight(.semibold))
             .foregroundStyle(.primary)
             .lineLimit(2)
+            // The share field beside it already announces the person's name,
+            // so the visible caption is decoration for VoiceOver.
+            .accessibilityHidden(true)
     }
 
     private func customShareAmountField(_ userId: Int) -> some View {
@@ -403,9 +409,12 @@ struct CreatePairExpenseView: View {
         .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
-                .stroke(palette.border, lineWidth: 0.75)
+                .stroke(palette.border, lineWidth: AppHairline.width(for: colorScheme))
         )
         .keyboardType(.decimalPad)
+        // Without this every share field in the list announces itself as "0",
+        // so VoiceOver cannot tell whose share is being typed.
+        .accessibilityLabel(displayName(for: userId))
     }
 
     private func displayName(for userId: Int) -> String {
@@ -423,11 +432,16 @@ struct CreatePairExpenseView: View {
         keyboard: UIKeyboardType = .default,
         showCurrency: Bool = false
     ) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Text(title.replacingOccurrences(of: "UZS", with: draft.currencyCode))
+        VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+            HStack(spacing: AppSpacing.small) {
+                // The caption is a plain label; the live currency is carried by
+                // the badge beside it, never patched into the translated string.
+                Text(title)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(palette.textSecondary)
+                    // The field itself carries the label, so the caption must
+                    // not be announced as a separate element.
+                    .accessibilityHidden(true)
                 if showCurrency {
                     currencyBadge
                 }
@@ -449,12 +463,23 @@ struct CreatePairExpenseView: View {
                 .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
-                        .stroke(showCurrency ? AppColors.primary : palette.border, lineWidth: 0.75)
+                        .stroke(
+                            showCurrency ? AppColors.primary : palette.border,
+                            lineWidth: AppHairline.width(for: colorScheme)
+                        )
                 )
                 // The global tint equals this field's background on the inverse
                 // amount field; without an explicit override the caret vanishes.
                 .tint(showCurrency ? AppColors.onPrimary : AppColors.primary)
                 .keyboardType(keyboard)
+                // The caption sits in a sibling view, so without this the
+                // placeholder becomes the label and the amount field
+                // announces itself as "0".
+                .accessibilityLabel(
+                    showCurrency
+                        ? String(format: "a11y_pay_amount_field".localized, draft.currencyCode)
+                        : title
+                )
         }
     }
 }

@@ -85,11 +85,12 @@ enum MoneyChatContextSupport {
     ) -> String {
         switch copyStyle {
         case .pair:
+            // The plural comes from Localizable.stringsdict, so Russian gets its
+            // one/few/many forms. A hand-rolled `== 1` picked between two flat
+            // strings and forced ru into the bureaucratic "Открытые записи: %d"
+            // colon workaround.
             let openItemsText: String? = openItemCount > 0
-                ? String(
-                    format: (openItemCount == 1 ? "chat_one_open_item" : "chat_open_items_count").localized,
-                    openItemCount
-                )
+                ? String(format: "open_items_count".localized, openItemCount)
                 : nil
 
             if let byCurrencySummary {
@@ -105,9 +106,11 @@ enum MoneyChatContextSupport {
 
             return "chat_all_settled".localized
         case .group:
+            // Same plural entry as the pair hero: one open-items vocabulary for
+            // both thread types, and correct ru agreement instead of the
+            // "Открытых позиций …: %d" colon workaround.
             if openItemCount > 0 {
-                let key = openItemCount == 1 ? "subtitle_one_open_item" : "subtitle_open_items"
-                return String(format: key.localized, openItemCount)
+                return String(format: "open_items_count".localized, openItemCount)
             }
             // One settled vocabulary for both thread types: the group hero used
             // to say "No pending actions right now" where the pair hero said

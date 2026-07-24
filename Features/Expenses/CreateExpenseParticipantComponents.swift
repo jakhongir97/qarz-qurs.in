@@ -1,56 +1,37 @@
 import SwiftUI
 
+/// Picking who is in is one decision, so it is one row. `MemberSelectRow` owns
+/// the anatomy *and* the selected treatment (tinted fill + 2pt accent outline);
+/// this used to be a second struct that signalled selection with nothing but a
+/// filled circle, teaching two grammars for the choice that decides who owes
+/// money. It is now a thin adapter over the shared row.
 struct CreateExpenseMemberToggleRow: View {
     let name: String
     let subtitle: String
     let isSelected: Bool
     let isLocked: Bool
 
-    @Environment(\.colorScheme) private var colorScheme
-
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-
-        HStack(spacing: 12) {
-            AppAvatar(name: name)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(name)
-                    .font(.headline.weight(.semibold))
-                    .foregroundStyle(.primary)
-                Text(subtitle)
-                    .font(.subheadline)
-                    .foregroundStyle(palette.textSecondary)
-            }
-
-            Spacer()
-
-            if isLocked {
-                Image(systemName: "lock.fill")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(palette.textSecondary)
-            } else {
-                ZStack {
-                    // The unselected ring must clear the 3:1 non-text contrast
-                    // minimum on the card in both modes — the hairline border
-                    // token all but vanishes in light mode, making the row
-                    // read as dead rather than includable.
-                    Circle()
-                        .stroke(Color.primary.opacity(0.45), lineWidth: 2)
-                        .frame(width: 22, height: 22)
-                    if isSelected {
-                        Circle()
-                            .fill(AppColors.primary)
-                            .frame(width: 22, height: 22)
-                        Image(systemName: "checkmark")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(AppColors.onPrimary)
-                    }
-                }
-            }
-        }
-        .padding(.vertical, AppSpacing.small)
-        .background(isLocked ? palette.surfaceAlt.opacity(0.5) : Color.clear)
-        .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
+        MemberSelectRow(
+            name: name,
+            handle: subtitle,
+            isSelected: isSelected,
+            // `isAlreadyMember` is the group picker's "in group" pill, which is
+            // the wrong sentence here: the locked row is the signed-in user,
+            // who is simply always a participant. It renders as a permanently
+            // selected row and its subtitle says why it cannot be switched off.
+            isAlreadyMember: false
+        )
+        // The shared row carries its own card inset because the group picker's
+        // card is flush; this one already sits inside a padded section, so the
+        // inset is cancelled to keep rows on the section header's alignment
+        // while the selected highlight still bleeds past the text column.
+        .padding(.horizontal, -AppSpacing.medium)
+        // The locked row is the signed-in user: it must not pick up a tap from
+        // anything wrapping it, and since no button speaks for it, it announces
+        // its own selected state.
+        .allowsHitTesting(!isLocked)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

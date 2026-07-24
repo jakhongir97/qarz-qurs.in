@@ -192,13 +192,13 @@ private struct PairBorrowRequestSheet: View {
                                 showCurrency: true
                             )
 
-                            VStack(alignment: .leading, spacing: 8) {
+                            VStack(alignment: .leading, spacing: AppSpacing.small) {
                                 Text("label_currency".localized)
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(palette.textSecondary)
 
                                 currencyPicker
-                                    .padding(4)
+                                    .padding(AppSpacing.xSmall)
                                     .background(palette.surfaceAlt)
                                     .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
                             }
@@ -236,7 +236,7 @@ private struct PairBorrowRequestSheet: View {
                     Button {
                         Task { await createRequest() }
                     } label: {
-                        HStack(spacing: 8) {
+                        HStack(spacing: AppSpacing.small) {
                             if viewModel.isLoading {
                                 ProgressView()
                             }
@@ -307,10 +307,13 @@ private struct PairBorrowRequestSheet: View {
     private var currencyBadge: some View {
         Text(currencyCode)
             .font(.system(.caption, design: .rounded, weight: .bold))
-            .padding(.horizontal, 6)
+            .padding(.horizontal, AppSpacing.xSmall)
             .padding(.vertical, 2)
             .background(palette.surfaceAlt)
             .clipShape(Capsule())
+            // The amount field's own label already names the currency; read
+            // twice it becomes chatter.
+            .accessibilityHidden(true)
     }
 
     private func borrowDraftField(
@@ -321,11 +324,14 @@ private struct PairBorrowRequestSheet: View {
         showCurrency: Bool = false,
         multiline: Bool = false
     ) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+            HStack(spacing: AppSpacing.small) {
                 Text(fieldTitle)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(palette.textSecondary)
+                    // The field itself carries the label, so the caption must
+                    // not be announced as a separate element.
+                    .accessibilityHidden(true)
                 if showCurrency {
                     currencyBadge
                 }
@@ -359,6 +365,14 @@ private struct PairBorrowRequestSheet: View {
                 // amount field; without an explicit override the caret vanishes.
                 .tint(showCurrency ? AppColors.onPrimary : AppColors.primary)
                 .keyboardType(keyboard)
+                // The caption sits in a sibling view, so without this the
+                // placeholder becomes the label and the amount field
+                // announces itself as "0".
+                .accessibilityLabel(
+                    showCurrency
+                        ? String(format: "a11y_pay_amount_field".localized, currencyCode)
+                        : fieldTitle
+                )
         }
     }
 
@@ -404,8 +418,8 @@ private struct PairConsolidationSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: AppSpacing.large) {
+                    VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
                         Text("menu_consolidate_plain".localized)
                             .font(.system(.title2, design: .rounded, weight: .bold))
                             .foregroundStyle(.primary)
@@ -414,7 +428,7 @@ private struct PairConsolidationSheet: View {
                             .foregroundStyle(.secondary)
                     }
 
-                    VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: AppSpacing.medium) {
                         Picker("label_target_currency".localized, selection: $currencyCode) {
                             ForEach(currencyOptions, id: \.self) { code in
                                 Text(code).tag(code)
@@ -427,7 +441,7 @@ private struct PairConsolidationSheet: View {
                             DatePicker("label_due_date".localized, selection: $dueDate, displayedComponents: .date)
                         }
                     }
-                    .padding(16)
+                    .padding(AppSpacing.cardInset)
                     .chatCardStyle(cornerRadius: AppRadius.small)
 
                     if let proposal = preview {
@@ -559,7 +573,7 @@ private struct PairConsolidationPreviewCard: View {
     let proposal: ConsolidationProposal
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: AppSpacing.medium) {
             Text(proposal.id > 0 ? "label_consolidation".localized : "button_preview".localized)
                 .font(.system(.subheadline, design: .rounded, weight: .bold))
                 .foregroundStyle(.primary)
@@ -572,7 +586,7 @@ private struct PairConsolidationPreviewCard: View {
 
             PairConsolidationTermsView(proposal: proposal)
         }
-        .padding(16)
+        .padding(AppSpacing.cardInset)
         .chatCardStyle(cornerRadius: AppRadius.small)
     }
 }
@@ -587,7 +601,7 @@ struct PairConsolidationTermsView: View {
     @State private var showsAgreementReference = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: AppSpacing.medium) {
             if let status = proposal.statusLabel?.trimmingCharacters(in: .whitespacesAndNewlines),
                !status.isEmpty {
                 AppStatusPill(status, systemImage: "doc.text.magnifyingglass", tint: AppColors.primary)
@@ -608,7 +622,7 @@ struct PairConsolidationTermsView: View {
             }
 
             if let summary = proposal.acceptanceDocument?.summary, !summary.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
                     ForEach(summary, id: \.self) { item in
                         Text("• \(item)")
                             .font(.caption.weight(.medium))
@@ -618,9 +632,9 @@ struct PairConsolidationTermsView: View {
             }
 
             if let items = proposal.items, !items.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: AppSpacing.small) {
                     ForEach(items) { item in
-                        VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
                             Text(item.title?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
                                  ? item.title ?? ""
                                  : item.sourceType?.title ?? "type_debt".localized)
@@ -668,7 +682,7 @@ struct PairConsolidationTermsView: View {
                                 termLine("label_due_date".localized, Self.readableDate(dueDate))
                             }
                         }
-                        .padding(10)
+                        .padding(AppSpacing.small)
                         .appSurface(cornerRadius: AppRadius.small, shadow: .none)
                     }
                 }
@@ -702,7 +716,7 @@ struct PairConsolidationTermsView: View {
                         .font(.system(.caption2, design: .monospaced, weight: .regular))
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
-                        .padding(.top, 4)
+                        .padding(.top, AppSpacing.xSmall)
                 } label: {
                     Text("consolidation_agreement_reference".localized)
                         .font(.caption2.weight(.bold))
@@ -773,9 +787,9 @@ struct PairConsolidationTermsView: View {
     }
 
     private func termLine(_ title: String, _ value: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        HStack(alignment: .firstTextBaseline, spacing: AppSpacing.small) {
             Text(title)
-            Spacer(minLength: 8)
+            Spacer(minLength: AppSpacing.small)
             Text(value)
                 .multilineTextAlignment(.trailing)
         }
@@ -822,7 +836,7 @@ private struct PairConsolidationDetailView: View {
                 ProgressView()
             } else if let proposal {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: AppSpacing.large) {
                         Text("label_consolidation".localized)
                             .font(.system(.title2, design: .rounded, weight: .bold))
 
@@ -842,7 +856,7 @@ private struct PairConsolidationDetailView: View {
                     .padding(.bottom, AppSpacing.xLarge)
                 }
             } else {
-                VStack(spacing: 12) {
+                VStack(spacing: AppSpacing.medium) {
                     Image(systemName: "doc.text.magnifyingglass")
                         .font(.largeTitle.weight(.semibold))
                         .foregroundStyle(.secondary)
@@ -853,7 +867,7 @@ private struct PairConsolidationDetailView: View {
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                 }
-                .padding(24)
+                .padding(AppSpacing.xLarge)
             }
         }
         .navigationTitle("title_consolidation_proposal".localized)

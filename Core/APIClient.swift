@@ -177,11 +177,11 @@ class APIClient: ObservableObject {
             #if DEBUG
             NetworkDebugLogger.shared.logFailure(
                 trace: debugTrace,
-                error: APIError.serverError("Unknown response"),
+                error: APIError.invalidResponse,
                 duration: Date().timeIntervalSince(debugStartedAt)
             )
             #endif
-            throw APIError.serverError("Unknown response")
+            throw APIError.invalidResponse
         }
 
         #if DEBUG
@@ -290,7 +290,11 @@ class APIClient: ObservableObject {
                 return message
             }
             if !code.isEmpty {
-                return "Server error [\(code)]"
+                // The payload carried a machine code but no sentence. Keep the
+                // code so ErrorMessageResolver can still map it, and carry a
+                // localized sentence for the codes it does not recognise —
+                // "Server error" would reach ru/uz users untranslated.
+                return "\("unknown_error_message".localized) [\(code)]"
             }
         }
         return String(format: "request_failed".localized, statusCode)
@@ -679,6 +683,10 @@ enum APIError: Error, LocalizedError {
     case invalidURL
     case noData
     case decodingError
+    /// The transport returned something that is not an HTTP response at all —
+    /// a developer-facing anomaly with no server sentence to show, so it must
+    /// never carry raw English into the UI.
+    case invalidResponse
     case serverError(String)
     case unauthorized
     case staleSession
@@ -691,6 +699,8 @@ enum APIError: Error, LocalizedError {
             return "no_data".localized
         case .decodingError:
             return "decoding_error".localized
+        case .invalidResponse:
+            return "unknown_error_message".localized
         case .serverError(let message):
             return message
         case .unauthorized:

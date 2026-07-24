@@ -113,7 +113,7 @@
 "always_included" = "Doim kiritilgan";
 "loading_members" = "Aʼzolar yuklanmoqda…";
 "no_members_available" = "Boshqa guruh aʼzolari mavjud emas.";
-"error_load_members" = "Guruh aʼzolarini yuklab boʻlmadi.";
+"error_load_members" = "Guruh aʼzolarini yuklab boʻlmadi. Qayta urinib koʻring.";
 "custom_shares" = "Maxsus ulushlar";
 "label_period" = "Davr";
 "label_due_date" = "Toʻlov muddati";
@@ -201,7 +201,7 @@
 "confirm_payment" = "Toʻlovni tasdiqlash";
 "expense_details" = "Xarajat tafsilotlari";
 "remaining" = "Qolgan:";
-"payments" = "TOʻLOVLAR";
+"payments" = "Toʻlovlar";
 "next_step" = "Keyingi qadam";
 "no_open_obligations" = "Hozirda ushbu xarajat boʻyicha sizda ochiq majburiyatlar yoʻq.";
 "expense_closed_message" = "Ushbu xarajat yopilgan.";
@@ -271,8 +271,8 @@
 "pay_debt" = "Qarzni toʻlash";
 "amount_placeholder" = "Summa";
 "submit" = "Yuborish";
-"payment_progress" = "TOʻLOV JARAYONI";
-"participants_caps" = "ISHTIROKCHILAR";
+"payment_progress" = "Toʻlov jarayoni";
+"participants_caps" = "Ishtirokchilar";
 "debt_not_found" = "Qarz topilmadi";
 "debt_details" = "Qarz tafsilotlari";
 "finalize_debt" = "Qarzni yakunlash";
@@ -314,8 +314,6 @@
 "chat_open_hint" = "Bu suhbatni ochadi.";
 "receive_list" = "Qabul qilish roʻyxati";
 "pay_list" = "Toʻlovlar roʻyxati";
-"item_count_one" = "1 ta element";
-"item_count_other" = "%d ta element";
 "should_receive" = "Siz olishingiz kerak";
 "should_pay" = "Siz toʻlashingiz kerak";
 "incoming_balances_desc" = "Hozir sizga qarzdor boʻlgan pul";
@@ -361,9 +359,7 @@
 "expense_meta_format" = "%@ · %d kishi";
 "you_are_owed" = "Sizga %@ qarz";
 "you_owe" = "Siz %@ qarzsiz";
-"open_items_count" = "Bu suhbatda %@ ochiq element";
-"chat_open_items_count" = "Ochiq yozuvlar: %d";
-"chat_one_open_item" = "%d ochiq element";
+"open_items_count" = "%d ta ochiq element";
 "chat_all_settled" = "Hammasi hisoblashgan";
 "direct_profile_balance_subtitle" = "Ushbu odam bilan balans";
 "chat_uptodate" = "Bu chatda hammasi joyida";
@@ -512,10 +508,10 @@
 "privacy_policy_link_hint" = "Ochiq maxfiylik siyosatini brauzerda ochadi";
 "language_title" = "Til";
 "edit_name_title" = "Ismni tahrirlash";
-"edit_name_subtitle" = "Ikkala ism ham majburiy. Ular profilingizda va barcha chatlarda koʻrinadi.";
-"label_first_name" = "ISM";
+"edit_name_subtitle" = "Faqat ism majburiy. Ism va familiya profilingizda va barcha chatlarda koʻrinadi.";
+"label_first_name" = "Ism";
 "placeholder_first_name" = "Ism";
-"label_last_name" = "FAMILIYA";
+"label_last_name" = "Familiya";
 "placeholder_last_name" = "Familiya";
 
 // MARK: - Contacts
@@ -557,7 +553,7 @@
 "button_pay_all" = "Hammasini toʻlash";
 "select_scope_to_pay_all" = "Qaysi chatni toʻlaysiz?";
 "label_amount_optional" = "Summa (UZS) — hammasini toʻlashda ixtiyoriy";
-"label_pay_mode" = "NIMANI TOʻLASH";
+"label_pay_mode" = "Nimani toʻlash";
 "mode_all" = "Hammasi";
 "mode_target" = "Bitta element";
 "label_target" = "Nimani toʻlayapsiz";
@@ -565,7 +561,7 @@
 "type_expense" = "Xarajat";
 "type_bundle" = "Toʻplam";
 "placeholder_source_id" = "Manba ID";
-"label_preview" = "KOʻRIB CHIQISH";
+"label_preview" = "Oldindan koʻrish";
 "label_allocated" = "Ajratilgan";
 "label_left" = "Qoldi";
 "format_debt_id" = "Qarz #%d";
@@ -646,7 +642,7 @@
 "placeholder_coffee" = "Kofe";
 "label_custom_shares" = "Maxsus ulushlar";
 "loading_pair_participants" = "Juftlik ishtirokchilarini yuklanmoqda…";
-"error_load_participants" = "Juftlik ishtirokchilarini yuklab boʻlmadi.";
+"error_load_participants" = "Juftlik ishtirokchilarini yuklab boʻlmadi. Qayta urinib koʻring.";
 "error_custom_shares_sum" = "Maxsus ulushlar umumiy miqdorga teng boʻlishi kerak.";
 "button_create_debt" = "Qarz yaratish";
 "button_create_expense" = "Xarajat yaratish";
@@ -693,8 +689,6 @@
 "menu_new_debt" = "Yangi qarz";
 "menu_new_bundle" = "Yangi toʻplam";
 "menu_pay" = "Toʻlash";
-"label_no_activity" = "Hozircha faoliyat yoʻq";
-"subtitle_no_activity" = "Boshlash uchun xarajat, qarz yoki toʻplam qoʻshing.";
 "label_you_caps" = "SIZ";
 "label_member_caps" = "AʼZO %d";
 "label_you_lowercase" = "Siz";
@@ -711,16 +705,14 @@
 "label_group_owes_you" = "Guruh sizga qarz";
 "label_you_owe_group" = "Siz ushbu guruhda qarz";
 "label_group_settled" = "Guruh hisoblashtirilgan";
-"subtitle_open_items" = "Xarajatlar, qarzlar va toʻplamlar boʻyicha %d ochiq element";
-"subtitle_one_open_item" = "Xarajatlar, qarzlar va toʻplamlar boʻyicha %d ochiq element";
 "subtitle_no_pending" = "Hozirda kutilayotgan harakatlar yoʻq";
 "title_finalize_expense" = "Xarajatni yakunlash";
 "title_finalize_debt" = "Qarzni yakunlash";
 "title_pay_expense" = "Ushbu xarajatni toʻlash";
 "title_pay_debt" = "Ushbu qarzni toʻlash";
-"badge_expense" = "XARAJAT";
-"badge_debt" = "QARZ";
-"badge_bundle" = "TOʻPLAM";
+"badge_expense" = "Xarajat";
+"badge_debt" = "Qarz";
+"badge_bundle" = "Toʻplam";
 
 // MARK: - MoneyConversationComponents
 "title_review" = "Koʻrib chiqish";
@@ -824,7 +816,6 @@
 "title_ui_state_catalog" = "UI holatlar katalogi";
 "ui_state_activity_default_subtitle" = "Ochiq va yopilgan yozuvlar bilan toʻldirilgan activity jurnali.";
 "ui_state_activity_default_title" = "Faoliyat / asosiy";
-"ui_state_auth_contacts_sync_empty_message" = "Hali sinxronlangan kontaktlar yoʻq. Telefon kitobingizdagilarni olib kelish uchun sinxronlash tugmasidan foydalaning.";
 "ui_state_auth_contacts_sync_empty_subtitle" = "Hali mos kontaktlar topilmagan kontakt sinxronlash bosqichi.";
 "ui_state_auth_contacts_sync_empty_title" = "Auth / kontakt sync boʻsh";
 "ui_state_auth_contacts_sync_error_message" = "Kontaktlarni yuklab boʻlmadi. Ruxsatlarni tekshirib, qayta urinib koʻring.";
@@ -834,7 +825,6 @@
 "ui_state_auth_contacts_sync_loading_title" = "Auth / kontakt sync yuklanmoqda";
 "ui_state_auth_contacts_sync_pending_subtitle" = "Onboarding yakunlanishi yuborilayotgan kontakt sinxronlash bosqichi.";
 "ui_state_auth_contacts_sync_pending_title" = "Auth / kontakt sync kutilmoqda";
-"ui_state_auth_contacts_sync_status" = "2 ta kontakt xabar yoki hisob-kitob uchun tayyor.";
 "ui_state_auth_contacts_sync_subtitle" = "Mos kontaktlar oldindan yuklangan kontakt sinxronlash bosqichi.";
 "ui_state_auth_contacts_sync_title" = "Auth / kontakt sync";
 "ui_state_auth_contacts_sync_success_subtitle" = "Yangi kontaktlar muvaffaqiyatli moslangandan keyingi kontakt sinxronlash bosqichi.";
@@ -1292,3 +1282,5 @@
 "pay_next_step_handover" = "Naqd pulni shaxsan topshirasiz.";
 "pay_next_step_confirm" = "Qabul qiluvchi buni ilovada tasdiqlaydi.";
 "pay_next_step_settled" = "Ular tasdiqlagach, balans yangilanadi.";
+"auth_myid_paused_title" = "Tekshiruv yakunlanmadi";
+"auth_myid_paused_subtitle" = "Tayyor boʻlganingizda davom eting.";

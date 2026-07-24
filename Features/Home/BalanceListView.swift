@@ -18,8 +18,10 @@ struct BalanceListView: View {
         type == .receive ? "home_balance_receivable".localized : "home_balance_payable".localized
     }
 
+    // Foundation picks the plural form from Localizable.stringsdict, so Russian gets
+    // one/few/many instead of the two-branch ternary this used to hard-code.
     private func itemCountText(_ count: Int) -> String {
-        return count == 1 ? "item_count_one".localized : String(format: "item_count_other".localized, count)
+        String(format: "item_count".localized, count)
     }
 
     private var headerSubtitle: String {
@@ -214,7 +216,8 @@ struct BalanceListView: View {
                 HomeObligationDestinationSupport.destination(
                     sourceType: item.sourceType,
                     sourceId: item.sourceId,
-                    scope: scope
+                    scope: scope,
+                    scopeTitle: HomeObligationDestinationSupport.scopeTitle(for: item)
                 )
             } label: {
                 row

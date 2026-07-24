@@ -116,15 +116,10 @@ enum BalanceListRowSupport {
         )
     }
 
+    /// One initials rule for the whole app: a person pill here must read the same as
+    /// that person's avatar on Home, in Groups, and in chat.
     static func initials(from name: String) -> String {
-        let words = name.split(separator: " ")
-        if let first = words.first?.first {
-            if words.count > 1, let second = words.last?.first {
-                return "\(first)\(second)".uppercased()
-            }
-            return String(first).uppercased()
-        }
-        return "?"
+        AppAvatar.initials(from: name)
     }
 
     private static func primaryTitle(for item: MeBalanceItem) -> String {

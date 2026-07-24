@@ -1,19 +1,51 @@
 
 import SwiftUI
 
-struct MainTabView: View {
-    private enum MainTab: Hashable {
-        case home
-        case chat
-        case activity
-        case profile
-    }
+/// The four roots of the shell's tab bar.
+///
+/// This is deliberately not private: a tab root that wants to send the user to a
+/// sibling tab must be able to name it, otherwise it can only push a second copy
+/// of that tab's root onto its own stack — which leaves two live instances with
+/// independent scroll position, refresh state and badges, and a back button that
+/// contradicts the highlighted tab.
+enum MainTab: Hashable {
+    case home
+    case chat
+    case activity
+    case profile
+}
 
-    @State private var selectedTab: MainTab = .home
+/// Owns the shell's selected tab so any screen inside the shell can hand the user
+/// over to a sibling tab instead of re-presenting that tab's content locally.
+@MainActor
+final class MainTabRouter: ObservableObject {
+    @Published var selection: MainTab = .home
+
+    func select(_ tab: MainTab) {
+        selection = tab
+    }
+}
+
+private struct MainTabRouterKey: EnvironmentKey {
+    static let defaultValue: MainTabRouter? = nil
+}
+
+extension EnvironmentValues {
+    /// The shell's tab router, or `nil` when the view is rendered outside the tab
+    /// shell (previews, isolated hosting). Reading it is always safe — unlike an
+    /// `@EnvironmentObject`, a missing router degrades to a no-op instead of a crash.
+    var mainTabRouter: MainTabRouter? {
+        get { self[MainTabRouterKey.self] }
+        set { self[MainTabRouterKey.self] = newValue }
+    }
+}
+
+struct MainTabView: View {
+    @StateObject private var router = MainTabRouter()
     @EnvironmentObject private var appState: AppState
 
     var body: some View {
-        TabView(selection: $selectedTab) {
+        TabView(selection: $router.selection) {
             NavigationStack {
                 HomeView(onHomeVisibilityChanged: { _ in })
             }
@@ -49,6 +81,7 @@ struct MainTabView: View {
             .tag(MainTab.profile)
         }
         .tint(AppColors.primary)
+        .environment(\.mainTabRouter, router)
         .onAppear {
             activateChatTabIfNeeded()
             appState.refreshPendingCashPaymentRequestCount()
@@ -59,7 +92,7 @@ struct MainTabView: View {
         .onChange(of: appState.capabilities.cashPaymentRecoveryEnabled) { _ in
             appState.refreshPendingCashPaymentRequestCount()
         }
-        .onChange(of: selectedTab) { tab in
+        .onChange(of: router.selection) { tab in
             if tab != .chat {
                 appState.setActivePushRoutingContext(nil)
             }
@@ -71,6 +104,6 @@ struct MainTabView: View {
 
     private func activateChatTabIfNeeded() {
         guard appState.pendingChatNavigation != nil else { return }
-        selectedTab = .chat
+        router.select(.chat)
     }
 }

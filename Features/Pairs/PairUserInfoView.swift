@@ -134,7 +134,10 @@ struct PairUserInfoView: View {
 
     private var netTitle: String {
         if isMultiCurrency { return "label_balance".localized }
-        if displayNetMinor > 0 { return "you_are_owed".localized.replacingOccurrences(of: "%@", with: "") }
+        // The amount is rendered separately as the card's value, so this title
+        // uses the placeholder-free key. Tearing "%@" out of the sentence
+        // leaves a hole mid-phrase in Uzbek ("Sizga  qarz").
+        if displayNetMinor > 0 { return "title_you_are_owed".localized }
         if displayNetMinor < 0 { return "you_need_to_pay".localized }
         return "you_are_settled".localized
     }
@@ -161,8 +164,8 @@ struct PairUserInfoView: View {
             ChatBackground()
 
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 16) {
-                    VStack(spacing: 10) {
+                VStack(spacing: AppSpacing.large) {
+                    VStack(spacing: AppSpacing.small) {
                         AppAvatar(name: otherUserName, size: 84)
 
                         Text(otherUserName)
@@ -182,7 +185,7 @@ struct PairUserInfoView: View {
                         tone: netTone
                     )
 
-                    VStack(spacing: 10) {
+                    VStack(spacing: AppSpacing.small) {
                         if usersViewModel.isLoading, resolvedUser == nil {
                             ProgressView()
                                 .tint(.primary)
@@ -207,7 +210,7 @@ struct PairUserInfoView: View {
                     // Ordinary balances stay monochrome — red is reserved for
                     // genuine failures; direction is carried by the labels and
                     // suffixes, matching the Home rows.
-                    VStack(spacing: 10) {
+                    VStack(spacing: AppSpacing.small) {
                         if isMultiCurrency {
                             ForEach(Array(involvedCurrencyCodes.enumerated()), id: \.element) { index, code in
                                 if index > 0 {
@@ -261,7 +264,7 @@ struct PairUserInfoView: View {
         let gets = max(pair?.currentUserTakesByCurrency?[code] ?? 0, 0)
         let net = gets - owes
 
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: AppSpacing.small) {
             Text(code)
                 .font(.caption.weight(.bold))
                 .foregroundStyle(.secondary)
@@ -298,7 +301,7 @@ private struct PairInfoMetricRow: View {
     var suffix: String? = nil
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        HStack(alignment: .firstTextBaseline, spacing: AppSpacing.small) {
             Text(title)
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.secondary)
@@ -325,7 +328,7 @@ private struct PairInfoDetailRow: View {
     let value: String
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: AppSpacing.small) {
             Text(title)
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.secondary)

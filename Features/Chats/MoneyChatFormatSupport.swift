@@ -48,15 +48,10 @@ enum MoneyChatFormatSupport {
         return value.isEmpty ? nil : value
     }
 
+    /// One monogram rule app-wide, or the same person shows different initials on
+    /// Home and in a chat. `AppAvatar` owns it; this stays only as the call site.
     static func initials(from name: String) -> String {
-        let words = name.split(separator: " ")
-        if let first = words.first?.first {
-            if words.count > 1, let second = words.last?.first {
-                return "\(first)\(second)".uppercased()
-            }
-            return String(first).uppercased()
-        }
-        return "?"
+        AppAvatar.initials(from: name)
     }
 
     static func pairDisplayName(_ pair: Pair, currentUserId: Int?) -> String {

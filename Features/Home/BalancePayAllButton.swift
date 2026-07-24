@@ -6,7 +6,9 @@ struct BalancePayAllButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: AppSpacing.small) {
-                Image(systemName: "creditcard.fill")
+                // Cash glyph, not a credit card: this flow records money that changed
+                // hands, the same act the Activity pending-cash hero illustrates.
+                Image(systemName: "banknote.fill")
                     .font(.headline)
                 Text("button_pay_all".localized)
                     .font(.headline)

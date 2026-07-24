@@ -97,7 +97,7 @@ struct AddMembersView: View {
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 12)
-                    .chatCardStyle(cornerRadius: 16)
+                    .chatCardStyle(cornerRadius: AppRadius.small)
 
                     HStack(spacing: 8) {
                         Image(systemName: "person.3.fill")
@@ -123,7 +123,7 @@ struct AddMembersView: View {
                             )
                     }
                     .padding(12)
-                    .chatCardStyle(cornerRadius: 16)
+                    .chatCardStyle(cornerRadius: AppRadius.small)
 
                     if usersViewModel.isLoading {
                         HStack(spacing: 10) {
@@ -135,7 +135,7 @@ struct AddMembersView: View {
                         }
                         .padding(16)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .chatCardStyle(cornerRadius: 16)
+                        .chatCardStyle(cornerRadius: AppRadius.small)
                     } else if let loadError = usersViewModel.errorMessage, !loadError.isEmpty {
                         // A failed /users request must never read as "you have
                         // nobody to add"; recovery is offered in place.
@@ -150,7 +150,7 @@ struct AddMembersView: View {
                                 ? "subtitle_no_users".localized
                                 : "subtitle_try_search".localized
                         )
-                        .chatCardStyle(cornerRadius: 18)
+                        .chatCardStyle(cornerRadius: AppRadius.small)
                     } else {
                         // One card, one divider inset: the picker reads as a
                         // single list, like the expense participant picker,
@@ -196,7 +196,7 @@ struct AddMembersView: View {
                             }
                         }
                         .padding(.vertical, AppSpacing.xSmall)
-                        .chatCardStyle(cornerRadius: 16)
+                        .chatCardStyle(cornerRadius: AppRadius.small)
                     }
                 }
                 .appScreenGutter(top: true)

@@ -12,7 +12,6 @@ struct BundleDetailView: View {
 
     @StateObject private var viewModel: BundlesViewModel
     @EnvironmentObject private var appState: AppState
-    @Environment(\.dismiss) private var dismiss
     @State private var showAddItems = false
     @State private var showPaySheet = false
     @State private var showFinalizeConfirmation = false
@@ -88,12 +87,10 @@ struct BundleDetailView: View {
         }
         .navigationTitle("bundle_details_title".localized)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("close".localized, action: dismiss.callAsFunction)
-                    .foregroundStyle(.primary)
-            }
-        }
+        // Every production entry point PUSHES this screen (home chat routing,
+        // the group-chat bundle bubble, the post-create navigationDestination),
+        // so it must keep the system back chevron and its edge-swipe. A
+        // modal-style "Close" in .cancellationAction replaces both.
         .sheet(isPresented: $showPaySheet, onDismiss: reloadBundleDataAfterSheet) {
             PayFlowView(
                 scope: .group(groupId),

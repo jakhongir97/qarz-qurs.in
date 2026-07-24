@@ -33,12 +33,21 @@ enum HomeObligationDestinationSupport {
         }
     }
 
+    /// The group/pair name the row already displayed. Handed to the destination so a
+    /// group the app has not cached yet opens on its real name instead of "Group".
+    static func scopeTitle(for item: MeBalanceItem?) -> String? {
+        guard let raw = item?.scopeTitle else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
     @MainActor
     @ViewBuilder
     static func destination(
         sourceType: ObligationSourceType?,
         sourceId: Int?,
-        scope: ScopeContext
+        scope: ScopeContext,
+        scopeTitle: String? = nil
     ) -> some View {
         if let sourceType, let sourceId, sourceId > 0 {
             switch sourceType {
@@ -50,25 +59,25 @@ enum HomeObligationDestinationSupport {
                 if case let .group(groupId) = scope {
                     BundleDetailView(groupId: groupId, bundleId: sourceId)
                 } else {
-                    chatDestination(for: scope)
+                    chatDestination(for: scope, title: scopeTitle)
                 }
             case .borrowRequest, .consolidation:
                 // No dedicated detail screen; the scoped money chat carries the history.
-                chatDestination(for: scope)
+                chatDestination(for: scope, title: scopeTitle)
             }
         } else {
-            chatDestination(for: scope)
+            chatDestination(for: scope, title: scopeTitle)
         }
     }
 
     @MainActor
     @ViewBuilder
-    private static func chatDestination(for scope: ScopeContext) -> some View {
+    private static func chatDestination(for scope: ScopeContext, title: String? = nil) -> some View {
         switch scope {
         case .pair(let pairId):
             PairChatView(pairId: pairId)
         case .group(let groupId):
-            GroupDetailView(groupId: groupId)
+            GroupDetailView(groupId: groupId, initialTitle: title)
         }
     }
 }

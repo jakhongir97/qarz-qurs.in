@@ -22,8 +22,15 @@ struct MoneyChatScreenScaffold<Trailing: View, Context: View, Content: View, Bot
     let bottomBar: BottomBar
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var distanceFromBottom: CGFloat = 0
     @State private var lastItemCount = 0
+
+    /// Reduce Motion still lands on the latest message — it just gets there
+    /// without the travelling scroll.
+    private var scrollAnimation: Animation? {
+        reduceMotion ? nil : AppMotion.standard
+    }
 
     private static var scrollSpaceName: String { "moneyChatScrollSpace" }
 
@@ -113,7 +120,7 @@ struct MoneyChatScreenScaffold<Trailing: View, Context: View, Content: View, Bot
                             MoneyChatPresentationSupport.scrollToBottom(
                                 anchorId: bottomAnchorId,
                                 using: scrollProxy,
-                                animation: .easeOut(duration: 0.2)
+                                animation: scrollAnimation
                             )
                         }
                         .overlay(alignment: .bottomTrailing) {
@@ -122,7 +129,7 @@ struct MoneyChatScreenScaffold<Trailing: View, Context: View, Content: View, Bot
                                     MoneyChatPresentationSupport.scrollToBottom(
                                         anchorId: bottomAnchorId,
                                         using: scrollProxy,
-                                        animation: .easeOut(duration: 0.2)
+                                        animation: scrollAnimation
                                     )
                                 }
                             }
@@ -181,6 +188,7 @@ struct MoneyChatScreenScaffold<Trailing: View, Context: View, Content: View, Bot
 /// arrival causes no full-page layout shift.
 private struct MoneyChatLoadingSkeleton: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isDimmed = false
 
     /// Incoming, outgoing, incoming: the same rhythm a loaded thread has.
@@ -222,8 +230,13 @@ private struct MoneyChatLoadingSkeleton: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .redacted(reason: .placeholder)
         .opacity(isDimmed ? 0.6 : 1)
-        .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: isDimmed)
-        .onAppear { isDimmed = true }
+        // Reduce Motion gets a still skeleton: an endlessly breathing placeholder
+        // is exactly the kind of looping animation the setting exists to stop.
+        .animation(
+            reduceMotion ? nil : .easeInOut(duration: 0.9).repeatForever(autoreverses: true),
+            value: isDimmed
+        )
+        .onAppear { isDimmed = !reduceMotion }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("loading".localized)
     }

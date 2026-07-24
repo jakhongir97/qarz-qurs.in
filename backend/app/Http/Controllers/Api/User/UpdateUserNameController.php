@@ -13,15 +13,18 @@ final class UpdateUserNameController extends Controller
 {
     public function __invoke(Request $request, UpdateUserNameAction $action): JsonResponse
     {
+        // Many users go by a single name; `last_name` is nullable in the users
+        // table, so requiring it here only locked those users out of correcting
+        // their first name.
         $validated = $request->validate([
             'first_name' => ['required', 'string', 'max:100'],
-            'last_name'  => ['required', 'string', 'max:100'],
+            'last_name'  => ['nullable', 'string', 'max:100'],
         ]);
 
         $user = $action->execute(
             userId: (int) $request->user()->id,
             firstName: $validated['first_name'],
-            lastName: $validated['last_name'],
+            lastName: $validated['last_name'] ?? '',
         );
 
         return response()->json([
