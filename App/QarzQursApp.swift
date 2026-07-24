@@ -1,3 +1,4 @@
+import LocalAuthentication
 import SwiftUI
 
 @main
@@ -153,6 +154,7 @@ private struct RootView: View {
                 AppLockView(
                     manager: appLockManager,
                     onUnlock: retryUnlock,
+                    onDisableLock: disableAppLock,
                     onLogout: { await appState.logout() }
                 )
                 .transition(.opacity)
@@ -248,6 +250,14 @@ private struct RootView: View {
         }
     }
 
+    /// The escape hatch for a device that can evaluate no authentication policy:
+    /// clearing the preference runs the normal preference-change path, which
+    /// clears the lock state and drops the overlay. Signing out is no longer the
+    /// only way past the lock screen.
+    private func disableAppLock() {
+        isFaceIDEnabled = false
+    }
+
     private func retryUnlock() {
         guard scenePhase == .active else { return }
         guard appState.requiresAuthenticatedSession else { return }
@@ -276,9 +286,17 @@ private struct AppPrivacyShield: View {
 private struct AppLockView: View {
     @ObservedObject var manager: AppLockManager
     let onUnlock: () -> Void
+    let onDisableLock: () -> Void
     let onLogout: () async -> Void
+    /// Overridable in previews/debug; defaults to a live LAContext check.
+    var checkLockAvailability: () -> Bool = {
+        var error: NSError?
+        return LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: &error)
+    }
 
+    @Environment(\.scenePhase) private var scenePhase
     @State private var isLoggingOut = false
+    @State private var isLockAvailable = true
 
     var body: some View {
         ZStack {
@@ -307,14 +325,7 @@ private struct AppLockView: View {
                     }
 
                     if let errorMessage = manager.errorMessage {
-                        Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                            .font(.footnote)
-                            .foregroundStyle(AppColors.error)
-                            .multilineTextAlignment(.leading)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(AppSpacing.medium)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(AppColors.errorSoft, in: RoundedRectangle(cornerRadius: AppRadius.small))
+                        AppErrorBanner(message: errorMessage)
                             .accessibilityIdentifier("app_lock_error")
                     }
                 }
@@ -322,23 +333,40 @@ private struct AppLockView: View {
                 Spacer(minLength: AppSpacing.large)
 
                 VStack(spacing: AppSpacing.medium) {
-                    Button(action: onUnlock) {
-                        HStack(spacing: AppSpacing.small) {
-                            if manager.isAuthenticating {
-                                ProgressView()
-                                    .tint(AppColors.onPrimary)
+                    if isLockAvailable {
+                        Button(action: onUnlock) {
+                            HStack(spacing: AppSpacing.small) {
+                                if manager.isAuthenticating {
+                                    ProgressView()
+                                        .tint(AppColors.onPrimary)
+                                }
+                                Text(manager.isAuthenticating ? "unlocking".localized : "unlock_now".localized)
                             }
-                            Text(manager.isAuthenticating ? "unlocking".localized : "unlock_now".localized)
+                            .font(.headline)
+                            .foregroundStyle(AppColors.onPrimary)
+                            .frame(maxWidth: .infinity)
+                            .frame(minHeight: 50)
                         }
-                        .font(.headline)
-                        .foregroundStyle(AppColors.onPrimary)
-                        .frame(maxWidth: .infinity)
-                        .frame(minHeight: 50)
+                        .buttonStyle(.borderedProminent)
+                        .tint(AppColors.primary)
+                        .disabled(manager.isAuthenticating || isLoggingOut)
+                        .accessibilityIdentifier("app_lock_unlock")
+                    } else {
+                        // This device can evaluate no policy, so "Unlock" could only
+                        // fail forever. Offer the way out instead of leaving Logout as
+                        // the single escape from a lock the user cannot satisfy.
+                        Button("app_lock_turn_off".localized, action: onDisableLock)
+                            .font(.headline)
+                            .buttonStyle(.appPrimary())
+                            .disabled(isLoggingOut)
+                            .accessibilityIdentifier("app_lock_turn_off")
+
+                        Text("app_lock_turn_off_hint".localized)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(AppColors.primary)
-                    .disabled(manager.isAuthenticating || isLoggingOut)
-                    .accessibilityIdentifier("app_lock_unlock")
 
                     Button("logout".localized, role: .destructive) {
                         guard !isLoggingOut else { return }
@@ -358,6 +386,17 @@ private struct AppLockView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("app_lock_screen")
+        .onAppear(perform: refreshLockAvailability)
+        // The user may set a device passcode in Settings while we are locked, so
+        // re-check every time the app comes back to the foreground.
+        .onChange(of: scenePhase) { phase in
+            guard phase == .active else { return }
+            refreshLockAvailability()
+        }
+    }
+
+    private func refreshLockAvailability() {
+        isLockAvailable = checkLockAvailability()
     }
 }
 

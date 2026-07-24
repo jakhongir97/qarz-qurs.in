@@ -53,12 +53,9 @@ struct HomeView: View {
 
     private var frequentContactItems: [HomeContactSummary] {
         Array(pairsViewModel.pairs.prefix(10)).map { pair in
-            let displayName = pairDisplayName(pair)
-            return HomeContactSummary(
+            HomeContactSummary(
                 pairId: pair.id,
-                displayName: displayName,
-                initials: initials(for: displayName),
-                color: color(for: pair)
+                displayName: pairDisplayName(pair)
             )
         }
     }
@@ -262,24 +259,6 @@ struct HomeView: View {
             pair,
             currentUserId: appState.currentUser?.id
         )
-    }
-
-    private func initials(for name: String) -> String {
-        let tokens = name
-            .split(whereSeparator: { $0.isWhitespace || $0.isNewline })
-            .map(String.init)
-
-        if tokens.count >= 2 {
-            let first = tokens[0].prefix(1)
-            let second = tokens[1].prefix(1)
-            return "\(first)\(second)".uppercased()
-        }
-
-        return String(name.prefix(2)).uppercased()
-    }
-
-    private func color(for pair: Pair) -> Color {
-        AppColors.contactAccent(for: pair.id)
     }
 
     private func minorUnits(from obligation: Obligation) -> Int {

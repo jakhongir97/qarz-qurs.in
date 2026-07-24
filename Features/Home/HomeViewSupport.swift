@@ -141,11 +141,11 @@ struct HomeQuickPayRequest: Identifiable {
     let defaultSourceCurrencyCode: String?
 }
 
+/// Initials and tint no longer travel with the summary: AppAvatar derives the
+/// initials from the display name so every avatar in the app reads the same.
 struct HomeContactSummary: Identifiable {
     let pairId: Int
     let displayName: String
-    let initials: String
-    let color: Color
 
     var id: Int { pairId }
 }

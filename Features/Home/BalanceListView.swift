@@ -77,7 +77,7 @@ struct BalanceListView: View {
                     } else if let errorMessage = viewModel.errorMessage, viewModel.items.isEmpty {
                         // A failed first page must never render as "no items": that would
                         // assert the user owes nothing. Error and empty are never co-rendered.
-                        BalanceErrorStateCard(message: errorMessage) {
+                        AppErrorBanner(message: errorMessage) {
                             Task { await retryLoad() }
                         }
                     } else if viewModel.items.isEmpty {
@@ -178,7 +178,7 @@ struct BalanceListView: View {
         .alert(
             "error".localized,
             isPresented: Binding(
-                // When the list is empty the inline BalanceErrorStateCard owns the error;
+                // When the list is empty the inline AppErrorBanner owns the error;
                 // the one-shot alert only covers failures on top of loaded content.
                 get: { viewModel.errorMessage != nil && !viewModel.items.isEmpty },
                 set: { if !$0 { viewModel.errorMessage = nil } }

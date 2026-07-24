@@ -188,7 +188,7 @@ struct HomeFrequentContactsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
-            HomeSectionLabel(title: "section_direct_messages".localized)
+            AppSectionHeader(title: "section_direct_messages".localized)
 
             if isLoading && contacts.isEmpty {
                 HStack(spacing: AppSpacing.medium) {
@@ -200,13 +200,7 @@ struct HomeFrequentContactsSection: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, AppSpacing.small)
             } else if let errorMessage, contacts.isEmpty {
-                HomeStatusRow(
-                    icon: "exclamationmark.triangle.fill",
-                    tint: AppColors.error,
-                    message: errorMessage,
-                    actionTitle: onRetry != nil ? "retry".localized : nil,
-                    action: onRetry
-                )
+                AppErrorBanner(message: errorMessage, onRetry: onRetry)
             } else if contacts.isEmpty {
                 Text("no_direct_chats".localized)
                     .font(.subheadline)
@@ -218,11 +212,7 @@ struct HomeFrequentContactsSection: View {
                     LazyHStack(alignment: .top, spacing: AppSpacing.large) {
                         ForEach(contacts) { contact in
                             NavigationLink(destination: PairChatView(pairId: contact.pairId)) {
-                                HomeContactItem(
-                                    displayName: contact.displayName,
-                                    initials: contact.initials,
-                                    color: contact.color
-                                )
+                                HomeContactItem(displayName: contact.displayName)
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(contact.displayName)
@@ -246,8 +236,7 @@ struct HomeRecentActivitiesSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
             HStack(alignment: .firstTextBaseline) {
-                HomeSectionLabel(title: "recent_activity".localized)
-                Spacer()
+                AppSectionHeader(title: "recent_activity".localized)
 
                 NavigationLink(destination: ActivityView()) {
                     Text("view_all".localized)
@@ -262,13 +251,7 @@ struct HomeRecentActivitiesSection: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, AppSpacing.xLarge)
             } else if let errorMessage, items.isEmpty {
-                HomeStatusRow(
-                    icon: "exclamationmark.triangle.fill",
-                    tint: AppColors.error,
-                    message: errorMessage,
-                    actionTitle: onRetry != nil ? "retry".localized : nil,
-                    action: onRetry
-                )
+                AppErrorBanner(message: errorMessage, onRetry: onRetry)
             } else if items.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("no_activity".localized)
@@ -360,67 +343,12 @@ private struct HomeBalanceNavigationCard: View {
     }
 }
 
-private struct HomeSectionLabel: View {
-    let title: String
-
-    var body: some View {
-        Text(title)
-            .font(.title2.bold())
-            .foregroundStyle(.primary)
-    }
-}
-
-private struct HomeStatusRow: View {
-    let icon: String
-    let tint: Color
-    let message: String
-    var actionTitle: String? = nil
-    var action: (() -> Void)? = nil
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.small) {
-            Label {
-                Text(message)
-                    .font(.subheadline)
-                    .foregroundStyle(.primary)
-                    .fixedSize(horizontal: false, vertical: true)
-            } icon: {
-                Image(systemName: icon)
-                    .foregroundStyle(tint)
-            }
-            .accessibilityElement(children: .combine)
-
-            // Every error must be recoverable in place, not via undiscoverable pull-to-refresh.
-            if let actionTitle, let action {
-                Button(actionTitle, action: action)
-                    .font(.subheadline.weight(.semibold))
-                    .buttonStyle(.bordered)
-                    .tint(AppColors.primary)
-                    .frame(minHeight: 44)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, AppSpacing.small)
-    }
-}
-
 private struct HomeContactItem: View {
     let displayName: String
-    let initials: String
-    let color: Color
 
     var body: some View {
         VStack(spacing: AppSpacing.small) {
-            Circle()
-                .fill(AppColors.surface)
-                .frame(width: 64, height: 64)
-                .overlay {
-                    Text(initials)
-                        .font(.headline.bold())
-                        .foregroundStyle(AppColors.textPrimary)
-                }
-                .overlay(Circle().stroke(AppColors.border, lineWidth: 0.75))
-                .shadow(color: .black.opacity(0.035), radius: 12, y: 5)
+            AppAvatar(name: displayName, size: AppIconSize.large)
 
             Text(displayName)
                 .font(.subheadline)
@@ -444,70 +372,79 @@ private struct HomeRecentActivityRow: View {
             item: item
         )
 
-        VStack(alignment: .leading, spacing: AppSpacing.medium) {
-            HStack(alignment: .top, spacing: AppSpacing.medium) {
-                // Same icon treatment as the Activity tab rows (ActivityRowCard): solid
-                // near-black rounded square with a filled glyph, so the identical item
-                // reads as the same object on both screens.
-                Image(systemName: sourceIconName)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(AppColors.onPrimary)
-                    .frame(width: AppIconSize.control, height: AppIconSize.control)
-                    .background(
-                        AppColors.primary,
-                        in: RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
-                    )
-                    .accessibilityHidden(true)
+        HStack(alignment: .top, spacing: AppSpacing.medium) {
+            // Same icon treatment as the Activity tab rows (ActivityRowCard): solid
+            // near-black rounded square with a filled glyph, so the identical item
+            // reads as the same object on both screens.
+            Image(systemName: sourceIconName)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(AppColors.onPrimary)
+                .frame(width: AppIconSize.control, height: AppIconSize.control)
+                .background(
+                    AppColors.primary,
+                    in: RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                )
+                .accessibilityHidden(true)
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(presentation.title)
-                        .font(.headline)
-                        .foregroundStyle(.primary)
+            VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+                Text(presentation.title)
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                    .lineLimit(2)
+
+                Text(presentation.subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(AppColors.textSecondary)
+                    .lineLimit(2)
+
+                if let detail = presentation.detail {
+                    Text(detail)
+                        .font(.footnote)
+                        .foregroundStyle(AppColors.textSecondary)
                         .lineLimit(2)
-
-                    Text(presentation.subtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-
-                    if let detail = presentation.detail {
-                        Text(detail)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
-                    }
-
-                    if let progress = presentation.progress {
-                        Text(progress)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
-                    }
                 }
 
-                Spacer(minLength: AppSpacing.small)
-
-                VStack(alignment: .trailing, spacing: 3) {
-                    Label(formatAmountString(obligation.amount), systemImage: balanceSystemImage)
-                        .font(.subheadline.bold())
-                        .monospacedDigit()
-                        .foregroundStyle(balanceColor)
-                        .labelStyle(.titleAndIcon)
-                        .accessibilityLabel(
-                            "\(balanceAccessibilityTitle), \(formatAmountString(obligation.amount))"
-                        )
-
-                    Text(formatDate(obligation.createdAt))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                if let progress = presentation.progress {
+                    Text(progress)
+                        .font(.footnote)
+                        .foregroundStyle(AppColors.textSecondary)
+                        .lineLimit(2)
                 }
             }
 
-            if let onPayNow {
-                Button("button_pay_now".localized, systemImage: "creditcard", action: onPayNow)
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+            Spacer(minLength: AppSpacing.small)
+
+            // Amount and Pay Now are typeset exactly like ActivityRowCard — plain
+            // headline in primary ink, filled capsule action — so one obligation is
+            // one object on both screens. Direction stays in the detail line
+            // ("You owe X" / "X owes you") and in the VoiceOver label, not in a
+            // second colour language.
+            VStack(alignment: .trailing, spacing: AppSpacing.small) {
+                Text(formatAmountString(obligation.amount))
+                    .font(.headline)
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .accessibilityLabel(
+                        "\(balanceAccessibilityTitle), \(formatAmountString(obligation.amount))"
+                    )
+
+                Text(formatDate(obligation.createdAt))
+                    .font(.caption)
+                    .foregroundStyle(AppColors.textSecondary)
+
+                if let onPayNow {
+                    Button(action: onPayNow) {
+                        Text("button_pay_now".localized)
+                            .font(.caption.bold())
+                            .foregroundStyle(AppColors.onPrimary)
+                            .padding(.horizontal, AppSpacing.medium)
+                            .frame(minHeight: 44)
+                            .background(AppColors.primary, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
             }
         }
         .padding(AppSpacing.medium)
@@ -529,18 +466,6 @@ private struct HomeRecentActivityRow: View {
             return amount
         }
         return MoneyCodec.minorUnits(fromMajorDecimal: Decimal(Double(obligation.amount) ?? 0))
-    }
-
-    private var balanceSystemImage: String {
-        if amountMinorUnits > 0 { return "arrow.down.left" }
-        if amountMinorUnits < 0 { return "arrow.up.right" }
-        return "checkmark"
-    }
-
-    private var balanceColor: Color {
-        if amountMinorUnits > 0 { return AppColors.moneyPositive }
-        if amountMinorUnits < 0 { return AppColors.moneyNegative }
-        return .secondary
     }
 
     private var balanceAccessibilityTitle: String {
