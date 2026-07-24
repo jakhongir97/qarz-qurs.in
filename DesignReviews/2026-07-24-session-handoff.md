@@ -25,9 +25,17 @@ core primitives (AppHaptics / AppDateFormat / AppDueDateField / `ErrorMessageRes
 
 ## Post-remediation ledger (verified by a 14-agent code pass)
 
-Of the 135 blocker/high findings in the audit report's Appendix A: **41 fixed, 23 partial, 71 open** — each entry there now carries a ✅/🟡/⭕ status line with a one-sentence code-level note. Read the ⭕ notes before picking work; they name the exact file/line still at fault.
+Of the 135 blocker/high findings in the audit report's Appendix A (after the second fix wave, 12 commits `ebd495f..d257154`): **120 fixed, 13 partial, 2 open** — each entry there now carries a ✅/🟡/⭕ status line with a one-sentence code-level note. Read the ⭕ notes before picking work; they name the exact file/line still at fault.
 
-## Next tasks, in order
+## Next tasks, in order (updated after wave 2)
+
+The wave-2 fleet also shipped the tab badge, welcome screen, chat-row amounts, bubble sender-alignment, consolidation-card cleanup and history reordering — so the old task list is stale. What actually remains:
+
+1. The 2 ⭕ + 13 🟡 in Appendix A (biggest: settled/draft bubbles still shout as loudly as open ones; APIClient's raw "Request failed with status %d"; app-lock still defaults on and lock screen lacks an escape on incapable devices).
+2. Component consolidation (shared AppAvatar/section-header/error-banner; delete dead TelegramUI kit).
+3. Medium/low backlog: so'm/UZS unification, .stringsdict plurals, copy voice pass, dark-mode elevation.
+
+## Old task list (superseded)
 
 1. **Tab badge for pending cash confirmations** (the receiver currently gets no signal). Sketch: lightweight count on `AppState` (source: the cash-recovery feed `ActivityViewModel.refreshPendingCashPaymentRequests` uses), refreshed on foreground + after cash mutations; `.badge(count)` on the Activity tab in `Features/Main/MainTabView.swift`; clear on confirm/dispute/cancel.
 2. **Component consolidation**: one `AppAvatar` (8 hand-rolled variants, 5 initials algorithms), one section-header style (4 variants), one primary-CTA rule (4 styles — `.appPrimary` is the survivor), one error-banner component (5 grammars); then delete the dead `Core/TelegramUI.swift` kit. Verify by recapturing catalogs.
