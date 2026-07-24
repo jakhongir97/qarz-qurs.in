@@ -5,12 +5,24 @@ struct GroupDetailChatToolbarMenu: View {
     let groupViewModel: GroupDetailViewModel
     let colorScheme: ColorScheme
     var isArchived: Bool = false
+    var currentUserRole: GroupRole? = nil
+    var hasOtherActiveMembers: Bool = false
     let onArchiveGroup: () -> Void
     let onLeaveGroup: () -> Void
+    var onOwnerLeaveBlocked: () -> Void = {}
+
+    private var isOwner: Bool {
+        currentUserRole == .owner
+    }
 
     var body: some View {
         Menu {
-            NavigationLink(destination: GroupDetailView(groupId: groupId)) {
+            NavigationLink(
+                destination: GroupDetailView(
+                    groupId: groupId,
+                    initialTitle: groupViewModel.group?.title
+                )
+            ) {
                 Label("label_group_info".localized, systemImage: "person.3")
             }
 
@@ -21,12 +33,24 @@ struct GroupDetailChatToolbarMenu: View {
                     Label("menu_add_members".localized, systemImage: "person.badge.plus")
                 }
 
-                Button(action: onArchiveGroup) {
-                    Label("menu_archive_group".localized, systemImage: "archivebox")
+                // The backend restricts archiving to the owner; showing the
+                // action to everyone just manufactures failing taps.
+                if isOwner {
+                    Button(action: onArchiveGroup) {
+                        Label("menu_archive_group".localized, systemImage: "archivebox")
+                    }
                 }
 
-                Button(role: .destructive, action: onLeaveGroup) {
-                    Label("menu_leave_group".localized, systemImage: "rectangle.portrait.and.arrow.right")
+                if isOwner && hasOtherActiveMembers {
+                    // The server refuses an owner's leave while other active
+                    // members exist — explain the rule instead of no-op'ing.
+                    Button(action: onOwnerLeaveBlocked) {
+                        Label("menu_leave_group".localized, systemImage: "rectangle.portrait.and.arrow.right")
+                    }
+                } else {
+                    Button(role: .destructive, action: onLeaveGroup) {
+                        Label("menu_leave_group".localized, systemImage: "rectangle.portrait.and.arrow.right")
+                    }
                 }
             }
         } label: {

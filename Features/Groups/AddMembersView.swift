@@ -128,20 +128,31 @@ struct AddMembersView: View {
                                     ? "user_default_name".localized
                                     : user.fullName
 
-                                MemberSelectRow(
-                                    name: displayName,
-                                    handle: user.phone ?? "label_no_phone".localized,
-                                    isSelected: selectedUserIds.contains(user.id),
-                                    isAlreadyMember: isAlreadyMember
-                                )
-                                .onTapGesture {
-                                    guard !isAlreadyMember else { return }
-                                    if selectedUserIds.contains(user.id) {
+                                let isSelected = selectedUserIds.contains(user.id)
+
+                                // A real Button gives VoiceOver the button
+                                // trait and announces select/deselect; a bare
+                                // tap gesture exposes neither, which is a
+                                // money-correctness risk when this selection
+                                // feeds a split.
+                                Button {
+                                    if isSelected {
                                         selectedUserIds.remove(user.id)
                                     } else {
                                         selectedUserIds.insert(user.id)
                                     }
+                                } label: {
+                                    MemberSelectRow(
+                                        name: displayName,
+                                        handle: user.phone ?? "label_no_phone".localized,
+                                        isSelected: isSelected,
+                                        isAlreadyMember: isAlreadyMember
+                                    )
                                 }
+                                .buttonStyle(.plain)
+                                .disabled(isAlreadyMember)
+                                .accessibilityElement(children: .combine)
+                                .accessibilityAddTraits(isSelected ? .isSelected : [])
                             }
                         }
                     }
@@ -261,8 +272,11 @@ struct MemberSelectRow: View {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.headline.weight(.bold))
                         .foregroundStyle(palette.textSecondary)
+                        .accessibilityHidden(true)
                 }
             } else {
+                // Selection state is announced via the row's .isSelected
+                // trait; the drawn indicator is purely decorative.
                 ZStack {
                     Circle()
                         .stroke(palette.border, lineWidth: 2)
@@ -278,6 +292,7 @@ struct MemberSelectRow: View {
                             .foregroundStyle(AppColors.onPrimary)
                     }
                 }
+                .accessibilityHidden(true)
             }
         }
         .padding(16)

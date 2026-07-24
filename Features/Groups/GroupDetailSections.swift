@@ -1,10 +1,13 @@
 import SwiftUI
 
 struct GroupDetailContent: View {
+    let groupId: Int
     let snapshot: GroupProfileSnapshot
     let members: [GroupMember]
     let isRefreshing: Bool
     let errorMessage: String?
+    let groupViewModel: GroupDetailViewModel
+    var onRetry: (() -> Void)? = nil
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -26,26 +29,51 @@ struct GroupDetailContent: View {
                 GroupProfileStatusCard(
                     icon: "exclamationmark.triangle.fill",
                     tint: AppColors.error,
-                    message: errorMessage
+                    message: errorMessage,
+                    actionTitle: onRetry == nil ? nil : "retry".localized,
+                    action: onRetry
                 )
             }
 
             GroupProfileSectionHeader(
                 title: "label_members".localized,
-                subtitle: String(format: "subtitle_members_count".localized, snapshot.memberCount)
+                // An empty group already says "no members yet" inside the
+                // card; a "0 people" subtitle would state the same fact twice.
+                subtitle: members.isEmpty
+                    ? nil
+                    : String(format: "subtitle_members_count".localized, snapshot.memberCount)
             )
 
             if members.isEmpty {
+                // Inviting people is the single most important next step for a
+                // fresh group, so the empty card carries the action itself.
                 VStack(spacing: AppSpacing.small) {
                     Image(systemName: "person.3")
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(palette.textSecondary)
-                    Text("label_no_members".localized)
-                        .font(.footnote.weight(.semibold))
+                        .accessibilityHidden(true)
+                    Text("label_no_members_yet".localized)
+                        .font(.headline.weight(.semibold))
                         .foregroundStyle(.primary)
+                    Text("subtitle_no_members_yet".localized)
+                        .font(.footnote)
+                        .foregroundStyle(palette.textSecondary)
+                        .multilineTextAlignment(.center)
+
+                    if !snapshot.isArchived {
+                        NavigationLink(
+                            destination: AddMembersView(groupId: groupId, groupViewModel: groupViewModel)
+                        ) {
+                            Label("button_invite_members".localized, systemImage: "person.badge.plus")
+                                .font(.subheadline.weight(.bold))
+                        }
+                        .buttonStyle(.appPrimary())
+                        .padding(.top, AppSpacing.xSmall)
+                    }
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, AppSpacing.xxLarge)
+                .padding(.horizontal, AppSpacing.large)
+                .padding(.vertical, AppSpacing.xLarge)
                 .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
             } else {
                 LazyVStack(spacing: 0) {
@@ -74,6 +102,8 @@ private struct GroupProfileStatusCard: View {
     let tint: Color
     let message: String
     var showsProgress = false
+    var actionTitle: String? = nil
+    var action: (() -> Void)? = nil
 
     @Environment(\.colorScheme) private var colorScheme
 
@@ -94,6 +124,15 @@ private struct GroupProfileStatusCard: View {
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(.primary)
                 .frame(maxWidth: .infinity, alignment: .leading)
+
+            // An error the user cannot act on is a dead end; recovery must be
+            // offered in place, not left to pull-to-refresh archaeology.
+            if let actionTitle, let action {
+                Button(actionTitle, action: action)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(AppColors.primary)
+                    .appMinimumHitTarget(AppIconSize.medium)
+            }
         }
         .padding(AppSpacing.medium)
         .appSurface(
@@ -107,64 +146,66 @@ private struct GroupProfileStatusCard: View {
 
 private struct GroupProfileHeaderCard: View {
     let snapshot: GroupProfileSnapshot
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-
+        // The one dominant inverse financial surface of the screen — same
+        // grammar as the Home hero: primary fill, onPrimary content. Light
+        // mode gets the signature near-black anchor; dark mode gets the
+        // inverse white card, so the boundary survives in both themes.
         VStack(alignment: .leading, spacing: AppSpacing.large) {
-            HStack(spacing: AppSpacing.medium) {
+            HStack(alignment: .center, spacing: AppSpacing.medium) {
                 RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
-                    .fill(AppColors.primary)
+                    .fill(AppColors.onPrimary)
                     .frame(width: AppIconSize.large, height: AppIconSize.large)
                     .overlay {
                         Text(snapshot.initials)
                             .font(.headline.weight(.bold))
-                            .foregroundStyle(AppColors.onPrimary)
+                            .foregroundStyle(AppColors.primary)
                     }
 
+                // The nav bar already carries the group name; in the card it
+                // is a compact identity row so the money stays the headline.
                 VStack(alignment: .leading, spacing: 2) {
+                    Text(snapshot.title)
+                        .font(.headline.weight(.semibold))
+                        .foregroundStyle(AppColors.onPrimary)
+                        .lineLimit(2)
+
                     Label(
                         snapshot.statusText,
                         systemImage: snapshot.isArchived ? "archivebox" : "checkmark.circle.fill"
                     )
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(palette.textSecondary)
+                    .foregroundStyle(AppColors.onPrimary.opacity(0.72))
 
                     Text(String(format: "label_created_format".localized, snapshot.createdAtText))
                         .font(.caption)
-                        .foregroundStyle(palette.textSecondary)
+                        .foregroundStyle(AppColors.onPrimary.opacity(0.72))
                 }
 
                 Spacer(minLength: AppSpacing.small)
             }
 
-            VStack(alignment: .leading, spacing: AppSpacing.small) {
-                Text(snapshot.title)
-                    .font(.largeTitle.weight(.bold))
-                    .foregroundStyle(.primary)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                Text(snapshot.description)
-                    .font(.body)
-                    .foregroundStyle(palette.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            Text(snapshot.description)
+                .font(.footnote)
+                .foregroundStyle(AppColors.onPrimary.opacity(0.72))
+                .fixedSize(horizontal: false, vertical: true)
 
             VStack(alignment: .leading, spacing: 4) {
                 Text("label_your_net_position".localized)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(palette.textSecondary)
+                    .foregroundStyle(AppColors.onPrimary.opacity(0.72))
 
                 Text(snapshot.netText)
                     .font(.system(.largeTitle, design: .rounded, weight: .bold))
                     .monospacedDigit()
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(AppColors.onPrimary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.68)
             }
 
             Divider()
+                .overlay(AppColors.onPrimary.opacity(0.24))
 
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: AppSpacing.xLarge) {
@@ -180,11 +221,17 @@ private struct GroupProfileHeaderCard: View {
 
             Text("\(snapshot.expenseCount) \("label_expenses".localized.lowercased())  ·  \(snapshot.openDebtsCount) \("label_open_debts".localized.lowercased())  ·  \(snapshot.bundleCount) \("label_bundles".localized.lowercased())")
                 .font(.subheadline)
-                .foregroundStyle(palette.textSecondary)
+                .foregroundStyle(AppColors.onPrimary.opacity(0.78))
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(AppSpacing.xLarge)
-        .appSurface(cornerRadius: AppRadius.xLarge, shadow: .raised)
+        .appSurface(
+            cornerRadius: AppRadius.xLarge,
+            shadow: .raised,
+            fill: AppColors.primary,
+            border: AppColors.primary
+        )
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -196,11 +243,11 @@ private struct GroupProfileMetric: View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(AppColors.onPrimary.opacity(0.72))
             Text(value)
                 .font(.title3.weight(.bold))
                 .monospacedDigit()
-                .foregroundStyle(.primary)
+                .foregroundStyle(AppColors.onPrimary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
         }
@@ -210,16 +257,18 @@ private struct GroupProfileMetric: View {
 
 private struct GroupProfileSectionHeader: View {
     let title: String
-    let subtitle: String
+    var subtitle: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
                 .font(.title2.weight(.bold))
                 .foregroundStyle(.primary)
-            Text(subtitle)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+            if let subtitle {
+                Text(subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

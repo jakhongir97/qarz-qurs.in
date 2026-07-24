@@ -20,6 +20,12 @@ private struct GroupDetailChatPresentationModifier: ViewModifier {
     let presentPendingTargetedPayIfNeeded: () -> Void
     let scheduleRefresh: () -> Void
 
+    // Snapshot of the expense ids visible when the create sheet opens, so a
+    // successful create can be recognized on dismiss and routed straight to
+    // its detail (where Finalize lives) instead of dead-ending as an
+    // invisible draft in the thread.
+    @State private var expenseIdsBeforeCreate: Set<Int>?
+
     func body(content: Content) -> some View {
         content
             .moneyChatCommonSheets(
@@ -47,12 +53,17 @@ private struct GroupDetailChatPresentationModifier: ViewModifier {
             .sheet(isPresented: $showPaySheet, onDismiss: scheduleRefresh) {
                 PayFlowView(scope: scopeContext)
             }
-            .sheet(isPresented: $showCreateExpenseSheet, onDismiss: scheduleRefresh) {
+            .sheet(isPresented: $showCreateExpenseSheet, onDismiss: handleCreateExpenseDismiss) {
                 CreateExpenseView(
                     groupId: groupId,
                     viewModel: expensesViewModel,
                     members: members
                 )
+            }
+            .onChange(of: showCreateExpenseSheet) { isPresented in
+                if isPresented {
+                    expenseIdsBeforeCreate = Set(expensesViewModel.expenses.map(\.id))
+                }
             }
             .sheet(isPresented: $showCreateDebtSheet, onDismiss: scheduleRefresh) {
                 CreateDebtView(
@@ -84,6 +95,22 @@ private struct GroupDetailChatPresentationModifier: ViewModifier {
             showCreatedBundleDetail: &showCreatedBundleDetail,
             refresh: scheduleRefresh
         )
+    }
+
+    private func handleCreateExpenseDismiss() {
+        defer { scheduleRefresh() }
+
+        // Mirror the bundle-create pattern: a successful create must land on
+        // the detail screen where the Finalize step is presented, never
+        // silently as a draft nobody was asked to approve.
+        guard let idsBefore = expenseIdsBeforeCreate else { return }
+        expenseIdsBeforeCreate = nil
+
+        guard let createdExpense = expensesViewModel.expenses.first(
+            where: { !idsBefore.contains($0.id) }
+        ) else { return }
+
+        detailNavigationTarget = .expense(createdExpense.id)
     }
 }
 

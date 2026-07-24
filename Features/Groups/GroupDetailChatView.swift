@@ -45,6 +45,7 @@ struct GroupDetailChatView: View {
     @State private var didCompleteInitialLoad = false
     @State private var pendingDestructiveAction: GroupDestructiveAction?
     @State private var actionFailureMessage: String?
+    @State private var showOwnerLeaveBlockedAlert = false
 
     enum GroupDestructiveAction: Identifiable {
         case archive
@@ -77,6 +78,20 @@ struct GroupDetailChatView: View {
         appState.currentUser?.id
     }
 
+    /// Role of the signed-in user inside this group, once members are loaded.
+    /// Role-gated menu actions (Archive, owner Leave) key off this so members
+    /// are never offered actions the backend will silently refuse.
+    private var currentUserRole: GroupRole? {
+        guard let currentUserId else { return nil }
+        return viewModel.members.first { $0.userId == currentUserId }?.role
+    }
+
+    private var hasOtherActiveMembers: Bool {
+        viewModel.members.contains { member in
+            member.userId != currentUserId && member.status == .active
+        }
+    }
+
     private var scopeContext: ScopeContext {
         .group(groupId)
     }
@@ -94,8 +109,11 @@ struct GroupDetailChatView: View {
                 groupViewModel: viewModel,
                 colorScheme: colorScheme,
                 isArchived: isArchived,
+                currentUserRole: currentUserRole,
+                hasOtherActiveMembers: hasOtherActiveMembers,
                 onArchiveGroup: { pendingDestructiveAction = .archive },
-                onLeaveGroup: { pendingDestructiveAction = .leave }
+                onLeaveGroup: { pendingDestructiveAction = .leave },
+                onOwnerLeaveBlocked: { showOwnerLeaveBlockedAlert = true }
             )
         } contextCard: {
             GroupDetailChatContextHeaderCard(snapshot: groupContextSnapshot)
@@ -194,6 +212,14 @@ struct GroupDetailChatView: View {
             Button("ok".localized, role: .cancel) {}
         } message: {
             Text(actionFailureMessage ?? "")
+        }
+        .alert(
+            "leave_group_owner_blocked_title".localized,
+            isPresented: $showOwnerLeaveBlockedAlert
+        ) {
+            Button("ok".localized, role: .cancel) {}
+        } message: {
+            Text("leave_group_owner_blocked_message".localized)
         }
     }
 

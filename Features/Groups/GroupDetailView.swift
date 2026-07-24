@@ -4,18 +4,28 @@ struct GroupDetailView: View {
     let groupId: Int
     @StateObject private var viewModel: GroupDetailViewModel
     private let shouldAutoLoadGroupDetails: Bool
+    /// Name already known from the row/menu that opened this screen, so the
+    /// title never degrades to a generic "Group" while the load is in flight.
+    private let initialTitle: String?
 
-    init(groupId: Int) {
+    init(groupId: Int, initialTitle: String? = nil) {
         self.groupId = groupId
         _viewModel = StateObject(wrappedValue: GroupDetailViewModel(groupId: groupId))
         self.shouldAutoLoadGroupDetails = true
+        self.initialTitle = initialTitle
     }
 
     @MainActor
-    init(groupId: Int, viewModel: GroupDetailViewModel, shouldAutoLoadGroupDetails: Bool) {
+    init(
+        groupId: Int,
+        viewModel: GroupDetailViewModel,
+        shouldAutoLoadGroupDetails: Bool,
+        initialTitle: String? = nil
+    ) {
         self.groupId = groupId
         _viewModel = StateObject(wrappedValue: viewModel)
         self.shouldAutoLoadGroupDetails = shouldAutoLoadGroupDetails
+        self.initialTitle = initialTitle
     }
 
     private var isInitialLoading: Bool {
@@ -32,6 +42,19 @@ struct GroupDetailView: View {
         )
     }
 
+    private var displayTitle: String {
+        if viewModel.group == nil,
+           let initialTitle,
+           !initialTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return initialTitle
+        }
+        return profileSnapshot.title
+    }
+
+    private var isArchived: Bool {
+        viewModel.group?.status == .archived
+    }
+
     var body: some View {
         ZStack {
             ChatBackground()
@@ -42,16 +65,35 @@ struct GroupDetailView: View {
             } else {
                 ScrollView(showsIndicators: false) {
                     GroupDetailContent(
+                        groupId: groupId,
                         snapshot: profileSnapshot,
                         members: viewModel.members,
                         isRefreshing: viewModel.isLoading && viewModel.group != nil,
-                        errorMessage: viewModel.errorMessage
+                        errorMessage: viewModel.errorMessage,
+                        groupViewModel: viewModel,
+                        onRetry: { Task { await refreshGroupDetails() } }
                     )
                 }
             }
         }
-        .navigationTitle(profileSnapshot.title)
+        .navigationTitle(displayTitle)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            // The add action stays reachable in every state — including the
+            // loading void — so the screen never renders without chrome.
+            ToolbarItem(placement: .navigationBarTrailing) {
+                if !isArchived {
+                    NavigationLink(
+                        destination: AddMembersView(groupId: groupId, groupViewModel: viewModel)
+                    ) {
+                        Image(systemName: "person.badge.plus")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(.primary)
+                    }
+                    .accessibilityLabel("menu_add_members".localized)
+                }
+            }
+        }
         .task {
             await loadGroupDetailsIfNeeded()
         }
