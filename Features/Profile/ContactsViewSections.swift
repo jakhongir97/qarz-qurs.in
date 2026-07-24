@@ -134,49 +134,24 @@ struct ContactsLoadErrorRow: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.medium) {
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(AppColors.error)
-                    .accessibilityHidden(true)
+        // One error grammar app-wide: message plus an in-place Retry. Only the
+        // permissions case adds a second escape hatch beneath it.
+        VStack(alignment: .leading, spacing: AppSpacing.small) {
+            AppErrorBanner(message: message, onRetry: onRetry)
 
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("contacts_load_failed_title".localized)
-                        .font(.body)
+            if showsOpenSettings {
+                Button {
+                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                        openURL(url)
+                    }
+                } label: {
+                    Text("action_open_settings".localized)
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(.primary)
-
-                    Text(message)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-
-            HStack(spacing: AppSpacing.medium) {
-                Button(action: onRetry) {
-                    Text("retry".localized)
-                        .font(.footnote.weight(.bold))
-                        .foregroundStyle(AppColors.onPrimary)
-                        .padding(.horizontal, AppSpacing.large)
-                        .frame(height: 40)
-                        .background(AppColors.primary)
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
-
-                if showsOpenSettings {
-                    Button {
-                        if let url = URL(string: UIApplication.openSettingsURLString) {
-                            openURL(url)
-                        }
-                    } label: {
-                        Text("action_open_settings".localized)
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .frame(height: 40)
-                    }
-                    .buttonStyle(.borderless)
-                }
             }
         }
         .padding(.vertical, 4)
@@ -271,9 +246,9 @@ struct InviteContactSheetView: View {
                 // is invisible while this is presented.
                 if let errorMessage, !errorMessage.isEmpty {
                     Section {
-                        Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                            .font(.footnote)
-                            .foregroundStyle(AppColors.error)
+                        AppErrorBanner(message: errorMessage)
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
                     }
                 }
 
@@ -347,9 +322,9 @@ struct AcceptInviteSheetView: View {
 
                 if let errorMessage, !errorMessage.isEmpty {
                     Section {
-                        Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                            .font(.footnote)
-                            .foregroundStyle(AppColors.error)
+                        AppErrorBanner(message: errorMessage)
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
                     }
                 }
             }
@@ -443,25 +418,12 @@ struct ContactsStatusRow: View {
 struct ContactSettingsRow: View {
     let contact: Contact
     let isLoading: Bool
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
         let presentation = ContactPresentation(contact: contact)
 
         HStack(spacing: 10) {
-            Circle()
-                .fill(palette.surfaceAlt)
-                .frame(width: 36, height: 36)
-                .overlay(
-                    Circle()
-                        .stroke(palette.border, lineWidth: 1)
-                )
-                .overlay {
-                    Text(presentation.initials)
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.primary)
-                }
+            AppAvatar(name: presentation.displayName, size: AppIconSize.small)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(presentation.displayName)

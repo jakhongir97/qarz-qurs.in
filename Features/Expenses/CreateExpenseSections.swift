@@ -82,16 +82,14 @@ struct CreateExpenseParticipantsSection: View {
     let memberNamesById: [Int: String]
     var perPersonShareText: String? = nil
     let palette: ChatPalette
+    var onRetryLoadMembers: (() -> Void)? = nil
     let onToggle: (Int) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
-            Text("participants".localized)
-                .font(.title2.weight(.bold))
-                .foregroundStyle(.primary)
+            AppSectionHeader(title: "participants".localized)
 
             CreateExpenseMemberToggleRow(
-                initials: "ME",
                 name: "you".localized,
                 subtitle: "always_included".localized,
                 isSelected: true,
@@ -122,7 +120,6 @@ struct CreateExpenseParticipantsSection: View {
                         onToggle(member.userId)
                     } label: {
                         CreateExpenseMemberToggleRow(
-                            initials: presentation.initials,
                             name: memberNamesById[member.userId] ?? presentation.displayName,
                             subtitle: member.role.title,
                             isSelected: selectedMemberIds.contains(member.userId),
@@ -148,9 +145,7 @@ struct CreateExpenseParticipantsSection: View {
             }
 
             if let membersLoadError {
-                Text(membersLoadError)
-                    .font(.subheadline)
-                    .foregroundStyle(AppColors.error)
+                AppErrorBanner(message: membersLoadError, onRetry: onRetryLoadMembers)
             }
         }
         .padding(AppSpacing.xLarge)
@@ -195,9 +190,7 @@ struct CreateExpenseCustomSharesSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("custom_shares".localized)
-                .font(.title2.weight(.bold))
-                .foregroundStyle(.primary)
+            AppSectionHeader(title: "custom_shares".localized)
 
             ForEach(participantIds, id: \.self) { participantId in
                 CreateExpenseCustomShareRow(

@@ -69,9 +69,7 @@ private struct DebtAcceptanceDocumentCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.large) {
-            Text("obligation_terms".localized)
-                .font(.title2.weight(.bold))
-                .foregroundStyle(.primary)
+            AppSectionHeader(title: "obligation_terms".localized)
 
             if let acceptanceText = document.acceptanceText {
                 Text(acceptanceText)
@@ -230,8 +228,7 @@ private struct DebtDetailFactsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
-            Text("debt_details".localized)
-                .font(.title2.weight(.bold))
+            AppSectionHeader(title: "debt_details".localized)
                 .padding(.horizontal, AppSpacing.xSmall)
 
             VStack(spacing: 0) {
@@ -303,8 +300,7 @@ private struct DebtDetailParticipantsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
-            Text("participants".localized)
-                .font(.title2.weight(.bold))
+            AppSectionHeader(title: "participants".localized)
                 .padding(.horizontal, AppSpacing.xSmall)
 
             VStack(spacing: 0) {
@@ -357,8 +353,7 @@ private struct DebtDetailPaymentsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
-            Text("payments".localized.localizedCapitalized)
-                .font(.title2.weight(.bold))
+            AppSectionHeader(title: "payments".localized.localizedCapitalized)
                 .padding(.horizontal, AppSpacing.xSmall)
 
             VStack(spacing: 0) {

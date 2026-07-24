@@ -102,16 +102,10 @@ struct BundleAddItemsView: View {
                 } else {
                     ScrollView {
                         VStack(spacing: 16) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("add_expenses".localized)
-                                    .font(.title2)
-                                    .fontWeight(.bold)
-                                    .foregroundStyle(.primary)
-
-                                Text("select_expenses_subtitle".localized)
-                                    .font(.subheadline)
-                                    .foregroundStyle(palette.textSecondary)
-                            }
+                            AppSectionHeader(
+                                title: "add_expenses".localized,
+                                subtitle: "select_expenses_subtitle".localized
+                            )
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(16)
                             .chatCardStyle(cornerRadius: 20)
@@ -122,7 +116,7 @@ struct BundleAddItemsView: View {
                             if let loadError = expensesViewModel.errorMessage,
                                !loadError.isEmpty,
                                expensesViewModel.expenses.isEmpty {
-                                BundleStatusBanner(message: loadError) {
+                                AppErrorBanner(message: loadError) {
                                     Task { await expensesViewModel.fetchExpenses() }
                                 }
                             } else if expensesViewModel.expenses.isEmpty {
@@ -148,7 +142,7 @@ struct BundleAddItemsView: View {
                                 }
 
                                 if let error = bundleViewModel.errorMessage, !error.isEmpty {
-                                    BundleStatusBanner(
+                                    AppErrorBanner(
                                         message: error,
                                         onRetry: selectedExpenseIds.isEmpty
                                             ? nil

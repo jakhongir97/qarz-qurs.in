@@ -18,18 +18,9 @@ struct ProfileAccountPresentation: Equatable {
         phoneText = user?.phone ?? "no_phone".localized
         roleText = user?.role?.capitalized ?? "role_member".localized
         statusText = user?.status?.title ?? "status_active".localized
-        initials = Self.resolveInitials(from: resolvedName)
-    }
-
-    private static func resolveInitials(from displayName: String) -> String {
-        let words = displayName.split(separator: " ")
-        if let first = words.first?.first {
-            if words.count > 1, let second = words.last?.first {
-                return "\(first)\(second)".uppercased()
-            }
-            return String(first).uppercased()
-        }
-        return "?"
+        // The hero keeps its brand-inverse tile, but the initials rule itself
+        // lives in one place: AppAvatar.
+        initials = AppAvatar.initials(from: resolvedName)
     }
 }
 

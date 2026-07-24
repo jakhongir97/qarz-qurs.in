@@ -166,7 +166,8 @@ struct CreateExpenseView: View {
                             membersLoadError: membersLoadError,
                             memberNamesById: memberNamesById,
                             perPersonShareText: perPersonShareText,
-                            palette: palette
+                            palette: palette,
+                            onRetryLoadMembers: { Task { await loadMembersIfNeeded() } }
                         ) { memberId in
                             draft.toggleParticipant(memberId)
                         }
@@ -184,12 +185,7 @@ struct CreateExpenseView: View {
                         }
 
                         if let error = viewModel.errorMessage, !error.isEmpty {
-                            Text(error)
-                                .font(.subheadline)
-                                .foregroundStyle(AppColors.error)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(14)
-                                .chatCardStyle(cornerRadius: 16)
+                            AppErrorBanner(message: error)
                         }
                     }
                     .padding(.horizontal, AppSpacing.large)
@@ -198,59 +194,32 @@ struct CreateExpenseView: View {
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                Button {
-                    Task {
-                        guard let submission = draft.submission(currentUserId: currentUserId) else {
-                            return
-                        }
+                VStack(spacing: AppSpacing.xSmall) {
+                    // A disabled CTA must explain itself; a silently gray button
+                    // reads as a broken form.
+                    if let disabledReason, !viewModel.isLoading {
+                        Text(disabledReason)
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(palette.textSecondary)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                            .multilineTextAlignment(.center)
+                    }
 
-                        if await viewModel.createExpense(
-                            title: submission.title,
-                            amount: submission.amount,
-                            splitType: submission.splitType,
-                            participants: submission.participants,
-                            customSharesByUserId: submission.customSharesByUserId,
-                            currencyCode: submission.currencyCode,
-                            period: submission.period,
-                            dueDate: submission.dueDate
-                        ) {
-                            dismiss()
-                        }
-                    }
-                } label: {
-                    HStack(spacing: AppSpacing.small) {
-                        if viewModel.isLoading {
-                            ProgressView()
-                            Text("status_creating".localized)
-                                .font(.headline.weight(.semibold))
-                        } else {
-                            Image(systemName: "checkmark.circle.fill")
-                                .font(.headline.weight(.bold))
-                            Text("create_expense_button".localized)
-                                .font(.headline.weight(.semibold))
-                        }
-                    }
+                    submitButton
                 }
-                .buttonStyle(.appPrimary(isLoading: viewModel.isLoading))
                 .padding(.horizontal, AppSpacing.large)
                 .padding(.vertical, AppSpacing.small)
                 .background(AppColors.background)
-                .disabled(!isFormValid || viewModel.isLoading)
             }
             .navigationTitle("new_expense".localized)
             .navigationBarTitleDisplayMode(.inline)
-            .navigationBarBackButtonHidden(true)
             .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button {
-                        handleDismiss()
-                    } label: {
-                        Image(systemName: "chevron.left")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(palette.textSecondary)
-                    }
-                    .accessibilityLabel("cancel".localized)
-                    .disabled(viewModel.isLoading)
+                // One exit grammar for data-entry modals: a "Cancel" text
+                // button, the same control New Debt/Group/Bundle carry.
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("cancel".localized) { handleDismiss() }
+                        .foregroundStyle(.secondary)
+                        .disabled(viewModel.isLoading)
                 }
             }
             .task {
@@ -276,6 +245,65 @@ struct CreateExpenseView: View {
         // A dirty form must not be lost to a stray swipe-down: block the
         // gesture so the only exit is Cancel, which runs the discard dialog.
         .interactiveDismissDisabled(viewModel.isLoading || hasUnsavedChanges)
+    }
+
+    private var submitButton: some View {
+        Button {
+            Task {
+                guard let submission = draft.submission(currentUserId: currentUserId) else {
+                    return
+                }
+
+                if await viewModel.createExpense(
+                    title: submission.title,
+                    amount: submission.amount,
+                    splitType: submission.splitType,
+                    participants: submission.participants,
+                    customSharesByUserId: submission.customSharesByUserId,
+                    currencyCode: submission.currencyCode,
+                    period: submission.period,
+                    dueDate: submission.dueDate
+                ) {
+                    dismiss()
+                }
+            }
+        } label: {
+            HStack(spacing: AppSpacing.small) {
+                if viewModel.isLoading {
+                    ProgressView()
+                    Text("status_creating".localized)
+                        .font(.headline.weight(.semibold))
+                } else {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.headline.weight(.bold))
+                    Text("create_expense_button".localized)
+                        .font(.headline.weight(.semibold))
+                }
+            }
+        }
+        .buttonStyle(.appPrimary(isLoading: viewModel.isLoading))
+        .disabled(!isFormValid || viewModel.isLoading)
+    }
+
+    // Same reason grammar as the pair forms: name the one thing that still
+    // blocks the CTA, in the order the user fills the form.
+    private var disabledReason: String? {
+        guard !isFormValid, !isLoadingMembers else { return nil }
+        if draft.normalizedTitle.isEmpty {
+            return "form_reason_enter_title".localized
+        }
+        if draft.amountMinor == nil {
+            return "form_reason_enter_amount".localized
+        }
+        if draft.selectedMemberIds.isEmpty {
+            return "select_participant".localized
+        }
+        if draft.splitType == .custom {
+            return customShareTotalsMatch
+                ? "custom_share_invalid".localized
+                : "custom_shares_total_mismatch".localized
+        }
+        return nil
     }
 
     private func loadMembersIfNeeded() async {

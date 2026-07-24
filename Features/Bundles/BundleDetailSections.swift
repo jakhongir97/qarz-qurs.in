@@ -98,36 +98,6 @@ struct BundleDetailUnavailableState: View {
     }
 }
 
-/// The one inline-failure grammar for the bundles feature: card surface,
-/// filled warning triangle as the only red, near-black message text, and an
-/// optional trailing Retry so "try again" copy always has a tappable target.
-struct BundleStatusBanner: View {
-    let message: String
-    var onRetry: (() -> Void)? = nil
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.footnote.weight(.bold))
-                .foregroundStyle(AppColors.error)
-
-            Text(message)
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(.primary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-            if let onRetry {
-                Button("retry".localized, action: onRetry)
-                    .font(.footnote.weight(.bold))
-                    .foregroundStyle(AppColors.primary)
-            }
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .chatCardStyle(cornerRadius: 18)
-    }
-}
-
 /// Loading placeholder shaped like the content it precedes (near-black hero
 /// block plus row capsules) so the screen never reads as an empty void with a
 /// lone spinner, and content arrival causes no full-page layout shift.
@@ -234,9 +204,7 @@ private struct BundleDetailExpensesSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("section_expenses".localized)
-                .font(.title2.weight(.bold))
-                .foregroundStyle(.primary)
+            AppSectionHeader(title: "section_expenses".localized)
                 .padding(.horizontal, 4)
 
             VStack(spacing: 0) {
@@ -264,9 +232,7 @@ private struct BundleDetailObligationsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("section_obligations".localized)
-                .font(.title2.weight(.bold))
-                .foregroundStyle(.primary)
+            AppSectionHeader(title: "section_obligations".localized)
                 .padding(.horizontal, 4)
 
             VStack(spacing: 0) {

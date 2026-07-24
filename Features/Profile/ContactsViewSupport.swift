@@ -1,8 +1,9 @@
 import Foundation
 
+/// Initials are intentionally absent: every circle renders through `AppAvatar`,
+/// which derives them from `displayName` so the rule lives in one place.
 struct ContactPresentation {
     let displayName: String
-    let initials: String
 
     init(contact: Contact, fallbackName: String = "contact_default_name".localized) {
         let nameParts = [contact.firstName, contact.lastName]
@@ -11,16 +12,5 @@ struct ContactPresentation {
         let resolvedName = nameParts.joined(separator: " ")
 
         displayName = resolvedName.isEmpty ? fallbackName : resolvedName
-
-        let words = displayName.split(whereSeparator: \.isWhitespace)
-        if let first = words.first?.first {
-            if words.count > 1, let second = words.last?.first {
-                initials = "\(first)\(second)".uppercased()
-            } else {
-                initials = String(first).uppercased()
-            }
-        } else {
-            initials = "?"
-        }
     }
 }

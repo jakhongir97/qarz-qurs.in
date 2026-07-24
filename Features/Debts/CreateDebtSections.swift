@@ -147,9 +147,7 @@ struct CreateDebtCustomAmountsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
-            Text("custom_amounts".localized)
-                .font(.title2.weight(.bold))
-                .foregroundStyle(.primary)
+            AppSectionHeader(title: "custom_amounts".localized)
 
             ForEach(Array(selectedMemberIds.enumerated()), id: \.element) { index, userId in
                 if index > 0 {

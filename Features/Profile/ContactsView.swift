@@ -172,11 +172,21 @@ struct ContactsView: View {
             }
 
             if let statusBanner {
-                ContactsStatusSection(
-                    icon: statusBanner.tone.icon,
-                    text: statusBanner.text,
-                    tint: statusBanner.tone.tint
-                )
+                // Failures speak the shared error grammar; success stays a
+                // quiet, self-dismissing status line.
+                if statusBanner.tone == .failure {
+                    Section {
+                        AppErrorBanner(message: statusBanner.text)
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
+                    }
+                } else {
+                    ContactsStatusSection(
+                        icon: statusBanner.tone.icon,
+                        text: statusBanner.text,
+                        tint: statusBanner.tone.tint
+                    )
+                }
             }
         }
         .listStyle(.insetGrouped)

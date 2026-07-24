@@ -111,14 +111,7 @@ private struct CreateDebtLenderRow: View {
     var body: some View {
         Button(action: onTap) {
             HStack(spacing: 12) {
-                Circle()
-                    .fill(palette.surfaceAlt)
-                    .frame(width: AppIconSize.medium, height: AppIconSize.medium)
-                    .overlay(
-                        Text(presentation.initials)
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(.primary)
-                    )
+                AppAvatar(name: presentation.displayName)
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(presentation.displayName)

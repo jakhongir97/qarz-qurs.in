@@ -48,16 +48,10 @@ struct DebtDetailView: View {
             } else {
                 // A failed load is not the same as a missing debt; say which,
                 // and always offer a way to try again in place.
-                VStack(spacing: AppSpacing.medium) {
-                    Text(viewModel.errorMessage ?? "debt_not_found".localized)
-                        .foregroundStyle(AppColors.muted)
-                        .multilineTextAlignment(.center)
-
-                    Button("retry".localized) {
-                        Task { await loadDebtDetails() }
-                    }
-                    .font(.headline)
-                    .foregroundStyle(AppColors.primary)
+                AppErrorBanner(
+                    message: viewModel.errorMessage ?? "debt_not_found".localized
+                ) {
+                    Task { await loadDebtDetails() }
                 }
                 .padding(.horizontal, AppSpacing.xxLarge)
             }

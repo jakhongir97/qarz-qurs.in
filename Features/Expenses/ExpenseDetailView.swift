@@ -283,10 +283,7 @@ private struct ExpenseDetailContent: View {
 
             if let errorMessage,
                !errorMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Label(errorMessage, systemImage: "exclamationmark.circle.fill")
-                    .font(.body)
-                    .foregroundStyle(AppColors.error)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                AppErrorBanner(message: errorMessage)
             }
 
             if canDelete {
@@ -426,8 +423,7 @@ private struct ExpenseDetailFactsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
-            Text("expense_details".localized)
-                .font(.title2.weight(.bold))
+            AppSectionHeader(title: "expense_details".localized)
                 .padding(.horizontal, AppSpacing.xSmall)
 
             VStack(spacing: 0) {
@@ -497,8 +493,7 @@ private struct ExpenseDetailParticipantsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
-            Text("participants".localized)
-                .font(.title2.weight(.bold))
+            AppSectionHeader(title: "participants".localized, count: participants.count)
                 .padding(.horizontal, AppSpacing.xSmall)
 
             VStack(spacing: 0) {
@@ -521,11 +516,7 @@ private struct ExpenseParticipantRow: View {
 
     var body: some View {
         HStack(spacing: AppSpacing.medium) {
-            Image(systemName: "person.fill")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(AppColors.onPrimary)
-                .frame(width: AppIconSize.medium, height: AppIconSize.medium)
-                .background(AppColors.primary, in: RoundedRectangle(cornerRadius: AppRadius.small))
+            AppAvatar(name: displayName)
 
             Text(displayName)
                 .font(.body.weight(.semibold))
@@ -558,8 +549,7 @@ private struct ExpenseDetailPaymentsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
-            Text("payments".localized.localizedCapitalized)
-                .font(.title2.weight(.bold))
+            AppSectionHeader(title: "payments".localized.localizedCapitalized, count: obligations.count)
                 .padding(.horizontal, AppSpacing.xSmall)
 
             VStack(spacing: 0) {
@@ -656,9 +646,7 @@ private struct ExpenseAcceptanceDocumentCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.large) {
-            Text("obligation_terms".localized)
-                .font(.title2.weight(.bold))
-                .foregroundStyle(.primary)
+            AppSectionHeader(title: "obligation_terms".localized)
 
             if let acceptanceText = document.acceptanceText {
                 Text(acceptanceText)

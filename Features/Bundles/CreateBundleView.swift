@@ -114,7 +114,7 @@ struct CreateBundleView: View {
                         .appSurface(cornerRadius: AppRadius.xLarge, shadow: .raised)
 
                         if let error = viewModel.errorMessage, !error.isEmpty {
-                            BundleStatusBanner(message: error)
+                            AppErrorBanner(message: error)
                         }
                     }
                     .padding(.horizontal, AppSpacing.large)

@@ -158,12 +158,7 @@ struct CreateDebtView: View {
                         }
 
                         if let error = viewModel.errorMessage, !error.isEmpty {
-                            Text(error)
-                                .font(.subheadline)
-                                .foregroundStyle(AppColors.error)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(AppSpacing.medium)
-                                .appSurface(cornerRadius: AppRadius.small, shadow: .subtle)
+                            AppErrorBanner(message: error)
                         }
                     }
                     .padding(.horizontal, AppSpacing.large)

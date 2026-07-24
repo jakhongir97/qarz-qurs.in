@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct CreateExpenseMemberToggleRow: View {
-    let initials: String
     let name: String
     let subtitle: String
     let isSelected: Bool
@@ -13,14 +12,7 @@ struct CreateExpenseMemberToggleRow: View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
         HStack(spacing: 12) {
-            Circle()
-                .fill(palette.surfaceAlt)
-                .frame(width: AppIconSize.medium, height: AppIconSize.medium)
-                .overlay(
-                    Text(initials)
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(.primary)
-                )
+            AppAvatar(name: name)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(name)
