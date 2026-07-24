@@ -4,9 +4,9 @@ Paste-ready context for the next working session on Qarz-Qurs design work.
 
 ## Where things stand
 
-- **Branch**: `main`, clean tree. The design work is four commits: `5581921` (measurement),
-  `98e3a4f` (wave 0 — core), `e986ebd` (wave 1 — features), `f96e47f` (wave 2 — remnants).
-  **Not pushed** — pushing is the owner's call.
+- **Branch**: `main`, clean tree. The design work is seven commits, `5581921..2b51215`:
+  measurement, wave 0 (core), wave 1 (features), wave 2 (remnants), two doc passes, and
+  waves 3+4 (the final sweep). **Not pushed** — pushing is the owner's call.
 - **`stash@{0}`** still holds the unrelated main-branch WIP from the 2026-07-23 code audit
   (APIClient/AppLockManager/TokenManager/MoneyChatPaymentSupport). Do not drop it.
 - **Verification**: build green and **74/74 tests** at every commit
@@ -41,7 +41,7 @@ was **19% fixed**. The lesson is the one that keeps paying: *stamp before you as
 than the wasted work of trusting the guess — and the skeptic pass alone overturned 16 verdicts,
 almost all "fixed with an unfixed sibling call site".
 
-## The pattern that worked (four times now, zero merge conflicts)
+## The pattern that worked (five times now, zero merge conflicts)
 
 One agent per feature directory with **strictly disjoint file ownership**. Agents never touch
 `Resources/`, `Core/`, `Models/`, `App/`, the `.xcodeproj`, or another agent's directory.
@@ -54,7 +54,11 @@ Two refinements worth keeping:
    adopts them. 69 of 314 feature findings needed a Core symbol that did not exist yet.
 2. **Route the remnants by owner, not by origin.** Agents reliably report "I fixed my half, the
    rest is in *that* file". Wave 2 re-packeted those remnants to whoever owns the offending file
-   and closed 34 more.
+   and closed 34 more; wave 4 did the same again and closed 26.
+3. **Credit the code, not the bookkeeping.** The ledger only counted a fix when a wave agent
+   reported one, so everything done centrally — `Resources/`, the `.stringsdict`, the project
+   file — looked outstanding. Wave 3 re-verified against the code and moved 22 findings without
+   writing a line. Re-measure before you plan more work.
 
 ## Conventions in force (reuse, don't reinvent)
 
