@@ -8,10 +8,44 @@ enum ErrorMessageResolver {
     }
 
     static func readableMessage(for error: Error) -> String {
+        if let transport = transportMessage(for: error) {
+            return transport
+        }
+        if let apiError = error as? APIError {
+            switch apiError {
+            case .invalidURL, .noData, .decodingError:
+                // Developer diction ("Invalid request URL.", "Failed to decode
+                // server response.") is not user copy; all three are the same
+                // "something went wrong, try again" state to the person.
+                return fallbackMessage
+            case .serverError, .unauthorized, .staleSession:
+                break
+            }
+        }
         if let apiError = error as? APIError, let description = apiError.errorDescription {
             return readableServerMessage(description)
         }
         return readableServerMessage(error.localizedDescription)
+    }
+
+    /// Transport failures arrive as raw `URLError`s, whose `localizedDescription`
+    /// is Foundation prose in the DEVICE language — wrong for an app with its own
+    /// language switcher, and it never names "offline" as a designed state.
+    private static func transportMessage(for error: Error) -> String? {
+        guard let urlError = error as? URLError else { return nil }
+        switch urlError.code {
+        case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed, .internationalRoamingOff:
+            return "error_offline".localized
+        case .timedOut:
+            return "error_timed_out".localized
+        case .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .secureConnectionFailed:
+            return "error_server_unreachable".localized
+        case .cancelled:
+            // Callers decide whether a cancelled request is worth surfacing.
+            return nil
+        default:
+            return fallbackMessage
+        }
     }
 
     private static func readableServerMessage(_ message: String) -> String {
@@ -58,6 +92,20 @@ enum ErrorMessageResolver {
         if let codeRange = passthrough.range(of: #" \[[A-Za-z0-9_.]+\]$"#, options: .regularExpression) {
             passthrough.removeSubrange(codeRange)
         }
+        passthrough = passthrough.trimmingCharacters(in: .whitespacesAndNewlines)
+        // What is left has to read like a sentence. If the server sent nothing
+        // but a bare code ("payment.transfer_blocked"), or left one embedded in
+        // the prose, the person gets plain language instead.
+        if passthrough.isEmpty || containsMachineCode(passthrough) {
+            return fallbackMessage
+        }
         return passthrough
+    }
+
+    /// A dotted, lowercase, space-free token such as "payment.review_expired" —
+    /// backend diction that no sentence in the design language contains.
+    private static func containsMachineCode(_ message: String) -> Bool {
+        let pattern = #"(?<![A-Za-z0-9_.])[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)+(?![A-Za-z0-9_.])"#
+        return message.range(of: pattern, options: .regularExpression) != nil
     }
 }

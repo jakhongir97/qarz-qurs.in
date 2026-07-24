@@ -56,6 +56,30 @@ enum AppSpacing {
     static let large: CGFloat = 18
     static let xLarge: CGFloat = 24
     static let xxLarge: CGFloat = 32
+
+    /// The one horizontal screen gutter. Every scrollable screen inherits it
+    /// through `.appScreenGutter()` so the content column cannot jump width
+    /// between Home, a list, a detail and a create sheet.
+    static let screenGutter: CGFloat = 20
+
+    /// The one top inset above a screen's first section.
+    static let screenTop: CGFloat = 14
+}
+
+/// The one motion vocabulary. Adjacent surfaces must move at the same speed,
+/// so features pick a named animation instead of inventing a duration.
+enum AppMotion {
+    /// Presses, chips, and other sub-frame affordances.
+    static let quick = Animation.easeOut(duration: 0.12)
+
+    /// The default for state, filter, and stage changes.
+    static let standard = Animation.easeInOut(duration: 0.22)
+
+    /// Larger presentational moves (root cross-fade, hero swaps).
+    static let emphasized = Animation.easeInOut(duration: 0.32)
+
+    /// The one spring, for anything that should settle rather than stop.
+    static let spring = Animation.spring(response: 0.42, dampingFraction: 0.82)
 }
 
 enum AppIconSize {
@@ -63,6 +87,15 @@ enum AppIconSize {
     static let medium: CGFloat = 44
     static let control: CGFloat = 48
     static let large: CGFloat = 64
+}
+
+/// Card edges. Light mode gets its edge from the shadow, so the stroke stays a
+/// whisper; dark mode has no usable shadow, so the hairline carries the edge on
+/// its own and needs the full point.
+enum AppHairline {
+    static func width(for colorScheme: ColorScheme) -> CGFloat {
+        colorScheme == .dark ? 1 : 0.75
+    }
 }
 
 struct AppShadowMetrics {
@@ -142,18 +175,22 @@ struct OnboardingColors {
     static let card = AppColors.surface
     static let cardFocus = AppColors.surfaceHighlight
     static let textPrimary = Color.primary
+    // Increase Contrast is an explicit request from the user; the muted onboarding
+    // inks answer it by tightening their alpha instead of staying fixed.
     static let textSecondary = Color(
         UIColor { traitCollection in
-            traitCollection.userInterfaceStyle == .dark
-                ? UIColor.white.withAlphaComponent(0.62)
-                : UIColor.black.withAlphaComponent(0.5)
+            let wantsHighContrast = traitCollection.accessibilityContrast == .high
+            return traitCollection.userInterfaceStyle == .dark
+                ? UIColor.white.withAlphaComponent(wantsHighContrast ? 0.84 : 0.62)
+                : UIColor.black.withAlphaComponent(wantsHighContrast ? 0.72 : 0.5)
         }
     )
     static let textTertiary = Color(
         UIColor { traitCollection in
-            traitCollection.userInterfaceStyle == .dark
-                ? UIColor.white.withAlphaComponent(0.44)
-                : UIColor.black.withAlphaComponent(0.34)
+            let wantsHighContrast = traitCollection.accessibilityContrast == .high
+            return traitCollection.userInterfaceStyle == .dark
+                ? UIColor.white.withAlphaComponent(wantsHighContrast ? 0.68 : 0.44)
+                : UIColor.black.withAlphaComponent(wantsHighContrast ? 0.58 : 0.34)
         }
     )
     static let error = AppColors.error
@@ -180,43 +217,57 @@ struct AppColors {
         )
     }
 
+    // Increase Contrast is a direct request from the user, so every token that
+    // carries hierarchy (ink, hairlines) can answer it with a stronger value.
     private static func dynamicColor(
         light: UIColor,
-        dark: UIColor
+        dark: UIColor,
+        lightHighContrast: UIColor? = nil,
+        darkHighContrast: UIColor? = nil
     ) -> Color {
         Color(
             UIColor { traitCollection in
-                traitCollection.userInterfaceStyle == .dark ? dark : light
+                let wantsHighContrast = traitCollection.accessibilityContrast == .high
+                if traitCollection.userInterfaceStyle == .dark {
+                    return wantsHighContrast ? (darkHighContrast ?? dark) : dark
+                }
+                return wantsHighContrast ? (lightHighContrast ?? light) : light
             }
         )
     }
 
     // Soft-tech monochrome foundations. Warm grays separate hierarchy without
-    // turning a financial product into a rainbow of competing statuses.
+    // turning a financial product into a rainbow of competing statuses. Dark is
+    // the same warm paper dimmed — a warm near-black, never OLED neutral.
     static var background: Color {
-        dynamicColor(light: uiColor(0xF1F0ED), dark: uiColor(0x0D0D0E))
+        dynamicColor(light: uiColor(0xF1F0ED), dark: uiColor(0x151311))
     }
 
     static var secondaryBackground: Color {
-        dynamicColor(light: uiColor(0xEAE9E5), dark: uiColor(0x222224))
+        dynamicColor(light: uiColor(0xEAE9E5), dark: uiColor(0x1E1B19))
     }
 
     static var tertiaryBackground: Color {
-        dynamicColor(light: uiColor(0xDFDED9), dark: uiColor(0x303033))
+        dynamicColor(light: uiColor(0xDFDED9), dark: uiColor(0x35322E))
     }
-    
+
     // Text
     static var textPrimary: Color { .primary }
     static var textSecondary: Color {
-        dynamicColor(light: uiColor(0x5F5E5A), dark: uiColor(0xB3B2AE))
+        dynamicColor(
+            light: uiColor(0x5F5E5A),
+            dark: uiColor(0xB3B2AE),
+            lightHighContrast: uiColor(0x3A3935),
+            darkHighContrast: uiColor(0xDCDBD6)
+        )
     }
-    
-    // Black and white are the product tint. Color is reserved for genuine
-    // validation errors and destructive confirmation.
+
+    // Black and warm off-white are the product tint. Color is reserved for
+    // genuine validation errors and destructive confirmation.
     static var primary: Color {
         dynamicColor(
             light: .black,
-            dark: .white
+            dark: uiColor(0xF1F0ED)
         )
     }
 
@@ -231,19 +282,27 @@ struct AppColors {
     static var onPrimary: Color {
         dynamicColor(
             light: .white,
-            dark: .black
+            dark: uiColor(0x151311)
         )
     }
 
     static var primarySoft: Color {
         dynamicColor(
             light: uiColor(0xE5E6E9),
-            dark: uiColor(0x252525)
+            dark: uiColor(0x2A2724)
         )
     }
-    
-    // Semantic colors
-    static var error: Color { Color(UIColor.systemRed) }
+
+    // Semantic colors. systemRed only clears ~3.1:1 as footnote text on the warm
+    // off-white, so light mode uses Apple's deeper accessible red instead.
+    static var error: Color {
+        dynamicColor(
+            light: uiColor(0xD70015),
+            dark: uiColor(0xFF6961),
+            lightHighContrast: uiColor(0xB3000E),
+            darkHighContrast: uiColor(0xFF8A80)
+        )
+    }
     static var success: Color { primary }
     static var warning: Color { primary }
     static var info: Color { primary }
@@ -251,21 +310,21 @@ struct AppColors {
     static var successSoft: Color {
         dynamicColor(
             light: uiColor(0xE7E8EB),
-            dark: uiColor(0x242424)
+            dark: uiColor(0x272421)
         )
     }
 
     static var warningSoft: Color {
         dynamicColor(
             light: uiColor(0xECEDEF),
-            dark: uiColor(0x202020)
+            dark: uiColor(0x24211E)
         )
     }
 
     static var errorSoft: Color {
         dynamicColor(
             light: uiColor(0xFCE8E8),
-            dark: uiColor(0x351719)
+            dark: uiColor(0x3A1A18)
         )
     }
 
@@ -282,17 +341,31 @@ struct AppColors {
     static var attentionAccent: Color { warning }
     static var securityAccent: Color { success }
     
-    // System surfaces provide native contrast in light, dark, and high-contrast modes.
+    // Surfaces carry elevation in light through shadow; dark has no usable
+    // shadow, so the ramp itself has to be readable:
+    // background 0x151311 < surface 0x232120 < surfaceHighlight 0x2C2A27,
+    // with a visible hairline standing in for the lost shadow cue.
     static var surface: Color {
-        dynamicColor(light: .white, dark: uiColor(0x171719))
+        dynamicColor(light: .white, dark: uiColor(0x232120))
     }
 
     static var surfaceHighlight: Color {
-        dynamicColor(light: uiColor(0xF7F6F3), dark: uiColor(0x222224))
+        dynamicColor(light: uiColor(0xF7F6F3), dark: uiColor(0x2C2A27))
+    }
+
+    /// Inset wells (text fields, OTP capsules) that must read as recessed and
+    /// tappable even where the card shadow is invisible.
+    static var surfaceInset: Color {
+        dynamicColor(light: uiColor(0xF1F0ED), dark: uiColor(0x1B1917))
     }
 
     static var border: Color {
-        dynamicColor(light: uiColor(0xDFDED9), dark: uiColor(0x303033))
+        dynamicColor(
+            light: uiColor(0xDFDED9),
+            dark: uiColor(0x3C3936),
+            lightHighContrast: uiColor(0x99978F),
+            darkHighContrast: uiColor(0x6E6A64)
+        )
     }
     static var backgroundTint: Color { .clear }
 
@@ -340,18 +413,37 @@ struct AppAvatar: View {
 }
 
 /// The one section header: bold title, optional muted subtitle, optional
-/// tabular count on the trailing edge.
+/// tabular count on the trailing edge. `.screen` labels a section boundary in
+/// the content column; `.eyebrow` is the same token shrunk for use *inside* a
+/// card, so nested headers stop competing with the screen's own hierarchy.
 struct AppSectionHeader: View {
+    enum Style {
+        case screen
+        case eyebrow
+    }
+
     let title: String
     var subtitle: String? = nil
     var count: Int? = nil
+    var style: Style = .screen
+
+    private var titleFont: Font {
+        switch style {
+        case .screen: return .title2.weight(.bold)
+        case .eyebrow: return .subheadline.weight(.semibold)
+        }
+    }
+
+    private var titleColor: Color {
+        style == .eyebrow ? AppColors.textSecondary : .primary
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline) {
                 Text(title)
-                    .font(.title2.weight(.bold))
-                    .foregroundStyle(.primary)
+                    .font(titleFont)
+                    .foregroundStyle(titleColor)
                 Spacer()
                 if let count {
                     Text("\(count)")
@@ -362,11 +454,89 @@ struct AppSectionHeader: View {
             }
             if let subtitle, !subtitle.isEmpty {
                 Text(subtitle)
-                    .font(.subheadline)
+                    .font(style == .eyebrow ? .footnote : .subheadline)
                     .foregroundStyle(AppColors.textSecondary)
             }
         }
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// The one list separator. The inset is derived from the row's own leading
+/// padding plus its glyph, so the rule underlines the text column instead of
+/// landing on a per-screen magic number (52/56/58/62/64/72/78 today).
+struct AppRowSeparator: View {
+    let leadingInset: CGFloat
+
+    init(leadingInset: CGFloat = AppRowSeparator.textColumnInset()) {
+        self.leadingInset = leadingInset
+    }
+
+    /// Inset for a row whose text column starts after a leading glyph.
+    static func textColumnInset(
+        rowPadding: CGFloat = AppSpacing.medium,
+        glyphSize: CGFloat = AppIconSize.control,
+        gap: CGFloat = AppSpacing.medium
+    ) -> CGFloat {
+        rowPadding + glyphSize + gap
+    }
+
+    var body: some View {
+        Divider()
+            .padding(.leading, leadingInset)
+    }
+}
+
+/// The one empty state: a tinted circle carrying the glyph, a title, an
+/// optional explanation and an optional single call to action. Solid tiles are
+/// reserved for actionable feature icons, never for "nothing here yet".
+struct AppEmptyState: View {
+    let systemImage: String
+    let title: String
+    var subtitle: String? = nil
+    var actionTitle: String? = nil
+    var action: (() -> Void)? = nil
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        VStack(spacing: AppSpacing.small) {
+            ZStack {
+                Circle()
+                    .fill(ChatPalette(colorScheme: colorScheme).surfaceAlt)
+                    .frame(width: AppIconSize.large, height: AppIconSize.large)
+                Image(systemName: systemImage)
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(.primary)
+            }
+            .accessibilityHidden(true)
+
+            Text(title)
+                .font(.headline.weight(.bold))
+                .foregroundStyle(.primary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if let subtitle, !subtitle.isEmpty {
+                Text(subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(AppColors.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: 320)
+            }
+
+            if let actionTitle, let action {
+                Button(actionTitle, action: action)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppColors.primary)
+                    .appMinimumHitTarget()
+                    .padding(.top, AppSpacing.xSmall)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, AppSpacing.large)
+        .padding(.vertical, AppSpacing.xxLarge)
     }
 }
 
@@ -380,12 +550,15 @@ struct AppErrorBanner: View {
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.small) {
             Label {
+                // Red is the icon's job. A two-line red paragraph shouts and
+                // reads worse than near-black body copy at the same size.
                 Text(message)
-                    .font(.footnote.weight(.medium))
+                    .font(.subheadline)
                     .foregroundStyle(.primary)
                     .fixedSize(horizontal: false, vertical: true)
             } icon: {
                 Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.subheadline)
                     .foregroundStyle(AppColors.error)
             }
 
@@ -488,6 +661,10 @@ struct ChatPalette {
         AppColors.surfaceHighlight
     }
 
+    var surfaceInset: Color {
+        AppColors.surfaceInset
+    }
+
     var border: Color {
         AppColors.border
     }
@@ -547,7 +724,7 @@ struct AppSurfaceModifier: ViewModifier {
 
         return content
             .background(shape.fill(fill ?? palette.surface))
-            .overlay(shape.stroke(border ?? palette.border, lineWidth: 0.75))
+            .overlay(shape.stroke(border ?? palette.border, lineWidth: AppHairline.width(for: colorScheme)))
             .clipShape(shape)
             .containerShape(shape)
             .shadow(
@@ -587,7 +764,7 @@ struct ChatChipModifier: ViewModifier {
             .clipShape(Capsule())
             .overlay(
                 Capsule()
-                    .stroke(palette.chipStroke, lineWidth: 0.75)
+                    .stroke(palette.chipStroke, lineWidth: AppHairline.width(for: colorScheme))
             )
     }
 }
@@ -604,7 +781,7 @@ struct LiquidCardModifier: ViewModifier {
 
         content
             .background(shape.fill(palette.surface))
-            .overlay(shape.stroke(palette.border, lineWidth: 0.75))
+            .overlay(shape.stroke(palette.border, lineWidth: AppHairline.width(for: colorScheme)))
             .clipShape(shape)
             .shadow(
                 color: Color.black.opacity(shadowMetrics.opacity),
@@ -626,7 +803,7 @@ struct AuthFlowCardModifier: ViewModifier {
         return content
             .background(AuthFlowPalette.card)
             .overlay(
-                shape.stroke(AuthFlowPalette.cardFocus, lineWidth: 0.75)
+                shape.stroke(AuthFlowPalette.cardFocus, lineWidth: AppHairline.width(for: colorScheme))
             )
             .clipShape(shape)
             .shadow(
@@ -656,6 +833,14 @@ extension View {
     func appMinimumHitTarget(_ size: CGFloat = AppIconSize.control) -> some View {
         frame(minWidth: size, minHeight: size)
             .contentShape(Rectangle())
+    }
+
+    /// The one screen scaffold inset. Use this instead of a per-screen
+    /// `.padding(.horizontal, 16/18/20/24)` so the content column keeps the
+    /// same width from Home through a list, a detail and a create sheet.
+    func appScreenGutter(top: Bool = false) -> some View {
+        padding(.horizontal, AppSpacing.screenGutter)
+            .padding(.top, top ? AppSpacing.screenTop : 0)
     }
 
     func authFlowCardStyle(cornerRadius: CGFloat = AppRadius.medium) -> some View {

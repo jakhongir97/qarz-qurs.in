@@ -18,11 +18,11 @@
 "skip_for_now" = "Пока пропустить";
 "sync_contacts" = "Синхронизируйте контакты";
 "find_friends_message" = "Найдите знакомых или пока пропустите этот шаг.";
-"contact_sync_info" = "Для поиска совпадений загружаются только нормализованные номера телефонов.";
+"contact_sync_info" = "Мы используем номера телефонов только чтобы найти друзей, которые уже в Qarz Qurs — больше ничего не покидает ваш телефон.";
 "synced_contacts_count" = "Контакты в Qarz Qurs: %d";
 "synced_contacts" = "Найденные контакты";
 "no_synced_contacts" = "Совпадений среди контактов Qarz-Qurs пока нет.";
-"syncing" = "Синхронизация...";
+"syncing" = "Синхронизация…";
 "contacts_sync_button" = "Синхронизировать контакты";
 "auth_step_progress" = "Шаг %d из %d";
 "auth_otp_code" = "Код подтверждения";
@@ -41,8 +41,8 @@
 "auth_verify_identity" = "Подтвердите личность";
 "auth_verify_identity_subtitle" = "Держите лицо в кадре и следуйте инструкциям MyID.";
 "auth_opening_myid" = "Открытие MyID";
-"auth_opening_myid_progress" = "Открытие MyID...";
-"auth_completing_myid" = "Завершение проверки...";
+"auth_opening_myid_progress" = "Открытие MyID…";
+"auth_completing_myid" = "Завершение проверки…";
 "auth_ready_to_continue" = "Можно продолжить";
 "auth_myid_camera_instructions" = "Следуйте подсказкам камеры MyID.";
 "auth_myid_secure_explanation" = "MyID подтверждает ваше лицо и паспорт.";
@@ -52,7 +52,7 @@
 "auth_myid_details_subtitle" = "Введите дату рождения и паспортные данные.";
 "auth_date_of_birth" = "Дата рождения";
 "auth_passport_data" = "Паспортные данные";
-"auth_loading_terms" = "Загрузка условий...";
+"auth_loading_terms" = "Загрузка условий…";
 "auth_no_legal_documents" = "Обязательные юридические документы недоступны. Повторите попытку позже.";
 "auth_confirm_phone_before_myid" = "Подтвердите номер телефона перед запуском MyID.";
 "auth_birth_date_format_error" = "Введите действительную дату в формате ДД.ММ.ГГГГ.";
@@ -73,9 +73,9 @@
 "auth_secure_storage_failed" = "Не удалось сохранить защищённую сессию входа. Перезапустите приложение и повторите попытку.";
 
 // MARK: - Error Messages
-"invalid_url" = "Недействительный URL запроса.";
-"no_data" = "Сервер не вернул данные.";
-"decoding_error" = "Не удалось обработать ответ сервера.";
+"invalid_url" = "Не удалось связаться с сервером. Попробуйте ещё раз.";
+"no_data" = "Сервер ничего не вернул. Попробуйте ещё раз.";
+"decoding_error" = "Не удалось прочитать ответ сервера. Попробуйте ещё раз.";
 "session_expired" = "Сессия истекла. Войдите снова.";
 "unknown_response" = "Неизвестный ответ";
 "request_failed" = "Запрос завершился с кодом %d.";
@@ -89,7 +89,7 @@
 "no_description" = "Без описания";
 
 // MARK: - Common
-"loading" = "Загрузка...";
+"loading" = "Загрузка…";
 "selected" = "Выбрано";
 "activity_export_empty" = "Экспортированный файл пуст.";
 
@@ -106,7 +106,7 @@
 "participants" = "Участники";
 "you" = "Вы";
 "always_included" = "Всегда включены";
-"loading_members" = "Загрузка участников...";
+"loading_members" = "Загрузка участников…";
 "no_members_available" = "Других участников группы нет.";
 "error_load_members" = "Не удалось загрузить участников группы.";
 "custom_shares" = "Свои доли";
@@ -117,9 +117,9 @@
 "placeholder_due_date_format" = "ГГГГ-ММ-ДД";
 "label_request" = "Запрос";
 "button_create" = "Создать";
-"status_creating" = "Создание...";
-"status_finalizing" = "Завершение...";
-"status_working" = "Выполняется...";
+"status_creating" = "Создание…";
+"status_finalizing" = "Завершение…";
+"status_working" = "Выполняется…";
 "title_consolidate_obligations" = "Объединить обязательства";
 "desc_consolidate_obligations" = "Будут включены все ваши открытые обязательства в этом чате.";
 "label_target_currency" = "Целевая валюта";
@@ -319,8 +319,8 @@
 "outgoing_items" = "Исходящие позиции";
 "who_owes_you" = "Кто и за что вам должен";
 "what_you_owe" = "Что и за что должны вы";
-"loading_receive" = "Загрузка позиций к получению...";
-"loading_pay" = "Загрузка позиций к оплате...";
+"loading_receive" = "Загрузка позиций к получению…";
+"loading_pay" = "Загрузка позиций к оплате…";
 "no_receive_items" = "Нет позиций к получению";
 "no_pay_items" = "Нет позиций к оплате";
 "no_receive_desc" = "Когда кто-то будет вам должен, это появится здесь.";
@@ -414,14 +414,14 @@
 "new_bundle_title" = "Новая подборка";
 "create_bundle_subtitle" = "Объедините расходы";
 "placeholder_bundle_title" = "Поездка на лыжах";
-"placeholder_note" = "Добавьте сведения...";
+"placeholder_note" = "Добавьте сведения…";
 "no_bundles_found" = "Подборки не найдены";
 "label_created" = "Создано";
 "label_expenses" = "Расходы";
 "label_planned" = "Запланировано";
 "label_paid" = "Оплачено";
-"section_expenses" = "РАСХОДЫ";
-"section_obligations" = "ОБЯЗАТЕЛЬСТВА";
+"section_expenses" = "Расходы";
+"section_obligations" = "Обязательства";
 "obligation_format" = "От №%@ → №%@";
 "bundle_creator_only_finalize" = "Завершить эту подборку может только её создатель.";
 "finalize_expenses_first" = "Завершите все расходы в подборке, прежде чем завершать её.";
@@ -451,14 +451,14 @@
 "open_chats_count" = "Открыто: %d";
 "section_direct_messages" = "Личные сообщения";
 "direct_messages_subtitle" = "Расчёты один на один";
-"loading_direct_chats" = "Загрузка личных чатов...";
+"loading_direct_chats" = "Загрузка личных чатов…";
 "no_direct_chats" = "Личных чатов пока нет";
 "start_chat_desc" = "Начните денежный чат с контактом.";
 "start_chat_button" = "Начать чат";
 "type_pair" = "Пара";
 "section_group_chats" = "Групповые чаты";
 "group_chats_subtitle" = "Общие расходы и долги";
-"loading_group_chats" = "Загрузка групповых чатов...";
+"loading_group_chats" = "Загрузка групповых чатов…";
 "no_groups_yet" = "Групп пока нет";
 "create_group_desc" = "Создайте группу, чтобы начать денежный чат.";
 "create_group_button" = "Создать группу";
@@ -515,11 +515,11 @@
 
 // MARK: - Contacts
 "contacts_sync_desc" = "Найдите людей из телефонной книги, которые уже пользуются Qarz-Qurs.";
-"status_syncing" = "Синхронизация...";
+"status_syncing" = "Синхронизация…";
 "button_sync_contacts" = "Синхронизировать контакты";
 "section_friends" = "Друзья в Qarz-Qurs";
 "subtitle_start_chat" = "Начать личный чат";
-"loading_contacts" = "Загрузка контактов...";
+"loading_contacts" = "Загрузка контактов…";
 "no_contacts_title" = "Контакты пока не найдены";
 "no_contacts_desc" = "Синхронизируйте контакты или пригласите друзей, чтобы начать общение.";
 "section_invites" = "Приглашения";
@@ -539,7 +539,7 @@
 "title_accept_invite" = "Принять приглашение";
 "button_accept" = "Принять";
 "msg_invite_accepted" = "Приглашение успешно принято.";
-"msg_invite_failed" = "Не удалось принять токен приглашения.";
+"msg_invite_failed" = "Не удалось принять приглашение. Проверьте ссылку и попробуйте ещё раз.";
 
 // MARK: - Payments
 "title_send_payment" = "Отправить платёж";
@@ -578,17 +578,17 @@
 // MARK: - Contacts ViewModel
 "error_contacts_access" = "Доступ к контактам запрещён. Разрешите его в настройках iOS для синхронизации.";
 "error_no_phones" = "В контактах не найдено действительных номеров телефонов.";
-"error_invite_failed" = "Не удалось отправить приглашение";
+"error_invite_failed" = "Не удалось отправить приглашение. Попробуйте ещё раз.";
 "sync_status_found" = "Синхронизировано номеров: %d. Найдено новых: %d %@.";
 "sync_status_no_new" = "Синхронизировано номеров: %d. Новых контактов нет.";
 "contact_singular" = "контакт";
 "contact_plural" = "контактов";
 
 // MARK: - Final Errors
-"error_update_profile" = "Не удалось обновить профиль";
-"error_fetch_user" = "Не удалось получить данные пользователя";
-"error_load_users" = "Не удалось загрузить пользователей";
-"loading_users" = "Загрузка пользователей...";
+"error_update_profile" = "Не удалось сохранить профиль. Попробуйте ещё раз.";
+"error_fetch_user" = "Не удалось загрузить ваши данные. Потяните вниз, чтобы обновить.";
+"error_load_users" = "Не удалось загрузить людей. Потяните вниз, чтобы обновить.";
+"loading_users" = "Загрузка пользователей…";
 
 // MARK: - Pay Flow & Bundles
 "title_preview" = "Предпросмотр";
@@ -640,7 +640,7 @@
 "subtitle_create_expense_pair" = "Отслеживайте общий платёж в этом личном чате.";
 "placeholder_coffee" = "Кофе";
 "label_custom_shares" = "Свои доли";
-"loading_pair_participants" = "Загрузка участников пары...";
+"loading_pair_participants" = "Загрузка участников пары…";
 "error_load_participants" = "Не удалось загрузить участников пары.";
 "error_custom_shares_sum" = "Сумма долей должна совпадать с общей суммой.";
 "button_create_debt" = "Создать долг";
@@ -650,7 +650,7 @@
 
 // MARK: - GroupDetailView
 "label_group_profile" = "Профиль группы";
-"group_profile_refreshing" = "Обновление сведений о группе...";
+"group_profile_refreshing" = "Обновление сведений о группе…";
 "label_group" = "Группа";
 "label_no_description" = "Без описания";
 "label_active" = "Активна";
@@ -801,7 +801,7 @@
 "unlock_title" = "Приложение заблокировано";
 "unlock_subtitle" = "Для продолжения используйте Face ID или код-пароль устройства.";
 "unlock_now" = "Разблокировать";
-"unlocking" = "Разблокировка...";
+"unlocking" = "Разблокировка…";
 "unlock_required_reason" = "Подтвердите личность, чтобы разблокировать Qarz-Qurs.";
 "unlock_use_passcode" = "Использовать код-пароль";
 "unlock_unavailable" = "Аутентификация устройства недоступна. Чтобы защитить данные, выйдите из аккаунта и проверьте настройки код-пароля устройства.";
@@ -864,7 +864,7 @@
 "home_pending_cash_other" = "Наличные платежи ожидают подтверждения: %d";
 "auth_welcome_value" = "Ведите долги и делите расходы с теми, кому доверяете.";
 "auth_get_started" = "Начать";
-"auth_myid_details_rationale" = "Подтверждённая личность делает долги в Qarz Qurs надёжными — ваши данные передаются только в MyID.";
+"auth_myid_details_rationale" = "MyID — государственный сервис идентификации Узбекистана. Он сверит эти данные, затем попросит короткое сканирование лица — ваши данные передаются только в MyID.";
 "auth_myid_waiting_title" = "Подготовка проверки…";
 "auth_myid_problem_title" = "Не удалось продолжить";
 "auth_myid_problem_subtitle" = "Ваш прогресс сохранён. Попробуйте ещё раз, когда будете готовы.";
@@ -917,3 +917,51 @@
 "debt_must_accept_partner" = "Долг станет активным после подтверждения собеседником.";
 "app_lock_turn_off" = "Отключить блокировку приложения";
 "app_lock_turn_off_hint" = "Это устройство сейчас не может подтвердить вашу личность. Отключение блокировки откроет приложение — включите её снова в профиле, когда установите код-пароль.";
+
+/* --- Added by the 2026-07-24 UI/UX remediation --- */
+"currency_symbol_uzs" = "сум";
+"error_offline" = "Нет подключения к интернету. Проверьте сеть и повторите попытку.";
+"error_timed_out" = "Запрос выполнялся слишком долго. Проверьте соединение и повторите попытку.";
+"error_server_unreachable" = "Сейчас не удаётся связаться с сервером. Повторите попытку чуть позже.";
+"launch_skip" = "Пропустить заставку";
+"push_noun_expense" = "расход";
+"push_noun_debt" = "долг";
+"push_noun_bundle" = "набор";
+"push_noun_payment" = "платёж";
+"push_noun_member" = "участник";
+"push_noun_item" = "элемент";
+"push_subject_title" = "%1$@ «%2$@»";
+"push_subject_amount" = "%1$@ (%2$@)";
+"push_subject_title_amount" = "%1$@ «%2$@» (%3$@)";
+"push_title_created" = "%@ создан";
+"push_title_updated" = "%@ обновлён";
+"push_title_finalized" = "%@ завершён";
+"push_title_settled" = "%@ погашен";
+"push_title_payment_recorded" = "Платёж записан";
+"push_title_accepted" = "%@ принят";
+"push_title_rejected" = "%@ отклонён";
+"push_title_member_added" = "Участник добавлен";
+"push_title_member_removed" = "Участник удалён";
+"push_title_cancelled" = "%@ отменён";
+"push_title_disputed" = "%@ оспорен";
+"push_body_created_by" = "%1$@ создал %2$@";
+"push_body_updated_by" = "%1$@ обновил %2$@";
+"push_body_finalized_by" = "%1$@ завершил %2$@";
+"push_body_settled_by" = "%1$@ погасил %2$@";
+"push_body_accepted_by" = "%1$@ принял %2$@";
+"push_body_rejected_by" = "%1$@ отклонил %2$@";
+"push_body_cancelled_by" = "%1$@ отменил %2$@";
+"push_body_disputed_by" = "%1$@ оспорил %2$@";
+"push_payment_subject_amount_target" = "%1$@ за %2$@";
+"push_payment_subject_target" = "за %@";
+"push_body_paid_by" = "%1$@ оплатил %2$@";
+"push_body_paid_by_only" = "%@ внёс платёж";
+"push_body_member_added_by_scope" = "%1$@ добавил участника в %2$@";
+"push_body_member_added_by" = "%@ добавил участника";
+"push_body_member_added_scope" = "В %@ добавлен участник";
+"push_body_member_removed_by_scope" = "%1$@ удалил участника из %2$@";
+"push_body_member_removed_by" = "%@ удалил участника";
+"push_body_member_removed_scope" = "Из %@ удалён участник";
+"participant_status_pending" = "Ожидает";
+"participant_status_accepted" = "Принято";
+"participant_status_rejected" = "Отклонено";

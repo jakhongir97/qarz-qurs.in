@@ -95,6 +95,20 @@ private struct RootView: View {
         )
     }
 
+    /// A momentary `.inactive` — Control Center, a call banner, a system permission
+    /// alert — should obscure balances without pretending the app is locked, and only
+    /// for people who actually asked for the protection. The full shield is reserved
+    /// for `.background`, where it hides the app-switcher snapshot.
+    private var isPrivacyVeilActive: Bool {
+        scenePhase == .inactive
+            && isFaceIDEnabled
+            && appState.requiresAuthenticatedSession
+            // Nothing to veil when the lock screen or the launch overlay already owns
+            // the window.
+            && !shouldProtectAuthenticatedContent
+            && !showLaunch
+    }
+
 #if DEBUG
     private var debugUIStateRoute: DebugUIStateRoute? {
         let arguments = ProcessInfo.processInfo.arguments
@@ -182,7 +196,23 @@ private struct RootView: View {
                     .zIndex(20)
             }
 
-            if scenePhase != .active {
+            // A momentary interruption gets a blur instead of a blank screen: the
+            // balances stop being readable over the user's shoulder, but the app
+            // plainly stays where it was. Deliberately un-animated so it is in place
+            // the instant the phase flips.
+            if isPrivacyVeilActive {
+                Rectangle()
+                    .fill(.ultraThinMaterial)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                    .zIndex(90)
+            }
+
+            // Only the app-switcher snapshot needs the opaque cover. Blanking the app
+            // for every `.inactive` also blanked it behind system alerts and Control
+            // Center, which read as an app lock the user never turned on.
+            if scenePhase == .background {
                 AppPrivacyShield()
                     .transition(.opacity)
                     .zIndex(100)
@@ -232,13 +262,12 @@ private struct RootView: View {
             )
             triggerUnlockIfNeeded()
         }
-        .onChange(of: showLaunch) { _ in
-            triggerUnlockIfNeeded()
-        }
     }
 
+    /// Runs alongside the launch overlay rather than after it: the biometric prompt is
+    /// the slowest part of a protected cold start, so making it wait on a brand
+    /// animation added the two costs together.
     private func triggerUnlockIfNeeded() {
-        guard !showLaunch else { return }
         guard scenePhase == .active else { return }
         guard appState.requiresAuthenticatedSession else { return }
         guard isFaceIDEnabled else { return }
@@ -275,11 +304,12 @@ private struct AppPrivacyShield: View {
     var body: some View {
         ZStack {
             AppColors.background.ignoresSafeArea()
-            Image(systemName: "lock.shield.fill")
-                .font(.largeTitle.weight(.semibold))
+            // The neutral brand mark, not a padlock: this only hides the app-switcher
+            // snapshot, so a lock glyph would claim a state the app is not in.
+            QarzQursLogo(size: 72, variant: .icon, animateWordmark: false)
                 .foregroundStyle(AppColors.primary)
-                .accessibilityLabel("unlock_title".localized)
         }
+        .accessibilityHidden(true)
     }
 }
 
@@ -368,15 +398,21 @@ private struct AppLockView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
-                    Button("logout".localized, role: .destructive) {
+                    Button(role: .destructive) {
                         guard !isLoggingOut else { return }
                         isLoggingOut = true
                         Task {
                             await onLogout()
                             isLoggingOut = false
                         }
+                    } label: {
+                        // Full-width 44pt target: this sits right under the 50pt Unlock
+                        // button, and a bare text hit area invites a mis-tap into logout.
+                        Text("logout".localized)
+                            .font(.body.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
-                    .font(.body.weight(.semibold))
                     .disabled(manager.isAuthenticating || isLoggingOut)
                     .accessibilityIdentifier("app_lock_logout")
                 }

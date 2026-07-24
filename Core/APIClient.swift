@@ -663,11 +663,14 @@ private struct ServerErrorPayload: Decodable {
 
     var validationMessage: String? {
         guard let errors, !errors.isEmpty else { return nil }
+        // The raw field key ("amount", "participants.0.user_id") is backend diction:
+        // the validation sentence already names the field in prose, so only the
+        // sentence is kept.
         let messages = errors
             .sorted { $0.key < $1.key }
-            .flatMap { field, messages in
-                messages.map { "\(field): \($0)" }
-            }
+            .flatMap { _, messages in messages }
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
         guard !messages.isEmpty else { return nil }
         return messages.joined(separator: " ")
     }

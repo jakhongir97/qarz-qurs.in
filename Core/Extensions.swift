@@ -56,14 +56,16 @@ extension View {
         #endif
     }
 
+    /// A destructive decision needs unambiguous modality. The confirmation
+    /// dialog floated over the form with no scrim, leaving the commit CTA lit
+    /// underneath; a centered alert dims and blocks everything behind it.
     func discardChangesDialog(
         isPresented: Binding<Bool>,
         onDiscard: @escaping () -> Void
     ) -> some View {
-        confirmationDialog(
+        alert(
             "discard_changes_title".localized,
-            isPresented: isPresented,
-            titleVisibility: .visible
+            isPresented: isPresented
         ) {
             Button("discard_changes_action".localized, role: .destructive) {
                 onDiscard()
@@ -157,20 +159,29 @@ enum MoneyCodec {
         return "\(sign)\(major).\(String(format: "%02d", fraction))"
     }
 
+    /// Currencies whose minor unit is dead in practice. UZS tiyin cannot be paid
+    /// in cash, so an 8 200 / 3 split must not render "2 733,33" beside the
+    /// whole-number amounts filling the rest of the screen.
+    private static let zeroDecimalDisplayCodes: Set<String> = ["UZS", "JPY", "KRW", "VND"]
+
     static func currencyString(fromMinorUnits minorUnits: Int, code: String = "UZS") -> String {
         let normalizedCode = normalizedCurrencyCode(code) ?? "UZS"
         let sign = minorUnits < 0 ? "-" : ""
         let absolute = Swift.abs(minorUnits)
         let majorDecimal = NSDecimalNumber(value: absolute)
             .dividing(by: NSDecimalNumber(value: 100))
-        let hasFraction = absolute % 100 != 0
+        let showsFraction = absolute % 100 != 0 && !zeroDecimalDisplayCodes.contains(normalizedCode)
 
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
+        // One locale decides the decimal separator: an unpinned formatter mixed
+        // a comma decimal into the English UI. Grouping stays a space in every
+        // language so the app has a single numeric style.
+        formatter.locale = LocalizationManager.shared.locale
         formatter.groupingSeparator = " "
         formatter.usesGroupingSeparator = true
-        formatter.minimumFractionDigits = hasFraction ? 2 : 0
-        formatter.maximumFractionDigits = hasFraction ? 2 : 0
+        formatter.minimumFractionDigits = showsFraction ? 2 : 0
+        formatter.maximumFractionDigits = showsFraction ? 2 : 0
 
         let formattedNumber = formatter.string(from: majorDecimal) ?? "\(majorDecimal)"
         let symbol = currencySymbol(for: normalizedCode)
@@ -184,7 +195,7 @@ enum MoneyCodec {
             return "\(sign)\(symbol)\(formattedNumber)"
         }
 
-        // Textual symbols (e.g., "UZS", "so'm") look better after the amount.
+        // Textual symbols (e.g., "UZS", "soʻm") look better after the amount.
         return "\(sign)\(formattedNumber) \(symbol)"
     }
 
@@ -192,7 +203,11 @@ enum MoneyCodec {
         let normalized = normalizedCurrencyCode(code) ?? "UZS"
 
         if normalized == "UZS" {
-            return "so'm"
+            // The most-repeated word in the app follows the in-app language,
+            // so a Cyrillic screen never reads "0 soʻm". A missing catalog
+            // entry degrades to the key, which must never sit next to money.
+            let localizedSymbol = "currency_symbol_uzs".localized
+            return localizedSymbol == "currency_symbol_uzs" ? "soʻm" : localizedSymbol
         }
 
         let formatter = NumberFormatter()

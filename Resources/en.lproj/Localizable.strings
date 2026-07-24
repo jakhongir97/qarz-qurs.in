@@ -23,11 +23,11 @@
 "skip_for_now" = "Skip for now";
 "sync_contacts" = "Sync your contacts";
 "find_friends_message" = "Find people you know, or skip for now.";
-"contact_sync_info" = "Contact sync only uploads normalized phone numbers for matching.";
+"contact_sync_info" = "We only use phone numbers to find friends already on Qarz Qurs — nothing else leaves your phone.";
 "synced_contacts_count" = "Contacts on Qarz Qurs: %d";
 "synced_contacts" = "Matched contacts";
 "no_synced_contacts" = "No matching Qarz-Qurs contacts yet.";
-"syncing" = "Syncing...";
+"syncing" = "Syncing…";
 "contacts_sync_button" = "Sync Contacts";
 "auth_step_progress" = "Step %d of %d";
 "auth_otp_code" = "Verification code";
@@ -46,8 +46,8 @@
 "auth_verify_identity" = "Verify your identity";
 "auth_verify_identity_subtitle" = "Keep your face in frame and follow MyID.";
 "auth_opening_myid" = "Opening MyID";
-"auth_opening_myid_progress" = "Opening MyID...";
-"auth_completing_myid" = "Completing verification...";
+"auth_opening_myid_progress" = "Opening MyID…";
+"auth_completing_myid" = "Completing verification…";
 "auth_ready_to_continue" = "Ready to continue";
 "auth_myid_camera_instructions" = "Follow MyID’s camera prompts.";
 "auth_myid_secure_explanation" = "MyID confirms your face and passport.";
@@ -57,7 +57,7 @@
 "auth_myid_details_subtitle" = "Enter your birth date and passport.";
 "auth_date_of_birth" = "Date of birth";
 "auth_passport_data" = "Passport data";
-"auth_loading_terms" = "Loading terms...";
+"auth_loading_terms" = "Loading terms…";
 "auth_no_legal_documents" = "No required legal documents are available. Please try again later.";
 "auth_confirm_phone_before_myid" = "Confirm your phone number before starting MyID.";
 "auth_birth_date_format_error" = "Enter a real date in DD.MM.YYYY format.";
@@ -78,9 +78,9 @@
 "auth_secure_storage_failed" = "Your secure sign-in session could not be saved. Restart the app and try again.";
 
 // MARK: - Error Messages
-"invalid_url" = "Invalid request URL.";
-"no_data" = "No data received from server.";
-"decoding_error" = "Failed to decode server response.";
+"invalid_url" = "Couldn’t reach the server. Please try again.";
+"no_data" = "The server didn’t send anything back. Please try again.";
+"decoding_error" = "Couldn’t read the server’s reply. Please try again.";
 "session_expired" = "Session expired. Please log in again.";
 "unknown_response" = "Unknown response";
 "request_failed" = "Request failed with status %d.";
@@ -94,7 +94,7 @@
 "no_description" = "No description";
 
 // MARK: - Common
-"loading" = "Loading...";
+"loading" = "Loading…";
 "selected" = "Selected";
 "activity_export_empty" = "The exported file is empty.";
 
@@ -111,7 +111,7 @@
 "participants" = "Participants";
 "you" = "You";
 "always_included" = "Always included";
-"loading_members" = "Loading members...";
+"loading_members" = "Loading members…";
 "no_members_available" = "No other group members available.";
 "error_load_members" = "Could not load group members.";
 "custom_shares" = "Custom Shares";
@@ -122,9 +122,9 @@
 "placeholder_due_date_format" = "YYYY-MM-DD";
 "label_request" = "Request";
 "button_create" = "Create";
-"status_creating" = "Creating...";
-"status_finalizing" = "Finalizing...";
-"status_working" = "Working...";
+"status_creating" = "Creating…";
+"status_finalizing" = "Finalizing…";
+"status_working" = "Working…";
 "title_consolidate_obligations" = "Consolidate obligations";
 "desc_consolidate_obligations" = "All open obligations you owe in this chat will be included.";
 "label_target_currency" = "Target currency";
@@ -324,8 +324,8 @@
 "outgoing_items" = "Outgoing Items";
 "who_owes_you" = "Who owes you and from where";
 "what_you_owe" = "What you owe and where it comes from";
-"loading_receive" = "Loading receive items...";
-"loading_pay" = "Loading pay items...";
+"loading_receive" = "Loading receive items…";
+"loading_pay" = "Loading pay items…";
 "no_receive_items" = "No receive items";
 "no_pay_items" = "No pay items";
 "no_receive_desc" = "When someone owes you, it will appear here.";
@@ -630,14 +630,14 @@
 "new_bundle_title" = "New Bundle";
 "create_bundle_subtitle" = "Group expenses together";
 "placeholder_bundle_title" = "Ski Trip";
-"placeholder_note" = "Add details...";
+"placeholder_note" = "Add details…";
 "no_bundles_found" = "No bundles found";
 "label_created" = "Created";
 "label_expenses" = "Expenses";
 "label_planned" = "Planned";
 "label_paid" = "Paid";
-"section_expenses" = "EXPENSES";
-"section_obligations" = "OBLIGATIONS";
+"section_expenses" = "Expenses";
+"section_obligations" = "Obligations";
 "obligation_format" = "From #%@ → #%@";
 "bundle_creator_only_finalize" = "Only the bundle creator can finalize this bundle.";
 "finalize_expenses_first" = "Finalize every expense in this bundle before finalizing the bundle.";
@@ -667,14 +667,14 @@
 "open_chats_count" = "%d open";
 "section_direct_messages" = "Direct Messages";
 "direct_messages_subtitle" = "One-on-one settlements";
-"loading_direct_chats" = "Loading direct chats...";
+"loading_direct_chats" = "Loading direct chats…";
 "no_direct_chats" = "No direct chats yet";
 "start_chat_desc" = "Start a money conversation with a contact.";
 "start_chat_button" = "Start Chat";
 "type_pair" = "Pair";
 "section_group_chats" = "Group Chats";
 "group_chats_subtitle" = "Shared expenses and debts";
-"loading_group_chats" = "Loading group chats...";
+"loading_group_chats" = "Loading group chats…";
 "no_groups_yet" = "No groups yet";
 "create_group_desc" = "Create a group to start money conversations.";
 "create_group_button" = "Create Group";
@@ -731,11 +731,11 @@
 
 // MARK: - Contacts
 "contacts_sync_desc" = "Find people from your phonebook who are already on Qarz-Qurs.";
-"status_syncing" = "Syncing...";
+"status_syncing" = "Syncing…";
 "button_sync_contacts" = "Sync Phone Contacts";
 "section_friends" = "Friends on Qarz-Qurs";
 "subtitle_start_chat" = "Start a direct chat";
-"loading_contacts" = "Loading contacts...";
+"loading_contacts" = "Loading contacts…";
 "no_contacts_title" = "No contacts found yet";
 "no_contacts_desc" = "Sync contacts or invite friends to start chatting.";
 "section_invites" = "Invites";
@@ -755,7 +755,7 @@
 "title_accept_invite" = "Accept Invite";
 "button_accept" = "Accept";
 "msg_invite_accepted" = "Invite accepted successfully.";
-"msg_invite_failed" = "Failed to accept invite token.";
+"msg_invite_failed" = "Couldn’t accept that invite. Check the link and try again.";
 
 // MARK: - Payments
 "title_send_payment" = "Send Payment";
@@ -794,17 +794,17 @@
 // MARK: - Contacts ViewModel
 "error_contacts_access" = "Contacts access is denied. Allow it in iOS Settings to sync contacts.";
 "error_no_phones" = "No valid phone numbers were found in your contacts.";
-"error_invite_failed" = "Failed to send invite";
+"error_invite_failed" = "Couldn’t send that invite. Please try again.";
 "sync_status_found" = "Synced %d numbers. Found %d new %@.";
 "sync_status_no_new" = "Synced %d numbers. No new contacts found.";
 "contact_singular" = "contact";
 "contact_plural" = "contacts";
 
 // MARK: - Final Errors
-"error_update_profile" = "Failed to update profile";
-"error_fetch_user" = "Failed to fetch user data";
-"error_load_users" = "Failed to load users";
-"loading_users" = "Loading users...";
+"error_update_profile" = "Couldn’t save your profile. Please try again.";
+"error_fetch_user" = "Couldn’t load your details. Pull down to refresh.";
+"error_load_users" = "Couldn’t load people. Pull down to refresh.";
+"loading_users" = "Loading users…";
 
 // MARK: - Pay Flow & Bundles
 "title_preview" = "Preview";
@@ -856,7 +856,7 @@
 "subtitle_create_expense_pair" = "Track a shared payment in this direct chat.";
 "placeholder_coffee" = "Coffee";
 "label_custom_shares" = "Custom Shares";
-"loading_pair_participants" = "Loading pair participants...";
+"loading_pair_participants" = "Loading pair participants…";
 "error_load_participants" = "Could not load pair participants.";
 "error_custom_shares_sum" = "Custom shares must add up to the total amount.";
 "button_create_debt" = "Create Debt";
@@ -866,7 +866,7 @@
 
 // MARK: - GroupDetailView
 "label_group_profile" = "Group Profile";
-"group_profile_refreshing" = "Refreshing group details...";
+"group_profile_refreshing" = "Refreshing group details…";
 "label_group" = "Group";
 "label_no_description" = "No description";
 "label_active" = "Active";
@@ -936,7 +936,7 @@
 // MARK: - MoneyConversationComponents
 "title_review" = "Review";
 "button_done" = "Done";
-"alert_finalize_error" = "Couldn't finalize";
+"alert_finalize_error" = "Couldn’t finalize";
 "button_ok" = "OK";
 "error_try_again" = "Please try again.";
 "payment_review_again" = "Payment details changed or the review expired. Review the payment again.";
@@ -1019,7 +1019,7 @@
 "unlock_title" = "App Locked";
 "unlock_subtitle" = "Use Face ID or your device passcode to continue.";
 "unlock_now" = "Unlock";
-"unlocking" = "Unlocking...";
+"unlocking" = "Unlocking…";
 "unlock_required_reason" = "Authenticate to unlock Qarz-Qurs.";
 "unlock_use_passcode" = "Use Passcode";
 "unlock_unavailable" = "Device authentication is unavailable. To keep your data protected, sign out and check your device passcode settings.";
@@ -1030,16 +1030,16 @@
 "account_delete_unresolved_borrow_activity" = "Finish or cancel every active borrowing and cash handover before deleting your account.";
 
 /* Action feedback and confirmations (2026-07-24 design audit) */
-"action_failed_title" = "That didn't go through";
+"action_failed_title" = "That didn’t go through";
 "retry" = "Try Again";
 "finalize_bundle_confirm_title" = "Finalize this bundle?";
-"finalize_bundle_confirm_message" = "All accepted items become final obligations for every participant. This can't be undone.";
+"finalize_bundle_confirm_message" = "All accepted items become final obligations for every participant. This can’t be undone.";
 "finalize_bundle_confirm_action" = "Finalize Bundle";
 "leave_group_confirm_title" = "Leave this group?";
-"leave_group_confirm_message" = "You'll lose access to its chats and history. Recorded balances stay on the ledger.";
+"leave_group_confirm_message" = "You’ll lose access to its chats and history. Recorded balances stay on the ledger.";
 "leave_group_confirm_action" = "Leave Group";
 "archive_group_confirm_title" = "Archive this group?";
-"archive_group_confirm_message" = "The group becomes read-only for everyone. This can't be undone from the app.";
+"archive_group_confirm_message" = "The group becomes read-only for everyone. This can’t be undone from the app.";
 "archive_group_confirm_action" = "Archive Group";
 "discard_keep_editing" = "Keep Editing";
 "debt_direction_borrow" = "You will owe %@";
@@ -1047,8 +1047,8 @@
 "obligation_direction" = "%1$@ owes %2$@";
 "obligation_you" = "You";
 "unknown_error_message" = "Something went wrong. Check your connection and try again.";
-"activity_load_failed" = "Your activity couldn't be loaded.";
-"chats_load_failed" = "Your chats couldn't be loaded.";
+"activity_load_failed" = "Your activity couldn’t be loaded.";
+"chats_load_failed" = "Your chats couldn’t be loaded.";
 "resend_code_in" = "Resend code in %d s";
 "archived_read_only" = "Archived — read-only";
 "split_each_pays" = "Split equally — each of %1$d pays ≈ %2$@";
@@ -1082,26 +1082,26 @@
 "home_pending_cash_other" = "%d cash payments awaiting confirmation";
 "auth_welcome_value" = "Track debts and split expenses with people you trust.";
 "auth_get_started" = "Get Started";
-"auth_myid_details_rationale" = "Verified identities are what make debts on Qarz Qurs trustworthy — your details go only to MyID.";
+"auth_myid_details_rationale" = "MyID is Uzbekistan’s state identity service. It matches these details, then asks for a short face scan — your details go only to MyID.";
 "auth_myid_waiting_title" = "Preparing verification…";
-"auth_myid_problem_title" = "Couldn't continue";
-"auth_myid_problem_subtitle" = "Your progress is saved. Try again when you're ready.";
+"auth_myid_problem_title" = "Couldn’t continue";
+"auth_myid_problem_subtitle" = "Your progress is saved. Try again when you’re ready.";
 "auth_continuing" = "Continuing…";
 "bundle_status_draft" = "Draft";
 "bundle_status_awaiting_settlement" = "Awaiting settlement";
 "bundle_obligation_pending" = "Pending";
-"bundle_add_items_ineligible_error" = "Some selected expenses can't be attached. Only finalized expenses with no payments that aren't in another bundle can be added.";
+"bundle_add_items_ineligible_error" = "Some selected expenses can’t be attached. Only finalized expenses with no payments that aren’t in another bundle can be added.";
 "bundle_add_items_empty_title" = "No expenses yet";
 "bundle_add_items_empty_subtitle" = "Expenses are created in the group chat. Finalize an expense there, then come back to attach it to this bundle.";
 "bundle_no_eligible_expenses" = "None of these expenses can be attached yet. Finalize an expense in the chat first.";
 "bundle_item_reason_other_bundle" = "In another bundle";
 "bundle_item_reason_draft" = "Draft — finalize it first";
-"bundle_item_reason_has_payments" = "Has payments — can't be bundled";
-"bundle_item_reason_unavailable" = "Can't be added to a bundle";
+"bundle_item_reason_has_payments" = "Has payments — can’t be bundled";
+"bundle_item_reason_unavailable" = "Can’t be added to a bundle";
 "placeholder_bundle_title_hint" = "e.g. Ski Trip";
-"activity_partial_pay_failed" = "Couldn't load what you owe. The list may be incomplete.";
-"activity_partial_receive_failed" = "Couldn't load what you're owed. The list may be incomplete.";
-"activity_partial_load_failed" = "Couldn't refresh part of your activity. The list may be incomplete.";
+"activity_partial_pay_failed" = "Couldn’t load what you owe. The list may be incomplete.";
+"activity_partial_receive_failed" = "Couldn’t load what you’re owed. The list may be incomplete.";
+"activity_partial_load_failed" = "Couldn’t refresh part of your activity. The list may be incomplete.";
 "activity_load_more" = "Load more";
 "activity_filter_gap_open" = "No open items loaded yet. Older activity may contain some.";
 "activity_filter_gap_settled" = "No settled items loaded yet. Older activity may contain some.";
@@ -1114,8 +1114,8 @@
 "subtitle_no_members_yet" = "Invite people to start tracking shared expenses together.";
 "button_invite_members" = "Invite members";
 "leave_group_owner_blocked_title" = "You own this group";
-"leave_group_owner_blocked_message" = "An owner can't leave while the group still has other active members. Archive the group instead if it's no longer needed.";
-"contacts_load_failed_title" = "Couldn't load contacts";
+"leave_group_owner_blocked_message" = "An owner can’t leave while the group still has other active members. Archive the group instead if it’s no longer needed.";
+"contacts_load_failed_title" = "Couldn’t load contacts";
 "action_open_settings" = "Open Settings";
 "subtitle_face_id_unavailable" = "Unavailable — set a device passcode to use app lock";
 "debt_created_draft_title" = "Saved as a draft";
@@ -1134,4 +1134,52 @@
 "placeholder_group_description_hint" = "e.g. Shared costs for flights, hotel, and food";
 "debt_must_accept_partner" = "Your partner must accept before this debt becomes active.";
 "app_lock_turn_off" = "Turn off app lock";
-"app_lock_turn_off_hint" = "This device can't verify you right now. Turning off app lock opens the app — switch it back on in Profile once you set a device passcode.";
+"app_lock_turn_off_hint" = "This device can’t verify you right now. Turning off app lock opens the app — switch it back on in Profile once you set a device passcode.";
+
+/* --- Added by the 2026-07-24 UI/UX remediation --- */
+"currency_symbol_uzs" = "soʻm";
+"error_offline" = "No internet connection. Check your network and try again.";
+"error_timed_out" = "The request took too long. Check your connection and try again.";
+"error_server_unreachable" = "Can't reach the server right now. Please try again in a moment.";
+"launch_skip" = "Skip intro";
+"push_noun_expense" = "expense";
+"push_noun_debt" = "debt";
+"push_noun_bundle" = "bundle";
+"push_noun_payment" = "payment";
+"push_noun_member" = "member";
+"push_noun_item" = "item";
+"push_subject_title" = "%1$@ “%2$@”";
+"push_subject_amount" = "%1$@ (%2$@)";
+"push_subject_title_amount" = "%1$@ “%2$@” (%3$@)";
+"push_title_created" = "%@ created";
+"push_title_updated" = "%@ updated";
+"push_title_finalized" = "%@ finalized";
+"push_title_settled" = "%@ settled";
+"push_title_payment_recorded" = "Payment recorded";
+"push_title_accepted" = "%@ accepted";
+"push_title_rejected" = "%@ rejected";
+"push_title_member_added" = "Member added";
+"push_title_member_removed" = "Member removed";
+"push_title_cancelled" = "%@ cancelled";
+"push_title_disputed" = "%@ disputed";
+"push_body_created_by" = "%1$@ created %2$@";
+"push_body_updated_by" = "%1$@ updated %2$@";
+"push_body_finalized_by" = "%1$@ finalized %2$@";
+"push_body_settled_by" = "%1$@ settled %2$@";
+"push_body_accepted_by" = "%1$@ accepted %2$@";
+"push_body_rejected_by" = "%1$@ rejected %2$@";
+"push_body_cancelled_by" = "%1$@ cancelled %2$@";
+"push_body_disputed_by" = "%1$@ disputed %2$@";
+"push_payment_subject_amount_target" = "%1$@ for %2$@";
+"push_payment_subject_target" = "for %@";
+"push_body_paid_by" = "%1$@ paid %2$@";
+"push_body_paid_by_only" = "%@ recorded a payment";
+"push_body_member_added_by_scope" = "%1$@ added a member in %2$@";
+"push_body_member_added_by" = "%@ added a member";
+"push_body_member_added_scope" = "A member was added in %@";
+"push_body_member_removed_by_scope" = "%1$@ removed a member in %2$@";
+"push_body_member_removed_by" = "%@ removed a member";
+"push_body_member_removed_scope" = "A member was removed from %@";
+"participant_status_pending" = "Pending";
+"participant_status_accepted" = "Accepted";
+"participant_status_rejected" = "Rejected";

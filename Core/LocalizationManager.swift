@@ -10,8 +10,17 @@ class LocalizationManager: ObservableObject {
     @Published var language: Language {
         didSet {
             defaults.set(language.rawValue, forKey: AppPreferenceKey.appLanguage)
+            // iOS shows a per-app "Preferred Language" row because we bundle
+            // en/ru/uz. Mirroring the in-app choice into AppleLanguages keeps
+            // that row honest and makes system-supplied text (permission
+            // alerts from InfoPlist.strings) follow the same language from the
+            // next launch on.
+            defaults.set([language.rawValue], forKey: Self.systemLanguagesKey)
         }
     }
+
+    /// UserDefaults key iOS reads for the per-app language selection.
+    private static let systemLanguagesKey = "AppleLanguages"
 
     init(
         defaults: UserDefaults = .standard,
@@ -58,7 +67,9 @@ class LocalizationManager: ObservableObject {
         var displayName: String {
             switch self {
             case .english: return "English"
-            case .uzbek: return "O'zbekcha"
+            // Standard Uzbek Latin orthography uses the okina (U+02BB), not a
+            // typewriter apostrophe.
+            case .uzbek: return "Oʻzbekcha"
             case .russian: return "Русский"
             }
         }

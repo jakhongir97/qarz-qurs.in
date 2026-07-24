@@ -537,33 +537,33 @@ private enum PushNotificationPresentationResolver {
         route: PushNotificationRoute
     ) -> String {
         let action = actionKind(reader: reader, route: route)
-        let noun = entityNoun(route: route, reader: reader)
+        let noun = sentenceCased(entityNoun(route: route, reader: reader).localizedName)
 
         switch action {
         case .created:
-            return "\(noun.capitalized) created"
+            return String(format: "push_title_created".localized, noun)
         case .updated:
-            return "\(noun.capitalized) updated"
+            return String(format: "push_title_updated".localized, noun)
         case .finalized:
-            return "\(noun.capitalized) finalized"
+            return String(format: "push_title_finalized".localized, noun)
         case .settled:
-            return "\(noun.capitalized) settled"
+            return String(format: "push_title_settled".localized, noun)
         case .paid:
-            return "Payment recorded"
+            return "push_title_payment_recorded".localized
         case .accepted:
-            return "\(noun.capitalized) accepted"
+            return String(format: "push_title_accepted".localized, noun)
         case .rejected:
-            return "\(noun.capitalized) rejected"
+            return String(format: "push_title_rejected".localized, noun)
         case .added:
-            return "Member added"
+            return "push_title_member_added".localized
         case .removed:
-            return "Member removed"
+            return "push_title_member_removed".localized
         case .cancelled:
-            return "\(noun.capitalized) cancelled"
+            return String(format: "push_title_cancelled".localized, noun)
         case .disputed:
-            return "\(noun.capitalized) disputed"
+            return String(format: "push_title_disputed".localized, noun)
         case .unknown:
-            return "\(noun.capitalized) updated"
+            return String(format: "push_title_updated".localized, noun)
         }
     }
 
@@ -600,32 +600,32 @@ private enum PushNotificationPresentationResolver {
         switch action {
         case .created:
             return actionBody(
+                actorFormatKey: "push_body_created_by",
                 actor: actor,
-                verb: "created",
                 noun: noun,
                 target: target,
-                amount: amount.map { "for \($0)" }
+                amount: amount
             )
         case .updated:
             return actionBody(
+                actorFormatKey: "push_body_updated_by",
                 actor: actor,
-                verb: "updated",
                 noun: noun,
                 target: target,
                 amount: amount
             )
         case .finalized:
             return actionBody(
+                actorFormatKey: "push_body_finalized_by",
                 actor: actor,
-                verb: "finalized",
                 noun: noun,
                 target: target,
                 amount: amount
             )
         case .settled:
             return actionBody(
+                actorFormatKey: "push_body_settled_by",
                 actor: actor,
-                verb: "settled",
                 noun: noun,
                 target: target,
                 amount: amount
@@ -634,36 +634,48 @@ private enum PushNotificationPresentationResolver {
             return paymentBody(actor: actor, target: target, amount: amount)
         case .accepted:
             return actionBody(
+                actorFormatKey: "push_body_accepted_by",
                 actor: actor,
-                verb: "accepted",
                 noun: noun,
                 target: target,
                 amount: nil
             )
         case .rejected:
             return actionBody(
+                actorFormatKey: "push_body_rejected_by",
                 actor: actor,
-                verb: "rejected",
                 noun: noun,
                 target: target,
                 amount: nil
             )
         case .added:
-            return membershipBody(actor: actor, verb: "added", target: scopeTitle(reader: reader) ?? target)
+            return membershipBody(
+                actor: actor,
+                scope: scopeTitle(reader: reader) ?? target,
+                actorScopeFormatKey: "push_body_member_added_by_scope",
+                actorFormatKey: "push_body_member_added_by",
+                scopeFormatKey: "push_body_member_added_scope"
+            )
         case .removed:
-            return membershipBody(actor: actor, verb: "removed", target: scopeTitle(reader: reader) ?? target)
+            return membershipBody(
+                actor: actor,
+                scope: scopeTitle(reader: reader) ?? target,
+                actorScopeFormatKey: "push_body_member_removed_by_scope",
+                actorFormatKey: "push_body_member_removed_by",
+                scopeFormatKey: "push_body_member_removed_scope"
+            )
         case .cancelled:
             return actionBody(
+                actorFormatKey: "push_body_cancelled_by",
                 actor: actor,
-                verb: "cancelled",
                 noun: noun,
                 target: target,
                 amount: nil
             )
         case .disputed:
             return actionBody(
+                actorFormatKey: "push_body_disputed_by",
                 actor: actor,
-                verb: "disputed",
                 noun: noun,
                 target: target,
                 amount: amount
@@ -671,8 +683,8 @@ private enum PushNotificationPresentationResolver {
         case .unknown:
             guard target != nil || amount != nil else { return nil }
             return actionBody(
+                actorFormatKey: "push_body_updated_by",
                 actor: actor,
-                verb: "updated",
                 noun: noun,
                 target: target,
                 amount: amount
@@ -680,23 +692,39 @@ private enum PushNotificationPresentationResolver {
         }
     }
 
+    /// Sentences are built from whole localized formats — never from joined fragments —
+    /// so Russian and Uzbek can reorder the actor, the subject and the verb.
     private static func actionBody(
+        actorFormatKey: String,
         actor: String?,
-        verb: String,
-        noun: String,
+        noun: PushEntityNoun,
         target: String?,
         amount: String?
     ) -> String {
-        var parts: [String] = []
-        if let actor {
-            parts.append(actor)
+        let subject = subjectPhrase(noun: noun, target: target, amount: amount)
+        guard let actor else {
+            // Without an actor the title already carries the verb, so the body is the subject alone.
+            return sentenceCased(subject)
         }
-        parts.append(verb)
-        parts.append(nounWithTarget(noun: noun, target: target))
-        if let amount {
-            parts.append(amount)
+        return String(format: actorFormatKey.localized, actor, subject)
+    }
+
+    private static func subjectPhrase(
+        noun: PushEntityNoun,
+        target: String?,
+        amount: String?
+    ) -> String {
+        let name = noun.localizedName
+        switch (target, amount) {
+        case let (target?, amount?):
+            return String(format: "push_subject_title_amount".localized, name, target, amount)
+        case let (target?, nil):
+            return String(format: "push_subject_title".localized, name, target)
+        case let (nil, amount?):
+            return String(format: "push_subject_amount".localized, name, amount)
+        case (nil, nil):
+            return name
         }
-        return parts.joined(separator: " ")
     }
 
     private static func paymentBody(
@@ -704,40 +732,54 @@ private enum PushNotificationPresentationResolver {
         target: String?,
         amount: String?
     ) -> String? {
-        guard actor != nil || target != nil || amount != nil else { return nil }
+        let subject = paymentSubject(target: target, amount: amount)
 
-        var parts: [String] = []
-        if let actor {
-            parts.append(actor)
+        guard let actor else {
+            guard let subject else { return nil }
+            return sentenceCased(subject)
         }
-        parts.append("paid")
-        if let amount {
-            parts.append(amount)
+        guard let subject else {
+            return String(format: "push_body_paid_by_only".localized, actor)
         }
-        if let target {
-            parts.append("for \(target)")
-        }
-        return parts.joined(separator: " ")
+        return String(format: "push_body_paid_by".localized, actor, subject)
     }
 
-    private static func membershipBody(actor: String?, verb: String, target: String?) -> String? {
-        guard actor != nil || target != nil else { return nil }
-
-        var parts: [String] = []
-        if let actor {
-            parts.append(actor)
+    private static func paymentSubject(target: String?, amount: String?) -> String? {
+        switch (target, amount) {
+        case let (target?, amount?):
+            return String(format: "push_payment_subject_amount_target".localized, amount, target)
+        case let (target?, nil):
+            return String(format: "push_payment_subject_target".localized, target)
+        case let (nil, amount?):
+            return amount
+        case (nil, nil):
+            return nil
         }
-        parts.append(verb)
-        parts.append("a member")
-        if let target {
-            parts.append("in \(target)")
-        }
-        return parts.joined(separator: " ")
     }
 
-    private static func nounWithTarget(noun: String, target: String?) -> String {
-        guard let target else { return noun }
-        return "\(noun) \(target)"
+    private static func membershipBody(
+        actor: String?,
+        scope: String?,
+        actorScopeFormatKey: String,
+        actorFormatKey: String,
+        scopeFormatKey: String
+    ) -> String? {
+        switch (actor, scope) {
+        case let (actor?, scope?):
+            return String(format: actorScopeFormatKey.localized, actor, scope)
+        case let (actor?, nil):
+            return String(format: actorFormatKey.localized, actor)
+        case let (nil, scope?):
+            return String(format: scopeFormatKey.localized, scope)
+        case (nil, nil):
+            return nil
+        }
+    }
+
+    private static func sentenceCased(_ value: String) -> String {
+        guard let first = value.first else { return value }
+        let locale = LocalizationManager.shared.locale
+        return String(first).uppercased(with: locale) + value.dropFirst()
     }
 
     private static func actorName(reader: PushNotificationPayloadReader) -> String? {
@@ -827,21 +869,21 @@ private enum PushNotificationPresentationResolver {
     private static func entityNoun(
         route: PushNotificationRoute,
         reader: PushNotificationPayloadReader
-    ) -> String {
+    ) -> PushEntityNoun {
         if let entity = route.entity {
             switch entity.kind {
             case .expense:
-                return "expense"
+                return .expense
             case .debt:
-                return "debt"
+                return .debt
             case .expenseBundle:
-                return "bundle"
+                return .bundle
             case .payment:
-                return "payment"
+                return .payment
             case .groupMember:
-                return "member"
+                return .member
             case .unknown(let rawValue):
-                return normalizedNoun(rawValue) ?? "activity"
+                return normalizedNoun(rawValue) ?? .generic
             }
         }
 
@@ -850,10 +892,12 @@ private enum PushNotificationPresentationResolver {
             return noun
         }
 
-        return "activity"
+        return .generic
     }
 
-    private static func normalizedNoun(_ rawValue: String) -> String? {
+    /// Unrecognised server nouns fall back to the generic token rather than being echoed
+    /// verbatim, so a Russian or Uzbek banner never carries an untranslated English word.
+    private static func normalizedNoun(_ rawValue: String) -> PushEntityNoun? {
         let normalized = rawValue
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: "-", with: "_")
@@ -861,21 +905,21 @@ private enum PushNotificationPresentationResolver {
         guard !normalized.isEmpty else { return nil }
 
         if normalized.contains("expense_bundle") || normalized == "bundle" {
-            return "bundle"
+            return .bundle
         }
         if normalized.contains("expense") {
-            return "expense"
+            return .expense
         }
         if normalized.contains("debt") || normalized.contains("loan") {
-            return "debt"
+            return .debt
         }
         if normalized.contains("payment") || normalized.contains("pay") || normalized.contains("obligation") {
-            return "payment"
+            return .payment
         }
         if normalized.contains("member") || normalized.contains("user") {
-            return "member"
+            return .member
         }
-        return normalized.replacingOccurrences(of: "_", with: " ")
+        return nil
     }
 
     private static func actionKind(
@@ -938,6 +982,32 @@ private enum PushNotificationPresentationResolver {
             normalized.contains("created activity") ||
             normalized.contains("created a new activity") ||
             normalized.contains("created new activity")
+    }
+}
+
+private enum PushEntityNoun {
+    case expense
+    case debt
+    case bundle
+    case payment
+    case member
+    case generic
+
+    var localizedName: String {
+        switch self {
+        case .expense:
+            return "push_noun_expense".localized
+        case .debt:
+            return "push_noun_debt".localized
+        case .bundle:
+            return "push_noun_bundle".localized
+        case .payment:
+            return "push_noun_payment".localized
+        case .member:
+            return "push_noun_member".localized
+        case .generic:
+            return "push_noun_item".localized
+        }
     }
 }
 

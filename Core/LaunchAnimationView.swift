@@ -1,10 +1,6 @@
 import SwiftUI
 
-#if canImport(UIKit)
-import UIKit
-#endif
-
-// MARK: - LaunchAnimationView (≈ 2.0s total)
+// MARK: - LaunchAnimationView (≈ 0.9s total, tap anywhere to skip)
 
 struct LaunchAnimationView: View {
     @Binding var heroTargetFrame: CGRect?
@@ -17,6 +13,7 @@ struct LaunchAnimationView: View {
     private let logoSize: CGFloat = 111 // matches your storyboard constraints
 
     @State private var didStart = false
+    @State private var didFinish = false
 
     @State private var iconZoom: CGFloat = 1.0
 
@@ -94,7 +91,35 @@ struct LaunchAnimationView: View {
                 }
             }
         }
+        .contentShape(Rectangle())
+        .onTapGesture { finish() }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("launch_skip".localized)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { finish() }
         .allowsHitTesting(backgroundOpacity > 0.01 || morphOpacity > 0.01 || heroOpacity > 0.01)
+    }
+
+    /// The single exit point, and idempotent: a tap can end the overlay ahead of the
+    /// timeline, and whichever gets here first hands control to the app.
+    @MainActor
+    private func finish() {
+        guard !didFinish else { return }
+        didFinish = true
+
+        backgroundOpacity = 0
+        morphOpacity = 0
+        heroOpacity = 0
+
+        onFinished()
+    }
+
+    /// Sleeps, then reports whether the timeline should keep running. Once the user has
+    /// skipped, the remaining steps must not animate anything back onto the screen.
+    @MainActor
+    private func waitUnlessSkipped(_ nanoseconds: UInt64) async -> Bool {
+        try? await Task.sleep(nanoseconds: nanoseconds)
+        return !didFinish
     }
 
     @MainActor
@@ -134,36 +159,36 @@ struct LaunchAnimationView: View {
                 }
                 try? await Task.sleep(nanoseconds: UInt64(fade * 1_000_000_000))
 
-                onFinished()
+                finish()
                 return
             }
 
-            // --- 2.00s master timeline ---
-            let initialDelay: UInt64 = 60_000_000     // 0.06s
-            let toSeparation: UInt64 = 440_000_000    // 0.44s
-            let settleDelay: UInt64  = 160_000_000    // 0.16s
-            let holdDelay: UInt64    = 820_000_000    // 0.82s
-            let fadeDuration: Double = 0.20           // 0.20s
-            let afterFade: UInt64    = 120_000_000    // 0.12s
+            // --- 0.90s master timeline ---
+            // Kept short on purpose: this is a utility people open to check a balance,
+            // so the brand beat has to be over before it registers as a wait.
+            let initialDelay: UInt64 = 40_000_000     // 0.04s
+            let toSeparation: UInt64 = 200_000_000    // 0.20s
+            let settleDelay: UInt64  = 100_000_000    // 0.10s
+            let holdDelay: UInt64    = 140_000_000    // 0.14s
+            let fadeDuration: Double = 0.16           // 0.16s
+            let afterFade: UInt64    = 60_000_000     // 0.06s
 
-            try? await Task.sleep(nanoseconds: initialDelay)
+            guard await waitUnlessSkipped(initialDelay) else { return }
 
             // 1) Full ring appears (no notch, no dot)
-            withAnimation(.spring(response: 0.40, dampingFraction: 0.86)) {
+            withAnimation(.spring(response: 0.30, dampingFraction: 0.86)) {
                 ringOpacity = 1
                 ringScale = 1
             }
-            haptic(.soft)
 
             // 2) Ring “circles” (spin) while still full
-            withAnimation(.easeInOut(duration: 1.15)) {
-                ringRotation = 540 // 1.5 turns reads better than 360
+            withAnimation(.easeInOut(duration: 0.55)) {
+                ringRotation = 360 // one turn is all the shortened timeline can carry
             }
 
             // 3) Separate the point + reveal notch during the spin
-            try? await Task.sleep(nanoseconds: toSeparation)
-            haptic(.light)
-            withAnimation(.spring(response: 0.46, dampingFraction: 0.70)) {
+            guard await waitUnlessSkipped(toSeparation) else { return }
+            withAnimation(.spring(response: 0.34, dampingFraction: 0.70)) {
                 dotScale = 1
                 dotDistanceFactor = 1
                 notchReveal = 1
@@ -171,25 +196,25 @@ struct LaunchAnimationView: View {
             }
 
             // settle the nudge
-            try? await Task.sleep(nanoseconds: settleDelay)
-            withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+            guard await waitUnlessSkipped(settleDelay) else { return }
+            withAnimation(.spring(response: 0.24, dampingFraction: 0.82)) {
                 dotNudge = 0
             }
 
             // 4) Hold final exact logo
-            try? await Task.sleep(nanoseconds: holdDelay)
-            haptic(.rigid)
+            guard await waitUnlessSkipped(holdDelay) else { return }
 
             // 4.5) Subtle camera push
-            let zoomDuration: Double = 0.16
+            let zoomDuration: Double = 0.12
             withAnimation(.easeOut(duration: zoomDuration)) {
                 iconZoom = 1.06
             }
 
             // let the zoom read briefly
-            try? await Task.sleep(nanoseconds: 70_000_000)
+            guard await waitUnlessSkipped(40_000_000) else { return }
 
             let targetFrame = await resolveHeroTargetFrame()
+            guard !didFinish else { return }
 
             if heroEnabled, let targetFrame, targetFrame.width > 0, targetFrame.height > 0 {
                 let targetSize = min(targetFrame.width, targetFrame.height)
@@ -215,17 +240,17 @@ struct LaunchAnimationView: View {
                 }
 
                 // Fly to the toolbar position
-                withAnimation(.spring(response: 0.38, dampingFraction: 0.92)) {
+                withAnimation(.spring(response: 0.30, dampingFraction: 0.92)) {
                     heroScale = targetScale
                     heroPosition = snappedCenter
                 }
 
-                try? await Task.sleep(nanoseconds: 280_000_000)
+                guard await waitUnlessSkipped(200_000_000) else { return }
 
                 withAnimation(.easeOut(duration: 0.10)) {
                     heroOpacity = 0
                 }
-                try? await Task.sleep(nanoseconds: 100_000_000)
+                guard await waitUnlessSkipped(90_000_000) else { return }
             } else {
                 // 5) Fade out overlay
                 withAnimation(.easeOut(duration: fadeDuration)) {
@@ -233,11 +258,11 @@ struct LaunchAnimationView: View {
                     morphOpacity = 0
                 }
 
-                try? await Task.sleep(nanoseconds: UInt64(fadeDuration * 1_000_000_000))
-                try? await Task.sleep(nanoseconds: afterFade)
+                guard await waitUnlessSkipped(UInt64(fadeDuration * 1_000_000_000)) else { return }
+                guard await waitUnlessSkipped(afterFade) else { return }
             }
 
-            onFinished()
+            finish()
         }
     }
 
@@ -252,7 +277,10 @@ struct LaunchAnimationView: View {
     private func resolveHeroTargetFrame() async -> CGRect? {
         var lastFrame: CGRect? = nil
 
-        for _ in 0..<8 {
+        // Capped at ~0.15s: the polling used to be able to add 0.4s to the launch.
+        for _ in 0..<5 {
+            if didFinish { return nil }
+
             if let frame = heroTargetFrame, frame.width > 1, frame.height > 1 {
                 if let lastFrame {
                     let stableX = abs(frame.midX - lastFrame.midX) < 0.5
@@ -264,18 +292,10 @@ struct LaunchAnimationView: View {
                 lastFrame = frame
             }
 
-            try? await Task.sleep(nanoseconds: 50_000_000)
+            try? await Task.sleep(nanoseconds: 30_000_000)
         }
 
         return heroTargetFrame
-    }
-
-    private func haptic(_ style: UIImpactFeedbackGenerator.FeedbackStyle) {
-        #if canImport(UIKit)
-        let g = UIImpactFeedbackGenerator(style: style)
-        g.prepare()
-        g.impactOccurred()
-        #endif
     }
 }
 

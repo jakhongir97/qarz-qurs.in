@@ -213,6 +213,14 @@ enum ExpenseParticipantStatus: Int, Codable, Hashable {
             )
         )
     }
+
+    var title: String {
+        switch self {
+        case .pending: return "participant_status_pending".localized
+        case .accepted: return "participant_status_accepted".localized
+        case .rejected: return "participant_status_rejected".localized
+        }
+    }
 }
 
 struct ExpenseParticipant: Codable, Identifiable, Hashable {
@@ -423,9 +431,9 @@ enum BundleStatus: Int, Codable {
     
     var title: String {
         switch self {
-        case .draft: return "Draft"
-        case .finalized: return "Finalized"
-        case .settled: return "Settled"
+        case .draft: return "bundle_status_draft".localized
+        case .finalized: return "status_finalized".localized
+        case .settled: return "status_settled".localized
         }
     }
 }
