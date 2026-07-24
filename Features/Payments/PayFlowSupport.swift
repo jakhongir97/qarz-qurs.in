@@ -203,6 +203,35 @@ enum PayFlowTargetSupport {
     }
 }
 
+enum PayFlowAmountFormatting {
+    /// Live thousands grouping while typing, using the same space separator
+    /// MoneyCodec renders. The parser strips spaces, so grouped text
+    /// round-trips losslessly through `minorUnits(fromMajorString:)`.
+    static func grouped(_ raw: String) -> String {
+        let text = raw.replacingOccurrences(of: " ", with: "")
+        guard !text.isEmpty else { return "" }
+
+        var integerPart = text
+        var decimalTail = ""
+        if let separatorIndex = text.lastIndex(where: { $0 == "." || $0 == "," }) {
+            integerPart = String(text[text.startIndex..<separatorIndex])
+            decimalTail = String(text[separatorIndex...])
+        }
+
+        let digits = integerPart.filter(\.isNumber)
+        guard !digits.isEmpty else { return text }
+
+        var groupedReversed: [Character] = []
+        for (offset, character) in digits.reversed().enumerated() {
+            if offset != 0, offset.isMultiple(of: 3) {
+                groupedReversed.append(" ")
+            }
+            groupedReversed.append(character)
+        }
+        return String(groupedReversed.reversed()) + decimalTail
+    }
+}
+
 enum PayFlowAmountResolution: Equatable {
     case value(Int?)
     case invalid(messageKey: String)

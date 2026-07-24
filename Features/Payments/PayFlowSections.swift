@@ -4,6 +4,7 @@ struct PayFlowScreen: View {
     let colorScheme: ColorScheme
     let allowTargetSelection: Bool
     let fixedTarget: PayTarget?
+    let fixedTargetOption: PayTargetOption?
     let defaultDisplayCurrencyCode: String
     let currencyOptions: [String]
     let filteredTargetOptions: [PayTargetOption]
@@ -39,6 +40,8 @@ struct PayFlowScreen: View {
                                 colorScheme: colorScheme,
                                 allowTargetSelection: allowTargetSelection,
                                 fixedTarget: fixedTarget,
+                                fixedTargetOption: fixedTargetOption,
+                                displayCurrencyCode: defaultDisplayCurrencyCode,
                                 filteredTargetOptions: filteredTargetOptions,
                                 currencyOptions: currencyOptions,
                                 isLoadingTargets: viewModel.isLoadingTargets,
@@ -64,6 +67,7 @@ struct PayFlowScreen: View {
                                 colorScheme: colorScheme,
                                 execution: execution,
                                 currentUserId: currentUserId,
+                                counterpartyName: fixedTargetOption?.counterpartyName,
                                 isLoading: viewModel.isLoading,
                                 onConfirm: onConfirmCashRequest,
                                 onCancel: onCancelCashRequest,
@@ -73,10 +77,7 @@ struct PayFlowScreen: View {
                         }
 
                         if let error = visibleErrorMessage {
-                            Text(error)
-                                .font(.footnote.weight(.medium))
-                                .foregroundStyle(AppColors.error)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                            PayFlowInlineErrorCard(colorScheme: colorScheme, message: error)
                         }
                     }
                     .padding(.horizontal, AppSpacing.xLarge)
@@ -97,6 +98,14 @@ struct PayFlowScreen: View {
                         onExecute: onExecute,
                         onEditDetails: onEditDetails
                     )
+                } else {
+                    // Terminal states keep the bottom slot alive: an explicit
+                    // Done instead of an empty half-screen dead end.
+                    PayFlowDoneBar(
+                        colorScheme: colorScheme,
+                        isLoading: viewModel.isLoading,
+                        onDone: onClose
+                    )
                 }
             }
             .toolbar {
@@ -106,6 +115,41 @@ struct PayFlowScreen: View {
                 }
             }
         }
+        // Money mid-flight must not be swiped away: block interactive dismiss
+        // while executing and while a two-sided cash confirmation is pending,
+        // matching the create-form convention. The explicit Close/Done
+        // buttons remain the way out.
+        .interactiveDismissDisabled(
+            viewModel.isLoading || (viewModel.execution?.cashPaymentRequests?.isEmpty == false)
+        )
+    }
+}
+
+/// Errors share the designed-card grammar (icon on a real surface, aligned to
+/// the content column) instead of a naked red line floating on the
+/// background. Red stays reserved for the icon; the message reads in primary.
+private struct PayFlowInlineErrorCard: View {
+    let colorScheme: ColorScheme
+    let message: String
+
+    var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        HStack(alignment: .firstTextBaseline, spacing: AppSpacing.medium) {
+            Image(systemName: "exclamationmark.circle.fill")
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(AppColors.error)
+                .accessibilityHidden(true)
+
+            Text(message)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Spacer(minLength: 8)
+        }
+        .padding(AppSpacing.large)
+        .appSurface(cornerRadius: AppRadius.medium, shadow: .none, fill: palette.surfaceAlt)
     }
 }
 
@@ -113,6 +157,7 @@ private struct PayFlowExecutionResultCard: View {
     let colorScheme: ColorScheme
     let execution: PayExecutionResult
     let currentUserId: Int?
+    let counterpartyName: String?
     let isLoading: Bool
     let onConfirm: (Int) -> Void
     let onCancel: (Int) -> Void
@@ -133,11 +178,12 @@ private struct PayFlowExecutionResultCard: View {
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(requests.isEmpty ? "pay_recorded".localized : "pay_cash_confirmation_pending".localized)
-                        .font(.subheadline.weight(.semibold))
+                        .font(.headline)
                         .foregroundStyle(.primary)
                     Text(requests.isEmpty ? "pay_recorded_desc".localized : "pay_cash_confirmation_desc".localized)
-                        .font(.caption.weight(.regular))
+                        .font(.subheadline)
                         .foregroundStyle(palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
                 Spacer(minLength: 8)
@@ -146,42 +192,19 @@ private struct PayFlowExecutionResultCard: View {
             if !requests.isEmpty {
                 VStack(spacing: AppSpacing.small) {
                     ForEach(requests) { request in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("type_cash_payment".localized)
-                                    .font(.footnote.weight(.semibold))
-                                    .foregroundStyle(.primary)
-                                if let status = request.status {
-                                    AppStatusPill(status, systemImage: "clock", tint: palette.textSecondary)
-                                }
-                            }
-                            Spacer()
-                            if let amountText = PayFlowComponentSupport.cashRequestAmountText(
-                                request,
-                                fallbackCurrencyCode: fallbackCurrencyCode
-                            ) {
-                                Text(amountText)
-                                    .font(.footnote.weight(.bold))
-                                    .foregroundStyle(.primary)
-                            }
-                        }
-                        .padding(AppSpacing.medium)
-                        .appSurface(cornerRadius: AppRadius.small, shadow: .none, fill: palette.surfaceAlt)
+                        pendingCashRequestRow(request, palette: palette)
 
                         let actions = CashPaymentRequestActionSupport.availableActions(
                             for: request,
                             currentUserId: currentUserId
                         )
                         if !actions.isEmpty {
-                            HStack(spacing: AppSpacing.small) {
-                                ForEach(actions) { action in
-                                    Button(action.title) {
-                                        pendingCashAction = action
-                                        pendingCashRequestID = request.id
-                                    }
-                                    .buttonStyle(.bordered)
-                                    .disabled(isLoading)
-                                }
+                            CashActionButtons(
+                                actions: actions,
+                                isDisabled: isLoading
+                            ) { action in
+                                pendingCashAction = action
+                                pendingCashRequestID = request.id
                             }
                         }
                     }
@@ -204,8 +227,63 @@ private struct PayFlowExecutionResultCard: View {
             }
             Button("cancel".localized, role: .cancel) {}
         } message: {
-            Text(pendingCashAction?.confirmationMessage ?? "")
+            Text(confirmationMessageText)
         }
+    }
+
+    private func pendingCashRequestRow(_ request: CashPaymentRequest, palette: ChatPalette) -> some View {
+        VStack(alignment: .leading, spacing: AppSpacing.small) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("type_cash_payment".localized)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.primary)
+
+                    if let dateLabel = DateParser.shortDateLabel(from: request.createdAt) {
+                        Text(dateLabel)
+                            .font(.caption)
+                            .foregroundStyle(palette.textSecondary)
+                    }
+
+                    if let status = request.status {
+                        AppStatusPill(status, systemImage: "clock", tint: palette.textSecondary)
+                    }
+                }
+                Spacer()
+                if let amountText = PayFlowComponentSupport.cashRequestAmountText(
+                    request,
+                    fallbackCurrencyCode: fallbackCurrencyCode
+                ) {
+                    // The money awaiting two-sided confirmation is the point
+                    // of this card; it must not collapse to caption size.
+                    Text(amountText)
+                        .font(.title3.bold())
+                        .monospacedDigit()
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                }
+            }
+
+            if let counterpartyName, request.payerId == currentUserId {
+                Text(String(format: "pay_cash_request_waiting_for".localized, counterpartyName))
+                    .font(.footnote)
+                    .foregroundStyle(palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(AppSpacing.medium)
+        .appSurface(cornerRadius: AppRadius.small, shadow: .none, fill: palette.surfaceAlt)
+    }
+
+    private var confirmationMessageText: String {
+        guard let action = pendingCashAction else { return "" }
+        let request = (execution.cashPaymentRequests ?? [])
+            .first { $0.id == pendingCashRequestID }
+        let amountText = request.flatMap {
+            PayFlowComponentSupport.cashRequestAmountText($0, fallbackCurrencyCode: fallbackCurrencyCode)
+        }
+        return action.confirmationMessage(amountText: amountText)
     }
 
     private var cashActionConfirmationPresented: Binding<Bool> {
@@ -243,6 +321,8 @@ private struct PayFlowDetailsStageContent: View {
     let colorScheme: ColorScheme
     let allowTargetSelection: Bool
     let fixedTarget: PayTarget?
+    let fixedTargetOption: PayTargetOption?
+    let displayCurrencyCode: String
     let filteredTargetOptions: [PayTargetOption]
     let currencyOptions: [String]
     let isLoadingTargets: Bool
@@ -254,11 +334,22 @@ private struct PayFlowDetailsStageContent: View {
 
     var body: some View {
         VStack(spacing: AppSpacing.large) {
+            // Quick-pay flows arrive with the target pre-chosen; name who and
+            // what is being paid before asking for a number.
+            if fixedTarget != nil, let fixedTargetOption {
+                PayFlowFixedTargetContextCard(
+                    colorScheme: colorScheme,
+                    option: fixedTargetOption,
+                    amountText: amountText
+                )
+            }
+
             PayFlowAmountCard(
                 colorScheme: colorScheme,
                 amountText: $form.amountText,
                 isAmountRequired: form.isAmountRequiredForCurrentSelection,
                 guidance: form.amountGuidance,
+                currencyCode: displayCurrencyCode,
                 autoFocusAmountField: debugSeed?.autoFocusAmountField == true
             )
 

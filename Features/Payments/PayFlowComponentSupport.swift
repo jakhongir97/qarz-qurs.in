@@ -33,7 +33,10 @@ enum CashPaymentRequestUserAction: String, Identifiable, Equatable {
         switch self {
         case .confirm: return "button_confirm".localized
         case .dispute: return "button_dispute".localized
-        case .cancel: return "cancel".localized
+        // Never plain "Cancel": the confirmation dialog's dismiss button is
+        // already "Cancel", and two identical verbs with opposite meanings
+        // is how live requests get killed by accident.
+        case .cancel: return "cash_request_cancel_action".localized
         }
     }
 
@@ -50,6 +53,21 @@ enum CashPaymentRequestUserAction: String, Identifiable, Equatable {
         case .confirm: return "cash_request_confirm_message".localized
         case .dispute: return "cash_request_dispute_message".localized
         case .cancel: return "cash_request_cancel_message".localized
+        }
+    }
+
+    /// Trust-critical dialogs should restate the money at stake, not ask a
+    /// generic question. Falls back to the plain message when no amount is
+    /// resolvable.
+    func confirmationMessage(amountText: String?) -> String {
+        guard let amountText else { return confirmationMessage }
+        switch self {
+        case .confirm:
+            return String(format: "cash_request_confirm_message_amount".localized, amountText)
+        case .dispute:
+            return String(format: "cash_request_dispute_message_amount".localized, amountText)
+        case .cancel:
+            return String(format: "cash_request_cancel_message_amount".localized, amountText)
         }
     }
 }

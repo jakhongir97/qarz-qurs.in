@@ -24,7 +24,10 @@ private struct PayFlowLifecycleModifier: ViewModifier {
                     preferredPayCurrencyCode: preferredPayCurrencyCode,
                     currencyOptions: currencyOptions
                 )
-                if allowTargetSelection, fixedTarget == nil {
+                // Fixed-target flows fetch the same balances feed so the
+                // pre-chosen obligation can be named (context card + review
+                // headline) instead of leaving the payer amount-only context.
+                if fixedTarget != nil || allowTargetSelection {
                     onFetchTargetOptions(false)
                 }
             }

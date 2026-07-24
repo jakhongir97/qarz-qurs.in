@@ -42,13 +42,14 @@ struct PayFlowPreviewCard: View {
         }
     }
 
-    private var heroFill: Color {
-        colorScheme == .dark ? AppColors.surface : .black
-    }
+    // The financial hero keeps its dominance in both modes by flipping to
+    // the inverse surface (black-on-warm-white in light, white card in dark),
+    // matching the Home and Bundle Detail hero mapping.
+    private var heroFill: Color { AppColors.primary }
 
-    private var heroForeground: Color { .white }
+    private var heroForeground: Color { AppColors.onPrimary }
 
-    private var heroSecondary: Color { .white.opacity(0.62) }
+    private var heroSecondary: Color { AppColors.onPrimary.opacity(0.62) }
 
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
@@ -140,11 +141,11 @@ struct PayFlowPreviewCard: View {
     private var cashBadge: some View {
         Text("pay_channel_cash_offline".localized)
             .font(.caption.weight(.semibold))
-            .foregroundStyle(.black)
+            .foregroundStyle(AppColors.primary)
             .fixedSize(horizontal: true, vertical: true)
             .padding(.horizontal, AppSpacing.small)
             .padding(.vertical, AppSpacing.xSmall)
-            .background(.white)
+            .background(AppColors.onPrimary)
             .clipShape(Capsule())
     }
 

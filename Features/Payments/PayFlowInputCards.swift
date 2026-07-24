@@ -1,28 +1,66 @@
 import SwiftUI
 
-struct PayFlowHeroCard: View {
+/// Quick-pay opens the sheet with the obligation pre-chosen; the payer still
+/// deserves to see who and what they are about to pay before typing a number.
+struct PayFlowFixedTargetContextCard: View {
     let colorScheme: ColorScheme
-    let isNothingToPayState: Bool
-    let hasFixedTarget: Bool
+    let option: PayTargetOption
+    let amountText: (Int, String) -> String
 
-    @ViewBuilder
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        if isNothingToPayState {
-            HStack(spacing: AppSpacing.medium) {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(AppColors.success)
+        VStack(alignment: .leading, spacing: AppSpacing.medium) {
+            Text("label_target".localized)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(palette.textSecondary)
+                .tracking(0.6)
 
-                Text("payment_already_paid_subtitle".localized)
-                    .font(.body.weight(.medium))
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: AppSpacing.medium) {
+                    targetDescription(palette: palette)
+                    Spacer(minLength: AppSpacing.small)
+                    remainingAmount(palette: palette, alignment: .trailing)
+                }
+
+                VStack(alignment: .leading, spacing: AppSpacing.small) {
+                    targetDescription(palette: palette)
+                    remainingAmount(palette: palette, alignment: .leading)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(AppSpacing.large)
+        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func targetDescription(palette: ChatPalette) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(option.title)
+                .font(.headline)
+                .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if let subtitle = option.subtitle {
+                Text(subtitle)
+                    .font(.subheadline)
                     .foregroundStyle(palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(AppSpacing.large)
-            .appSurface(cornerRadius: AppRadius.large, shadow: .none, fill: palette.surfaceAlt)
+        }
+    }
+
+    private func remainingAmount(palette: ChatPalette, alignment: HorizontalAlignment) -> some View {
+        VStack(alignment: alignment, spacing: 2) {
+            Text(amountText(option.remainingAmount, option.currencyCode))
+                .font(.subheadline.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(.primary)
+
+            Text("label_left".localized)
+                .font(.caption)
+                .foregroundStyle(palette.textSecondary)
         }
     }
 }
@@ -32,6 +70,7 @@ struct PayFlowAmountCard: View {
     @Binding var amountText: String
     let isAmountRequired: Bool
     let guidance: String?
+    let currencyCode: String
     let autoFocusAmountField: Bool
 
     @FocusState private var isAmountFieldFocused: Bool
@@ -40,24 +79,33 @@ struct PayFlowAmountCard: View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
-            Text(isAmountRequired ? "label_amount".localized : "label_amount_optional".localized)
+            // One sentence-case label in every mode; the currency lives as a
+            // live suffix on the field and the optional-hint in the caption,
+            // never baked into the label string.
+            Text("label_amount".localized)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(palette.textSecondary)
                 .tracking(0.6)
 
-            TextField("0", text: $amountText)
-                .font(.system(.largeTitle, design: .rounded, weight: .bold))
-                .monospacedDigit()
-                .foregroundStyle(.primary)
-                .padding(.vertical, AppSpacing.large)
-                .frame(minHeight: 72)
-                .overlay(alignment: .bottom) {
-                    Rectangle()
-                        .fill(palette.border)
-                        .frame(height: 1)
-                }
-                .keyboardType(.decimalPad)
-                .focused($isAmountFieldFocused)
+            HStack(alignment: .firstTextBaseline, spacing: AppSpacing.small) {
+                TextField("0", text: $amountText)
+                    .font(.system(.largeTitle, design: .rounded, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
+                    .keyboardType(.decimalPad)
+                    .focused($isAmountFieldFocused)
+
+                Text(currencyCode)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(palette.textSecondary)
+            }
+            .padding(.vertical, AppSpacing.large)
+            .frame(minHeight: 72)
+            .overlay(alignment: .bottom) {
+                Rectangle()
+                    .fill(palette.border)
+                    .frame(height: 1)
+            }
 
             if let guidance {
                 Text(guidance)
@@ -68,7 +116,14 @@ struct PayFlowAmountCard: View {
         }
         .padding(AppSpacing.xLarge)
         .appSurface(cornerRadius: AppRadius.xLarge, shadow: .raised)
+        .onChange(of: amountText) { newValue in
+            let grouped = PayFlowAmountFormatting.grouped(newValue)
+            if grouped != newValue {
+                amountText = grouped
+            }
+        }
         .onAppear {
+            amountText = PayFlowAmountFormatting.grouped(amountText)
             guard autoFocusAmountField else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                 isAmountFieldFocused = true

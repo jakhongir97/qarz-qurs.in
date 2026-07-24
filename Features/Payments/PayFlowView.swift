@@ -70,6 +70,7 @@ struct PayFlowView: View {
                 colorScheme: colorScheme,
                 allowTargetSelection: allowTargetSelection,
                 fixedTarget: fixedTarget,
+                fixedTargetOption: fixedTargetOption,
                 defaultDisplayCurrencyCode: defaultDisplayCurrencyCode,
                 currencyOptions: currencyOptions,
                 filteredTargetOptions: filteredTargetOptions,
@@ -150,16 +151,26 @@ struct PayFlowView: View {
         return viewModel.targetOptions.first { $0.id == selectedTargetOptionId }
     }
 
+    /// Quick-pay presenters pass only a bare (type, id) target; the human
+    /// context (title, counterparty, remaining amount) is client-resolved
+    /// from the same balances feed the picker uses.
+    private var fixedTargetOption: PayTargetOption? {
+        guard let fixedTarget else { return nil }
+        return viewModel.targetOptions.first { $0.target == fixedTarget }
+    }
+
     private var reviewTargetTitle: String? {
         guard let input = viewModel.reviewedSnapshot?.input else { return nil }
         if input.mode == .all {
-            return fixedTarget == nil ? nil : "desc_target_payment".localized
+            guard fixedTarget != nil else { return nil }
+            return fixedTargetOption?.title ?? "desc_target_payment".localized
         }
         if let target = input.target,
            let option = viewModel.targetOptions.first(where: { $0.target == target }) {
             return option.title
         }
-        return input.target == nil ? nil : "desc_target_payment".localized
+        guard input.target != nil else { return nil }
+        return fixedTargetOption?.title ?? "desc_target_payment".localized
     }
 
     private var defaultDisplayCurrencyCode: String {

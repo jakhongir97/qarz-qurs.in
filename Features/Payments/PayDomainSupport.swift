@@ -5,6 +5,10 @@ struct PayTargetOption: Identifiable, Hashable {
     let sourceId: Int
     let title: String
     let subtitle: String?
+    /// The actual person on the other side, kept separate from `subtitle`
+    /// (which may fall back to a scope title) so trust-critical copy like
+    /// "Waiting for X to confirm" never names a group as a person.
+    let counterpartyName: String?
     let remainingAmount: Int
     let currencyCode: String
     let createdAt: String?
@@ -247,6 +251,7 @@ enum PayTargetOptionsSupport {
                 sourceId: sourceId,
                 title: title,
                 subtitle: subtitle,
+                counterpartyName: nonEmpty(item.counterpartyFullName),
                 remainingAmount: remainingAmount,
                 currencyCode: currencyCode,
                 createdAt: item.createdAt
