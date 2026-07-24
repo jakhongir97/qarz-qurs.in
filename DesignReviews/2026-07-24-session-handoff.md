@@ -4,58 +4,110 @@ Paste-ready context for the next working session on Qarz-Qurs design work.
 
 ## Where things stand
 
-- **Branch**: `ios-audit-remediation`, 16 commits (`11c29f9..a5bd372`), based on `088cc48` ("fix 33"). **Not pushed.**
-- **`stash@{0}`** holds unrelated main-branch WIP (APIClient/AppLockManager/TokenManager/MoneyChatPaymentSupport from the 2026-07-23 code audit). Do not drop it; do not mix it into design commits.
-- **Verification**: build green, **74/74 tests** at every commit checkpoint; post-fix screenshot catalogs in `DesignScreenshots/2026-07-24-postfix-light|dark` (git-ignored); dark-mode CTA blocker and Home-hero fixes verified against pixels.
-- **Audit report**: `DesignReviews/2026-07-24-apple-designer-ui-ux-audit.md` — remediation log at top, full 566-finding inventory in Appendix A (`[C]` = verified, `[P]` = unverified lead), refuted rig artifacts in Appendix B.
-- Machine-readable findings: `DesignScreenshots/2026-07-24-audit-findings.json`.
+- **Branch**: `main`, clean tree. The design work is four commits: `5581921` (measurement),
+  `98e3a4f` (wave 0 — core), `e986ebd` (wave 1 — features), `f96e47f` (wave 2 — remnants).
+  **Not pushed** — pushing is the owner's call.
+- **`stash@{0}`** still holds the unrelated main-branch WIP from the 2026-07-23 code audit
+  (APIClient/AppLockManager/TokenManager/MoneyChatPaymentSupport). Do not drop it.
+- **Verification**: build green and **74/74 tests** at every commit
+  (iPhone 17 Pro `E61381E0-07B5-4D1E-8C96-F8F6878DE11A`, `-derivedDataPath build/audit-derived`).
+- **Audit report**: `DesignReviews/2026-07-24-apple-designer-ui-ux-audit.md` — two remediation
+  logs at the top, all 566 findings stamped in Appendix A.
+- Machine-readable: `DesignScreenshots/2026-07-24-audit-findings.json` (carries
+  `measuredStatus` / `measuredNote` / `fixEffort` / `fixHint` per finding).
 
-## What was shipped (16 commits)
+## The ledger — all 566 findings now carry a verified stamp
 
-All ten fix-first items from the audit, plus three follow-ups:
-core primitives (AppHaptics / AppDateFormat / AppDueDateField / `ErrorMessageResolver.fallbackMessage`), dark-mode Start Chat blocker, silent-failure surfaces + destructive confirmations (bundles/groups/contacts/profile/debts), payment success card + outcome haptics, error/empty separation with in-place Retry everywhere, counterparty + direction on money surfaces, VoiceOver fixes (OTP ghost field, selection traits, spoken amounts), date pickers over free-text dates, device-language first launch + locale-aware dates, 157/162 Dynamic Type conversions, **OTP resend cooldown**, **archived-groups read-only state**, **per-person split preview**.
+| Tier | Fixed | Partial | Open | Not a defect | Total |
+|---|---:|---:|---:|---:|---:|
+| Blocker + High | 124 | 11 | 0 | — | 135 |
+| Medium | 235 | 22 | 9 | 5 | 271 |
+| Low | 97 | 8 | 8 | 0 | 113 |
+| Polish | 40 | 3 | 4 | 0 | 47 |
+| **All** | **496** | **44** | **21** | **5** | **566** |
 
-## Conventions established (reuse, don't reinvent)
+The medium/low/polish tier went from **81 fixed to 372 fixed** in this session.
 
-- Failure surface: `viewModel.errorMessage ?? ErrorMessageResolver.fallbackMessage` → `.alert("action_failed_title", …)`; never dismiss on failure.
-- Haptics: `AppHaptics.success()/.error()/.warning()` at the mutation resolution point.
-- Empty vs error: when items are empty AND a load error exists, render a "…couldn't be loaded" state with `"retry".localized` — never the empty state.
-- New strings go to **all three** catalogs (en/ru/uz) and must pass `plutil -lint`.
-- Dates: `AppDateFormat.day/date`; wire format stays `en_US_POSIX yyyy-MM-dd`.
+## What the previous handoff got wrong (don't repeat it)
 
-## Post-remediation ledger (verified by a 14-agent code pass)
+It assumed the medium/low/polish tier was "certainly" mostly fixed as collateral. Measured, it
+was **19% fixed**. The lesson is the one that keeps paying: *stamp before you assume*. A
+107-agent measurement pass with an adversarial re-check of every "fixed" claim cost far less
+than the wasted work of trusting the guess — and the skeptic pass alone overturned 16 verdicts,
+almost all "fixed with an unfixed sibling call site".
 
-Of the 135 blocker/high findings in the audit report's Appendix A (after three fix waves, 39 commits `11c29f9..93e6d35`): **124 fixed, 11 partial, 0 open** — each entry there now carries a ✅/🟡/⭕ status line with a one-sentence code-level note. Read the ⭕ notes before picking work; they name the exact file/line still at fault.
+## The pattern that worked (four times now, zero merge conflicts)
 
-## Scope truth: only the blocker/high tier was worked
+One agent per feature directory with **strictly disjoint file ownership**. Agents never touch
+`Resources/`, `Core/`, `Models/`, `App/`, the `.xcodeproj`, or another agent's directory.
+New user-facing text is returned as structured data (`key` + en/ru/uz) and merged centrally
+afterwards, then `plutil -lint`. Wave 1 changed 88 files across 12 concurrent agents and built
+green on the first try.
 
-The report holds **566 findings**: 2 blocker, 133 high, 271 medium, 113 low, 47 polish. Only the **135 blocker+high** carry verified status stamps (124 fixed / 11 partial / 0 open). The **431 medium/low/polish findings were never verified or systematically worked** — many are certainly fixed as collateral from the Dynamic Type sweep, the component consolidation, and the locale/copy passes, but nobody measured which. Measuring them is the single highest-value next task; re-run the stamp workflow over that tier before assuming anything about it.
+Two refinements worth keeping:
+1. **Sequence core before features.** Wave 0 lands the shared primitives; the feature wave then
+   adopts them. 69 of 314 feature findings needed a Core symbol that did not exist yet.
+2. **Route the remnants by owner, not by origin.** Agents reliably report "I fixed my half, the
+   rest is in *that* file". Wave 2 re-packeted those remnants to whoever owns the offending file
+   and closed 34 more.
 
-## What remains
+## Conventions in force (reuse, don't reinvent)
 
-Nothing is open. The 11 partials in Appendix A are scope-reduced remainders, each with a code-level note — the meaningful ones:
+- Failure: `viewModel.errorMessage ?? ErrorMessageResolver.fallbackMessage` → `.alert("action_failed_title", …)`; never dismiss on failure.
+- Empty vs error: never co-render; show "couldn't be loaded" + `"retry".localized`.
+- Haptics at the mutation resolution point: `AppHaptics.success()/.error()/.warning()`.
+- Dynamic Type text styles only; tap targets ≥44pt.
+- Dates via `AppDateFormat`; wire format stays `en_US_POSIX yyyy-MM-dd`.
+- New strings go to **all three** catalogs and must pass `plutil -lint`.
+- **Plurals go in `Localizable.stringsdict`**, never a hand-rolled `count == 1` ternary and never
+  by injecting a separately-pluralized noun — that cannot agree in Russian.
 
-1. **Home/Activity obligation rows** are now pixel-identical but still two copies; extracting one shared `ObligationRow` into DesignSystem is the last consolidation step.
-2. **App lock** still defaults on and locks the whole app when enabled (the escape hatch and capability gate landed); inline authentication would be the real fix.
-3. **PayFlow pending rows** name the counterparty only for fixed-target flows — generic pay-all requests need the API to return payer/receiver names.
-4. **Bundle obligations fetch failure** sets an error the loaded detail view never renders (the section just disappears).
-5. **Unmapped server text** still passes through verbatim (machine codes and transport diction are now stripped/mapped).
+### Primitives (Core/DesignSystem.swift, Core/Extensions.swift)
 
-Then the medium/low backlog: `.stringsdict` plurals, remaining copy-voice passes, dark-mode elevation refinements.
+`AppAvatar` · `AppSectionHeader` (`.screen` / `.eyebrow`) · `AppErrorBanner` · `AppEmptyState` ·
+`AppRowSeparator` · `AppListCard` · `AppStatusPill` · `AppHaptics` · `AppMotion` ·
+`AppSpacing.screenGutter` + `.appScreenGutter()` · `AppHairline.width(for:)` ·
+`AppColors` (incl. `surfaceInset`, `avatarFill`, Increase-Contrast aware) ·
+`.buttonStyle(.appPrimary(isLoading:))` / `.appPress` · `MoneyCodec` · `AppDateFormat` · `AppDueDateField`.
+
+## What is actually left (21 open, 44 partial)
+
+Read the ⭕ and 🟡 stamps in Appendix A — each names the file still at fault. The open set is
+dominated by things agent time cannot close:
+
+1. **Vendor-limited** — the MyID SDK's `MyIdAppearance` exposes only accent/button/outline
+   colours, so its capture sheet stays white in dark mode (M211). Verified against the linked
+   `.swiftinterface`, not assumed.
+2. **Screenshot-rig** — light/dark captures of the MyID readiness pair are taken at different
+   moments (P039); the fix is a per-route delay in `Scripts/capture_ui_state_screenshots.py`.
+3. **Owner design calls** — e.g. whether Create Group becomes a sheet like every other create
+   flow (M098), and how far Home should go in offering first-run CTAs (M195).
+4. **App lock** still defaults on and locks the whole app; inline authentication is the real fix.
+5. **PayFlow pending rows** name the counterparty only for fixed-target flows — generic pay-all
+   needs the API to return payer/receiver names.
 
 ## Tooling cheatsheet
 
 ```bash
-# build (isolated derived data)
+# build + tests, with a trustworthy exit status (a bare pipe to `tail` masks xcodebuild's rc)
 xcodebuild -project Qarz-Qurs.xcodeproj -scheme Qarz-Qurs -configuration Debug \
   -destination 'platform=iOS Simulator,id=E61381E0-07B5-4D1E-8C96-F8F6878DE11A' \
-  -derivedDataPath build/audit-derived build
+  -derivedDataPath build/audit-derived test
+```
 
-# tests (74 expected)
-… same, with `test`
-
-# screenshot catalog (97 states; boot sim first, install app from build products)
+```bash
 python3 Scripts/capture_ui_state_screenshots.py --appearance light --output-dir DesignScreenshots/<date>-light
 ```
 
-Rig gotchas (do not re-report as bugs): debug routes render without the tab shell; simulator hardware-keyboard hides the software keyboard in `-keyboard` captures; auth error fixtures self-wipe via `syncPhoneText` → errors look missing in captures but render in production; "Payment / Review" titles are catalog showcase titles; ru's "missing" keys are debug-only `ui_state_*` strings — user-facing ru parity is complete.
+**Host gotcha that will bite you.** Large agent fan-outs drive this Mac into memory pressure
+(load average hit 180 with 112 MB free), and CoreSimulator's XPC services then die with
+`Mach error -308 (ipc/mig) server died` or `Timed out trying to boot simulator`. That is *not* a
+code failure. Prove it the cheap way: `git stash` your changes and re-run the known-green
+baseline — if it fails too, it is the machine. Then `xcrun simctl shutdown all`, wait for load to
+drop, and `xcrun simctl bootstatus <udid> -b` before re-running.
+
+Rig artifacts (do not re-report as bugs): debug routes render without the tab shell; the
+simulator hardware keyboard hides the software keyboard in `-keyboard` captures; auth error
+fixtures self-wipe via `syncPhoneText`; "Payment / Review" titles are catalog showcase titles;
+ru's "missing" keys are debug-only `ui_state_*` strings — user-facing ru parity is complete and
+en/uz are at exact key parity.
