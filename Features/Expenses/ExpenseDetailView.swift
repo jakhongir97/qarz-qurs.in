@@ -34,8 +34,7 @@ struct ExpenseDetailView: View {
             ChatBackground()
 
             if viewModel.isLoading && currentExpense == nil {
-                ProgressView()
-                    .tint(.primary)
+                ExpenseDetailLoadingSkeleton()
             } else if let currentExpense {
                 ScrollView {
                     ExpenseDetailContent(
@@ -190,6 +189,41 @@ private struct ExpenseDetailNextStep {
     let subtitle: String
     let buttonTitle: String
     let action: () -> Void
+}
+
+/// Loading placeholder shaped like the content it precedes (near-black hero
+/// block plus row capsules), sharing the skeleton vocabulary of
+/// `BundleDetailLoadingSkeleton` and `GroupDetailLoadingSkeleton`. A lone
+/// unlabeled spinner announced only "In progress" to VoiceOver and gave the
+/// screen a second, silent loading language.
+private struct ExpenseDetailLoadingSkeleton: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var isDimmed = false
+
+    var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        VStack(spacing: AppSpacing.xxLarge) {
+            RoundedRectangle(cornerRadius: AppRadius.xLarge, style: .continuous)
+                .fill(AppColors.primary.opacity(0.88))
+                .frame(height: 224)
+
+            VStack(spacing: AppSpacing.medium) {
+                ForEach(0..<3, id: \.self) { _ in
+                    RoundedRectangle(cornerRadius: AppRadius.large, style: .continuous)
+                        .fill(palette.surfaceAlt)
+                        .frame(height: 64)
+                }
+            }
+        }
+        .appScreenGutter(top: true)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .opacity(isDimmed ? 0.6 : 1)
+        .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: isDimmed)
+        .onAppear { isDimmed = true }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("loading".localized)
+    }
 }
 
 /// Failure state for a detail record that could not be loaded: a transient

@@ -40,7 +40,7 @@
 		289F7C0F9F7D4D68B4C56A11 /* MyIdSDK in Frameworks */ = {isa = PBXBuildFile; productRef = 9B7A4B15D08C4C9EA77B1C4D /* MyIdSDK */; };
 		2E956D4441686F81C8F3C2AC /* CreateDebtLenderSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37DBC8A8699BA9E2C892595F /* CreateDebtLenderSelection.swift */; };
 		2EFA2EBBE4531ECE4632987E /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 428CA2C73512ED07EED9CFAD /* Localizable.strings */; };
-		319826B1795229F7EE7F4A13 /* TelegramUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0914CCB5CDDB2AB28443DFBB /* TelegramUI.swift */; };
+		C10000000000000000000002 /* Localizable.stringsdict in Resources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000001 /* Localizable.stringsdict */; };
 		31A7E78ECF3A7B85E26DB638 /* CreateDebtSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = B38A11C08E6E0D20624707B7 /* CreateDebtSupport.swift */; };
 		321E9D3E7AFF5296FB2A8355 /* DebtDetailSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE7C6B7162664805E0182D2E /* DebtDetailSupport.swift */; };
 		329C7DBA717E8170668FB09F /* DismissKeyboardOnBackgroundTap.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80EA6EB25EDFC8EFA95B9CC1 /* DismissKeyboardOnBackgroundTap.swift */; };
@@ -211,7 +211,6 @@
 		049B4477E01FC7BD9EFA375F /* APIResponse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIResponse.swift; sourceTree = "<group>"; };
 		04B3F15458532C771DFA9846 /* MoneyChatParticipantSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoneyChatParticipantSupport.swift; sourceTree = "<group>"; };
 		05998F20FC485412E24BC798 /* GroupDetailChatPresentations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupDetailChatPresentations.swift; sourceTree = "<group>"; };
-		0914CCB5CDDB2AB28443DFBB /* TelegramUI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelegramUI.swift; sourceTree = "<group>"; };
 		0B5DCE84190B0C0C4F5861D2 /* ScopeContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScopeContext.swift; sourceTree = "<group>"; };
 		0C4A587C081E1F93B8A0B72B /* QarzQursApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QarzQursApp.swift; sourceTree = "<group>"; };
 		0D38D5C46C28113841351400 /* BalanceLoadingCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BalanceLoadingCard.swift; sourceTree = "<group>"; };
@@ -297,6 +296,9 @@
 		754629681BA4AD87DD5BEF5D /* Pair.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pair.swift; sourceTree = "<group>"; };
 		79F1BBAD81E1BE966B16DF9E /* TokenManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TokenManager.swift; sourceTree = "<group>"; };
 		7AAD379B3EBEF1011989DEF5 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
+		C10000000000000000000003 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.stringsdict; name = en; path = en.lproj/Localizable.stringsdict; sourceTree = "<group>"; };
+		C10000000000000000000004 /* ru */ = {isa = PBXFileReference; lastKnownFileType = text.plist.stringsdict; name = ru; path = ru.lproj/Localizable.stringsdict; sourceTree = "<group>"; };
+		C10000000000000000000005 /* uz */ = {isa = PBXFileReference; lastKnownFileType = text.plist.stringsdict; name = uz; path = uz.lproj/Localizable.stringsdict; sourceTree = "<group>"; };
 		7B82EA84067D42D0D341DD62 /* CreatePairExpenseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CreatePairExpenseView.swift; sourceTree = "<group>"; };
 		7D266BC66D866DE714183B5D /* DesignSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem.swift; sourceTree = "<group>"; };
 		7F29446024D8678BB8BC2B4E /* ActivityViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityViewModel.swift; sourceTree = "<group>"; };
@@ -564,7 +566,6 @@
 				910A9E1EB90935CAF8891B4D /* RuntimeEnvironment.swift */,
 				95556D76828F29B77A21422B /* SessionScopedValueCache.swift */,
 				36494E1289AAC41364A1A649 /* SessionTokenStore.swift */,
-				0914CCB5CDDB2AB28443DFBB /* TelegramUI.swift */,
 				79F1BBAD81E1BE966B16DF9E /* TokenManager.swift */,
 			);
 			path = Core;
@@ -577,6 +578,7 @@
 				904AB14AAAEBECE71F27D52B /* Icon.icon */,
 				49BEC8A6177622C5D9CE8ED8 /* LaunchScreen.storyboard */,
 				428CA2C73512ED07EED9CFAD /* Localizable.strings */,
+				C10000000000000000000001 /* Localizable.stringsdict */,
 				B20000000000000000000004 /* InfoPlist.strings */,
 				B30000000000000000000002 /* PrivacyInfo.xcprivacy */,
 			);
@@ -874,6 +876,7 @@
 				CA080E0B7E486F838359C0A6 /* Icon.icon in Resources */,
 				72BE02600CAE9A856D39D123 /* LaunchScreen.storyboard in Resources */,
 				2EFA2EBBE4531ECE4632987E /* Localizable.strings in Resources */,
+				C10000000000000000000002 /* Localizable.stringsdict in Resources */,
 				B20000000000000000000001 /* InfoPlist.strings in Resources */,
 				B30000000000000000000001 /* PrivacyInfo.xcprivacy in Resources */,
 			);
@@ -1088,7 +1091,6 @@
 				F1232A8575815705A78ACD29 /* SessionScopedValueCache.swift in Sources */,
 				6E9F68D5F1EAD18421EA906E /* SessionTokenStore.swift in Sources */,
 				BE6989E551ED5FDBE534EA61 /* Step4ContactsSyncView.swift in Sources */,
-				319826B1795229F7EE7F4A13 /* TelegramUI.swift in Sources */,
 				168BB88ABF1B430D8557627A /* TokenManager.swift in Sources */,
 				0038E949C308B316AB1CB05F /* User.swift in Sources */,
 				F76E053A6F23A09C7890C2BE /* UsersViewModel.swift in Sources */,
@@ -1124,6 +1126,16 @@
 				BBDED266558371A50A62BDCD /* uz */,
 			);
 			name = Localizable.strings;
+			sourceTree = "<group>";
+		};
+		C10000000000000000000001 /* Localizable.stringsdict */ = {
+			isa = PBXVariantGroup;
+			children = (
+				C10000000000000000000003 /* en */,
+				C10000000000000000000004 /* ru */,
+				C10000000000000000000005 /* uz */,
+			);
+			name = Localizable.stringsdict;
 			sourceTree = "<group>";
 		};
 		B20000000000000000000004 /* InfoPlist.strings */ = {

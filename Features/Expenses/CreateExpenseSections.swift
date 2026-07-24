@@ -271,5 +271,19 @@ private struct CreateExpenseCustomShareRow: View {
                     .stroke(palette.border, lineWidth: AppHairline.width(for: colorScheme))
             )
             .keyboardType(.decimalPad)
+            // The person's name is the only thing naming this field on screen.
+            .accessibilityLabel(displayName)
+            // Shares are read against a grouped running total right below them,
+            // so they group as they are typed too. The money parser strips the
+            // spaces again on submit.
+            .onChange(of: amountText) { newValue in
+                let grouped = PayFlowAmountFormatting.grouped(newValue)
+                if grouped != newValue {
+                    amountText = grouped
+                }
+            }
+            .onAppear {
+                amountText = PayFlowAmountFormatting.grouped(amountText)
+            }
     }
 }

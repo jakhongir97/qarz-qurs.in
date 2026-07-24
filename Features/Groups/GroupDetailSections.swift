@@ -200,43 +200,65 @@ private struct GroupProfileHeaderCard: View {
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                // Direction in words above the figure: a hyphen-minus is the
-                // easiest cue on the screen to miss, and owe vs. owed is the
-                // single most important fact in a debt ledger.
-                Text(snapshot.netDirectionText)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(AppColors.onPrimary.opacity(0.72))
-                    .fixedSize(horizontal: false, vertical: true)
+                if snapshot.hasActivity {
+                    // Direction in words above the figure: a hyphen-minus is
+                    // the easiest cue on the screen to miss, and owe vs. owed
+                    // is the single most important fact in a debt ledger.
+                    Text(snapshot.netDirectionText)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(AppColors.onPrimary.opacity(0.72))
+                        .fixedSize(horizontal: false, vertical: true)
 
-                Text(snapshot.netText)
-                    .font(.system(.largeTitle, design: .rounded, weight: .bold))
-                    .monospacedDigit()
-                    .foregroundStyle(AppColors.onPrimary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.68)
+                    Text(snapshot.netText)
+                        .font(.system(.largeTitle, design: .rounded, weight: .bold))
+                        .monospacedDigit()
+                        .foregroundStyle(AppColors.onPrimary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.68)
+                } else {
+                    // A group nothing has happened in yet gets a fresh start,
+                    // not "Settled" in ledger type: nothing was ever owed, so
+                    // nothing could have been resolved.
+                    Text("label_no_shared_money_yet".localized)
+                        .font(.title3.weight(.bold))
+                        .foregroundStyle(AppColors.onPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Text("subtitle_group_no_activity_yet".localized)
+                        .font(.footnote)
+                        .foregroundStyle(AppColors.onPrimary.opacity(0.72))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             Divider()
                 .overlay(AppColors.onPrimary.opacity(0.24))
 
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: AppSpacing.xLarge) {
-                    GroupProfileMetric(title: "label_total_spent".localized, value: snapshot.totalSpendText)
-                    GroupProfileMetric(title: "label_members".localized, value: "\(snapshot.memberCount)")
+            if snapshot.hasActivity {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: AppSpacing.xLarge) {
+                        GroupProfileMetric(title: "label_total_spent".localized, value: snapshot.totalSpendText)
+                        GroupProfileMetric(title: "label_members".localized, value: "\(snapshot.memberCount)")
+                    }
+
+                    VStack(alignment: .leading, spacing: AppSpacing.medium) {
+                        GroupProfileMetric(title: "label_total_spent".localized, value: snapshot.totalSpendText)
+                        GroupProfileMetric(title: "label_members".localized, value: "\(snapshot.memberCount)")
+                    }
                 }
 
-                VStack(alignment: .leading, spacing: AppSpacing.medium) {
-                    GroupProfileMetric(title: "label_total_spent".localized, value: snapshot.totalSpendText)
-                    GroupProfileMetric(title: "label_members".localized, value: "\(snapshot.memberCount)")
-                }
+                // Plural-aware counts: lowercasing a standalone noun produced
+                // "1 expenses" in English and the wrong case in Russian.
+                Text("\(GroupCountCopy.expenses(snapshot.expenseCount))  ·  \(GroupCountCopy.openDebts(snapshot.openDebtsCount))  ·  \(GroupCountCopy.bundles(snapshot.bundleCount))")
+                    .font(.subheadline)
+                    .foregroundStyle(AppColors.onPrimary.opacity(0.78))
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                // Only the fact that carries information before anything has
+                // happened: who is here. A row of zeros says nothing three
+                // times over.
+                GroupProfileMetric(title: "label_members".localized, value: "\(snapshot.memberCount)")
             }
-
-            // Plural-aware counts: lowercasing a standalone noun produced
-            // "1 expenses" in English and the wrong case in Russian.
-            Text("\(GroupCountCopy.expenses(snapshot.expenseCount))  ·  \(GroupCountCopy.openDebts(snapshot.openDebtsCount))  ·  \(GroupCountCopy.bundles(snapshot.bundleCount))")
-                .font(.subheadline)
-                .foregroundStyle(AppColors.onPrimary.opacity(0.78))
-                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(AppSpacing.xLarge)
         .appSurface(

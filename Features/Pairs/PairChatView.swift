@@ -115,6 +115,7 @@ struct PairChatView: View {
                 borrowRequests: viewModel.borrowRequests,
                 latestConsolidationProposal: reviewableConsolidationProposal,
                 currentUserId: currentUserId,
+                counterpartyName: counterpartyName,
                 expensesViewModel: expensesViewModel,
                 debtsViewModel: debtsViewModel,
                 pendingTargetedPayRequest: $pendingTargetedPayRequest,

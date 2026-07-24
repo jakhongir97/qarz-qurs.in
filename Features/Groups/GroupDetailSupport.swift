@@ -20,6 +20,17 @@ struct GroupProfileSnapshot {
         Self.currencySummary(totalSpendByCurrency)
     }
 
+    /// A group that has never had money in it. "Settled" would claim a
+    /// history — debts that existed and were resolved — that never happened,
+    /// and the zero counts under it would state the same nothing three times.
+    var hasActivity: Bool {
+        expenseCount > 0
+            || openDebtsCount > 0
+            || bundleCount > 0
+            || netByCurrency.values.contains(where: { $0 != 0 })
+            || totalSpendByCurrency.values.contains(where: { $0 != 0 })
+    }
+
     /// The figure itself. Direction is stated in words by `netDirectionText`,
     /// so the amount runs unsigned — a leading hyphen is the easiest thing on
     /// the screen to miss, and owe vs. owed is the fact that matters most.
@@ -182,49 +193,31 @@ struct GroupMemberPresentation {
     }
 }
 
-/// Plural-aware count copy. The project ships no `.stringsdict`, and Russian
-/// needs three forms where English needs two, so the catalog carries one key
-/// per form and the count picks between them — "1 расходы" and "Add 1 Members"
-/// are broken copy on a money screen.
+/// Plural-aware count copy. Russian needs three forms where English needs two,
+/// so the rule lives in `Localizable.stringsdict` and Foundation picks the form
+/// — "1 расходы" and "Add 1 Members" are broken copy on a money screen.
 enum GroupCountCopy {
     static func membersInGroup(_ count: Int) -> String {
-        text(count, "plural_members_in_group_one", "plural_members_in_group_few", "plural_members_in_group_many")
+        text(count, "members_in_group_count")
     }
 
     static func addMembers(_ count: Int) -> String {
-        text(count, "plural_add_members_one", "plural_add_members_few", "plural_add_members_many")
+        text(count, "add_members_count")
     }
 
     static func expenses(_ count: Int) -> String {
-        text(count, "plural_expenses_one", "plural_expenses_few", "plural_expenses_many")
+        text(count, "expenses_count")
     }
 
     static func openDebts(_ count: Int) -> String {
-        text(count, "plural_open_debts_one", "plural_open_debts_few", "plural_open_debts_many")
+        text(count, "open_debts_count")
     }
 
     static func bundles(_ count: Int) -> String {
-        text(count, "plural_bundles_one", "plural_bundles_few", "plural_bundles_many")
+        text(count, "bundles_count")
     }
 
-    private static func text(_ count: Int, _ one: String, _ few: String, _ many: String) -> String {
-        String(format: key(for: count, one: one, few: few, many: many).localized, count)
-    }
-
-    private static func key(for count: Int, one: String, few: String, many: String) -> String {
-        let absolute = Swift.abs(count)
-        switch LocalizationManager.shared.language {
-        case .russian:
-            let lastTwo = absolute % 100
-            let last = absolute % 10
-            if (11...14).contains(lastTwo) { return many }
-            if last == 1 { return one }
-            if (2...4).contains(last) { return few }
-            return many
-        case .english, .uzbek:
-            // Uzbek does not inflect the noun after a numeral, and English
-            // needs only singular vs. plural.
-            return absolute == 1 ? one : many
-        }
+    private static func text(_ count: Int, _ key: String) -> String {
+        String(format: key.localized, count)
     }
 }

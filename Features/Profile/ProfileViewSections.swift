@@ -57,14 +57,46 @@ struct ProfileAccountSection: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // Every hero in the app — Home, Balance, Debt, Expense, Bundle — is an
+        // xLarge-radius inverse card. The flagship surface must not change
+        // shape when the user moves from Home to Profile.
         .appSurface(
-            cornerRadius: AppRadius.large,
+            cornerRadius: AppRadius.xLarge,
             shadow: .raised,
             fill: AppColors.primary,
             border: AppColors.primary
         )
         .accessibilityElement(children: .combine)
         .accessibilityHint("action_edit_name".localized)
+    }
+}
+
+/// Friend sync, "Invite a friend" and "Accept invite token" used to live only
+/// behind the Chats "+" menu. Profile is where people look for who they know,
+/// so the growth loop gets a first-class row here as well. It sits directly
+/// under the identity hero — who you are, then who you know — and needs no
+/// header of its own for the same reason the hero has none.
+struct ProfileContactsSection: View {
+    var body: some View {
+        NavigationLink(destination: ContactsView()) {
+            HStack(spacing: AppSpacing.medium) {
+                SettingsLabelRow(
+                    icon: "person.2.fill",
+                    title: "action_contacts".localized,
+                    subtitle: "profile_contacts_subtitle".localized
+                )
+
+                Spacer(minLength: AppSpacing.small)
+
+                Image(systemName: "chevron.right")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(AppColors.textSecondary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.vertical, AppSpacing.large)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 

@@ -6,6 +6,9 @@ struct PayFlowPreviewCard: View {
     let reviewTitle: String?
     /// Overrides the "REVIEW" eyebrow once the payment has actually landed.
     let eyebrowTitle: String?
+    /// The flow lifts the reference rows into their own card below the hero;
+    /// standalone presentations (the UI-state catalog) keep them inline.
+    let showsDetailRows: Bool
     let allocationLabel: (PayAllocation) -> String
 
     init(
@@ -13,12 +16,14 @@ struct PayFlowPreviewCard: View {
         preview: PayPreviewResult,
         reviewTitle: String? = nil,
         eyebrowTitle: String? = nil,
+        showsDetailRows: Bool = true,
         allocationLabel: @escaping (PayAllocation) -> String
     ) {
         self.colorScheme = colorScheme
         self.preview = preview
         self.reviewTitle = reviewTitle
         self.eyebrowTitle = eyebrowTitle
+        self.showsDetailRows = showsDetailRows
         self.allocationLabel = allocationLabel
     }
 
@@ -34,16 +39,8 @@ struct PayFlowPreviewCard: View {
     }
 
     private var detailRows: [PayFlowLabelValueRow] {
-        presentation.summaryRows.filter { row in
-            switch row.id {
-            case "left":
-                return preview.amountLeft != 0
-            case "fx_rate":
-                return true
-            default:
-                return false
-            }
-        }
+        guard showsDetailRows else { return [] }
+        return PayFlowComponentSupport.reviewDetailRows(preview: preview)
     }
 
     /// The cash actually leaving the payer's hand is the one figure they act
@@ -220,6 +217,106 @@ struct PayFlowPreviewCard: View {
             }
         }
         .padding(.vertical, AppSpacing.medium)
+    }
+}
+
+/// Rate and remainder, one step below the hero. They are reference figures,
+/// not the decision, so they sit on a quiet surface where they cannot compete
+/// with the total — and they give the eye somewhere to land on the way to the
+/// pinned action instead of a half-screen of empty background.
+struct PayFlowReviewDetailsCard: View {
+    let colorScheme: ColorScheme
+    let rows: [PayFlowLabelValueRow]
+
+    var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        VStack(spacing: 0) {
+            ForEach(rows) { row in
+                PayFlowSummaryRowView(row: row, palette: palette)
+                    .padding(.vertical, AppSpacing.medium)
+
+                if row.id != rows.last?.id {
+                    AppRowSeparator(leadingInset: 0)
+                }
+            }
+        }
+        .padding(.horizontal, AppSpacing.large)
+        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+    }
+}
+
+/// A cash handover is a promise, not a transfer. Spelling the sequence out
+/// before the payer commits keeps the "Cash" badge from reading as a surprise
+/// at the moment of the tap — and it gives the eye a step between the hero and
+/// the pinned action instead of a half-screen of empty background, in the
+/// common single-currency review where there are no reference rows at all.
+struct PayFlowCashHandoverNote: View {
+    let colorScheme: ColorScheme
+    /// Named when the flow knows who receives the cash: "You hand Aziza the
+    /// cash" is a plan, "the receiver confirms" is a policy.
+    var counterpartyName: String? = nil
+
+    private var steps: [String] {
+        let name = counterpartyName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let handover: String
+        if let name, !name.isEmpty {
+            handover = String(format: "pay_next_step_handover_named".localized, name)
+        } else {
+            handover = "pay_next_step_handover".localized
+        }
+
+        return [
+            handover,
+            "pay_next_step_confirm".localized,
+            "pay_next_step_settled".localized
+        ]
+    }
+
+    var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        VStack(alignment: .leading, spacing: AppSpacing.medium) {
+            HStack(spacing: AppSpacing.small) {
+                Image(systemName: "banknote")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(palette.textSecondary)
+                    .accessibilityHidden(true)
+
+                Text("pay_next_steps_title".localized)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Spacer(minLength: 0)
+            }
+
+            VStack(alignment: .leading, spacing: AppSpacing.small) {
+                ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                    HStack(alignment: .top, spacing: AppSpacing.small) {
+                        Text("\(index + 1)")
+                            .font(.caption.weight(.bold))
+                            .monospacedDigit()
+                            .foregroundStyle(palette.textSecondary)
+                            .frame(minWidth: 14, alignment: .leading)
+                            // The order is carried by the sentences; read out
+                            // loud the digits are just noise.
+                            .accessibilityHidden(true)
+
+                        Text(step)
+                            .font(.footnote)
+                            .foregroundStyle(palette.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(AppSpacing.large)
+        .appSurface(cornerRadius: AppRadius.medium, shadow: .none, fill: palette.surfaceAlt)
+        .accessibilityElement(children: .combine)
     }
 }
 

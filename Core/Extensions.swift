@@ -170,7 +170,10 @@ enum MoneyCodec {
         let absolute = Swift.abs(minorUnits)
         let majorDecimal = NSDecimalNumber(value: absolute)
             .dividing(by: NSDecimalNumber(value: 100))
-        let showsFraction = absolute % 100 != 0 && !zeroDecimalDisplayCodes.contains(normalizedCode)
+        // Minor units are a property of the currency, not of the amount. Deciding
+        // per value printed "$45" one row above "$18.50" in the same list, which
+        // reads as two different conventions rather than one system.
+        let showsFraction = !zeroDecimalDisplayCodes.contains(normalizedCode)
 
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
@@ -254,13 +257,16 @@ enum MoneyCodec {
 enum CurrencyPreferences {
     private static let fallbackStorage = AppPreferenceDefaults.supportedCurrencyCodes
 
-    /// Turns a comma-separated list from storage into normalized currency codes.
+    /// Turns a comma-separated list from storage into normalized currency codes,
+    /// ordered by the app's currency ranking rather than alphabetically — the
+    /// first element seeds every picker, and in a soʻm-denominated app that must
+    /// not be USD just because "U-S" sorts before "U-Z".
     static func parseSupportedCodes(_ storage: String?) -> [String] {
         let raw = storage ?? fallbackStorage
         let parsed = raw
             .split(separator: ",")
             .compactMap { MoneyCodec.normalizedCurrencyCode(String($0)) }
-        let unique = Array(Set(parsed)).sorted()
+        let unique = parsed.uniquedPreservingOrder().sorted(by: CurrencyDisplaySupport.codeSort)
         return unique.isEmpty ? ["UZS", "USD"] : unique
     }
 

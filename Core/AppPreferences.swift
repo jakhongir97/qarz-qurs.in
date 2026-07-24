@@ -10,7 +10,10 @@ enum AppPreferenceKey {
 
 enum AppPreferenceDefaults {
     static let appAppearance = AppAppearance.system.rawValue
-    static let preferredPayCurrencyCodeSeed = "USD"
+    /// A new account's first debt or payment must default to the currency the
+    /// Home hero already shows. Seeding USD in a soʻm-denominated market invited
+    /// wrong-currency entries in real money flows.
+    static let preferredPayCurrencyCodeSeed = "UZS"
     static let preferredPayCurrencyCodeFallback = "DEFAULT"
     static let supportedCurrencyCodes = "UZS,USD"
 }

@@ -10,27 +10,58 @@ struct MoneyChatInteractiveBubble<Request, ItemID>: View {
     let targetedPayRequest: Request
     @Binding var pendingRequest: Request?
     @Binding var selectedSummary: ChatSummaryItem?
+    @Environment(\.moneyChatInlinePay) private var inlinePay
 
+    /// The request this card would pay, when the surrounding thread has
+    /// published a way to raise PayFlow directly.
+    private var inlinePayRequest: MoneyChatTargetedPayRequest? {
+        guard presentation.canPay, presentation.payTitle != nil else { return nil }
+        return targetedPayRequest as? MoneyChatTargetedPayRequest
+    }
+
+    @ViewBuilder
     var body: some View {
-        Button {
-            selectedSummary = MoneyChatPresentationSupport.interactiveSummary(
+        if let inlinePay, let inlinePayRequest, let payTitle = presentation.payTitle {
+            // The card's Pay control settles in one tap. The card itself is no
+            // longer a Button — a Button cannot host another one — so the body
+            // carries the open-details tap and states its actions explicitly
+            // for VoiceOver.
+            MoneyChatBubble(
                 presentation: presentation,
-                finalizeId: finalizeId,
-                performFinalize: performFinalize,
-                finalizeErrorMessage: finalizeErrorMessage,
-                refreshOnSuccess: refreshOnSuccess,
-                targetedPayRequest: targetedPayRequest,
-                pendingRequest: $pendingRequest,
-                selectedSummary: $selectedSummary
+                payAction: { inlinePay(inlinePayRequest) }
             )
-        } label: {
-            MoneyChatBubble(presentation: presentation)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: openSummary)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint("chat_item_details_hint".localized)
+            .accessibilityAction { openSummary() }
+            .accessibilityAction(named: Text(payTitle)) {
+                inlinePay(inlinePayRequest)
+            }
+        } else {
+            Button(action: openSummary) {
+                MoneyChatBubble(presentation: presentation)
+            }
+            .buttonStyle(.plain)
+            // The card is a plain-styled Button, so VoiceOver otherwise reads
+            // the concatenated content and stops — never revealing that the
+            // finalize and pay actions live one activation away.
+            .accessibilityHint("chat_item_details_hint".localized)
         }
-        .buttonStyle(.plain)
-        // The card is a plain-styled Button, so VoiceOver otherwise reads the
-        // concatenated content and stops — never revealing that the finalize
-        // and pay actions live one activation away.
-        .accessibilityHint("chat_item_details_hint".localized)
+    }
+
+    private func openSummary() {
+        selectedSummary = MoneyChatPresentationSupport.interactiveSummary(
+            presentation: presentation,
+            finalizeId: finalizeId,
+            performFinalize: performFinalize,
+            finalizeErrorMessage: finalizeErrorMessage,
+            refreshOnSuccess: refreshOnSuccess,
+            targetedPayRequest: targetedPayRequest,
+            pendingRequest: $pendingRequest,
+            selectedSummary: $selectedSummary
+        )
     }
 }
 
@@ -67,6 +98,9 @@ struct MoneyChatBubble: View {
     /// Non-nil only when this card is still payable; the card then carries a
     /// visible settle affordance instead of looking like inert content.
     let payTitle: String?
+    /// Set when that affordance can settle in place. Without it the affordance
+    /// stays a label and the whole card leads to Pay the long way.
+    let payAction: (() -> Void)?
 
     private var resolvedStyle: MoneyChatBubbleResolvedStyle {
         MoneyChatBubbleSupport.resolvedStyle(
@@ -108,7 +142,8 @@ struct MoneyChatBubble: View {
         compactParticipantTags: [MoneyChatParticipantTag] = [],
         timestamp: String?,
         isOutgoing: Bool,
-        payTitle: String? = nil
+        payTitle: String? = nil,
+        payAction: (() -> Void)? = nil
     ) {
         self.senderLabel = senderLabel
         self.avatarText = avatarText
@@ -125,9 +160,13 @@ struct MoneyChatBubble: View {
         self.timestamp = timestamp
         self.isOutgoing = isOutgoing
         self.payTitle = payTitle
+        self.payAction = payAction
     }
 
-    init(presentation: MoneyChatItemPresentation) {
+    init(
+        presentation: MoneyChatItemPresentation,
+        payAction: (() -> Void)? = nil
+    ) {
         self.init(
             senderLabel: presentation.senderLabel,
             avatarText: presentation.avatarText,
@@ -142,7 +181,8 @@ struct MoneyChatBubble: View {
             participantTags: presentation.participantTags,
             timestamp: presentation.timestamp,
             isOutgoing: presentation.isOutgoing,
-            payTitle: presentation.canPay ? presentation.payTitle : nil
+            payTitle: presentation.canPay ? presentation.payTitle : nil,
+            payAction: presentation.canPay ? payAction : nil
         )
     }
 
@@ -170,7 +210,8 @@ struct MoneyChatBubble: View {
                 timestamp: timestamp,
                 isOutgoing: isOutgoing,
                 colors: bubbleColors,
-                payTitle: payTitle
+                payTitle: payTitle,
+                payAction: payAction
             )
             .frame(
                 maxWidth: MoneyChatBubbleSupport.bubbleMaxWidth(

@@ -15,6 +15,13 @@ struct HomeView: View {
     @State private var showDebugQuickPaySheet = false
     @State private var hasLoadedHomeContent = false
     @State private var showContacts = false
+    @State private var showNewDebtPicker = false
+    // The picker and the form are two sheets: the second is armed on the first
+    // one's dismissal, because presenting a sheet from a sheet that is still
+    // animating out silently drops the presentation.
+    @State private var pendingNewDebtTarget: HomeNewDebtTarget?
+    @State private var newDebtTarget: HomeNewDebtTarget?
+    @State private var opensContactsAfterNewDebtPicker = false
 
     private let shouldAutoLoadData: Bool
     private let debugSeed: DebugSeed?
@@ -54,6 +61,16 @@ struct HomeView: View {
 
     private var frequentContactItems: [HomeContactSummary] {
         Array(pairsViewModel.pairs.prefix(10)).map { pair in
+            HomeContactSummary(
+                pairId: pair.id,
+                displayName: pairDisplayName(pair)
+            )
+        }
+    }
+
+    /// The create flow may pick any partner, not just the ten shown on the strip.
+    private var allContactItems: [HomeContactSummary] {
+        pairsViewModel.pairs.map { pair in
             HomeContactSummary(
                 pairId: pair.id,
                 displayName: pairDisplayName(pair)
@@ -136,7 +153,8 @@ struct HomeView: View {
                         isLoading: viewModel.isLoadingActivity,
                         errorMessage: viewModel.activityErrorMessage,
                         onPayNow: presentQuickPay,
-                        onRetry: retryActivityLoad
+                        onRetry: retryActivityLoad,
+                        onCreateDebt: presentNewDebtPicker
                     )
                 }
                 .appScreenGutter(top: true)
@@ -165,6 +183,18 @@ struct HomeView: View {
                         }
                     )
                     .opacity(appState.isLaunchHeroActive ? 0 : 1)
+            }
+
+            // Recording a debt is the app's core job; before this it existed only
+            // inside a chat's "Add" menu, four taps from the screen the user lands on.
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button(action: presentNewDebtPicker) {
+                    Image(systemName: "plus")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(AppColors.primary)
+                        .appMinimumHitTarget(AppIconSize.medium)
+                }
+                .accessibilityLabel("new_debt_title".localized)
             }
         }
         // "Start chat" from the empty Direct-chats section, same destination the
@@ -195,7 +225,59 @@ struct HomeView: View {
                 defaultSourceCurrencyCode: request.defaultSourceCurrencyCode
             )
         }
+        .sheet(isPresented: $showNewDebtPicker, onDismiss: handleNewDebtPickerDismiss) {
+            HomeNewDebtCounterpartyPicker(
+                contacts: allContactItems,
+                isLoading: pairsViewModel.isLoading,
+                errorMessage: pairsViewModel.errorMessage,
+                onRetry: retryPairsLoad,
+                onSelect: { contact in
+                    pendingNewDebtTarget = HomeNewDebtTarget(
+                        pairId: contact.pairId,
+                        displayName: contact.displayName
+                    )
+                    showNewDebtPicker = false
+                },
+                onStartChat: {
+                    opensContactsAfterNewDebtPicker = true
+                    showNewDebtPicker = false
+                }
+            )
+        }
+        .sheet(item: $newDebtTarget, onDismiss: handleNewDebtDismiss) { target in
+            HomeNewDebtSheet(
+                pairId: target.pairId,
+                counterpartyName: target.displayName
+            )
+        }
         .sheet(isPresented: $showDebugQuickPaySheet, content: debugQuickPaySheet)
+    }
+
+    private func presentNewDebtPicker() {
+        // A cold Home may not have the partner list yet; the picker must not open
+        // on an empty roster the user actually has.
+        if pairsViewModel.pairs.isEmpty, !pairsViewModel.isLoading {
+            retryPairsLoad()
+        }
+        showNewDebtPicker = true
+    }
+
+    private func handleNewDebtPickerDismiss() {
+        if let target = pendingNewDebtTarget {
+            pendingNewDebtTarget = nil
+            newDebtTarget = target
+        } else if opensContactsAfterNewDebtPicker {
+            opensContactsAfterNewDebtPicker = false
+            showContacts = true
+        }
+    }
+
+    private func handleNewDebtDismiss() {
+        retryPairsLoad()
+        Task {
+            appState.fetchMe(force: true)
+            await viewModel.fetchRecentObligations(limit: 8, forceRefresh: true)
+        }
     }
 
     private func handleAppear() {

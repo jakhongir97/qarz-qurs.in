@@ -121,9 +121,17 @@ struct CreateGroupView: View {
                     }
                 }
             } label: {
-                HStack(spacing: 8) {
+                HStack(spacing: AppSpacing.small) {
                     if viewModel.isLoading {
+                        // Same pending grammar as Create Bundle, the sibling
+                        // form a user meets minutes later: the button keeps a
+                        // label instead of collapsing to an unlabelled slab
+                        // whose meaning depends on remembering what was there.
                         ProgressView()
+                        Text("status_creating".localized)
+                            .font(.headline.weight(.semibold))
+                            .multilineTextAlignment(.center)
+                            .lineLimit(2)
                     } else {
                         Text("button_create_group".localized)
                             .font(.headline.weight(.semibold))

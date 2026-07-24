@@ -97,6 +97,9 @@ struct PayFlowBottomActionBar: View {
     let stage: PayFlowStage
     let isLoading: Bool
     let isNothingToPayState: Bool
+    /// Why the form cannot continue yet, if it cannot. Grey buttons that never
+    /// say why read as broken.
+    var incompleteReason: String? = nil
     let onPreview: () -> Void
     let onExecute: () -> Void
     let onEditDetails: () -> Void
@@ -105,7 +108,8 @@ struct PayFlowBottomActionBar: View {
         PayFlowComponentSupport.bottomBarPresentation(
             stage: stage,
             isLoading: isLoading,
-            isNothingToPayState: isNothingToPayState
+            isNothingToPayState: isNothingToPayState,
+            incompleteReason: incompleteReason
         )
     }
 
@@ -113,12 +117,24 @@ struct PayFlowBottomActionBar: View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
         VStack(spacing: AppSpacing.xSmall) {
+            // Same anatomy as the create forms: the missing precondition sits
+            // with the button it is blocking, above it, never below the fold.
+            if let disabledReason = presentation.disabledReason {
+                Text(disabledReason)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(palette.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             primaryActionView
 
             if presentation.showsEditDetails {
                 editDetailsButton(palette: palette)
             }
         }
+        .animation(AppMotion.quick, value: presentation.disabledReason)
         .appScreenGutter()
         .padding(.top, AppSpacing.small)
         .padding(.bottom, AppSpacing.xSmall)
@@ -148,6 +164,9 @@ struct PayFlowBottomActionBar: View {
             }
             .buttonStyle(.appPrimary(isLoading: presentation.isLoading))
             .disabled(isDisabled)
+            // A disabled button is still reachable by VoiceOver, so the reason
+            // has to travel with it and not only with the caption above.
+            .accessibilityHint(presentation.disabledReason ?? "")
         case .execute(let title, let isDisabled, _):
             Button(action: onExecute) {
                 HStack(spacing: AppSpacing.small) {

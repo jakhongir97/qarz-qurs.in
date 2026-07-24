@@ -20,6 +20,10 @@ struct PayFlowBottomBarPresentation: Equatable {
     let showsEditDetails: Bool
     let primaryAction: PayFlowBottomPrimaryAction
     let isLoading: Bool
+    /// Why the primary action is grey, in one line, so the payer never has to
+    /// guess. `nil` whenever the button is live, whenever a spinner already
+    /// explains the wait, or whenever the reason is already stated on screen.
+    let disabledReason: String?
 }
 
 enum CashPaymentRequestUserAction: String, Identifiable, Equatable {
@@ -262,10 +266,15 @@ enum PayFlowComponentSupport {
         return rows
     }
 
+    /// `incompleteReason` is the form's own answer to "why can't I continue?".
+    /// Holding the button live and failing on tap trades a visible answer for
+    /// an error the payer has to scroll to, so the details stage greys out and
+    /// says the reason instead.
     static func bottomBarPresentation(
         stage: PayFlowStage,
         isLoading: Bool,
-        isNothingToPayState: Bool
+        isNothingToPayState: Bool,
+        incompleteReason: String? = nil
     ) -> PayFlowBottomBarPresentation {
         switch stage {
         case .details:
@@ -273,9 +282,10 @@ enum PayFlowComponentSupport {
                 showsEditDetails: false,
                 primaryAction: .review(
                     title: "button_review_payment".localized,
-                    isDisabled: isLoading
+                    isDisabled: isLoading || incompleteReason != nil
                 ),
-                isLoading: isLoading
+                isLoading: isLoading,
+                disabledReason: isLoading ? nil : incompleteReason
             )
         case .review:
             return PayFlowBottomBarPresentation(
@@ -287,8 +297,54 @@ enum PayFlowComponentSupport {
                     isDisabled: isLoading || isNothingToPayState,
                     isDimmed: isNothingToPayState
                 ),
-                isLoading: isLoading
+                isLoading: isLoading,
+                // The settled case already carries its own explanatory card
+                // directly above the bar; repeating the sentence here would
+                // just say it twice.
+                disabledReason: nil
             )
+        }
+    }
+
+    /// The details stage's answer to "why is the button grey?", derived from
+    /// the very rule the tap would have failed on so the two can never
+    /// disagree. Phrased as a precondition ("… to continue") rather than as
+    /// the tap-time error copy, matching every other create form in the app.
+    static func detailsIncompleteReason(
+        mode: PayMode,
+        amountText: String,
+        target: PayTarget?
+    ) -> String? {
+        switch PayFlowAmountSupport.requestAmount(
+            mode: mode,
+            amountText: amountText,
+            target: target
+        ) {
+        case .value:
+            return nil
+        case .invalid(let messageKey):
+            switch messageKey {
+            case "error_select_target":
+                return "form_reason_select_target".localized
+            default:
+                return "form_reason_enter_amount".localized
+            }
+        }
+    }
+
+    /// The reference figures behind the total. They live outside the hero card
+    /// so the review sheet has a step between the card and the pinned action
+    /// instead of a half-screen of empty background.
+    static func reviewDetailRows(preview: PayPreviewResult) -> [PayFlowLabelValueRow] {
+        previewPresentation(preview: preview).summaryRows.filter { row in
+            switch row.id {
+            case "left":
+                return preview.amountLeft != 0
+            case "fx_rate":
+                return true
+            default:
+                return false
+            }
         }
     }
 

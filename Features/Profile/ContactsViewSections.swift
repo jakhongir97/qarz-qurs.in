@@ -161,6 +161,10 @@ struct ContactsFriendsSection: View {
                 )
             }
             .disabled(creatingPairContactId != nil)
+            // The row is the single target and the bubble is decoration, so the
+            // whole row announces one destination instead of two.
+            .accessibilityElement(children: .combine)
+            .accessibilityHint("chat_open_hint".localized)
 
             if let actionError, !actionError.isEmpty, actionErrorContactId == contact.id {
                 AppErrorBanner(message: actionError)
@@ -279,25 +283,72 @@ struct InviteContactSheetView: View {
     let onSubmit: () async -> Void
     @FocusState private var isPhoneFocused: Bool
 
-    /// Entry is grouped as it is typed (+998 90 123 45 67) so the number the
-    /// user is checking digit by digit matches the contact rows behind the
-    /// sheet; the wire format is normalized at submit.
+    /// Entry is grouped as it is typed (90 123 45 67) so the number the user is
+    /// checking digit by digit matches the contact rows behind the sheet; the
+    /// wire format is normalized at submit.
     private var groupedPhone: Binding<String> {
         Binding(
-            get: { ContactPhoneNormalization.formattedWhileTyping(invitePhone) },
-            set: { invitePhone = ContactPhoneNormalization.formattedWhileTyping($0) }
+            get: { Self.localPhoneText(invitePhone) },
+            set: { invitePhone = Self.localPhoneText($0) }
         )
+    }
+
+    /// The +998 block is fixed chrome, so the field itself only ever holds the
+    /// nine local digits: pasting "+998 90 123 45 67" or "00998…" sheds the
+    /// country code instead of producing a doubled prefix.
+    private static func localPhoneText(_ rawInput: String) -> String {
+        var digits = ""
+        for scalar in rawInput.unicodeScalars where (48...57).contains(scalar.value) {
+            digits.append(Character(String(scalar)))
+        }
+
+        if digits.hasPrefix("00998") {
+            digits = String(digits.dropFirst(5))
+        } else if digits.hasPrefix("998"), digits.count > 9 {
+            digits = String(digits.dropFirst(3))
+        } else if digits.hasPrefix("0"), digits.count > 9 {
+            digits = String(digits.dropFirst())
+        }
+
+        return ContactPhoneNormalization.formattedWhileTyping(String(digits.prefix(9)))
+    }
+
+    /// The CTA answers the same rule the sync payload does, so an incomplete
+    /// number is refused by the disabled button rather than by a generic
+    /// "invite failed" from the server.
+    private var isPhoneComplete: Bool {
+        ContactPhoneNormalization.normalize(invitePhone) != nil
     }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("placeholder_phone".localized, text: groupedPhone)
-                        .keyboardType(.phonePad)
-                        .focused($isPhoneFocused)
+                    // The same fixed region block sign-in uses: a labelled
+                    // column with no chevron, because there is no country
+                    // picker behind it — only Uzbek numbers can be invited.
+                    HStack(alignment: .center, spacing: AppSpacing.small) {
+                        Text(verbatim: "+998")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(AppColors.textSecondary)
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .accessibilityHidden(true)
+
+                        TextField("placeholder_phone_local".localized, text: groupedPhone)
+                            .keyboardType(.phonePad)
+                            .textContentType(.telephoneNumber)
+                            .monospacedDigit()
+                            .focused($isPhoneFocused)
+                            .frame(minHeight: 44)
+                            .accessibilityLabel("label_phone_number".localized)
+                    }
                 } header: {
                     AppSectionHeader(title: "label_phone_number".localized, style: .eyebrow)
+                } footer: {
+                    // Saying how many digits are expected is cheaper than
+                    // letting the server answer it with a generic failure.
+                    Text("invite_phone_footer".localized)
                 }
                 .textCase(nil)
 
@@ -346,7 +397,7 @@ struct InviteContactSheetView: View {
                 SheetPrimaryActionButton(
                     title: "button_get_link".localized,
                     isSubmitting: isSubmitting,
-                    isDisabled: invitePhone.isEmpty,
+                    isDisabled: !isPhoneComplete,
                     action: { Task { await onSubmit() } }
                 )
             }
@@ -511,9 +562,16 @@ struct ContactSettingsRow: View {
             if isLoading {
                 ProgressView()
             } else {
-                Image(systemName: "message.fill")
-                    .font(.subheadline)
+                // One chat symbol app-wide: the same bubble pair the Chats tab
+                // and the money-conversation composer are branded with. The row
+                // itself is the only tap target, so the glyph is decorative and
+                // occupies a full comfort-size slot instead of reading as a
+                // second, undersized button with its own scope.
+                Image(systemName: "bubble.left.and.bubble.right.fill")
+                    .font(.body)
                     .foregroundStyle(AppColors.primary)
+                    .frame(width: AppIconSize.medium, height: AppIconSize.medium)
+                    .accessibilityHidden(true)
             }
         }
     }

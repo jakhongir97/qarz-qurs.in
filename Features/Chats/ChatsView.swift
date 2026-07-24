@@ -124,8 +124,14 @@ struct ChatsView: View {
                 .accessibilityLabel("new_chat_accessibility".localized)
             }
         }
-        .navigationDestination(isPresented: $showCreateGroup) {
-            CreateGroupView(viewModel: groupsViewModel)
+        // Every other "create X" in the app — expense, debt, bundle, borrow
+        // request — is a modal sheet with Cancel and discard protection. As a
+        // push, New group wore modal grammar (a Cancel where Back belongs) and
+        // let the edge-swipe throw a typed draft away without asking.
+        .sheet(isPresented: $showCreateGroup, onDismiss: handleCreateGroupDismiss) {
+            NavigationStack {
+                CreateGroupView(viewModel: groupsViewModel)
+            }
         }
         .navigationDestination(isPresented: $showContacts) {
             ContactsView()
@@ -185,6 +191,13 @@ struct ChatsView: View {
 
     private func handleContactsVisibilityChange(_ isActive: Bool) {
         guard !isActive else { return }
+        Task {
+            await refreshAllChats()
+        }
+    }
+
+    /// A group created in the sheet has to be in the list the sheet uncovers.
+    private func handleCreateGroupDismiss() {
         Task {
             await refreshAllChats()
         }

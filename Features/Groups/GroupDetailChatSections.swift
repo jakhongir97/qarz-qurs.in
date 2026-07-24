@@ -16,48 +16,75 @@ struct GroupDetailChatToolbarMenu: View {
     }
 
     var body: some View {
-        Menu {
+        HStack(spacing: AppSpacing.xSmall) {
+            // "Who am I dealing with" is one labelled tap here, exactly as it
+            // is in pair chat — not a discovery hidden inside an unnamed
+            // ellipsis that also holds Archive and Leave.
             NavigationLink(
                 destination: GroupDetailView(
                     groupId: groupId,
                     initialTitle: groupViewModel.group?.title
                 )
             ) {
-                Label("label_group_info".localized, systemImage: "person.3")
+                toolbarGlyph("person.3.fill")
             }
+            .accessibilityLabel("label_group_info".localized)
 
             // Archived groups are read-only server-side; offering mutating
-            // actions here would just fail after the tap.
+            // actions here would just fail after the tap, and with nothing
+            // left to offer the menu itself goes away.
             if !isArchived {
-                NavigationLink(destination: AddMembersView(groupId: groupId, groupViewModel: groupViewModel)) {
-                    Label("menu_add_members".localized, systemImage: "person.badge.plus")
-                }
+                Menu {
+                    Section {
+                        NavigationLink(
+                            destination: AddMembersView(groupId: groupId, groupViewModel: groupViewModel)
+                        ) {
+                            Label("menu_add_members".localized, systemImage: "person.badge.plus")
+                        }
+                    }
 
-                // The backend restricts archiving to the owner; showing the
-                // action to everyone just manufactures failing taps.
-                if isOwner {
-                    Button(action: onArchiveGroup) {
-                        Label("menu_archive_group".localized, systemImage: "archivebox")
-                    }
-                }
+                    // Actions that change who can reach this group sit in
+                    // their own block, so leaving is never the neighbour of
+                    // an everyday "Add members" tap.
+                    Section {
+                        // The backend restricts archiving to the owner;
+                        // showing the action to everyone just manufactures
+                        // failing taps.
+                        if isOwner {
+                            Button(action: onArchiveGroup) {
+                                Label("menu_archive_group".localized, systemImage: "archivebox")
+                            }
+                        }
 
-                if isOwner && hasOtherActiveMembers {
-                    // The server refuses an owner's leave while other active
-                    // members exist — explain the rule instead of no-op'ing.
-                    Button(action: onOwnerLeaveBlocked) {
-                        Label("menu_leave_group".localized, systemImage: "rectangle.portrait.and.arrow.right")
+                        if isOwner && hasOtherActiveMembers {
+                            // The server refuses an owner's leave while other
+                            // active members exist — explain the rule instead
+                            // of no-op'ing.
+                            Button(action: onOwnerLeaveBlocked) {
+                                Label("menu_leave_group".localized, systemImage: "rectangle.portrait.and.arrow.right")
+                            }
+                        } else {
+                            Button(role: .destructive, action: onLeaveGroup) {
+                                Label("menu_leave_group".localized, systemImage: "rectangle.portrait.and.arrow.right")
+                            }
+                        }
                     }
-                } else {
-                    Button(role: .destructive, action: onLeaveGroup) {
-                        Label("menu_leave_group".localized, systemImage: "rectangle.portrait.and.arrow.right")
-                    }
+                } label: {
+                    toolbarGlyph("ellipsis")
                 }
+                .accessibilityLabel("menu_group_options".localized)
             }
-        } label: {
-            Image(systemName: "ellipsis")
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(ChatPalette(colorScheme: colorScheme).textSecondary)
         }
+    }
+
+    /// Bar glyphs carry a full 44pt target of their own: two of them now share
+    /// the trailing slot.
+    private func toolbarGlyph(_ systemName: String) -> some View {
+        Image(systemName: systemName)
+            .font(.headline.weight(.semibold))
+            .foregroundStyle(ChatPalette(colorScheme: colorScheme).textSecondary)
+            .frame(width: AppIconSize.medium, height: AppIconSize.medium)
+            .contentShape(Rectangle())
     }
 }
 

@@ -65,10 +65,17 @@ private struct RootView: View {
     @State private var toolbarLogoFrame: CGRect? = nil
 
     init() {
+        // The launch-argument overrides exist only for the screenshot rig and UI
+        // tests, so they are compiled out of Release alongside the debug catalog
+        // they serve — the shipped build has no path that skips the launch overlay.
+#if DEBUG
         let arguments = ProcessInfo.processInfo.arguments
         let shouldSkipLaunch =
             arguments.contains("-skip-launch-animation") ||
             arguments.contains("-ui-state-debug")
+#else
+        let shouldSkipLaunch = false
+#endif
         _showLaunch = State(initialValue: !shouldSkipLaunch)
     }
 

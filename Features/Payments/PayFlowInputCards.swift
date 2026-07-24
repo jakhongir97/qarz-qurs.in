@@ -1,5 +1,40 @@
 import SwiftUI
 
+/// This screen records a cash handover that the receiver still has to confirm;
+/// it does not send money. That has to be said where the payer starts typing,
+/// not discovered as a badge on the review card one tap before the commit.
+struct PayFlowChannelHint: View {
+    let colorScheme: ColorScheme
+
+    var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        HStack(alignment: .top, spacing: AppSpacing.small) {
+            Image(systemName: "banknote")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(palette.textSecondary)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2) {
+                // "Cash payment", not the bare "Cash" chip: this line is the
+                // first thing the payer reads, so it has to name the act.
+                Text("type_cash_payment".localized)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.primary)
+
+                Text("pay_cash_confirmation_desc".localized)
+                    .font(.caption)
+                    .foregroundStyle(palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// Quick-pay opens the sheet with the obligation pre-chosen; the payer still
 /// deserves to see who and what they are about to pay before typing a number.
 struct PayFlowFixedTargetContextCard: View {

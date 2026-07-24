@@ -30,7 +30,7 @@ struct ExpenseRow: View {
                 if let note = expense.note, !note.isEmpty {
                     Text(note)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppColors.textSecondary)
                 }
 
                 // A draft creates no obligations and nobody was asked to
@@ -38,7 +38,7 @@ struct ExpenseRow: View {
                 if expense.status == .draft {
                     Label("expense_row_draft_hint".localized, systemImage: "pencil")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppColors.textSecondary)
                 }
             }
 
@@ -53,11 +53,16 @@ struct ExpenseRow: View {
                 // Scanning a list is about what still needs doing, not how the
                 // amount was divided. Drafts already carry their own hint on
                 // the leading side, so they don't repeat it here.
+                //
+                // This caption carries real state at the smallest size on the
+                // card, so it uses the warm-gray ink token (~7:1 on the white
+                // surface) rather than the system `.secondary` label, which
+                // composites to roughly 3:1 and made it the weakest text here.
                 if expense.status != .draft {
                     Text(expense.status.title)
-                        .font(.caption)
+                        .font(.caption.weight(.medium))
                         .foregroundStyle(
-                            expense.status == .rejected ? AppColors.error : Color.secondary
+                            expense.status == .rejected ? AppColors.error : AppColors.textSecondary
                         )
                 }
             }

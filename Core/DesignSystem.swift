@@ -64,6 +64,11 @@ enum AppSpacing {
 
     /// The one top inset above a screen's first section.
     static let screenTop: CGFloat = 14
+
+    /// The one inner inset of a grouped-rows card — the gap between the card
+    /// edge and its row content. Screens used to pick 0/10/14/18 each, so the
+    /// same component read at four densities as the user moved between them.
+    static let cardInset: CGFloat = 14
 }
 
 /// The one motion vocabulary. Adjacent surfaces must move at the same speed,
@@ -262,11 +267,14 @@ struct AppColors {
         )
     }
 
-    // Black and warm off-white are the product tint. Color is reserved for
-    // genuine validation errors and destructive confirmation.
+    // Warm near-black and warm off-white are the product tint. Absolute #000 on
+    // the warm 0xF1F0ED page reads clinical beside it, and an absolute #FFF hero
+    // glares on OLED at night, so the inverse pair stays inside the same warm
+    // family as the surfaces. Color is reserved for genuine validation errors
+    // and destructive confirmation.
     static var primary: Color {
         dynamicColor(
-            light: .black,
+            light: uiColor(0x1A1714),
             dark: uiColor(0xF1F0ED)
         )
     }
@@ -276,12 +284,12 @@ struct AppColors {
     static var switchTint: Color {
         // Dark ON-state must not read as the system OFF gray; use the inverse
         // primary so an enabled switch is unambiguous in both modes.
-        dynamicColor(light: .black, dark: uiColor(0xD8D7D3))
+        dynamicColor(light: uiColor(0x1A1714), dark: uiColor(0xD8D7D3))
     }
 
     static var onPrimary: Color {
         dynamicColor(
-            light: .white,
+            light: uiColor(0xF7F6F3),
             dark: uiColor(0x151311)
         )
     }
@@ -359,6 +367,19 @@ struct AppColors {
         dynamicColor(light: uiColor(0xF1F0ED), dark: uiColor(0x1B1917))
     }
 
+    /// Avatar wells. `surfaceHighlight` sits only ~ΔL*4 off the card it lands
+    /// on, so in dark mode the circle vanished and the initials floated free.
+    /// The avatar is the leftmost anchor of every contact row, so it gets a
+    /// fill with a real step against both `surface` and `surfaceHighlight`.
+    static var avatarFill: Color {
+        dynamicColor(
+            light: uiColor(0xE4E2DB),
+            dark: uiColor(0x3E3A35),
+            lightHighContrast: uiColor(0xD5D3CA),
+            darkHighContrast: uiColor(0x4C4841)
+        )
+    }
+
     static var border: Color {
         dynamicColor(
             light: uiColor(0xDFDED9),
@@ -388,7 +409,6 @@ struct AppColors {
 struct AppAvatar: View {
     let name: String
     var size: CGFloat = AppIconSize.medium
-    @Environment(\.colorScheme) private var colorScheme
 
     static func initials(from name: String) -> String {
         let parts = name
@@ -401,7 +421,7 @@ struct AppAvatar: View {
 
     var body: some View {
         Circle()
-            .fill(ChatPalette(colorScheme: colorScheme).surfaceAlt)
+            .fill(AppColors.avatarFill)
             .frame(width: size, height: size)
             .overlay(
                 Text(Self.initials(from: name))
@@ -488,6 +508,37 @@ struct AppRowSeparator: View {
     }
 }
 
+/// The one grouped-rows card. Six screens hand-rolled this container with four
+/// different inner insets (0 / 10 / 14 / 18), so the same semantic element read
+/// at four densities and two corner sizes as the user moved between them. Rows
+/// go in unpadded — the card owns the inset — and `AppRowSeparator` divides
+/// them. Pass `inset: 0` only for rows that must bleed to the card edge (a
+/// full-width swipe target), and pad those rows themselves.
+struct AppListCard<Content: View>: View {
+    private let inset: CGFloat
+    private let cornerRadius: CGFloat
+    private let content: Content
+
+    init(
+        inset: CGFloat = AppSpacing.cardInset,
+        cornerRadius: CGFloat = AppRadius.medium,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.inset = inset
+        self.cornerRadius = cornerRadius
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            content
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(inset)
+        .chatCardStyle(cornerRadius: cornerRadius)
+    }
+}
+
 /// The one empty state: a tinted circle carrying the glyph, a title, an
 /// optional explanation and an optional single call to action. Solid tiles are
 /// reserved for actionable feature icons, never for "nothing here yet".
@@ -540,8 +591,10 @@ struct AppEmptyState: View {
     }
 }
 
-/// The one error surface: message plus an in-place Retry. Color stays on the
-/// icon only — the message reads in primary ink per the color-for-danger rule.
+/// The one error surface: message plus an in-place Retry. The container itself
+/// carries the error identity — a neutral card stacked under neutral rows scans
+/// as one more row. The message still reads in primary ink per the
+/// color-for-danger rule; the soft wash and tinted edge do the signalling.
 struct AppErrorBanner: View {
     let message: String
     var onRetry: (() -> Void)? = nil
@@ -574,8 +627,12 @@ struct AppErrorBanner: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(AppSpacing.medium)
-        .appSurface(cornerRadius: AppRadius.small, shadow: .none,
-                    fill: ChatPalette(colorScheme: colorScheme).surfaceAlt)
+        .appSurface(
+            cornerRadius: AppRadius.small,
+            shadow: .none,
+            fill: AppColors.errorSoft,
+            border: AppColors.error.opacity(colorScheme == .dark ? 0.42 : 0.26)
+        )
     }
 }
 
@@ -612,6 +669,7 @@ extension ToggleStyle where Self == AppSwitchToggleStyle {
 struct AppPrimaryButtonStyle: ButtonStyle {
     let isLoading: Bool
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         let usesActiveAppearance = isEnabled || isLoading
@@ -627,13 +685,41 @@ struct AppPrimaryButtonStyle: ButtonStyle {
             .frame(minHeight: 56)
             .background(background, in: shape)
             .contentShape(shape)
-            .opacity(configuration.isPressed ? 0.82 : 1)
+            .appPressFeedback(isPressed: configuration.isPressed, reduceMotion: reduceMotion)
     }
 }
 
 extension ButtonStyle where Self == AppPrimaryButtonStyle {
     static func appPrimary(isLoading: Bool = false) -> Self {
         AppPrimaryButtonStyle(isLoading: isLoading)
+    }
+}
+
+/// Press feedback for a CTA that paints its own fill (the 56pt chat composer
+/// actions). `.buttonStyle(.plain)` leaves only the system's faint dim, so an
+/// identical-looking near-black button answered differently depending on the
+/// screen it sat on. This carries the app's one press response and nothing else.
+struct AppPressButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .appPressFeedback(isPressed: configuration.isPressed, reduceMotion: reduceMotion)
+    }
+}
+
+extension ButtonStyle where Self == AppPressButtonStyle {
+    static var appPress: AppPressButtonStyle { .init() }
+}
+
+extension View {
+    /// The one press response: a 0.985 settle plus a small dim, animated with
+    /// `AppMotion.quick` so press and release do not snap between two frames.
+    /// Reduce Motion keeps the dim and drops the scale.
+    func appPressFeedback(isPressed: Bool, reduceMotion: Bool) -> some View {
+        scaleEffect(reduceMotion || !isPressed ? 1 : 0.985)
+            .opacity(isPressed ? 0.86 : 1)
+            .animation(reduceMotion ? nil : AppMotion.quick, value: isPressed)
     }
 }
 

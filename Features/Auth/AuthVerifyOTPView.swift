@@ -9,6 +9,7 @@ struct VerifyOTPView: View {
     @EnvironmentObject var appState: AppState
     @StateObject private var myIDSDKBridge = MyIDSDKBridge()
     @State private var isCompletingMyID = false
+    @State private var showsLaunchEscape = false
 
     private var isBusy: Bool {
         myIDSDKBridge.isRunning || isCompletingMyID || viewModel.isLoading
@@ -123,16 +124,55 @@ struct VerifyOTPView: View {
                 AuthErrorText(viewModel.errorMessage)
             }
         } bottom: { metrics in
-            AuthPrimaryButton(
-                title: primaryActionTitle,
-                // One indicator per process: the status card already spins.
-                // A second spinner in the pill reads as two things happening.
-                isLoading: false,
-                isEnabled: (viewModel.myIDSDKSession != nil || showsErrorState) && !isBusy,
-                metrics: metrics,
-                action: handlePrimaryAction
-            )
+            VStack(spacing: AppSpacing.small) {
+                AuthPrimaryButton(
+                    title: primaryActionTitle,
+                    // One indicator per process: the status card already spins.
+                    // A second spinner in the pill reads as two things happening.
+                    isLoading: false,
+                    isEnabled: (viewModel.myIDSDKSession != nil || showsErrorState) && !isBusy,
+                    metrics: metrics,
+                    action: handlePrimaryAction
+                )
+
+                if showsLaunchEscape {
+                    AuthSecondaryButton(
+                        title: "auth_myid_stop_waiting".localized,
+                        metrics: metrics,
+                        action: abandonMyIDLaunch
+                    )
+                    .transition(.opacity)
+                }
+            }
         }
+        .task(id: myIDSDKBridge.isRunning) { await armLaunchEscape() }
+    }
+
+    /// While the SDK is running it owns the screen, so every control here is
+    /// disabled — and if its sheet never actually presents, the step becomes a
+    /// dead end with no message and no way back. This escape lives in the
+    /// bottom bar, underneath the sheet whenever there is one, so it is only
+    /// reachable in exactly that stuck case.
+    private func armLaunchEscape() async {
+        guard myIDSDKBridge.isRunning else {
+            showsLaunchEscape = false
+            return
+        }
+        try? await Task.sleep(nanoseconds: 20_000_000_000)
+        guard !Task.isCancelled, myIDSDKBridge.isRunning else { return }
+        withAnimation(AppMotion.standard) { showsLaunchEscape = true }
+    }
+
+    private func abandonMyIDLaunch() {
+        showsLaunchEscape = false
+        // The pending callback is deliberately kept alive: if the sheet was in
+        // fact running and answers late, that real result must still land
+        // rather than be dropped on the floor.
+        myIDSDKBridge.abandonLaunch()
+        viewModel.setMyIDSDKError(
+            "auth_myid_open_failed".localized,
+            reason: "launch_escape_used"
+        )
     }
 
     private func handlePrimaryAction() {
@@ -259,6 +299,16 @@ private final class MyIDSDKBridge: NSObject, ObservableObject, MyIdClientDelegat
         }
 
         MyIdClient.start(withConfig: config, withDelegate: self)
+    }
+
+    /// Hands the screen back to the app without tearing down the pending
+    /// callback. `MyIdClient.start` reports nothing until the flow ends, so a
+    /// presentation that silently fails would otherwise pin the step in its
+    /// busy state forever.
+    @MainActor
+    func abandonLaunch() {
+        guard isRunning else { return }
+        isRunning = false
     }
 
     private static func sdkLocale(for language: LocalizationManager.Language) -> MyIdLocale {
@@ -396,6 +446,11 @@ private final class MyIDSDKBridge: ObservableObject {
             message: "auth_myid_not_linked".localized,
             reason: "sdk_not_linked"
         )))
+    }
+
+    @MainActor
+    func abandonLaunch() {
+        isRunning = false
     }
 }
 #endif

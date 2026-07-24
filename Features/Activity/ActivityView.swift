@@ -8,6 +8,7 @@ struct ActivityView: View {
     @State private var exportItem: ActivityExportShareItem?
     @State private var settledCashConfirmation: ActivitySettledCashConfirmation?
     @EnvironmentObject private var appState: AppState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let shouldAutoFetch: Bool
     private let debugCurrentUserId: Int?
 
@@ -93,7 +94,7 @@ struct ActivityView: View {
                             .task(id: settledCashConfirmation.id) {
                                 try? await Task.sleep(nanoseconds: 3_500_000_000)
                                 guard !Task.isCancelled else { return }
-                                withAnimation(AppMotion.standard) {
+                                withAnimation(reduceMotion ? nil : AppMotion.standard) {
                                     self.settledCashConfirmation = nil
                                 }
                             }
@@ -269,7 +270,7 @@ struct ActivityView: View {
                 // must resolve into a visible "settled", not into the row
                 // silently leaving the card.
                 if action == .confirm {
-                    withAnimation(AppMotion.standard) {
+                    withAnimation(reduceMotion ? nil : AppMotion.standard) {
                         settledCashConfirmation = ActivitySettledCashConfirmation(
                             id: request.id,
                             amountText: PayFlowComponentSupport.cashRequestAmountText(

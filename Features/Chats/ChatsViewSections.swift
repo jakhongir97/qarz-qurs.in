@@ -27,7 +27,7 @@ struct ChatsConversationSection: View {
             if isLoading && items.isEmpty {
                 ChatsLoadingRow(title: loadingTitle)
                     .padding(AppSpacing.large)
-                    .appSurface(cornerRadius: AppRadius.medium, shadow: .subtle)
+                    .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
             } else if items.isEmpty, hasLoadError {
                 // Never promise "no chats yet" beneath an error banner — a
                 // failed load is unknown state, and it must offer retry.
@@ -44,8 +44,12 @@ struct ChatsConversationSection: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(AppSpacing.large)
-                .appSurface(cornerRadius: AppRadius.medium, shadow: .subtle)
+                .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
             } else if items.isEmpty {
+                // Same empty-state vocabulary as Activity, Home and the money
+                // threads: tinted-circle glyph, centered title, capped subtitle.
+                // Chats keeps its two routes underneath because it is where the
+                // app's first conversation is actually born.
                 ChatsEmptyRow(
                     title: emptyTitle,
                     subtitle: emptySubtitle,
@@ -54,8 +58,7 @@ struct ChatsConversationSection: View {
                     action: emptyAction,
                     secondaryAction: emptySecondaryAction
                 )
-                .padding(AppSpacing.large)
-                .appSurface(cornerRadius: AppRadius.medium, shadow: .subtle)
+                .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
             } else {
                 LazyVStack(spacing: 0) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
@@ -120,7 +123,10 @@ private struct ChatsConversationRow: View {
                 }
                 .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 3) {
+            // Below AppSpacing.xSmall the scale is typographic, not layout:
+            // this directory uses 2 inside a text stack and 4 between adjacent
+            // labels, so no third in-between value can drift in.
+            VStack(alignment: .leading, spacing: 2) {
                 Text(item.title)
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(.primary)
@@ -153,7 +159,7 @@ private struct ChatsConversationRow: View {
         if item.timestampText != nil || item.amountText != nil || item.isUnsettled {
             VStack(alignment: .trailing, spacing: 4) {
                 if item.timestampText != nil || item.isUnsettled {
-                    HStack(spacing: 5) {
+                    HStack(spacing: 4) {
                         if let timestampText = item.timestampText {
                             Text(timestampText)
                                 .font(.footnote)
@@ -170,7 +176,7 @@ private struct ChatsConversationRow: View {
                 }
 
                 if let amountText = item.amountText {
-                    VStack(alignment: .trailing, spacing: 1) {
+                    VStack(alignment: .trailing, spacing: 2) {
                         Text(amountText)
                             .font(.body.weight(.semibold))
                             .monospacedDigit()
@@ -215,30 +221,30 @@ private struct ChatsEmptyRow: View {
     let secondaryAction: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.medium) {
-            VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
-                Text(title)
-                    .font(.headline)
-
-                Text(subtitle)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
+        VStack(spacing: 0) {
+            AppEmptyState(
+                systemImage: "bubble.left.and.bubble.right.fill",
+                title: title,
+                subtitle: subtitle
+            )
 
             // The copy offers two routes, so the card does too: the toolbar "+"
             // menu was previously the only way to reach group creation.
-            Button(buttonTitle, action: action)
-                .font(.headline)
-                .buttonStyle(.appPrimary())
+            VStack(spacing: AppSpacing.small) {
+                Button(buttonTitle, action: action)
+                    .font(.headline)
+                    .buttonStyle(.appPrimary())
 
-            Button(secondaryButtonTitle, action: secondaryAction)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(AppColors.primary)
-                .frame(maxWidth: .infinity)
-                .appMinimumHitTarget()
+                Button(secondaryButtonTitle, action: secondaryAction)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppColors.primary)
+                    .frame(maxWidth: .infinity)
+                    .appMinimumHitTarget()
+            }
+            .padding(.horizontal, AppSpacing.large)
+            .padding(.bottom, AppSpacing.large)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, AppSpacing.small)
+        .frame(maxWidth: .infinity)
     }
 }
 

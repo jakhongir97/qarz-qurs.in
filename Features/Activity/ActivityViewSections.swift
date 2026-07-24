@@ -269,17 +269,9 @@ struct ActivityContentSection: View {
         if isLoading, filteredSections.isEmpty {
             // Name what is loading: a generic "Loading…" in the slot the
             // ledger will occupy says nothing the spinner didn't.
-            HStack(spacing: AppSpacing.small) {
-                ProgressView()
-                    .tint(.primary)
-                Text("loading_obligations".localized)
-                    .font(.subheadline)
-                    .foregroundStyle(AppColors.textSecondary)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, AppSpacing.xLarge)
-            .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
-            .accessibilityElement(children: .combine)
+            ActivityLoadingRow()
+                .padding(.vertical, AppSpacing.xLarge)
+                .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
         } else if filteredSections.isEmpty, let loadErrorMessage {
             // A failed load is not an empty ledger; never claim "no activity"
             // while the failure is unresolved.
@@ -320,6 +312,31 @@ struct ActivityContentSection: View {
                 onItemVisible: onItemVisible
             )
         }
+    }
+}
+
+/// The one labeled loading row on this screen. The same wait used to render
+/// three ways here — a carded `.subheadline` row, an uncarded `.footnote` row
+/// and a generic "Loading…" inside the filter-gap card — so a single pause read
+/// as three different states. The container stays with the caller (card, list
+/// footer, gap card); the spinner, the copy and the voice do not change.
+private struct ActivityLoadingRow: View {
+    var title: String = "loading_obligations".localized
+
+    var body: some View {
+        HStack(spacing: AppSpacing.small) {
+            ProgressView()
+                .tint(.primary)
+
+            Text(title)
+                .font(.subheadline)
+                .foregroundStyle(AppColors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity)
+        // One spoken sentence: "Loading obligations", not a spinner and a
+        // label as two separate stops.
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -542,6 +559,7 @@ private struct ActivityFilterBar: View {
     @Binding var selectedFilter: ActivityFilter
     let summaryCounts: ActivitySummaryCounts
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: AppSpacing.xSmall) {
@@ -549,7 +567,11 @@ private struct ActivityFilterBar: View {
                 let isSelected = selectedFilter == filter
 
                 Button {
-                    withAnimation(AppMotion.standard) {
+                    // Switching filters re-lays out the whole ledger below.
+                    // That is exactly the large jump Reduce Motion exists to
+                    // suppress, so the setting decides here too — a calm
+                    // entrance followed by full motion inside is not a setting.
+                    withAnimation(reduceMotion ? nil : AppMotion.standard) {
                         selectedFilter = filter
                     }
                 } label: {
@@ -644,16 +666,8 @@ private struct ActivityListSection: View {
             }
 
             if isLoadingMore {
-                HStack(spacing: AppSpacing.small) {
-                    ProgressView()
-                        .tint(.primary)
-                    Text("loading_obligations".localized)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, AppSpacing.small)
-                .accessibilityElement(children: .combine)
+                ActivityLoadingRow()
+                    .padding(.vertical, AppSpacing.small)
             }
         }
     }
@@ -728,13 +742,10 @@ private struct ActivityFilteredGapCard: View {
                 .multilineTextAlignment(.center)
 
             if isLoadingMore {
-                HStack(spacing: AppSpacing.small) {
-                    ProgressView()
-                        .tint(.primary)
-                    Text("loading".localized)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
+                // The reader is waiting on the same ledger as everywhere else
+                // on this screen, so they hear the same sentence — a bare
+                // "Loading…" here made one wait sound like two different ones.
+                ActivityLoadingRow()
             } else if let onLoadMore {
                 Button(action: onLoadMore) {
                     Text("activity_load_more".localized)

@@ -82,6 +82,9 @@ struct MoneyChatBubbleCard: View {
     /// Set only on cards the user can settle. It is the card's one affordance:
     /// without it nothing said a money card was even tappable.
     var payTitle: String? = nil
+    /// When present the affordance settles in place; otherwise it stays a
+    /// label and the card as a whole leads to Pay.
+    var payAction: (() -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
@@ -124,7 +127,11 @@ struct MoneyChatBubbleCard: View {
             }
 
             if let payTitle {
-                MoneyChatBubblePayAffordance(title: payTitle, colors: colors)
+                MoneyChatBubblePayAffordance(
+                    title: payTitle,
+                    colors: colors,
+                    action: payAction
+                )
             }
 
             if !participantLayout.visibleTags.isEmpty {
@@ -170,14 +177,29 @@ struct MoneyChatBubbleCard: View {
     }
 }
 
-/// The inline settle affordance. It is a label, not a button — the whole card
-/// is the tap target — but it tells the user at a glance which cards are still
-/// owed and that opening one leads to Pay.
+/// The inline settle affordance. With an action it is the shortest path to Pay
+/// in the app — one tap, straight from the thread; without one it degrades to a
+/// label saying the card is still owed and that opening it leads to Pay.
 private struct MoneyChatBubblePayAffordance: View {
     let title: String
     let colors: MoneyChatBubbleColors
+    var action: (() -> Void)? = nil
 
+    @ViewBuilder
     var body: some View {
+        if let action {
+            Button(action: action) {
+                capsule(showsChevron: false)
+            }
+            .buttonStyle(MoneyChatBubblePayButtonStyle())
+            .accessibilityLabel(title)
+        } else {
+            capsule(showsChevron: true)
+                .accessibilityElement(children: .combine)
+        }
+    }
+
+    private func capsule(showsChevron: Bool) -> some View {
         HStack(spacing: AppSpacing.xSmall) {
             Image(systemName: "arrow.up.right")
                 .font(.caption.weight(.bold))
@@ -185,15 +207,27 @@ private struct MoneyChatBubblePayAffordance: View {
                 .font(.subheadline.weight(.semibold))
                 .lineLimit(1)
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right")
-                .font(.caption.weight(.semibold))
+            if showsChevron {
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+            }
         }
         .foregroundStyle(colors.contentPrimary)
         .padding(.horizontal, AppSpacing.medium)
         .padding(.vertical, AppSpacing.small)
         .frame(minHeight: AppIconSize.medium)
+        .contentShape(Capsule())
         .background(colors.palette.surfaceInset, in: Capsule())
-        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Quiet press feedback on the one control that sits inside a tappable card:
+/// without it the tap has no acknowledgement until the sheet arrives.
+private struct MoneyChatBubblePayButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .animation(AppMotion.quick, value: configuration.isPressed)
     }
 }
 
@@ -251,7 +285,7 @@ private struct MoneyChatBubbleStatusPill: View {
         }
         .foregroundStyle(colors.contentSecondary)
         .padding(.horizontal, AppSpacing.small)
-        .padding(.vertical, 3)
+        .padding(.vertical, 4)
         .overlay(
             Capsule()
                 .stroke(colors.palette.border, lineWidth: 1)

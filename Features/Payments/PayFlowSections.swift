@@ -21,6 +21,9 @@ struct PayFlowScreen: View {
     let reviewTargetTitle: String?
     let isNothingToPayState: Bool
     let visibleErrorMessage: String?
+    /// Why "Review payment" is grey right now, stated before the tap instead
+    /// of as an error the payer has to scroll to afterwards.
+    let incompleteReason: String?
     let debugSeed: PayFlowDebugSeed?
     let currentUserId: Int?
     let defaultPayCurrencyCode: String
@@ -92,6 +95,12 @@ struct PayFlowScreen: View {
                                     reviewTargetTitle: reviewTargetTitle,
                                     isNothingToPayState: isNothingToPayState,
                                     executionEyebrow: executionEyebrow,
+                                    // Once the payment has landed the result
+                                    // card states the same thing; saying it
+                                    // twice on one screen is noise.
+                                    showsCashHandoverNote: viewModel.execution == nil
+                                        && !isNothingToPayState,
+                                    counterpartyName: fixedTargetOption?.counterpartyName,
                                     allocationLabel: allocationLabel
                                 )
                                 .transition(.opacity)
@@ -166,6 +175,7 @@ struct PayFlowScreen: View {
                         stage: form.stage,
                         isLoading: viewModel.isLoading,
                         isNothingToPayState: isNothingToPayState,
+                        incompleteReason: incompleteReason,
                         onPreview: onPreview,
                         onExecute: onExecute,
                         onEditDetails: onEditDetails
@@ -383,6 +393,11 @@ private struct PayFlowDetailsStageContent: View {
 
     var body: some View {
         VStack(spacing: AppSpacing.large) {
+            // The flow records an offline handover — it never moves money.
+            // Saying so where the payer starts typing is what keeps the
+            // "Cash (offline)" badge at review from reading as a late catch.
+            PayFlowChannelHint(colorScheme: colorScheme)
+
             // Quick-pay flows arrive with the target pre-chosen; name who and
             // what is being paid before asking for a number.
             if fixedTarget != nil, let fixedTargetOption {
@@ -439,7 +454,13 @@ private struct PayFlowReviewStageContent: View {
     let reviewTargetTitle: String?
     let isNothingToPayState: Bool
     let executionEyebrow: String?
+    var showsCashHandoverNote = false
+    var counterpartyName: String? = nil
     let allocationLabel: (PayAllocation) -> String
+
+    private var detailRows: [PayFlowLabelValueRow] {
+        PayFlowComponentSupport.reviewDetailRows(preview: preview)
+    }
 
     var body: some View {
         VStack(spacing: AppSpacing.large) {
@@ -450,11 +471,27 @@ private struct PayFlowReviewStageContent: View {
                 // nav title that sits directly above the card.
                 reviewTitle: reviewTargetTitle ?? (mode == .all ? "pay_hero_title_all_items".localized : nil),
                 eyebrowTitle: executionEyebrow,
+                // The reference rows move out of the hero and down the sheet:
+                // the review stage is one short card, and burying its rate and
+                // remainder inside it leaves the rest of the screen an empty
+                // band between the card and the pinned action.
+                showsDetailRows: false,
                 allocationLabel: allocationLabel
             )
 
             if isNothingToPayState {
                 PayFlowNothingToPayCard(colorScheme: colorScheme)
+            }
+
+            if !detailRows.isEmpty {
+                PayFlowReviewDetailsCard(colorScheme: colorScheme, rows: detailRows)
+            }
+
+            if showsCashHandoverNote {
+                PayFlowCashHandoverNote(
+                    colorScheme: colorScheme,
+                    counterpartyName: counterpartyName
+                )
             }
         }
     }

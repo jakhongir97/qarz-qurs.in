@@ -110,6 +110,16 @@ struct CreatePairDebtView: View {
                                         .padding(4)
                                         .background(palette.surfaceAlt)
                                         .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
+
+                                        // "Collect Only" / "Repay Exact" are
+                                        // settlement jargon; the same plain
+                                        // reading the group form shows spells
+                                        // out what the choice costs.
+                                        Text(CreateDebtModeCopy.explanation(for: draft.mode))
+                                            .font(.footnote)
+                                            .foregroundStyle(palette.textSecondary)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                            .animation(AppMotion.standard, value: draft.mode)
                                     }
                                 }
                                 .padding(.top, AppSpacing.large)
@@ -122,18 +132,21 @@ struct CreatePairDebtView: View {
                         }
                         .padding(AppSpacing.xLarge)
                         .appSurface(cornerRadius: AppRadius.xLarge, shadow: .raised)
-
-                        if let error = viewModel.errorMessage, !error.isEmpty {
-                            AppErrorBanner(message: error)
-                        }
                     }
-                    .padding(.horizontal, AppSpacing.screenGutter)
-                    .padding(.top, AppSpacing.medium)
+                    .appScreenGutter(top: true)
                     .padding(.bottom, AppSpacing.xxLarge)
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: AppSpacing.xSmall) {
+                    // A failed submit has to be visible at the moment of the
+                    // tap, so the message sits with the button, not below a
+                    // scroll the keyboard is covering.
+                    if let error = viewModel.errorMessage, !error.isEmpty {
+                        AppErrorBanner(message: error)
+                            .padding(.bottom, AppSpacing.xSmall)
+                    }
+
                     // A disabled CTA must explain itself; a silently gray button
                     // reads as a broken form.
                     if let disabledReason, !viewModel.isLoading {
@@ -152,9 +165,11 @@ struct CreatePairDebtView: View {
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
                 }
-                .padding(.horizontal, AppSpacing.screenGutter)
+                .appScreenGutter()
                 .padding(.vertical, AppSpacing.small)
                 .background(AppColors.background)
+                .animation(AppMotion.standard, value: viewModel.errorMessage)
+                .animation(AppMotion.standard, value: disabledReason)
             }
             .navigationTitle("new_debt_title".localized)
             .navigationBarTitleDisplayMode(.inline)
@@ -176,7 +191,14 @@ struct CreatePairDebtView: View {
         .onChange(of: draft.currencyCode) { newValue in
             preferredPayCurrencyCode = MoneyCodec.normalizedCurrencyCode(newValue) ?? "DEFAULT"
         }
+        // A stale validation error must stop accusing a form the user has
+        // already corrected.
+        .onChange(of: draft.title) { _ in clearStaleError() }
+        .onChange(of: draft.amount) { _ in clearStaleError() }
         .onAppear {
+            // errorMessage is shared with the chat-scoped view model, so a
+            // failed list fetch must not greet a brand-new form.
+            viewModel.errorMessage = nil
             ensureValidCurrency()
         }
         .discardChangesDialog(isPresented: $showDiscardDialog) {
@@ -233,6 +255,9 @@ struct CreatePairDebtView: View {
                         .multilineTextAlignment(.center)
                         .lineLimit(2)
                 } else {
+                    // Same CTA anatomy as the sibling expense and group-debt
+                    // forms; a create button should not change shape per screen.
+                    Image(systemName: "checkmark.circle.fill")
                     Text("create_debt_button".localized)
                         .font(.headline.weight(.semibold))
                         .multilineTextAlignment(.center)
@@ -242,6 +267,11 @@ struct CreatePairDebtView: View {
         }
         .buttonStyle(.appPrimary(isLoading: viewModel.isLoading))
         .disabled(!isFormValid || viewModel.isLoading || createdDebtId != nil)
+    }
+
+    private func clearStaleError() {
+        guard viewModel.errorMessage != nil else { return }
+        viewModel.errorMessage = nil
     }
 
     private func submitDebt() async {
@@ -379,7 +409,10 @@ struct CreatePairDebtView: View {
                 .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
-                        .stroke(showCurrency ? AppColors.primary : palette.border, lineWidth: 0.75)
+                        .stroke(
+                            showCurrency ? AppColors.primary : palette.border,
+                            lineWidth: AppHairline.width(for: colorScheme)
+                        )
                 )
                 // The global tint equals this field's background on the inverse
                 // amount field; without an explicit override the caret vanishes.

@@ -71,7 +71,11 @@ struct CreateDebtAmountHero: View {
                             prompt: Text("0").foregroundColor(AppColors.onPrimary.opacity(0.62))
                         )
                         .focused(focusedField, equals: .amount)
-                        .accessibilityLabel(title)
+                        // The currency word beside the field is decorative for
+                        // VoiceOver, so the unit rides on the field's own name:
+                        // otherwise the typed digits are announced with no clue
+                        // which currency they are being recorded in.
+                        .accessibilityLabel("\(title), \(currencyUnit)")
                     } else {
                         Text(readOnlyValue)
                             .frame(maxWidth: .infinity, alignment: .leading)

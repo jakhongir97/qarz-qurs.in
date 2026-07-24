@@ -87,6 +87,35 @@ private struct PairChatDetailDestination: View {
     }
 }
 
+/// The quiet half of a CTA pair. It borrows `AppPrimaryButtonStyle`'s geometry
+/// — 56pt tall, `AppRadius.medium` continuous — so a secondary action reads as
+/// the same family of control instead of a shorter system capsule.
+private struct PairSecondaryButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.colorScheme) private var colorScheme
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous)
+        let foreground = isEnabled ? AppColors.textPrimary : AppColors.textSecondary
+
+        return configuration.label
+            .foregroundStyle(foreground)
+            .tint(foreground)
+            .padding(.horizontal, AppSpacing.medium)
+            .frame(maxWidth: .infinity)
+            .frame(minHeight: 56)
+            .background(
+                isEnabled ? AppColors.surfaceHighlight : AppColors.tertiaryBackground,
+                in: shape
+            )
+            .overlay(
+                shape.stroke(AppColors.border, lineWidth: AppHairline.width(for: colorScheme))
+            )
+            .contentShape(shape)
+            .opacity(configuration.isPressed ? 0.82 : 1)
+    }
+}
+
 /// Third sibling of the "Add" menu. It used to be a stock grouped `Form`, so
 /// the app's design language dropped away mid-flow; it now carries the same
 /// warm background, hero amount field, 34pt card and pinned CTA as the
@@ -417,23 +446,30 @@ private struct PairConsolidationSheet: View {
                 .padding(.bottom, 90)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                HStack(spacing: 12) {
+                // Creating a consolidation proposal is as consequential as any
+                // other create flow, so its CTA pair carries the same 56pt
+                // anatomy — not two default-size system controls.
+                HStack(spacing: AppSpacing.small) {
                     Button {
                         Task { await previewProposal() }
                     } label: {
                         Text("button_preview".localized)
-                            .frame(maxWidth: .infinity)
+                            .font(.headline.weight(.semibold))
+                            .lineLimit(2)
+                            .multilineTextAlignment(.center)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(PairSecondaryButtonStyle())
                     .disabled(viewModel.isLoading)
 
                     Button {
                         Task { await createProposal() }
                     } label: {
                         Text(viewModel.isLoading ? "status_working".localized : "button_create".localized)
-                            .frame(maxWidth: .infinity)
+                            .font(.headline.weight(.semibold))
+                            .lineLimit(2)
+                            .multilineTextAlignment(.center)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.appPrimary(isLoading: viewModel.isLoading))
                     .disabled(viewModel.isLoading || !canCreateReviewedProposal)
                 }
                 .padding(.horizontal, AppSpacing.screenGutter)

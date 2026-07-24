@@ -14,11 +14,14 @@ enum CurrencyDisplaySupport {
         return lhsCode.localizedCaseInsensitiveCompare(rhsCode) == .orderedAscending
     }
 
+    /// The home currency leads everywhere it appears. The app's hero balances
+    /// are denominated in soʻm, so a picker or a balance list that puts USD
+    /// first contradicts the surface the user just read.
     private static func rank(_ code: String) -> Int {
         switch code {
-        case "USD":
-            return 0
         case "UZS":
+            return 0
+        case "USD":
             return 1
         default:
             return 2

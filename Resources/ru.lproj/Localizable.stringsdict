@@ -1,0 +1,186 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>item_count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d позиция</string>
+			<key>few</key>
+			<string>%d позиции</string>
+			<key>many</key>
+			<string>%d позиций</string>
+			<key>other</key>
+			<string>%d позиции</string>
+		</dict>
+	</dict>
+	<key>open_items_count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d открытая позиция</string>
+			<key>few</key>
+			<string>%d открытые позиции</string>
+			<key>many</key>
+			<string>%d открытых позиций</string>
+			<key>other</key>
+			<string>%d открытой позиции</string>
+		</dict>
+	</dict>
+	<key>contacts_found_count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Найден %d контакт в Qarz Qurs</string>
+			<key>few</key>
+			<string>Найдено %d контакта в Qarz Qurs</string>
+			<key>many</key>
+			<string>Найдено %d контактов в Qarz Qurs</string>
+			<key>other</key>
+			<string>Найдено %d контакта в Qarz Qurs</string>
+		</dict>
+	</dict>
+	<key>expenses_count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d расход</string>
+			<key>few</key>
+			<string>%d расхода</string>
+			<key>many</key>
+			<string>%d расходов</string>
+			<key>other</key>
+			<string>%d расхода</string>
+		</dict>
+	</dict>
+	<key>open_debts_count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d открытый долг</string>
+			<key>few</key>
+			<string>%d открытых долга</string>
+			<key>many</key>
+			<string>%d открытых долгов</string>
+			<key>other</key>
+			<string>%d открытого долга</string>
+		</dict>
+	</dict>
+	<key>bundles_count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d набор</string>
+			<key>few</key>
+			<string>%d набора</string>
+			<key>many</key>
+			<string>%d наборов</string>
+			<key>other</key>
+			<string>%d набора</string>
+		</dict>
+	</dict>
+	<key>members_count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d участник</string>
+			<key>few</key>
+			<string>%d участника</string>
+			<key>many</key>
+			<string>%d участников</string>
+			<key>other</key>
+			<string>%d участника</string>
+		</dict>
+	</dict>
+	<key>members_in_group_count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d участник в группе</string>
+			<key>few</key>
+			<string>%d участника в группе</string>
+			<key>many</key>
+			<string>%d участников в группе</string>
+			<key>other</key>
+			<string>%d участника в группе</string>
+		</dict>
+	</dict>
+	<key>add_members_count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Добавить %d участника</string>
+			<key>few</key>
+			<string>Добавить %d участников</string>
+			<key>many</key>
+			<string>Добавить %d участников</string>
+			<key>other</key>
+			<string>Добавить %d участника</string>
+		</dict>
+	</dict>
+</dict>
+</plist>

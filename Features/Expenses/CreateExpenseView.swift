@@ -215,6 +215,11 @@ struct CreateExpenseView: View {
             }
             .navigationTitle("new_expense".localized)
             .navigationBarTitleDisplayMode(.inline)
+            // The amount field runs a .decimalPad, which carries no Return key,
+            // and the Done accessory is compiled out on the simulator — without
+            // this the keyboard has no dismissal path at all. Same gesture the
+            // debt form and the pay flow already answer to.
+            .scrollDismissesKeyboard(.interactively)
             .toolbar {
                 // One exit grammar for data-entry modals: a "Cancel" text
                 // button, the same control New Debt/Group/Bundle carry.

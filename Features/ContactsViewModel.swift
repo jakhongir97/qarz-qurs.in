@@ -106,9 +106,10 @@ class ContactsViewModel: ObservableObject {
 
             // The confirmation states the user's win, not the sync's bookkeeping.
             let newContactsCount = max(response.data.count - previousCount, 0)
-            let contactWord = newContactsCount == 1 ? "contact_singular".localized : "contact_plural".localized
             if newContactsCount > 0 {
-                syncStatusMessage = String(format: "sync_status_ready".localized, newContactsCount, contactWord)
+                // The plural rule lives in Localizable.stringsdict; injecting a
+                // separately-pluralized noun cannot agree in Russian.
+                syncStatusMessage = String(format: "contacts_found_count".localized, newContactsCount)
             } else {
                 syncStatusMessage = "sync_status_up_to_date".localized
             }

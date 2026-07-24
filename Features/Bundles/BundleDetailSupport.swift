@@ -1,5 +1,28 @@
 import Foundation
 
+/// Whether a bundle's expenses satisfy the server's finalize precondition.
+///
+/// The API finalizes a bundle whose expenses are finalized *or* partially
+/// accepted; gating on `.finalized` alone stranded the creator behind
+/// "finalize every expense first" for an expense that is already finalized and
+/// cannot be finalized again. Two surfaces ask this question — bundle detail
+/// and the chat bubble's Finalize affordance — so the rule lives in one place
+/// rather than being spelled out (and drifting) at each call site.
+enum BundleFinalizeRule {
+    static func isBundleReady(_ expense: Expense) -> Bool {
+        switch expense.status {
+        case .finalized, .partiallyAccepted:
+            return true
+        default:
+            return false
+        }
+    }
+
+    static func canFinalize(expenses: [Expense]) -> Bool {
+        !expenses.isEmpty && expenses.allSatisfy(isBundleReady)
+    }
+}
+
 enum BundleDetailAction: Equatable {
     case addExpenses
     case finalize
@@ -170,11 +193,7 @@ struct BundleDetailSnapshot {
                 )
             }
 
-            // The server finalizes a bundle whose expenses are finalized *or*
-            // partially accepted. Gating on .finalized alone stranded the
-            // creator behind "finalize every expense first" for an expense
-            // that is already finalized and cannot be finalized again.
-            if expenses.allSatisfy({ $0.status == .finalized || $0.status == .partiallyAccepted }) {
+            if BundleFinalizeRule.canFinalize(expenses: expenses) {
                 return (
                     BundleDetailNextStep(
                         subtitle: "bundle_step_finalize".localized,

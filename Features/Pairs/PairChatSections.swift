@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct PairChatToolbarProfileButton: View {
     let pair: Pair?
@@ -105,6 +106,9 @@ struct PairChatTimelineContent: View {
     let borrowRequests: [BorrowRequest]
     let latestConsolidationProposal: ConsolidationProposal?
     let currentUserId: Int?
+    /// The partner's display name. A thread has to be able to say who acted,
+    /// and the history payload only names people on the borrow-request rows.
+    var counterpartyName: String? = nil
     let expensesViewModel: ExpensesViewModel
     let debtsViewModel: DebtsViewModel
     @Binding var pendingTargetedPayRequest: MoneyChatTargetedPayRequest?
@@ -167,6 +171,7 @@ struct PairChatTimelineContent: View {
                             PairHistoryItemCard(
                                 item: item,
                                 currentUserId: currentUserId,
+                                counterpartyName: counterpartyName,
                                 isUpdatingCashRequest: isUpdatingCashRequest,
                                 onCashRequestAction: performCashRequestAction,
                                 onOpen: { onOpenHistoryItem(item) }
@@ -329,26 +334,62 @@ enum PairBorrowRequestAction: String, CaseIterable, Identifiable {
     }
 }
 
+/// Who a timeline row came from, relative to the reader. Expense and debt
+/// history rows carry no author on the wire, so they stay an unattributed
+/// shared record rather than being mislabelled as somebody's message.
+private enum PairHistorySender {
+    case you
+    case partner(String)
+    case shared
+
+    var isOutgoing: Bool {
+        if case .you = self { return true }
+        return false
+    }
+
+    var name: String? {
+        switch self {
+        case .you: return "you".localized
+        case .partner(let name): return name
+        case .shared: return nil
+        }
+    }
+}
+
 private struct PairHistoryItemCard: View {
     let item: PairHistoryItem
     let currentUserId: Int?
+    var counterpartyName: String? = nil
     let isUpdatingCashRequest: Bool
     let onCashRequestAction: (CashPaymentRequestUserAction, CashPaymentRequest) -> Void
     let onOpen: () -> Void
     @Environment(\.colorScheme) private var colorScheme
     @State private var pendingCashAction: CashPaymentRequestUserAction?
+    // The initials scale with the byline they sit beside; a frozen circle
+    // clips two characters at the first Dynamic Type step.
+    @ScaledMetric(relativeTo: .body) private var avatarDiameter: CGFloat = 28
 
     var body: some View {
-        Group {
-            if item.canOpenDetail {
-                Button(action: onOpen) {
+        // Same sender grammar as MoneyChatBubble: a face on the side that is
+        // not you, the card pinned to its author's edge, a name in the byline.
+        HStack(alignment: .bottom, spacing: AppSpacing.small) {
+            if case .partner(let name) = sender {
+                AppAvatar(name: name, size: avatarDiameter)
+            }
+
+            Group {
+                if item.canOpenDetail {
+                    Button(action: onOpen) {
+                        content
+                    }
+                    .buttonStyle(.plain)
+                } else {
                     content
                 }
-                .buttonStyle(.plain)
-            } else {
-                content
             }
+            .frame(maxWidth: cardMaxWidth, alignment: .leading)
         }
+        .frame(maxWidth: .infinity, alignment: sender.isOutgoing ? .trailing : .leading)
         .confirmationDialog(
             pendingCashAction?.confirmationTitle ?? "",
             isPresented: cashActionConfirmationPresented,
@@ -379,22 +420,15 @@ private struct PairHistoryItemCard: View {
                 .clipShape(Circle())
 
             VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 6) {
-                    Text(typeTitle)
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(toneColor)
-                        .textCase(.uppercase)
-
-                    if let eventLabel {
-                        Text(eventLabel)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(palette.textSecondary)
-                    }
-                }
+                Text(typeTitle)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(toneColor)
+                    .textCase(.uppercase)
 
                 Text(item.title.isEmpty ? fallbackTitle : item.title)
                     .font(.system(.subheadline, design: .rounded, weight: .bold))
                     .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 // In a debt chat, who owes whom is the single most important
                 // fact on every card; state it in words where the data exists.
@@ -424,15 +458,26 @@ private struct PairHistoryItemCard: View {
                     }
                     .padding(.top, 4)
                 }
+
+                // Byline last, the way a chat message is read: who, then when.
+                if let bylineText {
+                    Text(bylineText)
+                        .font(.caption)
+                        .foregroundStyle(palette.textSecondary)
+                }
             }
 
-            Spacer(minLength: 8)
+            Spacer(minLength: AppSpacing.xSmall)
 
             VStack(alignment: .trailing, spacing: 6) {
                 if let amount = item.amount {
+                    // An attributed card is bubble-width, so the sum yields a
+                    // little rather than starving the title column.
                     Text(amountSignPrefix + MoneyCodec.currencyString(fromMinorUnits: amount, code: item.currencyCode ?? "UZS"))
                         .font(.system(.footnote, design: .rounded, weight: .bold))
                         .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                 }
 
                 if item.canOpenDetail {
@@ -463,6 +508,56 @@ private struct PairHistoryItemCard: View {
             }
             .buttonStyle(.plain)
             .disabled(isUpdatingCashRequest)
+        }
+    }
+
+    /// A borrow request is the borrower's ask and a cash request is opened by
+    /// the payer, so those rows have a real author. Expense/debt/consolidation
+    /// rows do not, and stay full-width shared records instead of guessing.
+    private var sender: PairHistorySender {
+        guard let currentUserId else { return .shared }
+
+        if let request = item.borrowRequest {
+            guard let borrowerId = request.borrower?.id else { return .shared }
+            if borrowerId == currentUserId {
+                return .you
+            }
+            return .partner(
+                MoneyChatFormatSupport.cleanedName(request.borrower?.fullName)
+                    ?? counterpartyDisplayName
+            )
+        }
+
+        if let cash = item.cashPaymentRequest {
+            guard let payerId = cash.payerId else { return .shared }
+            return payerId == currentUserId ? .you : .partner(counterpartyDisplayName)
+        }
+
+        return .shared
+    }
+
+    private var counterpartyDisplayName: String {
+        MoneyChatFormatSupport.cleanedName(counterpartyName) ?? "user_default_name".localized
+    }
+
+    /// A person-authored card reads "Aziza • Today"; a shared ledger row keeps
+    /// the bare timestamp it always had.
+    private var bylineText: String? {
+        let parts = [sender.name, eventLabel].compactMap { $0 }
+        guard !parts.isEmpty else { return nil }
+        return parts.joined(separator: " • ")
+    }
+
+    /// Attributed cards are pinned to their author's edge, so they have to stop
+    /// short of the opposite one; a shared record still spans the column.
+    private var cardMaxWidth: CGFloat {
+        switch sender {
+        case .shared:
+            return .infinity
+        case .you, .partner:
+            return MoneyChatBubbleSupport.bubbleMaxWidth(
+                screenWidth: UIScreen.main.bounds.width
+            )
         }
     }
 
@@ -927,16 +1022,77 @@ private struct PairConsolidationProposalCard: View {
                 .tint(AppColors.primary)
             }
 
-            HStack(spacing: 10) {
-                Button("button_reject".localized, role: .destructive, action: onReject)
-                    .buttonStyle(.bordered)
-                Button("button_accept".localized, action: onAccept)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(checkboxLabel != nil && !hasAcceptedTerms)
+            // Accepting a consolidation rewrites every debt in the thread; it
+            // gets the same >=44pt capsule pair as its sibling borrow card,
+            // not a ~34pt system control.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: AppSpacing.small) {
+                    decisionButtons(expand: false)
+                }
+
+                VStack(spacing: AppSpacing.small) {
+                    decisionButtons(expand: true)
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(14)
         .chatCardStyle(cornerRadius: AppRadius.small)
+    }
+
+    private var isAcceptEnabled: Bool {
+        checkboxLabel == nil || hasAcceptedTerms
+    }
+
+    @ViewBuilder
+    private func decisionButtons(expand: Bool) -> some View {
+        decisionButton(
+            title: "button_reject".localized,
+            isPrimary: false,
+            isEnabled: true,
+            expand: expand,
+            action: onReject
+        )
+
+        decisionButton(
+            title: "button_accept".localized,
+            isPrimary: true,
+            isEnabled: isAcceptEnabled,
+            expand: expand,
+            action: onAccept
+        )
+    }
+
+    private func decisionButton(
+        title: String,
+        isPrimary: Bool,
+        isEnabled: Bool,
+        expand: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        // .plain keeps the capsule, so the disabled appearance has to be spelled
+        // out here rather than inherited from a system style.
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.bold())
+                .multilineTextAlignment(.center)
+                .foregroundStyle(foreground(isPrimary: isPrimary, isEnabled: isEnabled))
+                .frame(maxWidth: expand ? .infinity : nil)
+                .frame(minHeight: 44)
+                .padding(.horizontal, AppSpacing.large)
+                .background(background(isPrimary: isPrimary, isEnabled: isEnabled))
+                .clipShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+    }
+
+    private func foreground(isPrimary: Bool, isEnabled: Bool) -> Color {
+        guard isEnabled else { return AppColors.textSecondary }
+        return isPrimary ? AppColors.onPrimary : AppColors.textPrimary
+    }
+
+    private func background(isPrimary: Bool, isEnabled: Bool) -> Color {
+        guard isEnabled else { return AppColors.tertiaryBackground }
+        return isPrimary ? AppColors.primary : AppColors.secondaryBackground
     }
 }

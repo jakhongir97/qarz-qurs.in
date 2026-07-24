@@ -35,6 +35,18 @@ struct PayFlowView: View {
         )
     }
 
+    /// What the details stage is still missing, if anything — the same rule
+    /// `operationInput()` would have failed on, said out loud while the button
+    /// is grey instead of after a tap that appears to do nothing.
+    private var reviewIncompleteReason: String? {
+        guard form.stage == .details else { return nil }
+        return PayFlowComponentSupport.detailsIncompleteReason(
+            mode: form.mode,
+            amountText: form.amountText,
+            target: resolvedTarget()
+        )
+    }
+
     private var currencyOptions: [String] {
         PayFlowCurrencySupport.currencyOptions(
             from: supportedCurrencyCodesStorage,
@@ -77,6 +89,7 @@ struct PayFlowView: View {
                 reviewTargetTitle: reviewTargetTitle,
                 isNothingToPayState: isNothingToPayState,
                 visibleErrorMessage: visibleErrorMessage,
+                incompleteReason: reviewIncompleteReason,
                 debugSeed: debugSeed,
                 currentUserId: appState.currentUser?.id,
                 defaultPayCurrencyCode: resolvedDefaultPayCurrencyCode,

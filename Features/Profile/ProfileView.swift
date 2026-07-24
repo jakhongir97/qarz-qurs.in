@@ -54,6 +54,10 @@ struct ProfileView: View {
                 VStack(alignment: .leading, spacing: AppSpacing.xxLarge) {
                     ProfileAccountSection(presentation: accountPresentation)
 
+                    ProfileContactsSection()
+                        .padding(.horizontal, AppSpacing.large)
+                        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+
                     VStack(alignment: .leading, spacing: AppSpacing.medium) {
                         AppSectionHeader(title: "section_preferences".localized)
 

@@ -51,6 +51,24 @@ struct CreateExpenseDraftField: View {
                             isAmount: showCurrency
                         )
                     )
+                    // A caption above a field is not a name VoiceOver reads,
+                    // and the "0" placeholder would otherwise become the label.
+                    .accessibilityLabel(title)
+                    // Six- and seven-digit soʻm sums are unreadable ungrouped,
+                    // and the total under this field is already grouped. Group
+                    // while typing, exactly as the pay and debt flows do; the
+                    // money parser strips spaces, so the value round-trips.
+                    .onChange(of: text) { newValue in
+                        guard showCurrency else { return }
+                        let grouped = PayFlowAmountFormatting.grouped(newValue)
+                        if grouped != newValue {
+                            text = grouped
+                        }
+                    }
+                    .onAppear {
+                        guard showCurrency else { return }
+                        text = PayFlowAmountFormatting.grouped(text)
+                    }
             }
         }
     }

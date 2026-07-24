@@ -150,6 +150,15 @@ struct HomeContactSummary: Identifiable {
     var id: Int { pairId }
 }
 
+/// The counterparty chosen for a debt started from Home. A debt always has two
+/// sides, so the create flow resolves the person before it opens the form.
+struct HomeNewDebtTarget: Identifiable, Equatable {
+    let pairId: Int
+    let displayName: String
+
+    var id: Int { pairId }
+}
+
 struct HomeRecentActivityEntry: Identifiable {
     let obligation: Obligation
     let item: MeBalanceItem?

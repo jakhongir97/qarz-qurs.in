@@ -225,6 +225,7 @@ struct HomeRecentActivitiesSection: View {
     let errorMessage: String?
     let onPayNow: (HomeQuickPayRequest) -> Void
     var onRetry: (() -> Void)? = nil
+    var onCreateDebt: (() -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
@@ -247,10 +248,15 @@ struct HomeRecentActivitiesSection: View {
             } else if let errorMessage, items.isEmpty {
                 AppErrorBanner(message: errorMessage, onRetry: onRetry)
             } else if items.isEmpty {
+                // An empty ledger is exactly where the app's core job must be
+                // offered: copy promising content "as you use Qarz-Qurs" with no
+                // way to use it is what made the first launch a dead end.
                 AppEmptyState(
                     systemImage: "clock",
                     title: "no_activity".localized,
-                    subtitle: "no_activity_desc".localized
+                    subtitle: "no_activity_desc".localized,
+                    actionTitle: onCreateDebt == nil ? nil : "home_record_first_debt".localized,
+                    action: onCreateDebt
                 )
                 .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
             } else {
@@ -295,6 +301,135 @@ struct HomeRecentActivitiesSection: View {
         } else {
             row
         }
+    }
+}
+
+/// Recording a debt is the app's core job, so Home offers it directly instead of
+/// hiding it four taps deep behind Chats → a pair → an "Add" menu. A debt has two
+/// sides, so this sheet resolves the counterparty first — and hands anyone with no
+/// contacts yet the same "start chat" step the Chats tab uses.
+struct HomeNewDebtCounterpartyPicker: View {
+    let contacts: [HomeContactSummary]
+    let isLoading: Bool
+    let errorMessage: String?
+    var onRetry: (() -> Void)? = nil
+    let onSelect: (HomeContactSummary) -> Void
+    let onStartChat: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                ChatBackground()
+
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: AppSpacing.medium) {
+                        Text("home_new_debt_pick_person".localized)
+                            .font(.subheadline)
+                            .foregroundStyle(AppColors.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+
+                        content
+                    }
+                    .appScreenGutter(top: true)
+                    .padding(.bottom, AppSpacing.xxLarge)
+                }
+            }
+            .navigationTitle("new_debt_title".localized)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("cancel".localized) { dismiss() }
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if isLoading && contacts.isEmpty {
+            HomeSectionLoadingRow(title: "loading_direct_chats".localized)
+        } else if let errorMessage, contacts.isEmpty {
+            AppErrorBanner(message: errorMessage, onRetry: onRetry)
+        } else if contacts.isEmpty {
+            AppEmptyState(
+                systemImage: "person.crop.circle.badge.plus",
+                title: "no_direct_chats".localized,
+                subtitle: "home_new_debt_no_contacts_desc".localized,
+                actionTitle: "start_chat_button".localized,
+                action: onStartChat
+            )
+            .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+        } else {
+            LazyVStack(spacing: 0) {
+                ForEach(Array(contacts.enumerated()), id: \.element.id) { index, contact in
+                    Button {
+                        onSelect(contact)
+                    } label: {
+                        counterpartyRow(name: contact.displayName)
+                    }
+                    .buttonStyle(HomeRowLinkButtonStyle())
+
+                    if index < contacts.count - 1 {
+                        AppRowSeparator(
+                            leadingInset: AppRowSeparator.textColumnInset(
+                                glyphSize: AppIconSize.medium
+                            )
+                        )
+                    }
+                }
+            }
+            .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+
+            Button(action: onStartChat) {
+                Label(
+                    "home_new_debt_other_person".localized,
+                    systemImage: "person.crop.circle.badge.plus"
+                )
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(AppColors.primary)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func counterpartyRow(name: String) -> some View {
+        HStack(spacing: AppSpacing.medium) {
+            AppAvatar(name: name, size: AppIconSize.medium)
+
+            Text(name)
+                .font(.headline)
+                .foregroundStyle(.primary)
+                .multilineTextAlignment(.leading)
+                .lineLimit(2)
+
+            Spacer(minLength: AppSpacing.small)
+        }
+        .padding(AppSpacing.medium)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+}
+
+/// Owns the pair-scoped debts view model for the Home create flow, so the form's
+/// loading and failure state survive Home's re-renders instead of being rebuilt
+/// under the sheet.
+struct HomeNewDebtSheet: View {
+    @StateObject private var viewModel: DebtsViewModel
+    private let counterpartyName: String?
+
+    init(pairId: Int, counterpartyName: String?) {
+        _viewModel = StateObject(wrappedValue: DebtsViewModel(scope: .pair(pairId)))
+        self.counterpartyName = counterpartyName
+    }
+
+    var body: some View {
+        CreatePairDebtView(viewModel: viewModel, counterpartyName: counterpartyName)
     }
 }
 
