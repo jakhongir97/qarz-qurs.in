@@ -64,7 +64,9 @@ struct PairChatActionBar: View {
             ),
             MoneyChatTransactionAction(
                 id: "borrow-request",
-                title: "menu_borrow_request".localized,
+                // Task language, not finance jargon: "Borrow request" is
+                // indistinguishable from "New Debt" for a normal user.
+                title: "menu_borrow_request_plain".localized,
                 systemImage: "hand.raised.fill",
                 action: onBorrowRequest
             )
@@ -74,7 +76,7 @@ struct PairChatActionBar: View {
             actions.append(
                 MoneyChatTransactionAction(
                     id: "consolidate",
-                    title: "menu_consolidate".localized,
+                    title: "menu_consolidate_plain".localized,
                     systemImage: "square.stack.3d.down.right.fill",
                     action: onConsolidate
                 )
@@ -118,6 +120,7 @@ struct PairChatTimelineContent: View {
     let refreshOnSuccess: () async -> Void
     var loadErrorMessage: String? = nil
     var onRetry: (() -> Void)? = nil
+    var onBottomVisibilityChange: ((Bool) -> Void)? = nil
 
     @ViewBuilder
     var body: some View {
@@ -138,24 +141,26 @@ struct PairChatTimelineContent: View {
             }
         } else {
             LazyVStack(spacing: 14) {
-                if let latestConsolidationProposal {
-                    PairConsolidationProposalCard(
-                        proposal: latestConsolidationProposal,
-                        onAccept: { performConsolidationDecision(.accept, latestConsolidationProposal) },
-                        onReject: { performConsolidationDecision(.reject, latestConsolidationProposal) }
-                    )
-                }
-
-                if !borrowRequests.isEmpty {
-                    PairBorrowRequestsSection(
-                        requests: borrowRequests,
-                        currentUserId: currentUserId,
-                        performAction: performBorrowAction
-                    )
-                }
-
                 if !historyItems.isEmpty {
-                    ForEach(historyItems, id: \.stableId) { item in
+                    // The API returns history newest-first; a chat reads oldest
+                    // at the top and newest at the bottom, where the scaffold's
+                    // scroll-to-bottom lands. Older pages load from the TOP edge
+                    // so landing at the newest item never chains page loads.
+                    if isLoadingMoreHistory {
+                        ProgressView()
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                    }
+
+                    if let oldestHistoryItem = historyItems.last {
+                        Color.clear
+                            .frame(height: 1)
+                            .task(id: oldestHistoryItem.stableId) {
+                                await loadMoreHistoryIfNeeded(oldestHistoryItem.stableId)
+                            }
+                    }
+
+                    ForEach(historyItems.reversed(), id: \.stableId) { item in
                         if shouldRenderHistoryItem(item) {
                             PairHistoryItemCard(
                                 item: item,
@@ -165,20 +170,6 @@ struct PairChatTimelineContent: View {
                                 onOpen: { onOpenHistoryItem(item) }
                             )
                         }
-                    }
-
-                    if let lastHistoryItem = historyItems.last {
-                        Color.clear
-                            .frame(height: 1)
-                            .task(id: lastHistoryItem.stableId) {
-                                await loadMoreHistoryIfNeeded(lastHistoryItem.stableId)
-                            }
-                    }
-
-                    if isLoadingMoreHistory {
-                        ProgressView()
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 8)
                     }
                 } else {
                     ForEach(Array(chatItems.enumerated()), id: \.offset) { _, item in
@@ -220,6 +211,32 @@ struct PairChatTimelineContent: View {
                         }
                     }
                 }
+
+                // Pending decisions live at the newest end of the thread, where
+                // the user actually lands.
+                if !borrowRequests.isEmpty {
+                    PairBorrowRequestsSection(
+                        requests: borrowRequests,
+                        currentUserId: currentUserId,
+                        performAction: performBorrowAction
+                    )
+                }
+
+                if let latestConsolidationProposal {
+                    PairConsolidationProposalCard(
+                        proposal: latestConsolidationProposal,
+                        currentUserId: currentUserId,
+                        onAccept: { performConsolidationDecision(.accept, latestConsolidationProposal) },
+                        onReject: { performConsolidationDecision(.reject, latestConsolidationProposal) }
+                    )
+                }
+
+                // Bottom-proximity beacon: the parent only auto-scrolls on new
+                // items while the reader is already near the newest end.
+                Color.clear
+                    .frame(height: 1)
+                    .onAppear { onBottomVisibilityChange?(true) }
+                    .onDisappear { onBottomVisibilityChange?(false) }
             }
         }
     }
@@ -335,6 +352,14 @@ private struct PairHistoryItemCard: View {
                     .font(.system(.subheadline, design: .rounded, weight: .bold))
                     .foregroundStyle(.primary)
 
+                // In a debt chat, who owes whom is the single most important
+                // fact on every card; state it in words where the data exists.
+                if let directionText {
+                    Text(directionText)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.primary)
+                }
+
                 if let statusText {
                     Text(statusText)
                         .font(.caption.weight(.medium))
@@ -342,14 +367,15 @@ private struct PairHistoryItemCard: View {
                 }
 
                 if item.cashPaymentRequest != nil, !cashActions.isEmpty {
-                    HStack(spacing: 8) {
-                        ForEach(cashActions) { action in
-                            Button(action.title) {
-                                pendingCashAction = action
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .disabled(isUpdatingCashRequest)
+                    // Confirming cash is the app's trust-critical action; it
+                    // gets the same >=44pt capsule pair here as in Activity.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) {
+                            cashActionButtons(expand: false)
+                        }
+
+                        VStack(spacing: 8) {
+                            cashActionButtons(expand: true)
                         }
                     }
                     .padding(.top, 4)
@@ -360,7 +386,7 @@ private struct PairHistoryItemCard: View {
 
             VStack(alignment: .trailing, spacing: 6) {
                 if let amount = item.amount {
-                    Text(MoneyCodec.currencyString(fromMinorUnits: amount, code: item.currencyCode ?? "UZS"))
+                    Text(amountSignPrefix + MoneyCodec.currencyString(fromMinorUnits: amount, code: item.currencyCode ?? "UZS"))
                         .font(.system(.footnote, design: .rounded, weight: .bold))
                         .foregroundStyle(.primary)
                 }
@@ -374,6 +400,72 @@ private struct PairHistoryItemCard: View {
         }
         .padding(14)
         .chatCardStyle(cornerRadius: 18)
+    }
+
+    @ViewBuilder
+    private func cashActionButtons(expand: Bool) -> some View {
+        ForEach(cashActions) { action in
+            Button {
+                pendingCashAction = action
+            } label: {
+                Text(action.title)
+                    .font(.subheadline.bold())
+                    .foregroundStyle(action == .confirm ? AppColors.onPrimary : AppColors.textPrimary)
+                    .frame(maxWidth: expand ? .infinity : nil)
+                    .frame(minHeight: 44)
+                    .padding(.horizontal, AppSpacing.large)
+                    .background(action == .confirm ? AppColors.primary : AppColors.secondaryBackground)
+                    .clipShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(isUpdatingCashRequest)
+        }
+    }
+
+    // Direction relative to the current user, for the item types whose payload
+    // carries participants. Expense/debt history entries omit that data today.
+    private var directionText: String? {
+        guard let currentUserId else { return nil }
+
+        if let request = item.borrowRequest {
+            if request.borrower?.id == currentUserId {
+                let lender = request.lender?.fullName ?? "label_lender".localized
+                return String(format: "history_you_owe_person".localized, lender)
+            }
+            if request.lender?.id == currentUserId {
+                let borrower = request.borrower?.fullName ?? "label_borrower".localized
+                return String(format: "history_person_owes_you".localized, borrower)
+            }
+            return nil
+        }
+
+        if let cash = item.cashPaymentRequest {
+            if cash.payerId == currentUserId {
+                return "cash_direction_you_pay".localized
+            }
+            if cash.receiverId == currentUserId {
+                return "cash_direction_you_receive".localized
+            }
+        }
+
+        return nil
+    }
+
+    private var amountSignPrefix: String {
+        guard let currentUserId else { return "" }
+
+        if let request = item.borrowRequest {
+            if request.borrower?.id == currentUserId { return "-" }
+            if request.lender?.id == currentUserId { return "+" }
+            return ""
+        }
+
+        if let cash = item.cashPaymentRequest {
+            if cash.payerId == currentUserId { return "-" }
+            if cash.receiverId == currentUserId { return "+" }
+        }
+
+        return ""
     }
 
     private var typeTitle: String {
@@ -550,9 +642,10 @@ private struct PairBorrowRequestCard: View {
             }
 
             if let disbursement = request.latestDisbursement {
+                // The status word alone carries the meaning; the disbursement
+                // row ID is a database internal that reads as broken.
                 Text(String(
-                    format: "cash_attempt_status".localized,
-                    disbursement.id,
+                    format: "cash_attempt_status_plain".localized,
                     disbursementStatusTitle(disbursement.status)
                 ))
                     .font(.caption.weight(.semibold))
@@ -667,6 +760,7 @@ private struct PairBorrowRequestCard: View {
 
 private struct PairConsolidationProposalCard: View {
     let proposal: ConsolidationProposal
+    var currentUserId: Int? = nil
     let onAccept: () -> Void
     let onReject: () -> Void
     @Environment(\.colorScheme) private var colorScheme
@@ -688,7 +782,7 @@ private struct PairConsolidationProposalCard: View {
                         .font(.system(.subheadline, design: .rounded, weight: .bold))
                         .foregroundStyle(.primary)
                     Text(String(
-                        format: "consolidation_obligation_count".localized,
+                        format: "consolidation_debt_count_replaced".localized,
                         proposal.items?.count ?? 0
                     ))
                         .font(.caption.weight(.medium))
@@ -704,7 +798,7 @@ private struct PairConsolidationProposalCard: View {
                 }
             }
 
-            PairConsolidationTermsView(proposal: proposal)
+            PairConsolidationTermsView(proposal: proposal, currentUserId: currentUserId)
 
             HStack(spacing: 10) {
                 Button("button_reject".localized, role: .destructive, action: onReject)

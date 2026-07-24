@@ -116,26 +116,60 @@ struct PairUserInfoView: View {
         return netMinor
     }
 
+    // Minor units from different currencies must never be summed and shown
+    // under one currency symbol; with several currencies in play the view
+    // switches to per-currency rendering.
+    private var involvedCurrencyCodes: [String] {
+        var codes = Set<String>()
+        for (code, amount) in pair?.currentUserTakesByCurrency ?? [:] where amount != 0 {
+            codes.insert(code)
+        }
+        for (code, amount) in pair?.currentUserOwesByCurrency ?? [:] where amount != 0 {
+            codes.insert(code)
+        }
+        return codes.sorted { CurrencyDisplaySupport.codeSort($0, $1) }
+    }
+
+    private var isMultiCurrency: Bool {
+        involvedCurrencyCodes.count > 1
+    }
+
     private var netTone: MoneyChatContextTone {
+        if isMultiCurrency { return .neutral }
         if displayNetMinor > 0 { return .positive }
         if displayNetMinor < 0 { return .caution }
         return .neutral
     }
 
     private var netIcon: String {
+        if isMultiCurrency { return "arrow.left.arrow.right.circle.fill" }
         if displayNetMinor > 0 { return "arrow.down.right.circle.fill" }
         if displayNetMinor < 0 { return "arrow.up.right.circle.fill" }
         return "checkmark.seal.fill"
     }
 
     private var netTitle: String {
+        if isMultiCurrency { return "label_net_position".localized }
         if displayNetMinor > 0 { return "you_are_owed".localized.replacingOccurrences(of: "%@", with: "") }
         if displayNetMinor < 0 { return "you_need_to_pay".localized }
         return "you_are_settled".localized
     }
 
+    private var balanceValueText: String {
+        if isMultiCurrency,
+           let summary = MoneyChatBalanceSupport.byCurrencySummaryText(netByCurrency: netByCurrency) {
+            return summary
+        }
+        return displayNetMinor == 0 ? "settled".localized : formattedCurrency(abs(displayNetMinor))
+    }
+
     private func formattedCurrency(_ amount: Int) -> String {
-        MoneyCodec.currencyString(fromMinorUnits: amount, code: displayCurrencyCode ?? "UZS")
+        MoneyCodec.currencyString(
+            fromMinorUnits: amount,
+            code: involvedCurrencyCodes.count == 1
+                ? involvedCurrencyCodes[0]
+                : (displayCurrencyCode ?? "UZS")
+        )
     }
 
     var body: some View {
@@ -167,7 +201,7 @@ struct PairUserInfoView: View {
                         icon: netIcon,
                         title: netTitle,
                         subtitle: "direct_profile_balance_subtitle".localized,
-                        value: displayNetMinor == 0 ? "settled".localized : formattedCurrency(abs(displayNetMinor)),
+                        value: balanceValueText,
                         tone: netTone
                     )
 
@@ -194,23 +228,39 @@ struct PairUserInfoView: View {
                     .frame(maxWidth: .infinity)
                     .chatCardStyle(cornerRadius: 20)
 
+                    // Ordinary balances stay monochrome — red is reserved for
+                    // genuine failures; direction is carried by the labels and
+                    // suffixes, matching the Home rows.
                     VStack(spacing: 10) {
-                        PairInfoMetricRow(
-                            title: "label_you_owe".localized,
-                            value: formattedCurrency(owesMinor),
-                            color: AppColors.error
-                        )
-                        PairInfoMetricRow(
-                            title: "label_you_get".localized,
-                            value: formattedCurrency(getsMinor),
-                            color: AppColors.success
-                        )
-                        PairInfoMetricRow(
-                            title: "label_net_position".localized,
-                            value: formattedCurrency(abs(netMinor)),
-                            color: netMinor >= 0 ? AppColors.success : AppColors.error,
-                            suffix: netMinor >= 0 ? "suffix_receive".localized : "suffix_pay".localized
-                        )
+                        if isMultiCurrency {
+                            ForEach(Array(involvedCurrencyCodes.enumerated()), id: \.element) { index, code in
+                                if index > 0 {
+                                    Divider()
+                                }
+                                currencyMetricsSection(code)
+                            }
+                        } else {
+                            PairInfoMetricRow(
+                                title: "label_you_owe".localized,
+                                value: formattedCurrency(owesMinor),
+                                color: AppColors.textPrimary,
+                                suffix: owesMinor == 0 ? nil : "suffix_pay".localized
+                            )
+                            PairInfoMetricRow(
+                                title: "label_you_get".localized,
+                                value: formattedCurrency(getsMinor),
+                                color: AppColors.textPrimary,
+                                suffix: getsMinor == 0 ? nil : "suffix_receive".localized
+                            )
+                            PairInfoMetricRow(
+                                title: "label_net_position".localized,
+                                value: formattedCurrency(abs(netMinor)),
+                                color: AppColors.textPrimary,
+                                suffix: netMinor == 0
+                                    ? nil
+                                    : (netMinor > 0 ? "suffix_receive".localized : "suffix_pay".localized)
+                            )
+                        }
                     }
                     .padding(16)
                     .frame(maxWidth: .infinity)
@@ -224,6 +274,40 @@ struct PairUserInfoView: View {
         .task {
             guard otherUserId != nil else { return }
             await usersViewModel.fetchUsers()
+        }
+    }
+
+    private func currencyMetricsSection(_ code: String) -> some View {
+        let owes = max(pair?.currentUserOwesByCurrency?[code] ?? 0, 0)
+        let gets = max(pair?.currentUserTakesByCurrency?[code] ?? 0, 0)
+        let net = gets - owes
+
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(code)
+                .font(.caption.weight(.bold))
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            PairInfoMetricRow(
+                title: "label_you_owe".localized,
+                value: MoneyCodec.currencyString(fromMinorUnits: owes, code: code),
+                color: AppColors.textPrimary,
+                suffix: owes == 0 ? nil : "suffix_pay".localized
+            )
+            PairInfoMetricRow(
+                title: "label_you_get".localized,
+                value: MoneyCodec.currencyString(fromMinorUnits: gets, code: code),
+                color: AppColors.textPrimary,
+                suffix: gets == 0 ? nil : "suffix_receive".localized
+            )
+            PairInfoMetricRow(
+                title: "label_net_position".localized,
+                value: MoneyCodec.currencyString(fromMinorUnits: abs(net), code: code),
+                color: AppColors.textPrimary,
+                suffix: net == 0
+                    ? nil
+                    : (net > 0 ? "suffix_receive".localized : "suffix_pay".localized)
+            )
         }
     }
 }

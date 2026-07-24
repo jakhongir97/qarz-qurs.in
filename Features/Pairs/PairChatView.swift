@@ -40,6 +40,9 @@ struct PairChatView: View {
     @State private var detailNavigationTarget: DetailNavigationTarget?
     @State private var didConsumeInitialPushRoute = false
     @State private var didCompleteInitialLoad = false
+    @State private var isTimelineNearBottom = true
+    @State private var bottomScrollSignal = 0
+    @State private var actionErrorMessage: String?
 
     private let chatBottomAnchorId = "pair-chat-bottom-anchor"
 
@@ -79,7 +82,12 @@ struct PairChatView: View {
         MoneyChatScreenScaffold(
             title: titleText,
             isInitialLoading: timelineItemCount == 0 && !didCompleteInitialLoad,
-            itemCount: timelineItemCount,
+            // The scaffold force-scrolls to the bottom anchor whenever this
+            // value changes. Feeding it the raw item count hijacked the reading
+            // position on every pagination merge and refresh, so we pass a
+            // signal that only advances for a genuinely new latest item while
+            // the reader is already near the bottom.
+            itemCount: bottomScrollSignal,
             bottomAnchorId: chatBottomAnchorId,
             onBack: { dismiss() }
         ) {
@@ -115,7 +123,8 @@ struct PairChatView: View {
                 loadMoreHistoryIfNeeded: viewModel.loadMoreHistoryIfNeeded(currentItemID:),
                 refreshOnSuccess: refreshPairDetailsNow,
                 loadErrorMessage: viewModel.errorMessage,
-                onRetry: { Task { await refreshPairDetailsNow() } }
+                onRetry: { Task { await refreshPairDetailsNow() } },
+                onBottomVisibilityChange: { isTimelineNearBottom = $0 }
             )
         } bottomBar: {
             PairChatActionBar(
@@ -154,6 +163,35 @@ struct PairChatView: View {
             handlePendingPushNavigation: handlePendingPushNavigation,
             refreshNow: refreshPairDetailsNow
         )
+        .onChange(of: newestTimelineKey) { _ in
+            if isTimelineNearBottom {
+                bottomScrollSignal += 1
+            }
+        }
+        // In-chat action failures (borrow decisions, cash confirm/dispute,
+        // consolidation decisions) must never fail silently.
+        .alert(
+            "error".localized,
+            isPresented: Binding(
+                get: { actionErrorMessage != nil },
+                set: { isPresented in
+                    if !isPresented { actionErrorMessage = nil }
+                }
+            )
+        ) {
+            Button("ok".localized, role: .cancel) {}
+        } message: {
+            Text(actionErrorMessage ?? "")
+        }
+    }
+
+    /// Identity of the newest timeline entry; changes only when a genuinely
+    /// new latest item lands, never on pagination merges of older pages.
+    private var newestTimelineKey: String {
+        if let newest = viewModel.historyItems.first {
+            return newest.stableId
+        }
+        return "legacy-\(chatItems.count)-\(viewModel.borrowRequests.count)"
     }
 
     private var chatItems: [MoneyChatTimelineItem] {
@@ -359,7 +397,16 @@ struct PairChatView: View {
             }
 
             if success {
+                switch action {
+                case .accept, .startCash, .markCashHandedOver, .confirmReceipt:
+                    AppHaptics.success()
+                case .reject, .disputeReceipt, .cancelDisbursement:
+                    AppHaptics.warning()
+                }
                 await refreshPairDetailsNow()
+            } else {
+                AppHaptics.error()
+                actionErrorMessage = viewModel.errorMessage ?? ErrorMessageResolver.fallbackMessage
             }
         }
     }
@@ -380,9 +427,14 @@ struct PairChatView: View {
             }
 
             if success {
+                // Two-sided cash settlement is the app's signature moment; it
+                // deserves physical acknowledgment, not a silent card refresh.
+                action == .confirm ? AppHaptics.success() : AppHaptics.warning()
                 await refreshPairDetailsNow()
             } else {
+                AppHaptics.error()
                 viewModel.errorMessage = payViewModel.errorMessage
+                actionErrorMessage = payViewModel.errorMessage ?? ErrorMessageResolver.fallbackMessage
             }
         }
     }
@@ -410,6 +462,8 @@ struct PairChatView: View {
             case .accept:
                 guard let documentHash = proposal.acceptanceDocument?.contentHash else {
                     viewModel.errorMessage = "Missing consolidation document hash."
+                    actionErrorMessage = ErrorMessageResolver.fallbackMessage
+                    AppHaptics.error()
                     return
                 }
                 request = .accept(documentHash: documentHash)
@@ -418,7 +472,11 @@ struct PairChatView: View {
             }
 
             if await viewModel.decideConsolidation(id: proposal.id, request: request) {
+                decision == .accept ? AppHaptics.success() : AppHaptics.warning()
                 await refreshPairDetailsNow()
+            } else {
+                AppHaptics.error()
+                actionErrorMessage = viewModel.errorMessage ?? ErrorMessageResolver.fallbackMessage
             }
         }
     }

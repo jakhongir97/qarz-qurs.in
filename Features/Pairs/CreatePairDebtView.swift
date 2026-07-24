@@ -49,6 +49,13 @@ struct CreatePairDebtView: View {
                                 showCurrency: true
                             )
 
+                            // The single most important fact of a debt — who will owe
+                            // whom — must be stated in words before submit.
+                            Label("pair_debt_direction".localized, systemImage: "arrow.uturn.left")
+                                .font(.footnote.weight(.medium))
+                                .foregroundStyle(palette.textSecondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+
                             DisclosureGroup(isExpanded: $showsOptions) {
                                 VStack(spacing: AppSpacing.large) {
                                     VStack(alignment: .leading, spacing: 8) {
@@ -68,11 +75,10 @@ struct CreatePairDebtView: View {
                                         text: $draft.period
                                     )
 
-                                    pairDraftField(
+                                    AppDueDateField(
                                         title: "label_due_date".localized,
-                                        placeholder: "placeholder_due_date_format".localized,
-                                        text: $draft.dueDate,
-                                        keyboard: .numbersAndPunctuation
+                                        isoDate: $draft.dueDate,
+                                        titleColor: palette.textSecondary
                                     )
 
                                     VStack(alignment: .leading, spacing: 8) {
@@ -117,41 +123,19 @@ struct CreatePairDebtView: View {
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                Button {
-                    Task {
-                        guard let submission = draft.submission() else {
-                            return
-                        }
+                VStack(spacing: AppSpacing.xSmall) {
+                    // A disabled CTA must explain itself; a silently gray button
+                    // reads as a broken form.
+                    if let disabledReason, !viewModel.isLoading {
+                        Text(disabledReason)
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(palette.textSecondary)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                            .multilineTextAlignment(.center)
+                    }
 
-                        if await viewModel.createPairDebt(
-                            title: submission.title,
-                            amount: submission.amount,
-                            mode: submission.mode,
-                            currencyCode: submission.currencyCode,
-                            period: submission.period,
-                            dueDate: submission.dueDate
-                        ) {
-                            dismiss()
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 8) {
-                        if viewModel.isLoading {
-                            ProgressView()
-                            Text("status_creating".localized)
-                                .font(.headline.weight(.semibold))
-                                .multilineTextAlignment(.center)
-                                .lineLimit(2)
-                        } else {
-                            Text("create_debt_button".localized)
-                                .font(.headline.weight(.semibold))
-                                .multilineTextAlignment(.center)
-                                .lineLimit(2)
-                        }
-                    }
+                    submitButton
                 }
-                .buttonStyle(.appPrimary(isLoading: viewModel.isLoading))
-                .disabled(!isFormValid || viewModel.isLoading)
                 .padding(.horizontal, AppSpacing.large)
                 .padding(.vertical, AppSpacing.small)
                 .background(AppColors.background)
@@ -182,7 +166,58 @@ struct CreatePairDebtView: View {
         .discardChangesDialog(isPresented: $showDiscardDialog) {
             dismiss()
         }
-        .interactiveDismissDisabled(viewModel.isLoading)
+        // A dirty form may only leave through Cancel, which routes into the
+        // discard-changes dialog; swipe-down must not silently destroy input.
+        .interactiveDismissDisabled(viewModel.isLoading || hasUnsavedChanges)
+    }
+
+    private var submitButton: some View {
+        Button {
+            Task {
+                guard let submission = draft.submission() else {
+                    return
+                }
+
+                if await viewModel.createPairDebt(
+                    title: submission.title,
+                    amount: submission.amount,
+                    mode: submission.mode,
+                    currencyCode: submission.currencyCode,
+                    period: submission.period,
+                    dueDate: submission.dueDate
+                ) {
+                    dismiss()
+                }
+            }
+        } label: {
+            HStack(spacing: 8) {
+                if viewModel.isLoading {
+                    ProgressView()
+                    Text("status_creating".localized)
+                        .font(.headline.weight(.semibold))
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                } else {
+                    Text("create_debt_button".localized)
+                        .font(.headline.weight(.semibold))
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                }
+            }
+        }
+        .buttonStyle(.appPrimary(isLoading: viewModel.isLoading))
+        .disabled(!isFormValid || viewModel.isLoading)
+    }
+
+    private var disabledReason: String? {
+        guard !isFormValid else { return nil }
+        if draft.normalizedTitle.isEmpty {
+            return "form_reason_enter_title".localized
+        }
+        if draft.amountMinor == nil {
+            return "form_reason_enter_amount".localized
+        }
+        return nil
     }
 
     @ViewBuilder
@@ -265,6 +300,9 @@ struct CreatePairDebtView: View {
                     RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
                         .stroke(showCurrency ? AppColors.primary : palette.border, lineWidth: 0.75)
                 )
+                // The global tint equals this field's background on the inverse
+                // amount field; without an explicit override the caret vanishes.
+                .tint(showCurrency ? AppColors.onPrimary : AppColors.primary)
                 .keyboardType(keyboard)
         }
     }

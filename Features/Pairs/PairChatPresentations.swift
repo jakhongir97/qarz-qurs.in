@@ -121,7 +121,7 @@ private struct PairBorrowRequestSheet: View {
                     }
                 }
             }
-            .navigationTitle("menu_borrow_request".localized)
+            .navigationTitle("menu_borrow_request_plain".localized)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -174,10 +174,10 @@ private struct PairConsolidationSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("title_consolidate_obligations".localized)
+                        Text("menu_consolidate_plain".localized)
                             .font(.system(.title2, design: .rounded, weight: .bold))
                             .foregroundStyle(.primary)
-                        Text("desc_consolidate_obligations".localized)
+                        Text("desc_consolidate_plain".localized)
                             .font(.footnote.weight(.medium))
                             .foregroundStyle(.secondary)
                     }
@@ -238,7 +238,7 @@ private struct PairConsolidationSheet: View {
                 .padding(16)
                 .background(AppColors.background)
             }
-            .navigationTitle("menu_consolidate".localized)
+            .navigationTitle("menu_consolidate_plain".localized)
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {
                 if !currencyOptions.contains(currencyCode) {
@@ -341,6 +341,8 @@ private struct PairConsolidationPreviewCard: View {
 
 struct PairConsolidationTermsView: View {
     let proposal: ConsolidationProposal
+    var currentUserId: Int? = nil
+    @State private var showsAgreementReference = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -350,22 +352,17 @@ struct PairConsolidationTermsView: View {
             }
 
             if let dueDate = proposal.dueDate {
-                Text(String(format: "due_date_value".localized, dueDate))
+                Text(String(format: "due_date_value".localized, Self.readableDate(dueDate)))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
             }
 
-            if proposal.debtorId != nil {
-                termLine(
-                    "label_debtor".localized,
-                    "member".localized
-                )
-            }
-            if proposal.creditorId != nil {
-                termLine(
-                    "label_creditor".localized,
-                    "member".localized
-                )
+            // Plain-language direction instead of legalese "Debtor: Member"
+            // rows that read like a database dump.
+            if let directionText {
+                Text(directionText)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.primary)
             }
 
             if let summary = proposal.acceptanceDocument?.summary, !summary.isEmpty {
@@ -384,7 +381,7 @@ struct PairConsolidationTermsView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(item.title?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
                                  ? item.title ?? ""
-                                 : item.sourceType?.title ?? "label_obligation".localized)
+                                 : item.sourceType?.title ?? "type_debt".localized)
                                 .font(.footnote.weight(.semibold))
                                 .foregroundStyle(.primary)
 
@@ -415,9 +412,10 @@ struct PairConsolidationTermsView: View {
                                     )
                                 )
                             }
-                            if let fxRate = item.fxRate?.trimmingCharacters(in: .whitespacesAndNewlines),
-                               !fxRate.isEmpty {
-                                termLine("label_fx_rate".localized, fxRate)
+                            // A conversion rate only means something when the
+                            // item is actually being converted.
+                            if let fxLine = fxRateLine(for: item) {
+                                termLine("label_fx_rate".localized, fxLine)
                             }
                             if let period = item.period?.trimmingCharacters(in: .whitespacesAndNewlines),
                                !period.isEmpty {
@@ -425,7 +423,7 @@ struct PairConsolidationTermsView: View {
                             }
                             if let dueDate = item.dueDate?.trimmingCharacters(in: .whitespacesAndNewlines),
                                !dueDate.isEmpty {
-                                termLine("label_due_date".localized, dueDate)
+                                termLine("label_due_date".localized, Self.readableDate(dueDate))
                             }
                         }
                         .padding(10)
@@ -451,17 +449,81 @@ struct PairConsolidationTermsView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("consolidation_document_hash".localized)
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(.secondary)
+                // The raw content hash is a developer internal; keep it
+                // reachable for support, but off the card by default.
+                DisclosureGroup(isExpanded: $showsAgreementReference) {
                     Text(document.contentHash)
                         .font(.system(.caption2, design: .monospaced, weight: .regular))
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
+                        .padding(.top, 4)
+                } label: {
+                    Text("consolidation_agreement_reference".localized)
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(.secondary)
                 }
+                .tint(AppColors.primary)
             }
         }
+    }
+
+    private var directionText: String? {
+        guard let currentUserId else { return nil }
+        if proposal.debtorId == currentUserId {
+            return "consolidation_direction_you_owe".localized
+        }
+        if proposal.creditorId == currentUserId {
+            return "consolidation_direction_owed_to_you".localized
+        }
+        return nil
+    }
+
+    // Server strings are wire-format "yyyy-MM-dd"; users get their locale's
+    // date rendering instead.
+    static func readableDate(_ rawValue: String) -> String {
+        let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let date = Self.wireDateFormatter.date(from: trimmed) else {
+            return trimmed
+        }
+        return AppDateFormat.date(date)
+    }
+
+    private static let wireDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
+
+    private func fxRateLine(for item: ConsolidationProposalItem) -> String? {
+        guard let raw = item.fxRate?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !raw.isEmpty else {
+            return nil
+        }
+
+        let sourceCode = MoneyCodec.normalizedCurrencyCode(item.currencyCode)
+        let targetCode = MoneyCodec.normalizedCurrencyCode(
+            item.targetCurrencyCode ?? proposal.targetCurrencyCode
+        )
+
+        // Same-currency items are not converted; a rate row is pure noise.
+        if let sourceCode, let targetCode, sourceCode == targetCode {
+            return nil
+        }
+
+        guard let sourceCode,
+              let targetCode,
+              let rate = Decimal(string: raw, locale: Locale(identifier: "en_US_POSIX")) else {
+            return raw
+        }
+
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.minimumFractionDigits = 0
+        formatter.maximumFractionDigits = 4
+        let rateText = formatter.string(from: rate as NSDecimalNumber) ?? raw
+        return "1 \(sourceCode) = \(rateText) \(targetCode)"
     }
 
     private func termLine(_ title: String, _ value: String) -> some View {

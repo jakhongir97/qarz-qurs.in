@@ -59,6 +59,31 @@ struct CreatePairExpenseView: View {
                                 showCurrency: true
                             )
 
+                            // Uneven splits are a first-class choice; buried inside
+                            // "More options" they have no visible affordance.
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("split_type".localized)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(palette.textSecondary)
+
+                                Picker("split_type".localized, selection: $draft.splitType) {
+                                    ForEach(SplitType.allCases, id: \.self) { type in
+                                        Text(type.title).tag(type)
+                                    }
+                                }
+                                .pickerStyle(.segmented)
+                                .padding(4)
+                                .background(palette.surfaceAlt)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            }
+
+                            if let equalShareText {
+                                Text(equalShareText)
+                                    .font(.footnote.weight(.medium))
+                                    .foregroundStyle(palette.textSecondary)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+
                             DisclosureGroup(isExpanded: $showsOptions) {
                                 VStack(spacing: AppSpacing.large) {
                                     VStack(alignment: .leading, spacing: 8) {
@@ -78,28 +103,11 @@ struct CreatePairExpenseView: View {
                                         text: $draft.period
                                     )
 
-                                    pairDraftField(
+                                    AppDueDateField(
                                         title: "label_due_date".localized,
-                                        placeholder: "placeholder_due_date_format".localized,
-                                        text: $draft.dueDate,
-                                        keyboard: .numbersAndPunctuation
+                                        isoDate: $draft.dueDate,
+                                        titleColor: palette.textSecondary
                                     )
-
-                                    VStack(alignment: .leading, spacing: 8) {
-                                        Text("split_type".localized)
-                                            .font(.subheadline.weight(.semibold))
-                                            .foregroundStyle(palette.textSecondary)
-
-                                        Picker("split_type".localized, selection: $draft.splitType) {
-                                            ForEach(SplitType.allCases, id: \.self) { type in
-                                                Text(type.title).tag(type)
-                                            }
-                                        }
-                                        .pickerStyle(.segmented)
-                                        .padding(4)
-                                        .background(palette.surfaceAlt)
-                                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                    }
                                 }
                                 .padding(.top, AppSpacing.large)
                             } label: {
@@ -153,6 +161,14 @@ struct CreatePairExpenseView: View {
                                     }
                                 }
 
+                                // The confirm moment must not happen blind: show a
+                                // live running total while shares are being typed.
+                                if let allocatedSummaryText {
+                                    Text(allocatedSummaryText)
+                                        .font(.footnote.weight(.medium))
+                                        .foregroundStyle(palette.textSecondary)
+                                }
+
                                 if !customSharesMatchAmount && !draft.amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                                     Text("custom_shares_total_mismatch".localized)
                                         .font(.subheadline)
@@ -178,43 +194,19 @@ struct CreatePairExpenseView: View {
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                Button {
-                    Task {
-                        guard let submission = draft.submission(participantIds: participantIds) else {
-                            return
-                        }
+                VStack(spacing: AppSpacing.xSmall) {
+                    // A disabled CTA must explain itself; a silently gray button
+                    // reads as a broken form.
+                    if let disabledReason, !viewModel.isLoading {
+                        Text(disabledReason)
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(palette.textSecondary)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                            .multilineTextAlignment(.center)
+                    }
 
-                        if await viewModel.createExpense(
-                            title: submission.title,
-                            amount: submission.amount,
-                            splitType: submission.splitType,
-                            participants: submission.participants,
-                            customSharesByUserId: submission.customSharesByUserId,
-                            currencyCode: submission.currencyCode,
-                            period: submission.period,
-                            dueDate: submission.dueDate
-                        ) {
-                            dismiss()
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 8) {
-                        if viewModel.isLoading {
-                            ProgressView()
-                            Text("status_creating".localized)
-                                .font(.headline.weight(.semibold))
-                                .multilineTextAlignment(.center)
-                                .lineLimit(2)
-                        } else {
-                            Text("create_expense_button".localized)
-                                .font(.headline.weight(.semibold))
-                                .multilineTextAlignment(.center)
-                                .lineLimit(2)
-                        }
-                    }
+                    submitButton
                 }
-                .buttonStyle(.appPrimary(isLoading: viewModel.isLoading))
-                .disabled(!isFormValid || viewModel.isLoading || isLoadingParticipants)
                 .padding(.horizontal, AppSpacing.large)
                 .padding(.vertical, AppSpacing.small)
                 .background(AppColors.background)
@@ -259,7 +251,94 @@ struct CreatePairExpenseView: View {
         .discardChangesDialog(isPresented: $showDiscardDialog) {
             dismiss()
         }
-        .interactiveDismissDisabled(viewModel.isLoading)
+        // A dirty form may only leave through Cancel, which routes into the
+        // discard-changes dialog; swipe-down must not silently destroy input.
+        .interactiveDismissDisabled(viewModel.isLoading || hasUnsavedChanges)
+    }
+
+    private var submitButton: some View {
+        Button {
+            Task {
+                guard let submission = draft.submission(participantIds: participantIds) else {
+                    return
+                }
+
+                if await viewModel.createExpense(
+                    title: submission.title,
+                    amount: submission.amount,
+                    splitType: submission.splitType,
+                    participants: submission.participants,
+                    customSharesByUserId: submission.customSharesByUserId,
+                    currencyCode: submission.currencyCode,
+                    period: submission.period,
+                    dueDate: submission.dueDate
+                ) {
+                    dismiss()
+                }
+            }
+        } label: {
+            HStack(spacing: 8) {
+                if viewModel.isLoading {
+                    ProgressView()
+                    Text("status_creating".localized)
+                        .font(.headline.weight(.semibold))
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                } else {
+                    Text("create_expense_button".localized)
+                        .font(.headline.weight(.semibold))
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                }
+            }
+        }
+        .buttonStyle(.appPrimary(isLoading: viewModel.isLoading))
+        .disabled(!isFormValid || viewModel.isLoading || isLoadingParticipants)
+    }
+
+    private var disabledReason: String? {
+        guard !isFormValid, !isLoadingParticipants else { return nil }
+        if draft.normalizedTitle.isEmpty {
+            return "form_reason_enter_title".localized
+        }
+        if draft.amountMinor == nil {
+            return "form_reason_enter_amount".localized
+        }
+        if draft.splitType == .custom, !customSharesMatchAmount {
+            return "custom_shares_total_mismatch".localized
+        }
+        return nil
+    }
+
+    // Equal split (the default) must show what each person will owe before
+    // the user commits; a pair always splits between exactly two people.
+    private var equalShareText: String? {
+        guard draft.splitType == .equal,
+              let amountMinor = draft.amountMinor else {
+            return nil
+        }
+        let share = MoneyCodec.currencyString(
+            fromMinorUnits: amountMinor / 2,
+            code: MoneyCodec.normalizedCurrencyCode(draft.currencyCode) ?? "UZS"
+        )
+        return String(format: "split_each_pays".localized, 2, share)
+    }
+
+    private var allocatedSummaryText: String? {
+        guard draft.splitType == .custom,
+              let amountMinor = draft.amountMinor,
+              !participantIds.isEmpty else {
+            return nil
+        }
+        let code = MoneyCodec.normalizedCurrencyCode(draft.currencyCode) ?? "UZS"
+        let allocated = participantIds
+            .compactMap { draft.customShareInputs[$0].flatMap { MoneyCodec.minorUnits(fromMajorString: $0) } }
+            .reduce(0, +)
+        return String(
+            format: "custom_split_allocated".localized,
+            MoneyCodec.currencyString(fromMinorUnits: allocated, code: code),
+            MoneyCodec.currencyString(fromMinorUnits: amountMinor, code: code)
+        )
     }
 
     @ViewBuilder
@@ -377,6 +456,9 @@ struct CreatePairExpenseView: View {
                     RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
                         .stroke(showCurrency ? AppColors.primary : palette.border, lineWidth: 0.75)
                 )
+                // The global tint equals this field's background on the inverse
+                // amount field; without an explicit override the caret vanishes.
+                .tint(showCurrency ? AppColors.onPrimary : AppColors.primary)
                 .keyboardType(keyboard)
         }
     }
