@@ -40,7 +40,6 @@
 		289F7C0F9F7D4D68B4C56A11 /* MyIdSDK in Frameworks */ = {isa = PBXBuildFile; productRef = 9B7A4B15D08C4C9EA77B1C4D /* MyIdSDK */; };
 		2E956D4441686F81C8F3C2AC /* CreateDebtLenderSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37DBC8A8699BA9E2C892595F /* CreateDebtLenderSelection.swift */; };
 		2EFA2EBBE4531ECE4632987E /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 428CA2C73512ED07EED9CFAD /* Localizable.strings */; };
-		C10000000000000000000002 /* Localizable.stringsdict in Resources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000001 /* Localizable.stringsdict */; };
 		31A7E78ECF3A7B85E26DB638 /* CreateDebtSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = B38A11C08E6E0D20624707B7 /* CreateDebtSupport.swift */; };
 		321E9D3E7AFF5296FB2A8355 /* DebtDetailSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE7C6B7162664805E0182D2E /* DebtDetailSupport.swift */; };
 		329C7DBA717E8170668FB09F /* DismissKeyboardOnBackgroundTap.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80EA6EB25EDFC8EFA95B9CC1 /* DismissKeyboardOnBackgroundTap.swift */; };
@@ -146,6 +145,7 @@
 		BD6CF3281E4270AD13CA8195 /* MoneyConversationBubble.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2019433D0688D72FCEBD2E9 /* MoneyConversationBubble.swift */; };
 		BE6989E551ED5FDBE534EA61 /* Step4ContactsSyncView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64297991154A58F0BE51B554 /* Step4ContactsSyncView.swift */; };
 		C02EA1D16AB55EF3C9FC7A9B /* MoneyChatBundleSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2AE50D124CFD73DD059001A /* MoneyChatBundleSupport.swift */; };
+		C10000000000000000000002 /* Localizable.stringsdict in Resources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000001 /* Localizable.stringsdict */; };
 		C11D0E0A111B222C333D444F /* GroupSnapshotRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11D0E0A111B222C333D444E /* GroupSnapshotRepository.swift */; };
 		C22D0E0A111B222C333D444F /* PairSnapshotRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = C22D0E0A111B222C333D444E /* PairSnapshotRepository.swift */; };
 		C5F703B01B4BB9E5F0728FAA /* BalancePayAllButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAFDEE47703771B3675715B9 /* BalancePayAllButton.swift */; };
@@ -296,9 +296,6 @@
 		754629681BA4AD87DD5BEF5D /* Pair.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pair.swift; sourceTree = "<group>"; };
 		79F1BBAD81E1BE966B16DF9E /* TokenManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TokenManager.swift; sourceTree = "<group>"; };
 		7AAD379B3EBEF1011989DEF5 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
-		C10000000000000000000003 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.stringsdict; name = en; path = en.lproj/Localizable.stringsdict; sourceTree = "<group>"; };
-		C10000000000000000000004 /* ru */ = {isa = PBXFileReference; lastKnownFileType = text.plist.stringsdict; name = ru; path = ru.lproj/Localizable.stringsdict; sourceTree = "<group>"; };
-		C10000000000000000000005 /* uz */ = {isa = PBXFileReference; lastKnownFileType = text.plist.stringsdict; name = uz; path = uz.lproj/Localizable.stringsdict; sourceTree = "<group>"; };
 		7B82EA84067D42D0D341DD62 /* CreatePairExpenseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CreatePairExpenseView.swift; sourceTree = "<group>"; };
 		7D266BC66D866DE714183B5D /* DesignSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem.swift; sourceTree = "<group>"; };
 		7F29446024D8678BB8BC2B4E /* ActivityViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityViewModel.swift; sourceTree = "<group>"; };
@@ -361,6 +358,9 @@
 		BEC52F265B9C9AFDB619CE28 /* BalanceListRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BalanceListRow.swift; sourceTree = "<group>"; };
 		BFAD9CEC10D038102F2FEAD1 /* Obligation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Obligation.swift; sourceTree = "<group>"; };
 		BFAF3BD53CFD68F473211496 /* MoneyChatParticipantCollectionSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoneyChatParticipantCollectionSupport.swift; sourceTree = "<group>"; };
+		C10000000000000000000003 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.stringsdict; name = en; path = en.lproj/Localizable.stringsdict; sourceTree = "<group>"; };
+		C10000000000000000000004 /* ru */ = {isa = PBXFileReference; lastKnownFileType = text.plist.stringsdict; name = ru; path = ru.lproj/Localizable.stringsdict; sourceTree = "<group>"; };
+		C10000000000000000000005 /* uz */ = {isa = PBXFileReference; lastKnownFileType = text.plist.stringsdict; name = uz; path = uz.lproj/Localizable.stringsdict; sourceTree = "<group>"; };
 		C11D0E0A111B222C333D444E /* GroupSnapshotRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupSnapshotRepository.swift; sourceTree = "<group>"; };
 		C1E279B138AF24FF47268CEC /* ActivityViewSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityViewSupport.swift; sourceTree = "<group>"; };
 		C22D0E0A111B222C333D444E /* PairSnapshotRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairSnapshotRepository.swift; sourceTree = "<group>"; };
@@ -1128,16 +1128,6 @@
 			name = Localizable.strings;
 			sourceTree = "<group>";
 		};
-		C10000000000000000000001 /* Localizable.stringsdict */ = {
-			isa = PBXVariantGroup;
-			children = (
-				C10000000000000000000003 /* en */,
-				C10000000000000000000004 /* ru */,
-				C10000000000000000000005 /* uz */,
-			);
-			name = Localizable.stringsdict;
-			sourceTree = "<group>";
-		};
 		B20000000000000000000004 /* InfoPlist.strings */ = {
 			isa = PBXVariantGroup;
 			children = (
@@ -1146,6 +1136,16 @@
 				B20000000000000000000003 /* uz */,
 			);
 			name = InfoPlist.strings;
+			sourceTree = "<group>";
+		};
+		C10000000000000000000001 /* Localizable.stringsdict */ = {
+			isa = PBXVariantGroup;
+			children = (
+				C10000000000000000000003 /* en */,
+				C10000000000000000000004 /* ru */,
+				C10000000000000000000005 /* uz */,
+			);
+			name = Localizable.stringsdict;
 			sourceTree = "<group>";
 		};
 /* End PBXVariantGroup section */
@@ -1262,7 +1262,7 @@
 				CODE_SIGN_ENTITLEMENTS = "Qarz-Qurs.entitlements";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 36;
+				CURRENT_PROJECT_VERSION = 37;
 				DEVELOPMENT_TEAM = 7A9V4SQ8LR;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -1357,7 +1357,7 @@
 				CODE_SIGN_ENTITLEMENTS = "Qarz-Qurs.Release.entitlements";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 36;
+				CURRENT_PROJECT_VERSION = 37;
 				DEVELOPMENT_TEAM = 7A9V4SQ8LR;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
