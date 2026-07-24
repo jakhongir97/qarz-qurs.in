@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct PayFlowPreviewCard: View {
     let colorScheme: ColorScheme
@@ -111,6 +112,15 @@ struct PayFlowPreviewCard: View {
                     .numericMoney(totalText)
                     .accessibilityLabel("label_allocated".localized)
                     .accessibilityValue(totalText)
+                    // Non-destructive Copy only; the commit action stays the
+                    // pinned bar button, never a hidden long-press.
+                    .contextMenu {
+                        Button {
+                            UIPasteboard.general.string = totalText
+                        } label: {
+                            Label("copy_amount".localized, systemImage: "doc.on.doc")
+                        }
+                    }
 
                 if let payEquivalent = payEquivalentText {
                     Text(String(format: "pay_hand_over_format".localized, payEquivalent))

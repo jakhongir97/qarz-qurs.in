@@ -22,7 +22,11 @@ enum MoneyChatContextSupport {
     }
 
     static func iconName(for netAmount: Int) -> String {
-        if netAmount > 0 { return "arrow.down.right.circle.fill" }
+        // One received/sent diagonal app-wide: down-left = owed to you (in),
+        // up-right = you owe (out) — the Wallet/banking convention the chat row
+        // (ChatsBalancePolarity.systemImage) already uses. checkmark.seal.fill
+        // is reserved for the "balance settled / nothing owed" state.
+        if netAmount > 0 { return "arrow.down.left.circle.fill" }
         if netAmount < 0 { return "arrow.up.right.circle.fill" }
         return "checkmark.seal.fill"
     }

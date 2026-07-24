@@ -134,18 +134,22 @@ struct MoneyChatScreenScaffold<Trailing: View, Context: View, Content: View, Bot
                                 }
                             }
                         }
+                        // The scroll-to-latest affordance springs in the way
+                        // system scroll chrome does; Reduce Motion just fades it.
+                        .animation(
+                            reduceMotion ? nil : AppMotion.spring,
+                            value: isNearBottom
+                        )
                     }
                 }
             }
         }
+        // The system inline title restores automatic truncation/centering, the
+        // push/pop title cross-fade and the VoiceOver "heading" rotor semantics
+        // a hand-rolled .principal Text throws away.
+        .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .principal) {
-                Text(title)
-                    .font(.headline)
-                    .foregroundStyle(.primary)
-            }
-
             ToolbarItem(placement: .navigationBarTrailing) {
                 trailing
             }
@@ -171,7 +175,7 @@ struct MoneyChatScreenScaffold<Trailing: View, Context: View, Content: View, Bot
         .buttonStyle(.plain)
         .padding(.trailing, AppSpacing.screenGutter)
         .padding(.bottom, AppSpacing.large)
-        .transition(.scale.combined(with: .opacity))
+        .transition(reduceMotion ? .opacity : .scale.combined(with: .opacity))
         .accessibilityLabel("chat_jump_to_latest".localized)
     }
 }

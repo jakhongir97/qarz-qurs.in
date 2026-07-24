@@ -85,10 +85,18 @@ enum HomeObligationDestinationSupport {
 /// Chevron-free row link: no trailing decoration, but a clear pressed state so the
 /// tappable affordance matches behavior.
 struct HomeRowLinkButtonStyle: ButtonStyle {
+    // Every other ButtonStyle in the app gates its press motion on Reduce Motion;
+    // this row keeps its distinct full-width highlight but now speaks the same
+    // grammar — AppMotion.quick, dropped under Reduce Motion — and answers the
+    // pointer on iPad without touching the phone experience.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .background(configuration.isPressed ? Color.primary.opacity(0.08) : Color.clear)
-            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+            .animation(reduceMotion ? nil : AppMotion.quick, value: configuration.isPressed)
+            .contentShape(Rectangle())
+            .hoverEffect(.highlight)
     }
 }
 

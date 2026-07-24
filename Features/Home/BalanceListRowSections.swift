@@ -204,14 +204,20 @@ private struct BalanceListRowProgressSection: View {
     let accentColor: Color
     let palette: ChatPalette
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+            // The paid/total caption rolls its digits in lockstep with the bar so a
+            // partial payment eases the remaining figure down instead of hard-cutting.
             Text(progress.text)
                 .font(.caption)
                 .foregroundStyle(palette.textSecondary)
+                .numericMoney(progress.text)
 
             ProgressView(value: Double(progress.paid), total: Double(progress.total))
                 .tint(accentColor)
+                .animation(reduceMotion ? nil : AppMotion.standard, value: progress.paid)
         }
     }
 }

@@ -26,7 +26,10 @@ enum ChatsBalancePolarity {
         case .mixed:
             return "arrow.left.arrow.right.circle.fill"
         case .settled:
-            return "checkmark.circle"
+            // Balance-settled is a status/verification state, not a one-off
+            // action success, so it wears the same seal the context-card hero
+            // uses (checkmark.seal.fill) — one settled glyph across chat.
+            return "checkmark.seal.fill"
         }
     }
 }

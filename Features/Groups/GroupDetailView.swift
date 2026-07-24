@@ -83,7 +83,9 @@ struct GroupDetailView: View {
                         onRetry: { Task { await refreshGroupDetails() } }
                     )
                 }
-                .scrollIndicators(.hidden)
+                // Hidden indicators plus bounce-based-on-size: a short profile
+                // never rubber-bands over a void it can't fill.
+                .appBoundedScroll()
             }
         }
         .navigationTitle(displayTitle)

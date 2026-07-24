@@ -79,6 +79,9 @@ struct AddMembersView: View {
                         .foregroundStyle(.primary)
                         .submitLabel(.search)
                         .autocorrectionDisabled()
+                        // A search box narrows a list; it must never mutate the
+                        // query with autocapitalization the way a name field would.
+                        .textInputAutocapitalization(.never)
 
                         if !searchText.isEmpty {
                             Button {
@@ -121,7 +124,7 @@ struct AddMembersView: View {
                             .clipShape(Capsule())
                             .overlay(
                                 Capsule()
-                                    .stroke(palette.border, lineWidth: 1)
+                                    .stroke(palette.border, lineWidth: AppHairline.width(for: colorScheme))
                             )
                     }
                     .padding(12)
@@ -212,6 +215,9 @@ struct AddMembersView: View {
                 .padding(.bottom, AppSpacing.xxLarge)
             }
             .scrollIndicators(.hidden)
+            // Scrolling the picker should let go of the keyboard immediately, so
+            // the search field never covers the very rows the query surfaced.
+            .scrollDismissesKeyboard(.immediately)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Button {
@@ -232,16 +238,19 @@ struct AddMembersView: View {
                 }
             } label: {
                 HStack(spacing: 8) {
+                    // A bare spinner on the inverse pill reads as a blank, dead
+                    // button; the label stays beside it so the pending state
+                    // still describes itself, matching Create Group/Bundle.
                     if groupViewModel.isLoading {
                         ProgressView()
-                    } else {
-                        // The primary CTA carries a label only — no decorative
-                        // glyph — like every other screen's primary action.
-                        Text(addableSelectedUserIds.isEmpty
-                             ? "button_select_members".localized
-                             : GroupCountCopy.addMembers(addableSelectedUserIds.count))
-                            .font(.subheadline.weight(.bold))
+                            .tint(AppColors.onPrimary)
                     }
+                    // The primary CTA carries a label only — no decorative
+                    // glyph — like every other screen's primary action.
+                    Text(addableSelectedUserIds.isEmpty
+                         ? "button_select_members".localized
+                         : GroupCountCopy.addMembers(addableSelectedUserIds.count))
+                        .font(.subheadline.weight(.bold))
                 }
             }
             .buttonStyle(.appPrimary(isLoading: groupViewModel.isLoading))

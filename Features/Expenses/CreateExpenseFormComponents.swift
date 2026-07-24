@@ -11,6 +11,9 @@ struct CreateExpenseDraftField: View {
     var showCurrency: Bool = false
     var focusedField: FocusState<CreateExpenseView.FocusField?>.Binding
     var isTitleField: Bool = false
+    /// Focus identity for non-title fields (the amount field opts in so the
+    /// title's Return key can advance straight to it).
+    var focusCase: CreateExpenseView.FocusField? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -36,6 +39,11 @@ struct CreateExpenseDraftField: View {
                         )
                     )
                     .focused(focusedField, equals: .title)
+                    // Let the most-used create flow be finished thumb-to-thumb:
+                    // Return on the title jumps to the amount, matching the
+                    // sibling debt form.
+                    .submitLabel(.next)
+                    .onSubmit { focusedField.wrappedValue = .amount }
             } else {
                 TextField(
                     "",
@@ -51,6 +59,7 @@ struct CreateExpenseDraftField: View {
                             isAmount: showCurrency
                         )
                     )
+                    .modifier(CreateExpenseOptionalFocus(binding: focusedField, value: focusCase))
                     // A caption above a field is not a name VoiceOver reads,
                     // and the "0" placeholder would otherwise become the label.
                     .accessibilityLabel(title)
@@ -168,6 +177,23 @@ struct CreateExpenseFieldChrome: ViewModifier {
                     .stroke(isAmount ? AppColors.primary : palette.border, lineWidth: 0.75)
             )
             .keyboardType(keyboard)
+    }
+}
+
+/// Binds a field to a focus identity only when one is supplied, so the shared
+/// non-title `CreateExpenseDraftField` (amount and period both flow through it)
+/// can claim `.amount` without the period field colliding on the same value.
+private struct CreateExpenseOptionalFocus: ViewModifier {
+    let binding: FocusState<CreateExpenseView.FocusField?>.Binding
+    let value: CreateExpenseView.FocusField?
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let value {
+            content.focused(binding, equals: value)
+        } else {
+            content
+        }
     }
 }
 

@@ -118,6 +118,7 @@ private struct GroupProfileAddMembersRow: View {
 /// vocabulary of `BundleDetailLoadingSkeleton`.
 struct GroupDetailLoadingSkeleton: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isDimmed = false
 
     var body: some View {
@@ -143,8 +144,13 @@ struct GroupDetailLoadingSkeleton: View {
         .appScreenGutter(top: true)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .opacity(isDimmed ? 0.6 : 1)
-        .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: isDimmed)
-        .onAppear { isDimmed = true }
+        // WCAG 2.3.3: a forever-looping shimmer becomes a still, redacted
+        // skeleton under Reduce Motion, matching MoneyChatLoadingSkeleton.
+        .animation(
+            reduceMotion ? nil : .easeInOut(duration: 0.9).repeatForever(autoreverses: true),
+            value: isDimmed
+        )
+        .onAppear { isDimmed = !reduceMotion }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("loading".localized)
     }
@@ -184,6 +190,9 @@ private struct GroupProfileHeaderCard: View {
                     )
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(AppColors.onPrimary.opacity(0.72))
+                    // The status glyph bounces when the group flips to archived,
+                    // so the state change registers instead of silently swapping.
+                    .modifier(GroupStatusSymbolBounce(value: snapshot.isArchived))
 
                     Text(String(format: "label_created_format".localized, snapshot.createdAtText))
                         .font(.caption)
@@ -303,6 +312,20 @@ private struct GroupProfileMetric: View {
                 .numericMoney(value)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Bounces a status symbol when the archived state flips. Gated to iOS 17,
+/// where `.symbolEffect(.bounce, value:)` lands; a no-op on older systems.
+private struct GroupStatusSymbolBounce: ViewModifier {
+    let value: Bool
+
+    func body(content: Content) -> some View {
+        if #available(iOS 17.0, *) {
+            content.symbolEffect(.bounce, value: value)
+        } else {
+            content
+        }
     }
 }
 

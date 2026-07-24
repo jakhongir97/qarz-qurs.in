@@ -79,8 +79,14 @@ struct CreateGroupView: View {
                         )
                         .focused($focusedField, equals: .title)
                         // A group name is a proper noun, not prose: autocorrect
-                        // would fight names like "Fam" or "Uz Trip".
+                        // would fight names like "Fam" or "Uz Trip", but each
+                        // word still wants its capital ("Trip To Bukhara").
                         .autocorrectionDisabled()
+                        .textInputAutocapitalization(.words)
+                        // Return advances to the description rather than
+                        // dismissing the keyboard mid-form.
+                        .submitLabel(.next)
+                        .onSubmit { focusedField = .description }
 
                         formField(
                             title: "label_description_optional".localized,
@@ -173,6 +179,11 @@ struct CreateGroupView: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
+        // A compact form opens at medium and can grow to large as the
+        // description expands or the member picker is pushed on; the grabber
+        // states that it is a draggable sheet.
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
         .keyboardToolbar()
         .discardChangesDialog(isPresented: $showDiscardDialog) {
             dismiss()

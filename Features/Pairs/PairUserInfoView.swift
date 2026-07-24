@@ -338,9 +338,12 @@ private struct PairInfoDetailRow: View {
 
             Spacer()
 
+            // The phone number (and status) can be long-pressed to copy via
+            // the native selection menu — no bespoke context menu needed.
             Text(value)
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.primary)
+                .textSelection(.enabled)
         }
     }
 }

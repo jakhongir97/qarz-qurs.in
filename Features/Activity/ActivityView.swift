@@ -232,6 +232,10 @@ struct ActivityView: View {
             defaultSourceCurrencyCode: request.defaultSourceCurrencyCode,
             debugSeed: request.payFlowDebugSeed
         )
+        // A transient money task should read as dismissible at a glance — a
+        // visible grabber says "swipe to back out" without touching the flow's
+        // own detents or step behaviour.
+        .presentationDragIndicator(.visible)
     }
 
     private func makePayRequest(for obligation: Obligation) -> ActivityQuickPayRequest? {

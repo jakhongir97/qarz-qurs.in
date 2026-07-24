@@ -54,6 +54,7 @@ struct CreateDebtView: View {
     @Environment(\.dismiss) var dismiss
     @EnvironmentObject var appState: AppState
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(AppPreferenceKey.preferredPayCurrencyCode)
     private var preferredPayCurrencyCode = AppPreferenceDefaults.preferredPayCurrencyCodeFallback
     @AppStorage(AppPreferenceKey.supportedCurrencyCodes)
@@ -237,9 +238,12 @@ struct CreateDebtView: View {
                         startPoint: .top,
                         endPoint: .bottom
                     )
+                    // The composed gradient must reach under the home indicator,
+                    // or scrolling cards bleed through the gap below the bar.
+                    .ignoresSafeArea(.container, edges: .bottom)
                 )
-                .animation(AppMotion.standard, value: viewModel.errorMessage)
-                .animation(AppMotion.standard, value: disabledReason)
+                .animation(reduceMotion ? nil : AppMotion.standard, value: viewModel.errorMessage)
+                .animation(reduceMotion ? nil : AppMotion.standard, value: disabledReason)
             }
             .navigationTitle("new_debt_title".localized)
             .navigationBarTitleDisplayMode(.inline)

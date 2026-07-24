@@ -66,35 +66,7 @@ struct MoneyChatTransactionActions: View {
     @ViewBuilder
     var body: some View {
         if !actions.isEmpty {
-            HStack(spacing: AppSpacing.medium) {
-                if !addActions.isEmpty {
-                    Menu {
-                        ForEach(addActions) { item in
-                            Button(action: item.action) {
-                                Label(item.title, systemImage: item.systemImage)
-                            }
-                        }
-                    } label: {
-                        actionPill(
-                            title: "chat_add".localized,
-                            systemImage: "plus",
-                            isProminent: threadIsEmpty
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                if let payAction {
-                    Button(action: payAction.action) {
-                        actionPill(
-                            title: payAction.title,
-                            systemImage: "arrow.up.right",
-                            isProminent: !threadIsEmpty
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
+            pillRow
             .padding(.top, AppSpacing.small)
             .appScreenGutter()
             .padding(.vertical, AppSpacing.small)
@@ -103,6 +75,53 @@ struct MoneyChatTransactionActions: View {
             // bar carried before on everything older (the two share one page colour,
             // so without a defined edge the cards under it looked clipped by nothing).
             .modifier(MoneyChatComposerBarBackground(colorScheme: colorScheme))
+        }
+    }
+
+    /// The Add / Pay pills. On iOS 26 they share one GlassEffectContainer so the
+    /// two capsules refract as a single glass pass and morph coherently; older
+    /// systems just lay them out in the row.
+    @ViewBuilder
+    private var pillRow: some View {
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: AppSpacing.medium) {
+                pills
+            }
+        } else {
+            pills
+        }
+    }
+
+    @ViewBuilder
+    private var pills: some View {
+        HStack(spacing: AppSpacing.medium) {
+            if !addActions.isEmpty {
+                Menu {
+                    ForEach(addActions) { item in
+                        Button(action: item.action) {
+                            Label(item.title, systemImage: item.systemImage)
+                        }
+                    }
+                } label: {
+                    actionPill(
+                        title: "chat_add".localized,
+                        systemImage: "plus",
+                        isProminent: threadIsEmpty
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+
+            if let payAction {
+                Button(action: payAction.action) {
+                    actionPill(
+                        title: payAction.title,
+                        systemImage: "arrow.up.right",
+                        isProminent: !threadIsEmpty
+                    )
+                }
+                .buttonStyle(.plain)
+            }
         }
     }
 

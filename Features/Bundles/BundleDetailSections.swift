@@ -61,41 +61,21 @@ struct BundleDetailUnavailableState: View {
     let errorMessage: String?
     var onRetry: (() -> Void)? = nil
 
-    @Environment(\.colorScheme) private var colorScheme
-
     var body: some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
         // One diagnosis per failure: a transient load error gets the resolved
-        // message plus Retry; only a genuinely missing bundle (no error to
-        // recover from) says "not found" and leaves Close as the sole exit.
+        // message plus Retry through the shared error banner; only a genuinely
+        // missing bundle (no error to recover from) shows the empty state, its
+        // tinted-circle look matching every other absence in the app.
         let transientMessage = errorMessage.flatMap { $0.isEmpty ? nil : $0 }
 
-        VStack(spacing: AppSpacing.large) {
-            ZStack {
-                Circle()
-                    .fill(palette.surfaceAlt)
-                    .frame(width: 58, height: 58)
-
-                Image(systemName: transientMessage != nil ? "arrow.clockwise" : "questionmark.folder")
-                    .font(.title3.weight(.bold))
-                    .foregroundStyle(.primary)
-                    .bundleSymbolReplaceTransition()
-            }
-
-            Text(transientMessage ?? "bundle_not_found".localized)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.primary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-
-            if transientMessage != nil, let onRetry {
-                Button {
-                    onRetry()
-                } label: {
-                    Text("retry".localized)
-                        .font(.headline.weight(.semibold))
-                }
-                .buttonStyle(.appPrimary())
+        Group {
+            if let transientMessage {
+                AppErrorBanner(message: transientMessage, onRetry: onRetry)
+            } else {
+                AppEmptyState(
+                    systemImage: "questionmark.folder",
+                    title: "bundle_not_found".localized
+                )
             }
         }
         .appScreenGutter()
@@ -146,8 +126,10 @@ private struct BundleDetailHeaderCard: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(AppColors.primary)
                     // The status glyph tracks state (pencil → clock → checkmark);
-                    // cross-fade it rather than hard-cutting on a reload.
+                    // cross-fade it rather than hard-cutting on a reload, and let
+                    // the mark bounce once so a settlement punctuates itself.
                     .bundleSymbolReplaceTransition()
+                    .bundleStatusBounce(snapshot.statusText)
                     .padding(.horizontal, AppSpacing.medium)
                     .padding(.vertical, AppSpacing.small)
                     .background(AppColors.onPrimary, in: Capsule())
@@ -163,8 +145,10 @@ private struct BundleDetailHeaderCard: View {
             }
 
             VStack(alignment: .leading, spacing: AppSpacing.small) {
+                // Demoted below the planned total so the rounded money figure is
+                // the single unambiguous hero number, not one of two large titles.
                 Text(snapshot.title)
-                    .font(.largeTitle.weight(.bold))
+                    .font(.title2.weight(.bold))
                     .foregroundStyle(AppColors.onPrimary)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -230,18 +214,29 @@ private struct BundleDetailHeaderCard: View {
 private struct BundleDetailExpensesSection: View {
     let groupId: Int
     let expenses: [Expense]
+    @Namespace private var zoomNamespace
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            AppSectionHeader(title: "section_expenses".localized)
+            AppSectionHeader(title: "section_expenses".localized, count: expenses.count)
                 .padding(.horizontal, 4)
 
             VStack(spacing: 0) {
                 ForEach(Array(expenses.enumerated()), id: \.element.id) { index, expense in
-                    NavigationLink(destination: ExpenseDetailView(scope: .group(groupId), expense: expense)) {
+                    NavigationLink(
+                        destination: ExpenseDetailView(scope: .group(groupId), expense: expense)
+                            .appZoomDestination(id: expense.id, in: zoomNamespace)
+                    ) {
                         ExpenseRow(expense: expense)
                     }
                     .buttonStyle(.plain)
+                    // Long-press lifts the row and offers Copy amount, matching the
+                    // money-row grammar used across the app.
+                    .appMoneyContextMenu(
+                        copyAmount: ExpenseAmountPresentationSupport.primaryAmountText(for: expense)
+                    )
+                    // The tapped card morphs into its detail on iOS 18+.
+                    .appZoomSource(id: expense.id, in: zoomNamespace)
 
                     if index < expenses.count - 1 {
                         AppRowSeparator(
@@ -263,7 +258,7 @@ private struct BundleDetailObligationsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            AppSectionHeader(title: "section_obligations".localized)
+            AppSectionHeader(title: "section_obligations".localized, count: obligations.count)
                 .padding(.horizontal, 4)
 
             VStack(spacing: 0) {
@@ -355,6 +350,10 @@ private struct BundleDetailObligationRow: View {
             }
         }
         .padding(AppSpacing.medium)
+        // Long-press offers Copy amount, matching the money-row grammar the rest
+        // of the app uses. Pay stays on the pinned next-step card, where the
+        // status/eligibility gating already lives.
+        .appMoneyContextMenu(copyAmount: amountText)
     }
 }
 
@@ -374,6 +373,9 @@ private struct BundleDetailStatRow: View {
                 .foregroundStyle(AppColors.onPrimary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
+                // Shared across three stats (created / expenses / paid): one edit
+                // rolls the paid figure and expense count when a reload changes them.
+                .numericMoney(value)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -387,6 +389,17 @@ private extension View {
     func bundleSymbolReplaceTransition() -> some View {
         if #available(iOS 17, *) {
             self.contentTransition(.symbolEffect(.replace))
+        } else {
+            self
+        }
+    }
+
+    /// Bounces an SF Symbol once when the tracked value changes, on iOS 17+.
+    /// Reduce Motion is honoured by the system symbol-effect engine.
+    @ViewBuilder
+    func bundleStatusBounce<V: Equatable>(_ value: V) -> some View {
+        if #available(iOS 17, *) {
+            self.symbolEffect(.bounce, value: value)
         } else {
             self
         }

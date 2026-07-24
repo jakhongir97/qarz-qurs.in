@@ -152,6 +152,10 @@ struct AuthLanguageMenu: View {
             .foregroundStyle(OnboardingColors.textSecondary)
             .padding(.horizontal, AppSpacing.small)
             .padding(.vertical, AppSpacing.xSmall)
+            // A floating control over the hero/welcome art: Liquid Glass on
+            // iOS 26, an opaque warm pill with a hairline below, so the
+            // language affordance stays legible over colored content.
+            .appGlass(in: Capsule())
             .contentShape(Capsule())
         }
         .accessibilityLabel("language_title".localized)

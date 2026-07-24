@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import LocalAuthentication
 
 struct ProfileAccountSection: View {
@@ -68,6 +69,17 @@ struct ProfileAccountSection: View {
         )
         .accessibilityElement(children: .combine)
         .accessibilityHint("action_edit_name".localized)
+        // Long-press-to-copy on the account hero is a small native courtesy and
+        // reuses the phoneText already resolved for the surface. Tapping the
+        // hero still pushes the name editor.
+        .contextMenu {
+            Button {
+                UIPasteboard.general.string = presentation.phoneText
+                AppHaptics.selection()
+            } label: {
+                Label("label_phone_number".localized, systemImage: "doc.on.doc")
+            }
+        }
     }
 }
 
@@ -289,7 +301,10 @@ struct ProfileLegalSection: View {
 
                 Spacer(minLength: AppSpacing.small)
 
-                Image(systemName: "arrow.up.right")
+                // A distinct "leaves the app" glyph so the outbound-link
+                // affordance never reads as the money-out / open-obligation
+                // arrow that pervades the rest of the financial UI.
+                Image(systemName: "arrow.up.right.square")
                     .font(.subheadline.bold())
                     .foregroundStyle(AppColors.textSecondary)
                     .accessibilityHidden(true)
@@ -306,10 +321,13 @@ struct ProfileActionsSection: View {
     let logout: () -> Void
     let deleteAccount: () -> Void
     @State private var isConfirmingAccountDeletion = false
+    @State private var isConfirmingLogout = false
 
     var body: some View {
         VStack(spacing: 0) {
-            Button(action: logout) {
+            Button {
+                isConfirmingLogout = true
+            } label: {
                 HStack {
                     Text("logout".localized)
                         .font(.body.weight(.semibold))
@@ -323,6 +341,16 @@ struct ProfileActionsSection: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            // Both exit paths ask before acting: an accidental tap can no
+            // longer sign the user out (they'd have to re-verify their phone).
+            .confirmationDialog(
+                "logout".localized,
+                isPresented: $isConfirmingLogout,
+                titleVisibility: .visible
+            ) {
+                Button("logout".localized, role: .destructive, action: logout)
+                Button("cancel".localized, role: .cancel) { }
+            }
 
             Divider()
 

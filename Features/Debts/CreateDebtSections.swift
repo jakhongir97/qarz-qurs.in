@@ -8,6 +8,7 @@ struct CreateDebtFormSection: View {
     var focusedField: FocusState<CreateDebtView.FocusField?>.Binding
     let onSelectLenders: () -> Void
     @State private var showsOptions = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var selectedLenderNames: [String] {
         draft.selectedMemberIds.sorted().compactMap { lenderNamesById[$0] }
@@ -115,7 +116,8 @@ struct CreateDebtFormSection: View {
                         text: $draft.period,
                         palette: palette,
                         focusedField: focusedField,
-                        focusValue: .period
+                        focusValue: .period,
+                        submitLabel: .done
                     )
 
                     AppDueDateField(
@@ -135,9 +137,9 @@ struct CreateDebtFormSection: View {
         .padding(AppSpacing.xLarge)
         .appSurface(cornerRadius: AppRadius.xLarge, shadow: .raised)
         // The card grows and shrinks as rows resolve; it should not jump.
-        .animation(AppMotion.standard, value: draft.splitType)
-        .animation(AppMotion.standard, value: draft.perMemberAmountPreviewText)
-        .animation(AppMotion.standard, value: draft.selectedMemberIds)
+        .animation(reduceMotion ? nil : AppMotion.standard, value: draft.splitType)
+        .animation(reduceMotion ? nil : AppMotion.standard, value: draft.perMemberAmountPreviewText)
+        .animation(reduceMotion ? nil : AppMotion.standard, value: draft.selectedMemberIds)
     }
 
     private var perMemberLabel: some View {

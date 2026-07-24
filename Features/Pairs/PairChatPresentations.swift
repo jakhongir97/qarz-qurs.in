@@ -121,6 +121,11 @@ private struct PairSecondaryButtonStyle: ButtonStyle {
 /// warm background, hero amount field, 34pt card and pinned CTA as the
 /// create-expense and create-debt sheets.
 private struct PairBorrowRequestSheet: View {
+    private enum Field: Hashable {
+        case title
+        case amount
+    }
+
     @ObservedObject var viewModel: PairDetailViewModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
@@ -131,6 +136,7 @@ private struct PairBorrowRequestSheet: View {
     @State private var note = ""
     @State private var currencyCode = "UZS"
     @State private var showDiscardDialog = false
+    @FocusState private var focusedField: Field?
 
     private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
 
@@ -181,7 +187,8 @@ private struct PairBorrowRequestSheet: View {
                             borrowDraftField(
                                 title: "label_title".localized,
                                 placeholder: "placeholder_loan".localized,
-                                text: $title
+                                text: $title,
+                                field: .title
                             )
 
                             borrowDraftField(
@@ -189,7 +196,8 @@ private struct PairBorrowRequestSheet: View {
                                 placeholder: "0",
                                 text: $amount,
                                 keyboard: .decimalPad,
-                                showCurrency: true
+                                showCurrency: true,
+                                field: .amount
                             )
 
                             VStack(alignment: .leading, spacing: AppSpacing.small) {
@@ -223,6 +231,7 @@ private struct PairBorrowRequestSheet: View {
                 }
                 .appBoundedScroll()
                 .scrollDismissesKeyboard(.interactively)
+                .autoFocus($focusedField, to: .title)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: AppSpacing.xSmall) {
@@ -279,7 +288,9 @@ private struct PairBorrowRequestSheet: View {
                 }
             }
         }
-        .appSheetChrome(detents: [.large])
+        // The quick-ask case opens at medium and expands when the note field
+        // needs the room; the grabber comes with the shared sheet chrome.
+        .appSheetChrome(detents: [.medium, .large])
         .keyboardToolbar()
         .discardChangesDialog(isPresented: $showDiscardDialog) {
             dismiss()
@@ -320,13 +331,15 @@ private struct PairBorrowRequestSheet: View {
             .accessibilityHidden(true)
     }
 
+    @ViewBuilder
     private func borrowDraftField(
         title fieldTitle: String,
         placeholder: String,
         text: Binding<String>,
         keyboard: UIKeyboardType = .default,
         showCurrency: Bool = false,
-        multiline: Bool = false
+        multiline: Bool = false,
+        field: Field? = nil
     ) -> some View {
         VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
             HStack(spacing: AppSpacing.small) {
@@ -341,7 +354,7 @@ private struct PairBorrowRequestSheet: View {
                 }
             }
 
-            TextField(
+            let input = TextField(
                 "",
                 text: text,
                 prompt: Text(placeholder).foregroundColor(
@@ -377,6 +390,19 @@ private struct PairBorrowRequestSheet: View {
                         ? String(format: "a11y_pay_amount_field".localized, currencyCode)
                         : fieldTitle
                 )
+
+            if let field {
+                // Title advances to the amount on Return; the amount is the
+                // last focusable field, so it closes the keyboard.
+                input
+                    .focused($focusedField, equals: field)
+                    .submitLabel(field == .title ? .next : .done)
+                    .onSubmit {
+                        if field == .title { focusedField = .amount }
+                    }
+            } else {
+                input
+            }
         }
     }
 
@@ -452,10 +478,12 @@ private struct PairConsolidationSheet: View {
 
                     if let proposal = preview {
                         PairConsolidationPreviewCard(proposal: proposal)
+                            .transition(.opacity.combined(with: .move(edge: .bottom)))
                     } else {
                         Text("consolidation_preview_first".localized)
                             .font(.caption.weight(.medium))
                             .foregroundStyle(.secondary)
+                            .transition(.opacity.combined(with: .move(edge: .bottom)))
                     }
 
                     if let error = viewModel.errorMessage {
@@ -466,6 +494,7 @@ private struct PairConsolidationSheet: View {
                 .padding(.bottom, 90)
             }
             .appBoundedScroll()
+            .scrollDismissesKeyboard(.interactively)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 // Creating a consolidation proposal is as consequential as any
                 // other create flow, so its CTA pair carries the same 56pt
@@ -519,7 +548,11 @@ private struct PairConsolidationSheet: View {
             dueDate: input.dueDate
         )
         guard input == currentInput else { return }
-        preview = result
+        // The reviewed terms slide up into place rather than snapping, so the
+        // two-step preview→create flow reads as intentional.
+        withAnimation(AppMotion.standard) {
+            preview = result
+        }
         previewInput = result == nil ? nil : input
     }
 
@@ -559,7 +592,9 @@ private struct PairConsolidationSheet: View {
     }
 
     private func invalidatePreview() {
-        preview = nil
+        withAnimation(AppMotion.standard) {
+            preview = nil
+        }
         previewInput = nil
     }
 
@@ -844,7 +879,8 @@ private struct PairConsolidationDetailView: View {
             ChatBackground()
 
             if isLoading {
-                ProgressView()
+                ProgressView("loading".localized)
+                    .tint(.primary)
             } else if let proposal {
                 ScrollView {
                     VStack(alignment: .leading, spacing: AppSpacing.large) {
@@ -868,17 +904,13 @@ private struct PairConsolidationDetailView: View {
                 }
                 .appBoundedScroll()
             } else {
-                VStack(spacing: AppSpacing.medium) {
-                    Image(systemName: "doc.text.magnifyingglass")
-                        .font(.largeTitle.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    Text("title_consolidation_proposal".localized)
-                        .font(.headline)
-                    Text(viewModel.errorMessage ?? "error_try_again".localized)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                }
+                // The on-brand tinted-circle empty state, matching the app's
+                // other failure surfaces, instead of a hand-rolled stack.
+                AppEmptyState(
+                    systemImage: "doc.text.magnifyingglass",
+                    title: "title_consolidation_proposal".localized,
+                    subtitle: viewModel.errorMessage ?? "error_try_again".localized
+                )
                 .padding(AppSpacing.xLarge)
             }
         }

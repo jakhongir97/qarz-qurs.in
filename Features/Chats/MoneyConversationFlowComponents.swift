@@ -45,6 +45,7 @@ struct MoneyTagSelectionRow: View {
     let isSelected: Bool
     let action: () -> Void
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
@@ -58,6 +59,9 @@ struct MoneyTagSelectionRow: View {
                         Image(systemName: isSelected ? "checkmark" : "plus")
                             .font(.caption.weight(.bold))
                             .foregroundStyle(isSelected ? AppColors.primary : .primary)
+                            // Plus morphs into the checkmark as a tag is added,
+                            // matching the state-glyph motion used elsewhere in chat.
+                            .modifier(TagSelectionGlyphTransition(reduceMotion: reduceMotion))
                     )
 
                 VStack(alignment: .leading, spacing: 2) {
@@ -80,6 +84,20 @@ struct MoneyTagSelectionRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+    }
+}
+
+/// Reduce-Motion-gated symbol replace for the tag add/selected glyph. iOS 16
+/// keeps the plain hard-swap between plus and checkmark.
+private struct TagSelectionGlyphTransition: ViewModifier {
+    let reduceMotion: Bool
+
+    func body(content: Content) -> some View {
+        if #available(iOS 17, *), !reduceMotion {
+            content.contentTransition(.symbolEffect(.replace))
+        } else {
+            content
+        }
     }
 }
 

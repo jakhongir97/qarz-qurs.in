@@ -86,7 +86,13 @@ struct PayFlowScreen: View {
                                     onRetryTargets: onRetryTargets,
                                     amountText: amountText
                                 )
-                                .transition(.opacity)
+                                // Details sits one step before review: it exits
+                                // to the leading edge as the flow advances and
+                                // re-enters from that edge on Edit details.
+                                .transition(.asymmetric(
+                                    insertion: .move(edge: .leading).combined(with: .opacity),
+                                    removal: .move(edge: .trailing).combined(with: .opacity)
+                                ))
                             } else if let reviewedSnapshot = viewModel.reviewedSnapshot {
                                 PayFlowReviewStageContent(
                                     colorScheme: colorScheme,
@@ -103,7 +109,12 @@ struct PayFlowScreen: View {
                                     counterpartyName: fixedTargetOption?.counterpartyName,
                                     allocationLabel: allocationLabel
                                 )
-                                .transition(.opacity)
+                                // Review is the next step: it advances in from the
+                                // trailing edge and retreats that way on Edit.
+                                .transition(.asymmetric(
+                                    insertion: .move(edge: .trailing).combined(with: .opacity),
+                                    removal: .move(edge: .leading).combined(with: .opacity)
+                                ))
                             }
 
                             if let execution = viewModel.execution {
@@ -224,6 +235,10 @@ private struct PayFlowExecutionResultCard: View {
     let fallbackCurrencyCode: String
     @State private var pendingCashAction: CashPaymentRequestUserAction?
     @State private var pendingCashRequestID: Int?
+    // The result card animates in already-resolved, so the success glyph can't
+    // rely on a state change to bounce — a one-shot on-appear latch drives it.
+    @State private var didLand = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
@@ -234,10 +249,14 @@ private struct PayFlowExecutionResultCard: View {
                 Image(systemName: requests.isEmpty ? "checkmark.circle.fill" : "clock.badge.checkmark")
                     .font(.headline.weight(.bold))
                     // The badge glyph gains depth; the state swap (recorded ↔
-                    // pending) morphs instead of hard-cutting on iOS 17+.
+                    // pending) morphs instead of hard-cutting on iOS 17+, and the
+                    // glyph lands with a single bounce so the confirmation beat
+                    // fires alongside the success haptic PayFlowView already plays.
                     .symbolRenderingMode(.hierarchical)
                     .paySymbolReplaceTransition()
+                    .payStatusSymbolBounce(didLand, reduceMotion: reduceMotion)
                     .foregroundStyle(requests.isEmpty ? AppColors.success : AppColors.warning)
+                    .onAppear { didLand = true }
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(requests.isEmpty ? "pay_recorded".localized : "pay_cash_confirmation_pending".localized)
@@ -327,6 +346,15 @@ private struct PayFlowExecutionResultCard: View {
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
+                        // Only a non-destructive Copy: confirm/dispute/cancel are
+                        // trust-critical and must stay as visible buttons.
+                        .contextMenu {
+                            Button {
+                                UIPasteboard.general.string = amountText
+                            } label: {
+                                Label("copy_amount".localized, systemImage: "doc.on.doc")
+                            }
+                        }
                 }
             }
 
@@ -537,6 +565,17 @@ private extension View {
     func paySymbolReplaceTransition() -> some View {
         if #available(iOS 17, *) {
             self.contentTransition(.symbolEffect(.replace))
+        } else {
+            self
+        }
+    }
+
+    /// One-shot bounce for a status glyph the moment it lands, gated to iOS 17
+    /// where the effect exists and suppressed under Reduce Motion.
+    @ViewBuilder
+    func payStatusSymbolBounce<Value: Equatable>(_ value: Value, reduceMotion: Bool) -> some View {
+        if #available(iOS 17, *), !reduceMotion {
+            self.symbolEffect(.bounce, options: .nonRepeating, value: value)
         } else {
             self
         }

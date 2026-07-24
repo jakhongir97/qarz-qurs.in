@@ -4,6 +4,7 @@ import UIKit
 struct CreateExpenseView: View {
     enum FocusField: Hashable {
         case title
+        case amount
     }
 
     struct DebugSeed {
@@ -47,6 +48,7 @@ struct CreateExpenseView: View {
     @Environment(\.dismiss) var dismiss
     @EnvironmentObject var appState: AppState
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(AppPreferenceKey.preferredPayCurrencyCode)
     private var preferredPayCurrencyCode = AppPreferenceDefaults.preferredPayCurrencyCodeFallback
     @AppStorage(AppPreferenceKey.supportedCurrencyCodes)
@@ -182,10 +184,14 @@ struct CreateExpenseView: View {
                                 totalsMatch: customShareTotalsMatch,
                                 palette: palette
                             )
+                            // Equal ↔ Custom reshapes the form; slide the custom
+                            // card in from the top rather than popping it.
+                            .transition(.opacity.combined(with: .move(edge: .top)))
                         }
                     }
                     .appScreenGutter(top: true)
                     .padding(.bottom, AppSpacing.xxLarge)
+                    .animation(reduceMotion ? nil : AppMotion.standard, value: draft.splitType)
                 }
                 .scrollIndicators(.hidden)
             }
@@ -293,6 +299,9 @@ struct CreateExpenseView: View {
         }
         .buttonStyle(.appPrimary(isLoading: viewModel.isLoading))
         .disabled(!isFormValid || viewModel.isLoading)
+        // A disabled CTA must not be a silent dead-end for VoiceOver: name the
+        // one thing that still blocks it, mirroring the visible reason line.
+        .accessibilityHint(disabledReason ?? "")
     }
 
     // Same reason grammar as the pair forms: name the one thing that still

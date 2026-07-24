@@ -160,6 +160,10 @@ final class AppLockManager: ObservableObject {
                 isLocked = true
                 errorMessage = "unlock_failed".localized
                 requiresManualRetry = true
+                // A failed unlock was visual-only; give it the same error buzz every
+                // other refused outcome in the app carries. (No success haptic — the
+                // biometric system UI already acknowledges a successful unlock.)
+                AppHaptics.error()
             }
         } catch {
             guard activeAuthenticationID == authenticationID else { return }
@@ -167,6 +171,7 @@ final class AppLockManager: ObservableObject {
             finishAuthentication(authenticationID)
             isLocked = true
             errorMessage = readableMessage(for: error)
+            AppHaptics.error()
         }
     }
 

@@ -15,13 +15,25 @@ extension View {
     }
 
     /// A state-driven SF Symbol swaps with a symbol-replace transition on
-    /// iOS 17+, no-op below.
-    @ViewBuilder
-    func debtSymbolReplace() -> some View {
+    /// iOS 17+ and gives a one-shot bounce when the tracked state changes (e.g.
+    /// the moment a debt settles). The bounce is Reduce-Motion-gated; the
+    /// crossfade replace is motion-tolerable and always on. No-op below iOS 17.
+    func debtStatusSymbol<V: Equatable>(_ value: V) -> some View {
+        modifier(DebtStatusSymbolModifier(value: value))
+    }
+}
+
+private struct DebtStatusSymbolModifier<V: Equatable>: ViewModifier {
+    let value: V
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
         if #available(iOS 17, *) {
-            self.contentTransition(.symbolEffect(.replace))
+            content
+                .contentTransition(.symbolEffect(.replace))
+                .symbolEffect(.bounce, value: reduceMotion ? nil : Optional(value))
         } else {
-            self
+            content
         }
     }
 }
@@ -159,6 +171,7 @@ struct CreateDebtModePicker: View {
     let title: String
     @Binding var selection: DebtMode
     let palette: ChatPalette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -178,7 +191,7 @@ struct CreateDebtModePicker: View {
                 .font(.footnote)
                 .foregroundStyle(palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-                .animation(AppMotion.standard, value: selection)
+                .animation(reduceMotion ? nil : AppMotion.standard, value: selection)
         }
     }
 }

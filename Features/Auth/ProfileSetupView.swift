@@ -31,11 +31,14 @@ struct ProfileSetupView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         AuthFieldCaption("full_name".localized)
 
+                        // A name is one logical value, so the field stays a
+                        // single line: a vertical (multiline) field turns Return
+                        // into a newline, making the Done key — and its
+                        // dismiss-on-submit — a no-op.
                         TextField(
                             "",
                             text: $viewModel.fullName,
-                            prompt: Text("enter_full_name".localized).foregroundColor(OnboardingColors.textSecondary),
-                            axis: .vertical
+                            prompt: Text("enter_full_name".localized).foregroundColor(OnboardingColors.textSecondary)
                         )
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(OnboardingColors.textPrimary)
@@ -46,7 +49,7 @@ struct ProfileSetupView: View {
                         .submitLabel(.done)
                         .focused($isNameFocused)
                         .onSubmit(dismissNameFocus)
-                        .lineLimit(1...2)
+                        .lineLimit(1)
                         .frame(minHeight: 44)
                     }
                 }

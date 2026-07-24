@@ -16,7 +16,7 @@ struct ChatItemSummarySheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView(showsIndicators: false) {
+            ScrollView {
                 VStack(alignment: .leading, spacing: AppSpacing.large) {
                     ChatItemSummaryOverviewSection(
                         summary: summary,
@@ -48,6 +48,7 @@ struct ChatItemSummarySheet: View {
                 .appScreenGutter(top: true)
                 .padding(.bottom, AppSpacing.xLarge)
             }
+            .appBoundedScroll()
             .background(ChatBackground())
             .navigationTitle("title_review".localized)
             .navigationBarTitleDisplayMode(.inline)
@@ -89,6 +90,10 @@ struct ChatItemSummarySheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        // Gestures on the scrollable body scroll it first; the sheet only
+        // resizes from the grabber/edges, so a flick through the facts never
+        // snaps the sheet between detents.
+        .modifier(SummarySheetContentInteractionModifier())
         .interactiveDismissDisabled(state.isSubmitting)
     }
 
@@ -120,6 +125,16 @@ struct ChatItemSummarySheet: View {
             )
             if success {
                 dismiss()
+            }
+        }
+    }
+
+    private struct SummarySheetContentInteractionModifier: ViewModifier {
+        func body(content: Content) -> some View {
+            if #available(iOS 16.4, *) {
+                content.presentationContentInteraction(.scrolls)
+            } else {
+                content
             }
         }
     }

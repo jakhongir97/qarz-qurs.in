@@ -240,6 +240,7 @@ private struct AuthHeader: View {
 private struct AuthStepProgress: View {
     let step: Int
     let totalSteps: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: AppSpacing.small) {
@@ -249,11 +250,14 @@ private struct AuthStepProgress: View {
                 .frame(width: 64)
 
             // The step count was VoiceOver-only, so sighted users had to judge
-            // remaining effort from a sliver of bar.
+            // remaining effort from a sliver of bar. The current step rolls
+            // rather than snaps as the flow advances, matching the app's
+            // established numericText treatment.
             Text(verbatim: "\(step) / \(totalSteps)")
                 .font(.footnote.weight(.semibold))
-                .monospacedDigit()
                 .foregroundStyle(AppColors.textSecondary)
+                // iOS-16-safe rolling counter (no-arg numericText + gated animation).
+                .numericMoney(step)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(String(format: "auth_step_progress".localized, step, totalSteps))

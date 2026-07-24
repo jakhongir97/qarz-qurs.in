@@ -68,6 +68,9 @@ extension View {
             isPresented: isPresented
         ) {
             Button("discard_changes_action".localized, role: .destructive) {
+                // Throwing away entered work carries the same physical weight as
+                // cancelling a payment request, which already buzzes on discard.
+                AppHaptics.warning()
                 onDiscard()
             }
             Button("keep_editing_action".localized, role: .cancel) {}

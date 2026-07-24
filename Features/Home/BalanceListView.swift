@@ -104,17 +104,11 @@ struct BalanceListView: View {
 
                         LazyVStack(spacing: 0) {
                             ForEach(Array(viewModel.items.enumerated()), id: \.element.id) { index, item in
-                                let payRequest = type == .pay ? BalanceListSupport.quickPayRequest(for: item) : nil
+                                // The row card already carries the shared long-press
+                                // vocabulary (Pay, Copy amount, Share) via
+                                // appMoneyContextMenu; a second, sparser contextMenu here
+                                // shadowed it with Pay-only. Keep the one rich menu.
                                 balanceRow(for: item)
-                                .contextMenu {
-                                    if let payRequest {
-                                        Button {
-                                            quickPayRequest = payRequest
-                                        } label: {
-                                            Label("button_pay_now".localized, systemImage: "creditcard.fill")
-                                        }
-                                    }
-                                }
                                 .onAppear {
                                     Task {
                                         await viewModel.loadMoreIfNeeded(

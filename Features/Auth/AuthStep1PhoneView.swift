@@ -261,6 +261,7 @@ private struct PhoneNumberTextField: UIViewRepresentable {
 
 struct Step2PhoneCodeView: View {
     @ObservedObject var viewModel: AuthViewModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focusedField: PhoneCodeField?
     @State private var autoSubmittedCode: String?
     @State private var codeSentConfirmationUntil: Date?
@@ -367,6 +368,10 @@ struct Step2PhoneCodeView: View {
                                 .accessibilityHidden(true)
                                 Text(notice.text)
                                     .multilineTextAlignment(.center)
+                                    // The embedded m:ss rolls down instead of
+                                    // snapping as the code's validity ticks away.
+                                    .contentTransition(.numericText(countsDown: true))
+                                    .animation(reduceMotion ? nil : AppMotion.standard, value: notice.text)
                             }
                             .font(.footnote.weight(.medium))
                             .monospacedDigit()
@@ -386,6 +391,10 @@ struct Step2PhoneCodeView: View {
                             action: resendCode
                         )
                         .monospacedDigit()
+                        // Each second of the resend lock rolls downward rather
+                        // than snapping, matching the app's numericText timers.
+                        .contentTransition(.numericText(countsDown: true))
+                        .animation(reduceMotion ? nil : AppMotion.standard, value: remaining)
                         .disabled(viewModel.isLoading || remaining > 0)
                         .opacity(viewModel.isLoading || remaining > 0 ? 0.55 : 1)
                     }
@@ -406,7 +415,10 @@ struct Step2PhoneCodeView: View {
     private func codeNotice(at date: Date) -> CodeNotice? {
         if let confirmationUntil = codeSentConfirmationUntil, date < confirmationUntil {
             return CodeNotice(
-                icon: "checkmark.circle.fill",
+                // A calm secondary notice, not an error surface: plain glyphs
+                // (checkmark / clock / exclamation-circle) keep the only strong
+                // accents on the active digits and the resend button.
+                icon: "checkmark.circle",
                 text: "auth_code_sent".localized,
                 isConfirmation: true
             )

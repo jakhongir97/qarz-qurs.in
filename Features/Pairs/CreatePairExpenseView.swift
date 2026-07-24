@@ -9,11 +9,17 @@ struct CreatePairExpenseView: View {
     @AppStorage(AppPreferenceKey.supportedCurrencyCodes)
     private var supportedCurrencyCodesStorage = AppPreferenceDefaults.supportedCurrencyCodes
 
+    private enum Field: Hashable {
+        case title
+        case amount
+    }
+
     @State private var draft = CreatePairExpenseDraft()
     @State private var pairUsers: [PairUser] = []
     @State private var isLoadingParticipants = false
     @State private var showDiscardDialog = false
     @State private var showsOptions = false
+    @FocusState private var focusedField: Field?
 
     private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
 
@@ -48,7 +54,8 @@ struct CreatePairExpenseView: View {
                             pairDraftField(
                                 title: "title".localized,
                                 placeholder: "placeholder_dinner".localized,
-                                text: $draft.title
+                                text: $draft.title,
+                                field: .title
                             )
 
                             pairDraftField(
@@ -56,7 +63,8 @@ struct CreatePairExpenseView: View {
                                 placeholder: "0",
                                 text: $draft.amount,
                                 keyboard: .decimalPad,
-                                showCurrency: true
+                                showCurrency: true,
+                                field: .amount
                             )
 
                             // Uneven splits are a first-class choice; buried inside
@@ -193,6 +201,7 @@ struct CreatePairExpenseView: View {
                 }
                 .appBoundedScroll()
                 .scrollDismissesKeyboard(.interactively)
+                .autoFocus($focusedField, to: .title)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: AppSpacing.xSmall) {
@@ -435,12 +444,14 @@ struct CreatePairExpenseView: View {
         return "user_default_name".localized
     }
 
+    @ViewBuilder
     private func pairDraftField(
         title: String,
         placeholder: String,
         text: Binding<String>,
         keyboard: UIKeyboardType = .default,
-        showCurrency: Bool = false
+        showCurrency: Bool = false,
+        field: Field? = nil
     ) -> some View {
         VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
             HStack(spacing: AppSpacing.small) {
@@ -457,7 +468,7 @@ struct CreatePairExpenseView: View {
                 }
             }
 
-            TextField(
+            let input = TextField(
                 "",
                 text: text,
                 prompt: Text(placeholder).foregroundColor(
@@ -490,6 +501,19 @@ struct CreatePairExpenseView: View {
                         ? String(format: "a11y_pay_amount_field".localized, draft.currencyCode)
                         : title
                 )
+
+            if let field {
+                // Title advances to the amount on Return; the amount closes the
+                // keyboard, matching the sibling group create sheets.
+                input
+                    .focused($focusedField, equals: field)
+                    .submitLabel(field == .title ? .next : .done)
+                    .onSubmit {
+                        if field == .title { focusedField = .amount }
+                    }
+            } else {
+                input
+            }
         }
     }
 }

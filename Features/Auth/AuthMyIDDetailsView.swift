@@ -221,6 +221,7 @@ struct AuthMyIDDetailsView: View {
 
 private struct MyIDLegalDocumentSummary: View {
     let document: LegalDocument
+    @State private var showsFullTerms = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -249,19 +250,52 @@ private struct MyIDLegalDocumentSummary: View {
 
             if let body = document.body?.trimmingCharacters(in: .whitespacesAndNewlines),
                !body.isEmpty {
-                DisclosureGroup("auth_full_terms".localized) {
-                    Text(body)
-                        .font(.footnote)
-                        .foregroundStyle(OnboardingColors.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .textSelection(.enabled)
-                        .padding(.top, 8)
+                // Reading legal text is a transient task, so the full body opens
+                // in a dismissible sheet instead of expanding the step's card
+                // inline and pushing the consent toggle off-screen.
+                Button {
+                    showsFullTerms = true
+                } label: {
+                    HStack(spacing: AppSpacing.xSmall) {
+                        Text("auth_full_terms".localized)
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.bold))
+                    }
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(AppColors.primary)
+                    .contentShape(Rectangle())
                 }
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(OnboardingColors.textPrimary)
+                .buttonStyle(.plain)
+                .sheet(isPresented: $showsFullTerms) {
+                    fullTermsSheet(body: body)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private func fullTermsSheet(body: String) -> some View {
+        NavigationStack {
+            ScrollView {
+                Text(body)
+                    .font(.footnote)
+                    .foregroundStyle(OnboardingColors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(AppSpacing.large)
+            }
+            .appBoundedScroll()
+            .navigationTitle(document.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("done".localized) { showsFullTerms = false }
+                }
+            }
+        }
+        .appSheetChrome(detents: [.medium, .large])
     }
 }
 

@@ -10,6 +10,12 @@ struct EditNameView: View {
     @State private var lastName: String = ""
     @State private var isLoading = false
     @State private var saveErrorMessage: String?
+    @FocusState private var focusedField: Field?
+
+    private enum Field: Hashable {
+        case first
+        case last
+    }
 
     private var trimmedFirstName: String {
         firstName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -33,10 +39,18 @@ struct EditNameView: View {
             Section {
                 TextField("placeholder_first_name".localized, text: $firstName)
                     .textContentType(.givenName)
+                    .textInputAutocapitalization(.words)
                     .autocorrectionDisabled()
+                    .focused($focusedField, equals: .first)
+                    .submitLabel(.next)
+                    .onSubmit { focusedField = .last }
                 TextField("placeholder_last_name".localized, text: $lastName)
                     .textContentType(.familyName)
+                    .textInputAutocapitalization(.words)
                     .autocorrectionDisabled()
+                    .focused($focusedField, equals: .last)
+                    .submitLabel(.done)
+                    .onSubmit(save)
             } header: {
                 Text("edit_name_title".localized)
             } footer: {
@@ -54,23 +68,7 @@ struct EditNameView: View {
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button {
-                    Task {
-                        isLoading = true
-                        let success = await appState.updateName(
-                            firstName: trimmedFirstName,
-                            lastName: trimmedLastName
-                        )
-                        isLoading = false
-                        if success {
-                            AppHaptics.success()
-                            dismiss()
-                        } else {
-                            // A stopped spinner is not an answer: the screen has
-                            // to say the name did not save, and stay open.
-                            AppHaptics.error()
-                            saveErrorMessage = ErrorMessageResolver.fallbackMessage
-                        }
-                    }
+                    save()
                 } label: {
                     if isLoading {
                         ProgressView()
@@ -99,7 +97,29 @@ struct EditNameView: View {
             if lastName.isEmpty {
                 lastName = appState.currentUser?.lastName ?? ""
             }
+            focusedField = .first
         }
         .scrollDismissesKeyboard(.interactively)
+    }
+
+    private func save() {
+        guard !isSaveDisabled else { return }
+        Task {
+            isLoading = true
+            let success = await appState.updateName(
+                firstName: trimmedFirstName,
+                lastName: trimmedLastName
+            )
+            isLoading = false
+            if success {
+                AppHaptics.success()
+                dismiss()
+            } else {
+                // A stopped spinner is not an answer: the screen has
+                // to say the name did not save, and stay open.
+                AppHaptics.error()
+                saveErrorMessage = ErrorMessageResolver.fallbackMessage
+            }
+        }
     }
 }

@@ -3,6 +3,10 @@ import SwiftUI
 struct AuthHeroBadge: View {
     let icon: String
     let metrics: AuthMetrics
+    /// Flip this on a completion beat (e.g. the contacts step reaching success)
+    /// to give the newly-morphed glyph a one-shot bounce. Constant-icon steps
+    /// leave it at its default and get no bounce.
+    var bounceTrigger: Bool = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -31,7 +35,9 @@ struct AuthHeroBadge: View {
             .foregroundStyle(AppColors.onPrimary)
 
         if #available(iOS 17, *), !reduceMotion {
-            image.contentTransition(.symbolEffect(.replace))
+            image
+                .contentTransition(.symbolEffect(.replace))
+                .symbolEffect(.bounce, value: bounceTrigger)
         } else {
             image
         }

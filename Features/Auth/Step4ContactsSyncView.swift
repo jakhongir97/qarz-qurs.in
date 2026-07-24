@@ -32,7 +32,8 @@ struct Step4ContactsSyncView: View {
                 // reverts to something the user has already seen.
                 AuthHeroBadge(
                     icon: showsSyncSuccess ? "checkmark" : "person.2.fill",
-                    metrics: metrics
+                    metrics: metrics,
+                    bounceTrigger: showsSyncSuccess
                 )
 
                 AuthTitleBlock(
@@ -249,7 +250,8 @@ private struct AuthContactsErrorNotice: View {
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.small) {
             HStack(alignment: .firstTextBaseline, spacing: AppSpacing.small) {
-                Image(systemName: "exclamationmark.circle.fill")
+                // Same error glyph as AppErrorBanner/AuthErrorText.
+                Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(AppColors.error)
                     .accessibilityHidden(true)
 

@@ -79,6 +79,8 @@ struct BundleDetailView: View {
                     )
                 }
                 .appBoundedScroll()
+                // Pull-to-refresh for parity with the debt/expense detail scrolls.
+                .refreshable { await reloadBundleData() }
             } else {
                 BundleDetailUnavailableState(
                     errorMessage: viewModel.errorMessage,
@@ -107,7 +109,11 @@ struct BundleDetailView: View {
             // In dark mode the sheet fill and the dimmed backdrop are the same
             // near-black; the grabber restores the layer boundary the shadow
             // cannot draw there.
+            // Opens large for the full expense list but can be dragged down to
+            // medium; the grabber restores the dark-mode layer boundary the
+            // shadow cannot draw.
             addItemsSheet()
+                .presentationDetents([.large, .medium])
                 .presentationDragIndicator(.visible)
         }
         .task {

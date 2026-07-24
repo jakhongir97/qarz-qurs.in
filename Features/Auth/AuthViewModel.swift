@@ -761,6 +761,9 @@ class AuthViewModel: ObservableObject {
                 appState.updateSessionUser(response.data)
                 appState.markOnboardingStep(6)
             }
+            // Confirm the saved profile with the same success tap every other
+            // completed outcome fires, closing the error/success asymmetry.
+            AppHaptics.success()
             Analytics.track("auth_profile_updated")
             if originatingStep == 5, currentStep == originatingStep {
                 go(to: 6)

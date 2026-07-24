@@ -119,7 +119,10 @@ struct GroupDetailChatActionBar: View {
                 ),
                 MoneyChatTransactionAction(
                     id: "debt",
-                    title: "menu_new_debt".localized,
+                    // One vocabulary across pair and group: intent ("Record a
+                    // Debt"), not entity ("New Debt"), exactly as the pair bar
+                    // reads so the label can't drift between the two surfaces.
+                    title: "menu_new_debt_plain".localized,
                     systemImage: "banknote.fill",
                     action: onCreateDebt
                 ),

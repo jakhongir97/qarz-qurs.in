@@ -49,7 +49,6 @@ struct PayFlowFixedTargetContextCard: View {
             Text("label_target".localized)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(palette.textSecondary)
-                .tracking(0.6)
 
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline, spacing: AppSpacing.medium) {
@@ -126,7 +125,6 @@ struct PayFlowAmountCard: View {
             Text("label_amount".localized)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(palette.textSecondary)
-                .tracking(0.6)
                 // The caption is decoration for VoiceOver: the field itself
                 // carries the label, so the two must not be read as siblings.
                 .accessibilityHidden(true)
@@ -174,10 +172,15 @@ struct PayFlowAmountCard: View {
         }
         .onAppear {
             amountText = PayFlowAmountFormatting.grouped(amountText)
+        }
+        // Presentation-safe autofocus: yield once so the field is in the
+        // hierarchy and the sheet has settled, instead of the fragile
+        // asyncAfter delay. scrollDismissesKeyboard + keyboardToolbar on the
+        // enclosing scroll (PayFlowScreen) give the decimalPad its exit.
+        .task {
             guard autoFocusAmountField else { return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                isAmountFieldFocused = true
-            }
+            await Task.yield()
+            isAmountFieldFocused = true
         }
     }
 }
@@ -265,7 +268,6 @@ struct PayFlowModeCard: View {
             Text("label_pay_mode".localized)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(palette.textSecondary)
-                .tracking(0.6)
 
             Picker("label_mode".localized, selection: $mode) {
                 Text("mode_all".localized).tag(PayMode.all)
@@ -433,19 +435,19 @@ private struct PayFlowTargetContent: View {
     @Binding var selectedTargetOptionId: String?
     let amountText: (Int, String) -> String
     let onSelectOption: (PayTargetOption) -> Void
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         if isLoadingTargets {
-            HStack(spacing: 8) {
-                ProgressView()
-                    .tint(.primary)
-                Text("loading_pay".localized)
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(palette.textSecondary)
+            // Redacted rows shaped like the options that follow, so the loading
+            // state reads as "the list is arriving" instead of a generic spinner.
+            VStack(spacing: AppSpacing.small) {
+                ForEach(0..<3, id: \.self) { _ in
+                    targetOptionSkeletonRow
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(AppSpacing.medium)
-            .appSurface(cornerRadius: AppRadius.small, shadow: .none, fill: palette.surfaceAlt)
+            .redacted(reason: .placeholder)
+            .accessibilityLabel("loading_pay".localized)
         } else if filteredTargetOptions.isEmpty {
             // Guidance, not a verdict: name the way forward instead of leaving
             // the payer parked on a disabled path.
@@ -472,6 +474,39 @@ private struct PayFlowTargetContent: View {
             }
         }
     }
+
+    /// A row shaped like PayFlowTargetOptionButton (title + subtitle + amount),
+    /// rendered as placeholder text under `.redacted` for the loading state.
+    private var targetOptionSkeletonRow: some View {
+        HStack(alignment: .center, spacing: AppSpacing.medium) {
+            VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+                Text("Placeholder title")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.primary)
+                Text("Placeholder subtitle")
+                    .font(.subheadline)
+                    .foregroundStyle(palette.textSecondary)
+            }
+
+            Spacer(minLength: AppSpacing.small)
+
+            Text("00 000")
+                .font(.subheadline.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(.primary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(AppSpacing.medium)
+        .background(
+            RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                .fill(palette.surfaceAlt)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                .stroke(palette.border, lineWidth: AppHairline.width(for: colorScheme))
+        )
+        .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
+    }
 }
 
 private struct PayFlowTargetOptionButton: View {
@@ -480,6 +515,7 @@ private struct PayFlowTargetOptionButton: View {
     let isSelected: Bool
     let amountText: String
     let onSelect: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Button(action: onSelect) {
@@ -511,8 +547,13 @@ private struct PayFlowTargetOptionButton: View {
                     .fill(isSelected ? AppColors.primary.opacity(0.08) : palette.surfaceAlt)
             )
             .overlay(
+                // The selected accent border earns a full 1pt; the resting
+                // border matches the app's card hairline weight.
                 RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
-                    .stroke(isSelected ? AppColors.primary : palette.border, lineWidth: 1)
+                    .stroke(
+                        isSelected ? AppColors.primary : palette.border,
+                        lineWidth: isSelected ? 1 : AppHairline.width(for: colorScheme)
+                    )
             )
             .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
         }

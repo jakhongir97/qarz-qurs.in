@@ -16,7 +16,10 @@ struct AuthErrorText: View {
                     // Red is the icon's job. A red paragraph shouts and reads
                     // worse than near-black copy at the same size, so the
                     // message itself stays in primary ink like AppErrorBanner.
-                    Image(systemName: "exclamationmark.circle.fill")
+                    // One error glyph across the app: the filled triangle is
+                    // AppErrorBanner's identity; the circle stays reserved for
+                    // neutral/informational notices.
+                    Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(AppColors.error)
                         .accessibilityHidden(true)
 

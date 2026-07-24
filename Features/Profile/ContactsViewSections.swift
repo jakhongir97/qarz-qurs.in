@@ -93,12 +93,35 @@ struct ContactsFriendsSection: View {
     var actionError: String? = nil
     var actionErrorContactId: Int? = nil
     var onInvite: () -> Void = {}
+    /// A live filter over name/phone driven by the screen's search field. Empty
+    /// means "show everything"; the empty-state decision still keys off the full
+    /// `contacts` list so a no-match search never claims "you have no contacts".
+    var searchText: String = ""
+
+    private var filteredContacts: [Contact] {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !query.isEmpty else { return contacts }
+        return contacts.filter { contact in
+            let name = ContactPresentation(contact: contact).displayName.lowercased()
+            return name.contains(query)
+                || contact.formattedPhone.lowercased().contains(query)
+                || contact.phone.lowercased().contains(query)
+        }
+    }
 
     var body: some View {
         Section {
             Button(action: onSync) {
                 HStack(spacing: 10) {
-                    ContactsSettingsIcon(icon: "arrow.triangle.2.circlepath", color: AppColors.primary)
+                    // The leading glyph itself spins while a sync is in flight
+                    // (iOS 17+) — an on-brand cue that matches its circular-
+                    // arrows semantics — so the trailing chevron can stay
+                    // mounted as a stable affordance.
+                    ContactsSettingsIcon(
+                        icon: "arrow.triangle.2.circlepath",
+                        color: AppColors.primary,
+                        isSpinning: isSyncing
+                    )
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text("button_sync_contacts".localized)
@@ -175,7 +198,7 @@ struct ContactsFriendsSection: View {
 
     @ViewBuilder
     private var contactRows: some View {
-        ForEach(contacts) { contact in
+        ForEach(filteredContacts) { contact in
             Button {
                 onSelectContact(contact)
             } label: {
@@ -189,6 +212,30 @@ struct ContactsFriendsSection: View {
             // whole row announces one destination instead of two.
             .accessibilityElement(children: .combine)
             .accessibilityHint("chat_open_hint".localized)
+            // A financial contact list is exactly where a copy-number courtesy
+            // and a quick invite are expected. Long-press exposes both; the
+            // trailing swipe carries the non-destructive invite for one hand.
+            .contextMenu {
+                Button {
+                    UIPasteboard.general.string = contact.formattedPhone
+                    AppHaptics.selection()
+                } label: {
+                    Label("label_phone_number".localized, systemImage: "doc.on.doc")
+                }
+                Button {
+                    onInvite()
+                } label: {
+                    Label("action_invite_friend".localized, systemImage: "person.badge.plus")
+                }
+            }
+            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                Button {
+                    onInvite()
+                } label: {
+                    Label("action_invite_friend".localized, systemImage: "person.badge.plus")
+                }
+                .tint(AppColors.primary)
+            }
 
             if let actionError, !actionError.isEmpty, actionErrorContactId == contact.id {
                 AppErrorBanner(message: actionError)
@@ -384,7 +431,10 @@ struct InviteContactSheetView: View {
                             .accessibilityHidden(true)
 
                         TextField("placeholder_phone_local".localized, text: groupedPhone)
-                            .keyboardType(.phonePad)
+                            // The +998 prefix is fixed chrome and only digits are
+                            // ever valid, so a number pad (matching sign-in) drops
+                            // the phone-pad telephony symbols as noise.
+                            .keyboardType(.numberPad)
                             .textContentType(.telephoneNumber)
                             .monospacedDigit()
                             .focused($isPhoneFocused)
@@ -482,6 +532,13 @@ struct AcceptInviteSheetView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .focused($isTokenFocused)
+                        // Return accepts a non-empty token, matching the pinned
+                        // Accept button below.
+                        .submitLabel(.go)
+                        .onSubmit {
+                            guard !inviteToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+                            Task { await onSubmit() }
+                        }
                 } header: {
                     AppSectionHeader(title: "section_invite_token".localized, style: .eyebrow)
                 }
@@ -628,9 +685,14 @@ struct ContactSettingsRow: View {
 struct ContactsSettingsIcon: View {
     let icon: String
     let color: Color
+    /// Drives an on-brand rotation on the sync glyph while a sync is in flight
+    /// (iOS 17+); resting rows leave it false.
+    var isSpinning: Bool = false
 
     var body: some View {
-        RoundedRectangle(cornerRadius: 6, style: .continuous)
+        // The squircle ratio is scaled to this 28pt tile (~0.36) so it matches
+        // the icon-tile family instead of a lone literal 6pt corner.
+        RoundedRectangle(cornerRadius: 10, style: .continuous)
             .fill(color)
             .frame(width: 28, height: 28)
             .overlay {
@@ -641,6 +703,24 @@ struct ContactsSettingsIcon: View {
                     // stamping it flat.
                     .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(AppColors.onPrimary)
+                    .contactsSyncSpin(isSpinning)
             }
+    }
+}
+
+private extension View {
+    /// A lightweight, on-brand motion cue for the sync glyph that matches the
+    /// arrow.triangle.2.circlepath semantics; it stops in place on completion.
+    /// `.rotate` is iOS 18+, so iOS 17 falls back to an iterative variable-color
+    /// pass and iOS 16 leaves the glyph static.
+    @ViewBuilder
+    func contactsSyncSpin(_ isActive: Bool) -> some View {
+        if #available(iOS 18, *) {
+            self.symbolEffect(.rotate, options: .repeating, isActive: isActive)
+        } else if #available(iOS 17, *) {
+            self.symbolEffect(.variableColor.iterative, isActive: isActive)
+        } else {
+            self
+        }
     }
 }

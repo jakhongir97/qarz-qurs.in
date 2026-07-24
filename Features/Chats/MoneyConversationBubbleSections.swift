@@ -60,7 +60,10 @@ struct MoneyChatBubbleAvatar: View {
                 .fill(colors.palette.surfaceAlt)
                 .overlay(
                     Circle()
-                        .stroke(colors.palette.border, lineWidth: 1)
+                        .stroke(
+                            colors.palette.border,
+                            lineWidth: AppHairline.width(for: colors.colorScheme)
+                        )
                 )
         )
     }
@@ -241,9 +244,23 @@ private struct MoneyChatBubblePayAffordance: View {
 /// without it the tap has no acknowledgement until the sheet arrives.
 private struct MoneyChatBubblePayButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .opacity(configuration.isPressed ? 0.6 : 1)
-            .animation(AppMotion.quick, value: configuration.isPressed)
+        PressLabel(isPressed: configuration.isPressed) {
+            configuration.label
+        }
+    }
+
+    /// Reads Reduce Motion so the press fade is gated like every other press
+    /// feedback in the app — a ButtonStyle can't hold @Environment directly.
+    private struct PressLabel<Label: View>: View {
+        let isPressed: Bool
+        @ViewBuilder let label: Label
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        var body: some View {
+            label
+                .opacity(isPressed ? 0.6 : 1)
+                .animation(reduceMotion ? nil : AppMotion.quick, value: isPressed)
+        }
     }
 }
 
@@ -273,7 +290,10 @@ private struct MoneyChatBubbleStatusPill: View {
         .padding(.vertical, 4)
         .overlay(
             Capsule()
-                .stroke(colors.palette.border, lineWidth: 1)
+                .stroke(
+                    colors.palette.border,
+                    lineWidth: AppHairline.width(for: colors.colorScheme)
+                )
         )
         .accessibilityElement(children: .combine)
     }
@@ -380,7 +400,10 @@ private struct MoneyChatBubbleCompactParticipantsRow: View {
                     )
                     .overlay(
                         Capsule()
-                            .stroke(colors.palette.border, lineWidth: 1)
+                            .stroke(
+                                colors.palette.border,
+                                lineWidth: AppHairline.width(for: colors.colorScheme)
+                            )
                     )
                     .offset(x: -CGFloat(layout.visibleTags.count) * overlap)
             }

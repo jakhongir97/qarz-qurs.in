@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct ExpenseDetailView: View {
     let scope: ScopeContext
@@ -41,7 +42,6 @@ struct ExpenseDetailView: View {
                         expense: currentExpense,
                         currentUserId: currentUserId,
                         nextStep: expenseNextStep(for: currentExpense.status),
-                        canDelete: canDeleteDraftExpense(currentExpense),
                         isLoading: viewModel.isLoading,
                         informationalMessage: expenseInformationalMessage(currentExpense),
                         errorMessage: viewModel.errorMessage,
@@ -64,10 +64,10 @@ struct ExpenseDetailView: View {
                                     request: .reject()
                                 )
                             }
-                        },
-                        onDelete: { showDeleteConfirmation = true }
+                        }
                     )
                 }
+                .appBoundedScroll()
                 .refreshable {
                     await viewModel.fetchExpenseDetails(expenseId: expenseId)
                 }
@@ -82,6 +82,30 @@ struct ExpenseDetailView: View {
         }
         .navigationTitle("expense_details".localized)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let currentExpense {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button {
+                            UIPasteboard.general.string = ExpenseAmountPresentationSupport.primaryAmountText(for: currentExpense)
+                        } label: {
+                            Label("copy_amount".localized, systemImage: "doc.on.doc")
+                        }
+
+                        if canDeleteDraftExpense(currentExpense) {
+                            Button(role: .destructive) {
+                                showDeleteConfirmation = true
+                            } label: {
+                                Label("expense_delete_draft".localized, systemImage: "trash")
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .disabled(viewModel.isLoading)
+                }
+            }
+        }
         .sheet(isPresented: $showPaymentSheet, onDismiss: {
             Task {
                 await viewModel.fetchExpenseDetails(expenseId: expenseId)
@@ -281,13 +305,11 @@ private struct ExpenseDetailContent: View {
     let expense: Expense
     let currentUserId: Int?
     let nextStep: ExpenseDetailNextStep?
-    let canDelete: Bool
     let isLoading: Bool
     let informationalMessage: String?
     let errorMessage: String?
     let onAccept: (ObligationAcceptanceDocument) -> Void
     let onReject: () -> Void
-    let onDelete: () -> Void
 
     var body: some View {
         VStack(spacing: AppSpacing.xxLarge) {
@@ -329,17 +351,6 @@ private struct ExpenseDetailContent: View {
             if let errorMessage,
                !errorMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 AppErrorBanner(message: errorMessage)
-            }
-
-            if canDelete {
-                Button(role: .destructive, action: onDelete) {
-                    Text("expense_delete_draft".localized)
-                        .font(.headline.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                        .frame(minHeight: AppIconSize.control)
-                }
-                .buttonStyle(.plain)
-                .disabled(isLoading)
             }
         }
         .appScreenGutter(top: true)

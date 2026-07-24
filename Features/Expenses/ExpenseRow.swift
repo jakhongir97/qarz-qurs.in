@@ -1,19 +1,24 @@
 import SwiftUI
+import UIKit
 
 struct ExpenseRow: View {
     let expense: Expense
+    /// Optional row affordance wired by the list host (e.g. bundle detail); the
+    /// copy action below is self-contained and always available.
+    var onOpen: (() -> Void)? = nil
+    var onDelete: (() -> Void)? = nil
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
         HStack(spacing: 12) {
             ZStack {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
                     .fill(palette.surfaceAlt)
-                    .frame(width: 42, height: 42)
+                    .frame(width: AppIconSize.medium, height: AppIconSize.medium)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .stroke(palette.border, lineWidth: 1)
+                        RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                            .stroke(palette.border, lineWidth: AppHairline.width(for: colorScheme))
                     )
                 // Same glyph the expense detail hero carries, so the object
                 // keeps one identity across list and detail.
@@ -69,5 +74,28 @@ struct ExpenseRow: View {
             }
         }
         .padding(AppSpacing.medium)
+        .contextMenu {
+            if let onOpen {
+                Button {
+                    onOpen()
+                } label: {
+                    Label("expense_details".localized, systemImage: "info.circle")
+                }
+            }
+
+            Button {
+                UIPasteboard.general.string = ExpenseAmountPresentationSupport.primaryAmountText(for: expense)
+            } label: {
+                Label("copy_amount".localized, systemImage: "doc.on.doc")
+            }
+
+            if expense.status == .draft, let onDelete {
+                Button(role: .destructive) {
+                    onDelete()
+                } label: {
+                    Label("expense_delete_draft".localized, systemImage: "trash")
+                }
+            }
+        }
     }
 }

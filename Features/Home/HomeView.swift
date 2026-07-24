@@ -22,6 +22,9 @@ struct HomeView: View {
     @State private var pendingNewDebtTarget: HomeNewDebtTarget?
     @State private var newDebtTarget: HomeNewDebtTarget?
     @State private var opensContactsAfterNewDebtPicker = false
+    // Toggled on each "+" tap so the create glyph bounces (iOS 17+), giving the
+    // primary creation gesture the same tactile-visual confirmation the keypad gets.
+    @State private var newDebtTapCount = 0
 
     private let shouldAutoLoadData: Bool
     private let debugSeed: DebugSeed?
@@ -124,7 +127,8 @@ struct HomeView: View {
                         activityMetrics: activityMetrics,
                         polarity: balancePolarity,
                         isLoadingPlaceholder: isHeroLoadingPlaceholder,
-                        inlineErrorMessage: heroInlineErrorMessage
+                        inlineErrorMessage: heroInlineErrorMessage,
+                        onRetry: retryActivityLoad
                     )
 
                     // The receiver of a cash settlement must learn about it without
@@ -145,7 +149,8 @@ struct HomeView: View {
                         isLoading: pairsViewModel.isLoading,
                         errorMessage: pairsViewModel.errorMessage,
                         onRetry: retryPairsLoad,
-                        onStartChat: { showContacts = true }
+                        onStartChat: { showContacts = true },
+                        onNewDebt: startNewDebt
                     )
 
                     HomeRecentActivitiesSection(
@@ -184,16 +189,23 @@ struct HomeView: View {
                         }
                     )
                     .opacity(appState.isLaunchHeroActive ? 0 : 1)
+                    // The decorative logo is the only element in an otherwise nameless
+                    // inline bar; give the root an accessible identity for VoiceOver.
+                    .accessibilityLabel("tab_home".localized)
             }
 
             // Recording a debt is the app's core job; before this it existed only
             // inside a chat's "Add" menu, four taps from the screen the user lands on.
             ToolbarItem(placement: .navigationBarTrailing) {
-                Button(action: presentNewDebtPicker) {
+                Button {
+                    newDebtTapCount += 1
+                    presentNewDebtPicker()
+                } label: {
                     Image(systemName: "plus")
                         .font(.body.weight(.semibold))
                         .foregroundStyle(AppColors.primary)
                         .appMinimumHitTarget(AppIconSize.medium)
+                        .modifier(NewDebtBounceModifier(trigger: newDebtTapCount))
                 }
                 .accessibilityLabel("new_debt_title".localized)
             }
@@ -252,6 +264,15 @@ struct HomeView: View {
             )
         }
         .sheet(isPresented: $showDebugQuickPaySheet, content: debugQuickPaySheet)
+    }
+
+    /// Records a debt straight against a known contact (the Home contact-strip
+    /// long-press), skipping the counterparty picker since the person is resolved.
+    private func startNewDebt(with contact: HomeContactSummary) {
+        newDebtTarget = HomeNewDebtTarget(
+            pairId: contact.pairId,
+            displayName: contact.displayName
+        )
     }
 
     private func presentNewDebtPicker() {
@@ -419,6 +440,20 @@ struct HomeView: View {
         switch sourceType {
         case .debt, .expense, .expenseBundle, .borrowRequest, .consolidation:
             return true
+        }
+    }
+}
+
+/// Bounces the "+" glyph on each tap (iOS 17+); a no-op on earlier releases so the
+/// button behaves identically there.
+private struct NewDebtBounceModifier: ViewModifier {
+    let trigger: Int
+
+    func body(content: Content) -> some View {
+        if #available(iOS 17.0, *) {
+            content.symbolEffect(.bounce, value: trigger)
+        } else {
+            content
         }
     }
 }

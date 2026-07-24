@@ -27,7 +27,8 @@ struct CreateExpenseFormSection: View {
                 palette: palette,
                 keyboard: .decimalPad,
                 showCurrency: true,
-                focusedField: focusedField
+                focusedField: focusedField,
+                focusCase: .amount
             )
 
             // How the amount is split is a core decision, not a secondary

@@ -69,7 +69,7 @@ struct ChatsView: View {
         ZStack {
             ChatBackground()
 
-            ScrollView(showsIndicators: false) {
+            ScrollView {
                 LazyVStack(spacing: AppSpacing.large) {
                     ForEach(chatErrorMessages, id: \.self) { errorMessage in
                         AppErrorBanner(
@@ -99,6 +99,7 @@ struct ChatsView: View {
                 .appScreenGutter(top: true)
                 .padding(.bottom, AppSpacing.xxLarge)
             }
+            .appBoundedScroll()
         }
         .navigationTitle("chats_title".localized)
         .navigationBarTitleDisplayMode(.large)

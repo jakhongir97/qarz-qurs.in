@@ -89,6 +89,7 @@ struct ContactsView: View {
     @State private var showGroupChat = false
     @State private var selectedGroupId: Int?
     @State private var showContactAccessPicker = false
+    @State private var contactSearchText = ""
     private let shouldAutoFetch: Bool
     private let debugAutoFocusField: SheetField?
 
@@ -169,7 +170,8 @@ struct ContactsView: View {
                 onRetry: retryLoadContacts,
                 actionError: pairErrorMessage,
                 actionErrorContactId: pairErrorContactId,
-                onInvite: presentInviteSheet
+                onInvite: presentInviteSheet,
+                searchText: contactSearchText
             )
 
             ContactsInvitesSection(
@@ -207,6 +209,13 @@ struct ContactsView: View {
         .listRowSeparatorTint(palette.border)
         .navigationTitle("action_contacts".localized)
         .navigationBarTitleDisplayMode(.large)
+        // The expected native pattern for a people list: the system installs a
+        // search field under the large title that collapses on scroll and
+        // expands on pull, filtering the roster by name or number.
+        .searchable(
+            text: $contactSearchText,
+            placement: .navigationBarDrawer(displayMode: .automatic)
+        )
         .task {
             await fetchContactsIfNeeded()
         }
@@ -221,13 +230,15 @@ struct ContactsView: View {
             guard statusBanner?.tone == .success else { return }
             try? await Task.sleep(nanoseconds: 4_000_000_000)
             guard !Task.isCancelled else { return }
-            statusBanner = nil
+            // A confirmation toast that eases out reads as intentional feedback
+            // rather than a layout glitch.
+            withAnimation(AppMotion.standard) { statusBanner = nil }
         }
         .task(id: viewModel.syncStatus) {
             guard viewModel.syncStatus != nil else { return }
             try? await Task.sleep(nanoseconds: 4_000_000_000)
             guard !Task.isCancelled else { return }
-            viewModel.syncStatus = nil
+            withAnimation(AppMotion.standard) { viewModel.syncStatus = nil }
         }
         .sheet(isPresented: $showInviteSheet) {
             InviteContactSheetView(
@@ -249,7 +260,11 @@ struct ContactsView: View {
                     isInvitingContact = false
                 }
             )
-            .appSheetChrome(detents: [.large])
+            // A single-field form presents small; .large stays available for
+            // the invite-link/ShareLink expansion once it resolves.
+            .appSheetChrome(detents: [.medium, .large])
+            // A typed number is never thrown away by an accidental swipe.
+            .interactiveDismissDisabled(isInvitingContact || !invitePhone.isEmpty)
         }
         .sheet(isPresented: $showAcceptInviteSheet, onDismiss: { acceptInviteError = nil }) {
             AcceptInviteSheetView(
@@ -264,7 +279,11 @@ struct ContactsView: View {
                     await acceptInvite()
                 }
             )
-            .appSheetChrome(detents: [.large])
+            // One field plus an optional error banner never needs full height.
+            .appSheetChrome(detents: [.medium])
+            .interactiveDismissDisabled(
+                isAcceptingInvite || !inviteToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            )
         }
         .navigationDestination(isPresented: $showPairChat) {
             if let pairId = selectedPairId {
@@ -356,7 +375,9 @@ struct ContactsView: View {
 
         if outcome.success {
             AppHaptics.success()
-            statusBanner = .init(text: "msg_invite_accepted".localized, tone: .success)
+            withAnimation(AppMotion.standard) {
+                statusBanner = .init(text: "msg_invite_accepted".localized, tone: .success)
+            }
             inviteToken = ""
             showAcceptInviteSheet = false
             await viewModel.fetchContacts()

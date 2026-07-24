@@ -273,11 +273,11 @@ struct ActivityContentSection: View {
     var body: some View {
         // Refreshing must not collapse an already-loaded timeline.
         if isLoading, filteredSections.isEmpty {
-            // Name what is loading: a generic "Loading…" in the slot the
-            // ledger will occupy says nothing the spinner didn't.
-            ActivityLoadingRow()
-                .padding(.vertical, AppSpacing.xLarge)
-                .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+            // Preview the loaded layout, not a lone spinner: redacted rows in the
+            // same shape the ledger will take, so the wait reads as "this is what
+            // is coming" rather than an empty pause. The labeled ActivityLoadingRow
+            // stays for the load-more footer and the filter-gap card.
+            ActivityLoadingSkeleton()
         } else if filteredSections.isEmpty, let loadErrorMessage {
             // A failed load is not an empty ledger; never claim "no activity"
             // while the failure is unresolved.
@@ -296,16 +296,17 @@ struct ActivityContentSection: View {
             }
         } else if filteredSections.isEmpty, activeFilter != .all {
             // Every page is loaded and nothing matches: say so per filter;
-            // the generic "no activity yet" would contradict the All chip.
-            Text(activeFilter == .open
-                ? "activity_filter_empty_open".localized
-                : "activity_filter_empty_settled".localized)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, AppSpacing.xLarge)
-                .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+            // the generic "no activity yet" would contradict the All chip. Same
+            // designed empty-state grammar as the all-empty branch — one system,
+            // not a bare sentence beside a tinted-circle card.
+            AppEmptyState(
+                systemImage: activeFilter == .open ? "tray" : "checkmark.seal",
+                title: activeFilter == .open
+                    ? "activity_filter_empty_open".localized
+                    : "activity_filter_empty_settled".localized
+            )
+            .frame(maxWidth: .infinity)
+            .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
         } else if filteredSections.isEmpty, showsEmptyState {
             ActivityEmptyState()
         } else {
@@ -343,6 +344,62 @@ private struct ActivityLoadingRow: View {
         // One spoken sentence: "Loading obligations", not a spinner and a
         // label as two separate stops.
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// The first-load stand-in: a few redacted rows in the exact shape the ledger
+/// will take (leading glyph tile, two text lines, a trailing amount), so the
+/// wait previews the loaded layout instead of a lone spinner. Slow pulse to read
+/// as "loading", not as real disabled content.
+private struct ActivityLoadingSkeleton: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isDimmed = false
+
+    var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(0..<4, id: \.self) { index in
+                HStack(alignment: .top, spacing: AppSpacing.medium) {
+                    RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                        .fill(palette.surfaceAlt)
+                        .frame(width: AppIconSize.control, height: AppIconSize.control)
+
+                    VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+                        RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                            .fill(palette.surfaceAlt)
+                            .frame(width: 168, height: 15)
+                        RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                            .fill(palette.surfaceAlt)
+                            .frame(width: 116, height: 13)
+                    }
+
+                    Spacer(minLength: AppSpacing.small)
+
+                    RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                        .fill(palette.surfaceAlt)
+                        .frame(width: 72, height: 15)
+                }
+                .padding(.vertical, AppSpacing.large)
+
+                if index < 3 {
+                    AppRowSeparator(
+                        leadingInset: AppRowSeparator.textColumnInset(rowPadding: 0)
+                    )
+                }
+            }
+        }
+        .padding(.horizontal, AppSpacing.large)
+        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+        .opacity(isDimmed ? 0.6 : 1)
+        .animation(
+            reduceMotion ? nil : .easeInOut(duration: 0.9).repeatForever(autoreverses: true),
+            value: isDimmed
+        )
+        .onAppear { isDimmed = true }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("loading_obligations".localized)
     }
 }
 
@@ -443,6 +500,32 @@ private struct ActivityPendingCashRow: View {
         }
         .padding(.vertical, AppSpacing.large)
         .accessibilityElement(children: .contain)
+        // A discoverable secondary path to the same verbs: long-press to confirm
+        // or dispute without hunting for the pill, and to lift the sworn amount.
+        // Routes through the exact same onSelectAction gate (confirmationDialog),
+        // so it changes discoverability, never behaviour.
+        .contextMenu {
+            if !actionsDisabled {
+                ForEach(actions) { action in
+                    Button(role: action == .confirm ? nil : .destructive) {
+                        onSelectAction(action)
+                    } label: {
+                        Label(
+                            action.title,
+                            systemImage: action == .confirm ? "checkmark.circle.fill" : "xmark.circle"
+                        )
+                    }
+                }
+            }
+
+            if let amountText {
+                Button {
+                    UIPasteboard.general.string = amountText
+                } label: {
+                    Label("copy_amount".localized, systemImage: "doc.on.doc")
+                }
+            }
+        }
     }
 
     @ViewBuilder
@@ -529,6 +612,27 @@ struct ActivityExportToolbarButton: View {
     let onExport: () -> Void
 
     var body: some View {
+        // Toolbar chrome floats over the scrolling ledger, so on iOS 26 the
+        // export control takes Liquid Glass — the canonical spot for it — while
+        // pre-26 keeps the plain tinted button. Glass on the control, never on a
+        // bar/card background.
+        exportButton
+            .disabled(isExporting)
+            .accessibilityLabel("button_export_csv".localized)
+    }
+
+    @ViewBuilder
+    private var exportButton: some View {
+        if #available(iOS 26.0, *) {
+            exportButtonLabel
+                .buttonStyle(.glass)
+                .tint(AppColors.primary)
+        } else {
+            exportButtonLabel
+        }
+    }
+
+    private var exportButtonLabel: some View {
         // A lone share glyph is indistinguishable from "share this screen".
         // The word says what the tap does; the glyph only decorates it.
         Button(action: onExport) {
@@ -547,8 +651,6 @@ struct ActivityExportToolbarButton: View {
             }
             .foregroundStyle(AppColors.primary)
         }
-        .disabled(isExporting)
-        .accessibilityLabel("button_export_csv".localized)
     }
 }
 
@@ -567,6 +669,10 @@ private struct ActivityFilterBar: View {
     let summaryCounts: ActivitySummaryCounts
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    // One selection pill that slides between segments instead of three fills
+    // that blink on/off — the native segmented-control feel. The existing
+    // withAnimation at the tap drives (and Reduce Motion suppresses) the slide.
+    @Namespace private var filterPill
 
     var body: some View {
         HStack(spacing: AppSpacing.xSmall) {
@@ -590,6 +696,10 @@ private struct ActivityFilterBar: View {
                             .font(.headline)
                             .monospacedDigit()
                             .numericMoney(summaryCounts.displayText(for: filter))
+                            // A truncated ledger count is a legibility issue, not
+                            // a cosmetic one — a long "999+" scales down, never clips.
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
                         Text(filter.title)
                             .font(.caption.weight(.semibold))
                             .lineLimit(1)
@@ -600,10 +710,19 @@ private struct ActivityFilterBar: View {
                     .frame(minHeight: 54)
                     // Every segment is a tappable option, so every segment gets
                     // an edge. Only the fill says which one is on: an unpilled
-                    // label on the track reads as a static statistic.
+                    // label on the track reads as a static statistic. The lit
+                    // fill is a single shared pill so it slides between segments.
                     .background {
-                        RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
-                            .fill(isSelected ? AppColors.primary : AppColors.surface)
+                        ZStack {
+                            RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                                .fill(AppColors.surface)
+
+                            if isSelected {
+                                RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                                    .fill(AppColors.primary)
+                                    .matchedGeometryEffect(id: "activityFilterPill", in: filterPill)
+                            }
+                        }
                     }
                     .overlay {
                         if !isSelected {
@@ -641,6 +760,8 @@ private struct ActivityListSection: View {
     let onSelectPayRequest: (ActivityQuickPayRequest) -> Void
     let onItemVisible: (Int) -> Void
     @Environment(\.colorScheme) private var colorScheme
+    // The detail grows out of the tapped ledger row on iOS 18+; a no-op below.
+    @Namespace private var cardZoom
 
     var body: some View {
         LazyVStack(alignment: .leading, spacing: AppSpacing.xxLarge) {
@@ -709,8 +830,10 @@ private struct ActivityListSection: View {
                         ?? (obligation.sourceId > 0 ? obligation.sourceId : nil),
                     scope: scope
                 )
+                .appZoomDestination(id: obligation.id, in: cardZoom)
             } label: {
                 card
+                    .appZoomSource(id: obligation.id, in: cardZoom)
             }
             .buttonStyle(HomeRowLinkButtonStyle())
         } else {

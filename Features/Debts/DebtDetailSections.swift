@@ -94,6 +94,9 @@ struct DebtDetailPrimaryActionBar: View {
                 startPoint: .top,
                 endPoint: .bottom
             )
+            // The composed gradient must reach under the home indicator, or
+            // scrolling content bleeds through the gap below the bar.
+            .ignoresSafeArea(.container, edges: .bottom)
         )
     }
 }
@@ -170,7 +173,7 @@ private struct DebtDetailSummaryCard: View {
                 Label(snapshot.statusText, systemImage: statusIcon)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(snapshot.status == .rejected ? AppColors.error : AppColors.primary)
-                    .debtSymbolReplace()
+                    .debtStatusSymbol(snapshot.status)
                     .padding(.horizontal, AppSpacing.medium)
                     .padding(.vertical, AppSpacing.small)
                     .background(AppColors.onPrimary, in: Capsule())
@@ -227,6 +230,12 @@ private struct DebtDetailSummaryCard: View {
             shadow: .raised,
             fill: AppColors.primary,
             border: AppColors.primary
+        )
+        // Long-press on the hero figure is the natural gesture for copy/share
+        // of the debt's headline amount.
+        .appMoneyContextMenu(
+            copyAmount: snapshot.amountText,
+            shareText: snapshot.amountText.map { "\(snapshot.title) — \($0)" }
         )
     }
 
@@ -402,6 +411,7 @@ private struct DebtDetailParticipantRow: View {
             }
         }
         .padding(.vertical, AppSpacing.medium)
+        .appMoneyContextMenu(copyAmount: participant.plannedAmountText)
     }
 }
 
@@ -478,5 +488,6 @@ private struct DebtDetailObligationRow: View {
             )
         }
         .padding(.vertical, AppSpacing.medium)
+        .appMoneyContextMenu(copyAmount: obligation.remainingText)
     }
 }

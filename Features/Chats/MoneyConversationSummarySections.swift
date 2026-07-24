@@ -20,10 +20,12 @@ struct ChatItemSummaryOverviewSection: View {
 
             Text(summary.amount)
                 .font(.system(.largeTitle, design: .rounded, weight: .bold))
-                .monospacedDigit()
                 .foregroundStyle(.primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
+                // The review hero rolls when it reflects a just-made payment,
+                // matching the thread and Home hero amounts.
+                .numericMoney(summary.amount)
 
             if !statusText.isEmpty {
                 AppStatusPill(statusText)

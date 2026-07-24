@@ -14,6 +14,18 @@ extension View {
             self.onChange(of: value) { _ in AppHaptics.selection() }
         }
     }
+
+    /// One-shot bounce for a timeline glyph when its obligation crosses into a
+    /// new state (a settle, an acceptance) — the same signature cue Activity
+    /// gives its settle icons. iOS 17+ only; a no-op on the iOS 16 floor.
+    @ViewBuilder
+    func pairSettleBounce<Value: Equatable>(_ value: Value) -> some View {
+        if #available(iOS 17, *) {
+            self.symbolEffect(.bounce, value: value)
+        } else {
+            self
+        }
+    }
 }
 
 struct PairChatToolbarProfileButton: View {
@@ -407,6 +419,12 @@ private struct PairHistoryItemCard: View {
                 }
             }
             .frame(maxWidth: cardMaxWidth, alignment: .leading)
+            // The non-blocking shortcuts that had nowhere to live: open the
+            // detail and copy the sum. The system lifts the card as preview.
+            .appMoneyContextMenu(
+                onDetails: item.canOpenDetail ? onOpen : nil,
+                copyAmount: copyableAmount
+            )
         }
         .frame(maxWidth: .infinity, alignment: sender.isOutgoing ? .trailing : .leading)
         .confirmationDialog(
@@ -431,22 +449,20 @@ private struct PairHistoryItemCard: View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
         return HStack(alignment: .top, spacing: AppSpacing.small) {
-            // The tile restates the type word printed right beside it; left
-            // exposed it announces as a raw SF Symbol name.
+            // The tinted tile now carries the type on its own, so the row can
+            // drop the uppercase caption and let the title lead. The glyph
+            // takes the type word as its VoiceOver label (it folds into the
+            // combined announcement) and pulses when the status advances.
             Image(systemName: iconName)
                 .font(.subheadline.weight(.bold))
                 .foregroundStyle(toneColor)
                 .frame(width: 28, height: 28)
                 .background(palette.surfaceAlt)
                 .clipShape(Circle())
-                .accessibilityHidden(true)
+                .pairSettleBounce(item.status)
+                .accessibilityLabel(typeTitle)
 
-            VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
-                Text(typeTitle)
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(toneColor)
-                    .textCase(.uppercase)
-
+            VStack(alignment: .leading, spacing: AppSpacing.small) {
                 Text(item.title.isEmpty ? fallbackTitle : item.title)
                     .font(.system(.subheadline, design: .rounded, weight: .bold))
                     .foregroundStyle(.primary)
@@ -462,7 +478,7 @@ private struct PairHistoryItemCard: View {
 
                 if let statusText {
                     Text(statusText)
-                        .font(.caption.weight(.medium))
+                        .font(.caption2.weight(.medium))
                         .foregroundStyle(palette.textSecondary)
                 }
 
@@ -494,12 +510,14 @@ private struct PairHistoryItemCard: View {
             VStack(alignment: .trailing, spacing: AppSpacing.xSmall) {
                 if let amount = item.amount {
                     // An attributed card is bubble-width, so the sum yields a
-                    // little rather than starving the title column.
+                    // little rather than starving the title column. The digits
+                    // roll when a refresh changes the balance.
                     Text(amountSignPrefix + MoneyCodec.currencyString(fromMinorUnits: amount, code: item.currencyCode ?? "UZS"))
                         .font(.system(.footnote, design: .rounded, weight: .bold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
+                        .numericMoney(amount)
                 }
 
                 if item.canOpenDetail {
@@ -613,6 +631,16 @@ private struct PairHistoryItemCard: View {
         }
 
         return nil
+    }
+
+    /// The signed, currency-formatted sum for the copy-amount shortcut; nil on
+    /// the type-less rows that carry no amount.
+    private var copyableAmount: String? {
+        guard let amount = item.amount else { return nil }
+        return amountSignPrefix + MoneyCodec.currencyString(
+            fromMinorUnits: amount,
+            code: item.currencyCode ?? "UZS"
+        )
     }
 
     private var amountSignPrefix: String {
@@ -791,6 +819,7 @@ private struct PairBorrowRequestCard: View {
                     .frame(width: 28, height: 28)
                     .background(palette.surfaceAlt)
                     .clipShape(Circle())
+                    .pairSettleBounce(request.status)
                     .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
@@ -816,7 +845,10 @@ private struct PairBorrowRequestCard: View {
                     Text(MoneyCodec.currencyString(fromMinorUnits: request.amount, code: request.currencyCode ?? "UZS"))
                         .font(.system(.footnote, design: .rounded, weight: .bold))
                         .foregroundStyle(.primary)
+                        .numericMoney(request.amount)
 
+                    // A settle recolors and reshapes the pill; let it ease in
+                    // rather than snap so the state change reads as an event.
                     Text(statusTitle)
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(statusColor)
@@ -824,6 +856,7 @@ private struct PairBorrowRequestCard: View {
                         .padding(.vertical, 4)
                         .background(statusColor.opacity(0.12))
                         .clipShape(Capsule())
+                        .animation(AppMotion.standard, value: request.status)
                 }
             }
 
@@ -1027,6 +1060,7 @@ private struct PairConsolidationProposalCard: View {
                     Text(PairConsolidationPresentationSupport.amountText(amount, currencyCode: proposal.targetCurrencyCode))
                         .font(.system(.footnote, design: .rounded, weight: .bold))
                         .foregroundStyle(.primary)
+                        .numericMoney(amount)
                 }
             }
 

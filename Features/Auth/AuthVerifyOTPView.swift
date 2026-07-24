@@ -8,6 +8,7 @@ struct VerifyOTPView: View {
     @ObservedObject var viewModel: AuthViewModel
     @EnvironmentObject var appState: AppState
     @StateObject private var myIDSDKBridge = MyIDSDKBridge()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isCompletingMyID = false
     @State private var showsLaunchEscape = false
     /// Backing out of the camera is a decision, not a failure, so it gets its
@@ -58,6 +59,22 @@ struct VerifyOTPView: View {
         return "auth_myid_secure_explanation".localized
     }
 
+    @ViewBuilder
+    private var statusGlyph: some View {
+        let name = showsErrorState ? "exclamationmark.triangle.fill" : "camera.viewfinder"
+        let image = Image(systemName: name)
+            .font(.headline.weight(.bold))
+            .foregroundStyle(showsErrorState ? AppColors.error : AppColors.primary)
+
+        if #available(iOS 17, *), !reduceMotion {
+            image
+                .contentTransition(.symbolEffect(.replace))
+                .symbolEffect(.bounce, value: showsErrorState)
+        } else {
+            image
+        }
+    }
+
     private var primaryActionTitle: String {
         if isCompletingMyID {
             return "auth_completing_myid".localized
@@ -105,16 +122,14 @@ struct VerifyOTPView: View {
                                 if isBusy {
                                     ProgressView()
                                         .tint(AppColors.primary)
-                                } else if showsErrorState {
-                                    Image(systemName: "exclamationmark.triangle.fill")
-                                        .font(.headline.weight(.bold))
-                                        .foregroundStyle(AppColors.error)
                                 } else {
-                                    Image(systemName: "camera.viewfinder")
-                                        .font(.headline.weight(.bold))
-                                        .foregroundStyle(AppColors.primary)
+                                    // One glyph that morphs between states so tint
+                                    // and symbol move together: an error visibly
+                                    // bounces the triangle in rather than hard-cutting.
+                                    statusGlyph
                                 }
                             }
+                            .animation(reduceMotion ? nil : AppMotion.standard, value: showsErrorState)
 
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(statusTitle)

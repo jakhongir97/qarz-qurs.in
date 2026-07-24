@@ -221,11 +221,13 @@ struct CreateBundleView: View {
         // A dirty form may only leave through Cancel, which routes into the
         // discard-changes dialog; swipe-down must not silently drop input.
         .interactiveDismissDisabled(viewModel.isLoading || hasUnsavedChanges)
-        .onAppear {
+        // Presentation-safe autofocus: yield once so the field is in the
+        // hierarchy and the sheet has settled, replacing a fragile asyncAfter
+        // delay (matches the shared .autoFocus beat used by the other create sheets).
+        .task {
             guard autoFocusTitleField else { return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                focusedField = .title
-            }
+            await Task.yield()
+            focusedField = .title
         }
     }
 

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct ChatsConversationSection: View {
     let title: String
@@ -14,6 +15,8 @@ struct ChatsConversationSection: View {
     let emptyAction: () -> Void
     let emptySecondaryAction: () -> Void
 
+    @Namespace private var zoomNamespace
+
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
             // A populated list needs no in-content header: the large nav title
@@ -25,9 +28,10 @@ struct ChatsConversationSection: View {
             }
 
             if isLoading && items.isEmpty {
-                ChatsLoadingRow(title: loadingTitle)
-                    .padding(AppSpacing.large)
+                ChatsLoadingSkeleton()
                     .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(loadingTitle)
             } else if items.isEmpty, hasLoadError {
                 // Never promise "no chats yet" beneath an error banner — a
                 // failed load is unknown state, and it must offer retry.
@@ -62,10 +66,25 @@ struct ChatsConversationSection: View {
             } else {
                 LazyVStack(spacing: 0) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                        NavigationLink(destination: destinationView(for: item.destination)) {
+                        NavigationLink(
+                            destination: destinationView(for: item.destination)
+                                .modifier(ChatZoomDestination(id: item.id, namespace: zoomNamespace))
+                        ) {
                             ChatsConversationRow(item: item)
                         }
                         .buttonStyle(.plain)
+                        // The tapped row expands into the chat on iOS 18, tying the
+                        // directory to the thread's context-card hero.
+                        .modifier(ChatZoomSource(id: item.id, namespace: zoomNamespace))
+                        // A long-press lifts the row and copies its balance without
+                        // opening the thread — the common glance-and-copy action.
+                        .contextMenu {
+                            Button {
+                                UIPasteboard.general.string = item.amountText ?? item.subtitle
+                            } label: {
+                                Label("copy_amount".localized, systemImage: "doc.on.doc")
+                            }
+                        }
 
                         if index < items.count - 1 {
                             // Derived from the row's own metrics so the rule
@@ -97,6 +116,33 @@ struct ChatsConversationSection: View {
     }
 }
 
+/// iOS 18 zoom navigation transition, gated so iOS 16/17 keep the standard push.
+private struct ChatZoomSource: ViewModifier {
+    let id: String
+    let namespace: Namespace.ID
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18, *) {
+            content.matchedTransitionSource(id: id, in: namespace)
+        } else {
+            content
+        }
+    }
+}
+
+private struct ChatZoomDestination: ViewModifier {
+    let id: String
+    let namespace: Namespace.ID
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18, *) {
+            content.navigationTransition(.zoom(sourceID: id, in: namespace))
+        } else {
+            content
+        }
+    }
+}
+
 private struct ChatsConversationRow: View {
     /// The unscaled avatar diameter. The separator inset is derived from it,
     /// so the two must read the same number.
@@ -115,6 +161,10 @@ private struct ChatsConversationRow: View {
             AppAvatar(name: item.title, size: avatarSize)
                 .overlay(alignment: .bottomTrailing) {
                     Image(systemName: item.typeIcon)
+                        // Filled glyph in a small filled disc: outline strokes are
+                        // near-invisible at 22pt, and it matches the filled person
+                        // metaphor used elsewhere.
+                        .symbolVariant(.fill)
                         .font(.caption2.weight(.bold))
                         .foregroundStyle(AppColors.onPrimary)
                         .frame(width: badgeSize, height: badgeSize)
@@ -163,6 +213,7 @@ private struct ChatsConversationRow: View {
                         if let timestampText = item.timestampText {
                             Text(timestampText)
                                 .font(.footnote)
+                                .monospacedDigit()
                                 .foregroundStyle(AppColors.textSecondary)
                                 .lineLimit(1)
                         }
@@ -179,10 +230,13 @@ private struct ChatsConversationRow: View {
                     VStack(alignment: .trailing, spacing: 2) {
                         Text(amountText)
                             .font(.body.weight(.semibold))
-                            .monospacedDigit()
                             .foregroundStyle(.primary)
                             .multilineTextAlignment(.trailing)
                             .lineLimit(2)
+                            // Balance rolls in place when a realtime event lands,
+                            // instead of hard-swapping; monospaced + Reduce-Motion
+                            // gated via the shared money primitive.
+                            .numericMoney(amountText)
 
                         if let directionText = item.directionText {
                             Text(directionText)
@@ -248,18 +302,54 @@ private struct ChatsEmptyRow: View {
     }
 }
 
-private struct ChatsLoadingRow: View {
-    let title: String
+/// A redacted skeleton shaped like the conversation rows it precedes — avatar
+/// disc plus two text lines, three times — so data settles into place without
+/// the layout jump a centered spinner causes.
+private struct ChatsLoadingSkeleton: View {
+    private let rowCount = 3
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(0..<rowCount, id: \.self) { index in
+                ChatsLoadingSkeletonRow()
+
+                if index < rowCount - 1 {
+                    AppRowSeparator(
+                        leadingInset: AppRowSeparator.textColumnInset(
+                            rowPadding: AppSpacing.large,
+                            glyphSize: ChatsConversationRow.avatarBaseSize,
+                            gap: AppSpacing.medium
+                        )
+                    )
+                }
+            }
+        }
+        .redacted(reason: .placeholder)
+    }
+}
+
+private struct ChatsLoadingSkeletonRow: View {
+    @ScaledMetric(relativeTo: .body) private var avatarSize: CGFloat = ChatsConversationRow.avatarBaseSize
 
     var body: some View {
         HStack(spacing: AppSpacing.medium) {
-            ProgressView()
-            Text(title)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+            Circle()
+                .fill(AppColors.surfaceInset)
+                .frame(width: avatarSize, height: avatarSize)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Conversation title")
+                    .font(.title3.weight(.semibold))
+                    .lineLimit(1)
+
+                Text("Balance summary line")
+                    .font(.subheadline)
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: AppSpacing.small)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, AppSpacing.medium)
-        .accessibilityElement(children: .combine)
+        .padding(AppSpacing.large)
+        .frame(minHeight: 92)
     }
 }

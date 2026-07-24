@@ -43,6 +43,9 @@ struct DebtDetailView: View {
                         onCancel: { showDeleteConfirmation = true }
                     )
                 }
+                // A read/detail screen should only bounce when it actually
+                // overflows — the app's standard scroll dress.
+                .appBoundedScroll()
                 .refreshable {
                     await loadDebtDetails()
                 }

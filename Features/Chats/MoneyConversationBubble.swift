@@ -236,5 +236,16 @@ struct MoneyChatBubble: View {
             )
         }
         .frame(maxWidth: .infinity, alignment: isOutgoing ? .trailing : .leading)
+        // Baked into the component so every thread animates inserts the same
+        // way: a new card slides in from its own side and fades, and only fades
+        // on removal. Call sites that append inside a withAnimation get the
+        // motion for free; a plain reload without animation stays still.
+        .transition(
+            .asymmetric(
+                insertion: .move(edge: isOutgoing ? .trailing : .leading)
+                    .combined(with: .opacity),
+                removal: .opacity
+            )
+        )
     }
 }

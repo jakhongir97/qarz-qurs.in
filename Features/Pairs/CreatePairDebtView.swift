@@ -11,12 +11,18 @@ struct CreatePairDebtView: View {
     @AppStorage(AppPreferenceKey.supportedCurrencyCodes)
     private var supportedCurrencyCodesStorage = AppPreferenceDefaults.supportedCurrencyCodes
 
+    private enum Field: Hashable {
+        case title
+        case amount
+    }
+
     @State private var draft = CreatePairDebtDraft()
     @State private var showDiscardDialog = false
     @State private var showsOptions = false
     @State private var createdDebtId: Int?
     @State private var showApprovalPrompt = false
     @State private var finalizeFailureMessage: String?
+    @FocusState private var focusedField: Field?
 
     private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
 
@@ -53,7 +59,8 @@ struct CreatePairDebtView: View {
                             pairDraftField(
                                 title: "title".localized,
                                 placeholder: "placeholder_borrowed_rent".localized,
-                                text: $draft.title
+                                text: $draft.title,
+                                field: .title
                             )
 
                             pairDraftField(
@@ -61,7 +68,8 @@ struct CreatePairDebtView: View {
                                 placeholder: "0",
                                 text: $draft.amount,
                                 keyboard: .decimalPad,
-                                showCurrency: true
+                                showCurrency: true,
+                                field: .amount
                             )
 
                             // The single most important fact of a debt — who will owe
@@ -140,6 +148,7 @@ struct CreatePairDebtView: View {
                 }
                 .appBoundedScroll()
                 .scrollDismissesKeyboard(.interactively)
+                .autoFocus($focusedField, to: .title)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: AppSpacing.xSmall) {
@@ -384,12 +393,14 @@ struct CreatePairDebtView: View {
             .accessibilityHidden(true)
     }
 
+    @ViewBuilder
     private func pairDraftField(
         title: String,
         placeholder: String,
         text: Binding<String>,
         keyboard: UIKeyboardType = .default,
-        showCurrency: Bool = false
+        showCurrency: Bool = false,
+        field: Field? = nil
     ) -> some View {
         VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
             HStack(spacing: AppSpacing.small) {
@@ -406,7 +417,7 @@ struct CreatePairDebtView: View {
                 }
             }
 
-            TextField(
+            let input = TextField(
                 "",
                 text: text,
                 prompt: Text(placeholder).foregroundColor(
@@ -439,6 +450,19 @@ struct CreatePairDebtView: View {
                         ? String(format: "a11y_pay_amount_field".localized, draft.currencyCode)
                         : title
                 )
+
+            if let field {
+                // Title advances to the amount on Return; the amount closes the
+                // keyboard, matching the sibling group create sheets.
+                input
+                    .focused($focusedField, equals: field)
+                    .submitLabel(field == .title ? .next : .done)
+                    .onSubmit {
+                        if field == .title { focusedField = .amount }
+                    }
+            } else {
+                input
+            }
         }
     }
 }

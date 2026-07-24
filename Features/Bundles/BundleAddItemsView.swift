@@ -206,6 +206,8 @@ struct BundleAddItemsView: View {
             .appScreenGutter(top: true)
             .padding(.bottom, AppSpacing.xLarge)
         }
+        // Hidden indicators and bounce only when the list actually overflows.
+        .appBoundedScroll()
         // While the batch is in flight the whole sheet reads busy; the spinner
         // living only inside the button left the rows claiming readiness.
         .opacity(isSubmitting ? 0.5 : 1)

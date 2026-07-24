@@ -7,6 +7,7 @@ struct HomeHeroBalanceSection: View {
     let polarity: HomeBalancePolarity
     var isLoadingPlaceholder: Bool = false
     var inlineErrorMessage: String? = nil
+    var onRetry: (() -> Void)? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -80,15 +81,31 @@ struct HomeHeroBalanceSection: View {
                 .overlay(AppColors.onPrimary.opacity(0.24))
 
             if let inlineErrorMessage {
-                Label {
-                    Text(inlineErrorMessage)
-                        .font(.footnote)
-                        .fixedSize(horizontal: false, vertical: true)
-                } icon: {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.footnote.weight(.semibold))
+                // A failed balance load must not be a terminal state on the app's most
+                // important card: offer an in-place retry in the on-dark ink, matching
+                // the AppErrorBanner recovery grammar used everywhere else.
+                VStack(alignment: .leading, spacing: AppSpacing.small) {
+                    Label {
+                        Text(inlineErrorMessage)
+                            .font(.footnote)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.footnote.weight(.semibold))
+                    }
+                    .foregroundStyle(AppColors.onPrimary.opacity(0.85))
+
+                    if let onRetry {
+                        Button(action: onRetry) {
+                            Label("retry".localized, systemImage: "arrow.clockwise")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(AppColors.onPrimary)
+                                .frame(minHeight: 44, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
-                .foregroundStyle(AppColors.onPrimary.opacity(0.85))
             } else {
                 HStack(spacing: AppSpacing.medium) {
                     Label(receiveMetricText, systemImage: "arrow.down.left")
@@ -97,6 +114,11 @@ struct HomeHeroBalanceSection: View {
                 }
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(AppColors.onPrimary.opacity(0.78))
+                // The receive/pay counts roll to their new values when stats refresh,
+                // so the whole hero animates as one with the total above.
+                .contentTransition(.numericText())
+                .animation(reduceMotion ? nil : AppMotion.standard, value: receiveMetricText)
+                .animation(reduceMotion ? nil : AppMotion.standard, value: payMetricText)
                 .redacted(reason: placeholderRedaction)
             }
         }
@@ -167,6 +189,8 @@ struct HomeBalanceBentoSection: View {
     let receiveSummaryText: String
     let paySummaryText: String
 
+    @Namespace private var zoomNamespace
+
     var body: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: AppSpacing.medium) {
@@ -181,11 +205,25 @@ struct HomeBalanceBentoSection: View {
         }
     }
 
+    @ViewBuilder
     private func balanceLink(type: BalanceType, icon: String, title: String, value: String) -> some View {
-        NavigationLink(destination: BalanceListView(type: type)) {
-            HomeBalanceNavigationCard(icon: icon, title: title, value: value)
+        // On iOS 18+ the tile zooms into the detail hero it opens (native card→screen
+        // continuity); below 18 it keeps the standard push.
+        if #available(iOS 18.0, *) {
+            NavigationLink {
+                BalanceListView(type: type)
+                    .navigationTransition(.zoom(sourceID: type, in: zoomNamespace))
+            } label: {
+                HomeBalanceNavigationCard(icon: icon, title: title, value: value)
+            }
+            .buttonStyle(.plain)
+            .matchedTransitionSource(id: type, in: zoomNamespace)
+        } else {
+            NavigationLink(destination: BalanceListView(type: type)) {
+                HomeBalanceNavigationCard(icon: icon, title: title, value: value)
+            }
+            .buttonStyle(.plain)
         }
-        .buttonStyle(.plain)
     }
 }
 
@@ -195,6 +233,9 @@ struct HomeFrequentContactsSection: View {
     let errorMessage: String?
     var onRetry: (() -> Void)? = nil
     var onStartChat: (() -> Void)? = nil
+    /// Long-press shortcut: record a debt against this contact without first
+    /// walking through the counterparty picker (the person is already known).
+    var onNewDebt: ((HomeContactSummary) -> Void)? = nil
 
     @EnvironmentObject private var appState: AppState
 
@@ -218,7 +259,7 @@ struct HomeFrequentContactsSection: View {
                 )
                 .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
             } else {
-                ScrollView(.horizontal, showsIndicators: false) {
+                ScrollView(.horizontal) {
                     LazyHStack(alignment: .top, spacing: AppSpacing.large) {
                         ForEach(contacts) { contact in
                             // Hand the conversation to the Chats tab through the
@@ -234,9 +275,24 @@ struct HomeFrequentContactsSection: View {
                             .buttonStyle(.plain)
                             .accessibilityLabel(contact.displayName)
                             .accessibilityHint("chat_open_hint".localized)
+                            // Turn the strip into a fast action surface: record a debt
+                            // straight against this person without visible chrome (the
+                            // tap itself already opens the chat).
+                            .contextMenu {
+                                if let onNewDebt {
+                                    Button {
+                                        onNewDebt(contact)
+                                    } label: {
+                                        Label("new_debt_title".localized, systemImage: "plus")
+                                    }
+                                }
+                            }
                         }
                     }
                 }
+                // Only bounce when the contacts actually overflow the width, so a
+                // two-avatar strip stops rubber-banding against empty space.
+                .appBoundedScroll()
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -500,7 +556,9 @@ private struct HomeBalanceNavigationCard: View {
                 .font(.headline)
                 .foregroundStyle(AppColors.onPrimary)
                 .frame(width: AppIconSize.control, height: AppIconSize.control)
-                .background(AppColors.primary, in: RoundedRectangle(cornerRadius: AppRadius.small))
+                // Continuous curve so this tile matches the app's other near-black
+                // glyph squircles (Activity/pending rows) side by side.
+                .background(AppColors.primary, in: RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 2) {
@@ -625,6 +683,9 @@ private struct HomeRecentActivityRow: View {
                 Text(formatDate(obligation.createdAt))
                     .font(.caption)
                     .foregroundStyle(AppColors.textSecondary)
+                    // One digit width so the trailing amount+date column stays aligned,
+                    // matching how the Activity ledger rows typeset the same pairing.
+                    .monospacedDigit()
 
                 if let onPayNow {
                     Button(action: onPayNow) {

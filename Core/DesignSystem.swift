@@ -468,8 +468,10 @@ struct AppSectionHeader: View {
                 if let count {
                     Text("\(count)")
                         .font(.subheadline.weight(.semibold))
-                        .monospacedDigit()
                         .foregroundStyle(AppColors.textSecondary)
+                        // One edit rolls every counted section header (participants,
+                        // items, results) when its total changes.
+                        .numericMoney(count)
                 }
             }
             if let subtitle, !subtitle.isEmpty {
@@ -1148,4 +1150,55 @@ extension View {
             }
         }
     }
+
+    /// The source end of an iOS 18 card→detail zoom: tag the card/row the detail
+    /// should appear to grow out of. A no-op below iOS 18.
+    @ViewBuilder
+    func appZoomSource(id: some Hashable, in namespace: Namespace.ID) -> some View {
+        if #available(iOS 18.0, *) {
+            self.matchedTransitionSource(id: id, in: namespace)
+        } else {
+            self
+        }
+    }
+
+    /// The destination end of an iOS 18 card→detail zoom: the pushed detail grows
+    /// from its matching source. A no-op below iOS 18.
+    @ViewBuilder
+    func appZoomDestination(id: some Hashable, in namespace: Namespace.ID) -> some View {
+        if #available(iOS 18.0, *) {
+            self.navigationTransition(.zoom(sourceID: id, in: namespace))
+        } else {
+            self
+        }
+    }
+}
+
+/// A glass CTA variant for buttons that float over content on iOS 26; below 26 it
+/// is the standard primary fill. For pinned/floating overlay actions — inline form
+/// buttons keep `AppPrimaryButtonStyle`.
+struct AppPrimaryGlassButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = Capsule()
+        let base = configuration.label
+            .font(.headline.weight(.semibold))
+            .foregroundStyle(AppColors.onPrimary)
+            .padding(.horizontal, AppSpacing.large)
+            .frame(minHeight: 50)
+
+        Group {
+            if #available(iOS 26.0, *) {
+                base.glassEffect(.regular.tint(AppColors.primary).interactive(), in: shape)
+            } else {
+                base.background(AppColors.primary, in: shape).contentShape(shape)
+            }
+        }
+        .appPressFeedback(isPressed: configuration.isPressed, reduceMotion: reduceMotion)
+    }
+}
+
+extension ButtonStyle where Self == AppPrimaryGlassButtonStyle {
+    static var appPrimaryGlass: AppPrimaryGlassButtonStyle { .init() }
 }
