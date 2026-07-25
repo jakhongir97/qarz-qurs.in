@@ -779,7 +779,7 @@
 "option_default_currency" = "Standart";
 "label_source_currency" = "Qarz valyutasi";
 "label_fx_rate" = "FX kursi";
-"consolidation_preview_first" = "Taklifni yaratishdan oldin joriy majburiyatlarni ko‘rib chiqing.";
+"consolidation_preview_first" = "Taklifni yaratishdan oldin joriy qarzlarni koʻrib chiqing.";
 "consolidation_original_amount" = "Dastlabki summa";
 "consolidation_converted_amount" = "Konvertatsiya qilingan summa";
 "consolidation_document_hash" = "Hujjat xeshi";
@@ -1326,5 +1326,5 @@
 "text_scale_large" = "Katta";
 "text_scale_extra_large" = "Juda katta";
 "text_scale_system_subtitle" = "Qurilma sozlamasiga mos";
-"text_scale_large_subtitle" = "Ilova bo‘ylab yirikroq matn";
-"text_scale_extra_large_subtitle" = "Eng yirik matn, o‘qish oson";
+"text_scale_large_subtitle" = "Ilova boʻylab yirikroq matn";
+"text_scale_extra_large_subtitle" = "Eng yirik matn, oʻqish oson";

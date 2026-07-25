@@ -411,7 +411,7 @@ private extension View {
     @ViewBuilder
     func bundleStatusBounce<V: Equatable>(_ value: V) -> some View {
         if #available(iOS 17, *) {
-            self.symbolEffect(.bounce, value: value)
+            self.appSymbolBounce(value)
         } else {
             self
         }

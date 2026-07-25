@@ -480,7 +480,7 @@ private struct NewDebtBounceModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         if #available(iOS 17.0, *) {
-            content.symbolEffect(.bounce, value: trigger)
+            content.appSymbolBounce(trigger)
         } else {
             content
         }

@@ -4,9 +4,15 @@ import LocalAuthentication
 
 struct ProfileAccountSection: View {
     let presentation: ProfileAccountPresentation
+    // Inside a List a NavigationLink row paints the system disclosure chevron on
+    // top of the inverse hero, beside the pencil that already says "edit". The
+    // push is driven by state so the card keeps exactly one edit affordance.
+    @State private var isEditingName = false
 
     var body: some View {
-        NavigationLink(destination: EditNameView()) {
+        Button {
+            isEditingName = true
+        } label: {
             VStack(alignment: .leading, spacing: AppSpacing.large) {
                 HStack(alignment: .top) {
                     RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous)
@@ -72,6 +78,9 @@ struct ProfileAccountSection: View {
             fill: AppColors.primary,
             border: AppColors.primary
         )
+        .navigationDestination(isPresented: $isEditingName) {
+            EditNameView()
+        }
         .accessibilityElement(children: .combine)
         .accessibilityHint("action_edit_name".localized)
         // Long-press-to-copy on the account hero is a small native courtesy and

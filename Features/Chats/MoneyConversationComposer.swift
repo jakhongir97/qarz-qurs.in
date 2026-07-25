@@ -185,18 +185,25 @@ private struct MoneyChatComposerBarBackground: ViewModifier {
 
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
-            content.background(
-                LinearGradient(
-                    stops: [
-                        .init(color: AppColors.background.opacity(0), location: 0),
-                        .init(color: AppColors.background, location: 0.4),
-                        .init(color: AppColors.background, location: 1)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .ignoresSafeArea(.container, edges: .bottom)
-            )
+            content.background(alignment: .top) {
+                AppColors.background
+                    // The fill must reach under the home indicator, or scrolling
+                    // bubbles bleed through the gap below the bar.
+                    .ignoresSafeArea(.container, edges: .bottom)
+                    .overlay(alignment: .top) {
+                        // A FIXED lead-in, not a proportion: the frame here is the
+                        // bar plus the bottom safe inset, so a proportional stop
+                        // left the pills themselves sitting in the see-through part.
+                        LinearGradient(
+                            colors: [AppColors.background.opacity(0), AppColors.background],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .frame(height: AppSpacing.xLarge)
+                        .alignmentGuide(.top) { $0[.bottom] }
+                        .allowsHitTesting(false)
+                    }
+            }
         } else {
             content
                 .background(AppColors.background)

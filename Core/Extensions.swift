@@ -317,12 +317,18 @@ enum MoneyInput {
             case "-":
                 if result.isEmpty { result.append(character) } // one leading minus only
             case ".", ",":
-                guard !zeroDecimal, !separatorSeen else { continue }
+                guard !separatorSeen else { continue }
+                // Remember the separator even when it is not emitted: a
+                // zero-decimal currency must DROP the digits behind it, and
+                // skipping the character alone silently promoted them to integer
+                // digits ("12.34" soʻm became 1234 — a hundredfold overstatement).
                 separatorSeen = true
+                guard !zeroDecimal else { continue }
                 result.append(character)
             default:
                 guard character.isNumber else { continue }
                 if separatorSeen {
+                    guard !zeroDecimal else { continue }
                     guard fractionDigits < 2 else { continue }
                     fractionDigits += 1
                 }

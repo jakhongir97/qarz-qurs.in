@@ -335,7 +335,7 @@ private struct MyIDInputRow: View {
             .opacity(isComplete ? 1 : 0)
 
         if #available(iOS 17, *), !reduceMotion {
-            image.symbolEffect(.bounce, value: isComplete)
+            image.appSymbolBounce(isComplete)
         } else {
             image
         }

@@ -100,6 +100,9 @@ struct DebtDetailPrimaryActionBar: View {
                     )
                     .frame(height: AppSpacing.xLarge)
                     .alignmentGuide(.top) { $0[.bottom] }
+                    // Painted outside the bar's frame, over the scroll view — it
+                    // must not swallow taps meant for the content underneath.
+                    .allowsHitTesting(false)
                 }
         }
     }

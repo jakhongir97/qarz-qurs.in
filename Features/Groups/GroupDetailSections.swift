@@ -326,7 +326,7 @@ private struct GroupStatusSymbolBounce: ViewModifier {
 
     func body(content: Content) -> some View {
         if #available(iOS 17.0, *) {
-            content.symbolEffect(.bounce, value: value)
+            content.appSymbolBounce(value)
         } else {
             content
         }

@@ -395,7 +395,7 @@ private struct ExpenseDetailHeroCard: View {
 
                 Spacer(minLength: AppSpacing.small)
 
-                Image(systemName: "receipt.fill")
+                Image(systemName: "cart.fill")
                     .font(.headline)
                     .foregroundStyle(AppColors.primary)
                     .frame(width: AppIconSize.control, height: AppIconSize.control)

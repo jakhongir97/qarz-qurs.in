@@ -1071,9 +1071,17 @@ private struct AppSheetChromeModifier: ViewModifier {
 /// satisfying moment.
 struct AppSelectionGlyph: View {
     let isSelected: Bool
-    var size: CGFloat = 22
     var tint: Color = AppColors.primary
+    /// The mark has to grow with the row it sits beside; a frozen point size left
+    /// a 22pt circle next to AX-sized labels.
+    @ScaledMetric private var scaledSize: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(isSelected: Bool, size: CGFloat = 22, tint: Color = AppColors.primary) {
+        self.isSelected = isSelected
+        self.tint = tint
+        self._scaledSize = ScaledMetric(wrappedValue: size, relativeTo: .body)
+    }
 
     var body: some View {
         let symbol = isSelected ? "checkmark.circle.fill" : "circle"
@@ -1085,7 +1093,7 @@ struct AppSelectionGlyph: View {
                 Image(systemName: symbol)
             }
         }
-        .font(.system(size: size))
+        .font(.system(size: scaledSize))
         .symbolRenderingMode(.hierarchical)
         .foregroundStyle(isSelected ? tint : AppColors.textSecondary)
         .animation(reduceMotion ? nil : AppMotion.quick, value: isSelected)
@@ -1093,7 +1101,27 @@ struct AppSelectionGlyph: View {
     }
 }
 
+/// One-shot SF Symbol bounce, gated to iOS 17+ AND suppressed under Reduce Motion.
+/// Bounces originate here so a per-file helper can't quietly ship an ungated one.
+private struct AppSymbolBounceModifier<Value: Equatable>: ViewModifier {
+    let value: Value
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        if #available(iOS 17, *), !reduceMotion {
+            content.symbolEffect(.bounce, options: .nonRepeating, value: value)
+        } else {
+            content
+        }
+    }
+}
+
 extension View {
+    /// The app's one bounce: iOS 17+ only, and silent under Reduce Motion.
+    func appSymbolBounce<Value: Equatable>(_ value: Value) -> some View {
+        modifier(AppSymbolBounceModifier(value: value))
+    }
+
     /// Rolls a money figure when its value changes, the way the Home total already
     /// does — monospaced digits, a `numericText` transition, Reduce-Motion-gated.
     /// Pass the display string (or the raw amount) as the key so the digits animate

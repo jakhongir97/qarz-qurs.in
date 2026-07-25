@@ -22,7 +22,7 @@ struct ExpenseRow: View {
                     )
                 // Same glyph the expense detail hero carries, so the object
                 // keeps one identity across list and detail.
-                Image(systemName: "receipt.fill")
+                Image(systemName: "cart.fill")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.primary)
             }
@@ -64,6 +64,11 @@ struct ExpenseRow: View {
                     .font(.headline.weight(.bold))
                     .monospacedDigit()
                     .foregroundStyle(.primary)
+                    // The title column holds layoutPriority(1), so this label is
+                    // served width last: hold it to one shrink-to-fit line instead
+                    // of wrapping a long total into a vertical digit stack.
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.72)
                     .numericMoney(ExpenseAmountPresentationSupport.primaryAmountText(for: expense))
 
                 // Scanning a list is about what still needs doing, not how the

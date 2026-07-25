@@ -1,5 +1,12 @@
 # Remaining findings backlog (2026-07-25)
 
+> **Status after the adaptation branch (`native-uiux-adaptation`).** Since this backlog was first written, the
+> copy sweep (A), the Home "Needs your action" inbox (B2), the in-chat instrument-menu collapse (B4) and the
+> `ProfileView`→native `Form` rebuild (part of B5) have all **shipped** — see the struck-through items below.
+> A separate concurrent session is implementing the **debt-direction** fix (C), so it is no longer unowned.
+> Everything still listed as open needs either a product decision, a backend change, or a structural refactor
+> that wants review — none of it is mechanical polish.
+
 Result of the "handle every finding" pass over the 338 audit findings (UI + product + craft):
 
 - **106 applied** this pass (on top of Waves 1–2), **79 confirmed already done**, **76 documented here** —
@@ -12,7 +19,17 @@ None are "forgotten" — they need a decision or a backend change, not a mechani
 
 ---
 
-## A. Copy / terminology (safe, iOS-only — needs a product wording sign-off, then a `.strings` sweep)
+## A. Copy / terminology — **FIRST PASS DONE** (`7ce47ec`)
+
+The plain-language sweep landed in en/ru/uz for the highest-traffic jargon: **obligation→debt / долг / qarz**,
+**Open→Unpaid / Не оплачено / Toʻlanmagan**, **"Your Position"→"Your share" / «Ваша доля» / "Sizning ulushingiz"**,
+plus the sentence copy in the activity header/empty/loading states. Placeholders were preserved; the
+debt-direction and legal/contract strings were deliberately left untouched.
+
+Still needing a product wording decision (unchanged below): the **Consolidation / Expense Bundle / Borrow-request**
+naming, and the borrow-request state taxonomy.
+
+### Original glossary (remaining items in bold)
 
 The product audit's #1 finding: internal modeling vocabulary leaks to the surface. Recommended plain words
 (apply the chosen column across en/ru/uz; **do not** touch the debt-direction strings — see the separate
@@ -39,12 +56,20 @@ Ready to implement on your go, one at a time with screenshot verification:
    (`Models/Group.swift:102`) carries only userId/name/role/status — no per-member balance. Only the *current
    user's* net is in the payload (already rendered by `GroupDetailSupport`). A group-wide "who owes whom" view
    needs a new per-member-balances endpoint. → see C.
-2. **Home "Needs your action" inbox** — pin pending cash confirmations + incoming acceptances at the top of Home
+2. ~~**Home "Needs your action" inbox**~~ — **DONE** (`a72c036`): pending cash confirmations now pin as a counted
+   "Needs your action" section ABOVE the hero with a reduce-motion-gated slide, and disappear when empty. Incoming
+   debt/expense acceptances are NOT included — that needs an "awaiting my acceptance" query that does not exist yet.
+   Original text: pin pending cash confirmations + incoming acceptances at the top of Home
    (they exist as `pendingCashPaymentRequestCount`); demote the triplicated count.
 3. **Home vs Chats role split** — Home = net position; Chats = the only per-relationship list (segmented
    All/They-owe/You-owe, `.searchable`); delete the duplicate `BalanceListView`.
-4. **Collapse the in-chat instrument menu** to two amount-first primaries (Owe / Pay) + "More ways to record…".
-5. **Native structural rebuilds**: `ProfileView`→inset-grouped `Form`; `PairUserInfoView`→`List`;
+4. ~~**Collapse the in-chat instrument menu**~~ — **DONE** (`a72c036`): the add menu now leads with the one everyday
+   act per thread (record a debt in a 1:1, a shared cost in a group) and nests the specialist instruments behind a
+   single "More ways to record…" row. Same actions/handlers; only the menu shape changed. Device-verified.
+   Still open from the original finding: making the create form itself *amount-first*.
+5. **Native structural rebuilds** — `ProfileView` **DONE** (`7ce47ec`, rebuilt as an inset-grouped `List` with native
+   Sections/Picker/Toggle rows and role-based logout/delete; screenshot-verified). Still open:
+   `PairUserInfoView`→`List`;
    `CreatePairDebtView`/`CreateDebtView`→SwiftUI `Form`; Activity/BalanceList `LazyVStack`→`List` (unlocks
    `.swipeActions`, but re-does the onAppear pagination — do carefully).
 6. **Native detail sheets** for transient tasks now pushed (PairUserInfo, consolidation detail, group info,

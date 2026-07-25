@@ -59,7 +59,9 @@ enum ActivityFilter: String, CaseIterable, Identifiable {
         case .all:
             return "total".localized
         case .open:
-            return "open".localized
+            // Share the status key so the filter chip and the rows it selects
+            // read the same word ("Unpaid"), the way .settled already does.
+            return "obligation_status_open".localized
         case .settled:
             return "settled".localized
         }

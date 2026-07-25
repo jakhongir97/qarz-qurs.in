@@ -630,15 +630,11 @@ struct ActivityExportToolbarButton: View {
             .accessibilityLabel("button_export_csv".localized)
     }
 
-    @ViewBuilder
+    /// No explicit glass here: this Button lives in a navigation-bar ToolbarItem,
+    /// and on iOS 26 the bar already renders its items on Liquid Glass. Adding
+    /// `.buttonStyle(.glass)` stacked a second glass capsule inside the bar's own.
     private var exportButton: some View {
-        if #available(iOS 26.0, *) {
-            exportButtonLabel
-                .buttonStyle(.glass)
-                .tint(AppColors.primary)
-        } else {
-            exportButtonLabel
-        }
+        exportButtonLabel
     }
 
     private var exportButtonLabel: some View {
@@ -1097,7 +1093,7 @@ private extension View {
     @ViewBuilder
     func settleBounce<Value: Equatable>(_ value: Value) -> some View {
         if #available(iOS 17, *) {
-            self.symbolEffect(.bounce, value: value)
+            self.appSymbolBounce(value)
         } else {
             self
         }

@@ -242,6 +242,10 @@ struct CreateDebtView: View {
                             )
                             .frame(height: AppSpacing.xLarge)
                             .alignmentGuide(.top) { $0[.bottom] }
+                            // The fade is painted outside the bar's own frame, over
+                            // the scroll view — it must not swallow taps meant for
+                            // the card underneath it.
+                            .allowsHitTesting(false)
                         }
                 }
                 .animation(reduceMotion ? nil : AppMotion.standard, value: viewModel.errorMessage)

@@ -21,7 +21,7 @@ extension View {
     @ViewBuilder
     func pairSettleBounce<Value: Equatable>(_ value: Value) -> some View {
         if #available(iOS 17, *) {
-            self.symbolEffect(.bounce, value: value)
+            self.appSymbolBounce(value)
         } else {
             self
         }

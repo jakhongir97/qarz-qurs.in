@@ -697,6 +697,7 @@ struct ContactsSettingsIcon: View {
     /// Drives an on-brand rotation on the sync glyph while a sync is in flight
     /// (iOS 17+); resting rows leave it false.
     var isSpinning: Bool = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         // The squircle ratio is scaled to this 28pt tile (~0.36) so it matches
@@ -712,7 +713,9 @@ struct ContactsSettingsIcon: View {
                     // stamping it flat.
                     .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(AppColors.onPrimary)
-                    .contactsSyncSpin(isSpinning)
+                    // A sync can run for seconds; a looping glyph is precisely the
+                    // kind of continuous motion Reduce Motion asks us to stop.
+                    .contactsSyncSpin(isSpinning && !reduceMotion)
             }
     }
 }
@@ -722,6 +725,9 @@ private extension View {
     /// arrow.triangle.2.circlepath semantics; it stops in place on completion.
     /// `.rotate` is iOS 18+, so iOS 17 falls back to an iterative variable-color
     /// pass and iOS 16 leaves the glyph static.
+    /// `isActive` must already account for Reduce Motion: this is a *repeating*
+    /// animation that runs for the whole sync, which is exactly what that setting
+    /// exists to stop, so the caller passes `false` when it is on.
     @ViewBuilder
     func contactsSyncSpin(_ isActive: Bool) -> some View {
         if #available(iOS 18, *) {

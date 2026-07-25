@@ -11,6 +11,18 @@ private enum PayFlowScrollAnchor: Hashable {
 }
 
 struct PayFlowScreen: View {
+    /// Reduce Motion turns the stage advance into a plain cross-fade: the step is
+    /// still legible from the progress bar without translating the whole screen.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private func stageTransition(_ insertion: Edge, _ removal: Edge) -> AnyTransition {
+        guard !reduceMotion else { return .opacity }
+        return .asymmetric(
+            insertion: .move(edge: insertion).combined(with: .opacity),
+            removal: .move(edge: removal).combined(with: .opacity)
+        )
+    }
+
     let colorScheme: ColorScheme
     let allowTargetSelection: Bool
     let fixedTarget: PayTarget?
@@ -89,10 +101,7 @@ struct PayFlowScreen: View {
                                 // Details sits one step before review: it exits
                                 // to the leading edge as the flow advances and
                                 // re-enters from that edge on Edit details.
-                                .transition(.asymmetric(
-                                    insertion: .move(edge: .leading).combined(with: .opacity),
-                                    removal: .move(edge: .trailing).combined(with: .opacity)
-                                ))
+                                .transition(stageTransition(.leading, .trailing))
                             } else if let reviewedSnapshot = viewModel.reviewedSnapshot {
                                 PayFlowReviewStageContent(
                                     colorScheme: colorScheme,
@@ -111,10 +120,7 @@ struct PayFlowScreen: View {
                                 )
                                 // Review is the next step: it advances in from the
                                 // trailing edge and retreats that way on Edit.
-                                .transition(.asymmetric(
-                                    insertion: .move(edge: .trailing).combined(with: .opacity),
-                                    removal: .move(edge: .leading).combined(with: .opacity)
-                                ))
+                                .transition(stageTransition(.trailing, .leading))
                             }
 
                             if let execution = viewModel.execution {
@@ -618,7 +624,7 @@ private extension View {
     @ViewBuilder
     func payStatusSymbolBounce<Value: Equatable>(_ value: Value, reduceMotion: Bool) -> some View {
         if #available(iOS 17, *), !reduceMotion {
-            self.symbolEffect(.bounce, options: .nonRepeating, value: value)
+            self.appSymbolBounce(value)
         } else {
             self
         }
