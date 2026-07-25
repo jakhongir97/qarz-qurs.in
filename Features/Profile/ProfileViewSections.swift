@@ -90,78 +90,99 @@ struct ProfileAccountSection: View {
 /// header of its own for the same reason the hero has none.
 struct ProfileContactsSection: View {
     var body: some View {
+        // A List NavigationLink row supplies its own disclosure chevron, tap
+        // highlight and row height — the hand-rolled chevron/padding are gone.
         NavigationLink(destination: ContactsView()) {
-            HStack(spacing: AppSpacing.medium) {
-                SettingsLabelRow(
-                    icon: "person.2.fill",
-                    title: "action_contacts".localized,
-                    subtitle: "profile_contacts_subtitle".localized
-                )
-
-                Spacer(minLength: AppSpacing.small)
-
-                Image(systemName: "chevron.right")
-                    .font(.subheadline.bold())
-                    .foregroundStyle(AppColors.textSecondary)
-                    .accessibilityHidden(true)
-            }
-            .padding(.vertical, AppSpacing.large)
-            .contentShape(Rectangle())
+            SettingsLabelRow(
+                icon: "person.2.fill",
+                title: "action_contacts".localized,
+                subtitle: "profile_contacts_subtitle".localized
+            )
         }
-        .buttonStyle(.plain)
     }
 }
 
-struct ProfileAppearanceSection: View {
+struct ProfileAppearanceRow: View {
     let appAppearance: AppAppearance
     let appAppearanceBinding: Binding<AppAppearance>
+
+    var body: some View {
+        HStack(spacing: AppSpacing.medium) {
+            SettingsLabelRow(
+                icon: appAppearance.iconName,
+                title: "appearance_title".localized,
+                subtitle: appAppearance.subtitle
+            )
+
+            Spacer(minLength: AppSpacing.small)
+
+            Picker("appearance_title".localized, selection: appAppearanceBinding) {
+                ForEach(AppAppearance.allCases) { appearance in
+                    Label(appearance.title, systemImage: appearance.iconName).tag(appearance)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .tint(AppColors.primary)
+            .settingsSelectionFeedback(appAppearance)
+        }
+    }
+}
+
+/// In-app Dynamic Type floor for readers who want the whole app bigger without
+/// leaving for the system Accessibility settings. The picker writes the same
+/// AppStorage key the root applies through `.appTextScale`; the subtitle spells
+/// out the current choice in plain words for elderly users.
+struct ProfileTextScaleRow: View {
+    let textScale: AppTextScale
+    let textScaleBinding: Binding<AppTextScale>
+
+    var body: some View {
+        HStack(spacing: AppSpacing.medium) {
+            SettingsLabelRow(
+                icon: "textformat.size",
+                title: "text_scale_title".localized,
+                subtitle: textScale.subtitle
+            )
+
+            Spacer(minLength: AppSpacing.small)
+
+            Picker("text_scale_title".localized, selection: textScaleBinding) {
+                ForEach(AppTextScale.allCases) { scale in
+                    Text(scale.title).tag(scale)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .tint(AppColors.primary)
+            .settingsSelectionFeedback(textScale)
+        }
+        .accessibilityHint("text_scale_hint".localized)
+    }
+}
+
+struct ProfileLanguageRow: View {
     let languageBinding: Binding<LocalizationManager.Language>
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: AppSpacing.medium) {
-                SettingsLabelRow(
-                    icon: appAppearance.iconName,
-                    title: "appearance_title".localized,
-                    subtitle: appAppearance.subtitle
-                )
+        HStack(spacing: AppSpacing.medium) {
+            SettingsLabelRow(
+                icon: "globe",
+                title: "language_title".localized,
+                subtitle: nil
+            )
 
-                Spacer(minLength: AppSpacing.small)
+            Spacer(minLength: AppSpacing.small)
 
-                Picker("appearance_title".localized, selection: appAppearanceBinding) {
-                    ForEach(AppAppearance.allCases) { appearance in
-                        Label(appearance.title, systemImage: appearance.iconName).tag(appearance)
-                    }
+            Picker("language_title".localized, selection: languageBinding) {
+                ForEach(LocalizationManager.Language.allCases, id: \.self) { language in
+                    Text(language.displayName).tag(language)
                 }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .tint(AppColors.primary)
-                .settingsSelectionFeedback(appAppearance)
             }
-            .padding(.vertical, AppSpacing.large)
-
-            AppRowSeparator(leadingInset: ProfileRowMetrics.separatorInset)
-
-            HStack(spacing: AppSpacing.medium) {
-                SettingsLabelRow(
-                    icon: "globe",
-                    title: "language_title".localized,
-                    subtitle: nil
-                )
-
-                Spacer(minLength: AppSpacing.small)
-
-                Picker("language_title".localized, selection: languageBinding) {
-                    ForEach(LocalizationManager.Language.allCases, id: \.self) { language in
-                        Text(language.displayName).tag(language)
-                    }
-                }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .tint(AppColors.primary)
-                .settingsSelectionFeedback(languageBinding.wrappedValue)
-            }
-            .padding(.vertical, AppSpacing.large)
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .tint(AppColors.primary)
+            .settingsSelectionFeedback(languageBinding.wrappedValue)
         }
     }
 }
@@ -191,7 +212,6 @@ struct ProfilePaymentCurrencySection: View {
             .tint(AppColors.primary)
             .settingsSelectionFeedback(preferredPayCurrencyCode.wrappedValue)
         }
-        .padding(.vertical, AppSpacing.large)
     }
 }
 
@@ -207,7 +227,6 @@ struct ProfilePreferencesSection: View {
             )
         }
         .settingsSelectionFeedback(pushPreferenceEnabled.wrappedValue)
-        .padding(.vertical, AppSpacing.large)
     }
 }
 
@@ -241,7 +260,6 @@ struct ProfileSecuritySection: View {
         }
         .disabled(!isLockAvailable)
         .settingsSelectionFeedback(gatedFaceID.wrappedValue)
-        .padding(.vertical, AppSpacing.large)
         .onAppear(perform: refreshLockAvailability)
     }
 
@@ -309,7 +327,6 @@ struct ProfileLegalSection: View {
                     .foregroundStyle(AppColors.textSecondary)
                     .accessibilityHidden(true)
             }
-            .padding(.vertical, AppSpacing.large)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -317,69 +334,53 @@ struct ProfileLegalSection: View {
     }
 }
 
-struct ProfileActionsSection: View {
+/// Logout as its own native List row. The role-less label keeps logout visually
+/// calmer than account deletion, but both exit paths confirm before acting — an
+/// accidental tap can't sign the user out (they'd have to re-verify their phone).
+struct ProfileLogoutRow: View {
     let logout: () -> Void
-    let deleteAccount: () -> Void
-    @State private var isConfirmingAccountDeletion = false
     @State private var isConfirmingLogout = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            Button {
-                isConfirmingLogout = true
-            } label: {
-                HStack {
-                    Text("logout".localized)
-                        .font(.body.weight(.semibold))
-                    Spacer()
-                    Image(systemName: "rectangle.portrait.and.arrow.right")
-                        .font(.body.weight(.semibold))
-                        .accessibilityHidden(true)
-                }
+        Button {
+            isConfirmingLogout = true
+        } label: {
+            Label("logout".localized, systemImage: "rectangle.portrait.and.arrow.right")
+                .font(.body.weight(.semibold))
                 .foregroundStyle(.primary)
-                .frame(minHeight: 58)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            // Both exit paths ask before acting: an accidental tap can no
-            // longer sign the user out (they'd have to re-verify their phone).
-            .confirmationDialog(
-                "logout".localized,
-                isPresented: $isConfirmingLogout,
-                titleVisibility: .visible
-            ) {
-                Button("logout".localized, role: .destructive, action: logout)
-                Button("cancel".localized, role: .cancel) { }
-            }
+        }
+        .confirmationDialog(
+            "logout".localized,
+            isPresented: $isConfirmingLogout,
+            titleVisibility: .visible
+        ) {
+            Button("logout".localized, role: .destructive, action: logout)
+            Button("cancel".localized, role: .cancel) { }
+        }
+    }
+}
 
-            Divider()
+/// Account deletion as a framework-red destructive List row.
+struct ProfileDeleteAccountRow: View {
+    let deleteAccount: () -> Void
+    @State private var isConfirmingAccountDeletion = false
 
-            Button {
-                isConfirmingAccountDeletion = true
-            } label: {
-                HStack {
-                    Text("delete_account".localized)
-                        .font(.body.weight(.semibold))
-                    Spacer()
-                    Image(systemName: "trash")
-                        .font(.body.weight(.semibold))
-                        .accessibilityHidden(true)
-                }
-                .foregroundStyle(AppColors.error)
-                .frame(minHeight: 58)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .confirmationDialog(
-                "delete_account_confirm_title".localized,
-                isPresented: $isConfirmingAccountDeletion,
-                titleVisibility: .visible
-            ) {
-                Button("delete_account".localized, role: .destructive, action: deleteAccount)
-                Button("cancel".localized, role: .cancel) { }
-            } message: {
-                Text("delete_account_confirm_message".localized)
-            }
+    var body: some View {
+        Button(role: .destructive) {
+            isConfirmingAccountDeletion = true
+        } label: {
+            Label("delete_account".localized, systemImage: "trash")
+                .font(.body.weight(.semibold))
+        }
+        .confirmationDialog(
+            "delete_account_confirm_title".localized,
+            isPresented: $isConfirmingAccountDeletion,
+            titleVisibility: .visible
+        ) {
+            Button("delete_account".localized, role: .destructive, action: deleteAccount)
+            Button("cancel".localized, role: .cancel) { }
+        } message: {
+            Text("delete_account_confirm_message".localized)
         }
     }
 }

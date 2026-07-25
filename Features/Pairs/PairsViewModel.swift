@@ -1,4 +1,47 @@
+import Combine
 import Foundation
+
+/// Client-side, per-device relationship state for 1:1 money chats. Muting and
+/// archiving are a way to step back from a conversation WITHOUT deleting the
+/// shared ledger: nothing is sent to the backend, the obligations stay intact
+/// on both sides, and clearing the flag brings the chat straight back. A true
+/// "leave / delete relationship" needs a backend endpoint (see deferredNotes).
+@MainActor
+final class PairChatLocalStateStore: ObservableObject {
+    static let shared = PairChatLocalStateStore()
+
+    /// Muted pairs stay in the ledger but the user has asked not to be nudged by
+    /// this conversation. Archived pairs are hidden from the active chat list.
+    @Published private(set) var mutedPairIds: Set<Int>
+    @Published private(set) var archivedPairIds: Set<Int>
+
+    private let defaults: UserDefaults
+    private let mutedKey = "pairs.muted_pair_ids.v1"
+    private let archivedKey = "pairs.archived_pair_ids.v1"
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        mutedPairIds = Set((defaults.array(forKey: mutedKey) as? [Int]) ?? [])
+        archivedPairIds = Set((defaults.array(forKey: archivedKey) as? [Int]) ?? [])
+    }
+
+    func isMuted(_ pairId: Int) -> Bool { mutedPairIds.contains(pairId) }
+    func isArchived(_ pairId: Int) -> Bool { archivedPairIds.contains(pairId) }
+
+    func setMuted(_ muted: Bool, for pairId: Int) {
+        if muted { mutedPairIds.insert(pairId) } else { mutedPairIds.remove(pairId) }
+        defaults.set(Array(mutedPairIds), forKey: mutedKey)
+    }
+
+    func toggleMuted(for pairId: Int) { setMuted(!isMuted(pairId), for: pairId) }
+
+    func setArchived(_ archived: Bool, for pairId: Int) {
+        if archived { archivedPairIds.insert(pairId) } else { archivedPairIds.remove(pairId) }
+        defaults.set(Array(archivedPairIds), forKey: archivedKey)
+    }
+
+    func toggleArchived(for pairId: Int) { setArchived(!isArchived(pairId), for: pairId) }
+}
 
 @MainActor
 class PairsViewModel: ObservableObject {
@@ -21,6 +64,12 @@ class PairsViewModel: ObservableObject {
     private var queuedForcedRefresh = false
     private var lastFetchFinishedAt: Date?
 
+    /// The full, unfiltered set of pairs. `pairs` is the archive-filtered
+    /// projection the UI binds to; every mutation goes through `applyPairs`.
+    private var allPairs: [Pair] = []
+    private let localState: PairChatLocalStateStore
+    private var localStateCancellable: AnyCancellable?
+
     static func clearCache() {
         cache.clear()
         Task {
@@ -31,21 +80,38 @@ class PairsViewModel: ObservableObject {
     init(
         apiClient: APIClient = .shared,
         tokenStore: SessionTokenStore = TokenManager.shared,
-        snapshotRepository: PairSnapshotRepository = .shared
+        snapshotRepository: PairSnapshotRepository = .shared,
+        localState: PairChatLocalStateStore = .shared
     ) {
         self.apiClient = apiClient
         self.tokenStore = tokenStore
         self.snapshotRepository = snapshotRepository
+        self.localState = localState
+        // Re-project the visible list whenever the user archives/un-archives a
+        // pair from the chat detail so the change lands in the list live.
+        localStateCancellable = localState.$archivedPairIds
+            .sink { [weak self] _ in self?.reprojectVisiblePairs() }
         if let cached = SessionScopedListCacheSupport.restoredValue(
             from: Self.cache,
             tokenStore: tokenStore,
             isUsable: { !$0.items.isEmpty }
         ) {
-            pairs = cached.items
+            applyPairs(cached.items)
             balanceByPairId = cached.balancesById
             hasLoaded = true
             Task { await hydrateMissingPairBalancesIfNeeded() }
         }
+    }
+
+    /// Hides archived pairs from the active chat list while keeping every pair
+    /// (and its ledger) in `allPairs` so un-archiving is a pure client action.
+    private func reprojectVisiblePairs() {
+        pairs = allPairs.filter { !localState.isArchived($0.id) }
+    }
+
+    private func applyPairs(_ list: [Pair]) {
+        allPairs = list
+        reprojectVisiblePairs()
     }
 
     func fetchPairs(forceRefresh: Bool = false) async {
@@ -79,12 +145,12 @@ class PairsViewModel: ObservableObject {
         }
 
         let requestSession = tokenStore.captureSessionIdentity()
-        isLoading = pairs.isEmpty
+        isLoading = allPairs.isEmpty
         errorMessage = nil
         do {
-            let allPairs = try await fetchAllPairs()
+            let fetchedPairs = try await fetchAllPairs()
             let hydratedPairs = await enrichPairsWithDetailBalancesIfNeeded(
-                allPairs,
+                fetchedPairs,
                 forceRefresh: forceRefresh
             )
             guard tokenStore.isCurrentSession(requestSession) else { return }
@@ -94,7 +160,7 @@ class PairsViewModel: ObservableObject {
                 owes: { $0.currentUserOwesSum },
                 gets: { $0.currentUserTakesSum }
             )
-            pairs = hydratedPairs
+            applyPairs(hydratedPairs)
             balanceByPairId = balances
             hasLoaded = true
             SessionScopedListCacheSupport.save(
@@ -118,25 +184,29 @@ class PairsViewModel: ObservableObject {
         do {
             let response: PairEnvelope = try await apiClient.request(.pairWith(userId: userId), method: "POST")
             guard tokenStore.isCurrentSession(requestSession) else { return nil }
-            if let existingIndex = pairs.firstIndex(where: { $0.id == response.pair.id }) {
-                pairs[existingIndex] = response.pair
+            if let existingIndex = allPairs.firstIndex(where: { $0.id == response.pair.id }) {
+                allPairs[existingIndex] = response.pair
             } else {
-                pairs.insert(response.pair, at: 0)
+                allPairs.insert(response.pair, at: 0)
             }
+            // Opening (or re-opening) a chat is an act of re-engagement, so it
+            // brings the pair back out of the archive.
+            localState.setArchived(false, for: response.pair.id)
             balanceByPairId = SessionScopedListBalanceSupport.buildById(
-                from: pairs,
+                from: allPairs,
                 id: \.id,
                 owes: { $0.currentUserOwesSum },
                 gets: { $0.currentUserTakesSum }
             )
             hasLoaded = true
+            reprojectVisiblePairs()
             SessionScopedListCacheSupport.save(
-                CachePayload(items: pairs, balancesById: balanceByPairId),
+                CachePayload(items: allPairs, balancesById: balanceByPairId),
                 to: &Self.cache,
                 session: requestSession
             )
             isLoading = false
-            return pairs.first(where: { $0.id == response.pair.id })
+            return allPairs.first(where: { $0.id == response.pair.id })
         } catch {
             guard tokenStore.isCurrentSession(requestSession) else { return nil }
             isLoading = false
@@ -159,9 +229,9 @@ class PairsViewModel: ObservableObject {
 
     private func hydrateMissingPairBalancesIfNeeded() async {
         let requestSession = tokenStore.captureSessionIdentity()
-        let hydratedPairs = await enrichPairsWithDetailBalancesIfNeeded(pairs, forceRefresh: false)
+        let hydratedPairs = await enrichPairsWithDetailBalancesIfNeeded(allPairs, forceRefresh: false)
         guard tokenStore.isCurrentSession(requestSession) else { return }
-        guard hydratedPairs != pairs else { return }
+        guard hydratedPairs != allPairs else { return }
 
         let balances = SessionScopedListBalanceSupport.buildById(
             from: hydratedPairs,
@@ -169,7 +239,7 @@ class PairsViewModel: ObservableObject {
             owes: { $0.currentUserOwesSum },
             gets: { $0.currentUserTakesSum }
         )
-        pairs = hydratedPairs
+        applyPairs(hydratedPairs)
         balanceByPairId = balances
         SessionScopedListCacheSupport.save(
             CachePayload(items: hydratedPairs, balancesById: balances),
@@ -251,7 +321,7 @@ extension PairsViewModel {
         errorMessage: String? = nil,
         hasLoaded: Bool = true
     ) {
-        self.pairs = pairs
+        applyPairs(pairs)
         self.balanceByPairId = balanceByPairId
         self.isLoading = isLoading
         self.errorMessage = errorMessage

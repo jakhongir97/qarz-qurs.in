@@ -67,6 +67,10 @@ struct AuthWelcomeView: View {
     let onContinue: () -> Void
     @ObservedObject private var localization = LocalizationManager.shared
 
+    // Mirrors ProfileLegalSupport.privacyPolicyURL — inlined so the welcome
+    // screen (Auth) doesn't reach into the Profile feature for a constant.
+    private static let privacyPolicyURL = URL(string: "https://qarz-qurs.uz/privacy")!
+
     var body: some View {
         GeometryReader { geo in
             let metrics = AuthMetrics(
@@ -105,6 +109,36 @@ struct AuthWelcomeView: View {
                     )
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Qarz Qurs. \("auth_welcome_value".localized)")
+
+                    // Honesty up front: name the hard requirements (an Uzbek
+                    // passport + a MyID face scan) before the user invests in
+                    // the phone step, and surface the privacy policy DURING
+                    // onboarding rather than only post-auth in Profile.
+                    VStack(alignment: .leading, spacing: AppSpacing.small) {
+                        HStack(alignment: .firstTextBaseline, spacing: AppSpacing.xSmall) {
+                            Image(systemName: "person.text.rectangle")
+                                .accessibilityHidden(true)
+
+                            Text("auth_welcome_requirements".localized)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(AppColors.onPrimary.opacity(0.92))
+
+                        Link(destination: Self.privacyPolicyURL) {
+                            HStack(spacing: AppSpacing.xSmall) {
+                                Text("privacy_policy".localized)
+                                Image(systemName: "arrow.up.right")
+                                    .font(.caption2.weight(.bold))
+                            }
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(AppColors.onPrimary)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                        }
+                        .accessibilityHint("privacy_policy_link_hint".localized)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
 
                     Spacer(minLength: 0)
                 }

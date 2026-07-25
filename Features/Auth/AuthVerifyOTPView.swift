@@ -170,6 +170,12 @@ struct VerifyOTPView: View {
             }
         }
         .task(id: myIDSDKBridge.isRunning) { await armLaunchEscape() }
+        // The status card (opening → completing → problem/paused/ready) never
+        // moves focus, so a VoiceOver user hears none of these transitions.
+        // Speak the title plus its explanatory line whenever the state flips.
+        .onChange(of: statusTitle) { title in
+            AppAccessibility.announce("\(title). \(statusSubtitle)")
+        }
     }
 
     /// While the SDK is running it owns the screen, so every control here is

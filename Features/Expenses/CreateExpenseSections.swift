@@ -82,6 +82,16 @@ struct CreateExpenseParticipantsSection: View {
     let membersLoadError: String?
     let memberNamesById: [Int: String]
     var perPersonShareText: String? = nil
+    /// Set only for an equal split that doesn't divide cleanly — names the
+    /// leftover unit and that it lands on one share, so no soʻm silently
+    /// vanishes into integer division.
+    var splitRemainderText: String? = nil
+    /// Payer picker plumbing. When there is more than one participant the
+    /// creator can name who fronted the whole bill (defaults to "you").
+    var participantIds: [Int] = []
+    var participantNamesById: [Int: String] = [:]
+    var currentUserId: Int? = nil
+    var paidByUserId: Binding<Int?>? = nil
     let palette: ChatPalette
     var onRetryLoadMembers: (() -> Void)? = nil
     let onToggle: (Int) -> Void
@@ -135,6 +145,20 @@ struct CreateExpenseParticipantsSection: View {
                 }
             }
 
+            // Who fronted the money decides who owes whom, so let the creator
+            // name the payer among the participants rather than assuming it was
+            // them. Only meaningful once someone besides "you" is on the bill.
+            if let paidByUserId, !selectedMemberIds.isEmpty, participantIds.count > 1 {
+                Divider()
+                CreateExpensePayerPicker(
+                    participantIds: participantIds,
+                    participantNamesById: participantNamesById,
+                    currentUserId: currentUserId,
+                    paidByUserId: paidByUserId,
+                    palette: palette
+                )
+            }
+
             // The split is the whole point of an expense — say what each
             // person pays before the user commits.
             if let perPersonShareText {
@@ -146,6 +170,16 @@ struct CreateExpenseParticipantsSection: View {
                     // The per-head share recomputes as members are toggled on
                     // and off; roll the figure instead of hard-cutting it.
                     .numericMoney(perPersonShareText)
+
+                // Integer division can't split every sum evenly; disclose the
+                // stray unit and that one share carries it.
+                if let splitRemainderText {
+                    Text(splitRemainderText)
+                        .font(.caption)
+                        .foregroundStyle(palette.textSecondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .numericMoney(splitRemainderText)
+                }
             }
 
             if let membersLoadError {
@@ -207,6 +241,8 @@ struct CreateExpenseCustomSharesSection: View {
                         get: { customShareInputs[participantId] ?? "" },
                         set: { customShareInputs[participantId] = $0 }
                     ),
+                    currencyCode: currencyCode,
+                    maxShareMinor: totalMinor,
                     palette: palette
                 )
             }
@@ -235,6 +271,11 @@ struct CreateExpenseCustomSharesSection: View {
 private struct CreateExpenseCustomShareRow: View {
     let displayName: String
     @Binding var amountText: String
+    var currencyCode: String = "UZS"
+    /// The expense's total in minor units. A single person's share can never
+    /// exceed the whole bill, so the field caps at it — an overpayment simply
+    /// can't be typed, rather than only being flagged red after the fact.
+    var maxShareMinor: Int? = nil
     let palette: ChatPalette
 
     @Environment(\.colorScheme) private var colorScheme
@@ -284,16 +325,23 @@ private struct CreateExpenseCustomShareRow: View {
             // The person's name is the only thing naming this field on screen.
             .accessibilityLabel(displayName)
             // Shares are read against a grouped running total right below them,
-            // so they group as they are typed too. The money parser strips the
-            // spaces again on submit.
+            // so they group as they are typed too. First drop any fraction the
+            // currency can't hold (UZS is zero-decimal), then cap the entry at
+            // the whole bill; the money parser strips the spaces again on submit.
             .onChange(of: amountText) { newValue in
-                let grouped = PayFlowAmountFormatting.grouped(newValue)
+                var next = MoneyInput.sanitize(newValue, currencyCode: currencyCode)
+                if let maxShareMinor {
+                    next = MoneyInput.clamp(next, maxMinor: maxShareMinor)
+                }
+                let grouped = PayFlowAmountFormatting.grouped(next)
                 if grouped != newValue {
                     amountText = grouped
                 }
             }
             .onAppear {
-                amountText = PayFlowAmountFormatting.grouped(amountText)
+                amountText = PayFlowAmountFormatting.grouped(
+                    MoneyInput.sanitize(amountText, currencyCode: currencyCode)
+                )
             }
     }
 }

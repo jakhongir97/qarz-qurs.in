@@ -67,16 +67,22 @@ struct CreateExpenseDraftField: View {
                     // and the total under this field is already grouped. Group
                     // while typing, exactly as the pay and debt flows do; the
                     // money parser strips spaces, so the value round-trips.
+                    // The .decimalPad still offers a separator on every locale,
+                    // so first drop any fraction the currency can't hold (UZS is
+                    // zero-decimal — "12.34" soʻm is unpayable) before grouping.
                     .onChange(of: text) { newValue in
                         guard showCurrency else { return }
-                        let grouped = PayFlowAmountFormatting.grouped(newValue)
+                        let sanitized = MoneyInput.sanitize(newValue, currencyCode: currencyCode)
+                        let grouped = PayFlowAmountFormatting.grouped(sanitized)
                         if grouped != newValue {
                             text = grouped
                         }
                     }
                     .onAppear {
                         guard showCurrency else { return }
-                        text = PayFlowAmountFormatting.grouped(text)
+                        text = PayFlowAmountFormatting.grouped(
+                            MoneyInput.sanitize(text, currencyCode: currencyCode)
+                        )
                     }
             }
         }
@@ -139,6 +145,57 @@ struct CreateExpenseSplitPicker: View {
         // Equal vs Custom reshapes the form below it — a light tick confirms
         // the segment landed.
         .expenseSelectionFeedback(selection)
+    }
+}
+
+/// Lets the creator name who actually paid the whole bill up front, so an
+/// "everyone owes one person" expense (a shared rent handed to the landlord by a
+/// single flatmate, the group dinner one person covers) is representable instead
+/// of being forced into "the creator paid". The choices are exactly the
+/// expense's participants; leaving it on "you" keeps the implicit default the
+/// backend already applies, so an untouched form behaves as before.
+struct CreateExpensePayerPicker: View {
+    let participantIds: [Int]
+    let participantNamesById: [Int: String]
+    let currentUserId: Int?
+    @Binding var paidByUserId: Int?
+    let palette: ChatPalette
+
+    // The picker binds to a non-optional identity so "you" (the implicit
+    // default) is a real, selectable row; it maps back to `nil` on the draft so
+    // an untouched form sends no explicit payer.
+    private var selectionBinding: Binding<Int> {
+        Binding(
+            get: { paidByUserId ?? (currentUserId ?? sentinel) },
+            set: { newValue in
+                paidByUserId = (newValue == currentUserId) ? nil : newValue
+            }
+        )
+    }
+
+    private let sentinel = Int.min
+
+    private func label(for participantId: Int) -> String {
+        if participantId == currentUserId { return "you".localized }
+        return participantNamesById[participantId]
+            ?? String(format: "user_format".localized, "\(participantId)")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("expense_paid_by".localized)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(palette.textSecondary)
+
+            Picker("expense_paid_by".localized, selection: selectionBinding) {
+                ForEach(participantIds, id: \.self) { participantId in
+                    Text(label(for: participantId)).tag(participantId)
+                }
+            }
+            .pickerStyle(.menu)
+            .tint(AppColors.primary)
+        }
+        .expenseSelectionFeedback(paidByUserId)
     }
 }
 

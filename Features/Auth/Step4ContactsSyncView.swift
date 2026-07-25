@@ -119,15 +119,23 @@ struct Step4ContactsSyncView: View {
                     action: primaryButtonAction
                 )
 
-                AuthSecondaryButton(
-                    title: hasSyncedContacts
-                        ? (isSyncingContacts ? "syncing".localized : "contacts_resync_button".localized)
-                        : "skip_for_now".localized,
-                    metrics: metrics,
-                    action: hasSyncedContacts ? syncContacts : completeAuth
-                )
-                .disabled(isBusy)
-                .opacity(isBusy ? 0.55 : 1)
+                if hasSyncedContacts {
+                    AuthSecondaryButton(
+                        title: isSyncingContacts ? "syncing".localized : "contacts_resync_button".localized,
+                        metrics: metrics,
+                        action: syncContacts
+                    )
+                    .disabled(isBusy)
+                    .opacity(isBusy ? 0.55 : 1)
+                } else {
+                    // Skipping contacts is a co-equal choice, not a throwaway:
+                    // before any sync it gets the same height/shape as Sync (an
+                    // outlined twin of the filled pill) instead of a diminished
+                    // text link that nudges the user into sharing.
+                    skipContactsButton(metrics)
+                        .disabled(isBusy)
+                        .opacity(isBusy ? 0.55 : 1)
+                }
             }
         }
         .limitedContactAccessPicker(isPresented: $showContactAccessPicker) {
@@ -181,6 +189,27 @@ struct Step4ContactsSyncView: View {
         } else {
             syncContacts()
         }
+    }
+
+    private func skipContactsButton(_ metrics: AuthMetrics) -> some View {
+        Button(action: completeAuth) {
+            Text("skip_for_now".localized)
+                .font(.headline.weight(.semibold))
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, AppSpacing.medium)
+                .padding(.vertical, AppSpacing.medium)
+                .frame(minHeight: metrics.buttonHeight)
+                .foregroundStyle(AppColors.primary)
+                .background(
+                    RoundedRectangle(cornerRadius: metrics.buttonRadius, style: .continuous)
+                        .stroke(AppColors.primary.opacity(0.45), lineWidth: 1.5)
+                )
+                .contentShape(RoundedRectangle(cornerRadius: metrics.buttonRadius, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 
     private func openSystemSettings() {

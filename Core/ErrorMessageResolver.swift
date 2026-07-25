@@ -50,9 +50,8 @@ enum ErrorMessageResolver {
     }
 
     private static func readableServerMessage(_ message: String) -> String {
-        // Match against the full message: the trailing machine code is what
-        // identifies the case. It is stripped only from the raw passthrough
-        // at the bottom, so users never read "… [payment.review_expired]".
+        // Match against the full message: the trailing machine code (e.g.
+        // "… [payment.review_expired]") is what identifies each known case below.
         let normalized = message.lowercased()
         // Transport diction ("Request failed with status 500") is developer
         // text; users get the plain-language fallback instead.
@@ -88,25 +87,12 @@ enum ErrorMessageResolver {
         if normalized.contains("payment.review_") {
             return "payment_review_again".localized
         }
-        // Unmapped server text passes through, minus any machine-code suffix.
-        var passthrough = message
-        if let codeRange = passthrough.range(of: #" \[[A-Za-z0-9_.]+\]$"#, options: .regularExpression) {
-            passthrough.removeSubrange(codeRange)
-        }
-        passthrough = passthrough.trimmingCharacters(in: .whitespacesAndNewlines)
-        // What is left has to read like a sentence. If the server sent nothing
-        // but a bare code ("payment.transfer_blocked"), or left one embedded in
-        // the prose, the person gets plain language instead.
-        if passthrough.isEmpty || containsMachineCode(passthrough) {
-            return fallbackMessage
-        }
-        return passthrough
-    }
-
-    /// A dotted, lowercase, space-free token such as "payment.review_expired" —
-    /// backend diction that no sentence in the design language contains.
-    private static func containsMachineCode(_ message: String) -> Bool {
-        let pattern = #"(?<![A-Za-z0-9_.])[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)+(?![A-Za-z0-9_.])"#
-        return message.range(of: pattern, options: .regularExpression) != nil
+        // Anything past the known codes is unmapped server prose. Even with the
+        // Accept-Language header we now send, a given deployment may still answer in
+        // a language the user did not choose, and echoing that foreign sentence reads
+        // worse than one clean localized line. So unmapped prose resolves to the
+        // localized generic fallback rather than the raw server text. Known codes are
+        // all handled above and are unaffected.
+        return fallbackMessage
     }
 }

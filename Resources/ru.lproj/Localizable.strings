@@ -125,7 +125,7 @@
 "label_target_currency" = "Целевая валюта";
 "label_set_due_date" = "Указать срок оплаты";
 "proposal_number" = "Предложение №%d";
-"label_obligation" = "Обязательство";
+"label_obligation" = "Долг";
 "label_consolidation" = "Объединение";
 "title_borrow_requests" = "Запросы займа";
 "title_consolidation_proposal" = "Предложение об объединении";
@@ -198,7 +198,7 @@
 "remaining" = "Осталось:";
 "payments" = "Платежи";
 "next_step" = "Следующий шаг";
-"no_open_obligations" = "По этому расходу у вас сейчас нет открытых обязательств.";
+"no_open_obligations" = "По этому расходу сейчас нет неоплаченного.";
 "expense_closed_message" = "Этот расход закрыт.";
 "finalize_expense" = "Завершить расход";
 "finalize_desc" = "Завершите расход, чтобы создать обязательства и начать отслеживать платежи.";
@@ -274,7 +274,7 @@
 "finalize_debt_desc" = "Завершите долг, чтобы активировать обязательства перед кредиторами и отслеживание погашения.";
 "record_repayment" = "Записать погашение";
 "record_repayment_desc" = "Записывайте погашения по мере выполнения. Прогресс обновится в этом обсуждении.";
-"no_open_obligations_debt" = "По этому долгу у вас сейчас нет открытых обязательств.";
+"no_open_obligations_debt" = "По этому долгу сейчас нет неоплаченного.";
 "title_amount_lender_required" = "Необходимо указать название, сумму и хотя бы одного кредитора";
 "group_debt_only_in_groups" = "Создать групповой долг можно только в группе";
 "borrower_cannot_be_participant" = "Заёмщик не может быть участником";
@@ -288,12 +288,12 @@
 // MARK: - Activity
 "activity_title" = "Активность";
 "activity_overview" = "Обзор активности";
-"activity_header_subtitle" = "Отслеживайте платежи и обязательства во всех чатах.";
+"activity_header_subtitle" = "Отслеживайте платежи и долги во всех чатах.";
 "total" = "Все";
 "open" = "Открыто";
 "settled" = "Погашено";
 "no_activity" = "Активности пока нет";
-"no_activity_desc" = "Здесь будут появляться последние платежи и обязательства в Qarz-Qurs.";
+"no_activity_desc" = "Здесь будут появляться последние платежи и долги в Qarz-Qurs.";
 "activity_detail_you_owe" = "Вы должны %@";
 "activity_detail_owes_you" = "%@ должен вам";
 "activity_detail_with" = "С %@";
@@ -339,7 +339,7 @@
 "welcome_back" = "С возвращением";
 "welcome_fallback_name" = "";
 "recent_activity" = "Последняя активность";
-"latest_obligations" = "Последние обязательства";
+"latest_obligations" = "Последние действия";
 
 // MARK: - Pairs
 "custom_shares_total_mismatch" = "Сумма долей должна совпадать с общей суммой.";
@@ -417,7 +417,7 @@
 "label_planned" = "Запланировано";
 "label_paid" = "Оплачено";
 "section_expenses" = "Расходы";
-"section_obligations" = "Обязательства";
+"section_obligations" = "Долги";
 "obligation_format" = "От №%@ → №%@";
 "bundle_creator_only_finalize" = "Завершить эту подборку может только её создатель.";
 "finalize_expenses_first" = "Завершите все расходы в подборке, прежде чем завершать её.";
@@ -721,7 +721,7 @@
 "row_title" = "Название";
 "row_amount" = "Сумма";
 "row_status" = "Статус";
-"section_your_position" = "Ваша позиция";
+"section_your_position" = "Ваша доля";
 "row_result" = "Результат";
 "section_details" = "Сведения";
 "row_info" = "Информация";
@@ -741,7 +741,7 @@
 "obligation_type_debt" = "Долг";
 "obligation_type_expense" = "Расход";
 "obligation_type_bundle" = "Подборка расходов";
-"obligation_status_open" = "Открыто";
+"obligation_status_open" = "Не оплачено";
 "obligation_status_closed" = "Закрыто";
 
 // MARK: - Balance Direction & DebtMode
@@ -985,8 +985,8 @@
 "debt_keep" = "Оставить долг";
 "debt_reject_confirm_title" = "Отклонить этот долг?";
 "debt_reject_confirm_message" = "Отклонение нельзя отменить. Долг останется в записях как отклонённый.";
-"obligations" = "Обязательства";
-"obligation_index" = "Обязательство %d";
+"obligations" = "Долги";
+"obligation_index" = "Долг %d";
 "amount_of_total" = "из %@";
 "amount_remaining_of_total" = "осталось %1$@ из %2$@";
 "loading_activity" = "Загрузка активности…";
@@ -1019,7 +1019,7 @@
 "plural_bundles_one" = "%d подборка";
 "plural_bundles_few" = "%d подборки";
 "plural_bundles_many" = "%d подборок";
-"loading_obligations" = "Загрузка обязательств…";
+"loading_obligations" = "Загрузка действий…";
 "activity_empty_go_to_chats" = "Перейти в чаты";
 "button_export" = "Экспорт";
 "activity_cash_settled_desc" = "Балансы обновлены.";

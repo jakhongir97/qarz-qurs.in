@@ -167,6 +167,76 @@ enum CreateDebtModeCopy {
     }
 }
 
+/// Plain-language reading of the debt's *direction*. The settlement mode is a
+/// backend concept; what a person actually decides is "do they owe me, or do I
+/// owe them", so the choice is presented — and explained — in exactly those
+/// terms while the enum values underneath stay unchanged.
+///
+/// Mapping (verified against the backend `DebtModeEnum` + create actions, where
+/// the creator is always the debt's `borrower_id`, i.e. the one money is given
+/// to):
+/// - `.collectOnly` — the other people give the creator money and owe nothing
+///   back, so **they owe the creator**: "They owe me".
+/// - `.repayExact`  — the creator takes the money and must return it, so the
+///   **creator owes them**: "I owe them".
+enum CreateDebtDirectionCopy {
+    static func optionTitle(for mode: DebtMode) -> String {
+        switch mode {
+        case .collectOnly: return "debt_dir_they_owe".localized
+        case .repayExact: return "debt_dir_i_owe".localized
+        }
+    }
+
+    static func explanation(for mode: DebtMode) -> String {
+        switch mode {
+        case .collectOnly: return "debt_dir_they_owe_desc".localized
+        case .repayExact: return "debt_dir_i_owe_desc".localized
+        }
+    }
+
+    static func symbol(for mode: DebtMode) -> String {
+        switch mode {
+        case .collectOnly: return "tray.and.arrow.down"
+        case .repayExact: return "arrow.uturn.left"
+        }
+    }
+}
+
+/// The up-front "who owes whom" choice. It replaces the buried settlement-mode
+/// picker: the single most important fact of a debt is stated as a plain,
+/// always-visible decision rather than hidden inside More Options.
+struct CreateDebtDirectionPicker: View {
+    @Binding var selection: DebtMode
+    let palette: ChatPalette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("debt_direction_prompt".localized)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(palette.textSecondary)
+
+            Picker("debt_direction_prompt".localized, selection: $selection) {
+                // "They owe me" (collect) is listed first: it is the more common
+                // intent in a debt-tracking app and reads left-to-right as the
+                // money coming toward the creator.
+                Text(CreateDebtDirectionCopy.optionTitle(for: .collectOnly))
+                    .tag(DebtMode.collectOnly)
+                Text(CreateDebtDirectionCopy.optionTitle(for: .repayExact))
+                    .tag(DebtMode.repayExact)
+            }
+            .pickerStyle(.segmented)
+            .debtSelectionFeedback(selection)
+
+            Text(CreateDebtDirectionCopy.explanation(for: selection))
+                .font(.footnote)
+                .foregroundStyle(palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .animation(reduceMotion ? nil : AppMotion.standard, value: selection)
+        }
+    }
+}
+
 struct CreateDebtModePicker: View {
     let title: String
     @Binding var selection: DebtMode

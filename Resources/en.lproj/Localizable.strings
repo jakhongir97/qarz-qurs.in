@@ -130,7 +130,7 @@
 "label_target_currency" = "Target currency";
 "label_set_due_date" = "Set due date";
 "proposal_number" = "Proposal #%d";
-"label_obligation" = "Obligation";
+"label_obligation" = "Debt";
 "label_consolidation" = "Consolidation";
 "title_borrow_requests" = "Borrow requests";
 "title_consolidation_proposal" = "Consolidation proposal";
@@ -203,7 +203,7 @@
 "remaining" = "Remaining:";
 "payments" = "Payments";
 "next_step" = "Next Step";
-"no_open_obligations" = "No open obligations for you on this expense right now.";
+"no_open_obligations" = "Nothing unpaid for you on this expense right now.";
 "expense_closed_message" = "This expense is closed.";
 "finalize_expense" = "Finalize Expense";
 "finalize_desc" = "Finalize to create obligations and start payment tracking.";
@@ -279,7 +279,7 @@
 "finalize_debt_desc" = "Finalize to activate lender obligations and repayment tracking.";
 "record_repayment" = "Record Repayment";
 "record_repayment_desc" = "Record repayments as they happen. Progress updates in this thread.";
-"no_open_obligations_debt" = "No open obligations for you on this debt right now.";
+"no_open_obligations_debt" = "Nothing unpaid for you on this debt right now.";
 "title_amount_lender_required" = "Title, Amount, and at least one lender are required";
 "group_debt_only_in_groups" = "Group debt creation is only available in groups";
 "borrower_cannot_be_participant" = "Borrower cannot be a participant";
@@ -293,12 +293,12 @@
 // MARK: - Activity
 "activity_title" = "Activity";
 "activity_overview" = "Activity Overview";
-"activity_header_subtitle" = "Track payments and obligations across your chats.";
+"activity_header_subtitle" = "Track payments and debts across your chats.";
 "total" = "All";
 "open" = "Open";
 "settled" = "Settled";
 "no_activity" = "No activity yet";
-"no_activity_desc" = "Recent payments and obligations will appear here as you use Qarz-Qurs.";
+"no_activity_desc" = "Recent payments and debts will appear here as you use Qarz-Qurs.";
 "activity_detail_you_owe" = "You owe %@";
 "activity_detail_owes_you" = "%@ owes you";
 "activity_detail_with" = "With %@";
@@ -344,7 +344,7 @@
 "welcome_back" = "Welcome back";
 "welcome_fallback_name" = "there";
 "recent_activity" = "Recent Activity";
-"latest_obligations" = "Latest obligations";
+"latest_obligations" = "Latest activity";
 
 // MARK: - Pairs
 "custom_shares_total_mismatch" = "Custom shares must add up to the total amount.";
@@ -631,7 +631,7 @@
 "label_planned" = "Planned";
 "label_paid" = "Paid";
 "section_expenses" = "Expenses";
-"section_obligations" = "Obligations";
+"section_obligations" = "Debts";
 "obligation_format" = "From #%@ → #%@";
 "bundle_creator_only_finalize" = "Only the bundle creator can finalize this bundle.";
 "finalize_expenses_first" = "Finalize every expense in this bundle before finalizing the bundle.";
@@ -935,7 +935,7 @@
 "row_title" = "Title";
 "row_amount" = "Amount";
 "row_status" = "Status";
-"section_your_position" = "Your Position";
+"section_your_position" = "Your share";
 "row_result" = "Result";
 "section_details" = "Details";
 "row_info" = "Info";
@@ -957,7 +957,7 @@
 "obligation_type_debt" = "Debt";
 "obligation_type_expense" = "Expense";
 "obligation_type_bundle" = "Expense Bundle";
-"obligation_status_open" = "Open";
+"obligation_status_open" = "Unpaid";
 "obligation_status_closed" = "Closed";
 
 // MARK: - Balance Direction & DebtMode
@@ -1201,8 +1201,8 @@
 "debt_keep" = "Keep debt";
 "debt_reject_confirm_title" = "Reject this debt?";
 "debt_reject_confirm_message" = "Rejecting cannot be undone. The debt stays on record as rejected.";
-"obligations" = "Obligations";
-"obligation_index" = "Obligation %d";
+"obligations" = "Debts";
+"obligation_index" = "Debt %d";
 "amount_of_total" = "of %@";
 "amount_remaining_of_total" = "%1$@ remaining of %2$@";
 "loading_activity" = "Loading activity…";
@@ -1235,7 +1235,7 @@
 "plural_bundles_one" = "%d bundle";
 "plural_bundles_few" = "%d bundles";
 "plural_bundles_many" = "%d bundles";
-"loading_obligations" = "Loading obligations…";
+"loading_obligations" = "Loading activity…";
 "activity_empty_go_to_chats" = "Go to Chats";
 "button_export" = "Export";
 "activity_cash_settled_desc" = "Balances updated.";

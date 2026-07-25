@@ -957,6 +957,19 @@ private struct ActivityRowCard: View {
                         .foregroundStyle(AppColors.textSecondary)
                         .lineLimit(2)
                 }
+
+                // The section header groups by day (Today / Yesterday / 9 Mar);
+                // that is not proof. Each row carries the exact moment it was
+                // recorded — time + zone, and the year once the item is not from
+                // this year — so a ledger entry answers "when, precisely" on its
+                // own. Core `.receipt` keeps this identical to payment receipts.
+                if let receiptTimestamp {
+                    Text(receiptTimestamp)
+                        .font(.caption)
+                        .foregroundStyle(AppColors.textSecondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
             }
             // One obligation is one thing to hear: title, what it is, and the
             // amount — not five separate VoiceOver stops per row.
@@ -1015,12 +1028,22 @@ private struct ActivityRowCard: View {
         .accessibilityElement(children: .contain)
     }
 
+    /// A proof-grade timestamp for the row: exact time + timezone, with the year
+    /// carried for anything outside the current year. `nil` only when the stored
+    /// `created_at` cannot be parsed, so a malformed date reads as "no stamp"
+    /// rather than a wrong one.
+    private var receiptTimestamp: String? {
+        guard let date = DateParser.parse(obligation.createdAt) else { return nil }
+        return AppDateFormat.receipt(date)
+    }
+
     private func rowAccessibilityLabel(for presentation: ActivityItemPresentation) -> String {
         let parts: [String?] = [
             presentation.title,
             presentation.subtitle,
             presentation.detail,
             presentation.progress,
+            receiptTimestamp,
             formatAmountString(obligation.amount)
         ]
         return parts

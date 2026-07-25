@@ -28,10 +28,23 @@ struct CreateDebtFormSection: View {
     }
 
     // The single most important fact of a debt — who will owe whom — must be
-    // stated in words before submit, not implied by a picker count.
+    // stated in words before submit, not implied by a picker count. The wording
+    // now follows the chosen direction so the label can never contradict the
+    // obligation that is actually persisted.
     private var directionText: String? {
         guard !selectedLenderNames.isEmpty else { return nil }
-        return String(format: "debt_direction_borrow".localized, lendersSummaryText)
+        switch draft.mode {
+        case .collectOnly:
+            // COLLECT_ONLY => the selected people owe the creator.
+            return String(format: "debt_direction_lend".localized, lendersSummaryText)
+        case .repayExact:
+            // REPAY_EXACT => the creator owes the selected people.
+            return String(format: "debt_direction_borrow".localized, lendersSummaryText)
+        }
+    }
+
+    private var directionSymbol: String {
+        CreateDebtDirectionCopy.symbol(for: draft.mode)
     }
 
     var body: some View {
@@ -83,8 +96,16 @@ struct CreateDebtFormSection: View {
                 onSelectLenders: onSelectLenders
             )
 
+            // The direction ("they owe me" vs "I owe them") is the debt's most
+            // consequential fact, so it is an up-front, always-visible choice —
+            // never buried inside More Options.
+            CreateDebtDirectionPicker(
+                selection: $draft.mode,
+                palette: palette
+            )
+
             if let directionText {
-                Label(directionText, systemImage: "arrow.uturn.left")
+                Label(directionText, systemImage: directionSymbol)
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(palette.textSecondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -92,12 +113,6 @@ struct CreateDebtFormSection: View {
 
             DisclosureGroup(isExpanded: $showsOptions) {
                 VStack(spacing: AppSpacing.large) {
-                    CreateDebtModePicker(
-                        title: "mode".localized,
-                        selection: $draft.mode,
-                        palette: palette
-                    )
-
                     CreateDebtSplitPicker(
                         title: "split_type".localized,
                         selection: $draft.splitType,
@@ -140,6 +155,7 @@ struct CreateDebtFormSection: View {
         .animation(reduceMotion ? nil : AppMotion.standard, value: draft.splitType)
         .animation(reduceMotion ? nil : AppMotion.standard, value: draft.perMemberAmountPreviewText)
         .animation(reduceMotion ? nil : AppMotion.standard, value: draft.selectedMemberIds)
+        .animation(reduceMotion ? nil : AppMotion.standard, value: draft.mode)
     }
 
     private var perMemberLabel: some View {

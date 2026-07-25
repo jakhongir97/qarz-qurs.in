@@ -95,32 +95,22 @@ struct MoneyChatBubbleCard: View {
             // left, time and status on the right. The card used to open with a
             // second title-weight line and close with a third metadata line; folding
             // both into one caption row lets the amount be the only bold datum.
-            if badge != nil || status != nil || senderLabel != nil || timestamp != nil {
-                HStack(spacing: AppSpacing.xSmall) {
+            // Only two items share the top strip — the type on the left, the status
+            // pill on the right — so a long localized status ("Tasdiqlash
+            // kutilmoqda") can never crush the type word into a vertical
+            // character-stack. The type is one line (truncates if it must); the
+            // pill keeps priority so a short status ("Settled") never truncates.
+            if badge != nil || status != nil {
+                HStack(spacing: AppSpacing.small) {
                     if let badge {
                         Text(badge)
                             .foregroundStyle(colors.contentSecondary)
-                    }
-                    if let senderLabel {
-                        if badge != nil {
-                            Text("•").foregroundStyle(colors.contentTertiary)
-                        }
-                        Text(senderLabel)
-                            .foregroundStyle(colors.contentTertiary)
                             .lineLimit(1)
                     }
                     Spacer(minLength: AppSpacing.small)
-                    if let timestamp {
-                        Text(timestamp)
-                            .monospacedDigit()
-                            .foregroundStyle(colors.contentTertiary)
-                    }
                     if let status {
-                        // The pill keeps its intrinsic width so a longer status
-                        // ("Settled") never truncates to "Sett…" when it shares the
-                        // strip with a relative timestamp; the sender name yields first.
                         MoneyChatBubbleStatusPill(title: status, colors: colors)
-                            .fixedSize()
+                            .layoutPriority(1)
                     }
                 }
                 .font(.caption)
@@ -183,6 +173,27 @@ struct MoneyChatBubbleCard: View {
                     layout: compactParticipantLayout,
                     colors: colors
                 )
+            }
+
+            // Sender and time close the card as one quiet caption, each on a single
+            // line so a long localized name or date can never wrap into the body.
+            if senderLabel != nil || timestamp != nil {
+                HStack(spacing: AppSpacing.xSmall) {
+                    if let senderLabel {
+                        Text(senderLabel)
+                            .lineLimit(1)
+                    }
+                    if senderLabel != nil && timestamp != nil {
+                        Text("•")
+                    }
+                    if let timestamp {
+                        Text(timestamp)
+                            .monospacedDigit()
+                            .lineLimit(1)
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(colors.contentTertiary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

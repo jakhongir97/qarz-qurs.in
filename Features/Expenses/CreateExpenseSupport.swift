@@ -9,6 +9,9 @@ struct CreateGroupExpenseDraft {
     var splitType: SplitType = .equal
     var selectedMemberIds: Set<Int> = []
     var customShareInputs: [Int: String] = [:]
+    /// Who actually paid the whole bill. `nil` keeps the backend's implicit
+    /// default (the creator); a non-nil id is always one of the participants.
+    var paidByUserId: Int? = nil
 
     var normalizedTitle: String {
         title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -91,6 +94,10 @@ struct CreateGroupExpenseDraft {
         if selectedMemberIds.contains(participantId) {
             selectedMemberIds.remove(participantId)
             customShareInputs.removeValue(forKey: participantId)
+            // A dropped participant can't stay the payer.
+            if paidByUserId == participantId {
+                paidByUserId = nil
+            }
         } else {
             selectedMemberIds.insert(participantId)
         }
@@ -115,6 +122,10 @@ struct CreateGroupExpenseDraft {
             return nil
         }
 
+        // Only forward a payer that is actually on the bill; a stale id would be
+        // rejected by the backend and silently orphan the balance.
+        let resolvedPayer = paidByUserId.flatMap { participants.contains($0) ? $0 : nil }
+
         return CreateGroupExpenseSubmission(
             title: normalizedTitle,
             amount: MoneyCodec.decimalString(fromMinorUnits: amountMinor),
@@ -123,7 +134,8 @@ struct CreateGroupExpenseDraft {
             customSharesByUserId: splitType == .custom ? filteredCustomShares : [Int: String](),
             currencyCode: MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS",
             period: period.trimmingCharacters(in: .whitespacesAndNewlines),
-            dueDate: dueDate.trimmingCharacters(in: .whitespacesAndNewlines)
+            dueDate: dueDate.trimmingCharacters(in: .whitespacesAndNewlines),
+            paidByUserId: resolvedPayer
         )
     }
 }
@@ -137,6 +149,7 @@ struct CreateGroupExpenseSubmission {
     let currencyCode: String
     let period: String
     let dueDate: String
+    let paidByUserId: Int?
 }
 
 struct CreatePairExpenseDraft {

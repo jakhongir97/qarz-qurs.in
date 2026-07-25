@@ -36,6 +36,35 @@ struct CreatePairDebtView: View {
         return "debt_must_accept_partner".localized
     }
 
+    private var trimmedCounterpartyName: String {
+        counterpartyName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    }
+
+    // Truthful, mode-aware statement of who ends up owing. The backend fixes the
+    // creator as the debt's creditor and the partner as its participant, so the
+    // mode alone flips the obligation: COLLECT_ONLY => the partner owes the
+    // creator; REPAY_EXACT => the creator owes the partner. The label mirrors
+    // exactly what is persisted.
+    private var directionText: String {
+        let name = trimmedCounterpartyName
+        switch draft.mode {
+        case .collectOnly:
+            if !name.isEmpty {
+                return String(format: "debt_direction_lend".localized, name)
+            }
+            return "pair_debt_direction_lend".localized
+        case .repayExact:
+            if !name.isEmpty {
+                return String(format: "debt_direction_borrow".localized, name)
+            }
+            return "pair_debt_direction".localized
+        }
+    }
+
+    private var directionSymbol: String {
+        CreateDebtDirectionCopy.symbol(for: draft.mode)
+    }
+
     private var isFormValid: Bool {
         draft.isFormValid
     }
@@ -72,12 +101,24 @@ struct CreatePairDebtView: View {
                                 field: .amount
                             )
 
+                            // The direction ("they owe me" vs "I owe them") is
+                            // the debt's most consequential fact, so it is an
+                            // up-front, always-visible choice — not buried in
+                            // More Options where the old static label also lied
+                            // (it always claimed "you will owe your partner",
+                            // even though COLLECT_ONLY means the partner owes).
+                            CreateDebtDirectionPicker(
+                                selection: $draft.mode,
+                                palette: palette
+                            )
+
                             // The single most important fact of a debt — who will owe
-                            // whom — must be stated in words before submit.
-                            Label("pair_debt_direction".localized, systemImage: "arrow.uturn.left")
+                            // whom — stated in words, now following the chosen direction.
+                            Label(directionText, systemImage: directionSymbol)
                                 .font(.footnote.weight(.medium))
                                 .foregroundStyle(palette.textSecondary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
+                                .animation(AppMotion.standard, value: draft.mode)
 
                             DisclosureGroup(isExpanded: $showsOptions) {
                                 VStack(spacing: AppSpacing.large) {
@@ -104,33 +145,6 @@ struct CreatePairDebtView: View {
                                         isoDate: $draft.dueDate,
                                         titleColor: palette.textSecondary
                                     )
-
-                                    VStack(alignment: .leading, spacing: AppSpacing.small) {
-                                        Text("mode".localized)
-                                            .font(.subheadline.weight(.semibold))
-                                            .foregroundStyle(palette.textSecondary)
-
-                                        Picker("mode".localized, selection: $draft.mode) {
-                                            ForEach(DebtMode.allCases, id: \.self) { option in
-                                                Text(option.title).tag(option)
-                                            }
-                                        }
-                                        .pickerStyle(.segmented)
-                                        .padding(AppSpacing.xSmall)
-                                        .background(palette.surfaceAlt)
-                                        .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
-                                        .pairSelectionFeedback(draft.mode)
-
-                                        // "Collect Only" / "Repay Exact" are
-                                        // settlement jargon; the same plain
-                                        // reading the group form shows spells
-                                        // out what the choice costs.
-                                        Text(CreateDebtModeCopy.explanation(for: draft.mode))
-                                            .font(.footnote)
-                                            .foregroundStyle(palette.textSecondary)
-                                            .fixedSize(horizontal: false, vertical: true)
-                                            .animation(AppMotion.standard, value: draft.mode)
-                                    }
                                 }
                                 .padding(.top, AppSpacing.large)
                             } label: {

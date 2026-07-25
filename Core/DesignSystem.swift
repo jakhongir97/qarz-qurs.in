@@ -336,9 +336,29 @@ struct AppColors {
         )
     }
 
-    // Money and entity state colors remain semantic and deliberately limited.
-    static var moneyPositive: Color { primary }
-    static var moneyNegative: Color { primary }
+    // Money direction is the one place color earns its keep, but it must never be
+    // the SOLE cue — features keep the Incoming/Outgoing label + arrow, and layer
+    // this hue plus an explicit +/- sign (AppMoney.signedText) on top. The pair is
+    // deliberately teal-vs-amber, not green-vs-red, so it survives deuteranopia and
+    // protanopia (they separate on the blue–yellow axis and in lightness, the two
+    // channels red/green colorblindness leaves intact). Increase Contrast deepens
+    // both, like every other hierarchy-bearing token.
+    static var moneyPositive: Color {
+        dynamicColor(
+            light: uiColor(0x0B7A67),
+            dark: uiColor(0x54C9B4),
+            lightHighContrast: uiColor(0x055C4D),
+            darkHighContrast: uiColor(0x7EDFCE)
+        )
+    }
+    static var moneyNegative: Color {
+        dynamicColor(
+            light: uiColor(0xA85D00),
+            dark: uiColor(0xF2A65A),
+            lightHighContrast: uiColor(0x8A4C00),
+            darkHighContrast: uiColor(0xF7BE80)
+        )
+    }
     static var pairAccent: Color { primary }
     static var groupAccent: Color { info }
     static var expenseAccent: Color { warning }
@@ -651,6 +671,41 @@ enum AppHaptics {
 
     static func warning() {
         UINotificationFeedbackGenerator().notificationOccurred(.warning)
+    }
+}
+
+/// The one VoiceOver announcement channel. Screens that mutate or fail without a
+/// focus change — an OTP that submits on its sixth digit, a Home total that
+/// refreshes in place — otherwise leave a VoiceOver user in silence. Mirrors the
+/// pattern proven in Auth's error text, hoisted to Core so Auth/Home and any other
+/// feature speak the same way.
+enum AppAccessibility {
+    static func announce(_ message: String) {
+        guard UIAccessibility.isVoiceOverRunning else { return }
+        let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        UIAccessibility.post(notification: .announcement, argument: trimmed)
+    }
+}
+
+/// Money direction as a redundant, colorblind-safe cue. Color (AppColors.moneyPositive
+/// /moneyNegative) and an explicit leading + / - sign are LAYERED on top of the
+/// feature's existing Incoming/Outgoing label and arrow glyph — never the only
+/// signal. A colorblind user rated the no-color design 4 stars, so this must add
+/// to it, not replace it.
+enum AppMoney {
+    /// The amount formatted with an explicit leading sign: `+` when the money is
+    /// incoming (it grows what you're owed / your balance), `-` when it's outgoing.
+    /// The magnitude is rendered through the one currency formatter, so grouping,
+    /// zero-decimal handling and the "soʻm" label all stay consistent.
+    static func signedText(minor: Int, currency: String = "UZS", incoming: Bool) -> String {
+        let magnitude = MoneyCodec.currencyString(fromMinorUnits: Swift.abs(minor), code: currency)
+        return incoming ? "+\(magnitude)" : "-\(magnitude)"
+    }
+
+    /// The hue that matches `signedText`'s sign, for tinting the same figure.
+    static func directionColor(incoming: Bool) -> Color {
+        incoming ? AppColors.moneyPositive : AppColors.moneyNegative
     }
 }
 

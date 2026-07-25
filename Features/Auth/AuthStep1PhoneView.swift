@@ -410,6 +410,21 @@ struct Step2PhoneCodeView: View {
         .onChange(of: viewModel.otpCode) { code in
             submitOTPIfComplete(code)
         }
+        // The expiry/resend notices tick silently. Rather than announce every
+        // second (which VoiceOver would spam), speak only the discrete "code
+        // expired" moment; "new code sent" is announced from resendCode().
+        .task(id: viewModel.phoneConfirmationExpiresAt) {
+            await announceCodeExpiryWhenReached()
+        }
+    }
+
+    private func announceCodeExpiryWhenReached() async {
+        guard let expiresAt = viewModel.phoneConfirmationExpiresDate else { return }
+        let interval = expiresAt.timeIntervalSinceNow
+        guard interval > 0 else { return }
+        try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
+        guard !Task.isCancelled, viewModel.currentStep == 2 else { return }
+        AppAccessibility.announce("auth_code_expired".localized)
     }
 
     private func codeNotice(at date: Date) -> CodeNotice? {
@@ -493,6 +508,9 @@ struct Step2PhoneCodeView: View {
             await viewModel.requestOTP()
             if viewModel.errorMessage == nil {
                 codeSentConfirmationUntil = Date().addingTimeInterval(4)
+                // The green "New code sent" confirmation is a visual-only flash;
+                // mirror it to VoiceOver so a resend is acknowledged aloud.
+                AppAccessibility.announce("auth_code_sent".localized)
             }
             focusCodeFieldAfterTransition()
         }

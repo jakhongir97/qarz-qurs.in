@@ -24,6 +24,7 @@ struct PairChatView: View {
     @StateObject private var debtsViewModel: DebtsViewModel
     @StateObject private var expensesViewModel: ExpensesViewModel
     @StateObject private var payViewModel: PayViewModel
+    @ObservedObject private var localState = PairChatLocalStateStore.shared
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var appState: AppState
     @Environment(\.scenePhase) private var scenePhase
@@ -99,12 +100,21 @@ struct PairChatView: View {
             bottomAnchorId: chatBottomAnchorId,
             onBack: { dismiss() }
         ) {
-            PairChatToolbarProfileButton(
-                pair: viewModel.pair,
-                currentUserId: currentUserId,
-                displayCurrencyCode: pairSummaryCurrencyCode,
-                colorScheme: colorScheme
-            )
+            HStack(spacing: AppSpacing.small) {
+                PairChatToolbarProfileButton(
+                    pair: viewModel.pair,
+                    currentUserId: currentUserId,
+                    displayCurrencyCode: pairSummaryCurrencyCode,
+                    colorScheme: colorScheme
+                )
+
+                PairChatToolbarMenu(
+                    isMuted: localState.isMuted(pairId),
+                    isArchived: localState.isArchived(pairId),
+                    onToggleMute: toggleMute,
+                    onToggleArchive: toggleArchive
+                )
+            }
         } contextCard: {
             PairChatContextHeaderCard(snapshot: pairContextSnapshot)
         } content: {

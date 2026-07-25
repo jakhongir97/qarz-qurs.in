@@ -130,7 +130,7 @@
 "label_target_currency" = "Natija valyutasi";
 "label_set_due_date" = "Toʻlov muddatini belgilash";
 "proposal_number" = "Taklif #%d";
-"label_obligation" = "Majburiyat";
+"label_obligation" = "Qarz";
 "label_consolidation" = "Birlashtirish";
 "title_borrow_requests" = "Qarz soʻrovlari";
 "title_consolidation_proposal" = "Birlashtirish taklifi";
@@ -203,7 +203,7 @@
 "remaining" = "Qolgan:";
 "payments" = "Toʻlovlar";
 "next_step" = "Keyingi qadam";
-"no_open_obligations" = "Hozirda ushbu xarajat boʻyicha sizda ochiq majburiyatlar yoʻq.";
+"no_open_obligations" = "Hozirda ushbu xarajat boʻyicha toʻlanmagan narsa yoʻq.";
 "expense_closed_message" = "Ushbu xarajat yopilgan.";
 "finalize_expense" = "Xarajatni yakunlash";
 "finalize_desc" = "Majburiyatlarni yaratish va toʻlovlarni kuzatishni boshlash uchun yakunlang.";
@@ -279,7 +279,7 @@
 "finalize_debt_desc" = "Kreditor majburiyatlarini va toʻlovlarni kuzatishni faollashtirish uchun yakunlang.";
 "record_repayment" = "Toʻlovni qayd etish";
 "record_repayment_desc" = "Toʻlovni qayd eting. Jarayon ushbu mavzuda yangilanadi.";
-"no_open_obligations_debt" = "Hozirda ushbu qarz boʻyicha sizda ochiq majburiyatlar yoʻq.";
+"no_open_obligations_debt" = "Hozirda ushbu qarz boʻyicha toʻlanmagan narsa yoʻq.";
 "title_amount_lender_required" = "Sarlavha, summa va kreditorlar talab qilinadi";
 "group_debt_only_in_groups" = "Guruh qarzini faqat guruhlarda yaratish mumkin";
 "borrower_cannot_be_participant" = "Qarz oluvchi ishtirokchi boʻla olmaydi";
@@ -293,12 +293,12 @@
 // MARK: - Activity
 "activity_title" = "Faoliyat";
 "activity_overview" = "Faoliyat koʻrinishi";
-"activity_header_subtitle" = "Chatlaringiz boʻyicha toʻlovlar va majburiyatlarni kuzating.";
+"activity_header_subtitle" = "Chatlaringiz boʻyicha toʻlovlar va qarzlarni kuzating.";
 "total" = "Barchasi";
 "open" = "Ochiq";
 "settled" = "Toʻlangan";
 "no_activity" = "Hozircha faoliyat yoʻq";
-"no_activity_desc" = "Qarz-Qursʼdan foydalanganingiz sari soʻnggi toʻlovlar va majburiyatlar shu yerda koʻrinadi.";
+"no_activity_desc" = "Qarz-Qursʼdan foydalanganingiz sari soʻnggi toʻlovlar va qarzlar shu yerda koʻrinadi.";
 "activity_detail_you_owe" = "Siz %@ ga qarzdorsiz";
 "activity_detail_owes_you" = "%@ sizga qarzdor";
 "activity_detail_with" = "%@ bilan";
@@ -344,7 +344,7 @@
 "welcome_back" = "Xush kelibsiz";
 "welcome_fallback_name" = "Doʻstim";
 "recent_activity" = "Soʻnggi faoliyat";
-"latest_obligations" = "Oxirgi majburiyatlar";
+"latest_obligations" = "Oxirgi harakatlar";
 
 // MARK: - Pairs
 "custom_shares_total_mismatch" = "Maxsus ulushlar jami summaga teng boʻlishi kerak.";
@@ -422,7 +422,7 @@
 "label_planned" = "Rejalashtirilgan";
 "label_paid" = "Toʻlangan";
 "section_expenses" = "Xarajatlar";
-"section_obligations" = "Majburiyatlar";
+"section_obligations" = "Qarzlar";
 "obligation_format" = "#%@ dan → #%@ ga";
 "bundle_creator_only_finalize" = "Faqat toʻplam yaratuvchisi ushbu toʻplamni yakunlashi mumkin.";
 "finalize_expenses_first" = "Toʻplamni yakunlashdan oldin undagi har bir xarajatni yakunlang.";
@@ -726,7 +726,7 @@
 "row_title" = "Sarlavha";
 "row_amount" = "Miqdor";
 "row_status" = "Holat";
-"section_your_position" = "Sizning pozitsiyangiz";
+"section_your_position" = "Sizning ulushingiz";
 "row_result" = "Natija";
 "section_details" = "Tafsilotlar";
 "row_info" = "Maʼlumot";
@@ -748,7 +748,7 @@
 "obligation_type_debt" = "Qarz";
 "obligation_type_expense" = "Xarajat";
 "obligation_type_bundle" = "Xarajat toʻplami";
-"obligation_status_open" = "Ochiq";
+"obligation_status_open" = "Toʻlanmagan";
 "obligation_status_closed" = "Yopilgan";
 
 // MARK: - Balance Direction & DebtMode
@@ -1201,8 +1201,8 @@
 "debt_keep" = "Qarzni saqlash";
 "debt_reject_confirm_title" = "Bu qarz rad etilsinmi?";
 "debt_reject_confirm_message" = "Rad etishni bekor qilib boʻlmaydi. Qarz rad etilgan holatda yozuvda qoladi.";
-"obligations" = "Majburiyatlar";
-"obligation_index" = "%d-majburiyat";
+"obligations" = "Qarzlar";
+"obligation_index" = "%d-qarz";
 "amount_of_total" = "%@ dan";
 "amount_remaining_of_total" = "%2$@ dan %1$@ qoldi";
 "loading_activity" = "Faoliyat yuklanmoqda…";
@@ -1235,7 +1235,7 @@
 "plural_bundles_one" = "%d toʻplam";
 "plural_bundles_few" = "%d toʻplam";
 "plural_bundles_many" = "%d toʻplam";
-"loading_obligations" = "Majburiyatlar yuklanmoqda…";
+"loading_obligations" = "Harakatlar yuklanmoqda…";
 "activity_empty_go_to_chats" = "Chatlarga oʻtish";
 "button_export" = "Eksport";
 "activity_cash_settled_desc" = "Balanslar yangilandi.";

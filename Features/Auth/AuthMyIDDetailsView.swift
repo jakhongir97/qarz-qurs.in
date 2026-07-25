@@ -167,6 +167,12 @@ struct AuthMyIDDetailsView: View {
             }
             passDataText = newValue
         }
+        // The inline validation line is a plain Text with no focus change, so a
+        // VoiceOver user never hears why Continue stays disabled. Speak it the
+        // moment it appears or changes.
+        .onChange(of: inlineValidationMessage) { message in
+            if let message { AppAccessibility.announce(message) }
+        }
     }
 
     private func startMyID() {
@@ -403,6 +409,10 @@ private struct MyIDInputRow: View {
             .onSubmit(advanceFocus)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .accessibilityLabel(title)
+            // The DD.MM.YYYY order is invisible to VoiceOver (the passport
+            // sibling below already spells its format out); say the day-first
+            // order so a scan of "15.03.1990" isn't mistaken for MM.DD.
+            .accessibilityHint("auth_birth_date_input_hint".localized)
 
         case .passport:
             TextField(

@@ -83,6 +83,22 @@ struct CreateExpenseView: View {
         return String(format: "split_each_pays".localized, participantCount, shareText)
     }
 
+    // An equal split rounds each share down; the stray units left over land on
+    // one person. Name the amount so it isn't a silent discrepancy.
+    private var splitRemainderText: String? {
+        guard draft.splitType == .equal,
+              let amountMinor = draft.amountMinor, amountMinor > 0 else { return nil }
+        let participantCount = draft.selectedMemberIds.count + 1
+        guard participantCount > 1 else { return nil }
+        let remainder = amountMinor % participantCount
+        guard remainder > 0 else { return nil }
+        let remainderText = MoneyCodec.currencyString(
+            fromMinorUnits: remainder,
+            code: draft.currencyCode
+        )
+        return String(format: "split_remainder_note".localized, remainderText)
+    }
+
     private var selectableMembers: [GroupMember] {
         effectiveMembers.filter { $0.userId != currentUserId }
     }
@@ -168,6 +184,11 @@ struct CreateExpenseView: View {
                             membersLoadError: membersLoadError,
                             memberNamesById: memberNamesById,
                             perPersonShareText: perPersonShareText,
+                            splitRemainderText: splitRemainderText,
+                            participantIds: participantIds,
+                            participantNamesById: participantNamesById,
+                            currentUserId: currentUserId,
+                            paidByUserId: $draft.paidByUserId,
                             palette: palette,
                             onRetryLoadMembers: { Task { await loadMembersIfNeeded() } }
                         ) { memberId in
@@ -273,7 +294,8 @@ struct CreateExpenseView: View {
                     customSharesByUserId: submission.customSharesByUserId,
                     currencyCode: submission.currencyCode,
                     period: submission.period,
-                    dueDate: submission.dueDate
+                    dueDate: submission.dueDate,
+                    paidByUserId: submission.paidByUserId
                 ) {
                     // The currency is only a lasting preference once it has
                     // actually been used to create something; mid-edit

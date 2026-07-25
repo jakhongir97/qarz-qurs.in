@@ -28,6 +28,44 @@ extension View {
     }
 }
 
+/// Relationship-management overflow next to the profile button: mute this
+/// conversation's nudges or archive it out of the active list — both keep the
+/// shared ledger intact and are reversible from here.
+struct PairChatToolbarMenu: View {
+    let isMuted: Bool
+    let isArchived: Bool
+    let onToggleMute: () -> Void
+    let onToggleArchive: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        Menu {
+            Button {
+                onToggleMute()
+            } label: {
+                Label(
+                    isMuted ? "pair_menu_unmute".localized : "pair_menu_mute".localized,
+                    systemImage: isMuted ? "bell.fill" : "bell.slash.fill"
+                )
+            }
+
+            Button {
+                onToggleArchive()
+            } label: {
+                Label(
+                    isArchived ? "pair_menu_unarchive".localized : "pair_menu_archive".localized,
+                    systemImage: isArchived ? "tray.and.arrow.up.fill" : "archivebox.fill"
+                )
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+                .font(.headline.weight(.semibold))
+                .foregroundStyle(ChatPalette(colorScheme: colorScheme).textSecondary)
+        }
+        .accessibilityLabel("pair_menu_more".localized)
+    }
+}
+
 struct PairChatToolbarProfileButton: View {
     let pair: Pair?
     let currentUserId: Int?
@@ -610,13 +648,16 @@ private struct PairHistoryItemCard: View {
         guard let currentUserId else { return nil }
 
         if let request = item.borrowRequest {
+            // Family-facing, repayment-framed wording instead of "%@ is your
+            // debtor" — and the warm chat-partner name as the fallback rather
+            // than the cold "Borrower"/"Lender" role label.
             if request.borrower?.id == currentUserId {
-                let lender = request.lender?.fullName ?? "label_lender".localized
-                return String(format: "history_you_owe_person".localized, lender)
+                let lender = request.lender?.fullName ?? counterpartyDisplayName
+                return String(format: "pair_direction_you_repay_person".localized, lender)
             }
             if request.lender?.id == currentUserId {
-                let borrower = request.borrower?.fullName ?? "label_borrower".localized
-                return String(format: "history_person_owes_you".localized, borrower)
+                let borrower = request.borrower?.fullName ?? counterpartyDisplayName
+                return String(format: "pair_direction_person_repays_you".localized, borrower)
             }
             return nil
         }

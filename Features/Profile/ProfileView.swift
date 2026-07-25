@@ -9,6 +9,7 @@ struct ProfileView: View {
     private var supportedCurrencyCodesStorage = AppPreferenceDefaults.supportedCurrencyCodes
 
     @AppStorage(AppPreferenceKey.faceIDEnabled) private var faceID = true
+    @AppStorage(AppPreferenceKey.textScale) private var textScaleRaw = AppPreferenceDefaults.textScale
     @StateObject private var pushNotificationManager = PushNotificationManager.shared
     @State private var currencyOptions = ProfileCurrencySupport.defaultCurrencyCodes
     @State private var showDeleteAccountError = false
@@ -32,6 +33,19 @@ struct ProfileView: View {
         AppAppearance(rawValue: appAppearanceRaw) ?? .system
     }
 
+    private var textScale: AppTextScale {
+        AppTextScale(rawValue: textScaleRaw) ?? .system
+    }
+
+    // Binds the Profile control to the exact AppStorage key the root reads in
+    // `.appTextScale`, so there is one source of truth — no second scaling path.
+    private var textScaleBinding: Binding<AppTextScale> {
+        Binding(
+            get: { AppTextScale(rawValue: textScaleRaw) ?? .system },
+            set: { textScaleRaw = $0.rawValue }
+        )
+    }
+
     private var appAppearanceBinding: Binding<AppAppearance> {
         Binding(
             get: { AppAppearance(rawValue: appAppearanceRaw) ?? .system },
@@ -47,75 +61,79 @@ struct ProfileView: View {
     }
 
     var body: some View {
-        ZStack {
-            ChatBackground()
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: AppSpacing.xxLarge) {
-                    ProfileAccountSection(presentation: accountPresentation)
-
-                    ProfileContactsSection()
-                        .padding(.horizontal, AppSpacing.large)
-                        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
-
-                    VStack(alignment: .leading, spacing: AppSpacing.medium) {
-                        AppSectionHeader(title: "section_preferences".localized)
-
-                        VStack(spacing: 0) {
-                            ProfileAppearanceSection(
-                                appAppearance: appAppearance,
-                                appAppearanceBinding: appAppearanceBinding,
-                                languageBinding: languageBinding
-                            )
-
-                            AppRowSeparator(leadingInset: ProfileRowMetrics.separatorInset)
-
-                            ProfilePaymentCurrencySection(
-                                currencyOptions: currencyOptions,
-                                preferredPayCurrencyCode: $preferredPayCurrencyCode
-                            )
-
-                            AppRowSeparator(leadingInset: ProfileRowMetrics.separatorInset)
-
-                            ProfilePreferencesSection(
-                                pushPreferenceEnabled: pushPreferenceBinding
-                            )
-                        }
-                        .padding(.horizontal, AppSpacing.large)
-                        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
-                    }
-
-                    VStack(alignment: .leading, spacing: AppSpacing.medium) {
-                        AppSectionHeader(title: "section_security".localized)
-
-                        ProfileSecuritySection(faceID: $faceID)
-                            .padding(.horizontal, AppSpacing.large)
-                            .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
-                    }
-
-                    VStack(alignment: .leading, spacing: AppSpacing.medium) {
-                        AppSectionHeader(title: "section_legal_privacy".localized)
-
-                        ProfileLegalSection()
-                            .padding(.horizontal, AppSpacing.large)
-                            .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
-                    }
-
-                    VStack(alignment: .leading, spacing: AppSpacing.medium) {
-                        AppSectionHeader(title: "section_actions".localized)
-
-                        ProfileActionsSection(logout: logout, deleteAccount: deleteAccount)
-                            .padding(.horizontal, AppSpacing.large)
-                            .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
-                    }
-
-                    ProfileVersionSection(versionString: versionString)
-                }
-                .appScreenGutter(top: true)
-                .padding(.bottom, AppSpacing.xxLarge)
+        // Native inset-grouped settings, the platform pattern the child screens
+        // (EditNameView, ContactsView) already use — grouping, hairlines, insets,
+        // tap highlight, Dynamic Type and VoiceOver come for free, and the warm
+        // surface is kept by hiding the system grouped background over ChatBackground.
+        List {
+            Section {
+                ProfileAccountSection(presentation: accountPresentation)
+                    .listRowInsets(EdgeInsets(
+                        top: AppSpacing.small,
+                        leading: AppSpacing.screenGutter,
+                        bottom: AppSpacing.medium,
+                        trailing: AppSpacing.screenGutter
+                    ))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
             }
-            .appBoundedScroll()
+
+            Section {
+                ProfileContactsSection()
+            }
+            .listRowBackground(AppColors.surface)
+
+            Section("section_preferences".localized) {
+                ProfileAppearanceRow(
+                    appAppearance: appAppearance,
+                    appAppearanceBinding: appAppearanceBinding
+                )
+                ProfileLanguageRow(languageBinding: languageBinding)
+                ProfilePaymentCurrencySection(
+                    currencyOptions: currencyOptions,
+                    preferredPayCurrencyCode: $preferredPayCurrencyCode
+                )
+                ProfilePreferencesSection(pushPreferenceEnabled: pushPreferenceBinding)
+            }
+            .listRowBackground(AppColors.surface)
+
+            // The in-app text-size floor lives in its own clearly-named section:
+            // the market skews older and many readers never touch the system
+            // Accessibility settings, so the app offers the enlargement itself.
+            Section("section_accessibility".localized) {
+                ProfileTextScaleRow(
+                    textScale: textScale,
+                    textScaleBinding: textScaleBinding
+                )
+            }
+            .listRowBackground(AppColors.surface)
+
+            Section("section_security".localized) {
+                ProfileSecuritySection(faceID: $faceID)
+            }
+            .listRowBackground(AppColors.surface)
+
+            Section("section_legal_privacy".localized) {
+                ProfileLegalSection()
+            }
+            .listRowBackground(AppColors.surface)
+
+            Section {
+                ProfileLogoutRow(logout: logout)
+                ProfileDeleteAccountRow(deleteAccount: deleteAccount)
+            }
+            .listRowBackground(AppColors.surface)
+
+            Section {
+                ProfileVersionSection(versionString: versionString)
+                    .frame(maxWidth: .infinity)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
         }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(ChatBackground())
         .navigationTitle("profile_title".localized)
         .navigationBarTitleDisplayMode(.large)
         .alert(

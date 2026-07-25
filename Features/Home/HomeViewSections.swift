@@ -8,6 +8,10 @@ struct HomeHeroBalanceSection: View {
     var isLoadingPlaceholder: Bool = false
     var inlineErrorMessage: String? = nil
     var onRetry: (() -> Void)? = nil
+    /// Same figure as `totalBalanceText`, grouped with the locale's own separator so
+    /// VoiceOver speaks it as one number instead of fragmenting "1 200 000" into
+    /// three. Built by the caller through `MoneyCodec.voiceOverAmountString`.
+    var totalBalanceVoiceOverText: String? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 

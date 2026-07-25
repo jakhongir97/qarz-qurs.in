@@ -106,8 +106,18 @@ struct PayFlowAmountCard: View {
     let guidance: String?
     let currencyCode: String
     let autoFocusAmountField: Bool
+    /// Outstanding balance in minor units for the single obligation being paid,
+    /// in the *same* currency as the amount field. `nil` when there is no single
+    /// cap to enforce (paying across all items, or paying in a converted
+    /// currency where the remaining has no 1:1 comparison here).
+    var overpaymentCapMinor: Int? = nil
 
     @FocusState private var isAmountFieldFocused: Bool
+
+    /// Set when the last edit tried to record more than is owed and was pulled
+    /// back to the cap, so the field can say why the number changed under the
+    /// payer's cursor instead of silently rewriting it.
+    @State private var didCapOverpayment = false
 
     /// Grouping spaces make VoiceOver read "12 000" as two numbers.
     private var accessibleAmountValue: String {
@@ -155,6 +165,14 @@ struct PayFlowAmountCard: View {
                     .frame(height: 1)
             }
 
+            if didCapOverpayment {
+                Text("pay_amount_capped_remaining".localized)
+                    .font(.subheadline)
+                    .foregroundStyle(AppColors.error)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isStaticText)
+            }
+
             if let guidance {
                 Text(guidance)
                     .font(.subheadline)
@@ -165,7 +183,22 @@ struct PayFlowAmountCard: View {
         .padding(AppSpacing.xLarge)
         .appSurface(cornerRadius: AppRadius.xLarge, shadow: .raised)
         .onChange(of: amountText) { newValue in
-            let grouped = PayFlowAmountFormatting.grouped(newValue)
+            // 1. Enforce the currency's fraction rule (drops "." + decimals for
+            //    a zero-decimal currency like UZS that can't pay fractional soʻm).
+            let sanitized = MoneyInput.sanitize(newValue, currencyCode: currencyCode)
+            // 2. Cap at the outstanding balance so an overpayment can't be typed.
+            let capped: String
+            if let overpaymentCapMinor {
+                capped = MoneyInput.clamp(sanitized, maxMinor: overpaymentCapMinor)
+            } else {
+                capped = sanitized
+            }
+            let wasCapped = capped != sanitized
+            if wasCapped != didCapOverpayment {
+                didCapOverpayment = wasCapped
+            }
+            // 3. Re-apply live thousands grouping.
+            let grouped = PayFlowAmountFormatting.grouped(capped)
             if grouped != newValue {
                 amountText = grouped
             }

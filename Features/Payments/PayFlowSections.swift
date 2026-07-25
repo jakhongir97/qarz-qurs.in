@@ -427,6 +427,35 @@ private struct PayFlowDetailsStageContent: View {
     let onRetryTargets: () -> Void
     let amountText: (Int, String) -> String
 
+    /// The single obligation the amount is being recorded against, if any:
+    /// a quick-pay fixed target, or the option chosen in target mode. `.all`
+    /// mode without a fixed target settles across every item, so it has no
+    /// single balance to cap against.
+    private var activeTargetOption: PayTargetOption? {
+        if let fixedTargetOption {
+            return fixedTargetOption
+        }
+        guard fixedTarget == nil,
+              form.mode == .target,
+              let selectedId = form.selectedTargetOptionId else {
+            return nil
+        }
+        return filteredTargetOptions.first { $0.id == selectedId }
+    }
+
+    /// Outstanding balance to cap the amount field at — only when the payer is
+    /// typing in the *same* currency the balance is denominated in. A converted
+    /// pay currency has no 1:1 comparison here, so we skip the cap rather than
+    /// clamp against the wrong currency's minor units.
+    private var overpaymentCapMinor: Int? {
+        guard let option = activeTargetOption else { return nil }
+        guard MoneyCodec.normalizedCurrencyCode(displayCurrencyCode)
+            == MoneyCodec.normalizedCurrencyCode(option.currencyCode) else {
+            return nil
+        }
+        return option.remainingAmount
+    }
+
     var body: some View {
         VStack(spacing: AppSpacing.large) {
             // The flow records an offline handover — it never moves money.
@@ -450,7 +479,8 @@ private struct PayFlowDetailsStageContent: View {
                 isAmountRequired: form.isAmountRequiredForCurrentSelection,
                 guidance: form.amountGuidance,
                 currencyCode: displayCurrencyCode,
-                autoFocusAmountField: debugSeed?.autoFocusAmountField == true
+                autoFocusAmountField: debugSeed?.autoFocusAmountField == true,
+                overpaymentCapMinor: overpaymentCapMinor
             )
 
             if allowTargetSelection && fixedTarget == nil {

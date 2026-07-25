@@ -105,7 +105,12 @@ class APIClient: ObservableObject {
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        
+        // The app carries its own language switcher, so the device's Accept-Language
+        // is the wrong signal. Send the in-app choice with q-weighted fallbacks so a
+        // server that only localizes some strings still degrades within the same
+        // family the user can read, never to the device language.
+        request.setValue(Self.acceptLanguageHeader(), forHTTPHeaderField: "Accept-Language")
+
         if let token = session.token {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
@@ -115,7 +120,21 @@ class APIClient: ObservableObject {
         }
         return PreparedRequest(urlRequest: request, session: session)
     }
-    
+
+    /// The `Accept-Language` value for the app's selected language, primary first
+    /// then q-weighted fallbacks. uz falls back to ru before en (a ru reader is far
+    /// more likely in this market than an en one); ru and en fall back to each other
+    /// before uz.
+    private static func acceptLanguageHeader(
+        language: LocalizationManager.Language = LocalizationManager.shared.language
+    ) -> String {
+        switch language {
+        case .uzbek:   return "uz, ru;q=0.8, en;q=0.5"
+        case .russian: return "ru, en;q=0.8, uz;q=0.5"
+        case .english: return "en, ru;q=0.8, uz;q=0.5"
+        }
+    }
+
     private func performRequest<T: Decodable>(_ endpoint: APIEndpoints.Path, method: String, body: Encodable?) async throws -> T {
         let data = try await performRequestData(endpoint, method: method, body: body)
         

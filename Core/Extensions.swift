@@ -167,7 +167,36 @@ enum MoneyCodec {
     /// whole-number amounts filling the rest of the screen.
     private static let zeroDecimalDisplayCodes: Set<String> = ["UZS", "JPY", "KRW", "VND"]
 
+    /// Whether the currency has a dead minor unit in practice, so amount entry must
+    /// forbid a decimal separator and formatting must not print a fraction.
+    static func isZeroDecimal(_ code: String?) -> Bool {
+        let normalized = normalizedCurrencyCode(code) ?? "UZS"
+        return zeroDecimalDisplayCodes.contains(normalized)
+    }
+
     static func currencyString(fromMinorUnits minorUnits: Int, code: String = "UZS") -> String {
+        // The visible string keeps its ASCII-space grouping so the whole app shares
+        // one numeric style regardless of the in-app language.
+        formattedCurrency(fromMinorUnits: minorUnits, code: code, groupingSeparator: " ")
+    }
+
+    /// Same figure as `currencyString`, but grouped with the locale's own
+    /// (non-breaking) separator instead of an ASCII space. VoiceOver reads "12 000"
+    /// with a plain space as two separate numbers; the locale default keeps it a
+    /// single spoken value. For `accessibilityLabel`s only — the visible label must
+    /// stay `currencyString`.
+    static func voiceOverAmountString(fromMinorUnits minorUnits: Int, code: String = "UZS") -> String {
+        formattedCurrency(fromMinorUnits: minorUnits, code: code, groupingSeparator: nil)
+    }
+
+    /// - Parameter groupingSeparator: `" "` pins the visible ASCII-space style;
+    ///   `nil` leaves the locale's own grouping separator, which VoiceOver treats as
+    ///   part of one number.
+    private static func formattedCurrency(
+        fromMinorUnits minorUnits: Int,
+        code: String,
+        groupingSeparator: String?
+    ) -> String {
         let normalizedCode = normalizedCurrencyCode(code) ?? "UZS"
         let sign = minorUnits < 0 ? "-" : ""
         let absolute = Swift.abs(minorUnits)
@@ -181,11 +210,12 @@ enum MoneyCodec {
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
         // One locale decides the decimal separator: an unpinned formatter mixed
-        // a comma decimal into the English UI. Grouping stays a space in every
-        // language so the app has a single numeric style.
+        // a comma decimal into the English UI.
         formatter.locale = LocalizationManager.shared.locale
-        formatter.groupingSeparator = " "
         formatter.usesGroupingSeparator = true
+        if let groupingSeparator {
+            formatter.groupingSeparator = groupingSeparator
+        }
         formatter.minimumFractionDigits = showsFraction ? 2 : 0
         formatter.maximumFractionDigits = showsFraction ? 2 : 0
 
@@ -203,6 +233,15 @@ enum MoneyCodec {
 
         // Textual symbols (e.g., "UZS", "soʻm") look better after the amount.
         return "\(sign)\(formattedNumber) \(symbol)"
+    }
+
+    /// The one currency unit label for pickers and field suffixes. `currencyString`
+    /// already prints "soʻm" for UZS, but bare `Text(code)` suffixes still showed
+    /// "UZS" beside it on the same screen. This keeps UZS as "soʻm" everywhere while
+    /// leaving other codes as their ISO code (a picker wants "USD", not "$").
+    static func currencyLabel(for code: String) -> String {
+        let normalized = normalizedCurrencyCode(code) ?? "UZS"
+        return normalized == "UZS" ? currencySymbol(for: "UZS") : normalized
     }
 
     static func currencySymbol(for code: String) -> String {
@@ -253,6 +292,55 @@ enum MoneyCodec {
         }
 
         return sanitized
+    }
+}
+
+/// Amount-field input rules shared by every money entry flow, so the keyboard a
+/// user is given and the value they can commit agree with the currency.
+enum MoneyInput {
+    /// Enforces the currency's fraction rule as the user types. For a zero-decimal
+    /// currency (UZS, JPY, …) any decimal separator and the digits behind it are
+    /// dropped — the field's regex used to accept "12.34" soʻm, an amount that
+    /// cannot be paid. For a two-decimal currency a single separator and at most two
+    /// fraction digits survive. Grouping spaces already in the text are preserved so
+    /// a feature's live grouping is not fought.
+    static func sanitize(_ text: String, currencyCode: String) -> String {
+        let zeroDecimal = MoneyCodec.isZeroDecimal(currencyCode)
+        var result = ""
+        var separatorSeen = false
+        var fractionDigits = 0
+
+        for character in text {
+            switch character {
+            case " ":
+                result.append(character) // keep grouping spaces intact
+            case "-":
+                if result.isEmpty { result.append(character) } // one leading minus only
+            case ".", ",":
+                guard !zeroDecimal, !separatorSeen else { continue }
+                separatorSeen = true
+                result.append(character)
+            default:
+                guard character.isNumber else { continue }
+                if separatorSeen {
+                    guard fractionDigits < 2 else { continue }
+                    fractionDigits += 1
+                }
+                result.append(character)
+            }
+        }
+        return result
+    }
+
+    /// Caps an entered amount at `maxMinor` minor units (e.g. the outstanding
+    /// balance) so an overpayment can't be typed. Text that is still partial
+    /// ("12."), unparseable, or already at/below the cap is returned untouched; only
+    /// a value strictly above the cap is rewritten to the cap.
+    static func clamp(_ text: String, maxMinor: Int) -> String {
+        guard maxMinor >= 0 else { return text }
+        guard let minor = MoneyCodec.minorUnits(fromMajorString: text) else { return text }
+        guard minor > maxMinor else { return text }
+        return MoneyCodec.inputString(fromMinorUnits: maxMinor)
     }
 }
 
@@ -512,6 +600,20 @@ enum AppDateFormat {
     /// e.g. en "Mar 9, 2026", ru "9 мар. 2026 г."
     static func date(_ date: Date) -> String {
         formatter(template: "yMMMd").string(from: date)
+    }
+
+    /// A proof/receipt timestamp for payment and activity detail rows: date + time +
+    /// timezone abbreviation, so "when did this settle" is answerable and
+    /// unambiguous across zones. The year is dropped only for dates in the current
+    /// year (like `day`); any other year always carries its year, so a receipt from
+    /// last December never reads as this December. `j` follows the locale's 12/24h
+    /// preference; `z` is the zone abbreviation (e.g. "GMT+5").
+    static func receipt(_ date: Date) -> String {
+        let calendar = Calendar.current
+        let sameYear = calendar.component(.year, from: date)
+            == calendar.component(.year, from: Date())
+        let template = sameYear ? "MMMdjmmz" : "yMMMdjmmz"
+        return formatter(template: template).string(from: date)
     }
 }
 

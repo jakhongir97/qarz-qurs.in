@@ -55,6 +55,7 @@ final class QarzQursAppDelegate: NSObject, UIApplicationDelegate {
 
 private struct RootView: View {
     @AppStorage(AppPreferenceKey.appAppearance) private var appAppearanceRaw = AppPreferenceDefaults.appAppearance
+    @AppStorage(AppPreferenceKey.textScale) private var textScaleRaw = AppPreferenceDefaults.textScale
     @AppStorage(AppPreferenceKey.faceIDEnabled) private var isFaceIDEnabled = true
     @StateObject private var localizationManager = LocalizationManager.shared
     @StateObject private var appState = AppState()
@@ -81,6 +82,10 @@ private struct RootView: View {
 
     private var appAppearance: AppAppearance {
         AppAppearance(rawValue: appAppearanceRaw) ?? .system
+    }
+
+    private var textScale: AppTextScale {
+        AppTextScale(rawValue: textScaleRaw) ?? .system
     }
 
     private var shouldForceMainTabsInDebug: Bool {
@@ -230,6 +235,7 @@ private struct RootView: View {
             value: shouldShowMainTabs
         )
         .preferredColorScheme(appAppearance.colorScheme)
+        .appTextScale(textScale)
         .environment(\.locale, Locale(identifier: localizationManager.language.rawValue))
         .tint(AppColors.primary)
         .toggleStyle(.appSwitch)

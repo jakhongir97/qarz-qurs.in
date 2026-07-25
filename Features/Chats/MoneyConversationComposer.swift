@@ -141,16 +141,29 @@ struct MoneyChatTransactionActions: View {
 }
 
 /// The composer's floating-bar dress. On iOS 26 the glass lives on the Add / Pay
-/// controls themselves (see MoneyChatActionPillBackground), so the bar stays
-/// transparent and the thread reads cleanly right up to it — no glass tray with the
-/// timeline smeared behind it. Below 26 it keeps the opaque page fill and the single
-/// top hairline that gave the occlusion an edge to happen at.
+/// controls themselves (see MoneyChatActionPillBackground); behind them the thread
+/// dissolves into the page through a short bottom fade — the same pinned-bar fade
+/// used across the create/detail flows — so scrolling bubbles never show messily
+/// around or beneath the floating buttons, yet there is no flat glass tray. The
+/// fade extends under the home indicator so nothing bleeds through that strip.
+/// Below 26 it keeps the opaque page fill and the single top hairline.
 private struct MoneyChatComposerBarBackground: ViewModifier {
     let colorScheme: ColorScheme
 
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
-            content
+            content.background(
+                LinearGradient(
+                    stops: [
+                        .init(color: AppColors.background.opacity(0), location: 0),
+                        .init(color: AppColors.background, location: 0.4),
+                        .init(color: AppColors.background, location: 1)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .ignoresSafeArea(.container, edges: .bottom)
+            )
         } else {
             content
                 .background(AppColors.background)
