@@ -25,12 +25,24 @@ struct MoneyChatTransactionAction: Identifiable {
     let id: String
     let title: String
     let systemImage: String
+    /// Whether this is the way people normally record money in THIS thread (a debt
+    /// in a 1:1, a shared cost in a group). Everything else is a specialist
+    /// instrument and moves behind one "More ways to record…" row, so the add menu
+    /// stops asking a first-time user to classify their money into five products.
+    let isPrimary: Bool
     let action: () -> Void
 
-    init(id: String? = nil, title: String, systemImage: String, action: @escaping () -> Void) {
+    init(
+        id: String? = nil,
+        title: String,
+        systemImage: String,
+        isPrimary: Bool = true,
+        action: @escaping () -> Void
+    ) {
         self.id = id ?? title.lowercased()
         self.title = title
         self.systemImage = systemImage
+        self.isPrimary = isPrimary
         self.action = action
     }
 }
@@ -97,9 +109,25 @@ struct MoneyChatTransactionActions: View {
         HStack(spacing: AppSpacing.medium) {
             if !addActions.isEmpty {
                 Menu {
-                    ForEach(addActions) { item in
+                    // The everyday way to record money in this thread sits at the top
+                    // level; the specialist instruments nest one row down so the menu
+                    // presents a choice a person can make, not a product taxonomy.
+                    ForEach(addActions.filter(\.isPrimary)) { item in
                         Button(action: item.action) {
                             Label(item.title, systemImage: item.systemImage)
+                        }
+                    }
+
+                    let secondaryActions = addActions.filter { !$0.isPrimary }
+                    if !secondaryActions.isEmpty {
+                        Menu {
+                            ForEach(secondaryActions) { item in
+                                Button(action: item.action) {
+                                    Label(item.title, systemImage: item.systemImage)
+                                }
+                            }
+                        } label: {
+                            Label("menu_more_ways".localized, systemImage: "ellipsis.circle")
                         }
                     }
                 } label: {

@@ -84,20 +84,24 @@ struct DebtDetailPrimaryActionBar: View {
         .appScreenGutter()
         .padding(.top, AppSpacing.medium)
         .padding(.bottom, AppSpacing.small)
-        .background(
-            LinearGradient(
-                stops: [
-                    .init(color: AppColors.background.opacity(0), location: 0),
-                    .init(color: AppColors.background, location: 0.35),
-                    .init(color: AppColors.background, location: 1)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            // The composed gradient must reach under the home indicator, or
-            // scrolling content bleeds through the gap below the bar.
-            .ignoresSafeArea(.container, edges: .bottom)
-        )
+        // Content resolves into the bar through a short fixed fade while the bar's
+        // own controls always sit on solid paper — a proportional gradient let the
+        // see-through zone grow with the bar and swallow its own text.
+        .background(alignment: .top) {
+            AppColors.background
+                // The fill must reach under the home indicator, or scrolling
+                // content bleeds through the gap below the bar.
+                .ignoresSafeArea(.container, edges: .bottom)
+                .overlay(alignment: .top) {
+                    LinearGradient(
+                        colors: [AppColors.background.opacity(0), AppColors.background],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(height: AppSpacing.xLarge)
+                    .alignmentGuide(.top) { $0[.bottom] }
+                }
+        }
     }
 }
 

@@ -226,22 +226,24 @@ struct CreateDebtView: View {
                 .appScreenGutter()
                 .padding(.top, AppSpacing.medium)
                 .padding(.bottom, AppSpacing.small)
-                // Cards resolve into the pinned bar through a fade instead of
-                // being cut by a flat opaque edge.
-                .background(
-                    LinearGradient(
-                        stops: [
-                            .init(color: AppColors.background.opacity(0), location: 0),
-                            .init(color: AppColors.background, location: 0.35),
-                            .init(color: AppColors.background, location: 1)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    // The composed gradient must reach under the home indicator,
-                    // or scrolling cards bleed through the gap below the bar.
-                    .ignoresSafeArea(.container, edges: .bottom)
-                )
+                // Cards resolve into the pinned bar through a short fade, but the
+                // bar's OWN content always sits on solid paper. A proportional
+                // gradient made the transparent zone grow with the bar, so on a tall
+                // bar (error + disabled reason + CTA + footnote) the bar's own text
+                // landed in the see-through part and collided with the card behind it.
+                .background(alignment: .top) {
+                    AppColors.background
+                        .ignoresSafeArea(.container, edges: .bottom)
+                        .overlay(alignment: .top) {
+                            LinearGradient(
+                                colors: [AppColors.background.opacity(0), AppColors.background],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            .frame(height: AppSpacing.xLarge)
+                            .alignmentGuide(.top) { $0[.bottom] }
+                        }
+                }
                 .animation(reduceMotion ? nil : AppMotion.standard, value: viewModel.errorMessage)
                 .animation(reduceMotion ? nil : AppMotion.standard, value: disabledReason)
             }

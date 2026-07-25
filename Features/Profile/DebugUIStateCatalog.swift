@@ -2992,8 +2992,8 @@ private struct DebugChatThreadStateView: View {
         } bottomBar: {
             MoneyChatTransactionActions(
                 actions: [
-                    MoneyChatTransactionAction(title: "create_expense_button".localized, systemImage: "receipt.fill", action: {}),
                     MoneyChatTransactionAction(title: "create_debt_button".localized, systemImage: "banknote.fill", action: {}),
+                    MoneyChatTransactionAction(title: "create_expense_button".localized, systemImage: "receipt.fill", isPrimary: false, action: {}),
                     MoneyChatTransactionAction(id: "pay", title: "menu_pay".localized, systemImage: "arrow.up.right", action: {})
                 ]
             )
@@ -3058,8 +3058,8 @@ private struct DebugChatEmptyThreadStateView: View {
         } bottomBar: {
             MoneyChatTransactionActions(
                 actions: [
-                    MoneyChatTransactionAction(title: "create_expense_button".localized, systemImage: "receipt.fill", action: {}),
                     MoneyChatTransactionAction(title: "create_debt_button".localized, systemImage: "banknote.fill", action: {}),
+                    MoneyChatTransactionAction(title: "create_expense_button".localized, systemImage: "receipt.fill", isPrimary: false, action: {}),
                     MoneyChatTransactionAction(id: "pay", title: "menu_pay".localized, systemImage: "arrow.up.right", action: {})
                 ]
             )
@@ -3153,8 +3153,8 @@ private struct DebugGroupChatThreadStateView: View {
             MoneyChatTransactionActions(
                 actions: [
                     MoneyChatTransactionAction(title: "menu_new_expense".localized, systemImage: "cart.fill", action: {}),
-                    MoneyChatTransactionAction(title: "menu_new_debt".localized, systemImage: "banknote.fill", action: {}),
-                    MoneyChatTransactionAction(title: "menu_new_bundle".localized, systemImage: "square.stack.3d.up.fill", action: {}),
+                    MoneyChatTransactionAction(title: "menu_new_debt".localized, systemImage: "banknote.fill", isPrimary: false, action: {}),
+                    MoneyChatTransactionAction(title: "menu_new_bundle".localized, systemImage: "square.stack.3d.up.fill", isPrimary: false, action: {}),
                     MoneyChatTransactionAction(id: "pay", title: "menu_pay".localized, systemImage: "arrow.up.right", action: {})
                 ]
             )
@@ -3220,8 +3220,8 @@ private struct DebugGroupChatEmptyThreadStateView: View {
             MoneyChatTransactionActions(
                 actions: [
                     MoneyChatTransactionAction(title: "menu_new_expense".localized, systemImage: "cart.fill", action: {}),
-                    MoneyChatTransactionAction(title: "menu_new_debt".localized, systemImage: "banknote.fill", action: {}),
-                    MoneyChatTransactionAction(title: "menu_new_bundle".localized, systemImage: "square.stack.3d.up.fill", action: {}),
+                    MoneyChatTransactionAction(title: "menu_new_debt".localized, systemImage: "banknote.fill", isPrimary: false, action: {}),
+                    MoneyChatTransactionAction(title: "menu_new_bundle".localized, systemImage: "square.stack.3d.up.fill", isPrimary: false, action: {}),
                     MoneyChatTransactionAction(id: "pay", title: "menu_pay".localized, systemImage: "arrow.up.right", action: {})
                 ]
             )

@@ -115,13 +115,10 @@ struct PairChatActionBar: View {
     }
 
     private var actions: [MoneyChatTransactionAction] {
+        // In a 1:1 thread the everyday act is recording money owed between two
+        // people; splitting a shared cost, asking to borrow and combining debts are
+        // specialist follow-ups and nest behind "More ways to record…".
         var actions = [
-            MoneyChatTransactionAction(
-                id: "expense",
-                title: "menu_new_expense".localized,
-                systemImage: "cart.fill",
-                action: onCreateExpense
-            ),
             MoneyChatTransactionAction(
                 id: "debt",
                 // Intent, not entity: "New Debt" next to "Ask to borrow cash"
@@ -131,11 +128,19 @@ struct PairChatActionBar: View {
                 action: onCreateDebt
             ),
             MoneyChatTransactionAction(
+                id: "expense",
+                title: "menu_new_expense".localized,
+                systemImage: "cart.fill",
+                isPrimary: false,
+                action: onCreateExpense
+            ),
+            MoneyChatTransactionAction(
                 id: "borrow-request",
                 // Task language, not finance jargon: "Borrow request" is
                 // indistinguishable from "New Debt" for a normal user.
                 title: "menu_borrow_request_plain".localized,
                 systemImage: "hand.raised.fill",
+                isPrimary: false,
                 action: onBorrowRequest
             )
         ]
@@ -146,6 +151,7 @@ struct PairChatActionBar: View {
                     id: "consolidate",
                     title: "menu_consolidate_plain".localized,
                     systemImage: "square.stack.3d.down.right.fill",
+                    isPrimary: false,
                     action: onConsolidate
                 )
             )

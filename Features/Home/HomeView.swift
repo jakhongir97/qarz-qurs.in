@@ -7,6 +7,7 @@ struct HomeView: View {
     }
 
     @EnvironmentObject private var appState: AppState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let onHomeVisibilityChanged: (Bool) -> Void
 
     @StateObject private var viewModel: HomeViewModel
@@ -130,6 +131,25 @@ struct HomeView: View {
 
             ScrollView {
                 LazyVStack(spacing: AppSpacing.xxLarge) {
+                    // Anything waiting on THIS user outranks the net total: confirming
+                    // cash a friend says they sent is the most time-sensitive act in
+                    // the app, and it used to sit below the hero (and, before that,
+                    // only at the tail of Activity). When nothing is pending the
+                    // section disappears entirely and Home opens on the hero as before.
+                    if appState.pendingCashPaymentRequestCount > 0 {
+                        VStack(alignment: .leading, spacing: AppSpacing.medium) {
+                            AppSectionHeader(
+                                title: "home_needs_action".localized,
+                                count: appState.pendingCashPaymentRequestCount
+                            )
+
+                            HomePendingCashConfirmationsRow(
+                                count: appState.pendingCashPaymentRequestCount
+                            )
+                        }
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                    }
+
                     HomeHeroBalanceSection(
                         totalBalanceText: totalBalanceText,
                         totalBalanceSecondaryText: totalBalanceSecondaryText,
@@ -140,14 +160,6 @@ struct HomeView: View {
                         onRetry: retryActivityLoad,
                         totalBalanceVoiceOverText: totalBalanceVoiceOverText
                     )
-
-                    // The receiver of a cash settlement must learn about it without
-                    // habitually opening Activity; the detail surface stays in Activity.
-                    if appState.pendingCashPaymentRequestCount > 0 {
-                        HomePendingCashConfirmationsRow(
-                            count: appState.pendingCashPaymentRequestCount
-                        )
-                    }
 
                     HomeBalanceBentoSection(
                         receiveSummaryText: viewModel.stats.receiveSummaryText,
@@ -174,6 +186,13 @@ struct HomeView: View {
                 }
                 .appScreenGutter(top: true)
                 .padding(.bottom, AppSpacing.xxLarge)
+                // The inbox slides in from the top when something starts waiting on
+                // the user, and away again once they have dealt with it, instead of
+                // the page jumping under their thumb.
+                .animation(
+                    reduceMotion ? nil : AppMotion.standard,
+                    value: appState.pendingCashPaymentRequestCount
+                )
             }
             .scrollIndicators(.hidden)
             .refreshable {
