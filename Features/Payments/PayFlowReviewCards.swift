@@ -213,6 +213,9 @@ struct PayFlowPreviewCard: View {
                 Text(amount)
                     .font(.body.weight(.semibold))
                     .foregroundStyle(heroForeground)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.72)
+                    .layoutPriority(1)
                     .numericMoney(amount)
             }
 
@@ -224,6 +227,8 @@ struct PayFlowPreviewCard: View {
                 Text(amount)
                     .font(.body.weight(.semibold))
                     .foregroundStyle(heroSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.72)
                     .numericMoney(amount)
             }
         }

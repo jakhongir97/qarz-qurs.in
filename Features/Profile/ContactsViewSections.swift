@@ -656,11 +656,20 @@ struct ContactSettingsRow: View {
                 Text(presentation.displayName)
                     .font(.body)
                     .foregroundStyle(.primary)
+                    // A long localized name (uz/ru run much longer) must truncate
+                    // cleanly rather than wrap into a vertical character-stack when
+                    // squeezed on a narrow phone against the trailing chat glyph.
+                    .lineLimit(1)
+                    .truncationMode(.tail)
 
                 Text(contact.formattedPhone)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
+            // The name/phone column keeps its width so the fixed trailing glyph
+            // never crushes it to a single character wide.
+            .layoutPriority(1)
 
             Spacer()
 

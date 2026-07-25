@@ -320,20 +320,29 @@ private struct PayFlowExecutionResultCard: View {
                     Text("type_cash_payment".localized)
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(.primary)
+                        // A single long localized word ("Naqd to'lov") must
+                        // truncate, not char-stack, when the bold amount pulls
+                        // the width out from under this column.
+                        .lineLimit(1)
 
                     if let dateLabel = DateParser.shortDateLabel(from: request.createdAt) {
                         Text(dateLabel)
                             .font(.caption)
                             .foregroundStyle(palette.textSecondary)
+                            .lineLimit(1)
                     }
 
                     // Only mapped statuses earn a pill: echoing the raw server
                     // value shows ru/uz payers an English word — or a bare "1".
                     if let statusLabel = PayFlowComponentSupport.cashRequestStatusLabel(request.status) {
+                        // A long status ("Tasdiqlash kutilmoqda") wraps into a
+                        // vertical letter-stack when the amount crushes it; hold
+                        // it to one line so it truncates instead.
                         AppStatusPill(statusLabel, systemImage: "clock", tint: palette.textSecondary)
+                            .lineLimit(1)
                     }
                 }
-                Spacer()
+                Spacer(minLength: AppSpacing.small)
                 if let amountText = PayFlowComponentSupport.cashRequestAmountText(
                     request,
                     fallbackCurrencyCode: fallbackCurrencyCode
@@ -346,6 +355,10 @@ private struct PayFlowExecutionResultCard: View {
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
+                        // The money is the point of the card: it keeps its width
+                        // and lets the status column truncate rather than the
+                        // figure scaling down to share space.
+                        .layoutPriority(1)
                         // Only a non-destructive Copy: confirm/dispute/cancel are
                         // trust-critical and must stay as visible buttons.
                         .contextMenu {

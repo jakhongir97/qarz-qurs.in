@@ -438,17 +438,20 @@ private struct ActivityPendingCashRow: View {
                     Text(headlineText)
                         .font(.headline)
                         .foregroundStyle(primaryTextColor)
+                        .lineLimit(2)
 
                     if counterpartyName != nil {
                         Text("type_cash_payment".localized)
                             .font(.caption)
                             .foregroundStyle(secondaryTextColor)
+                            .lineLimit(1)
                     }
 
                     HStack(spacing: AppSpacing.xSmall) {
                         if let scopeText {
                             Text(scopeText)
                                 .font(.caption.bold())
+                                .lineLimit(1)
                                 .foregroundStyle(usesInverseStyle ? AppColors.primary : AppColors.textSecondary)
                                 .padding(.horizontal, AppSpacing.small)
                                 .padding(.vertical, AppSpacing.xSmall)
@@ -460,9 +463,15 @@ private struct ActivityPendingCashRow: View {
                             Text(createdAtLabel)
                                 .font(.caption)
                                 .foregroundStyle(secondaryTextColor)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
                         }
                     }
                 }
+                // The text column holds its width so a long amount shrinks (it
+                // already scales) instead of crushing the headline/scope row
+                // into a vertical character-stack on a narrow card.
+                .layoutPriority(1)
 
                 Spacer(minLength: AppSpacing.small)
 
@@ -975,6 +984,10 @@ private struct ActivityRowCard: View {
             // amount — not five separate VoiceOver stops per row.
             .accessibilityElement(children: .combine)
             .accessibilityLabel(rowAccessibilityLabel(for: presentation))
+            // The title column keeps its width so the trailing amount scales
+            // (it already does) rather than the title being crushed narrow on
+            // a small phone or at large Dynamic Type.
+            .layoutPriority(1)
 
             Spacer(minLength: AppSpacing.small)
 
@@ -992,6 +1005,8 @@ private struct ActivityRowCard: View {
                     Button(action: onPayNow) {
                         Text("button_pay_now".localized)
                             .font(.caption.bold())
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                             .foregroundStyle(AppColors.onPrimary)
                             .padding(.horizontal, AppSpacing.medium)
                             .frame(minHeight: 44)

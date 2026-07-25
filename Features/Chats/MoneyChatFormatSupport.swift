@@ -144,6 +144,89 @@ enum MoneyChatFormatSupport {
         return formatter.string(from: date)
     }
 
+    /// A proof-grade receipt for the Share action on a single money card.
+    ///
+    /// The old share payload was a bare "title · amount" — it named neither the
+    /// people, the moment, nor whether the record was confirmed, so it could not
+    /// stand in as evidence. This assembles the four things a receipt needs:
+    /// both parties, the amount, the exact date+time in Core `.receipt` style,
+    /// and the confirmation status. Each line is dropped when its datum is
+    /// missing rather than printing an empty label.
+    ///
+    /// `currentUserName` lets the sharer's own name replace the "you" sentinel
+    /// the thread uses for the current user, so a pair receipt reads "Bakhtiyor,
+    /// Sabina" instead of "Bakhtiyor, you".
+    static func shareReceipt(
+        for presentation: MoneyChatItemPresentation,
+        currentUserName: String? = nil
+    ) -> String {
+        var lines: [String] = []
+
+        if let title = cleanedName(presentation.title) {
+            lines.append(title)
+        }
+        lines.append(presentation.amount)
+
+        let parties = receiptParticipantNames(
+            for: presentation,
+            currentUserName: currentUserName
+        )
+        if !parties.isEmpty {
+            lines.append(
+                String(
+                    format: "receipt_parties_format".localized,
+                    parties.joined(separator: ", ")
+                )
+            )
+        }
+
+        // The exact settle time is the proof; fall back to the relative label
+        // only when the raw instant never parsed.
+        if let timestamp = cleanedName(
+            presentation.createdAtDate.map(AppDateFormat.receipt) ?? presentation.timestamp
+        ) {
+            lines.append(timestamp)
+        }
+
+        if let status = cleanedName(presentation.status) {
+            lines.append(String(format: "receipt_status_format".localized, status))
+        }
+
+        return lines.joined(separator: "\n")
+    }
+
+    /// Both sides of the record, de-duplicated and with the current-user "you"
+    /// sentinel resolved to a real name (or dropped when unknown). Order is
+    /// creator first, then any other tagged participants, then the sharer.
+    private static func receiptParticipantNames(
+        for presentation: MoneyChatItemPresentation,
+        currentUserName: String?
+    ) -> [String] {
+        // The two thread call sites label the current user with one of these
+        // keys; matching them lets us swap in the real name instead of leaking
+        // "you"/"YOU" into shared proof.
+        let youSentinels = Set(
+            ["you", "label_you_lowercase", "label_you_caps"]
+                .map { $0.localized.lowercased() }
+        )
+
+        var names: [String] = []
+        if let sender = cleanedName(presentation.sender) {
+            names.append(sender)
+        }
+        names += presentation.participantTags.compactMap { cleanedName($0.name) }
+        if let currentUserName = cleanedName(currentUserName) {
+            names.append(currentUserName)
+        }
+
+        var seen = Set<String>()
+        return names.filter { name in
+            let key = name.lowercased()
+            guard !youSentinels.contains(key) else { return false }
+            return seen.insert(key).inserted
+        }
+    }
+
     static func sortedByCreatedAtAscending<Item>(
         _ items: [Item],
         createdAt: (Item) -> String?

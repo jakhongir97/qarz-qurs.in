@@ -77,13 +77,16 @@ struct ChatsConversationSection: View {
                         // directory to the thread's context-card hero.
                         .modifier(ChatZoomSource(id: item.id, namespace: zoomNamespace))
                         // A long-press lifts the row and copies its balance without
-                        // opening the thread — the common glance-and-copy action.
+                        // opening the thread — the common glance-and-copy action,
+                        // plus the client-local mute/archive verbs for pair chats.
                         .contextMenu {
                             Button {
                                 UIPasteboard.general.string = item.amountText ?? item.subtitle
                             } label: {
                                 Label("copy_amount".localized, systemImage: "doc.on.doc")
                             }
+
+                            conversationLocalStateActions(for: item)
                         }
 
                         if index < items.count - 1 {
@@ -101,6 +104,37 @@ struct ChatsConversationSection: View {
                     }
                 }
                 .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+            }
+        }
+    }
+
+    // Mute/archive without opening the thread. These are the pair chat's own
+    // client-local verbs (same store, same grammar as the thread overflow), so
+    // the directory offers the shortcut too. Groups archive server-side from
+    // their detail screen and have no local mute, so their rows get nothing here.
+    @ViewBuilder
+    private func conversationLocalStateActions(for item: ChatsConversationRowItem) -> some View {
+        if case .pair(let pairId) = item.destination {
+            Divider()
+
+            Button {
+                AppHaptics.selection()
+                PairChatLocalStateStore.shared.toggleMuted(for: pairId)
+            } label: {
+                Label(
+                    item.isMuted ? "pair_menu_unmute".localized : "pair_menu_mute".localized,
+                    systemImage: item.isMuted ? "bell.fill" : "bell.slash.fill"
+                )
+            }
+
+            // Archiving retires the row from the active list. Un-archiving is not
+            // offered here because archived rows are already hidden — it lives in
+            // the thread overflow, matching the existing feature.
+            Button {
+                AppHaptics.selection()
+                PairChatLocalStateStore.shared.setArchived(true, for: pairId)
+            } label: {
+                Label("pair_menu_archive".localized, systemImage: "archivebox.fill")
             }
         }
     }
@@ -177,10 +211,21 @@ private struct ChatsConversationRow: View {
             // this directory uses 2 inside a text stack and 4 between adjacent
             // labels, so no third in-between value can drift in.
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.title)
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
+                HStack(spacing: AppSpacing.xSmall) {
+                    Text(item.title)
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+
+                    // Muted conversations wear a bell.slash so the "don't nudge
+                    // me" state is legible in the directory, not just the thread.
+                    if item.isMuted {
+                        Image(systemName: "bell.slash.fill")
+                            .font(.caption)
+                            .foregroundStyle(AppColors.textSecondary)
+                            .accessibilityHidden(true)
+                    }
+                }
 
                 Label(item.subtitle, systemImage: item.balancePolarity.systemImage)
                     .font(.subheadline)
@@ -233,6 +278,10 @@ private struct ChatsConversationRow: View {
                             .foregroundStyle(.primary)
                             .multilineTextAlignment(.trailing)
                             .lineLimit(2)
+                            // A large balance in a debt app shrinks to fit the
+                            // trailing column before it wraps to a second line,
+                            // matching the money scaling used on the hero amounts.
+                            .minimumScaleFactor(0.72)
                             // Balance rolls in place when a realtime event lands,
                             // instead of hard-swapping; monospaced + Reduce-Motion
                             // gated via the shared money primitive.
@@ -261,6 +310,9 @@ private struct ChatsConversationRow: View {
         }
         if item.isUnsettled {
             parts.append("chats_unsettled_indicator".localized)
+        }
+        if item.isMuted {
+            parts.append("pair_menu_mute".localized)
         }
         return parts.joined(separator: ", ")
     }

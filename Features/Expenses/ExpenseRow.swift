@@ -31,11 +31,17 @@ struct ExpenseRow: View {
                 Text(expense.title)
                     .font(.headline.weight(.semibold))
                     .foregroundStyle(.primary)
+                    // A long trailing status pill (uz "Tasdiqlash kutilmoqda")
+                    // used to crush this column until the title wrapped one
+                    // character per line ("Xa/raj/at"). Hold it to a single
+                    // truncating line so it can never char-stack.
+                    .lineLimit(1)
 
                 if let note = expense.note, !note.isEmpty {
                     Text(note)
                         .font(.subheadline)
                         .foregroundStyle(AppColors.textSecondary)
+                        .lineLimit(2)
                 }
 
                 // A draft creates no obligations and nobody was asked to
@@ -46,6 +52,10 @@ struct ExpenseRow: View {
                         .foregroundStyle(AppColors.textSecondary)
                 }
             }
+            // The title/note column is the row's identity; let it win the
+            // width contest so a long status pill truncates instead of
+            // squeezing this side into a vertical character stack.
+            .layoutPriority(1)
 
             Spacer()
 
@@ -70,6 +80,10 @@ struct ExpenseRow: View {
                         .foregroundStyle(
                             expense.status == .rejected ? AppColors.error : AppColors.textSecondary
                         )
+                        // A long localized status must stay on one line: it is
+                        // the lower-priority sibling, so it truncates rather
+                        // than wrapping and stealing width from the title.
+                        .lineLimit(1)
                 }
             }
         }

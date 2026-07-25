@@ -276,19 +276,28 @@ struct BundleAddItemsView: View {
                     Text(expense.title)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
+                        // Wrap to at most two lines instead of collapsing into a
+                        // one-letter-per-line stack when the amount claims width.
+                        .lineLimit(2)
 
                     // Only the sublabel is dimmed: the title and the money
                     // fact stay readable even on rows the user cannot pick.
                     Text(eligibility.reasonText ?? expense.status.title)
                         .font(.caption.weight(.medium))
                         .foregroundStyle(palette.textSecondary)
+                        .lineLimit(2)
                 }
 
-                Spacer()
+                Spacer(minLength: AppSpacing.small)
 
                 Text(ExpenseAmountPresentationSupport.primaryAmountText(for: expense))
                     .font(.footnote.weight(.bold))
                     .foregroundStyle(.primary)
+                    // Money stays on one line and shrinks; give it priority so a
+                    // long title truncates rather than squeezing the figure.
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.72)
+                    .layoutPriority(1)
 
                 if eligibility == .alreadyAdded {
                     HStack(spacing: 4) {
@@ -297,7 +306,9 @@ struct BundleAddItemsView: View {
                         Text("added".localized)
                             .font(.caption)
                             .fontWeight(.bold)
+                            .lineLimit(1)
                     }
+                    .fixedSize()
                     .foregroundStyle(.primary)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)

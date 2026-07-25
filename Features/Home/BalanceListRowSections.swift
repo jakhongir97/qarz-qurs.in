@@ -57,7 +57,7 @@ struct BalanceListRowCard: View {
         // the amount — the same vocabulary as the Home and Activity ledger rows.
         .appMoneyContextMenu(
             onPay: onPayNow,
-            payTitle: onPayNow == nil ? nil : "button_pay_now".localized,
+            payTitle: onPayNow == nil ? nil : "button_record_payment".localized,
             copyAmount: presentation.amountText,
             shareText: "\(presentation.directionAccessibilityTitle) · \(presentation.amountText)"
         )
@@ -138,9 +138,18 @@ private struct BalanceListRowHeaderSection: View {
                 Text(presentation.directionText)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(palette.textSecondary)
+                    // Both this caption and the status pill are text in one HStack: a
+                    // long localized status ("Tasdiqlash kutilmoqda") once crushed the
+                    // caption to near-zero width and char-stacked it vertically. Cap
+                    // each at one line so the caption truncates before it wraps.
+                    .lineLimit(1)
 
                 if let statusLabel = presentation.statusLabel {
                     AppStatusPill(statusLabel, tint: statusColor)
+                        .lineLimit(1)
+                        // The payment status outranks the direction caption for width:
+                        // the caption gives up room first.
+                        .layoutPriority(1)
                 }
             }
         }
@@ -252,9 +261,13 @@ private struct BalancePayNowButton: View {
             Spacer(minLength: 0)
 
             Button(action: onPayNow) {
-                Label("button_pay_now".localized, systemImage: "creditcard.fill")
+                Label("button_record_payment".localized, systemImage: "creditcard.fill")
                     .font(.subheadline.bold())
                     .foregroundStyle(AppColors.onPrimary)
+                    // A long localized label ("To'lovni qayd etish") must stay on one
+                    // line and shrink rather than wrap its glyph off onto a second row.
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                     .padding(.horizontal, AppSpacing.medium)
                     .frame(minHeight: 44)
                     .background(
@@ -263,7 +276,7 @@ private struct BalancePayNowButton: View {
                     )
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\("button_pay_now".localized), \(amountText)")
+            .accessibilityLabel("\("button_record_payment".localized), \(amountText)")
         }
     }
 }

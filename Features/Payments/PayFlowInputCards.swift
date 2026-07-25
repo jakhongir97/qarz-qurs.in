@@ -91,6 +91,10 @@ struct PayFlowFixedTargetContextCard: View {
                 .font(.subheadline.weight(.semibold))
                 .monospacedDigit()
                 .foregroundStyle(.primary)
+                // A large balance shrinks to fit rather than wrapping or
+                // truncating when the target title claims most of the row.
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
 
             Text("label_left".localized)
                 .font(.caption)
@@ -618,6 +622,10 @@ private struct PayFlowTargetOptionButton: View {
             .font(.subheadline.weight(.semibold))
             .monospacedDigit()
             .foregroundStyle(.primary)
+            // Money shrinks to fit instead of wrapping when a long option title
+            // and the selection glyph squeeze the row on a narrow phone.
+            .lineLimit(1)
+            .minimumScaleFactor(0.72)
     }
 
     private var selectionIcon: some View {

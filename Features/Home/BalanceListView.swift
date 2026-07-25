@@ -5,10 +5,26 @@ struct BalanceListView: View {
     @StateObject private var viewModel: BalanceListViewModel
     @State private var quickPayRequest: BalanceQuickPayRequest?
     @State private var showPayAllScopePicker = false
+    // The whole balance set arrives in one page, so search and sort run on-device:
+    // Davron's 50+ debtors are all loaded and instantly filterable/reorderable.
+    @State private var searchText = ""
+    @State private var sortOption: BalanceSortOption = .recent
 
     init(type: BalanceType) {
         self.type = type
         _viewModel = StateObject(wrappedValue: BalanceListViewModel(type: type))
+    }
+
+    private var displayedItems: [MeBalanceItem] {
+        BalanceListSupport.displayItems(
+            viewModel.items,
+            searchText: searchText,
+            sort: sortOption
+        )
+    }
+
+    private var isSearching: Bool {
+        !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     // One vocabulary from Home to here: the bento tile says Receive/Pay, the screen
@@ -98,49 +114,64 @@ struct BalanceListView: View {
                     } else {
                         BalanceSectionHeader(title: sectionTitle, subtitle: sectionSubtitle)
 
-                        if type == .pay, canPayAll {
+                        // Pay All settles every eligible obligation, ignoring the search
+                        // filter; hide it while searching so the two never contradict.
+                        if type == .pay, canPayAll, !isSearching {
                             BalancePayAllButton(action: triggerPayAll)
                         }
 
-                        LazyVStack(spacing: 0) {
-                            ForEach(Array(viewModel.items.enumerated()), id: \.element.id) { index, item in
-                                // The row card already carries the shared long-press
-                                // vocabulary (Pay, Copy amount, Share) via
-                                // appMoneyContextMenu; a second, sparser contextMenu here
-                                // shadowed it with Pay-only. Keep the one rich menu.
-                                balanceRow(for: item)
-                                .onAppear {
-                                    Task {
-                                        await viewModel.loadMoreIfNeeded(
-                                            currentItemID: item.id,
-                                            lastVisibleItemID: viewModel.items.last?.id
+                        if displayedItems.isEmpty {
+                            // The list has items but the query matched none of them —
+                            // a filtered empty, distinct from "you owe nothing".
+                            AppEmptyState(
+                                systemImage: "magnifyingglass",
+                                title: "balance_no_results_title".localized,
+                                subtitle: "subtitle_try_search".localized
+                            )
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, AppSpacing.large)
+                            .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+                        } else {
+                            LazyVStack(spacing: 0) {
+                                ForEach(Array(displayedItems.enumerated()), id: \.element.id) { index, item in
+                                    // The row card already carries the shared long-press
+                                    // vocabulary (Record payment, Copy amount, Share) via
+                                    // appMoneyContextMenu; a second, sparser contextMenu here
+                                    // shadowed it. Keep the one rich menu.
+                                    balanceRow(for: item)
+                                    .onAppear {
+                                        Task {
+                                            await viewModel.loadMoreIfNeeded(
+                                                currentItemID: item.id,
+                                                lastVisibleItemID: displayedItems.last?.id
+                                            )
+                                        }
+                                    }
+
+                                    if index < displayedItems.count - 1 {
+                                        AppRowSeparator(
+                                            leadingInset: AppRowSeparator.textColumnInset(rowPadding: 0)
                                         )
                                     }
                                 }
 
-                                if index < viewModel.items.count - 1 {
-                                    AppRowSeparator(
-                                        leadingInset: AppRowSeparator.textColumnInset(rowPadding: 0)
-                                    )
+                                if viewModel.isLoadingMore {
+                                    Divider()
+
+                                    HStack(spacing: AppSpacing.small) {
+                                        ProgressView()
+                                            .tint(.primary)
+                                        Text("loading".localized)
+                                            .font(.footnote)
+                                            .foregroundStyle(AppColors.textSecondary)
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, AppSpacing.medium)
                                 }
                             }
-
-                            if viewModel.isLoadingMore {
-                                Divider()
-
-                                HStack(spacing: AppSpacing.small) {
-                                    ProgressView()
-                                        .tint(.primary)
-                                    Text("loading".localized)
-                                        .font(.footnote)
-                                        .foregroundStyle(AppColors.textSecondary)
-                                }
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, AppSpacing.medium)
-                            }
+                            .padding(.horizontal, AppSpacing.large)
+                            .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
                         }
-                        .padding(.horizontal, AppSpacing.large)
-                        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
                     }
                 }
                 .appScreenGutter(top: true)
@@ -150,6 +181,32 @@ struct BalanceListView: View {
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+        // Native search field under the title, filtering the loaded set by
+        // counterparty name or item title. Only the balance list lacked one.
+        .searchable(
+            text: $searchText,
+            placement: .navigationBarDrawer(displayMode: .automatic),
+            prompt: Text("balance_search_prompt".localized)
+        )
+        .toolbar {
+            // The sort control only makes sense once there are rows to reorder.
+            if !viewModel.items.isEmpty {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Menu {
+                        Picker("balance_sort_title".localized, selection: $sortOption) {
+                            ForEach(BalanceSortOption.allCases) { option in
+                                Label(option.title, systemImage: option.systemImage)
+                                    .tag(option)
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "arrow.up.arrow.down.circle")
+                            .appMinimumHitTarget(AppIconSize.medium)
+                    }
+                    .accessibilityLabel("balance_sort_title".localized)
+                }
+            }
+        }
         .task { await viewModel.load(forceRefresh: false) }
         .refreshable { await viewModel.load(forceRefresh: true) }
         .sheet(item: $quickPayRequest, onDismiss: {

@@ -70,7 +70,9 @@ struct HomeHeroBalanceSection: View {
                     .numericMoney(totalBalanceText)
                     .redacted(reason: placeholderRedaction)
                     .accessibilityLabel(
-                        showsPlaceholder ? "loading".localized : totalBalanceText
+                        showsPlaceholder
+                            ? "loading".localized
+                            : (totalBalanceVoiceOverText ?? totalBalanceText)
                     )
 
                 if let totalBalanceSecondaryText, !totalBalanceSecondaryText.isEmpty, !showsPlaceholder {
@@ -80,6 +82,10 @@ struct HomeHeroBalanceSection: View {
                         .padding(.top, AppSpacing.xSmall)
                 }
             }
+            // The polarity + total + view-currency line read as one announcement;
+            // scoped here (not on the whole card) so the interactive retry Button in
+            // the error branch below stays its own focusable, actionable element.
+            .accessibilityElement(children: .combine)
 
             Divider()
                 .overlay(AppColors.onPrimary.opacity(0.24))
@@ -124,6 +130,9 @@ struct HomeHeroBalanceSection: View {
                 .animation(reduceMotion ? nil : AppMotion.standard, value: receiveMetricText)
                 .animation(reduceMotion ? nil : AppMotion.standard, value: payMetricText)
                 .redacted(reason: placeholderRedaction)
+                // The two counts read as one line, but stay separate from the balance
+                // announcement above and from the error branch's retry action.
+                .accessibilityElement(children: .combine)
             }
         }
         .padding(AppSpacing.xLarge)
@@ -134,7 +143,11 @@ struct HomeHeroBalanceSection: View {
             fill: AppColors.primary,
             border: AppColors.primary
         )
-        .accessibilityElement(children: .combine)
+        // .contain, not .combine: combining swallowed the retry Button in the inline
+        // error branch, leaving a failed balance load with no reachable recovery for
+        // VoiceOver. The informational groups combine individually (above); the button
+        // keeps its own focus.
+        .accessibilityElement(children: .contain)
     }
 }
 
@@ -218,13 +231,13 @@ struct HomeBalanceBentoSection: View {
                 BalanceListView(type: type)
                     .navigationTransition(.zoom(sourceID: type, in: zoomNamespace))
             } label: {
-                HomeBalanceNavigationCard(icon: icon, title: title, value: value)
+                HomeBalanceNavigationCard(icon: icon, title: title, value: value, polarity: HomeBalancePolarity(direction: type))
             }
             .buttonStyle(.plain)
             .matchedTransitionSource(id: type, in: zoomNamespace)
         } else {
             NavigationLink(destination: BalanceListView(type: type)) {
-                HomeBalanceNavigationCard(icon: icon, title: title, value: value)
+                HomeBalanceNavigationCard(icon: icon, title: title, value: value, polarity: HomeBalancePolarity(direction: type))
             }
             .buttonStyle(.plain)
         }
@@ -553,6 +566,10 @@ private struct HomeBalanceNavigationCard: View {
     let icon: String
     let title: String
     let value: String
+    /// Direction of this tile (Receive vs Pay), used only to tint the summary figure
+    /// with the shared money hue as a redundant cue — the arrow glyph and the
+    /// Receive/Pay title already state the direction on their own.
+    let polarity: HomeBalancePolarity
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.large) {
@@ -572,7 +589,7 @@ private struct HomeBalanceNavigationCard: View {
 
                 Text(value)
                     .font(.title3.bold())
-                    .foregroundStyle(AppColors.textPrimary)
+                    .foregroundStyle(polarity.color)
                     .lineLimit(2)
                     .minimumScaleFactor(0.72)
                     .numericMoney(value)
@@ -668,20 +685,20 @@ private struct HomeRecentActivityRow: View {
 
             Spacer(minLength: AppSpacing.small)
 
-            // Amount and Pay Now are typeset exactly like ActivityRowCard — plain
-            // headline in primary ink, filled capsule action — so one obligation is
-            // one object on both screens. Direction stays in the detail line
-            // ("You owe X" / "X owes you") and in the VoiceOver label, not in a
-            // second colour language.
+            // Amount and Record-payment are typeset like ActivityRowCard so one
+            // obligation reads as one object on both screens. Direction now carries a
+            // redundant, colorblind-safe cue layered on the existing detail line and
+            // arrow glyph: an explicit +/- sign and the shared teal/amber money hue —
+            // never the sole signal.
             VStack(alignment: .trailing, spacing: AppSpacing.small) {
-                Text(formatAmountString(obligation.amount))
+                Text(signedAmountText)
                     .font(.headline)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(amountDirectionColor)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
-                    .numericMoney(formatAmountString(obligation.amount))
+                    .numericMoney(signedAmountText)
                     .accessibilityLabel(
-                        "\(balanceAccessibilityTitle), \(formatAmountString(obligation.amount))"
+                        "\(balanceAccessibilityTitle), \(amountVoiceOverText)"
                     )
 
                 Text(formatDate(obligation.createdAt))
@@ -693,9 +710,14 @@ private struct HomeRecentActivityRow: View {
 
                 if let onPayNow {
                     Button(action: onPayNow) {
-                        Text("button_pay_now".localized)
+                        Text("button_record_payment".localized)
                             .font(.caption.bold())
                             .foregroundStyle(AppColors.onPrimary)
+                            // In the narrow trailing column a long localized label
+                            // ("To'lovni qayd etish") must stay on one line and scale
+                            // down rather than char-stack under the amount.
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                             .padding(.horizontal, AppSpacing.medium)
                             .frame(minHeight: 44)
                             .background(AppColors.primary, in: Capsule())
@@ -709,7 +731,7 @@ private struct HomeRecentActivityRow: View {
         // share the amount — matching the Activity ledger rows this mirrors.
         .appMoneyContextMenu(
             onPay: onPayNow,
-            payTitle: onPayNow == nil ? nil : "button_pay_now".localized,
+            payTitle: onPayNow == nil ? nil : "button_record_payment".localized,
             copyAmount: formatAmountString(obligation.amount),
             shareText: "\(presentation.title) · \(formatAmountString(obligation.amount))"
         )
@@ -733,6 +755,35 @@ private struct HomeRecentActivityRow: View {
         if amountMinorUnits > 0 { return "home_balance_receivable".localized }
         if amountMinorUnits < 0 { return "home_balance_payable".localized }
         return "home_balance_settled".localized
+    }
+
+    private var isSettledAmount: Bool { amountMinorUnits == 0 }
+    private var isIncomingAmount: Bool { amountMinorUnits > 0 }
+
+    /// The amount with an explicit leading +/- from the shared money helper — a
+    /// redundant cue on top of the arrow glyph and detail-line wording. A settled
+    /// (zero) obligation stays unsigned rather than reading "-0".
+    private var signedAmountText: String {
+        guard !isSettledAmount else { return formatAmountString(obligation.amount) }
+        return AppMoney.signedText(
+            minor: amountMinorUnits,
+            currency: obligation.currencyCode ?? "UZS",
+            incoming: isIncomingAmount
+        )
+    }
+
+    /// Teal (incoming) / amber (outgoing), the app's colorblind-safe money pair;
+    /// settled falls back to primary ink. Never the only direction signal.
+    private var amountDirectionColor: Color {
+        isSettledAmount ? .primary : AppMoney.directionColor(incoming: isIncomingAmount)
+    }
+
+    /// Locale-grouped magnitude so VoiceOver reads the figure as one number.
+    private var amountVoiceOverText: String {
+        MoneyCodec.voiceOverAmountString(
+            fromMinorUnits: abs(amountMinorUnits),
+            code: obligation.currencyCode ?? "UZS"
+        )
     }
 
     private func formatDate(_ isoString: String) -> String {

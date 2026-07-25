@@ -133,6 +133,11 @@ struct MoneyChatTransactionActions: View {
     ) -> some View {
         Label(title, systemImage: systemImage)
             .font(.headline.weight(.semibold))
+            // A long localized label ("Qo'shish", a wordy Pay title) or a large
+            // Dynamic Type size must shrink to one line, not wrap into a vertical
+            // character-stack that the fixed 56pt pill then clips.
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
             .foregroundStyle(isProminent ? AppColors.onPrimary : Color.primary)
             .frame(maxWidth: .infinity)
             .frame(height: 56)

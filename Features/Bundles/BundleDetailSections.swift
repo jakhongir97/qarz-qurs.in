@@ -125,6 +125,11 @@ private struct BundleDetailHeaderCard: View {
                 Label(snapshot.statusText, systemImage: snapshot.statusIconName)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(AppColors.primary)
+                    // A long localized status ("Tasdiqlash kutilmoqda") must ride
+                    // on one line and shrink rather than character-stack inside its
+                    // capsule when the row is squeezed on a small phone.
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                     // The status glyph tracks state (pencil → clock → checkmark);
                     // cross-fade it rather than hard-cutting on a reload, and let
                     // the mark bounce once so a settlement punctuates itself.
@@ -329,12 +334,19 @@ private struct BundleDetailObligationRow: View {
                 .lineLimit(2)
                 .minimumScaleFactor(0.85)
 
-            Spacer()
+            Spacer(minLength: AppSpacing.small)
 
             VStack(alignment: .trailing, spacing: AppSpacing.xSmall) {
                 Text(amountText)
                     .font(.headline.weight(.bold))
                     .foregroundStyle(.primary)
+                    // A large sum keeps to one line and shrinks instead of
+                    // wrapping vertically when the direction text is long.
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.72)
+                    // The amount is the row's payload: let the direction text
+                    // truncate first rather than crushing the figure.
+                    .layoutPriority(1)
                     .numericMoney(amountText)
 
                 // Unsettled obligations carry their own waiting grammar so a

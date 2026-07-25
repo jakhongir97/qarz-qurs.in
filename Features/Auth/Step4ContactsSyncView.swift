@@ -330,9 +330,13 @@ private struct AuthSyncedContactLine: View {
                 Text(contact.formattedPhone)
                     .font(.footnote.weight(.medium).monospacedDigit())
                     .foregroundStyle(OnboardingColors.textSecondary)
-                    .lineLimit(2)
+                    .lineLimit(1)
                     .minimumScaleFactor(0.75)
             }
+            // The name/phone column is the row's payload, so it wins the width
+            // fight: without this the trailing status pill can pin it narrow and
+            // wrap a long localized name into a vertical character-stack.
+            .layoutPriority(1)
 
             Spacer(minLength: AppSpacing.small)
 
@@ -344,6 +348,10 @@ private struct AuthSyncedContactLine: View {
                 systemImage: "checkmark",
                 tint: AppColors.primary
             )
+            // The badge label (uz "Ilovada" and friends run long) has no line
+            // limit of its own; keep it on one line so a squeezed row truncates
+            // it instead of letting it stack vertically and crush the name.
+            .lineLimit(1)
         }
         .frame(minHeight: 52)
         .accessibilityElement(children: .combine)

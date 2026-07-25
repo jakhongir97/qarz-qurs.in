@@ -535,6 +535,25 @@ struct PairChatView: View {
         )
     }
 
+    private func toggleMute() {
+        localState.toggleMuted(for: pairId)
+        AppHaptics.selection()
+    }
+
+    /// Archiving retires the chat from the active list but keeps the ledger, so
+    /// we drop back to that list to make the change visible; un-archiving from
+    /// here just clears the flag and stays put.
+    private func toggleArchive() {
+        let willArchive = !localState.isArchived(pairId)
+        localState.setArchived(willArchive, for: pairId)
+        if willArchive {
+            AppHaptics.success()
+            dismiss()
+        } else {
+            AppHaptics.selection()
+        }
+    }
+
     private func scheduleRefresh() {
         MoneyChatWorkflowSupport.scheduleRefresh {
             await refreshPairDetailsNow()

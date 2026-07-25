@@ -22,6 +22,11 @@ struct MoneyChatItemPresentation {
     let badge: String?
     let cardType: MoneyChatCardType?
     let cardStatus: MoneyChatCardStatus?
+    /// The parsed creation instant, kept alongside the display `timestamp` so a
+    /// shared receipt can print the exact date+time in Core `.receipt` style
+    /// (the `timestamp` string is a relative "today/yesterday" label that is no
+    /// use as proof). Nil when `createdAt` was missing or unparsable.
+    let createdAtDate: Date?
 }
 
 enum MoneyChatPresentationSupport {}
@@ -163,7 +168,8 @@ extension MoneyChatPresentationSupport {
             isOutgoing: isOutgoing,
             badge: badgeTitle,
             cardType: .bundle,
-            cardStatus: MoneyChatCardStatus(bundleStatus: bundle.status)
+            cardStatus: MoneyChatCardStatus(bundleStatus: bundle.status),
+            createdAtDate: MoneyChatFormatSupport.parseDate(bundle.createdAt)
         )
     }
 
@@ -218,7 +224,8 @@ extension MoneyChatPresentationSupport {
             isOutgoing: isOutgoing,
             badge: badge,
             cardType: cardType,
-            cardStatus: cardStatus
+            cardStatus: cardStatus,
+            createdAtDate: MoneyChatFormatSupport.parseDate(createdAt)
         )
     }
 }

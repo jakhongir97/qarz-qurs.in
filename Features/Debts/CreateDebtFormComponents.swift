@@ -116,6 +116,11 @@ struct CreateDebtAmountHero: View {
                     } else {
                         Text(readOnlyValue)
                             .numericMoney(readOnlyValue)
+                            // A large computed total must shrink to fit the hero
+                            // rather than wrap or shove the currency word off the
+                            // trailing edge.
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.5)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .accessibilityLabel(title)
                             .accessibilityValue("\(readOnlyValue) \(currencyUnit)")

@@ -115,6 +115,13 @@ enum HomeBalancePolarity {
         }
     }
 
+    /// A single-direction list/tile is always one polarity: Receive is money owed to
+    /// you, Pay is money you owe. Used so the bento tiles can wear the same
+    /// colorblind-safe money hue as the rest of the ledger.
+    init(direction: BalanceType) {
+        self = direction == .receive ? .receivable : .payable
+    }
+
     var title: String {
         switch self {
         case .receivable:

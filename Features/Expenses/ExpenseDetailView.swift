@@ -380,6 +380,12 @@ private struct ExpenseDetailHeroCard: View {
                 Label(expense.status.title, systemImage: statusIcon)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(expense.status == .rejected ? AppColors.error : AppColors.primary)
+                    // A long localized status (uz "Tasdiqlash kutilmoqda")
+                    // must not wrap into a two-line stack inside the capsule;
+                    // keep it on one line and let it shrink a touch on the
+                    // narrowest phones before the icon.
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                     // The status glyph tracks the lifecycle (pencil → clock →
                     // checkmark → lock); cross-fade it as the state advances.
                     .expenseSymbolReplaceTransition()
@@ -462,6 +468,11 @@ private struct ExpenseHeroStat: View {
             Text(title)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(AppColors.onPrimary.opacity(0.68))
+                // Two of these sit side by side; a long localized caption that
+                // wraps to two lines would push the paired values out of
+                // vertical alignment. Keep the caption to one line.
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
 
             Text(value)
                 .font(.headline.weight(.bold))
@@ -679,6 +690,7 @@ private struct ExpensePaymentRow: View {
                 Text(obligation.status.title)
                     .font(.subheadline)
                     .foregroundStyle(AppColors.textSecondary)
+                    .lineLimit(1)
             }
 
             Spacer(minLength: AppSpacing.small)

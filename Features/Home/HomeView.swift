@@ -41,6 +41,15 @@ struct HomeView: View {
         viewModel.stats.overallByViewSummaryText
     }
 
+    // Locale-grouped so VoiceOver speaks the total as a single number; the visible
+    // `totalBalanceText` keeps the app's ASCII-space grouping.
+    private var totalBalanceVoiceOverText: String {
+        MoneyCodec.voiceOverAmountString(
+            fromMinorUnits: abs(viewModel.stats.totalBalanceDisplayMinorUnits),
+            code: viewModel.stats.totalBalanceCurrencyCode
+        )
+    }
+
     private var balancePolarity: HomeBalancePolarity {
         HomeBalancePolarity(netMinorUnits: viewModel.stats.totalBalanceDisplayMinorUnits)
     }
@@ -128,7 +137,8 @@ struct HomeView: View {
                         polarity: balancePolarity,
                         isLoadingPlaceholder: isHeroLoadingPlaceholder,
                         inlineErrorMessage: heroInlineErrorMessage,
-                        onRetry: retryActivityLoad
+                        onRetry: retryActivityLoad,
+                        totalBalanceVoiceOverText: totalBalanceVoiceOverText
                     )
 
                     // The receiver of a cash settlement must learn about it without

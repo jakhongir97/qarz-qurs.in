@@ -5,6 +5,10 @@ struct ChatsView: View {
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var groupsViewModel: GroupsViewModel
     @StateObject private var pairsViewModel: PairsViewModel
+    // The client-local mute/archive store, shared with the pair thread. Observed
+    // here so muting or archiving a row from the list re-renders the directory
+    // (archiving also re-projects `pairsViewModel.pairs`, dropping the row).
+    @ObservedObject private var pairLocalState = PairChatLocalStateStore.shared
     @State private var showContacts = false
     @State private var showCreateGroup = false
     @State private var navigationTarget: ChatNavigationTarget?
@@ -24,7 +28,8 @@ struct ChatsView: View {
             ChatsListSupport.makePairRowItem(
                 pair,
                 currentUserId: currentUserId,
-                cachedBalance: pairsViewModel.balanceByPairId[pair.id]
+                cachedBalance: pairsViewModel.balanceByPairId[pair.id],
+                isMuted: pairLocalState.isMuted(pair.id)
             )
         }
     }
@@ -82,7 +87,11 @@ struct ChatsView: View {
                     // is scope-neutral ("chats"), and the onboarding hint lives
                     // only in the empty card — never above a populated list.
                     ChatsConversationSection(
-                        title: "money_chats_title".localized,
+                        // One name for this screen: the large nav title, the tab,
+                        // and this empty-state header all read "Chats". The header
+                        // used to say "Money chats" while the bar said "Chats",
+                        // which read as two different places.
+                        title: "chats_title".localized,
                         loadingTitle: "loading_chats".localized,
                         emptyTitle: "no_chats_yet".localized,
                         emptySubtitle: "chats_empty_desc".localized,

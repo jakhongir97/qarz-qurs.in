@@ -835,9 +835,15 @@ struct PairConsolidationTermsView: View {
     private func termLine(_ title: String, _ value: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: AppSpacing.small) {
             Text(title)
+                .lineLimit(2)
             Spacer(minLength: AppSpacing.small)
+            // The value (amount, FX rate, date) shrinks to fit rather than
+            // colliding with a long localized label on a narrow card.
             Text(value)
                 .multilineTextAlignment(.trailing)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .layoutPriority(1)
         }
         .font(.caption.weight(.medium))
         .foregroundStyle(.secondary)

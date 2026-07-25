@@ -111,13 +111,21 @@ struct AddMembersView: View {
                         Text(String(format: "label_already_in_group".localized, existingMemberIds.count))
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(palette.textSecondary)
+                            // The contextual count yields first: it truncates so
+                            // the selection pill keeps its full text on one line.
+                            .lineLimit(1)
 
-                        Spacer()
+                        Spacer(minLength: AppSpacing.small)
 
                         Text(String(format: "label_selected_count".localized, addableSelectedUserIds.count))
                             .font(.caption.weight(.bold))
                             .foregroundStyle(.primary)
                             .numericMoney(addableSelectedUserIds.count)
+                            // The pill never letter-stacks inside its capsule
+                            // when both localized counts fight for a narrow row.
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .layoutPriority(1)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
                             .background(palette.surfaceAlt)
@@ -323,10 +331,15 @@ struct MemberSelectRow: View {
                 Text(name)
                     .font(.headline.weight(.semibold))
                     .foregroundStyle(.primary)
+                    .lineLimit(1)
                 Text(handle)
                     .font(.subheadline)
                     .foregroundStyle(palette.textSecondary)
+                    .lineLimit(1)
             }
+            // The person's identity holds the width; the trailing pill
+            // truncates instead of squeezing a long name into stacked letters.
+            .layoutPriority(1)
 
             Spacer(minLength: AppSpacing.small)
 
@@ -334,6 +347,8 @@ struct MemberSelectRow: View {
                 Text("label_included".localized)
                     .font(.caption.weight(.bold))
                     .foregroundStyle(palette.textSecondary)
+                    // The status pill stays on one line inside its capsule.
+                    .lineLimit(1)
                     .padding(.horizontal, AppSpacing.small)
                     .padding(.vertical, 5)
                     .background(palette.surfaceAlt, in: Capsule())

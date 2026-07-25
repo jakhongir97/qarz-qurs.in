@@ -11,6 +11,17 @@ struct MoneyChatInteractiveBubble<Request, ItemID>: View {
     @Binding var pendingRequest: Request?
     @Binding var selectedSummary: ChatSummaryItem?
     @Environment(\.moneyChatInlinePay) private var inlinePay
+    @EnvironmentObject private var appState: AppState
+
+    /// A proof-grade receipt for the Share action: both names, amount, the exact
+    /// date+time, and the confirmation status, instead of the old bare
+    /// "title · amount". The sharer's own name resolves the "you" sentinel.
+    private var shareReceipt: String {
+        MoneyChatFormatSupport.shareReceipt(
+            for: presentation,
+            currentUserName: appState.currentUser?.fullName
+        )
+    }
 
     /// The request this card would pay, when the surrounding thread has
     /// published a way to raise PayFlow directly.
@@ -40,7 +51,7 @@ struct MoneyChatInteractiveBubble<Request, ItemID>: View {
                 payTitle: payTitle,
                 onDetails: openSummary,
                 copyAmount: presentation.amount,
-                shareText: "\(presentation.title) · \(presentation.amount)"
+                shareText: shareReceipt
             )
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isButton)
@@ -57,7 +68,7 @@ struct MoneyChatInteractiveBubble<Request, ItemID>: View {
             .appMoneyContextMenu(
                 onDetails: openSummary,
                 copyAmount: presentation.amount,
-                shareText: "\(presentation.title) · \(presentation.amount)"
+                shareText: shareReceipt
             )
             // The card is a plain-styled Button, so VoiceOver otherwise reads
             // the concatenated content and stops — never revealing that the

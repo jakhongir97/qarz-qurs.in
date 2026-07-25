@@ -32,6 +32,39 @@ struct BalancePayAllScopeOption: Identifiable, Hashable {
     }
 }
 
+/// Client-side ordering for the balance list. The `/me/balances` endpoint returns the
+/// whole set in one shot (backend caps at 200, no text search or sort params), so a
+/// debtor list of 50+ is fully loaded and can be reordered and filtered on-device.
+enum BalanceSortOption: String, CaseIterable, Identifiable {
+    /// Newest first — the order the view model already produces.
+    case recent
+    case oldest
+    /// Largest outstanding amount first.
+    case amount
+    /// Counterparty name, A→Z — the "who" dimension within a single direction.
+    case name
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .recent: return "balance_sort_recent".localized
+        case .oldest: return "balance_sort_oldest".localized
+        case .amount: return "balance_sort_amount".localized
+        case .name: return "balance_sort_name".localized
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .recent: return "clock"
+        case .oldest: return "clock.arrow.circlepath"
+        case .amount: return "arrow.up.arrow.down"
+        case .name: return "textformat"
+        }
+    }
+}
+
 enum BalanceListSupport {
     /// One formatted line per currency. The card stacks them at full size; joining
     /// them into a single "A + B" string is what used to make a two-currency hero
@@ -93,6 +126,59 @@ enum BalanceListSupport {
             .sorted { lhs, rhs in
                 lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
             }
+    }
+
+    /// Filter by the free-text query, then order by the chosen sort. Both run over the
+    /// already-loaded page set (see `BalanceSortOption`).
+    static func displayItems(
+        _ items: [MeBalanceItem],
+        searchText: String,
+        sort: BalanceSortOption
+    ) -> [MeBalanceItem] {
+        sorted(filtered(items, searchText: searchText), by: sort)
+    }
+
+    static func filtered(_ items: [MeBalanceItem], searchText: String) -> [MeBalanceItem] {
+        guard let query = normalizedText(searchText) else { return items }
+        return items.filter { matches($0, query: query) }
+    }
+
+    static func sorted(_ items: [MeBalanceItem], by sort: BalanceSortOption) -> [MeBalanceItem] {
+        switch sort {
+        case .recent:
+            // The view model already emits newest-first; keep it stable.
+            return items
+        case .oldest:
+            return items.sorted { lhs, rhs in
+                switch (DateParser.parse(lhs.createdAt), DateParser.parse(rhs.createdAt)) {
+                case let (.some(left), .some(right)): return left < right
+                case (.some, .none): return true
+                case (.none, .some): return false
+                case (.none, .none): return false
+                }
+            }
+        case .amount:
+            return items.sorted { outstandingAmount(for: $0) > outstandingAmount(for: $1) }
+        case .name:
+            return items.sorted { lhs, rhs in
+                sortableName(lhs).localizedCaseInsensitiveCompare(sortableName(rhs)) == .orderedAscending
+            }
+        }
+    }
+
+    private static func matches(_ item: MeBalanceItem, query: String) -> Bool {
+        let fields = [item.counterpartyFullName, item.title, item.sourceTitle, item.scopeTitle]
+        return fields.contains { field in
+            guard let field = normalizedText(field) else { return false }
+            return field.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+        }
+    }
+
+    private static func sortableName(_ item: MeBalanceItem) -> String {
+        normalizedText(item.counterpartyFullName)
+            ?? normalizedText(item.scopeTitle)
+            ?? normalizedText(item.title)
+            ?? ""
     }
 
     static func quickPayRequest(for item: MeBalanceItem) -> BalanceQuickPayRequest? {

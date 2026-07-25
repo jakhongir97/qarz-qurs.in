@@ -65,13 +65,17 @@ struct ChatsConversationRowItem: Identifiable {
     var amountText: String? = nil
     var directionText: String? = nil
     var isUnsettled: Bool = false
+    // Client-local "don't nudge me" flag for pair chats (groups have no local
+    // mute). Drives the muted glyph and the Unmute/Mute menu label.
+    var isMuted: Bool = false
 }
 
 enum ChatsListSupport {
     static func makePairRowItem(
         _ pair: Pair,
         currentUserId: Int?,
-        cachedBalance: (owes: Int, gets: Int)?
+        cachedBalance: (owes: Int, gets: Int)?,
+        isMuted: Bool = false
     ) -> ChatsConversationRowItem {
         let displayName = MoneyChatFormatSupport.pairDisplayName(
             pair,
@@ -93,7 +97,8 @@ enum ChatsListSupport {
             lastActivityAt: MoneyChatFormatSupport.parseDate(lastActivity),
             amountText: summary.amountText,
             directionText: summary.directionText,
-            isUnsettled: summary.polarity != .settled
+            isUnsettled: summary.polarity != .settled,
+            isMuted: isMuted
         )
     }
 

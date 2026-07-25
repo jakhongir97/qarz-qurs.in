@@ -306,21 +306,31 @@ private struct PairInfoMetricRow: View {
             Text(title)
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.secondary)
+                // A long localized label ("Balans" / "Sizga tegishli") yields
+                // to the money it introduces instead of pushing it off the row.
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
 
-            Spacer()
+            Spacer(minLength: AppSpacing.small)
 
             // Stacked money rows only align when the digits are tabular, and
-            // roll when a refresh changes the balance.
+            // roll when a refresh changes the balance. The amount keeps one
+            // shrink-to-fit line so a big number never wraps or truncates.
             Text(value)
                 .font(.subheadline.weight(.bold))
                 .monospacedDigit()
                 .foregroundStyle(color)
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
+                .layoutPriority(1)
                 .numericMoney(value)
 
             if let suffix {
                 Text(suffix)
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
         }
     }
@@ -335,14 +345,22 @@ private struct PairInfoDetailRow: View {
             Text(title)
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.secondary)
+                // The fixed label yields first so a long value keeps its room.
+                .lineLimit(1)
+                .layoutPriority(0)
 
-            Spacer()
+            Spacer(minLength: AppSpacing.small)
 
             // The phone number (and status) can be long-pressed to copy via
-            // the native selection menu — no bespoke context menu needed.
+            // the native selection menu — no bespoke context menu needed. A
+            // long localized status shrinks rather than shoving the label out.
             Text(value)
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.primary)
+                .multilineTextAlignment(.trailing)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+                .layoutPriority(1)
                 .textSelection(.enabled)
         }
     }

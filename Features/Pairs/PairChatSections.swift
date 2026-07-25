@@ -879,6 +879,9 @@ private struct PairBorrowRequestCard: View {
                             .foregroundStyle(palette.textSecondary)
                     }
                 }
+                // The title/participant column keeps the room so a long status
+                // pill can never squeeze it into a per-character vertical stack.
+                .layoutPriority(1)
 
                 Spacer(minLength: AppSpacing.small)
 
@@ -886,13 +889,19 @@ private struct PairBorrowRequestCard: View {
                     Text(MoneyCodec.currencyString(fromMinorUnits: request.amount, code: request.currencyCode ?? "UZS"))
                         .font(.system(.footnote, design: .rounded, weight: .bold))
                         .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.72)
                         .numericMoney(request.amount)
 
                     // A settle recolors and reshapes the pill; let it ease in
                     // rather than snap so the state change reads as an event.
+                    // A long localized status ("Tasdiqlash kutilmoqda") stays on
+                    // one shrink-to-fit line instead of wrapping vertically.
                     Text(statusTitle)
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(statusColor)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
                         .background(statusColor.opacity(0.12))
@@ -1094,6 +1103,9 @@ private struct PairConsolidationProposalCard: View {
                         .font(.caption.weight(.medium))
                         .foregroundStyle(palette.textSecondary)
                 }
+                // The heading column holds its width so the total never crushes
+                // a long localized title into a vertical character stack.
+                .layoutPriority(1)
 
                 Spacer(minLength: AppSpacing.small)
 
@@ -1101,6 +1113,8 @@ private struct PairConsolidationProposalCard: View {
                     Text(PairConsolidationPresentationSupport.amountText(amount, currencyCode: proposal.targetCurrencyCode))
                         .font(.system(.footnote, design: .rounded, weight: .bold))
                         .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.72)
                         .numericMoney(amount)
                 }
             }

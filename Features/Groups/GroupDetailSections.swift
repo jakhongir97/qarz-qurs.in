@@ -99,6 +99,10 @@ private struct GroupProfileAddMembersRow: View {
             Text("button_invite_members".localized)
                 .font(.headline.weight(.semibold))
                 .foregroundStyle(AppColors.primary)
+                // A long localized invite label ("Пригласить участников")
+                // shrinks a touch before it ever wraps beside the chevron.
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
 
             Spacer(minLength: AppSpacing.small)
 
@@ -344,10 +348,15 @@ private struct GroupProfileMemberRow: View {
                 Text(presentation.displayName)
                     .font(.headline.weight(.semibold))
                     .foregroundStyle(.primary)
+                    .lineLimit(1)
                 Text(presentation.roleText)
                     .font(.subheadline)
                     .foregroundStyle(palette.textSecondary)
+                    .lineLimit(1)
             }
+            // Identity owns the row's width: a long localized status must
+            // truncate rather than crush the name into a vertical letter-stack.
+            .layoutPriority(1)
 
             Spacer(minLength: 8)
 
@@ -358,6 +367,10 @@ private struct GroupProfileMemberRow: View {
                 Text(statusText)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(palette.textSecondary)
+                    // A long status ("Tasdiqlash kutilmoqda") stays on one
+                    // line and truncates instead of wrapping character-by-
+                    // character when a long name squeezes the trailing slot.
+                    .lineLimit(1)
             }
         }
         .padding(.horizontal, AppSpacing.medium)

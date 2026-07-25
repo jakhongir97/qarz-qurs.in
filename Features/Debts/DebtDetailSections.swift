@@ -173,10 +173,16 @@ private struct DebtDetailSummaryCard: View {
                 Label(snapshot.statusText, systemImage: statusIcon)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(snapshot.status == .rejected ? AppColors.error : AppColors.primary)
+                    // A long localized status (uz "Tasdiqlash kutilmoqda") must
+                    // stay on one line inside its capsule instead of wrapping
+                    // into a vertical character-stack when the row is squeezed.
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
                     .debtStatusSymbol(snapshot.status)
                     .padding(.horizontal, AppSpacing.medium)
                     .padding(.vertical, AppSpacing.small)
                     .background(AppColors.onPrimary, in: Capsule())
+                    .layoutPriority(1)
 
                 Spacer(minLength: AppSpacing.small)
 
@@ -398,6 +404,10 @@ private struct DebtDetailParticipantRow: View {
                 .font(.body.weight(.semibold))
                 .foregroundStyle(.primary)
                 .fixedSize(horizontal: false, vertical: true)
+                // The name keeps its width so a long single-word name wraps to a
+                // second line rather than being crushed character-by-character;
+                // the amount shrinks via its own minimumScaleFactor instead.
+                .layoutPriority(1)
 
             Spacer(minLength: AppSpacing.small)
 
@@ -458,10 +468,18 @@ private struct DebtDetailObligationRow: View {
             VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
                 Text(String(format: "obligation_index".localized, sequence))
                     .font(.body.weight(.semibold))
+                    .lineLimit(1)
+                // A long localized status must truncate rather than wrap into a
+                // vertical character-stack when the amount column takes width.
                 Text(obligation.statusText)
                     .font(.subheadline)
                     .foregroundStyle(AppColors.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
+            // The status column wins width first; the amount already shrinks via
+            // its own minimumScaleFactor instead of crushing the text beside it.
+            .layoutPriority(1)
 
             Spacer(minLength: AppSpacing.small)
 

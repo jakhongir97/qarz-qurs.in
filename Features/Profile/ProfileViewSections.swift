@@ -48,6 +48,11 @@ struct ProfileAccountSection: View {
                     Text(metadataText)
                         .font(.caption.bold())
                         .foregroundStyle(AppColors.primary)
+                        // A "role • status" pill in uz/ru can run long; keep it a
+                        // single tidy capsule that shrinks to fit rather than
+                        // wrapping into a lumpy multi-line badge.
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                         .padding(.horizontal, AppSpacing.medium)
                         .padding(.vertical, AppSpacing.small)
                         .background(AppColors.onPrimary, in: Capsule())
