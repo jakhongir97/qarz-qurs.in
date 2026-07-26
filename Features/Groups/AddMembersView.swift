@@ -1,13 +1,116 @@
 
 import SwiftUI
 
+/// Server-side directory search behind the member picker.
+///
+/// `GET /users` (wepay dev, app/Http/Controllers/Api/User/UsersListController.php:28-32)
+/// REQUIRES `search` and validates it `min:3`, paginating at 20 with a 50 ceiling.
+/// There is no "whole directory" response left to hold in memory and filter on the
+/// phone — asking without a query answers 422 — so the query travels to the server
+/// and this object owns the two rules that keeps that from being one request per
+/// keystroke: a pause before asking, and the same 3-character floor the server
+/// enforces.
+@MainActor
+final class AddMembersSearchViewModel: ObservableObject {
+    /// Mirrors `UsersListController::MIN_SEARCH_LENGTH`.
+    static let minimumQueryLength = 3
+    /// Mirrors `UsersListController::DEFAULT_PER_PAGE` (`MAX_PER_PAGE` is 50).
+    private static let perPage = 20
+    /// One request per pause in typing. Long enough that a typed name is one call,
+    /// short enough that the list still feels like it is following along.
+    private static let debounceNanoseconds: UInt64 = 300_000_000
+
+    @Published private(set) var users: [User] = []
+    @Published private(set) var isLoading = false
+    @Published private(set) var errorMessage: String?
+    /// The typed failure behind `errorMessage`. The sentence is a fixed one, so this
+    /// is the only thing left that can tell the screen what contract §1 allows next:
+    /// no Retry on a 403, a countdown rather than a button inside a 429's window.
+    @Published private(set) var errorPayload: APIErrorPayload?
+
+    private let apiClient: APIClient
+    private var searchTask: Task<Void, Never>?
+    /// The query the latest request belongs to, so a slow earlier response cannot
+    /// overwrite the results of the query the person is actually looking at.
+    private var lastRequestedQuery = ""
+
+    init(apiClient: APIClient = .shared) {
+        self.apiClient = apiClient
+    }
+
+    static func meetsMinimumLength(_ rawQuery: String) -> Bool {
+        rawQuery.trimmingCharacters(in: .whitespacesAndNewlines).count >= minimumQueryLength
+    }
+
+    func search(_ rawQuery: String) {
+        let query = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        searchTask?.cancel()
+
+        guard query.count >= Self.minimumQueryLength else {
+            // Below the server's floor there is nothing to ask for, and the stale
+            // results of a longer query must not stay on screen pretending to answer
+            // the shorter one.
+            lastRequestedQuery = ""
+            users = []
+            isLoading = false
+            errorMessage = nil
+            errorPayload = nil
+            return
+        }
+
+        lastRequestedQuery = query
+        isLoading = true
+        errorMessage = nil
+        errorPayload = nil
+
+        searchTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: Self.debounceNanoseconds)
+            guard !Task.isCancelled else { return }
+            await self?.performSearch(query)
+        }
+    }
+
+    /// Re-runs the query the banner is complaining about. A failed search must not
+    /// read as "there is nobody by that name".
+    func retry() {
+        guard !lastRequestedQuery.isEmpty else { return }
+        search(lastRequestedQuery)
+    }
+
+    private func performSearch(_ query: String) async {
+        do {
+            let response: UserListResponse = try await apiClient.request(
+                .users(search: query, page: 1, perPage: Self.perPage)
+            )
+            guard !Task.isCancelled, query == lastRequestedQuery else { return }
+            users = response.data
+            isLoading = false
+        } catch {
+            guard !Task.isCancelled, query == lastRequestedQuery else { return }
+            users = []
+            errorMessage = "error_load_users".localized
+            errorPayload = APIErrorPayload.from(error)
+            isLoading = false
+        }
+    }
+}
+
 struct AddMembersView: View {
     let groupId: Int
     @StateObject private var groupViewModel: GroupDetailViewModel
-    @StateObject private var usersViewModel = UsersViewModel()
+    @StateObject private var searchViewModel = AddMembersSearchViewModel()
     @Environment(\.dismiss) var dismiss
-    @State private var addFailureMessage: String?
+    @State private var addOutcome: AddMembersOutcome?
     @Environment(\.colorScheme) private var colorScheme
+
+    /// What the batch answered, in one alert. `finishesFlow` separates "nobody was
+    /// added, stay here with the selection intact" from "some of them did land, so
+    /// acknowledging returns to the group".
+    struct AddMembersOutcome: Identifiable {
+        let id = UUID()
+        let message: String
+        let finishesFlow: Bool
+    }
 
     /// Set when this screen continues another flow (creating a group). Going
     /// "back" would return to a form whose group already exists, so the
@@ -32,32 +135,36 @@ struct AddMembersView: View {
         self.onFinish = onFinish
     }
 
-    /// Only people who are actually in the group. Someone who left is addable
-    /// again — dimming them behind an "in group" pill states the opposite of
-    /// their real state and dead-ends the re-invite.
+    /// Everyone who has a `group_members` row, whatever its status.
+    ///
+    /// Deliberately status-BLIND. `AddGroupMemberAction` looks a candidate up with
+    /// `GroupMember::query()->where('group_id', …)->whereIn('user_id', …)`
+    /// (AddGroupMemberAction.php:64-69) and applies no status filter at all, so a
+    /// person who LEFT still counts as an existing member and comes back as
+    /// `group.member_already_exists`. Offering them as addable — which the old
+    /// `.active || .invited` filter did — only manufactures a refusal the person
+    /// cannot act on.
     private var existingMemberIds: Set<Int> {
-        Set(
-            groupViewModel.members
-                .filter { $0.status == .active || $0.status == .invited }
-                .map(\.userId)
-        )
+        Set(groupViewModel.members.map(\.userId))
     }
 
     private var addableSelectedUserIds: Set<Int> {
         selectedUserIds.subtracting(existingMemberIds)
     }
 
-    var filteredUsers: [User] {
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        if query.isEmpty {
-            return usersViewModel.users
-        }
-        return usersViewModel.users.filter { user in
-            user.fullName.localizedCaseInsensitiveContains(query) ||
-            user.phone?.localizedCaseInsensitiveContains(query) == true
-        }
+    /// The trimmed query is below the server's floor, so no request was made and
+    /// "no users found" would be a claim about a search that never happened.
+    private var isQueryTooShort: Bool {
+        !AddMembersSearchViewModel.meetsMinimumLength(searchText)
     }
-    
+
+    /// Whatever the last search returned. There is no client-side filter left: the
+    /// old one narrowed a full-directory response that `GET /users` no longer serves.
+    private var results: [User] {
+        searchViewModel.users
+    }
+
+
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
         ZStack {
@@ -108,6 +215,9 @@ struct AddMembersView: View {
                             .font(.caption.weight(.bold))
                             .foregroundStyle(AppColors.primary)
 
+                        // Counts everyone the backend will refuse as a duplicate,
+                        // which — see `existingMemberIds` — includes people who
+                        // have left.
                         Text(String(format: "label_already_in_group".localized, existingMemberIds.count))
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(palette.textSecondary)
@@ -138,7 +248,21 @@ struct AddMembersView: View {
                     .padding(12)
                     .chatCardStyle(cornerRadius: AppRadius.small)
 
-                    if usersViewModel.isLoading {
+                    if isQueryTooShort {
+                        // First branch on purpose: nothing was requested, so neither
+                        // a spinner nor "no users found" would be true. The screen
+                        // states the rule the server enforces
+                        // (UsersListController::MIN_SEARCH_LENGTH = 3) rather than
+                        // letting the person discover it from an empty list.
+                        AppEmptyState(
+                            systemImage: "magnifyingglass",
+                            title: String(
+                                format: "subtitle_search_min_characters".localized,
+                                AddMembersSearchViewModel.minimumQueryLength
+                            )
+                        )
+                        .chatCardStyle(cornerRadius: AppRadius.small)
+                    } else if searchViewModel.isLoading {
                         HStack(spacing: 10) {
                             ProgressView()
                                 .tint(.primary)
@@ -149,21 +273,19 @@ struct AddMembersView: View {
                         .padding(16)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .chatCardStyle(cornerRadius: AppRadius.small)
-                    } else if let loadError = usersViewModel.errorMessage, !loadError.isEmpty {
+                    } else if let loadError = searchViewModel.errorMessage, !loadError.isEmpty {
                         // A failed /users request must never read as "you have
                         // nobody to add"; recovery is offered in place.
                         AppErrorBanner(
                             message: loadError,
-                            onRetry: { Task { await usersViewModel.fetchUsers() } },
-                            serverError: usersViewModel.errorPayload
+                            onRetry: { searchViewModel.retry() },
+                            serverError: searchViewModel.errorPayload
                         )
-                    } else if filteredUsers.isEmpty {
+                    } else if results.isEmpty {
                         AppEmptyState(
                             systemImage: "person.2.slash",
                             title: "label_no_users_found".localized,
-                            subtitle: searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                ? "subtitle_no_users".localized
-                                : "subtitle_try_search".localized
+                            subtitle: "subtitle_try_search".localized
                         )
                         .chatCardStyle(cornerRadius: AppRadius.small)
                     } else {
@@ -171,7 +293,7 @@ struct AddMembersView: View {
                         // single list, like the expense participant picker,
                         // instead of a stack of per-person cards.
                         LazyVStack(spacing: 0) {
-                            ForEach(Array(filteredUsers.enumerated()), id: \.element.id) { index, user in
+                            ForEach(Array(results.enumerated()), id: \.element.id) { index, user in
                                 let isAlreadyMember = existingMemberIds.contains(user.id)
                                 let displayName = user.fullName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                                     ? "user_default_name".localized
@@ -207,7 +329,7 @@ struct AddMembersView: View {
                                 .accessibilityElement(children: .combine)
                                 .accessibilityAddTraits(isSelected ? .isSelected : [])
 
-                                if index < filteredUsers.count - 1 {
+                                if index < results.count - 1 {
                                     AppRowSeparator(
                                         leadingInset: AppRowSeparator.textColumnInset(glyphSize: AppIconSize.medium)
                                     )
@@ -233,17 +355,35 @@ struct AddMembersView: View {
             Button {
                 Task {
                     let newUserIds = Array(addableSelectedUserIds)
-                    if !newUserIds.isEmpty {
-                        // Keep the sheet and its selections when the request
-                        // fails; a silent dismiss reads as success.
-                        if await groupViewModel.addMembers(userIds: newUserIds) {
-                            AppHaptics.success()
+                    guard !newUserIds.isEmpty else { return }
+
+                    // Keep the sheet and its selections when the request
+                    // fails; a silent dismiss reads as success.
+                    let addedSomebody = await groupViewModel.addMembers(userIds: newUserIds)
+                    let failures = groupViewModel.lastAddMemberFailures
+
+                    if addedSomebody {
+                        AppHaptics.success()
+                        guard !failures.isEmpty else {
                             finish()
-                        } else {
-                            AppHaptics.error()
-                            addFailureMessage = groupViewModel.errorMessage
-                                ?? ErrorMessageResolver.fallbackMessage
+                            return
                         }
+                        // Partial batch: the 200 carried per-row refusals beside the
+                        // rows that landed. Those people are NOT in the group, and
+                        // dismissing on the success half would be the only signal
+                        // they were ever mentioned.
+                        addOutcome = AddMembersOutcome(
+                            message: failureMessage(for: failures),
+                            finishesFlow: true
+                        )
+                    } else {
+                        AppHaptics.error()
+                        addOutcome = AddMembersOutcome(
+                            message: failures.isEmpty
+                                ? (groupViewModel.errorMessage ?? ErrorMessageResolver.fallbackMessage)
+                                : failureMessage(for: failures),
+                            finishesFlow: false
+                        )
                     }
                 }
             } label: {
@@ -285,16 +425,26 @@ struct AddMembersView: View {
         .alert(
             "action_failed_title".localized,
             isPresented: Binding(
-                get: { addFailureMessage != nil },
-                set: { if !$0 { addFailureMessage = nil } }
-            )
-        ) {
-            Button("ok".localized, role: .cancel) {}
-        } message: {
-            Text(addFailureMessage ?? "")
+                get: { addOutcome != nil },
+                set: { if !$0 { addOutcome = nil } }
+            ),
+            presenting: addOutcome
+        ) { outcome in
+            Button("ok".localized, role: .cancel) {
+                // Acknowledging a partial batch leaves the picker, since the people
+                // who did join are already in the group behind it.
+                if outcome.finishesFlow {
+                    finish()
+                }
+            }
+        } message: { outcome in
+            Text(outcome.message)
         }
-        .task {
-            await usersViewModel.fetchUsers()
+        .onChange(of: searchText) { newValue in
+            // The whole directory is no longer fetchable, so the query — not the
+            // screen appearing — is what triggers a request. The debounce and the
+            // 3-character floor live in the search model.
+            searchViewModel.search(newValue)
         }
         .task {
             // A standalone entry arrives without a member list; without it
@@ -302,6 +452,39 @@ struct AddMembersView: View {
             guard groupViewModel.members.isEmpty else { return }
             await groupViewModel.fetchGroupDetails()
         }
+    }
+
+    /// Turns the batch's `failed[]` rows into one readable block.
+    ///
+    /// Every reason is localized off the row's machine `code` through
+    /// `ErrorMessageResolver` — the same table the thrown-error path uses — and never
+    /// off `message`, which is the server's English prose (contract §1). The name is
+    /// prefixed when this screen knows it, because "already a group member" without a
+    /// name is unactionable in a batch of five. Identical lines collapse.
+    private func failureMessage(for failures: [FailedMember]) -> String {
+        var namesById: [Int: String] = [:]
+        for user in results {
+            let name = user.fullName.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !name.isEmpty {
+                namesById[user.id] = name
+            }
+        }
+        for member in groupViewModel.members where namesById[member.userId] == nil {
+            if let name = member.resolvedFullName?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !name.isEmpty {
+                namesById[member.userId] = name
+            }
+        }
+
+        var lines: [String] = []
+        for failure in failures {
+            let reason = ErrorMessageResolver.readableMessage(forServerCode: failure.code)
+            let line = namesById[failure.userId].map { "\($0): \(reason)" } ?? reason
+            if !lines.contains(line) {
+                lines.append(line)
+            }
+        }
+        return lines.isEmpty ? ErrorMessageResolver.fallbackMessage : lines.joined(separator: "\n")
     }
 
     private func finish() {

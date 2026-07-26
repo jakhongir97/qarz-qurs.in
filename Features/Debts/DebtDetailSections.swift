@@ -59,7 +59,7 @@ struct DebtDetailContent: View {
             }
 
             if let informationalMessage = snapshot.informationalMessage {
-                Label(informationalMessage, systemImage: "checkmark.circle.fill")
+                Label(informationalMessage, systemImage: snapshot.informationalSymbol)
                     .font(.body)
                     .foregroundStyle(AppColors.textSecondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -215,14 +215,22 @@ private struct DebtDetailSummaryCard: View {
                 .foregroundStyle(AppColors.onPrimary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            if let amountText = snapshot.amountText {
-                Text(amountText)
-                    .font(.system(size: amountFontSize, weight: .bold, design: .rounded))
-                    .numericMoney(amountText)
-                    .foregroundStyle(AppColors.onPrimary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.62)
-            }
+            // The hero always shows something. A debt whose payload carries no
+            // figure — a list-sourced draft, where `finalized_amount` is null
+            // until finalize and no `participants[]` are sent
+            // (`ListGroupDebtsAction.php:45-66`) — gets an em-dash: "not known
+            // yet", which is true, rather than a missing line that reads as a
+            // layout fault or a fabricated "0" that reads as a debt of nothing.
+            Text(snapshot.amountText ?? "—")
+                .font(.system(size: amountFontSize, weight: .bold, design: .rounded))
+                .numericMoney(snapshot.amountText ?? "—")
+                .foregroundStyle(AppColors.onPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.62)
+                // The em-dash is a visual placeholder for a figure we do not
+                // have; VoiceOver would read it as stray punctuation, so it is
+                // hidden rather than announced as if it were an amount.
+                .accessibilityHidden(snapshot.amountText == nil)
 
             if let progress = snapshot.progress {
                 Divider().overlay(AppColors.onPrimary.opacity(0.24))

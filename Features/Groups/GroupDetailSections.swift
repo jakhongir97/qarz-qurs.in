@@ -10,6 +10,13 @@ struct GroupDetailContent: View {
     /// parameter rather than being read back off `groupViewModel`, so the sentence
     /// and the status the banner obeys are always the same failure's.
     var errorPayload: APIErrorPayload? = nil
+    /// Owner-only, and only while the group is active — the exact gate
+    /// `GroupPolicy::archive` applies to `POST /groups/{group}/members`
+    /// (wepay dev, app/Http/Policies/GroupPolicy.php:23-27, reached from
+    /// AddGroupMemberController.php:25). Defaults to false so a call site that has
+    /// not worked out who is looking fails closed rather than into a 403 whose body
+    /// carries no `code` and therefore reads as "check your connection".
+    var canAddMembers: Bool = false
     let groupViewModel: GroupDetailViewModel
     var onRetry: (() -> Void)? = nil
 
@@ -36,10 +43,11 @@ struct GroupDetailContent: View {
             )
 
             LazyVStack(spacing: 0) {
-                // Adding people is the reason this screen gets opened, so the
-                // action lives here permanently instead of only inside the
-                // empty branch or behind the chat's ellipsis menu.
-                if !snapshot.isArchived {
+                // Adding people is the reason the OWNER opens this screen, so for
+                // them the action lives here permanently instead of only inside the
+                // empty branch or behind the chat's ellipsis menu. `canAddMembers`
+                // already folds in the archived check the server also makes.
+                if canAddMembers {
                     NavigationLink(
                         destination: AddMembersView(groupId: groupId, groupViewModel: groupViewModel)
                     ) {

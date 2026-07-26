@@ -18,13 +18,18 @@ class UsersViewModel: ObservableObject {
         self.apiClient = apiClient
     }
     
-    func fetchUsers() async {
+    /// `search` is required because the server requires it: `UsersListController`
+    /// validates `['required','string','min:3','max:64']`, so the directory sweep
+    /// this used to perform (`GET /users` with no query) 422'd every single time.
+    /// Keeping the argument non-defaulted is the point — the type system now
+    /// refuses the call the backend would reject.
+    func fetchUsers(search: String) async {
         isLoading = true
         errorMessage = nil
         errorPayload = nil
 
         do {
-            let response: UserListResponse = try await apiClient.request(.users)
+            let response: UserListResponse = try await apiClient.request(.users(search: search))
             users = response.data
             isLoading = false
         } catch {

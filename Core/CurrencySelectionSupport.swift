@@ -1,6 +1,38 @@
 import Foundation
 import SwiftUI
 
+/// The currency rule every money-splitting path needs, kept beside the rest of the
+/// currency support.
+///
+/// It belongs next to `MoneyCodec.isZeroDecimal` in `Core/Extensions.swift`; it
+/// lives here because `Qarz-Qurs.xcodeproj/project.pbxproj` lists its sources
+/// explicitly (objectVersion 77, no synchronized groups), so a new file would
+/// silently fail to compile in. Same enum, same module — callers read
+/// `MoneyCodec.minorStep(for:)` either way.
+extension MoneyCodec {
+    /// The smallest number of *storage* minor units the currency can actually
+    /// express: 1 for a two-decimal currency, 100 for a zero-decimal one
+    /// (UZS/ISK/JPY/KRW/VND).
+    ///
+    /// Mirrors `Money::minorStep()` — `app/Domain/Shared/Support/Money.php:99-106`,
+    /// `(int) (10 ** (2 - $currency->decimals()))` — and its input,
+    /// `CurrencyCodeEnum::decimals()` (`CurrencyCodeEnum.php:109-115`), which
+    /// returns 0 for exactly those five codes.
+    ///
+    /// The distinction matters because the server stores *every* amount as
+    /// `major * 100` regardless of currency (`Money::SCALE`, `Money.php:27`; the
+    /// point is spelled out at `CurrencyCodeEnum.php:96-97`), so a legal UZS
+    /// amount is one that lands on a multiple of 100 minor units. Anything else
+    /// is `422 amount.sub_unit_not_allowed`
+    /// (`Money::assertUnitIsRepresentable`, `Money.php:154-171`). Dividing a total
+    /// in raw minor units is what produced "33333.34 soʻm" for a 100 000 / 3
+    /// equal split: every split has to divide, floor and carry in `minorStep`
+    /// units instead.
+    static func minorStep(for code: String?) -> Int {
+        isZeroDecimal(code) ? 100 : 1
+    }
+}
+
 enum CurrencySelectionSupport {
     static func options(from supportedRaw: String) -> [String] {
         CurrencyPreferences.parseSupportedCodes(supportedRaw)

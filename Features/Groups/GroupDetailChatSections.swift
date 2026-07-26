@@ -6,13 +6,22 @@ struct GroupDetailChatToolbarMenu: View {
     let colorScheme: ColorScheme
     var isArchived: Bool = false
     var currentUserRole: GroupRole? = nil
+    /// `groups.owner_id` — the column every owner-only policy on the server actually
+    /// tests (`GroupPolicy::archive`, wepay dev app/Http/Policies/GroupPolicy.php:23-27).
+    /// Nil until the group snapshot lands, in which case the membership role below
+    /// stands in.
+    var groupOwnerId: Int? = nil
+    var currentUserId: Int? = nil
     var hasOtherActiveMembers: Bool = false
     let onArchiveGroup: () -> Void
     let onLeaveGroup: () -> Void
     var onOwnerLeaveBlocked: () -> Void = {}
 
     private var isOwner: Bool {
-        currentUserRole == .owner
+        if let groupOwnerId, let currentUserId {
+            return groupOwnerId == currentUserId
+        }
+        return currentUserRole == .owner
     }
 
     var body: some View {
@@ -35,11 +44,19 @@ struct GroupDetailChatToolbarMenu: View {
             // left to offer the menu itself goes away.
             if !isArchived {
                 Menu {
-                    Section {
-                        NavigationLink(
-                            destination: AddMembersView(groupId: groupId, groupViewModel: groupViewModel)
-                        ) {
-                            Label("menu_add_members".localized, systemImage: "person.badge.plus")
+                    // Adding members is authorized with the OWNER-ONLY `archive`
+                    // ability (wepay dev: AddGroupMemberController.php:25 →
+                    // GroupPolicy::archive). The 403 it raises is Laravel's own and
+                    // carries no `code`, so ErrorMessageResolver has nothing to
+                    // localize and the refusal surfaces as "check your connection".
+                    // A non-owner is never shown the entry point.
+                    if isOwner {
+                        Section {
+                            NavigationLink(
+                                destination: AddMembersView(groupId: groupId, groupViewModel: groupViewModel)
+                            ) {
+                                Label("menu_add_members".localized, systemImage: "person.badge.plus")
+                            }
                         }
                     }
 

@@ -8,6 +8,19 @@ struct Pair: Codable, Identifiable, Hashable {
     let users: [PairUser]?
     let currentUserOwesSum: Int?
     let currentUserTakesSum: Int?
+    /// The currency `current_user_owes_sum` / `current_user_takes_sum` are stated
+    /// in — NOT the currency of any individual obligation.
+    ///
+    /// `ShowPairAction.php:41-55,72` picks `config('currency.default_code')` as
+    /// `$balancesCurrency` and `sumRemainingForActor` (`:90-117`) runs every open
+    /// obligation through `CurrencyConverter::convertMinor(..., $balancesCurrency)`
+    /// before adding it, so the two scalars are an FX-converted total and carry no
+    /// currency of their own. `ShowPairController.php:19-21` nests the action's
+    /// array under `pair`, which is why this decodes at the pair's top level.
+    ///
+    /// Anything that prefills money from those scalars has to label and send this
+    /// code; the hardcoded "UZS" it replaced was a guess that reached the wire.
+    let balancesCurrencyCode: String?
     let currentUserOwesByCurrency: [String: Int]?
     let currentUserTakesByCurrency: [String: Int]?
     let currentUserObligations: PairCurrentUserObligations?
@@ -18,6 +31,7 @@ struct Pair: Codable, Identifiable, Hashable {
         case id, other, users
         case userMinId = "user_min_id"
         case userMaxId = "user_max_id"
+        case balancesCurrencyCode = "balances_currency_code"
         case currentUserOwesSum = "current_user_owes_sum"
         case currentUserTakesSum = "current_user_takes_sum"
         case currentUserOwesByCurrency = "current_user_owes_by_currency"
@@ -42,6 +56,12 @@ struct Pair: Codable, Identifiable, Hashable {
             ?? currentUserObligations?.owes
         currentUserTakesSum = try container.decodeMinorUnitsIfPresent(forKey: .currentUserTakesSum)
             ?? currentUserObligations?.takes
+        // Same precedence as the sums above: the top-level key when the payload
+        // is a real `ShowPairAction` snapshot, the nested obligations block for
+        // the leaner shapes that only carry `current_user_obligations`.
+        balancesCurrencyCode = MoneyCodec.normalizedCurrencyCode(
+            try container.decodeIfPresent(String.self, forKey: .balancesCurrencyCode)
+        ) ?? currentUserObligations?.currencyCode
         let topLevelOwesByCurrency = CurrencyMinorUnitsSupport.decodeIfPresent(
             from: container,
             forKey: .currentUserOwesByCurrency
@@ -233,8 +253,56 @@ struct PairHistoryItem: Decodable, Identifiable, Hashable {
     let currencyCode: String?
     let status: Int?
     let statusLabel: String?
+    /// Viewer-relative direction of a debt row: `they_owe_me` / `i_owe_them`.
+    /// `GetPairHistoryAction.php:165` builds it with
+    /// `DebtDirectionEnum::forViewer($actorId, $debt->recipient_id)`, where
+    /// `$actorId` is the user who asked, so it is already stated from this
+    /// reader's side and needs no id comparison. Only debt rows carry it.
+    let direction: String?
+    /// `mode` (`GetPairHistoryAction.php:166`). Load-bearing next to `direction`:
+    /// `DebtDirectionEnum`'s own docblock says it "describes the obligation that
+    /// materializes when the counterparty accepts (the collect phase). For
+    /// REPAY_EXACT debts a reverse obligation is created afterwards." So on a
+    /// REPAY_EXACT row the direction is true of the first leg only, and the
+    /// second leg runs the other way — which is why the chat suppresses the
+    /// who-owes-whom line there rather than stating half a story as the whole.
+    let mode: DebtMode?
+    /// `creator_id` — who recorded the row. Expense rows (`:126`), debt rows
+    /// (`:161`) and borrow rows (`BuildBorrowRequestDataAction`) all send it;
+    /// consolidation rows send `requester_id` instead and cash rows send
+    /// `payer_id`, so it stays nil there.
+    let creatorId: Int?
+    /// Absolute participant ids, the fallback when `direction` is absent.
+    /// Debt rows: `creditor_id` = `recipient_id` (`:162`), `debtor_id` = the
+    /// first participant (`:164`). Consolidation rows: `:218-219`. `debtor_id`
+    /// is emitted as `?? 0` when a debt has no participant row yet, so a
+    /// non-positive id is not an identity and decodes to nil.
+    let creditorId: Int?
+    let debtorId: Int?
+    /// Consolidation rows price themselves in the target currency and never
+    /// send `amount`/`currency_code`: `:225-227` emit `target_currency_code`,
+    /// `target_amount` (major-unit decimal string) and `target_amount_minor`.
+    /// Without these the row that replaces every other debt showed no money.
+    let targetAmount: Int?
+    let targetCurrencyCode: String?
+    /// Debt (`:169`) and expense (`:130`) rows only. The pair create endpoints
+    /// force this to true when the `obligations.legalization.pair_required`
+    /// flag is on (`CreatePairDebtController.php:43-46,:90`), and the same flag
+    /// turns the request field into `['sometimes','accepted']` — a client that
+    /// posts `false` gets a 422. So this is read-only here by design: the
+    /// timeline reports what the server decided instead of offering a toggle
+    /// the server would refuse.
+    let legalizationRequested: Bool?
     let borrowRequest: BorrowRequest?
     let cashPaymentRequest: CashPaymentRequest?
+
+    /// The money the row actually carries: `amount` for expense/debt/borrow/
+    /// cash rows, the consolidated target for consolidation rows.
+    var displayAmount: Int? { amount ?? targetAmount }
+
+    /// The currency that goes with `displayAmount`, so a consolidation total is
+    /// never formatted under the default code.
+    var displayCurrencyCode: String? { currencyCode ?? targetCurrencyCode }
 
     var stableId: String { "\(normalizedType)-\(id)-\(eventAt ?? "")" }
 
@@ -264,6 +332,15 @@ struct PairHistoryItem: Decodable, Identifiable, Hashable {
         case currencyCode = "currency_code"
         case status
         case statusLabel = "status_label"
+        case direction
+        case mode
+        case creatorId = "creator_id"
+        case creditorId = "creditor_id"
+        case debtorId = "debtor_id"
+        case targetAmount = "target_amount"
+        case targetAmountMinor = "target_amount_minor"
+        case targetCurrencyCode = "target_currency_code"
+        case legalizationRequested = "legalization_requested"
     }
 
     init(from decoder: Decoder) throws {
@@ -282,6 +359,28 @@ struct PairHistoryItem: Decodable, Identifiable, Hashable {
         )
         status = Self.decodeFlexibleIntIfPresent(from: container, forKey: .status)
         statusLabel = try container.decodeIfPresent(String.self, forKey: .statusLabel)
+        direction = try container.decodeIfPresent(String.self, forKey: .direction)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        // Lenient on purpose, like every other enum here: a mode this build does
+        // not know must cost the reader one direction line, not the whole row.
+        mode = try? container.decodeIfPresent(DebtMode.self, forKey: .mode)
+        creatorId = Self.decodeIdentityIfPresent(from: container, forKey: .creatorId)
+        creditorId = Self.decodeIdentityIfPresent(from: container, forKey: .creditorId)
+        debtorId = Self.decodeIdentityIfPresent(from: container, forKey: .debtorId)
+        // `target_amount_minor` is already minor units; `target_amount` goes
+        // through `Money::fromMinor()` like every other amount and arrives as a
+        // major-unit decimal string. Same precedence the consolidation payload
+        // model uses (ConsolidationProposal in Models/Obligation.swift).
+        targetAmount = try Self.decodeFlexibleIntIfPresent(from: container, forKey: .targetAmountMinor)
+            ?? container.decodeMinorUnitsIfPresent(forKey: .targetAmount)
+        targetCurrencyCode = MoneyCodec.normalizedCurrencyCode(
+            try container.decodeIfPresent(String.self, forKey: .targetCurrencyCode)
+        )
+        legalizationRequested = Self.decodeFlexibleBoolIfPresent(
+            from: container,
+            forKey: .legalizationRequested
+        )
         let normalizedType = decodedType
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: "-", with: "_")
@@ -306,6 +405,44 @@ struct PairHistoryItem: Decodable, Identifiable, Hashable {
         }
         if let doubleValue = try? container.decodeIfPresent(Double.self, forKey: key) {
             return Int(doubleValue)
+        }
+        return nil
+    }
+
+    /// A user id, or nil when the server had nobody to name. The history action
+    /// casts every id with `(int)` and falls back to `?? 0` for `debtor_id`
+    /// (GetPairHistoryAction.php:164), so 0 means "unknown", never user 0 — and
+    /// comparing it against the reader's id would silently mislabel a row.
+    private static func decodeIdentityIfPresent<K: CodingKey>(
+        from container: KeyedDecodingContainer<K>,
+        forKey key: K
+    ) -> Int? {
+        guard let value = decodeFlexibleIntIfPresent(from: container, forKey: key),
+              value > 0 else {
+            return nil
+        }
+        return value
+    }
+
+    private static func decodeFlexibleBoolIfPresent<K: CodingKey>(
+        from container: KeyedDecodingContainer<K>,
+        forKey key: K
+    ) -> Bool? {
+        if let boolValue = try? container.decodeIfPresent(Bool.self, forKey: key) {
+            return boolValue
+        }
+        if let intValue = try? container.decodeIfPresent(Int.self, forKey: key) {
+            return intValue != 0
+        }
+        if let stringValue = try? container.decodeIfPresent(String.self, forKey: key) {
+            switch stringValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+            case "1", "true", "yes":
+                return true
+            case "0", "false", "no":
+                return false
+            default:
+                return nil
+            }
         }
         return nil
     }

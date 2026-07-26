@@ -45,11 +45,11 @@ struct PairChatView: View {
     @State private var bottomScrollSignal = 0
     @State private var actionErrorMessage: String?
     /// When this device marked a borrow request's cash as handed over, keyed by
-    /// request id. `latest_disbursement` carries `handed_over_at` on the wire
-    /// but the client model does not decode it, so a handover performed here is
-    /// the only handover moment the UI can date — and the lender who just gave
-    /// the cash away is exactly the person who needs the deadline. Session-only
-    /// on purpose: it is a convenience over the payload, never a substitute.
+    /// request id. `latest_disbursement.handed_over_at` is now decoded and takes
+    /// precedence (`PairBorrowRequestCard.resolvedHandoverMoment`), so this is a
+    /// same-session bridge only: it dates the deadline on the lender's own screen
+    /// between the handover call and the refresh that brings the timestamp back.
+    /// Session-only on purpose: a convenience over the payload, never a substitute.
     @State private var localHandoverTimes: [Int: Date] = [:]
 
     private let chatBottomAnchorId = "pair-chat-bottom-anchor"
@@ -168,6 +168,11 @@ struct PairChatView: View {
             scopeContext: scopeContext,
             counterpartyName: counterpartyName,
             defaultPayAmount: max(-pairNetAmount, 0),
+            // `pairNetAmount` is built from `current_user_takes_sum` /
+            // `current_user_owes_sum`, which `ShowPairAction.php:90-117` converts
+            // into `balances_currency_code` before summing. The prefill and its
+            // currency have to travel together.
+            defaultPayCurrencyCode: viewModel.pair?.balancesCurrencyCode,
             debtsViewModel: debtsViewModel,
             expensesViewModel: expensesViewModel,
             selectedSummary: $selectedSummary,
@@ -311,7 +316,9 @@ struct PairChatView: View {
         MoneyChatPaymentSupport.expenseDisplayAmount(expense)
     }
 
-    private func debtDisplayAmount(_ debt: Debt) -> Int {
+    /// Nil when neither `finalized_amount` nor a participant planned total is on
+    /// the payload; the bubble then shows an em-dash instead of a fabricated 0.
+    private func debtDisplayAmount(_ debt: Debt) -> Int? {
         MoneyChatPaymentSupport.debtDisplayAmount(
             debt,
             fallbackAmount: debtsViewModel.fallbackAmount(for: debt.id)
@@ -617,7 +624,10 @@ struct PairChatView: View {
             takesByCurrency: viewModel.pair?.currentUserTakesByCurrency ?? [:],
             owesByCurrency: viewModel.pair?.currentUserOwesByCurrency ?? [:],
             fallbackCurrencyCode: nil,
-            fallbackSourceCodes: viewModel.historyItems.compactMap(\.currencyCode)
+            // `displayCurrencyCode`, so a consolidation row — which prices
+            // itself in `target_currency_code` and sends no `currency_code` —
+            // still votes for the thread's summary currency.
+            fallbackSourceCodes: viewModel.historyItems.compactMap(\.displayCurrencyCode)
                 + viewModel.expenses.map { MoneyChatPaymentSupport.expenseCurrencyCode($0) }
                 + viewModel.debts.map { MoneyChatPaymentSupport.debtCurrencyCode($0) }
         )

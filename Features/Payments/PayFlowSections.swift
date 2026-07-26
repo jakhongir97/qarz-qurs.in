@@ -270,6 +270,20 @@ private struct PayFlowExecutionResultCard: View {
         PayFlowComponentSupport.executionOutcome(for: execution)
     }
 
+    /// What to call a row's money when the row itself omits its currency.
+    ///
+    /// Cash requests are denominated in the obligations' own currency —
+    /// `createCashRequests` copies `currency_code` straight off the allocation
+    /// row (wepay app/Domain/Payments/Actions/Core/ExecutePayCoreAction.php:302) —
+    /// so the response's own `source_currency_code`
+    /// (wepay app/Domain/Payments/Actions/ExecutePayAction.php:126) is the right
+    /// stand-in. The sheet's display currency is the *pay* currency and is only
+    /// the last resort: after a conversion the two are different currencies, and
+    /// labelling a source-currency figure with the pay code misstates the money.
+    private var rowFallbackCurrencyCode: String {
+        MoneyCodec.normalizedCurrencyCode(execution.sourceCurrencyCode) ?? fallbackCurrencyCode
+    }
+
     private var outcomeGlyph: String {
         switch outcome {
         case .awaitingConfirmation: return "clock.badge.checkmark"
@@ -416,7 +430,7 @@ private struct PayFlowExecutionResultCard: View {
                 Spacer(minLength: AppSpacing.small)
                 if let amountText = PayFlowComponentSupport.cashRequestAmountText(
                     request,
-                    fallbackCurrencyCode: fallbackCurrencyCode
+                    fallbackCurrencyCode: rowFallbackCurrencyCode
                 ) {
                     // The money awaiting two-sided confirmation is the point
                     // of this card; it must not collapse to caption size.
@@ -447,7 +461,7 @@ private struct PayFlowExecutionResultCard: View {
             // amount above appears to promise.
             if let shortfallText = PayFlowComponentSupport.cashRequestShortfallText(
                 request,
-                fallbackCurrencyCode: fallbackCurrencyCode
+                fallbackCurrencyCode: rowFallbackCurrencyCode
             ) {
                 Text(shortfallText)
                     .font(.footnote.weight(.medium))
@@ -471,7 +485,7 @@ private struct PayFlowExecutionResultCard: View {
         let request = (execution.cashPaymentRequests ?? [])
             .first { $0.id == pendingCashRequestID }
         let amountText = request.flatMap {
-            PayFlowComponentSupport.cashRequestAmountText($0, fallbackCurrencyCode: fallbackCurrencyCode)
+            PayFlowComponentSupport.cashRequestAmountText($0, fallbackCurrencyCode: rowFallbackCurrencyCode)
         }
         return action.confirmationMessage(amountText: amountText)
     }

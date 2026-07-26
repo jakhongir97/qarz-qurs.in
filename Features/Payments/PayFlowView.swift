@@ -200,6 +200,18 @@ struct PayFlowView: View {
     /// What the "Default" pay-currency option resolves to, independent of the
     /// current selection, so the picker can name it instead of saying
     /// "Default" and leaving the payer to guess.
+    ///
+    /// Since B3 this is also what goes on the wire when the payer never touched
+    /// the picker, so the literal is no longer only cosmetic: it stands in for
+    /// the server's `config('currency.default_code')`
+    /// (wepay app/Domain/Payments/Actions/Core/PreparePayAmountAction.php:52-55,
+    /// `CURRENCY_DEFAULT_CODE`, today UZS). Callers that know the real value
+    /// must pass it as `defaultPayCurrencyCode` rather than let this guess:
+    /// `GET /pairs/{id}` and `GET /groups/{id}` both publish it as
+    /// `balances_currency_code` (wepay app/Domain/Pairs/Actions/ShowPairAction.php:44,72
+    /// and app/Domain/Groups/Actions/ShowGroupAction.php:35), and it is the
+    /// currency their `current_user_owes_sum` scalar is already converted into —
+    /// so a sheet prefilled from that scalar has to be labelled with it.
     private var resolvedDefaultPayCurrencyCode: String {
         MoneyCodec.normalizedCurrencyCode(defaultPayCurrencyCode) ?? "UZS"
     }
@@ -280,7 +292,26 @@ struct PayFlowView: View {
                 amount: amount,
                 mode: form.mode,
                 target: target,
-                payCurrencyCode: form.selectedPayCurrencyCode,
+                // Never `form.selectedPayCurrencyCode` on its own. That is nil on
+                // "Default", `encodeIfPresent` then drops `pay_currency_code` from
+                // the body, and the server falls back to
+                // config('currency.default_code') — wepay
+                // app/Domain/Payments/Actions/Core/PreparePayAmountAction.php:52-55 —
+                // which is the one currency the sheet never had to agree with.
+                // Sending what the field actually says is the only way the suffix
+                // the payer typed under and the currency the ledger books in can
+                // be the same fact.
+                //
+                // Note the deliberate absence of `resolvedDefaultPayCurrencyCode`
+                // here: that property ends in a client-invented `?? "UZS"`, and a
+                // guess must never reach the wire. When a caller genuinely knows
+                // the code we send it (closing B3); when nobody does we send
+                // nothing and let the server apply `config('currency.default_code')`
+                // itself. That distinction is what makes a mixed-currency bundle —
+                // which passes nil on purpose — send no currency rather than a
+                // wrong one.
+                payCurrencyCode: form.selectedPayCurrencyCode
+                    ?? MoneyCodec.normalizedCurrencyCode(defaultPayCurrencyCode),
                 sourceCurrencyCode: form.resolvedSourceCurrencyCode(
                     fixedTarget: fixedTarget,
                     defaultSourceCurrencyCode: defaultSourceCurrencyCode

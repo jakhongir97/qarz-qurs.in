@@ -12,6 +12,13 @@ struct PayTargetOption: Identifiable, Hashable {
     let remainingAmount: Int
     let currencyCode: String
     let createdAt: String?
+    /// How late this obligation is, straight off the balance item the option was
+    /// built from (`overdue` on every `/me/balances` row, wepay
+    /// app/Domain/Users/Actions/ListCurrentUserBalanceItemsAction.php:204). The
+    /// bucket token is rendered through `ObligationOverduePresentation`, the same
+    /// mapping the debt and expense screens use, so the picker never invents a
+    /// second vocabulary for lateness.
+    let overdue: OverdueMetadata?
 
     var id: String { "\(sourceType.rawValue)-\(sourceId)" }
 
@@ -254,7 +261,8 @@ enum PayTargetOptionsSupport {
                 counterpartyName: nonEmpty(item.counterpartyFullName),
                 remainingAmount: remainingAmount,
                 currencyCode: currencyCode,
-                createdAt: item.createdAt
+                createdAt: item.createdAt,
+                overdue: item.overdue
             )
 
             let key = option.id

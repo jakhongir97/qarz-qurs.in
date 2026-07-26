@@ -43,6 +43,30 @@ struct InviteResponse: Codable {
     }
 }
 
+/// What `POST /invites/accept` can really answer, kept as distinct states instead
+/// of a bare "did it work".
+///
+/// `.notLinkedYet` exists because the endpoint is still a stub. `AcceptInviteAction`
+/// (wepay dev, `app/Domain/Contacts/Actions/AcceptInviteAction.php:14-36`) validates
+/// nothing but `strlen(trim($token)) >= 16`, carries the comment block "We do NOT
+/// create users / We do NOT mark invites as used / We only acknowledge the invite",
+/// and returns `['inviter_id' => null]`. There is nothing on the other side to accept
+/// either: `InviteContactAction.php:33-35` throws its generated token away and no
+/// `contact_invites` migration exists. The route also sits OUTSIDE `auth:sanctum`
+/// (`routes/api.php:114`, while the authenticated group starts at :117), so the server
+/// does not even learn who is accepting. A 200 from it therefore proves nothing — and
+/// treating it as success is exactly how "Invite accepted successfully." came to be
+/// shown for an operation that linked nobody.
+enum ContactInviteAcceptance: Equatable {
+    /// The server named an inviter, so a real link exists. The context, when the
+    /// response carries one, is the chat to open.
+    case accepted(ScopeContext?)
+    /// A 200 with no `inviter_id`. Nothing was linked, and no retry changes that.
+    case notLinkedYet
+    /// A refusal, already localized.
+    case failed(String)
+}
+
 /// The outcome of a device-contacts sync, held as data rather than as a
 /// finished sentence. The copy is resolved where it is drawn — mirroring
 /// `ActivitySectionTitleSupport` — so switching the app language in Profile
@@ -158,10 +182,61 @@ class ContactsViewModel: ObservableObject {
             isLoading = false
             return true
         } catch {
-            errorMessage = "error_invite_failed".localized
+            // The refusals this endpoint really throws are already localized: 409
+            // `contact.user_already_registered` and 422 `contact.phone_invalid`, both
+            // from `InviteContactAction.php:20-32`. Hardcoding one sentence discarded
+            // them and told a person whose friend is ALREADY on Qarz-Qurs to "please
+            // try again" — the one thing that can never work. The screen's own line
+            // now survives only for codes this build has no copy for.
+            errorMessage = ErrorMessageResolver.specificMessage(for: error)
+                ?? "error_invite_failed".localized
             isLoading = false
             return false
         }
+    }
+
+    /// Accepts an invite code.
+    ///
+    /// Deliberately not routed through `AppState`: an honest answer needs the response
+    /// body (`inviter_id` — see `ContactInviteAcceptance`) and the typed error payload
+    /// (`invites.token_invalid`), and a success-flag-plus-context outcome carries
+    /// neither, which is why every 2xx read as "accepted" and every refusal read as
+    /// "check the code".
+    func acceptInvite(token: String) async -> ContactInviteAcceptance {
+        do {
+            let body = ["token": token]
+            let payload = try await apiClient.requestData(.acceptInvite, method: "POST", body: body)
+
+            // No inviter means no link was made. The server answers 200 either way, so
+            // this field is the only thing separating a real acceptance from the stub
+            // acknowledging a string.
+            guard let inviterId = Self.inviterId(in: payload), inviterId > 0 else {
+                return .notLinkedYet
+            }
+
+            return .accepted(ScopeContextResolver.resolveContext(from: payload))
+        } catch {
+            // `invites.token_invalid` (422, `AcceptInviteAction.php:18-24`) is the only
+            // code this endpoint throws, and the resolver already localizes it as
+            // `error_code_invite_invalid`. The sheet used to overwrite it with its own
+            // generic line.
+            return .failed(
+                ErrorMessageResolver.specificMessage(for: error) ?? "msg_invite_failed".localized
+            )
+        }
+    }
+
+    /// `inviter_id` is the only field in the accept response that claims anything
+    /// happened. Read defensively: flat today (`AcceptInviteController` returns
+    /// `{status, inviter_id}`), and under a `data` envelope should the endpoint ever be
+    /// brought in line with the rest of the API.
+    private static func inviterId(in payload: Data) -> Int? {
+        guard !payload.isEmpty,
+              let root = try? JSONSerialization.jsonObject(with: payload) as? [String: Any] else {
+            return nil
+        }
+        let body = ScopeContextResolver.dictionaryValue(root["data"]) ?? root
+        return ScopeContextResolver.intValue(body["inviter_id"])
     }
 
     private func readableMessage(for error: Error) -> String {

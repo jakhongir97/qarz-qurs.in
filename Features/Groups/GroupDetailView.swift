@@ -3,6 +3,7 @@ import SwiftUI
 struct GroupDetailView: View {
     let groupId: Int
     @StateObject private var viewModel: GroupDetailViewModel
+    @EnvironmentObject private var appState: AppState
     private let shouldAutoLoadGroupDetails: Bool
     /// Name already known from the row/menu that opened this screen, so the
     /// title never degrades to a generic "Group" while the load is in flight.
@@ -62,6 +63,32 @@ struct GroupDetailView: View {
         viewModel.group?.status == .archived
     }
 
+    /// Adding members is OWNER-ONLY on the server.
+    ///
+    /// `AddGroupMemberController` authorizes with the `archive` ability
+    /// (wepay dev, app/Http/Controllers/Api/GroupMembers/AddGroupMemberController.php:25),
+    /// and `GroupPolicy::archive` is `owner_id === user->id && status === ACTIVE`
+    /// (app/Http/Policies/GroupPolicy.php:23-27). The 403 that policy raises is
+    /// Laravel's own, so it carries no `code` — `ErrorMessageResolver` has nothing to
+    /// key off and the refusal renders as "check your connection". A member who is not
+    /// the owner is therefore never offered the entry point at all.
+    ///
+    /// The group snapshot is authoritative; the members list is the fallback for the
+    /// window before it lands. `AppGroup.ownerId` decodes to 0 when the payload omits
+    /// it, so 0 is treated as "unknown", never as a match.
+    private var isOwner: Bool {
+        guard let currentUserId = appState.currentUser?.id else { return false }
+        if let ownerId = viewModel.group?.ownerId, ownerId > 0 {
+            return ownerId == currentUserId
+        }
+        return viewModel.members.contains { $0.userId == currentUserId && $0.role == .owner }
+    }
+
+    /// The same gate the server applies: owner, on a group that is still active.
+    private var canAddMembers: Bool {
+        !isArchived && isOwner
+    }
+
     var body: some View {
         ZStack {
             ChatBackground()
@@ -80,6 +107,7 @@ struct GroupDetailView: View {
                         isRefreshing: viewModel.isLoading && viewModel.group != nil,
                         errorMessage: viewModel.errorMessage,
                         errorPayload: viewModel.errorPayload,
+                        canAddMembers: canAddMembers,
                         groupViewModel: viewModel,
                         onRetry: { Task { await refreshGroupDetails() } }
                     )
@@ -92,10 +120,11 @@ struct GroupDetailView: View {
         .navigationTitle(displayTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            // The add action stays reachable in every state — including the
-            // loading void — so the screen never renders without chrome.
+            // The add action stays reachable in every state the OWNER can use it
+            // in — including the loading void — so the screen never renders
+            // without chrome. See `canAddMembers` for why non-owners never see it.
             ToolbarItem(placement: .navigationBarTrailing) {
-                if !isArchived {
+                if canAddMembers {
                     NavigationLink(
                         destination: AddMembersView(groupId: groupId, groupViewModel: viewModel)
                     ) {

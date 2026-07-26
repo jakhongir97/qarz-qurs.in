@@ -30,18 +30,36 @@ struct CreateGroupDebtDraft: Equatable {
         !customAmountInputs.isEmpty
     }
 
+    /// The smallest amount this draft's currency can actually express, in storage
+    /// minor units (`MoneyCodec.minorStep(for:)`, mirroring `Money::minorStep()`).
+    /// Every split figure on this screen is a multiple of it.
+    var minorStep: Int {
+        MoneyCodec.minorStep(for: currencyCode)
+    }
+
     var totalAmountForRequestMinor: Int? {
         guard !selectedMemberIds.isEmpty else { return nil }
 
         switch splitType {
         case .equal:
-            // Every lender has to end up with at least one minor unit, which is
-            // also the floor the create endpoint enforces.
+            // Every lender has to end up with at least one *legal* unit of the
+            // currency, which is also the floor the create endpoint enforces.
+            // One storage minor unit is a UZS tiyin: unpayable in cash and
+            // rejected with `422 amount.sub_unit_not_allowed`
+            // (`app/Domain/Shared/Support/Money.php:154-171`).
             guard let totalMinor = MoneyCodec.minorUnits(fromMajorString: totalAmount),
-                  totalMinor >= selectedMemberIds.count else {
+                  totalMinor >= selectedMemberIds.count * minorStep else {
                 return nil
             }
-            return totalMinor
+            // Quantized onto the currency's own unit so every figure derived
+            // from it — the per-member split, the submitted total, the
+            // remainder test — agrees to the last unit. Under a two-decimal
+            // currency `minorStep` is 1 and this is a no-op; under UZS it drops
+            // a tiyin the field's `MoneyInput.sanitize` pass already prevents
+            // from being typed. Without it `perMemberSplitMinor` could sum to
+            // less than the total and the custom submission would fail its own
+            // `custom_amounts_total_mismatch` check.
+            return (totalMinor / minorStep) * minorStep
         case .custom:
             var total = 0
             for lenderId in selectedLenderIds {
@@ -63,12 +81,47 @@ struct CreateGroupDebtDraft: Equatable {
         return PayFlowAmountFormatting.grouped(MoneyCodec.inputString(fromMinorUnits: amountMinor))
     }
 
-    /// Even split of the total across lenders, the remainder spread one minor
+    /// Even split of the total across lenders, the remainder spread one *legal*
     /// unit at a time — the same rule the custom path already uses — so a total
-    /// that does not divide evenly is still a legal equal split.
+    /// that does not divide evenly still produces amounts the currency can
+    /// express. Under UZS that is whole soʻm; the previous version divided raw
+    /// minor units and previewed tiyin the server would refuse.
     var perMemberSplitMinor: [Int: Int] {
         guard splitType == .equal, let totalMinor = totalAmountForRequestMinor else { return [:] }
-        return DebtCreationSupport.distributeAmount(totalMinor, across: selectedLenderIds)
+        return DebtCreationSupport.distributeAmount(
+            totalMinor,
+            across: selectedLenderIds,
+            minorStep: minorStep
+        )
+    }
+
+    /// Whether an equal split of this total lands on identical shares.
+    ///
+    /// The EQUAL wire shape carries a single `per_member_amount` for everybody
+    /// and explicitly *prohibits* `participants.*.planned_amount`
+    /// (`app/Http/Requests/Api/Debts/CreateDebtRequest.php:60-74`), so a total
+    /// that does not divide into identical legal shares has no EQUAL
+    /// representation at all — the differing shares can only travel as CUSTOM
+    /// planned amounts.
+    var equalSplitHasRemainder: Bool {
+        guard splitType == .equal, !selectedLenderIds.isEmpty else { return false }
+        guard let totalMinor = totalAmountForRequestMinor else { return false }
+        return totalMinor % (selectedLenderIds.count * minorStep) != 0
+    }
+
+    /// Stated on the form whenever the chosen Equal split cannot be recorded as
+    /// one, so the split type on the finished debt is never a surprise.
+    ///
+    /// The re-shaping used to happen silently inside `submission()`, and the
+    /// created record then reported a split type the creator never picked. It is
+    /// now said out loud, right under the per-member range that already shows the
+    /// shares differing, *before* the submit rather than after it.
+    var equalSplitRemainderNotice: String? {
+        // Not `equal_split_divide_evenly` — that string is a submit-time REFUSAL
+        // ("total must divide evenly"), and this is a neutral notice on a form that
+        // is about to succeed. Borrowing it read as an error the user could not act
+        // on. It stays correct where it is actually a failure, in DebtDomainSupport.
+        equalSplitHasRemainder ? "equal_split_recorded_as_custom".localized : nil
     }
 
     /// What each lender ends up owed, shown as a range when the total cannot be
@@ -119,13 +172,23 @@ struct CreateGroupDebtDraft: Equatable {
             return nil
         }
 
-        // A total that does not divide evenly is still an equal split to the
-        // user; it travels as explicit planned amounts so the leftover tiyin
-        // lands on a real lender instead of coming back as a rejected request.
-        let needsRemainderSplit = splitType == .equal
-            && totalMinor % selectedLenderIds.count != 0
-        let resolvedSplitType: SplitType = needsRemainderSplit ? .custom : splitType
-        let resolvedCustomAmounts: [Int: String] = needsRemainderSplit
+        // An Equal split whose total does not divide into identical legal shares
+        // has no EQUAL representation on the wire: `CreateDebtRequest.php:60-74`
+        // sends one `per_member_amount` for everybody and marks
+        // `participants.*.planned_amount` as `prohibited` under EQUAL. So the
+        // differing shares can only travel as explicit per-lender planned
+        // amounts — the CUSTOM shape — and the record will read "Custom Split".
+        //
+        // That is no longer done behind the creator's back: `equalSplitRemainderNotice`
+        // states it on the form, beside the per-member range that already shows
+        // the shares differing, so the reshaping is visible before submit. The
+        // divisibility test itself is now taken in legal units rather than raw
+        // storage minor units, so under UZS (and every other zero-decimal
+        // currency) it only fires when whole soʻm genuinely cannot be split
+        // evenly — not on every total that is not a multiple of the lender count
+        // in tiyin, which was two totals in three.
+        let resolvedSplitType: SplitType = equalSplitHasRemainder ? .custom : splitType
+        let resolvedCustomAmounts: [Int: String] = equalSplitHasRemainder
             ? perMemberSplitMinor.mapValues { MoneyCodec.decimalString(fromMinorUnits: $0) }
             : filteredCustomAmountsByLenderId
 

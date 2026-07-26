@@ -11,15 +11,30 @@ struct AppGroup: Codable, Identifiable, Hashable {
     let ownerId: Int
     let currentUserOwesSum: Int?
     let currentUserTakesSum: Int?
+    /// The currency `current_user_owes_sum` / `current_user_takes_sum` are stated
+    /// in — NOT the currency of any individual obligation.
+    ///
+    /// `ShowGroupAction.php:31,35` resolves `config('currency.default_code')` as
+    /// `$balancesCurrency` and its `sumRemainingForActor` converts every open
+    /// obligation into it before adding, so both scalars are FX-converted totals.
+    ///
+    /// The wire key differs from the pair's: `ShowGroupController.php:22,34-36`
+    /// consumes the action's `balances_currency_code` and re-emits it as
+    /// `data.current_user_obligations.currency_code`, so on GET /groups/{id} there
+    /// is no top-level `balances_currency_code` at all. Both spellings are read —
+    /// the top-level one first, for any envelope that forwards the action array
+    /// verbatim — and the nested one is what actually resolves today.
+    let balancesCurrencyCode: String?
     let currentUserOwesByCurrency: [String: Int]?
     let currentUserTakesByCurrency: [String: Int]?
     let currentUserObligations: GroupCurrentUserObligations?
     let createdAt: String?
     let members: [GroupMember]? // Optional summary
-    
+
     enum CodingKeys: String, CodingKey {
         case id, title, description, status, members
         case ownerId = "owner_id"
+        case balancesCurrencyCode = "balances_currency_code"
         case currentUserOwesSum = "current_user_owes_sum"
         case currentUserTakesSum = "current_user_takes_sum"
         case currentUserOwesByCurrency = "current_user_owes_by_currency"
@@ -40,6 +55,9 @@ struct AppGroup: Codable, Identifiable, Hashable {
             ?? currentUserObligations?.owes
         currentUserTakesSum = try container.decodeMinorUnitsIfPresent(forKey: .currentUserTakesSum)
             ?? currentUserObligations?.takes
+        balancesCurrencyCode = MoneyCodec.normalizedCurrencyCode(
+            try container.decodeIfPresent(String.self, forKey: .balancesCurrencyCode)
+        ) ?? currentUserObligations?.currencyCode
         let topLevelOwesByCurrency = CurrencyMinorUnitsSupport.decodeIfPresent(
             from: container,
             forKey: .currentUserOwesByCurrency
@@ -87,10 +105,31 @@ struct GroupCurrentUserObligations: Codable, Hashable {
     }
 }
 
-struct GroupListResponse: Codable {
+/// `GET /groups` answers through `PaginatorResponse::format`
+/// (wepay dev, app/Domain/Shared/Support/PaginatorResponse.php:29-40), which puts
+/// `current_page` / `total` / `has_more_pages` INSIDE a `pagination` object — they
+/// are never top-level keys. Reading them at the top level decoded `nil` on every
+/// page, so `has_more_pages` was never consulted at all and the pager fell back to
+/// guessing from the page size: a group list whose final page happened to be full
+/// kept asking for pages that do not exist, and a `total` the server did send was
+/// thrown away.
+///
+/// `FlexibleListPayload` already knows both shapes (nested `pagination` first, the
+/// flattened legacy keys second), so it is reused here rather than re-spelled.
+struct GroupListResponse: Decodable {
     let data: [AppGroup]
-    let current_page: Int?
-    let total: Int?
+    let pagination: APIPagination?
+
+    /// Kept as the reading the call sites already ask for; both now resolve out of
+    /// the nested object instead of off the envelope's top level.
+    var currentPage: Int? { pagination?.currentPage }
+    var total: Int? { pagination?.total }
+
+    init(from decoder: Decoder) throws {
+        let payload = try FlexibleListPayload<AppGroup>(from: decoder)
+        data = payload.items
+        pagination = payload.pagination
+    }
 }
 
 struct GroupResponse: Codable {
@@ -231,20 +270,44 @@ struct GroupMemberListResponse: Codable {
     let data: [GroupMember]
 }
 
-struct AddedMembersResponse: Codable {
+/// `POST /groups/{group}/members` answers **200** even when it added nobody: the
+/// per-row refusals live in `data.failed[]` (wepay dev,
+/// app/Domain/Groups/Actions/AddGroupMemberAction.php:78-95 — `group.user_not_found`
+/// and `group.member_already_exists` are *reported* there, never thrown), while
+/// `data.added[]` lists only the memberships that were really created. A caller that
+/// reads the HTTP status alone therefore reports total success for a batch the
+/// server rejected row by row.
+struct AddedMembersResponse: Decodable {
     let data: AddedMembersData
 }
 
-struct AddedMembersData: Codable {
+struct AddedMembersData: Decodable {
     let added: [GroupMember]
-    let failed: [FailedMember]?
+    let failed: [FailedMember]
+
+    private enum CodingKeys: String, CodingKey {
+        case added, failed
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        // Either arm is omitted when it is empty on some deployments; a missing
+        // key must read as "nothing in this arm", not as a decode failure that
+        // would turn a perfectly good 200 into "something went wrong".
+        added = (try? container.decodeIfPresent([GroupMember].self, forKey: .added)).flatMap { $0 } ?? []
+        failed = (try? container.decodeIfPresent([FailedMember].self, forKey: .failed)).flatMap { $0 } ?? []
+    }
 }
 
-struct FailedMember: Codable {
+/// One refused row of an add-members batch. `code` is the machine key — contract §1
+/// localizes off it and never off `message`, which is the server's English prose.
+struct FailedMember: Codable, Hashable, Identifiable {
     let userId: Int
     let message: String
     let code: String
-    
+
+    var id: Int { userId }
+
     enum CodingKeys: String, CodingKey {
         case userId = "user_id"
         case message, code

@@ -86,10 +86,28 @@ struct GroupDetailChatView: View {
         return viewModel.members.first { $0.userId == currentUserId }?.role
     }
 
+    /// `groups.owner_id`, once the snapshot lands. `AppGroup.ownerId` decodes to 0
+    /// when the payload omits the key, so 0 travels as "unknown" and never as a
+    /// user id that could accidentally match.
+    private var groupOwnerId: Int? {
+        guard let ownerId = viewModel.group?.ownerId, ownerId > 0 else { return nil }
+        return ownerId
+    }
+
     private var hasOtherActiveMembers: Bool {
         viewModel.members.contains { member in
             member.userId != currentUserId && member.status == .active
         }
+    }
+
+    /// People the create-expense and create-debt pickers may offer.
+    ///
+    /// `GET /groups/{group}/members` returns LEFT and REMOVED rows too — the profile
+    /// list below deliberately shows them, dimmed, as history. A picker must not:
+    /// naming someone who has left as a participant or a lender writes an obligation
+    /// against a person who is no longer in the group.
+    private var selectableMembers: [GroupMember] {
+        viewModel.members.filter { $0.status == .active || $0.status == .invited }
     }
 
     private var scopeContext: ScopeContext {
@@ -110,6 +128,8 @@ struct GroupDetailChatView: View {
                 colorScheme: colorScheme,
                 isArchived: isArchived,
                 currentUserRole: currentUserRole,
+                groupOwnerId: groupOwnerId,
+                currentUserId: currentUserId,
                 hasOtherActiveMembers: hasOtherActiveMembers,
                 onArchiveGroup: { pendingDestructiveAction = .archive },
                 onLeaveGroup: { pendingDestructiveAction = .leave },
@@ -154,7 +174,8 @@ struct GroupDetailChatView: View {
         .groupChatPresentations(
             groupId: groupId,
             scopeContext: scopeContext,
-            members: viewModel.members,
+            members: selectableMembers,
+            defaultPayCurrencyCode: viewModel.group?.balancesCurrencyCode,
             debtsViewModel: debtsViewModel,
             expensesViewModel: expensesViewModel,
             bundlesViewModel: bundlesViewModel,
@@ -426,7 +447,9 @@ struct GroupDetailChatView: View {
         MoneyChatPaymentSupport.expenseDisplayAmount(expense)
     }
 
-    private func debtDisplayAmount(_ debt: Debt) -> Int {
+    /// Nil when neither `finalized_amount` nor a participant planned total is on
+    /// the payload; the bubble then shows an em-dash instead of a fabricated 0.
+    private func debtDisplayAmount(_ debt: Debt) -> Int? {
         MoneyChatPaymentSupport.debtDisplayAmount(
             debt,
             fallbackAmount: debtsViewModel.fallbackAmount(for: debt.id)

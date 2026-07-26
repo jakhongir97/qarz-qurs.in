@@ -16,7 +16,12 @@ class GroupDetailViewModel: ObservableObject {
     /// status: the detail banner must not offer Retry on a 403 (the user is simply
     /// not in this group) or during a 429's window.
     @Published private(set) var errorPayload: APIErrorPayload?
-    
+    /// Per-row refusals from the most recent `addMembers` call. They arrive inside a
+    /// **200** (AddGroupMemberAction.php:78-95), so they cannot travel out on the
+    /// thrown-error path and need a channel of their own — otherwise a batch where
+    /// every row was rejected is indistinguishable from a clean success.
+    @Published private(set) var lastAddMemberFailures: [FailedMember] = []
+
     let groupId: Int
     private var realtimeObserver: RealtimeScopeObserver?
     private let refreshGate = RealtimeRefreshGate()
@@ -47,14 +52,100 @@ class GroupDetailViewModel: ObservableObject {
         realtimeObserver = nil
     }
     
+    /// Returns whether anybody actually joined. The batch endpoint answers 200 with
+    /// `{ added: [...], failed: [{ user_id, message, code }] }`
+    /// (AddGroupMemberAction.php:78-95), so "the request did not throw" is NOT the
+    /// same question as "the people are in the group": a batch in which every row hit
+    /// `group.member_already_exists` used to return true here and dismiss the picker
+    /// on a no-op.
     func addMembers(userIds: [Int]) async -> Bool {
         guard !isLoading else { return false }
         isLoading = true
+        errorMessage = nil
+        errorPayload = nil
+        lastAddMemberFailures = []
 
         do {
             let body = ["user_ids": userIds]
-            try await apiClient.requestVoid(.addGroupMembers(groupId: groupId), method: "POST", body: body)
+            let response: AddedMembersResponse = try await apiClient.request(
+                .addGroupMembers(groupId: groupId),
+                method: "POST",
+                body: body
+            )
+            let addedCount = response.data.added.count
+            let failures = response.data.failed
+
             await fetchGroupDetails()
+            // Written after the refresh on purpose: `fetchGroupDetails` clears both
+            // error fields on entry, so anything set before it would be wiped.
+            lastAddMemberFailures = failures
+            isLoading = false
+
+            guard addedCount > 0 || failures.isEmpty else {
+                errorMessage = Self.addMemberFailureMessage(for: failures)
+                // The refusal arrived inside a 200, so there is no HTTP status for the
+                // banner to key a recovery affordance off — and retrying an "already a
+                // member" row would only earn the same answer.
+                errorPayload = nil
+                return false
+            }
+            return true
+        } catch {
+            isLoading = false
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorPayload = APIErrorPayload.from(error)
+            return false
+        }
+    }
+
+    /// Localizes each refused row off its machine `code` — contract §1, through the
+    /// same table the thrown-error path uses — and never off the server's English
+    /// `message`. Identical reasons collapse to one line: three copies of "already a
+    /// member" say nothing the first copy did not.
+    static func addMemberFailureMessage(for failures: [FailedMember]) -> String {
+        var lines: [String] = []
+        for failure in failures {
+            let line = ErrorMessageResolver.readableMessage(forServerCode: failure.code)
+            if !lines.contains(line) {
+                lines.append(line)
+            }
+        }
+        return lines.isEmpty ? ErrorMessageResolver.fallbackMessage : lines.joined(separator: "\n")
+    }
+
+    func leaveGroup() async -> Bool {
+        guard !isLoading else { return false }
+        isLoading = true
+        // Cleared on entry and written in the catch, the way `fetchGroupDetails` and
+        // the sibling list view models do it. Both catches used to set nothing at all,
+        // so a refused leave (the owner-with-members case GroupPolicy::leave blocks)
+        // left the caller with whatever sentence happened to be sitting there — or,
+        // when there was none, with a silent no-op.
+        errorMessage = nil
+        errorPayload = nil
+
+        do {
+            try await apiClient.requestVoid(.leaveGroup(groupId: groupId), method: "POST")
+            isLoading = false
+            return true
+        } catch {
+            isLoading = false
+            // Both fields come from the SAME error: a payload that outlived its
+            // sentence would hand the banner some earlier failure's recovery grammar.
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorPayload = APIErrorPayload.from(error)
+            return false
+        }
+    }
+
+    func archiveGroup() async -> Bool {
+        guard !isLoading else { return false }
+        isLoading = true
+        errorMessage = nil
+        errorPayload = nil
+
+        do {
+            try await apiClient.requestVoid(.archiveGroup(groupId: groupId), method: "POST")
             isLoading = false
             return true
         } catch {
@@ -64,35 +155,7 @@ class GroupDetailViewModel: ObservableObject {
             return false
         }
     }
-    
-    func leaveGroup() async -> Bool {
-        guard !isLoading else { return false }
-        isLoading = true
 
-        do {
-            try await apiClient.requestVoid(.leaveGroup(groupId: groupId), method: "POST")
-            isLoading = false
-            return true
-        } catch {
-            isLoading = false
-            return false
-        }
-    }
-
-    func archiveGroup() async -> Bool {
-        guard !isLoading else { return false }
-        isLoading = true
-
-        do {
-            try await apiClient.requestVoid(.archiveGroup(groupId: groupId), method: "POST")
-            isLoading = false
-            return true
-        } catch {
-            isLoading = false
-            return false
-        }
-    }
-    
     
     func fetchGroupDetails() async {
         await refreshGate.run(
@@ -412,6 +475,9 @@ extension GroupDetailViewModel {
         // A seeded sentence never came from a server, so it carries no status —
         // leaving a real payload behind would give it someone else's recovery.
         self.errorPayload = nil
+        // Same reasoning for the batch's per-row refusals: a fixture never made the
+        // call that produced them.
+        self.lastAddMemberFailures = []
     }
 }
 #endif

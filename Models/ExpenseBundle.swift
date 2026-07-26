@@ -16,6 +16,17 @@ struct Expense: Codable, Identifiable, Hashable {
     let dueDate: String?
     let overdue: OverdueMetadata?
     let acceptanceDocument: ObligationAcceptanceDocument?
+    /// Whether this expense's obligations are recorded as legal evidence.
+    ///
+    /// READ-ONLY on the client. Five group-expense responses emit it
+    /// (CreateExpenseAction.php:72, FinalizeExpenseAction.php:120,
+    /// ShowExpenseCoreAction.php:73, ListGroupExpensesAction.php:75,
+    /// CloseExpenseController.php:44) and group scope defaults it to true
+    /// (config/obligations.php:25). It is deliberately never offered as a create
+    /// toggle: CreateExpenseController.php:156 validates it as
+    /// `['sometimes','accepted']` while legalization is required, so sending
+    /// `false` is a 422 rather than an opt-out.
+    let legalizationRequested: Bool?
     let currencyCode: String?
     let status: ExpenseStatus
     let splitType: SplitType
@@ -34,6 +45,7 @@ struct Expense: Codable, Identifiable, Hashable {
         case id, title, note, period, status, participants, obligations, overdue
         case dueDate = "due_date"
         case acceptanceDocument = "acceptance_document"
+        case legalizationRequested = "legalization_requested"
         case shares
         case participantIds = "participant_ids"
         case scopeType = "scope_type"
@@ -68,6 +80,7 @@ struct Expense: Codable, Identifiable, Hashable {
         dueDate = try container.decodeIfPresent(String.self, forKey: .dueDate)
         overdue = try container.decodeIfPresent(OverdueMetadata.self, forKey: .overdue)
         acceptanceDocument = try container.decodeIfPresent(ObligationAcceptanceDocument.self, forKey: .acceptanceDocument)
+        legalizationRequested = Self.decodeFlag(from: container, forKey: .legalizationRequested)
         currencyCode = MoneyCodec.normalizedCurrencyCode(try container.decodeIfPresent(String.self, forKey: .currencyCode))
         status = try container.decodeIfPresent(ExpenseStatus.self, forKey: .status) ?? .draft
         splitType = try container.decodeIfPresent(SplitType.self, forKey: .splitType) ?? .equal
@@ -78,7 +91,7 @@ struct Expense: Codable, Identifiable, Hashable {
         settledAt = try container.decodeIfPresent(String.self, forKey: .settledAt)
         createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
         participants = Self.decodeParticipants(from: container)
-        obligations = try container.decodeIfPresent([ObligationSnapshot].self, forKey: .obligations)
+        obligations = Self.decodeObligations(from: container)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -95,6 +108,12 @@ struct Expense: Codable, Identifiable, Hashable {
         try container.encodeIfPresent(dueDate, forKey: .dueDate)
         try container.encodeIfPresent(overdue, forKey: .overdue)
         try container.encodeIfPresent(acceptanceDocument, forKey: .acceptanceDocument)
+        // Round-trip only. No request body is ever built from an encoded
+        // `Expense` — create goes through the dedicated request structs in
+        // ExpenseDomainSupport.swift — so this can never become the
+        // `legalization_requested: false` that CreateExpenseController.php:156
+        // rejects with 422.
+        try container.encodeIfPresent(legalizationRequested, forKey: .legalizationRequested)
         try container.encodeIfPresent(currencyCode, forKey: .currencyCode)
         try container.encode(status, forKey: .status)
         try container.encode(splitType, forKey: .splitType)
@@ -106,6 +125,66 @@ struct Expense: Codable, Identifiable, Hashable {
         try container.encodeIfPresent(createdAt, forKey: .createdAt)
         try container.encodeIfPresent(participants, forKey: .participants)
         try container.encodeIfPresent(obligations, forKey: .obligations)
+    }
+
+    /// `obligations` arrives in two different shapes under the same key, so this
+    /// is lenient like every neighbouring field instead of throwing.
+    ///
+    /// GET expense show sends a plain array of rows
+    /// (app/Domain/Expenses/Actions/Core/ShowExpenseCoreAction.php:95-104). The
+    /// group finalize endpoint sends the obligation-materializer's whole WRAPPER
+    /// object instead: FinalizeExpenseAction.php:104 assigns
+    /// `$obligationsPayload = $obligationsResult` — that is
+    /// `{expense_id, scope_type, scope_id, creditor_id, status, created_count,
+    /// obligations: [...]}` (CreateObligationsFromExpenseAction.php:287-295) —
+    /// and :133 returns it under `'obligations'`.
+    ///
+    /// A throwing `decodeIfPresent([ObligationSnapshot].self)` therefore failed
+    /// with `DecodingError.typeMismatch` on the finalize of any expense whose
+    /// `bundle_id` is null (FinalizeExpenseAction.php:80 — the normal, unbundled
+    /// case), so the creator saw a failure over a screen the server had already
+    /// advanced. Unwrapping the object costs nothing when the array shape is sent
+    /// and keeps the expense decodable either way.
+    private static func decodeObligations(
+        from container: KeyedDecodingContainer<CodingKeys>
+    ) -> [ObligationSnapshot]? {
+        guard container.contains(.obligations),
+              (try? container.decodeNil(forKey: .obligations)) != true else {
+            return nil
+        }
+
+        if let rows = try? container.decode([ObligationSnapshot].self, forKey: .obligations) {
+            return rows
+        }
+
+        if let wrapper = try? container.decode(ExpenseObligationMaterialization.self, forKey: .obligations) {
+            return wrapper.obligations
+        }
+
+        return nil
+    }
+
+    /// Tolerant boolean read for flags the API states as a PHP bool but that a
+    /// serializer elsewhere could render as 0/1 or "true". An unreadable flag
+    /// degrades to nil instead of failing the whole expense.
+    private static func decodeFlag(
+        from container: KeyedDecodingContainer<CodingKeys>,
+        forKey key: CodingKeys
+    ) -> Bool? {
+        if let value = try? container.decode(Bool.self, forKey: key) {
+            return value
+        }
+        if let value = try? container.decode(Int.self, forKey: key) {
+            return value != 0
+        }
+        if let value = try? container.decode(String.self, forKey: key) {
+            switch value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+            case "1", "true", "yes": return true
+            case "0", "false", "no": return false
+            default: return nil
+            }
+        }
+        return nil
     }
 
     private static func decodeParticipants(
@@ -180,6 +259,26 @@ struct Expense: Codable, Identifiable, Hashable {
         raw
             .split(whereSeparator: { !$0.isNumber })
             .compactMap { Int($0) }
+    }
+}
+
+/// The obligation-materializer result the group finalize endpoint nests under
+/// `obligations` (CreateObligationsFromExpenseAction.php:287-295 → returned by
+/// FinalizeExpenseAction.php:133). Only the inner rows are modelled: the wrapper's
+/// other fields (`expense_id`, `scope_type`, `scope_id`, `creditor_id`, `status`,
+/// `created_count`) either repeat what the expense already states or are
+/// bookkeeping the client has no use for. Decode-only — nothing writes this shape
+/// back out.
+private struct ExpenseObligationMaterialization: Decodable {
+    let obligations: [ObligationSnapshot]?
+
+    private enum CodingKeys: String, CodingKey {
+        case obligations
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        obligations = try container.decodeIfPresent([ObligationSnapshot].self, forKey: .obligations)
     }
 }
 

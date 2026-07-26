@@ -42,6 +42,27 @@ struct BundleDetailSnapshot {
     let statusIconName: String
     let createdAtText: String
     let expenseCount: Int
+    /// The currency this screen PRINTS its figures in.
+    ///
+    /// `summary.currency_code` is not a key the bundle response has ever carried
+    /// (GET bundle's summary is {expenses_count, total_planned_amount, total_paid,
+    /// totals_by_currency}, ShowExpenseBundleAction.php:99-104; the code only
+    /// appears inside `totals_by_currency` at :61 and per expense at :91), so it is
+    /// resolved from the rows instead. When even they cannot name one code this
+    /// falls back to "UZS" so a label is never empty — which makes it a DISPLAY
+    /// value only. Never hand it to the pay flow; use `payCurrencyCode`.
+    let currencyCode: String
+    /// The same resolution WITHOUT the display fallback: nil when the bundle spans
+    /// more than one currency, or when there are no rows to read a code from.
+    ///
+    /// The pay sheet must take this one. A guessed "UZS" on a mixed bundle is the
+    /// same defect the resolved code was introduced to fix — the server would honour
+    /// the wrong code and FX-convert against it — and mixed bundles are a supported
+    /// shape, not an edge case: FinalizeExpenseBundleAction.php:167-192 buckets the
+    /// net position per `currency_code` and materializes one obligation set per
+    /// currency. Sending no currency lets the server resolve it from the obligation
+    /// being paid; sending the wrong one overrides that with a guess.
+    let payCurrencyCode: String?
     let plannedAmountText: String?
     let paidAmountText: String?
     let statusSteps: [MoneyFlowStep]
@@ -58,7 +79,8 @@ struct BundleDetailSnapshot {
         obligations: [ObligationSnapshot],
         currentUserId: Int?
     ) -> BundleDetailSnapshot {
-        let suggestedPayAmount = resolveSuggestedPayAmount(obligations: obligations, currentUserId: currentUserId)
+        let suggestedPay = resolveSuggestedPay(obligations: obligations, currentUserId: currentUserId)
+        let suggestedPayAmount = suggestedPay?.amount
         let nextState = resolveNextState(
             bundle: bundle,
             currentUserId: currentUserId,
@@ -67,7 +89,8 @@ struct BundleDetailSnapshot {
 
         let statusPresentation = statusPresentation(for: bundle.status)
 
-        let currencyCode = resolvedCurrencyCode(bundle: bundle, obligations: obligations)
+        let payCurrencyCode = resolvedCurrencyCode(bundle: bundle, obligations: obligations)
+        let currencyCode = payCurrencyCode ?? "UZS"
         // GET bundle leaves `summary.total_planned_amount` / `total_paid` null when
         // the bundle spans more than one currency (only `totals_by_currency` is
         // filled), and the decoder folds null to 0 — so a mixed bundle would claim a
@@ -82,6 +105,8 @@ struct BundleDetailSnapshot {
             statusIconName: statusPresentation.icon,
             createdAtText: formattedDate(bundle.createdAt),
             expenseCount: bundle.summary?.expensesCount ?? bundle.expenses?.count ?? 0,
+            currencyCode: currencyCode,
+            payCurrencyCode: payCurrencyCode,
             plannedAmountText: combinableSummary.map {
                 MoneyCodec.currencyString(
                     fromMinorUnits: $0.totalPlannedAmount,
@@ -91,11 +116,16 @@ struct BundleDetailSnapshot {
             paidAmountText: resolvedPaidAmountText(obligations: obligations, fallbackCurrencyCode: currencyCode),
             statusSteps: statusSteps(for: bundle.status),
             suggestedPayAmount: suggestedPayAmount,
-            yourShareText: suggestedPayAmount.map {
-                MoneyCodec.currencyString(
-                    fromMinorUnits: $0,
-                    code: currencyCode
-                )
+            // Stated in the currency the payer's own open rows name, not in the
+            // bundle-wide display fallback — those differ exactly when the bundle
+            // is mixed, which is the case that used to print a cross-currency sum.
+            yourShareText: suggestedPay.flatMap { pay in
+                (pay.currencyCode ?? payCurrencyCode).map {
+                    MoneyCodec.currencyString(
+                        fromMinorUnits: pay.amount,
+                        code: $0
+                    )
+                }
             },
             nextStep: nextState.nextStep,
             statusFootnote: nextState.statusFootnote
@@ -116,17 +146,31 @@ struct BundleDetailSnapshot {
         }
     }
 
-    /// The one currency the bundle's figures are expressed in.
+    /// The one currency the bundle's figures are expressed in, or nil when the
+    /// payload does not name exactly one.
     ///
     /// `summary` carries the per-currency breakdown but no top-level
     /// `currency_code` (GET bundle only puts the code inside `totals_by_currency`),
     /// so `summary.currencyCode` is nil against the live backend and the old
     /// `?? "UZS"` labelled every USD bundle in soʻm. The expenses — and, once the
     /// bundle is finalized, its obligations — do carry the real code.
+    ///
+    /// Returning nil rather than "UZS" is the whole point of the optional. Two
+    /// cases reach it and neither is a bundle in soʻm:
+    ///
+    /// - **More than one currency.** A mixed bundle is a first-class shape:
+    ///   FinalizeExpenseBundleAction.php:167-192 nets each expense into
+    ///   `$netByCurrency[$currency_code]` and creates one obligation set per code.
+    ///   There is no single answer to give, and picking one at random is worse than
+    ///   admitting that.
+    /// - **No rows at all** — an empty draft. Nothing has stated a currency yet.
+    ///
+    /// The caller decides what to do with nil: `?? "UZS"` is fine for a *label*, and
+    /// wrong for anything the server will act on.
     private static func resolvedCurrencyCode(
         bundle: ExpenseBundle,
         obligations: [ObligationSnapshot]
-    ) -> String {
+    ) -> String? {
         if let summaryCode = bundle.summary?.currencyCode {
             return summaryCode
         }
@@ -135,13 +179,19 @@ struct BundleDetailSnapshot {
         if expenseCurrencies.count == 1, let code = expenseCurrencies.first {
             return code
         }
+        // An expense list that names two codes is authoritative about the bundle
+        // being mixed; falling through to the obligations could then pick up a
+        // single-currency slice of it and present that slice's code as the whole
+        // bundle's. Only an *unhelpful* expense list (empty, or codes missing from
+        // the payload) hands the question on.
+        guard expenseCurrencies.count <= 1 else { return nil }
 
         let obligationCurrencies: Set<String> = Set(obligations.compactMap { $0.currencyCode })
         if obligationCurrencies.count == 1, let code = obligationCurrencies.first {
             return code
         }
 
-        return "UZS"
+        return nil
     }
 
     /// Money actually paid on THIS bundle, or nil when the ledger the client can
@@ -202,9 +252,12 @@ struct BundleDetailSnapshot {
     }
 
     private static func formattedDate(_ isoString: String?) -> String {
-        guard let isoString else { return "—" }
-        let formatter = ISO8601DateFormatter()
-        guard let date = formatter.date(from: isoString) else { return "—" }
+        // A bare ISO8601DateFormatter has no `.withFractionalSeconds`, so any
+        // timestamp carrying microseconds parsed as nil and the bundle claimed it
+        // had no creation date at all. DateParser walks the fractional, plain,
+        // date-only and epoch shapes in one place — every other surface already
+        // goes through it.
+        guard let date = DateParser.parse(isoString) else { return "—" }
         return AppDateFormat.date(date)
     }
 
@@ -235,27 +288,40 @@ struct BundleDetailSnapshot {
         }
     }
 
-    private static func resolveSuggestedPayAmount(
+    /// The payer's outstanding share, together with the currency it is stated in.
+    ///
+    /// Returns nil when that cannot be said as ONE figure. Minor units are only
+    /// addable within a single currency, and a bundle genuinely can hold a
+    /// 100.00 USD row beside a 50 000 UZS one — `FinalizeExpenseBundleAction`
+    /// (wepay :167-192) buckets by code for exactly that reason. Summing across
+    /// codes produced a number that is not money in any currency, and then printed
+    /// it under a single one; the sibling `plannedAmountText` already refuses the
+    /// mixed case, and this is the same refusal for the payer's own share.
+    private static func resolveSuggestedPay(
         obligations: [ObligationSnapshot],
         currentUserId: Int?
-    ) -> Int? {
+    ) -> (amount: Int, currencyCode: String?)? {
         guard let currentUserId else { return nil }
 
-        let remaining = obligations.reduce(0) { partial, obligation in
-            guard obligation.fromUserId == currentUserId || obligation.debtorId == currentUserId else {
-                return partial
-            }
-            // A settled or closed row owes nothing. The bundle-obligations endpoint
-            // sends neither `remaining_amount` nor `amount_paid`, so without this
-            // guard the fallback below re-asks for the FULL amount of an obligation
-            // the server has already marked paid — and keeps the Pay step alive on a
-            // bundle whose obligations are all settled.
-            guard obligation.status == .open else { return partial }
+        // A settled or closed row owes nothing. The bundle-obligations endpoint
+        // sends neither `remaining_amount` nor `amount_paid`, so without this
+        // guard the fallback below re-asks for the FULL amount of an obligation
+        // the server has already marked paid — and keeps the Pay step alive on a
+        // bundle whose obligations are all settled.
+        let mine = obligations.filter { obligation in
+            (obligation.fromUserId == currentUserId || obligation.debtorId == currentUserId)
+                && obligation.status == .open
+        }
+
+        let codes = Set(mine.compactMap { MoneyCodec.normalizedCurrencyCode($0.currencyCode) })
+        guard codes.count <= 1 else { return nil }
+
+        let remaining = mine.reduce(0) { partial, obligation in
             let outstanding = obligation.remainingAmount ?? max(obligation.amount - (obligation.amountPaid ?? 0), 0)
             return partial + max(outstanding, 0)
         }
 
-        return remaining > 0 ? remaining : nil
+        return remaining > 0 ? (remaining, codes.first) : nil
     }
 
     private static func resolveNextState(

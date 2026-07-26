@@ -186,6 +186,36 @@ class AuthViewModel: ObservableObject {
         myIDPassData = Self.normalizedPassDataInput(from: rawValue)
     }
 
+    /// Step 5 writes `display_name`, which the server caps at 100 — see
+    /// `clampedDisplayName(_:)`. Nothing stopped the field at that length, and the
+    /// refusal is a bare Laravel validation 422: an `errors` map and NO `code`, so the
+    /// resolver has nothing to localize off and the person is told only that the
+    /// profile did not save, in front of a name they will retype identically. Capping
+    /// the input takes that 422 off the table instead of explaining it after the fact.
+    func setFullName(from rawValue: String) {
+        errorMessage = nil
+        fullName = Self.clampedDisplayName(rawValue)
+    }
+
+    /// The server's ceiling on `display_name`: `['nullable', 'string', 'max:100']` in
+    /// wepay dev `app/Http/Controllers/Api/User/UpdateUserNameController.php:27`, and
+    /// the column agrees — `$table->string('display_name', 100)` in
+    /// `database/migrations/2026_07_26_1000_auth_security_hardening.php:15`.
+    ///
+    /// Both count UTF-8 code points (Laravel's `max` on a string is `mb_strlen`;
+    /// `varchar(100)` is 100 characters of utf8mb4), so the budget is unicode scalars
+    /// rather than Swift `Character`s — "👨‍👩‍👧" is one Character but eight scalars, and a
+    /// `prefix(100)` on characters would still be refused. Whole characters are dropped
+    /// so a flag or a ZWJ sequence can never truncate into a fragment.
+    nonisolated static func clampedDisplayName(_ rawValue: String) -> String {
+        let maximumScalars = 100
+        var clamped = rawValue
+        while clamped.unicodeScalars.count > maximumScalars, !clamped.isEmpty {
+            clamped.removeLast()
+        }
+        return clamped
+    }
+
     func setMyIDSDKError(_ message: String, code: Int? = nil, reason: String = "unknown") {
         let diagnosticProperties = myIDSDKDiagnosticProperties(reason: reason, code: code)
         if code == 2 || message.lowercased().contains("pasport") {
@@ -712,6 +742,9 @@ class AuthViewModel: ObservableObject {
     /// one instruction that is wrong for two.
     private func applyMyIDCompletionFailure(_ error: Error) {
         let failureCode = AuthServerErrorCode(error: error)
+        let rawFailureCode = Self.serverErrorCode(from: error)
+        let isSpentVerification = failureCode == .codeAlreadyUsed
+            || rawFailureCode == Self.verificationAlreadyCompletedCode
 
         if let terminalFailure = MyIDTerminalFailure(code: failureCode) {
             // The identity behind this phone, or this passport, belongs to somebody
@@ -720,12 +753,23 @@ class AuthViewModel: ObservableObject {
             clearCurrentMyIDSession()
             myIDTerminalFailure = terminalFailure
             errorMessage = terminalFailure.messageKey.localized
-        } else if failureCode == .codeAlreadyUsed {
-            // The SDK code was already exchanged: only a brand-new session can mint a
-            // usable one, and starting a session needs a phone confirmation token that
-            // this run has already spent — so the honest restart point is the SMS step.
+        } else if isSpentVerification {
+            // Two spellings of one dead end, and the same move out of both: the SDK code
+            // was already exchanged, or the verification row itself is no longer PENDING.
+            // Only a brand-new session can mint a usable code, and starting a session
+            // needs a phone confirmation token that this run has already spent — so the
+            // honest restart point is the SMS step.
+            //
+            // Dropping the session is the load-bearing half. Step 4's error CTA
+            // relaunches the SAME `myIDSDKSession` while one is still held
+            // (`AuthVerifyOTPView.handlePrimaryAction`), and every relaunch posts a fresh
+            // SDK code to the same spent `verificationId` — which earns the identical
+            // 409 forever. With the session cleared, the retry path leads to a fresh
+            // `POST /auth/myid/session` instead, which is the only thing that recovers.
             clearCurrentMyIDSession()
-            errorMessage = "auth_myid_code_already_used".localized
+            errorMessage = failureCode == .codeAlreadyUsed
+                ? "auth_myid_code_already_used".localized
+                : "auth_myid_verification_expired".localized
             go(to: needsPhoneReconfirmation ? 1 : 3)
         } else {
             errorMessage = ErrorMessageResolver.readableMessage(for: error)
@@ -733,8 +777,35 @@ class AuthViewModel: ObservableObject {
 
         Analytics.track(
             "auth_myid_complete_failed",
-            properties: ["failure_code": failureCode?.rawValue ?? "unmapped"]
+            // The raw code keeps codes without an `AuthServerErrorCode` case out of the
+            // "unmapped" bucket, which is where this one hid.
+            properties: ["failure_code": failureCode?.rawValue ?? rawFailureCode ?? "unmapped"]
         )
+    }
+
+    /// `identity.verification.already_completed` — thrown 409 by wepay dev
+    /// `app/Domain/Identity/Actions/CompleteMyIdVerificationAction.php:36-40`, and again
+    /// under the row lock at :103-107, whenever the `UserIdentityVerification` row is no
+    /// longer PENDING.
+    ///
+    /// It means the same thing to the user as `identity.verification.code_already_used`
+    /// (:196, :340) — this verification is spent — but `AuthServerErrorCode` has no case
+    /// for it, so it fell through to the generic branch and left the session standing.
+    /// `ErrorMessageResolver` already localizes it (`auth_myid_verification_expired`);
+    /// what was missing was the *behaviour*, which is what this constant restores.
+    private static let verificationAlreadyCompletedCode = "identity.verification.already_completed"
+
+    /// The server's machine code, straight off the typed payload — for codes this build
+    /// has to act on before `AuthServerErrorCode` grows a case for them. Never parses a
+    /// rendered sentence: `errorDescription` is a localized string with no code in it.
+    private static func serverErrorCode(from error: Error) -> String? {
+        guard let apiError = error as? APIError,
+              case .serverError(let payload) = apiError,
+              let code = payload.code?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !code.isEmpty else {
+            return nil
+        }
+        return code
     }
 
     /// The retry path out of a spent confirmation token: the details the user already

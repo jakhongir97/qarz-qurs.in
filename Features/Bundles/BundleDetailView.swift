@@ -34,6 +34,14 @@ struct BundleDetailView: View {
         )
     }
 
+    /// The currency the pay sheet may be told about — nil for a mixed or empty
+    /// bundle. Flattened through `flatMap` rather than optional-chained so the
+    /// "no snapshot" and "snapshot names no single code" cases collapse to the one
+    /// thing the pay flow understands: send nothing.
+    private var payCurrencyCode: String? {
+        snapshot.flatMap { $0.payCurrencyCode }
+    }
+
     init(groupId: Int, bundleId: Int) {
         self.groupId = groupId
         self.bundleId = bundleId
@@ -101,8 +109,23 @@ struct BundleDetailView: View {
                 defaultAmount: snapshot?.suggestedPayAmount,
                 defaultMode: .target,
                 fixedTarget: PayTarget(sourceType: .expenseBundle, sourceId: bundleId),
-                defaultPayCurrencyCode: viewModel.selectedBundle?.summary?.currencyCode,
-                defaultSourceCurrencyCode: viewModel.selectedBundle?.summary?.currencyCode
+                // The bundle response has no `summary.currency_code`
+                // (ShowExpenseBundleAction.php:99-104), so reading it there always
+                // sent nil and let the server resolve the payment to UZS and
+                // FX-convert it — a $400 bundle booked as $0.01. The snapshot
+                // resolves the real code from the expense/obligation rows instead.
+                // Mirrors DebtDetailView.swift:87-88.
+                //
+                // `payCurrencyCode`, NOT `currencyCode`: the latter carries a
+                // `?? "UZS"` display fallback, and a bundle that spans two
+                // currencies — a shape FinalizeExpenseBundleAction.php:167-192
+                // supports outright, netting per `currency_code` — has no single
+                // code to name. Sending nil there lets the server derive the
+                // currency from the obligation being paid; sending a guessed "UZS"
+                // would make it FX-convert against a code nobody chose, which is
+                // the exact bug this parameter was added to close.
+                defaultPayCurrencyCode: payCurrencyCode,
+                defaultSourceCurrencyCode: payCurrencyCode
             )
         }
         .sheet(isPresented: $showAddItems, onDismiss: reloadBundleDataAfterSheet) {

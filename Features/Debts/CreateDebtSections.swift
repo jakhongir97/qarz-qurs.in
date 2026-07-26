@@ -81,6 +81,20 @@ struct CreateDebtFormSection: View {
                         derivedAmount(perMemberText, alignment: .leading)
                     }
                 }
+
+                // The total does not divide into identical legal shares, so the
+                // debt has to be recorded as a custom split — the EQUAL wire
+                // shape carries one `per_member_amount` for everybody
+                // (`CreateDebtRequest.php:60-74`). Saying it here is the whole
+                // point: the form used to reshape the request silently and the
+                // finished debt then reported a split type nobody picked.
+                if let remainderNotice = draft.equalSplitRemainderNotice {
+                    Text(remainderNotice)
+                        .font(.footnote)
+                        .foregroundStyle(palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
 
             CreateDebtLenderPickerButton(
@@ -159,6 +173,7 @@ struct CreateDebtFormSection: View {
         // The card grows and shrinks as rows resolve; it should not jump.
         .animation(reduceMotion ? nil : AppMotion.standard, value: draft.splitType)
         .animation(reduceMotion ? nil : AppMotion.standard, value: draft.perMemberAmountPreviewText)
+        .animation(reduceMotion ? nil : AppMotion.standard, value: draft.equalSplitRemainderNotice)
         .animation(reduceMotion ? nil : AppMotion.standard, value: draft.selectedMemberIds)
         .animation(reduceMotion ? nil : AppMotion.standard, value: draft.mode)
     }

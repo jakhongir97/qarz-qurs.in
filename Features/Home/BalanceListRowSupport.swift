@@ -1,4 +1,6 @@
 import Foundation
+// `ObligationOverduePresentation` carries a `Color`; the row presentation stores one.
+import SwiftUI
 
 enum BalanceListRowCardState: Equatable {
     case draft
@@ -54,6 +56,14 @@ struct BalanceListRowPresentation: Equatable {
     let cardState: BalanceListRowCardState
     let accentRole: BalanceListRowAccentRole
     let createdAtLabel: String?
+    /// "Due: 12 Aug 2026", or nil when this item has no agreed date. The raw
+    /// `due_date` string is never rendered: "2026-08-12" reads as machine output in
+    /// all three languages.
+    let dueDateLabel: String?
+    /// How late this item is, in the same words and the same pill the debt, expense
+    /// and pay-picker screens already use. Nil unless there is real lateness to
+    /// report — see `overduePresentation(for:cardState:)`.
+    let overdue: ObligationOverduePresentation?
     let canPayNow: Bool
     let footer: BalanceListRowFooter?
 
@@ -105,6 +115,8 @@ enum BalanceListRowSupport {
             cardState: cardState,
             accentRole: accentRole,
             createdAtLabel: DateParser.shortDateLabel(from: item.createdAt),
+            dueDateLabel: dueDateLabel(for: item),
+            overdue: overduePresentation(for: item, cardState: cardState),
             canPayNow: canPayNow,
             footer: footer(
                 type: type,
@@ -224,6 +236,52 @@ enum BalanceListRowSupport {
         case .closed:
             return item.status?.title ?? "obligation_status_closed".localized
         }
+    }
+
+    /// The agreed date, in the reader's locale.
+    ///
+    /// `/me/balances` selects `due_date` per source type (wepay
+    /// ListCurrentUserBalanceItemsAction.php:141-146,203) and the item also restates
+    /// it inside its `overdue` block, so `MeBalanceItem.dueDate` is populated on both
+    /// paths. Same formatting as the debt detail screen
+    /// (`DebtDetailSnapshot.make`), so a date does not read two ways on two screens.
+    /// An unparseable string is dropped rather than shown raw.
+    private static func dueDateLabel(for item: MeBalanceItem) -> String? {
+        guard let date = DateParser.parse(item.dueDate) else { return nil }
+        return String(format: "due_date_value".localized, AppDateFormat.date(date))
+    }
+
+    /// Lateness worth acting on, or nil.
+    ///
+    /// This list exists to answer "which of these should I settle first?", and the
+    /// `overdue` bucket the backend already ships on every row
+    /// (`OverdueBucket::fromDueDate`, ListCurrentUserBalanceItemsAction.php:204) is
+    /// the only thing that can answer it. It was decoded and read by nothing.
+    ///
+    /// Two narrowings, both borrowed from the surfaces that render this bucket
+    /// already:
+    ///
+    /// - Informational buckets are dropped, exactly as `PayFlowOverdueLine` drops
+    ///   them. Stamping "Not overdue" on every row buries the one item that is three
+    ///   months late under wallpaper; `dueDateLabel`, which the row renders on its
+    ///   own line, already says everything an on-time item has to say.
+    /// - A settled or closed row says nothing: the status pill already reports that,
+    ///   and "Overdue" on a paid item is simply false. Nothing upstream enforces
+    ///   this. `OverdueBucket::fromDueDate` only emits the self-suppressing `settled`
+    ///   bucket when it is *told* the row is settled (OverdueBucket.php:21-24), and
+    ///   this endpoint never passes that flag — it just restricts the feed to OPEN
+    ///   obligations (ListCurrentUserBalanceItemsAction.php:83) and computes the
+    ///   bucket from the date alone (:204). So the guard is what keeps a row whose
+    ///   status moved on ahead of its bucket — a cached page, a locally derived
+    ///   item — from wearing a lateness pill it has already paid off.
+    private static func overduePresentation(
+        for item: MeBalanceItem,
+        cardState: BalanceListRowCardState
+    ) -> ObligationOverduePresentation? {
+        guard cardState == .open || cardState == .draft else { return nil }
+        guard let presentation = ObligationOverduePresentation.make(from: item.overdue),
+              presentation.severity != .informational else { return nil }
+        return presentation
     }
 
     private static func participantTags(for item: MeBalanceItem) -> [BalanceListRowPersonTag] {

@@ -515,10 +515,22 @@ enum PairTimelineStatusCopy {
 /// FAILED_RETRYABLE). Real cash leaves the lender's hands with no in-app
 /// recovery for either side, which is exactly why the timeline has to say so.
 enum PairBorrowHandoverClock {
-    /// Mirrors `config/borrow_requests.php` → `cash_handover_timeout_hours`
-    /// (env `BORROW_REQUEST_CASH_HANDOVER_TIMEOUT_HOURS`, default 24). It is a
-    /// server env var and not a payload field, so this constant is the single
-    /// place to change if the deployment's window changes.
+    /// An ASSUMPTION, and unavoidably so.
+    ///
+    /// The real window is `config/borrow_requests.php:6` →
+    /// `cash_handover_timeout_hours`, an env var
+    /// (`BORROW_REQUEST_CASH_HANDOVER_TIMEOUT_HOURS`) defaulting to 24. No payload
+    /// carries it: `routes/console.php:12-16` reads the config straight into
+    /// `ExpireStaleCashHandoversAction` and nothing on the disbursement or borrow
+    /// request echoes the number back. So 24 is the client's best guess at what
+    /// the deployment is configured for, and this constant is the single place to
+    /// change if that ever diverges.
+    ///
+    /// What it is counting down to is not cosmetic: at the cutoff
+    /// `ExpireStaleCashHandoversAction.php:70-79` flips BOTH the disbursement and
+    /// the borrow request to DISPUTED, and no obligation is ever written — the
+    /// lender's cash is gone with no debt recorded, and neither side can restart
+    /// the disbursement.
     static let timeoutHours = 24
 
     static func deadline(from handedOverAt: Date?) -> Date? {
@@ -527,9 +539,10 @@ enum PairBorrowHandoverClock {
     }
 
     /// The exact wall-clock deadline, for the rows where the handover moment is
-    /// known. `latest_disbursement` does carry `handed_over_at` on the wire but
-    /// the client model does not decode it yet, so today the only trustworthy
-    /// source is a handover this device performed in this session.
+    /// known. That moment is `latest_disbursement.handed_over_at`
+    /// (`BuildBorrowRequestDataAction.php:78`), so both parties date the same
+    /// deadline; a handover this device performed in this session is only the
+    /// fallback. See `PairBorrowRequestCard.resolvedHandoverMoment`.
     ///
     /// The borrower is the one who has to act, so they are addressed directly;
     /// the lender is told who they are waiting on.
@@ -553,9 +566,15 @@ enum PairBorrowHandoverClock {
     }
 }
 
-/// Who a timeline row came from, relative to the reader. Expense and debt
-/// history rows carry no author on the wire, so they stay an unattributed
-/// shared record rather than being mislabelled as somebody's message.
+/// Who a timeline row came from, relative to the reader.
+///
+/// Every ledger row the pair history builds does name its author — expense
+/// rows at `GetPairHistoryAction.php:126`, debt rows at `:161`, borrow rows
+/// through `BuildBorrowRequestDataAction`, cash rows through `payer_id` — the
+/// client simply never decoded `creator_id`, so all of them fell through to
+/// `.shared` and the whole timeline read as authorless. Consolidation rows
+/// really do have no `creator_id` (they carry `requester_id`/`reviewer_id`
+/// instead, `:216-217`) and stay a shared record rather than be guessed at.
 private enum PairHistorySender {
     case you
     case partner(String)
@@ -674,6 +693,25 @@ private struct PairHistoryItemCard: View {
                         .foregroundStyle(palette.textSecondary)
                 }
 
+                // Legal-evidence mode is a deployment decision, not a user
+                // choice: with `obligations.legalization.pair_required` on, the
+                // pair create endpoints force `legalization_requested` to true
+                // whatever the client sends (CreatePairDebtController.php:90,
+                // CreatePairExpenseController.php:81), and the creator — who in
+                // the default THEY_OWE_ME direction never sees an acceptance
+                // screen — was told nothing at all. Nothing else can tell them:
+                // the flag lives in server config only (config/obligations.php
+                // :23-26) and is absent from /me and /enums, so the flag on the
+                // row the server wrote back is the client's only evidence.
+                // It stays a statement and never becomes a control, because the
+                // same flag validates the request field as
+                // `['sometimes','accepted']` — posting `false` earns a 422.
+                if item.legalizationRequested == true {
+                    Label("pair_legalization_notice".localized, systemImage: "checkmark.seal")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(palette.textSecondary)
+                }
+
                 if item.cashPaymentRequest != nil, !cashActions.isEmpty {
                     // Confirming cash is the app's trust-critical action; it
                     // gets the same >=44pt capsule pair here as in Activity.
@@ -700,11 +738,15 @@ private struct PairHistoryItemCard: View {
             Spacer(minLength: AppSpacing.xSmall)
 
             VStack(alignment: .trailing, spacing: AppSpacing.xSmall) {
-                if let amount = item.amount {
+                // `displayAmount`, not `amount`: a consolidation row prices
+                // itself in `target_amount*` and sends no `amount` at all, so
+                // the row that replaces every other debt in the thread used to
+                // show no money whatsoever.
+                if let amount = item.displayAmount {
                     // An attributed card is bubble-width, so the sum yields a
                     // little rather than starving the title column. The digits
                     // roll when a refresh changes the balance.
-                    Text(amountSignPrefix + MoneyCodec.currencyString(fromMinorUnits: amount, code: item.currencyCode ?? "UZS"))
+                    Text(amountSignPrefix + MoneyCodec.currencyString(fromMinorUnits: amount, code: item.displayCurrencyCode ?? "UZS"))
                         .font(.system(.footnote, design: .rounded, weight: .bold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
@@ -747,8 +789,10 @@ private struct PairHistoryItemCard: View {
     }
 
     /// A borrow request is the borrower's ask and a cash request is opened by
-    /// the payer, so those rows have a real author. Expense/debt/consolidation
-    /// rows do not, and stay full-width shared records instead of guessing.
+    /// the payer, so those rows are attributed through their own participants.
+    /// Everything else falls back to `creator_id`, which expense and debt rows
+    /// have carried all along. Consolidation rows have no creator on the wire
+    /// and stay full-width shared records instead of guessing.
     private var sender: PairHistorySender {
         guard let currentUserId else { return .shared }
 
@@ -766,6 +810,12 @@ private struct PairHistoryItemCard: View {
         if let cash = item.cashPaymentRequest {
             guard let payerId = cash.payerId else { return .shared }
             return payerId == currentUserId ? .you : .partner(counterpartyDisplayName)
+        }
+
+        if let creatorId = item.creatorId {
+            // A pair has exactly two members, so "not me" is the partner and
+            // the thread title is their name — no directory lookup needed.
+            return creatorId == currentUserId ? .you : .partner(counterpartyDisplayName)
         }
 
         return .shared
@@ -796,8 +846,57 @@ private struct PairHistoryItemCard: View {
         }
     }
 
+    /// Who owes whom on this row, from the reader's side.
+    ///
+    /// Debt rows are the case that mattered and had nothing: the history action
+    /// states the answer twice — `direction`, already computed for the asking
+    /// user (`GetPairHistoryAction.php:165`), and the absolute
+    /// `creditor_id`/`debtor_id` pair (`:162`, `:164`) — and the client decoded
+    /// neither, so the single most important fact in a debt chat was missing
+    /// from every debt card. `direction` leads because it is viewer-relative by
+    /// construction; the ids answer when it is absent (consolidation rows,
+    /// `:218-219`, carry ids only).
+    private enum PairHistoryDirection: Equatable {
+        case youOwe
+        case owedToYou
+    }
+
+    private var viewerDirection: PairHistoryDirection? {
+        guard let currentUserId else { return nil }
+
+        // A REPAY_EXACT debt runs in BOTH directions across its life: participants
+        // pay the recipient (the collect phase, which is the only thing `direction`
+        // describes), and then the recipient must return the exact amounts.
+        // `DebtDirectionEnum`'s own docblock says so, and
+        // `AllocateObligationPaymentCoreAction` creates the reverse claim once the
+        // collect leg settles. Rendering either leg as a flat "who owes whom" is
+        // therefore true for half the debt's life and backwards for the other half,
+        // so this row states nothing rather than something that silently reverses.
+        // `mode` is only sent on debt rows, so other row types are unaffected.
+        if item.mode == .repayExact { return nil }
+
+        // Mirrors `DebtDirectionEnum` (wepay app/Domain/Debts/Enums):
+        // THEY_OWE_ME = the reader is the creditor, I_OWE_THEM = the debtor.
+        switch item.direction {
+        case "they_owe_me":
+            return .owedToYou
+        case "i_owe_them":
+            return .youOwe
+        default:
+            break
+        }
+
+        if let debtorId = item.debtorId, debtorId == currentUserId {
+            return .youOwe
+        }
+        if let creditorId = item.creditorId, creditorId == currentUserId {
+            return .owedToYou
+        }
+        return nil
+    }
+
     // Direction relative to the current user, for the item types whose payload
-    // carries participants. Expense/debt history entries omit that data today.
+    // carries participants. Expense history entries omit that data today.
     private var directionText: String? {
         guard let currentUserId else { return nil }
 
@@ -823,18 +922,33 @@ private struct PairHistoryItemCard: View {
             if cash.receiverId == currentUserId {
                 return "cash_direction_you_receive".localized
             }
+            return nil
         }
 
-        return nil
+        guard let viewerDirection else { return nil }
+
+        // A consolidation replaces several debts with one combined obligation,
+        // so it gets the wording written for that; a debt names the person who
+        // is on the other side of it.
+        if item.normalizedType == "obligation_consolidation" {
+            return viewerDirection == .youOwe
+                ? "consolidation_direction_you_owe".localized
+                : "consolidation_direction_owed_to_you".localized
+        }
+
+        let key = viewerDirection == .youOwe
+            ? "pair_direction_you_repay_person"
+            : "pair_direction_person_repays_you"
+        return String(format: key.localized, counterpartyDisplayName)
     }
 
     /// The signed, currency-formatted sum for the copy-amount shortcut; nil on
     /// the type-less rows that carry no amount.
     private var copyableAmount: String? {
-        guard let amount = item.amount else { return nil }
+        guard let amount = item.displayAmount else { return nil }
         return amountSignPrefix + MoneyCodec.currencyString(
             fromMinorUnits: amount,
-            code: item.currencyCode ?? "UZS"
+            code: item.displayCurrencyCode ?? "UZS"
         )
     }
 
@@ -977,9 +1091,9 @@ private struct PairBorrowRequestsSection: View {
 private struct PairBorrowRequestCard: View {
     let request: BorrowRequest
     let currentUserId: Int?
-    /// When this device handed the cash over, if it was this device that did —
-    /// the only handover timestamp the client has today. Nil elsewhere, which
-    /// downgrades the deadline to the duration-only warning.
+    /// When this device handed the cash over, if it was this device that did.
+    /// Only a fallback now that `latest_disbursement.handed_over_at` is decoded —
+    /// see `resolvedHandoverMoment`.
     var handedOverAt: Date? = nil
     let performAction: (PairBorrowRequestAction, BorrowRequest) -> Void
     @Environment(\.colorScheme) private var colorScheme
@@ -1167,6 +1281,21 @@ private struct PairBorrowRequestCard: View {
         PairTimelineStatusCopy.disbursement(request.latestDisbursement?.status)
     }
 
+    /// When the cash was handed over, and therefore when the 24h receipt window
+    /// started.
+    ///
+    /// `latest_disbursement.handed_over_at` comes from the server
+    /// (`BuildBorrowRequestDataAction.php:78`) and so is the same instant on both
+    /// devices — which is the whole point: the BORROWER is the only party who can
+    /// confirm receipt and stop `ExpireStaleCashHandoversAction` from flipping
+    /// both the disbursement and the request to DISPUTED, yet before this the
+    /// borrower's device had no handover timestamp at all and could only be shown
+    /// the duration-only wording. The session-local `handedOverAt` stays as a
+    /// fallback for the lender's own device on a payload that predates the key.
+    private var resolvedHandoverMoment: Date? {
+        DateParser.parse(request.latestDisbursement?.handedOverAt) ?? handedOverAt
+    }
+
     /// What the handover clock has to say about this request, and whether it is
     /// still running (a warning) or already over (a statement of loss).
     private var handoverNotice: (text: String, isTerminal: Bool)? {
@@ -1185,7 +1314,7 @@ private struct PairBorrowRequestCard: View {
 
         let isBorrower = canActAsBorrower
         let text = PairBorrowHandoverClock.deadlineText(
-            handedOverAt: handedOverAt,
+            handedOverAt: resolvedHandoverMoment,
             isBorrower: isBorrower
         ) ?? PairBorrowHandoverClock.windowText(isBorrower: isBorrower)
         return (text, false)

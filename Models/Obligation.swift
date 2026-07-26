@@ -84,8 +84,22 @@ struct Debt: Codable, Identifiable, Hashable {
     let currencyCode: String?
     let mode: DebtMode
     let splitType: SplitType?
-    let perMemberAmount: String?
-    let targetAmount: String?
+    // `per_member_amount` and `target_amount` are deliberately absent.
+    //
+    // Neither is a debt response key. `per_member_amount` exists only on the
+    // CREATE request (`CreateDebtRequest.php:68,85` — and it is `prohibited`
+    // outside an equal split), and `target_amount` belongs to the unrelated
+    // obligation-consolidation proposal
+    // (`FormatObligationConsolidationProposalAction.php:33-34`). The three live
+    // debt endpoints — `ShowDebtAction.php:90-120`,
+    // `ListGroupDebtsAction.php:45-66`, `ListPairDebtsAction.php:40-75` — send
+    // `finalized_amount` and, on Show only, `participants[].planned_amount`.
+    //
+    // While they were declared here they were also the only amount fallbacks the
+    // chat and detail screens had, so a draft debt (whose `finalized_amount` is
+    // null until `CreateDebtCoreAction.php:66` finalizes it) decoded nil, fell
+    // through both, and rendered as "0 so'm". The planned total is now summed
+    // from the participants instead — see `DebtDetailSnapshot.plannedTotalMinor`.
     let status: DebtStatus
     let finalizedAmount: String?
     let finalizedAt: String?
@@ -112,8 +126,6 @@ struct Debt: Codable, Identifiable, Hashable {
         case debtorId = "debtor_id"
         case currencyCode = "currency_code"
         case splitType = "split_type"
-        case perMemberAmount = "per_member_amount"
-        case targetAmount = "target_amount"
         case finalizedAmount = "finalized_amount"
         case finalizedAt = "finalized_at"
         case settledAt = "settled_at"
@@ -146,8 +158,6 @@ struct Debt: Codable, Identifiable, Hashable {
         currencyCode = MoneyCodec.normalizedCurrencyCode(try container.decodeIfPresent(String.self, forKey: .currencyCode))
         mode = try container.decodeIfPresent(DebtMode.self, forKey: .mode) ?? .collectOnly
         splitType = try container.decodeIfPresent(SplitType.self, forKey: .splitType)
-        perMemberAmount = try container.decodeIfPresent(String.self, forKey: .perMemberAmount)
-        targetAmount = try container.decodeIfPresent(String.self, forKey: .targetAmount)
         status = try container.decodeIfPresent(DebtStatus.self, forKey: .status) ?? .draft
         finalizedAmount = try container.decodeIfPresent(String.self, forKey: .finalizedAmount)
         finalizedAt = try container.decodeIfPresent(String.self, forKey: .finalizedAt)
@@ -175,8 +185,6 @@ struct Debt: Codable, Identifiable, Hashable {
         try container.encodeIfPresent(currencyCode, forKey: .currencyCode)
         try container.encode(mode, forKey: .mode)
         try container.encodeIfPresent(splitType, forKey: .splitType)
-        try container.encodeIfPresent(perMemberAmount, forKey: .perMemberAmount)
-        try container.encodeIfPresent(targetAmount, forKey: .targetAmount)
         try container.encode(status, forKey: .status)
         try container.encodeIfPresent(finalizedAmount, forKey: .finalizedAmount)
         try container.encodeIfPresent(finalizedAt, forKey: .finalizedAt)
@@ -244,7 +252,25 @@ struct ObligationSnapshot: Codable, Identifiable, Hashable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        id = try container.decode(Int.self, forKey: .id)
+        // Two wire shapes carry an obligation row. GET expense/debt show keys it
+        // `id` (app/Domain/Expenses/Actions/Core/ShowExpenseCoreAction.php:96),
+        // while the rows the obligation materializer returns — the ones the group
+        // finalize response embeds — key it `obligation_id`
+        // (app/Domain/Obligations/Actions/CreateObligationsFromExpenseAction.php:260).
+        // Without the alias the materializer's rows fail to decode as a group and
+        // the whole list silently degrades to empty, which looks correct only for
+        // as long as that list happens to be empty.
+        let aliasContainer = try? decoder.container(keyedBy: ObligationSnapshotAliasKeys.self)
+        if let directId = try container.decodeIfPresent(Int.self, forKey: .id) {
+            id = directId
+        } else if let aliasContainer,
+                  let aliasId = try aliasContainer.decodeIfPresent(Int.self, forKey: .obligationId) {
+            id = aliasId
+        } else {
+            // Neither key is present: rethrow the original `id` failure rather
+            // than inventing an id that would collide across rows.
+            id = try container.decode(Int.self, forKey: .id)
+        }
         creditorId = try container.decodeIfPresent(Int.self, forKey: .creditorId)
         debtorId = try container.decodeIfPresent(Int.self, forKey: .debtorId)
         fromUserId = try container.decodeIfPresent(Int.self, forKey: .fromUserId)
@@ -257,6 +283,17 @@ struct ObligationSnapshot: Codable, Identifiable, Hashable {
         settledAt = try container.decodeIfPresent(String.self, forKey: .settledAt)
         createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
     }
+}
+
+/// Read-only wire aliases for `ObligationSnapshot`.
+///
+/// They cannot live in `ObligationSnapshot.CodingKeys`: that enum also drives the
+/// synthesized `encode(to:)`, and a case with no matching stored property makes
+/// the Encodable synthesis fail outright ("CodingKey case does not match any
+/// stored properties"). Keeping the aliases in their own key space leaves the
+/// encoded shape — the one `Debt`/`Expense` write back out — byte-identical.
+private enum ObligationSnapshotAliasKeys: String, CodingKey {
+    case obligationId = "obligation_id"
 }
 
 enum ParticipantStatus: Int, Codable {
@@ -654,17 +691,57 @@ struct BorrowRequest: Codable, Identifiable, Hashable {
     }
 }
 
+/// `latest_disbursement`, exactly as `BuildBorrowRequestDataAction.php:69-82`
+/// builds it: `{id, method, status, provider, provider_reference, failure_reason,
+/// started_at, handed_over_at, completed_at, failed_at}` — every timestamp an
+/// `toIso8601String()`. It is the ONLY place the disbursement is serialized.
+///
+/// This used to decode `created_at`/`updated_at`, which that payload has never
+/// contained, and declared nothing else — so the model read two keys that are
+/// always absent and dropped all eight that are present. The casualty was
+/// `handed_over_at`: without it the 24h cash-receipt deadline could only be dated
+/// on the device that performed the handover, i.e. the LENDER's, while the
+/// borrower — the only party who can stop the timeout — was shown a
+/// duration-only warning with no clock. See `PairBorrowHandoverClock`.
 struct BorrowRequestDisbursement: Codable, Identifiable, Hashable {
     let id: Int
     let method: Int?
     let status: Int?
-    let createdAt: String?
-    let updatedAt: String?
+    let provider: String?
+    let providerReference: String?
+    /// Server prose. `ExpireStaleCashHandoversAction.php:72` writes the timeout
+    /// sentence here in English, so it is diagnostic only and must not be shown
+    /// to a ru/uz reader as-is (contract §1).
+    let failureReason: String?
+    let startedAt: String?
+    /// When the lender declared the cash handed over. The 24h receipt window runs
+    /// from here.
+    let handedOverAt: String?
+    let completedAt: String?
+    let failedAt: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, method, status
-        case createdAt = "created_at"
-        case updatedAt = "updated_at"
+        case id, method, status, provider
+        case providerReference = "provider_reference"
+        case failureReason = "failure_reason"
+        case startedAt = "started_at"
+        case handedOverAt = "handed_over_at"
+        case completedAt = "completed_at"
+        case failedAt = "failed_at"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(Int.self, forKey: .id)
+        method = try container.decodeIfPresent(Int.self, forKey: .method)
+        status = try container.decodeIfPresent(Int.self, forKey: .status)
+        provider = try container.decodeIfPresent(String.self, forKey: .provider)
+        providerReference = try container.decodeIfPresent(String.self, forKey: .providerReference)
+        failureReason = try container.decodeIfPresent(String.self, forKey: .failureReason)
+        startedAt = try container.decodeIfPresent(String.self, forKey: .startedAt)
+        handedOverAt = try container.decodeIfPresent(String.self, forKey: .handedOverAt)
+        completedAt = try container.decodeIfPresent(String.self, forKey: .completedAt)
+        failedAt = try container.decodeIfPresent(String.self, forKey: .failedAt)
     }
 }
 

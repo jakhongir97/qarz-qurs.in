@@ -3,7 +3,19 @@ import SwiftUI
 private struct GroupDetailChatPresentationModifier: ViewModifier {
     let groupId: Int
     let scopeContext: ScopeContext
+    /// Candidates for the expense-participant and debt-lender pickers below — NOT the
+    /// raw membership list. `GET /groups/{group}/members` includes LEFT and REMOVED
+    /// rows, and both pickers narrow only on "is not me", so a departed member was
+    /// still offered as someone to split a bill with or to owe money to. Callers pass
+    /// an already-narrowed list (see `GroupDetailChatView.selectableMembers`).
     let members: [GroupMember]
+    /// The group's balance currency — `ShowGroupAction.php:31,35`, surfaced by
+    /// `ShowGroupController.php:34-36` as `current_user_obligations.currency_code`.
+    /// The group Pay sheet opens with no prefilled amount, but it still has to
+    /// open on the currency this group's balances are stated in: `PayFlowView`
+    /// otherwise defaults to "UZS" (`PayFlowView.swift:216`) and now sends that
+    /// as `pay_currency_code`. Nil until the snapshot lands.
+    let defaultPayCurrencyCode: String?
     let debtsViewModel: DebtsViewModel
     let expensesViewModel: ExpensesViewModel
     let bundlesViewModel: BundlesViewModel
@@ -51,7 +63,10 @@ private struct GroupDetailChatPresentationModifier: ViewModifier {
                 }
             }
             .sheet(isPresented: $showPaySheet, onDismiss: scheduleRefresh) {
-                PayFlowView(scope: scopeContext)
+                PayFlowView(
+                    scope: scopeContext,
+                    defaultPayCurrencyCode: defaultPayCurrencyCode
+                )
             }
             .sheet(isPresented: $showCreateExpenseSheet, onDismiss: handleCreateExpenseDismiss) {
                 CreateExpenseView(
@@ -133,10 +148,13 @@ private struct GroupChatDetailDestination: View {
 }
 
 extension View {
+    /// `members` are picker candidates only: LEFT/REMOVED rows must already be
+    /// filtered out by the caller (see `GroupDetailChatPresentationModifier.members`).
     func groupChatPresentations(
         groupId: Int,
         scopeContext: ScopeContext,
         members: [GroupMember],
+        defaultPayCurrencyCode: String?,
         debtsViewModel: DebtsViewModel,
         expensesViewModel: ExpensesViewModel,
         bundlesViewModel: BundlesViewModel,
@@ -158,6 +176,7 @@ extension View {
                 groupId: groupId,
                 scopeContext: scopeContext,
                 members: members,
+                defaultPayCurrencyCode: defaultPayCurrencyCode,
                 debtsViewModel: debtsViewModel,
                 expensesViewModel: expensesViewModel,
                 bundlesViewModel: bundlesViewModel,

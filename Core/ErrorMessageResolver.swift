@@ -8,8 +8,8 @@ enum ErrorMessageResolver {
     }
 
     static func readableMessage(for error: Error) -> String {
-        if let transport = transportMessage(for: error) {
-            return transport
+        if let transportKey = transportKey(for: error) {
+            return transportKey.localized
         }
         if let apiError = error as? APIError {
             switch apiError {
@@ -55,23 +55,55 @@ enum ErrorMessageResolver {
         return key.localized
     }
 
+    /// The one sentence this build actually has for THIS failure, or `nil` when the
+    /// only thing it could say is the generic fallback.
+    ///
+    /// `readableMessage(for:)` is right for a screen whose whole answer is "it
+    /// failed". A screen that owns a *better* line for its own action — "Couldn't
+    /// send that invite" beats "Something went wrong" — asks through here instead:
+    /// a mapped code still wins (a 409 `contact.user_already_registered` names the
+    /// real reason), and an unmapped one leaves the screen free to say the more
+    /// useful thing rather than being overwritten by the generic sentence.
+    ///
+    /// Same §1 rule as everywhere else: this switches on `code` only, never on the
+    /// server's English `message`.
+    static func specificMessage(for error: Error) -> String? {
+        if let transportKey = transportKey(for: error) {
+            return transportKey.localized
+        }
+        guard let apiError = error as? APIError,
+              case .serverError(let payload) = apiError,
+              let code = payload.code?.trimmingCharacters(in: .whitespacesAndNewlines),
+              let key = localizationKey(forServerCode: code) else {
+            return nil
+        }
+        return key.localized
+    }
+
     /// Transport failures arrive as raw `URLError`s, whose `localizedDescription`
     /// is Foundation prose in the DEVICE language — wrong for an app with its own
     /// language switcher, and it never names "offline" as a designed state.
-    private static func transportMessage(for error: Error) -> String? {
+    ///
+    /// Returns the localization KEY rather than a finished sentence so
+    /// `specificMessage(for:)` can tell "we have real copy for this" apart from
+    /// "we only have the generic line" — which a resolved string cannot express.
+    private static func transportKey(for error: Error) -> String? {
         guard let urlError = error as? URLError else { return nil }
         switch urlError.code {
         case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed, .internationalRoamingOff:
-            return "error_offline".localized
+            return "error_offline"
         case .timedOut:
-            return "error_timed_out".localized
+            return "error_timed_out"
         case .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .secureConnectionFailed:
-            return "error_server_unreachable".localized
+            return "error_server_unreachable"
         case .cancelled:
             // Callers decide whether a cancelled request is worth surfacing.
             return nil
         default:
-            return fallbackMessage
+            // No sentence of its own. `readableMessage(for:)` used to answer
+            // `fallbackMessage` here and return early; falling through reaches the
+            // same fallback at the bottom, so the resolved copy is unchanged.
+            return nil
         }
     }
 

@@ -49,6 +49,14 @@ private struct PayFlowLifecycleModifier: ViewModifier {
             }
             .onChange(of: form.payCurrencySelection) { newValue in
                 onInvalidateReviewState()
+                // A caller-forced default is not a user choice. `applyInitialSelections`
+                // seeds `payCurrencySelection` from `defaultPayCurrencyCode` on appear,
+                // and that seed arrives here indistinguishable from a picker tap — so
+                // persisting it would silently rewrite the currency the user actually
+                // chose, just because they opened a sheet from a pair whose balances
+                // are denominated elsewhere. Only a move AWAY from the forced value is
+                // a real preference.
+                guard newValue != MoneyCodec.normalizedCurrencyCode(defaultPayCurrencyCode) else { return }
                 preferredPayCurrencyCode = newValue
             }
             .onChange(of: form.sourceCurrencySelection) { _ in

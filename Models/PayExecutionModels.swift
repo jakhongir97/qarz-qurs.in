@@ -125,9 +125,25 @@ struct PayExecutionResult: Codable, Hashable {
     let status: String?
     let message: String?
     let ledgerStatus: PayLedgerStatus?
+    /// Every `*Amount`/`totalAllocated`/`amountLeft` figure here is in the
+    /// **source** currency — the currency the obligations are denominated in —
+    /// because that is the amount `ExecutePayAction` hands the core action
+    /// (wepay app/Domain/Payments/Actions/ExecutePayAction.php:78-93). The
+    /// `*PayAmount` twins are the same figures converted into the pay currency
+    /// (same file:114-125). Reading one with the other's currency is the whole
+    /// class of bug this pair exists to prevent.
     let requestedAmount: Int?
     let totalAllocated: Int?
     let amountLeft: Int?
+    let requestedPayAmount: Int?
+    let totalAllocatedPayAmount: Int?
+    let amountLeftPayAmount: Int?
+    let sourceCurrencyCode: String?
+    let payCurrencyCode: String?
+    /// `null` whenever source and pay currency are the same — the server only
+    /// quotes a rate when it actually converted
+    /// (wepay app/Domain/Payments/Actions/Core/PreparePayAmountAction.php:107-109).
+    let fxRate: String?
     let allocations: [PayAllocation]?
     let executed: [PaymentExecution]?
     let cashPaymentRequests: [CashPaymentRequest]?
@@ -139,6 +155,12 @@ struct PayExecutionResult: Codable, Hashable {
         case requestedAmount = "requested_amount"
         case totalAllocated = "total_allocated"
         case amountLeft = "amount_left"
+        case requestedPayAmount = "requested_pay_amount"
+        case totalAllocatedPayAmount = "total_allocated_pay_amount"
+        case amountLeftPayAmount = "amount_left_pay_amount"
+        case sourceCurrencyCode = "source_currency_code"
+        case payCurrencyCode = "pay_currency_code"
+        case fxRate = "fx_rate"
     }
 
     init(
@@ -149,6 +171,12 @@ struct PayExecutionResult: Codable, Hashable {
         requestedAmount: Int?,
         totalAllocated: Int?,
         amountLeft: Int?,
+        requestedPayAmount: Int?,
+        totalAllocatedPayAmount: Int?,
+        amountLeftPayAmount: Int?,
+        sourceCurrencyCode: String?,
+        payCurrencyCode: String?,
+        fxRate: String?,
         allocations: [PayAllocation]?,
         executed: [PaymentExecution]?,
         cashPaymentRequests: [CashPaymentRequest]?
@@ -160,6 +188,12 @@ struct PayExecutionResult: Codable, Hashable {
         self.requestedAmount = requestedAmount
         self.totalAllocated = totalAllocated
         self.amountLeft = amountLeft
+        self.requestedPayAmount = requestedPayAmount
+        self.totalAllocatedPayAmount = totalAllocatedPayAmount
+        self.amountLeftPayAmount = amountLeftPayAmount
+        self.sourceCurrencyCode = MoneyCodec.normalizedCurrencyCode(sourceCurrencyCode)
+        self.payCurrencyCode = MoneyCodec.normalizedCurrencyCode(payCurrencyCode)
+        self.fxRate = fxRate
         self.allocations = allocations
         self.executed = executed
         self.cashPaymentRequests = cashPaymentRequests
@@ -176,6 +210,19 @@ struct PayExecutionResult: Codable, Hashable {
         requestedAmount = try container.decodeMinorUnitsIfPresent(forKey: .requestedAmount)
         totalAllocated = try container.decodeMinorUnitsIfPresent(forKey: .totalAllocated)
         amountLeft = try container.decodeMinorUnitsIfPresent(forKey: .amountLeft)
+        requestedPayAmount = try container.decodeMinorUnitsIfPresent(forKey: .requestedPayAmount)
+        totalAllocatedPayAmount = try container.decodeMinorUnitsIfPresent(forKey: .totalAllocatedPayAmount)
+        amountLeftPayAmount = try container.decodeMinorUnitsIfPresent(forKey: .amountLeftPayAmount)
+        sourceCurrencyCode = MoneyCodec.normalizedCurrencyCode(
+            try container.decodeIfPresent(String.self, forKey: .sourceCurrencyCode)
+        )
+        payCurrencyCode = MoneyCodec.normalizedCurrencyCode(
+            try container.decodeIfPresent(String.self, forKey: .payCurrencyCode)
+        )
+        // A rate is a high-precision decimal string on the wire, but the pair
+        // history has carried it as a bare number too, so it decodes flexibly
+        // and is never parsed into a Double.
+        fxRate = try container.decodeFlexibleStringIfPresent(forKey: .fxRate)
         allocations = try container.decodeIfPresent([PayAllocation].self, forKey: .allocations)
         executed = try container.decodeIfPresent([PaymentExecution].self, forKey: .executed)
         cashPaymentRequests = try container.decodeIfPresent([CashPaymentRequest].self, forKey: .cashPaymentRequests)
@@ -190,6 +237,12 @@ struct PayExecutionResult: Codable, Hashable {
             requestedAmount: requestedAmount,
             totalAllocated: totalAllocated,
             amountLeft: amountLeft,
+            requestedPayAmount: requestedPayAmount,
+            totalAllocatedPayAmount: totalAllocatedPayAmount,
+            amountLeftPayAmount: amountLeftPayAmount,
+            sourceCurrencyCode: sourceCurrencyCode,
+            payCurrencyCode: payCurrencyCode,
+            fxRate: fxRate,
             allocations: allocations,
             executed: executed,
             cashPaymentRequests: requests
@@ -226,10 +279,23 @@ struct CashPaymentRequest: Codable, Identifiable, Hashable {
     /// payment). Non-zero means the cash changed hands but the ledger only took
     /// part of it, which the receiver has to be told.
     let shortfallAmount: Int?
+    /// The obligations' own currency, copied straight off the allocation row
+    /// when the request is opened (wepay
+    /// app/Domain/Payments/Actions/Core/ExecutePayCoreAction.php:302), and the
+    /// only currency this row's `amount` is ever denominated in.
+    ///
+    /// There is deliberately no tender/FX trio here. `tender_amount`,
+    /// `tender_currency_code` and `reviewed_fx_rate` were decoded for a schema
+    /// that does not exist: the live `cash_payment_requests` table has only
+    /// `amount`, `requested_amount`, `shortfall_amount` and `currency_code`
+    /// (wepay database/migrations/2026_05_02_000003_create_cash_payment_requests_tables.php
+    /// plus 2026_07_26_3000_add_cash_payment_request_reservation_columns.php),
+    /// and `CashPaymentRequestFormatter::format` emits no such keys
+    /// (wepay app/Domain/Payments/Support/CashPaymentRequestFormatter.php:21-45).
+    /// They came from the hand-authored `backend/` snapshot in this repo, which
+    /// is not the contract. Reading `tenderAmount ?? amount` meant the receipt's
+    /// headline figure was sourced from a field that is always nil.
     let currencyCode: String?
-    let tenderAmount: Int?
-    let tenderCurrencyCode: String?
-    let reviewedFxRate: String?
     /// Null even on a successful confirm when nothing could be applied, so it is
     /// never a success signal — `status` is the only one.
     let confirmedPaymentId: Int?
@@ -254,9 +320,6 @@ struct CashPaymentRequest: Codable, Identifiable, Hashable {
         case requestedAmount = "requested_amount"
         case shortfallAmount = "shortfall_amount"
         case currencyCode = "currency_code"
-        case tenderAmount = "tender_amount"
-        case tenderCurrencyCode = "tender_currency_code"
-        case reviewedFxRate = "reviewed_fx_rate"
         case confirmedPaymentId = "confirmed_payment_id"
         case failureReason = "failure_reason"
         case scopeType = "scope_type"
@@ -280,11 +343,6 @@ struct CashPaymentRequest: Codable, Identifiable, Hashable {
         requestedAmount = try container.decodeMinorUnitsIfPresent(forKey: .requestedAmount)
         shortfallAmount = try container.decodeMinorUnitsIfPresent(forKey: .shortfallAmount)
         currencyCode = MoneyCodec.normalizedCurrencyCode(try container.decodeIfPresent(String.self, forKey: .currencyCode))
-        tenderAmount = try container.decodeMinorUnitsIfPresent(forKey: .tenderAmount)
-        tenderCurrencyCode = MoneyCodec.normalizedCurrencyCode(
-            try container.decodeIfPresent(String.self, forKey: .tenderCurrencyCode)
-        )
-        reviewedFxRate = try container.decodeFlexibleStringIfPresent(forKey: .reviewedFxRate)
         confirmedPaymentId = try container.decodeIfPresent(Int.self, forKey: .confirmedPaymentId)
         failureReason = try container.decodeIfPresent(String.self, forKey: .failureReason)
         scopeType = try container.decodeIfPresent(PayScopeType.self, forKey: .scopeType)

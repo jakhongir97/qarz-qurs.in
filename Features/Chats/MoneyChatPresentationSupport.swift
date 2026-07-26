@@ -80,10 +80,14 @@ extension MoneyChatPresentationSupport {
         )
     }
 
+    /// `displayAmount` is optional: a debt whose payload states no total renders
+    /// an em-dash, matching the debt detail screen
+    /// (`DebtDetailSections.swift:224`). It must never render "0", which reads as
+    /// a real debt of nothing rather than as a figure this payload omits.
     static func debtPresentation(
         debt: Debt,
         currentUserId: Int?,
-        displayAmount: Int,
+        displayAmount: Int?,
         currencyCode: String?,
         detail: MoneyChatDetail?,
         meta: String?,
@@ -177,7 +181,7 @@ extension MoneyChatPresentationSupport {
         id: String,
         type: String,
         title: String,
-        amountMinorUnits: Int,
+        amountMinorUnits: Int?,
         currencyCode: String?,
         status: String?,
         canFinalize: Bool,
@@ -203,7 +207,13 @@ extension MoneyChatPresentationSupport {
             id: id,
             type: type,
             title: title,
-            amount: MoneyCodec.currencyString(fromMinorUnits: amountMinorUnits, code: currencyCode ?? "UZS"),
+            // The em-dash is the placeholder for a figure the payload does not
+            // carry — same convention as the debt detail screen and the balance
+            // hero. Formatting a substituted 0 here would state an amount the
+            // server never sent.
+            amount: amountMinorUnits.map {
+                MoneyCodec.currencyString(fromMinorUnits: $0, code: currencyCode ?? "UZS")
+            } ?? "—",
             status: status,
             canFinalize: canFinalize,
             finalizeTitle: finalizeTitle,

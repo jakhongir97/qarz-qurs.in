@@ -130,13 +130,19 @@ enum CashPaymentRequestActionSupport {
 }
 
 enum PayFlowComponentSupport {
+    /// A cash request is one receiver's share of the handover, and both the
+    /// figure and its currency come off the row itself: `amount` and
+    /// `currency_code` are the only money fields the formatter emits
+    /// (wepay app/Domain/Payments/Support/CashPaymentRequestFormatter.php:27-30).
+    /// This used to prefer a `tender_amount`/`tender_currency_code` pair that no
+    /// migration ever created, so the headline figure on a money receipt was
+    /// read from a permanently-nil field.
     static func cashRequestAmountText(
         _ request: CashPaymentRequest,
         fallbackCurrencyCode: String
     ) -> String? {
-        guard let amount = request.tenderAmount ?? request.amount else { return nil }
-        let currencyCode = MoneyCodec.normalizedCurrencyCode(request.tenderCurrencyCode)
-            ?? MoneyCodec.normalizedCurrencyCode(request.currencyCode)
+        guard let amount = request.amount else { return nil }
+        let currencyCode = MoneyCodec.normalizedCurrencyCode(request.currencyCode)
             ?? MoneyCodec.normalizedCurrencyCode(fallbackCurrencyCode)
             ?? "UZS"
         return MoneyCodec.currencyString(fromMinorUnits: amount, code: currencyCode)

@@ -169,9 +169,18 @@ class GroupsViewModel: ObservableObject {
             let response: GroupListResponse = try await apiClient.request(
                 .groups(page: page, perPage: perPage)
             )
+            // `PaginatorResponse::format` nests `has_more_pages` alongside `total`
+            // (wepay dev, PaginatorResponse.php:29-40), so the server's own "there is
+            // another page" answer is what stops the loop now, instead of the
+            // page-size guess that ran while every top-level reading decoded nil.
+            //
+            // `totalCount:` is deliberately NOT passed: `collectAllPages` prefers it
+            // and skips `resolveHasMore` entirely when it is set, which would leave
+            // `has_more_pages` unread all over again. The total is still available on
+            // `response.total` for anything that wants the count itself.
             return PaginationSupport.Page(
                 items: response.data,
-                totalCount: response.total
+                pagination: response.pagination
             )
         }
     }

@@ -52,6 +52,12 @@ struct DebtDetailView: View {
                 // The one action this screen exists for stays reachable without
                 // scrolling past facts, participants and obligations.
                 .safeAreaInset(edge: .bottom, spacing: 0) {
+                    // The bar stands down only for a document the reader can
+                    // actually act on — `DebtDetailSnapshot.resolveAcceptanceDocument`
+                    // has already dropped the one a draft serves, whose
+                    // Accept/Reject the server refuses (409 `debt.not_finalized`).
+                    // Before that gate a lender on a draft got neither the bar
+                    // nor a working card: a screen with no way forward at all.
                     if snapshot.acceptanceDocument == nil, let nextStep = snapshot.nextStep {
                         DebtDetailPrimaryActionBar(
                             nextStep: nextStep,
@@ -165,7 +171,10 @@ struct DebtDetailView: View {
         case .finalize:
             performDebtAction { await viewModel.finalizeDebt(debtId: debtId) }
         case .accept:
-            guard let documentHash = viewModel.selectedDebt?.acceptanceDocument?.contentHash else { return }
+            // Read from the snapshot, not the raw debt: the snapshot has already
+            // dropped a document served on a draft, whose decision the server
+            // refuses (409 `debt.not_finalized`).
+            guard let documentHash = snapshot?.acceptanceDocument?.contentHash else { return }
             performDebtAction {
                 await viewModel.decideDebtParticipant(
                     debtId: debtId,

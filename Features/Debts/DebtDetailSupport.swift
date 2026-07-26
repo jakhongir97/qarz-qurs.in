@@ -235,14 +235,12 @@ struct DebtDetailParticipantPresentation: Identifiable {
             ? participant.fullName ?? ""
             : "member".localized
 
-        if let plannedAmount = participant.plannedAmount {
-            plannedAmountText = MoneyCodec.currencyString(
-                fromMinorUnits: MoneyCodec.minorUnits(fromMajorString: plannedAmount) ?? 0,
-                code: currencyCode
-            )
-        } else {
-            plannedAmountText = nil
-        }
+        // A planned amount that will not parse is unknown, not zero: the old
+        // `?? 0` printed "0 soʻm" beside a real lender's name, which reads as a
+        // lender who owes nothing rather than as a figure we could not read.
+        plannedAmountText = participant.plannedAmount
+            .flatMap(MoneyCodec.minorUnits(fromMajorString:))
+            .map { MoneyCodec.currencyString(fromMinorUnits: $0, code: currencyCode) }
     }
 }
 
@@ -291,11 +289,20 @@ struct DebtDetailSnapshot {
     /// never a reversal of a live debt. See `resolveCanDeleteDraft`.
     let canDeleteDraft: Bool
     let informationalMessage: String?
+    /// The glyph that goes with `informationalMessage`. A checkmark is right for
+    /// "nothing left to pay" and wrong for "waiting to be sent" — the second is a
+    /// state the reader is being asked to sit in, not a success.
+    let informationalSymbol: String
 
     static func make(debt: Debt, currentUserId: Int?) -> DebtDetailSnapshot {
         let suggestedPayAmount = resolveSuggestedPayAmount(debt: debt, currentUserId: currentUserId)
         let currencyCode = resolvedCurrencyCode(for: debt)
         let direction = resolveDirection(debt: debt, currentUserId: currentUserId)
+        let informational = resolveInformationalNote(
+            debt: debt,
+            currentUserId: currentUserId,
+            suggestedPayAmount: suggestedPayAmount
+        )
 
         return DebtDetailSnapshot(
             title: debt.title,
@@ -332,14 +339,41 @@ struct DebtDetailSnapshot {
             // show the same locale-aware date the rest of the app uses.
             dueDate: DateParser.parse(debt.dueDate).map(AppDateFormat.date) ?? debt.dueDate,
             overdue: ObligationOverduePresentation.make(from: debt.overdue),
-            acceptanceDocument: debt.acceptanceDocument,
+            acceptanceDocument: resolveAcceptanceDocument(for: debt),
             suggestedPayAmount: suggestedPayAmount,
             canDeleteDraft: resolveCanDeleteDraft(debt: debt, currentUserId: currentUserId),
-            informationalMessage: resolveInformationalMessage(
-                status: debt.status,
-                suggestedPayAmount: suggestedPayAmount
-            )
+            informationalMessage: informational?.message,
+            informationalSymbol: informational?.systemImage ?? "checkmark.circle.fill"
         )
+    }
+
+    /// The acceptance document, but only where a decision on it can actually
+    /// succeed.
+    ///
+    /// `ShowDebtAction.php:54-59` builds the document from the actor's
+    /// *participant* status alone — PENDING — and `CreateDebtAction.php:138-144`
+    /// marks every participant PENDING while `CreateDebtCoreAction.php:65` is
+    /// still writing status DRAFT, so a draft debt serves a legally-framed
+    /// "I accept this obligation" card to every lender. Pressing it is refused by
+    /// `Core/DecideDebtParticipantAction.php:70-76` with 409
+    /// `debt.not_finalized`, for the whole draft lifetime, and `debt.created` is
+    /// broadcast to the group at draft time so push routes people straight into
+    /// it. The same action closes decisions on a settled or cancelled debt
+    /// (`:78-84`, 409 `debt.participant_decision_closed`).
+    ///
+    /// Gating here rather than at one call site covers every entry point that
+    /// builds a snapshot. REJECTED is deliberately *not* gated: the server still
+    /// accepts a decision there, so hiding the card would strand a participant
+    /// who can still act.
+    private static func resolveAcceptanceDocument(for debt: Debt) -> ObligationAcceptanceDocument? {
+        guard let document = debt.acceptanceDocument else { return nil }
+
+        switch debt.status {
+        case .draft, .settled, .cancelled:
+            return nil
+        case .active, .partiallyAccepted, .approvalPending, .rejected:
+            return document
+        }
     }
 
     /// `direction` already arrives viewer-relative, so it is authoritative when
@@ -359,15 +393,43 @@ struct DebtDetailSnapshot {
         return (isParticipant || owesAnObligation) ? .iOweThem : nil
     }
 
+    /// The headline figure, or `nil` when nothing on the wire carries one.
+    ///
+    /// The fallback used to be `debt.target_amount`, a key no live debt endpoint
+    /// emits: `ShowDebtAction.php:90-120`, `ListGroupDebtsAction.php:45-66` and
+    /// `ListPairDebtsAction.php:40-75` all send `finalized_amount` and nothing
+    /// else, and `finalized_amount` is null until finalize
+    /// (`CreateDebtCoreAction.php:66`). `target_amount` exists only on obligation
+    /// consolidation proposals, an unrelated resource. So every DRAFT debt opened
+    /// its detail screen with a title, a status pill and no amount at all.
+    ///
+    /// Show *does* send `participants[].planned_amount`
+    /// (`ShowDebtAction.php:112-118`, and the pair equivalent at
+    /// `ShowPairDebtController.php:98-102`), and their sum is exactly the debt's
+    /// planned total, so that is the honest fallback. It stays optional on
+    /// purpose: neither list endpoint sends participants, so a list-sourced debt
+    /// genuinely has no figure, and a fabricated "0" would read as a debt of
+    /// nothing rather than as an unknown.
     private static func resolveAmountText(for debt: Debt, currencyCode: String) -> String? {
-        let rawAmount = debt.finalizedAmount ?? debt.targetAmount
-        guard let rawAmount else { return nil }
-
-        if let amountMinor = MoneyCodec.minorUnits(fromMajorString: rawAmount) {
-            return MoneyCodec.currencyString(fromMinorUnits: amountMinor, code: currencyCode)
+        if let finalizedAmount = debt.finalizedAmount {
+            if let amountMinor = MoneyCodec.minorUnits(fromMajorString: finalizedAmount) {
+                return MoneyCodec.currencyString(fromMinorUnits: amountMinor, code: currencyCode)
+            }
+            return "\(finalizedAmount) \(currencyCode)"
         }
 
-        return "\(rawAmount) \(currencyCode)"
+        guard let plannedTotal = plannedTotalMinor(for: debt) else { return nil }
+        return MoneyCodec.currencyString(fromMinorUnits: plannedTotal, code: currencyCode)
+    }
+
+    /// Sum of the participants' `planned_amount` in storage minor units, or `nil`
+    /// when the payload carries no participant with a readable amount — never
+    /// `0`, which renders as a real debt of nothing.
+    static func plannedTotalMinor(for debt: Debt) -> Int? {
+        let shares = (debt.participants ?? [])
+            .compactMap { $0.plannedAmount.flatMap(MoneyCodec.minorUnits(fromMajorString:)) }
+        guard !shares.isEmpty else { return nil }
+        return shares.reduce(0, +)
     }
 
     private static func resolvedCurrencyCode(for debt: Debt) -> String {
@@ -391,7 +453,10 @@ struct DebtDetailSnapshot {
             )
 
         case .active, .partiallyAccepted:
-            if debt.acceptanceDocument != nil {
+            // Through the same gate the card uses, so the pinned bar and the
+            // scrolled card can never disagree about whether there is a
+            // document to act on.
+            if resolveAcceptanceDocument(for: debt) != nil {
                 return DebtDetailNextStep(
                     subtitle: "debt_review_terms_desc".localized,
                     buttonTitle: "button_accept_terms".localized,
@@ -446,16 +511,45 @@ struct DebtDetailSnapshot {
         return (debt.obligations ?? []).isEmpty
     }
 
-    private static func resolveInformationalMessage(
-        status: DebtStatus,
+    /// The quiet line a screen with no action to offer still owes the reader.
+    struct InformationalNote: Equatable {
+        let message: String
+        let systemImage: String
+    }
+
+    private static func resolveInformationalNote(
+        debt: Debt,
+        currentUserId: Int?,
         suggestedPayAmount: Int?
-    ) -> String? {
-        if status == .active && suggestedPayAmount == nil {
-            return "no_open_obligations_debt".localized
+    ) -> InformationalNote? {
+        // A draft debt is a dead end for everyone but its creator: the lenders'
+        // Accept/Reject is refused with 409 `debt.not_finalized`
+        // (`Core/DecideDebtParticipantAction.php:70-76`), which is why the acceptance
+        // card is now gated off above, and `resolveNextStep` offers Finalize only
+        // to the creator. Without this line a lender opening a draft — often
+        // straight from the `debt.created` push, which fires at draft time — got
+        // a title, a status pill and nothing that said what to do or wait for.
+        // The creator needs no line: the pinned Finalize bar is the answer.
+        if debt.status == .draft {
+            guard debt.creatorId != currentUserId else { return nil }
+            return InformationalNote(
+                message: "meta_waiting_finalize".localized,
+                systemImage: "clock"
+            )
         }
 
-        if status == .settled || status == .cancelled || status == .rejected {
-            return "debt_inactive".localized
+        if debt.status == .active && suggestedPayAmount == nil {
+            return InformationalNote(
+                message: "no_open_obligations_debt".localized,
+                systemImage: "checkmark.circle.fill"
+            )
+        }
+
+        if debt.status == .settled || debt.status == .cancelled || debt.status == .rejected {
+            return InformationalNote(
+                message: "debt_inactive".localized,
+                systemImage: "checkmark.circle.fill"
+            )
         }
 
         return nil

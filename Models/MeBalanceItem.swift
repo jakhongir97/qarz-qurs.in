@@ -21,6 +21,23 @@ struct MeBalanceItem: Decodable, Hashable, Identifiable {
     let payCurrencyCode: String?
     let status: ObligationStatus?
     let createdAt: String?
+    /// The obligation's own due date, carried on every balance item — the list
+    /// query selects it per source type (wepay
+    /// app/Domain/Users/Actions/ListCurrentUserBalanceItemsAction.php:141-146,203).
+    let dueDate: String?
+    /// The same bucket block `Debt`, `Expense` and `ExpenseBundle` already
+    /// carry, emitted on every balance item as well
+    /// (`OverdueBucket::fromDueDate`, wepay
+    /// app/Domain/Users/Actions/ListCurrentUserBalanceItemsAction.php:204 and
+    /// app/Domain/Obligations/Support/OverdueBucket.php:22-56). It was shipped
+    /// on every row of this feed and read by nothing, so the one screen that
+    /// exists to answer "which of these should I settle first?" could not say
+    /// which of them was three months late.
+    ///
+    /// The block's English `label` is deliberately not modelled:
+    /// `ObligationOverduePresentation` maps the `bucket` token to app copy so
+    /// ru/uz readers never get "31-60 days overdue" in English.
+    let overdue: OverdueMetadata?
 
     enum CodingKeys: String, CodingKey {
         case obligationId = "obligation_id"
@@ -43,6 +60,8 @@ struct MeBalanceItem: Decodable, Hashable, Identifiable {
         case scopeIdRaw = "scope_id"
         case status
         case createdAt = "created_at"
+        case dueDate = "due_date"
+        case overdue
     }
 
     enum SourceKeys: String, CodingKey {
@@ -164,6 +183,20 @@ struct MeBalanceItem: Decodable, Hashable, Identifiable {
             ?? topPayCurrencyCode
         status = try container.decodeIfPresent(ObligationStatus.self, forKey: .status)
         createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
+        // Both stay non-throwing, like every other field on this item: a balance
+        // feed that fails to decode empties the pay-target picker outright, and
+        // a due date is never worth that.
+        let decodedDueDate = (try? container.decodeIfPresent(String.self, forKey: .dueDate)) ?? nil
+        // Distinct local names, never a rebind of the properties themselves:
+        // shadowing a stored property in its own initializer is how a write ends
+        // up going to a local constant instead of the model.
+        let decodedOverdue = (try? container.decodeIfPresent(OverdueMetadata.self, forKey: .overdue)) ?? nil
+        overdue = decodedOverdue
+        // The block restates the date it was computed from
+        // (`OverdueBucket::payload`, wepay
+        // app/Domain/Obligations/Support/OverdueBucket.php:69), so it is the more
+        // reliable of the two when the top-level column is absent.
+        dueDate = decodedDueDate ?? decodedOverdue?.dueDate
     }
 
     private static func decodeIntIfPresent<K: CodingKey>(

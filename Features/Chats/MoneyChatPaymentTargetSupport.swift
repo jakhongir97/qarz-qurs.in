@@ -88,11 +88,15 @@ extension MoneyChatPaymentSupport {
         return -net
     }
 
+    /// `totalAmount` is optional for the same reason `debtDisplayAmount` is: a
+    /// debt with no stated total offers no amount to prefill. The
+    /// `targetRemainingAmount` branch below is unaffected — the server's own pay
+    /// preview is authoritative and needs no client-side total at all.
     static func payableAmountForDebt(
         debt: Debt,
         currentUserId: Int?,
         targetOptions: [PayTargetOption],
-        totalAmount: Int,
+        totalAmount: Int?,
         allowNonParticipantFallback: Bool
     ) -> Int? {
         if let remaining = targetRemainingAmount(options: targetOptions, sourceType: .debt, sourceId: debt.id) {
@@ -113,7 +117,8 @@ extension MoneyChatPaymentSupport {
         // pay; offering it for COLLECT_ONLY buys a `payment.no_open_obligations` 409.
         // What direction fixes here is only WHO that party is.
         if debt.mode == .repayExact, debt.isCreditor(currentUserId) {
-            return totalAmount > 0 ? totalAmount : nil
+            guard let totalAmount, totalAmount > 0 else { return nil }
+            return totalAmount
         }
         return nil
     }

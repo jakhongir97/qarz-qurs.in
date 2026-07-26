@@ -3,7 +3,13 @@ import XCTest
 @testable import Qarz_Qurs
 
 final class CashPaymentRecoveryDecodingTests: XCTestCase {
-    func testDecodesPaginatedFormatterPayloadWithNumericScopesAndTenderEvidence() throws {
+    /// A cash request is stated in its OWN `amount`/`currency_code` and nothing else.
+    /// This used to assert the opposite — that the row rendered a `tender_amount` in a
+    /// `tender_currency_code` — but no such columns exist: they were invented in the
+    /// vendored `backend/` spec and were never migrated upstream. Reading them meant a
+    /// $9.00 request rendered as 10 800 000 so'm. The fixture keeps the dead keys to
+    /// prove the decoder now ignores them rather than choking.
+    func testDecodesPaginatedFormatterPayloadAndIgnoresUnknownTenderKeys() throws {
         let payload = try JSONDecoder().decode(
             FlexibleListPayload<CashPaymentRequest>.self,
             from: Data(
@@ -16,14 +22,13 @@ final class CashPaymentRecoveryDecodingTests: XCTestCase {
         XCTAssertEqual(request.scopeId, 77)
         XCTAssertEqual(request.status, .pending)
         XCTAssertEqual(request.amount, 900)
-        XCTAssertEqual(request.tenderAmount, 10_800_000)
-        XCTAssertEqual(request.tenderCurrencyCode, "UZS")
+        XCTAssertEqual(request.currencyCode, "USD")
         XCTAssertEqual(payload.pagination?.currentPage, 1)
         XCTAssertEqual(payload.pagination?.lastPage, 2)
         XCTAssertTrue(payload.pagination?.hasMorePages == true)
         XCTAssertEqual(
             PayFlowComponentSupport.cashRequestAmountText(request, fallbackCurrencyCode: "USD"),
-            MoneyCodec.currencyString(fromMinorUnits: 10_800_000, code: "UZS")
+            MoneyCodec.currencyString(fromMinorUnits: 900, code: "USD")
         )
     }
 
@@ -162,15 +167,17 @@ final class ActivityCashPaymentRecoveryTests: XCTestCase {
         // the app is ever told a request exists.
         await viewModel.adoptCashPaymentRequests([
             try Self.request(#"{"id":41,"scope_type":2,"scope_id":7,"payer_id":10,"receiver_id":20,"amount":"12.50","currency_code":"USD","status":1}"#),
-            try Self.request(#"{"id":42,"scope_type":1,"scope_id":77,"payer_id":30,"receiver_id":20,"amount":"9.00","currency_code":"USD","tender_amount":"108000.00","tender_currency_code":"UZS","status":1}"#)
+            try Self.request(#"{"id":42,"scope_type":1,"scope_id":77,"payer_id":30,"receiver_id":20,"amount":"9.00","currency_code":"USD","status":1}"#)
         ])
         await viewModel.adoptCashPaymentRequests([
-            try Self.request(#"{"id":42,"scope_type":1,"scope_id":77,"payer_id":30,"receiver_id":20,"amount":"9.00","currency_code":"USD","tender_amount":"120000.00","tender_currency_code":"UZS","status":1}"#)
+            try Self.request(#"{"id":42,"scope_type":1,"scope_id":77,"payer_id":30,"receiver_id":20,"amount":"10.00","currency_code":"USD","status":1}"#)
         ])
 
         XCTAssertEqual(viewModel.pendingCashPaymentRequests.map(\.id), [41, 42])
         XCTAssertEqual(viewModel.pendingCashPaymentRequests[1].scopeType, .group)
-        XCTAssertEqual(viewModel.pendingCashPaymentRequests[1].tenderAmount, 12_000_000)
+        // The re-adopted row REPLACES the first: 9.00 -> 10.00. This used to be proved
+        // by watching `tender_amount` move, which is a field the backend never sends.
+        XCTAssertEqual(viewModel.pendingCashPaymentRequests[1].amount, 1000)
 
         // User 20 is the RECEIVER of 41, so cancel is not theirs to take.
         let refused = await viewModel.performCashPaymentRequestAction(

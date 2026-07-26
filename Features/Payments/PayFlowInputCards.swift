@@ -35,6 +35,39 @@ struct PayFlowChannelHint: View {
     }
 }
 
+/// How late one payable item is, in the same words and the same pill the debt
+/// and expense screens already use (`ObligationOverduePresentation` /
+/// `AppStatusPill`), so lateness never reads two ways on two screens.
+///
+/// Only real lateness is stated. `current` and `unpaid_no_due_date` are
+/// informational buckets, and stamping "Current" on every row of the picker
+/// would bury the one signal worth acting on — the item that is three months
+/// late — under wallpaper. The payer is already here to settle something;
+/// being told an item is on time changes nothing they can choose differently.
+///
+/// The day count is carried by the accessibility label rather than the pill:
+/// the picker rows are one line of money each, and a capsule that wraps to
+/// "31-60 days overdue · 45 days" pushes the amount off the row.
+struct PayFlowOverdueLine: View {
+    let metadata: OverdueMetadata?
+
+    var body: some View {
+        if let presentation = ObligationOverduePresentation.make(from: metadata),
+           presentation.severity != .informational {
+            AppStatusPill(
+                presentation.title,
+                systemImage: presentation.systemImage,
+                tint: presentation.tint
+            )
+            // A long localized band ("Просрочено больше трёх месяцев") truncates
+            // rather than char-stacking when the amount claims the row.
+            .lineLimit(1)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(presentation.accessibilityText)
+        }
+    }
+}
+
 /// Quick-pay opens the sheet with the obligation pre-chosen; the payer still
 /// deserves to see who and what they are about to pay before typing a number.
 struct PayFlowFixedTargetContextCard: View {
@@ -82,6 +115,11 @@ struct PayFlowFixedTargetContextCard: View {
                     .foregroundStyle(palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+
+            // The one fact about this obligation the payer cannot get anywhere
+            // else in the sheet, and the reason quick-pay was opened at all.
+            PayFlowOverdueLine(metadata: option.overdue)
+                .padding(.top, AppSpacing.xSmall)
         }
     }
 
@@ -635,6 +673,10 @@ private struct PayFlowTargetOptionButton: View {
                     .foregroundStyle(palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+
+            // "Which of these should I settle first?" is the only question this
+            // list exists to answer, and the amounts alone cannot answer it.
+            PayFlowOverdueLine(metadata: option.overdue)
         }
     }
 

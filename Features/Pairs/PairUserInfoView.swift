@@ -1,30 +1,24 @@
 import SwiftUI
 
+/// The counterparty card of a 1:1 thread.
+///
+/// It used to sweep the whole user directory through `GET /users` and pick the
+/// partner out of the result. That endpoint now validates
+/// `'search' => ['required', 'string', 'min:3', …]`
+/// (wepay app/Http/Controllers/Api/User/UsersListController.php:28-32) — an
+/// unfiltered call is a 422, by design, because the directory must not be
+/// enumerable. There is nothing to look up anyway: `ShowPairAction.php:77-86`
+/// already embeds both members as `users: [{id, full_name}]`, which is the
+/// whole of what the server will tell one member about the other. Phone and
+/// account status are not part of that payload and are not fetchable from a
+/// pair, so the card states the relationship instead of pretending to be a
+/// contact record.
 struct PairUserInfoView: View {
     let pair: Pair?
     let currentUserId: Int?
     let displayCurrencyCode: String?
-    @StateObject private var usersViewModel = UsersViewModel()
-
-    private var otherUserId: Int? {
-        if let id = pair?.other?.id {
-            return id
-        }
-
-        if let currentUserId,
-           let users = pair?.users,
-           let other = users.first(where: { $0.id != currentUserId }) {
-            return other.id
-        }
-
-        return pair?.userMinId ?? pair?.userMaxId
-    }
 
     private var otherUserName: String {
-        if let resolved = resolvedUserName {
-            return resolved
-        }
-
         if let name = pair?.other?.fullName?.trimmingCharacters(in: .whitespacesAndNewlines),
            !name.isEmpty {
             return name
@@ -43,29 +37,6 @@ struct PairUserInfoView: View {
         // The screen title falls back to a plain word for a person, never the
         // internal "Direct User" entity label.
         return "user_default_name".localized
-    }
-
-    private var resolvedUser: User? {
-        guard let otherUserId else { return nil }
-        return usersViewModel.users.first(where: { $0.id == otherUserId })
-    }
-
-    private var resolvedUserName: String? {
-        guard let resolvedUser else { return nil }
-        let value = resolvedUser.fullName.trimmingCharacters(in: .whitespacesAndNewlines)
-        return value.isEmpty ? nil : value
-    }
-
-    private var phoneText: String {
-        guard let value = resolvedUser?.phone?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !value.isEmpty else {
-            return "no_phone".localized
-        }
-        return value
-    }
-
-    private var statusText: String {
-        resolvedUser?.status?.title ?? "unknown".localized
     }
 
     private var owesMinor: Int {
@@ -185,27 +156,11 @@ struct PairUserInfoView: View {
                         tone: netTone
                     )
 
-                    VStack(spacing: AppSpacing.small) {
-                        if usersViewModel.isLoading, resolvedUser == nil {
-                            ProgressView()
-                                .tint(.primary)
-                                .frame(maxWidth: .infinity)
-                        } else {
-                            // "Role" is an account-level backend attribute with
-                            // no meaning inside a two-person chat; only facts
-                            // about the person stay on the card.
-                            PairInfoDetailRow(title: "label_phone".localized, value: phoneText)
-                            PairInfoDetailRow(title: "label_status".localized, value: statusText)
-
-                            if let errorMessage = usersViewModel.errorMessage,
-                               resolvedUser == nil {
-                                AppErrorBanner(message: errorMessage)
-                            }
-                        }
-                    }
-                    .padding(AppSpacing.large)
-                    .frame(maxWidth: .infinity)
-                    .chatCardStyle(cornerRadius: AppRadius.medium)
+                    // The phone/status card that used to sit here was fed by the
+                    // directory sweep and is gone with it: a pair payload names
+                    // the partner and nothing else, so those rows could only
+                    // ever have shown "No phone" / "Unknown" — two dead rows
+                    // that read as a broken screen.
 
                     // Ordinary balances stay monochrome — red is reserved for
                     // genuine failures; direction is carried by the labels and
@@ -254,10 +209,6 @@ struct PairUserInfoView: View {
         // internal "Direct Profile" entity label never reaches the user.
         .navigationTitle(otherUserName)
         .navigationBarTitleDisplayMode(.inline)
-        .task {
-            guard otherUserId != nil else { return }
-            await usersViewModel.fetchUsers()
-        }
     }
 
     private func currencyMetricsSection(_ code: String) -> some View {
@@ -332,36 +283,6 @@ private struct PairInfoMetricRow: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
             }
-        }
-    }
-}
-
-private struct PairInfoDetailRow: View {
-    let title: String
-    let value: String
-
-    var body: some View {
-        HStack(spacing: AppSpacing.small) {
-            Text(title)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.secondary)
-                // The fixed label yields first so a long value keeps its room.
-                .lineLimit(1)
-                .layoutPriority(0)
-
-            Spacer(minLength: AppSpacing.small)
-
-            // The phone number (and status) can be long-pressed to copy via
-            // the native selection menu — no bespoke context menu needed. A
-            // long localized status shrinks rather than shoving the label out.
-            Text(value)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.primary)
-                .multilineTextAlignment(.trailing)
-                .lineLimit(2)
-                .minimumScaleFactor(0.8)
-                .layoutPriority(1)
-                .textSelection(.enabled)
         }
     }
 }

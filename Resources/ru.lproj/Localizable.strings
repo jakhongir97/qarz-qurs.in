@@ -1312,3 +1312,32 @@
 "currency_picker_results" = "Результаты";
 "currency_picker_no_results" = "Валюта по этому запросу не найдена.";
 "currency_picker_open_hint" = "Открывает список валют";
+
+/* Four states that had no key of their own and borrowed a neighbouring one, so
+   each said something adjacent to — but not — the truth. */
+/* AddMembersView, query below the search floor. The old text was the field's own
+   placeholder, which never mentions a minimum, so a two-letter query looked like
+   a search that found nobody. Keep the %d: the call site passes
+   AddMembersSearchViewModel.minimumQueryLength, which mirrors
+   UsersListController::MIN_SEARCH_LENGTH = 3. */
+"subtitle_search_min_characters" = "Введите не менее %d символов для поиска";
+/* ContactsView, a 200 from POST /invites/accept that linked nobody. The old text
+   called the code invalid; the code is fine, the feature is not built.
+   AcceptInviteAction validates only strlen >= 16, creates nothing and returns
+   inviter_id: null, and InviteContactAction throws its generated token away —
+   there is no contact_invites table for either side to write to. So the only
+   route that works today is the other person adding you from their contacts. */
+"invite_codes_not_available_yet" = "Коды-приглашения пока не работают — попросите друга добавить вас из своих контактов.";
+/* Pair chat, on an item the server stamped legalization_requested. The old
+   "Условия обязательства" is a section heading elsewhere and reads as a link to
+   something tappable; this is a statement about the record, and stays one,
+   because the request field validates as ['sometimes','accepted'] — there is no
+   off. */
+"pair_legalization_notice" = "Записано с юридическим подтверждением";
+/* New Debt, when an Equal split cannot be recorded as one. The old line was the
+   submit-time *error* about a total that will not divide evenly, which read as a
+   refusal on a form that is about to succeed. The EQUAL wire shape carries a
+   single per_member_amount and prohibits participants.*.planned_amount
+   (CreateDebtRequest.php:66-74), so unequal shares can only travel as CUSTOM.
+   «Свои доли» is this app's name for that split (split_custom). */
+"equal_split_recorded_as_custom" = "Доли отличаются на единицу, поэтому запись сохранится с делением «Свои доли».";

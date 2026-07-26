@@ -144,17 +144,37 @@ struct CreateDebtAmountHero: View {
                     isAmount: true
                 )
             )
-            // Six- and seven-digit soʻm sums are unreadable ungrouped; group
-            // them while typing, exactly as the pay flow does.
+            // One shared pass, the same one the expense hero runs: the currency's
+            // fraction rule first, then the domain ceiling, then grouping. It was
+            // grouping only, so the `.decimalPad` — which offers a separator on
+            // every locale — let "100 000.50" soʻm be typed into the field that
+            // seeds the whole split. That total then divided into tiyin shares
+            // and came back `422 amount.sub_unit_not_allowed`
+            // (`app/Domain/Shared/Support/Money.php:154-171`). The money parser
+            // strips spaces, so the grouped value still round-trips on submit.
             .onChange(of: text) { newValue in
-                guard isEditable else { return }
-                let grouped = PayFlowAmountFormatting.grouped(newValue)
-                if grouped != newValue {
-                    text = grouped
+                let normalized = MoneyInput.normalizedForDisplay(
+                    newValue,
+                    currencyCode: currencyCode
+                )
+                if normalized != newValue {
+                    text = normalized
+                }
+            }
+            // Deliberately NOT gated on `isEditable`: the currency picker lives
+            // under More Options and can move while the form sits in custom
+            // split, where this field is read-only. Without this pass the cents
+            // typed under USD survive the switch to UZS and are what the next
+            // equal split divides. `normalizedForDisplay` is idempotent, so
+            // re-running it over unchanged text costs nothing.
+            .onChange(of: currencyCode) { newCode in
+                let normalized = MoneyInput.normalizedForDisplay(text, currencyCode: newCode)
+                if normalized != text {
+                    text = normalized
                 }
             }
             .onAppear {
-                text = PayFlowAmountFormatting.grouped(text)
+                text = MoneyInput.normalizedForDisplay(text, currencyCode: currencyCode)
             }
         }
     }

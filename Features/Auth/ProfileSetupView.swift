@@ -41,9 +41,18 @@ struct ProfileSetupView: View {
                         // single line: a vertical (multiline) field turns Return
                         // into a newline, making the Done key — and its
                         // dismiss-on-submit — a no-op.
+                        // Routed through the view model's setter rather than bound
+                        // straight at `fullName`, so the server's 100-scalar ceiling on
+                        // `display_name` is enforced as the person types. A binding
+                        // that writes the raw value lets them fill a field that the
+                        // save can only refuse — with a codeless 422 that reads as
+                        // "profile didn't save" and names no reason.
                         TextField(
                             "",
-                            text: $viewModel.fullName,
+                            text: Binding(
+                                get: { viewModel.fullName },
+                                set: { viewModel.setFullName(from: $0) }
+                            ),
                             prompt: Text("enter_display_name".localized).foregroundColor(OnboardingColors.textSecondary)
                         )
                         .font(.title3.weight(.semibold))

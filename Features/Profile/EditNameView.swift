@@ -11,8 +11,32 @@ struct EditNameView: View {
     @State private var saveErrorMessage: String?
     @FocusState private var isNameFocused: Bool
 
+    /// The server's ceiling on `display_name`: `['nullable', 'string', 'max:100']` in
+    /// wepay dev `app/Http/Controllers/Api/User/UpdateUserNameController.php:27`, with
+    /// the column agreeing (`$table->string('display_name', 100)` in
+    /// `database/migrations/2026_07_26_1000_auth_security_hardening.php:15`).
+    ///
+    /// Both count UTF-8 code points — Laravel's `max` on a string is `mb_strlen`, and
+    /// `varchar(100)` is 100 utf8mb4 characters — so the budget is unicode scalars, not
+    /// Swift `Character`s: "👨‍👩‍👧" is one Character but eight scalars.
+    ///
+    /// Inlined rather than reached for from `AuthViewModel.clampedDisplayName`, which
+    /// caps the same field on the onboarding step: Profile does not reach into the Auth
+    /// feature for a constant (same reasoning as `AuthWelcomeView`'s privacy-policy URL).
+    private static let displayNameMaxScalars = 100
+
     private var trimmedDisplayName: String {
         displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Whole characters are dropped, never scalars, so a flag or a ZWJ sequence cannot
+    /// truncate into a fragment.
+    private static func clampedDisplayName(_ rawValue: String) -> String {
+        var clamped = rawValue
+        while clamped.unicodeScalars.count > displayNameMaxScalars, !clamped.isEmpty {
+            clamped.removeLast()
+        }
+        return clamped
     }
 
     private var isSaveDisabled: Bool {
@@ -26,13 +50,24 @@ struct EditNameView: View {
 
         Form {
             Section {
-                TextField("placeholder_display_name".localized, text: $displayName)
-                    .textContentType(.name)
-                    .textInputAutocapitalization(.words)
-                    .autocorrectionDisabled()
-                    .focused($isNameFocused)
-                    .submitLabel(.done)
-                    .onSubmit(save)
+                // The cap is applied as the person types, not checked at save: the
+                // server's refusal is a bare Laravel validation 422 — an `errors` map
+                // with no `code` — so it resolves to the generic "that didn't go
+                // through" and never names the length. A field that cannot overrun
+                // makes that answer unreachable.
+                TextField(
+                    "placeholder_display_name".localized,
+                    text: Binding(
+                        get: { displayName },
+                        set: { displayName = Self.clampedDisplayName($0) }
+                    )
+                )
+                .textContentType(.name)
+                .textInputAutocapitalization(.words)
+                .autocorrectionDisabled()
+                .focused($isNameFocused)
+                .submitLabel(.done)
+                .onSubmit(save)
             } header: {
                 Text("edit_name_title".localized)
             } footer: {

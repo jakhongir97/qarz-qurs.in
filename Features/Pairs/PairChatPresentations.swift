@@ -5,6 +5,13 @@ private struct PairChatPresentationModifier: ViewModifier {
     let scopeContext: ScopeContext
     let counterpartyName: String?
     let defaultPayAmount: Int
+    /// The currency `defaultPayAmount` is denominated in — `pair.balances_currency_code`
+    /// (`ShowPairAction.php:72`). The prefill is the pair's FX-converted net, so
+    /// without this the sheet fell back to "UZS": it labelled a converted figure
+    /// with the wrong code AND, since `pay_currency_code` became explicit, sent
+    /// that wrong code to `POST /payments`. Nil until the pair snapshot lands,
+    /// which `PayFlowView` reads as "no opinion" and resolves itself.
+    let defaultPayCurrencyCode: String?
     let debtsViewModel: DebtsViewModel
     let expensesViewModel: ExpensesViewModel
     let pairDetailViewModel: PairDetailViewModel
@@ -33,7 +40,8 @@ private struct PairChatPresentationModifier: ViewModifier {
                     scope: scopeContext,
                     allowTargetSelection: true,
                     defaultAmount: defaultPayAmount,
-                    defaultMode: .all
+                    defaultMode: .all,
+                    defaultPayCurrencyCode: defaultPayCurrencyCode
                 )
             }
             .sheet(isPresented: $showCreateExpenseSheet, onDismiss: scheduleRefresh) {
@@ -665,8 +673,15 @@ struct PairConsolidationTermsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
-            if let status = proposal.statusLabel?.trimmingCharacters(in: .whitespacesAndNewlines),
-               !status.isEmpty {
+            // `proposal.statusLabel` is deliberately unused. Contract §1: the
+            // payload's prose is English the server may reword at will —
+            // `ObligationConsolidationStatusEnum::label()` returns "Pending",
+            // "Accepted", … — so a ru or uz reader met an English word on the
+            // one card that rewrites every debt in the thread. The numeric code
+            // is the fact, and `PairTimelineStatusCopy.consolidation` (the same
+            // 1…5 mapping the timeline rows already use) turns it into copy in
+            // the reader's language; an unmapped code renders no pill at all.
+            if let status = PairTimelineStatusCopy.consolidation(proposal.status) {
                 AppStatusPill(status, systemImage: "doc.text.magnifyingglass", tint: AppColors.primary)
             }
 
@@ -953,6 +968,7 @@ extension View {
         scopeContext: ScopeContext,
         counterpartyName: String?,
         defaultPayAmount: Int,
+        defaultPayCurrencyCode: String?,
         debtsViewModel: DebtsViewModel,
         expensesViewModel: ExpensesViewModel,
         selectedSummary: Binding<ChatSummaryItem?>,
@@ -973,6 +989,7 @@ extension View {
                 scopeContext: scopeContext,
                 counterpartyName: counterpartyName,
                 defaultPayAmount: defaultPayAmount,
+                defaultPayCurrencyCode: defaultPayCurrencyCode,
                 debtsViewModel: debtsViewModel,
                 expensesViewModel: expensesViewModel,
                 pairDetailViewModel: pairDetailViewModel,

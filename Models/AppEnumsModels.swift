@@ -198,15 +198,35 @@ enum APIEnumValue: Decodable, Hashable {
 ///     requests the app already holds. Absence therefore means "available", not
 ///     "off" — pinning it off left the Activity badge permanently at zero while
 ///     the inbox below it listed rows.
+///   - obligation consolidation IS enforced, and enforced everywhere it matters:
+///     `EnsureObligationConsolidationEnabledAction` throws a 404
+///     `obligation_consolidation.disabled` (already localized as
+///     `error_code_consolidation_disabled`) from the preview builder, the list, the
+///     show and the decision — and propose inherits it, because
+///     `CreatePairObligationConsolidationProposalAction` runs through that same
+///     preview builder. Since the server never sends the flag and always answers for
+///     itself, pinning the client copy off gated nothing and instead made the
+///     PROPOSE half unreachable: accept/reject arrives on an existing proposal and
+///     was fine, so consolidation could only ever be answered, never started. The
+///     server's own 404 is the real gate, and it needs no coordinated release.
 struct AppCapabilities: Decodable, Equatable {
     let paymentsDirectEnabled: Bool
     let cashPaymentRecoveryEnabled: Bool
     let obligationConsolidationEnabled: Bool
     let activityCSVExportEnabled: Bool
 
-    /// No usable `/enums` answer. Everything the server gates fails closed; cash
-    /// payment recovery does not, and must not blink off just because a response
-    /// that never mentions it failed to arrive.
+    /// No usable `/enums` answer. `direct_enabled` is really sent, so its absence here
+    /// is a fault and fails closed.
+    ///
+    /// `cashPaymentRecoveryEnabled` stays ON: the server gates it NOWHERE —
+    /// confirm/cancel/dispute on `/cash-payment-requests/{id}` carry no feature
+    /// middleware — so an absent flag means "available".
+    ///
+    /// `obligationConsolidationEnabled` stays OFF, and that is a fact rather than a
+    /// guess: the server's own default is off (`config/obligations.php:20`,
+    /// `OBLIGATION_CONSOLIDATION_ENABLED` defaults false) and
+    /// `EnsureObligationConsolidationEnabledAction` refuses with a 404. Defaulting it
+    /// on would light up a propose entry point that can only ever fail.
     static let unavailable = AppCapabilities(
         paymentsDirectEnabled: false,
         cashPaymentRecoveryEnabled: true,
@@ -261,6 +281,18 @@ struct AppCapabilities: Decodable, Equatable {
         // Absent means available here — see the type comment. An explicit `false`
         // from a future server still switches the surface off.
         cashPaymentRecoveryEnabled = paymentFeatures?.cashPaymentRecoveryEnabled ?? true
+        // Absent means UNavailable here — the opposite of the line above, and
+        // deliberately so. Cash recovery is gated nowhere server-side, but
+        // consolidation is: the server's own default is off
+        // (`config/obligations.php:20`, OBLIGATION_CONSOLIDATION_ENABLED defaults
+        // false) and `EnsureObligationConsolidationEnabledAction` answers 404, so
+        // defaulting it on would only buy the user a propose flow that always
+        // fails. An explicit `true` from an admin-toggled server does switch it on.
+        //
+        // Nothing here may start expecting a PARTIAL top-level `features` node:
+        // `paymentsDirectEnabled` is read out of `features.payments.direct_enabled`
+        // above, and a node arriving with only the consolidation toggle would
+        // silently take direct payments down with it.
         obligationConsolidationEnabled = try container.decodeIfPresent(ToggleFeature.self, forKey: .obligationConsolidation)?.enabled ?? false
         let activityExport = try container.decodeIfPresent(ActivityExportFeatures.self, forKey: .activityExport)
         activityCSVExportEnabled = activityExport?.csvEnabled ?? false
@@ -299,6 +331,12 @@ extension AppEnumsResponse {
         // This is the branch every live response takes: dev @93c693a sends
         // `payments.features.direct_enabled` and nothing else, so the other three
         // flags are decided here, not by the server.
+        //
+        // Cash recovery is on: nothing server-side gates it. Consolidation is off
+        // because the server's own default is off (`config/obligations.php:20`) and
+        // `EnsureObligationConsolidationEnabledAction` answers 404 — turning it on
+        // here would only buy the user an entry point that always fails. Accept and
+        // reject stay reachable regardless; it is propose/preview that this gates.
         return AppCapabilities(
             paymentsDirectEnabled: directEnabled,
             cashPaymentRecoveryEnabled: true,

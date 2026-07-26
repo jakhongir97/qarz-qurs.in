@@ -27,6 +27,17 @@ struct BalanceListRowCard: View {
                 amountColor: amountColor
             )
 
+            // Directly under the money, above the badges: on a screen whose whole
+            // job is "which of these do I settle first?", how late an item is
+            // outranks what kind of item it is.
+            if presentation.overdue != nil || presentation.dueDateLabel != nil {
+                BalanceListRowDueSection(
+                    dueDateLabel: presentation.dueDateLabel,
+                    overdue: presentation.overdue,
+                    palette: palette
+                )
+            }
+
             if !presentation.metaBadges.isEmpty {
                 BalanceListRowMetaSection(badges: presentation.metaBadges)
             }
@@ -175,6 +186,39 @@ private struct BalanceListRowHeaderSection: View {
                     .foregroundStyle(palette.textSecondary)
             }
         }
+    }
+}
+
+/// The lateness line: the shared overdue pill, then the agreed date.
+///
+/// The pill and its day count come from `ObligationOverdueBanner`, the same
+/// component the debt and expense detail screens draw, so a bucket never reads
+/// two ways on two screens. Only the date line below it is local: a detail screen
+/// prints the due date in its own terms block and has no reason to repeat it
+/// under the pill, while a scannable list row has nowhere else to put it.
+private struct BalanceListRowDueSection: View {
+    let dueDateLabel: String?
+    let overdue: ObligationOverduePresentation?
+    let palette: ChatPalette
+
+    var body: some View {
+        // Stacked rather than side by side on purpose: the longest band
+        // ("Просрочено больше трёх месяцев") plus a date does not share a phone
+        // row, and truncating either would cost the row the one signal it is here
+        // to give.
+        VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+            if let overdue {
+                ObligationOverdueBanner(presentation: overdue)
+            }
+
+            if let dueDateLabel {
+                Text(dueDateLabel)
+                    .font(.caption)
+                    .foregroundStyle(palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

@@ -1528,3 +1528,32 @@
 "currency_picker_results" = "Natijalar";
 "currency_picker_no_results" = "Bu soʻrov boʻyicha valyuta topilmadi.";
 "currency_picker_open_hint" = "Valyutalar roʻyxatini ochadi";
+
+/* Four states that had no key of their own and borrowed a neighbouring one, so
+   each said something adjacent to — but not — the truth. */
+/* AddMembersView, query below the search floor. The old text was the field's own
+   placeholder, which never mentions a minimum, so a two-letter query looked like
+   a search that found nobody. Keep the %d: the call site passes
+   AddMembersSearchViewModel.minimumQueryLength, which mirrors
+   UsersListController::MIN_SEARCH_LENGTH = 3. */
+"subtitle_search_min_characters" = "Qidirish uchun kamida %d ta belgi kiriting";
+/* ContactsView, a 200 from POST /invites/accept that linked nobody. The old text
+   called the code invalid; the code is fine, the feature is not built.
+   AcceptInviteAction validates only strlen >= 16, creates nothing and returns
+   inviter_id: null, and InviteContactAction throws its generated token away —
+   there is no contact_invites table for either side to write to. So the only
+   route that works today is the other person adding you from their contacts. */
+"invite_codes_not_available_yet" = "Taklif kodlari hozircha ishlamaydi — doʻstingizdan sizni oʻz kontaktlaridan qoʻshishini soʻrang.";
+/* Pair chat, on an item the server stamped legalization_requested. The old
+   "Majburiyat shartlari" is a section heading elsewhere and reads as a link to
+   something tappable; this is a statement about the record, and stays one,
+   because the request field validates as ['sometimes','accepted'] — there is no
+   off. */
+"pair_legalization_notice" = "Huquqiy dalil bilan qayd etilgan";
+/* New Debt, when an Equal split cannot be recorded as one. The old line was the
+   submit-time *error* about a total that will not divide evenly, which read as a
+   refusal on a form that is about to succeed. The EQUAL wire shape carries a
+   single per_member_amount and prohibits participants.*.planned_amount
+   (CreateDebtRequest.php:66-74), so unequal shares can only travel as CUSTOM.
+   "Maxsus boʻlish" is this app's name for that split (split_custom). */
+"equal_split_recorded_as_custom" = "Ulushlar bir birlikka farq qiladi, shuning uchun bu «Maxsus boʻlish» sifatida qayd etiladi.";

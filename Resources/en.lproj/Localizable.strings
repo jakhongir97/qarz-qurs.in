@@ -1527,3 +1527,31 @@
 "currency_picker_results" = "Results";
 "currency_picker_no_results" = "No currency matches that search.";
 "currency_picker_open_hint" = "Opens the currency list";
+
+/* Four states that had no key of their own and borrowed a neighbouring one, so
+   each said something adjacent to — but not — the truth. */
+/* AddMembersView, query below the search floor. The old text was the field's own
+   placeholder, which never mentions a minimum, so a two-letter query looked like
+   a search that found nobody. Keep the %d: the call site passes
+   AddMembersSearchViewModel.minimumQueryLength, which mirrors
+   UsersListController::MIN_SEARCH_LENGTH = 3. */
+"subtitle_search_min_characters" = "Type at least %d characters to search";
+/* ContactsView, a 200 from POST /invites/accept that linked nobody. The old text
+   called the code invalid; the code is fine, the feature is not built.
+   AcceptInviteAction validates only strlen >= 16, creates nothing and returns
+   inviter_id: null, and InviteContactAction throws its generated token away —
+   there is no contact_invites table for either side to write to. So the only
+   route that works today is the other person adding you from their contacts. */
+"invite_codes_not_available_yet" = "Invite codes aren't available yet — ask your friend to add you from their contacts.";
+/* Pair chat, on an item the server stamped legalization_requested. The old
+   "Obligation terms" is a section heading elsewhere and reads as a link to
+   something tappable; this is a statement about the record, and stays one,
+   because the request field validates as ['sometimes','accepted'] — there is no
+   off. */
+"pair_legalization_notice" = "Recorded with legal evidence";
+/* New Debt, when an Equal split cannot be recorded as one. The old line was the
+   submit-time *error* about a total that will not divide evenly, which read as a
+   refusal on a form that is about to succeed. The EQUAL wire shape carries a
+   single per_member_amount and prohibits participants.*.planned_amount
+   (CreateDebtRequest.php:66-74), so unequal shares can only travel as CUSTOM. */
+"equal_split_recorded_as_custom" = "Shares differ by one unit, so this is recorded as a custom split.";

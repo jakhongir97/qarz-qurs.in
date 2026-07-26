@@ -43,7 +43,7 @@ struct ExpenseDetailView: View {
                         currentUserId: currentUserId,
                         nextStep: expenseNextStep(for: currentExpense.status),
                         isLoading: viewModel.isLoading,
-                        informationalMessage: expenseInformationalMessage(currentExpense),
+                        notice: expenseNotice(currentExpense),
                         errorMessage: viewModel.errorMessage,
                         onAccept: { document in
                             Task {
@@ -177,12 +177,27 @@ struct ExpenseDetailView: View {
         }
     }
 
-    private func expenseInformationalMessage(_ expense: Expense) -> String? {
+    private func expenseNotice(_ expense: Expense) -> ExpenseDetailNotice? {
+        // A draft has no acceptance card any more (it could only 409) and the
+        // finalize block is creator-only, so a participant opening a draft would
+        // otherwise be told nothing at all about why the screen has no action.
+        if expense.status == .draft && expense.creatorId != currentUserId {
+            return ExpenseDetailNotice(
+                message: "meta_waiting_finalize".localized,
+                systemImage: "clock.fill"
+            )
+        }
         if expense.status == .finalized && suggestedPayAmount == nil {
-            return "no_open_obligations".localized
+            return ExpenseDetailNotice(
+                message: "no_open_obligations".localized,
+                systemImage: "checkmark.circle.fill"
+            )
         }
         if expense.status == .closed {
-            return "expense_closed_message".localized
+            return ExpenseDetailNotice(
+                message: "expense_closed_message".localized,
+                systemImage: "checkmark.circle.fill"
+            )
         }
         return nil
     }
@@ -223,6 +238,14 @@ private struct ExpenseDetailNextStep {
     let subtitle: String
     let buttonTitle: String
     let action: () -> Void
+}
+
+/// A non-blocking status line under the detail body. The glyph is part of the
+/// message: the checkmark belongs to states that are genuinely finished, and a
+/// "waiting on someone else" line must not wear it.
+private struct ExpenseDetailNotice {
+    let message: String
+    let systemImage: String
 }
 
 /// Loading placeholder shaped like the content it precedes (near-black hero
@@ -312,7 +335,7 @@ private struct ExpenseDetailContent: View {
     let currentUserId: Int?
     let nextStep: ExpenseDetailNextStep?
     let isLoading: Bool
-    let informationalMessage: String?
+    let notice: ExpenseDetailNotice?
     let errorMessage: String?
     let onAccept: (ObligationAcceptanceDocument) -> Void
     let onReject: () -> Void
@@ -334,7 +357,7 @@ private struct ExpenseDetailContent: View {
             }
 
             if let obligations = expense.obligations, !obligations.isEmpty {
-                ExpenseDetailPaymentsSection(
+                ExpenseDetailObligationsSection(
                     obligations: obligations,
                     participants: expense.participants ?? [],
                     currentUserId: currentUserId,
@@ -342,7 +365,14 @@ private struct ExpenseDetailContent: View {
                 )
             }
 
-            if let document = expense.acceptanceDocument {
+            // The acceptance card is gated on the expense being out of draft.
+            // `acceptance_document` is built from nothing but the viewer's PENDING
+            // participant row (ShowExpenseCoreAction.php:56-59), so the server
+            // serves it on DRAFTS too — while
+            // DecideExpenseParticipantAction.php:72-77 refuses every decision on a
+            // draft with 409 `expense.not_finalized`. Un-gated, the card offered
+            // an Accept and a Reject that could only ever fail.
+            if let document = expense.acceptanceDocument, expense.status != .draft {
                 ExpenseAcceptanceDocumentCard(
                     document: document,
                     isLoading: isLoading,
@@ -353,8 +383,8 @@ private struct ExpenseDetailContent: View {
                 ExpenseNextStepSection(nextStep: nextStep, isLoading: isLoading)
             }
 
-            if let informationalMessage {
-                Label(informationalMessage, systemImage: "checkmark.circle.fill")
+            if let notice {
+                Label(notice.message, systemImage: notice.systemImage)
                     .font(.body)
                     .foregroundStyle(AppColors.textSecondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -518,6 +548,20 @@ private struct ExpenseDetailFactsSection: View {
                     Divider()
                     DetailFactRow(title: "label_due_date".localized, value: dueDate)
                 }
+
+                // Legal-evidence mode. Group scope switches it on by default
+                // (config/obligations.php:25 `group_required` = true), so most
+                // expenses record consent against binding terms and the screen
+                // said nothing about it. Surfaced only when true: the flag is
+                // read-only here — the client never offers it as a toggle,
+                // because CreateExpenseController.php:156 validates it as
+                // `['sometimes','accepted']` and a `false` is a 422 — so the row's
+                // presence is the whole statement and its absence is not a claim
+                // that terms are non-binding.
+                if expense.legalizationRequested == true {
+                    Divider()
+                    ExpenseLegalizationRow()
+                }
             }
             .padding(.horizontal, AppSpacing.large)
             .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
@@ -528,6 +572,20 @@ private struct ExpenseDetailFactsSection: View {
         guard let value else { return nil }
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
+    }
+}
+
+/// The legal-evidence marker for `legalization_requested`. It is a label rather
+/// than a fact row because the flag has no honest second column: the app has no
+/// yes/no vocabulary of its own, and rendering a raw "true" would be worse than
+/// the sealed badge that says the obligation terms are recorded.
+private struct ExpenseLegalizationRow: View {
+    var body: some View {
+        Label("obligation_terms".localized, systemImage: "checkmark.seal.fill")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(AppColors.primary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, AppSpacing.large)
     }
 }
 
@@ -640,7 +698,14 @@ private struct ExpenseParticipantRow: View {
     }
 }
 
-private struct ExpenseDetailPaymentsSection: View {
+/// Who owes what on this expense — NOT its payment history.
+///
+/// The rows come from `expense.obligations` and their figure is the OUTSTANDING
+/// amount (`remaining_amount`, ShowExpenseCoreAction.php:102), so the old
+/// "Payments (N)" heading read as a list of money already handed over and made a
+/// brand-new expense look fully paid. The real payments endpoint is a separate
+/// call (ListExpensePaymentsCoreAction) and is deliberately not wired here.
+private struct ExpenseDetailObligationsSection: View {
     let obligations: [ObligationSnapshot]
     let participants: [ExpenseParticipant]
     let currentUserId: Int?
@@ -648,12 +713,12 @@ private struct ExpenseDetailPaymentsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
-            AppSectionHeader(title: "payments".localized.localizedCapitalized, count: obligations.count)
+            AppSectionHeader(title: "section_obligations".localized, count: obligations.count)
                 .padding(.horizontal, AppSpacing.xSmall)
 
             VStack(spacing: 0) {
                 ForEach(Array(obligations.enumerated()), id: \.element.id) { index, obligation in
-                    ExpensePaymentRow(
+                    ExpenseObligationRow(
                         sequence: index + 1,
                         obligation: obligation,
                         participants: participants,
@@ -673,7 +738,7 @@ private struct ExpenseDetailPaymentsSection: View {
     }
 }
 
-private struct ExpensePaymentRow: View {
+private struct ExpenseObligationRow: View {
     let sequence: Int
     let obligation: ObligationSnapshot
     let participants: [ExpenseParticipant]
@@ -724,7 +789,7 @@ private struct ExpensePaymentRow: View {
     private var title: String {
         guard let debtor = name(for: obligation.debtorId ?? obligation.fromUserId),
               let creditor = name(for: obligation.creditorId ?? obligation.toUserId) else {
-            return "\("payment".localized) \(sequence)"
+            return "\("label_obligation".localized) \(sequence)"
         }
         return String(format: "payment_direction_format".localized, debtor, creditor)
     }
@@ -800,6 +865,18 @@ private struct ExpenseAcceptanceDocumentCard: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
+            }
+
+            // The terms being consented to, in full. The sibling debt card has
+            // always rendered this (DebtDetailSections.swift:149-154); dropping it
+            // here meant a group expense — which defaults to legal-evidence mode,
+            // config/obligations.php:25 — recorded an acceptance against text the
+            // person was never shown.
+            if let legalNote = document.legalNote {
+                Text(legalNote)
+                    .font(.footnote)
+                    .foregroundStyle(AppColors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Button(action: onAccept) {

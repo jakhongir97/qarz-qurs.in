@@ -138,7 +138,15 @@ struct APIEndpoints {
         // `ActivityCashRequestInboxAvailability.current` to `.serverListed`.
         case updateName
         case deleteAccount
-        case users
+        // GET /users is a *search* route, never a directory dump. Its controller
+        // validates `search` as ['required','string','min:3','max:64'] before it
+        // touches the query (wepay dev@7d7e9f7
+        // app/Http/Controllers/Api/User/UsersListController.php:28-32), so a term-less
+        // call is a guaranteed 422 — which is exactly what this case used to send,
+        // having had no associated values at all. `search` is deliberately
+        // non-optional so the type system, not the server, is what refuses the
+        // impossible call.
+        case users(search: String, page: Int? = nil, perPage: Int? = nil)
         case contacts
         case syncContacts
         case inviteContact
@@ -169,8 +177,18 @@ struct APIEndpoints {
         case finalizeBundle(groupId: Int, bundleId: Int)
         case bundleItems(groupId: Int, bundleId: Int)
         case bundleObligations(groupId: Int, bundleId: Int)
-        case groupPayPreview(groupId: Int)
-        case groupPayExecute(groupId: Int)
+        // `groupPayPreview`/`groupPayExecute` (POST /groups/{group}/pay{,/preview}) and
+        // their pair twins used to sit here and in the pair block below. They had zero
+        // call sites and could not have worked if they had gained one: the scoped
+        // controllers validate `amount` as ['required',...] unconditionally
+        // (wepay dev@7d7e9f7 PreviewGroupPayController.php:33,
+        // PreviewPairPayController.php:33), whereas the unified route this app really
+        // uses — `.unifiedPayPreview`/`.unifiedPayExecute`, POST /pay{,/preview} —
+        // makes it 'nullable' + 'required_if:mode,target' (PreviewPayController.php:55).
+        // Every request the app builds sends mode:"all" with no amount, so the scoped
+        // routes would have 422'd. The scoped routes also skip the
+        // EnsurePaymentFeatureEnabledAction gate the unified one runs
+        // (PreviewPayController.php:25), so they are not a drop-in fallback either.
         case pairs(page: Int? = nil, perPage: Int? = nil)
         case pair(id: Int)
         case pairWith(userId: Int)
@@ -201,8 +219,7 @@ struct APIEndpoints {
         case pairConsolidations(pairId: Int)
         case pairConsolidation(pairId: Int, proposalId: Int)
         case pairConsolidationDecision(pairId: Int, proposalId: Int)
-        case pairPayPreview(pairId: Int)
-        case pairPayExecute(pairId: Int)
+        // `pairPayPreview`/`pairPayExecute` removed here — see the note above `pairs`.
         case unifiedPayPreview
         case unifiedPayExecute
         case confirmCashPaymentRequest(id: Int)
@@ -223,7 +240,7 @@ struct APIEndpoints {
             case .meBalances: return "/me/balances"
             case .updateName: return "/me/name"
             case .deleteAccount: return "/me"
-            case .users: return "/users"
+            case .users(_, _, _): return "/users"
             case .contacts: return "/contacts"
             case .syncContacts: return "/contacts/sync"
             case .inviteContact: return "/contacts/invite"
@@ -254,8 +271,6 @@ struct APIEndpoints {
             case .finalizeBundle(let groupId, let bundleId): return "/groups/\(groupId)/expense-bundles/\(bundleId)/finalize"
             case .bundleItems(let groupId, let bundleId): return "/groups/\(groupId)/expense-bundles/\(bundleId)/items"
             case .bundleObligations(let groupId, let bundleId): return "/groups/\(groupId)/expense-bundles/\(bundleId)/obligations"
-            case .groupPayPreview(let groupId): return "/groups/\(groupId)/pay/preview"
-            case .groupPayExecute(let groupId): return "/groups/\(groupId)/pay"
             case .pairs(_, _): return "/pairs"
             case .pair(let id): return "/pairs/\(id)"
             case .pairWith(let userId): return "/pairs/with/\(userId)"
@@ -286,8 +301,6 @@ struct APIEndpoints {
             case .pairConsolidations(let pairId): return "/pairs/\(pairId)/obligation-consolidations"
             case .pairConsolidation(let pairId, let proposalId): return "/pairs/\(pairId)/obligation-consolidations/\(proposalId)"
             case .pairConsolidationDecision(let pairId, let proposalId): return "/pairs/\(pairId)/obligation-consolidations/\(proposalId)/decision"
-            case .pairPayPreview(let pairId): return "/pairs/\(pairId)/pay/preview"
-            case .pairPayExecute(let pairId): return "/pairs/\(pairId)/pay"
             case .unifiedPayPreview: return "/pay/preview"
             case .unifiedPayExecute: return "/pay"
             case .confirmCashPaymentRequest(let id): return "/cash-payment-requests/\(id)/confirm"
@@ -325,6 +338,29 @@ struct APIEndpoints {
                 }
                 if let perPage, perPage > 0 {
                     items.append(URLQueryItem(name: "per_page", value: "\(perPage)"))
+                }
+                return items
+            case .users(let search, let page, let perPage):
+                // `search` goes on the wire verbatim apart from the trim the
+                // controller itself performs (UsersListController.php:34). We do not
+                // drop a shorter-than-3 term locally: the server's 422 is a message the
+                // caller can show, whereas suppressing the request would look like
+                // "no such user" and hide a real typo.
+                var items = [
+                    URLQueryItem(
+                        name: "search",
+                        value: search.trimmingCharacters(in: .whitespacesAndNewlines)
+                    )
+                ]
+                if let page, page > 0 {
+                    items.append(URLQueryItem(name: "page", value: "\(page)"))
+                }
+                if let perPage, perPage > 0 {
+                    // MAX_PER_PAGE = 50 (UsersListController.php:24) and `per_page` is
+                    // validated 'max:50', so an over-optimistic page size must be clamped
+                    // here — sending 100 fails the whole search with a 422 rather than
+                    // degrading to 50.
+                    items.append(URLQueryItem(name: "per_page", value: "\(min(perPage, 50))"))
                 }
                 return items
             case .groups(let page, let perPage):

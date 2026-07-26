@@ -55,6 +55,12 @@ enum DebtCreationSupport {
             return .failure(DomainMessageError(message: "enter_valid_amount".localized))
         }
 
+        let normalizedCurrency = MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS"
+        // Every figure below is checked against what the currency can express, not
+        // against a bare storage minor unit — a UZS tiyin is `422
+        // amount.sub_unit_not_allowed` (`Money.php:154-171`).
+        let step = MoneyCodec.minorStep(for: normalizedCurrency)
+
         let uniqueLenderIds = Array(Set(lenderIds.filter { $0 != creditorId })).sorted()
         guard !uniqueLenderIds.isEmpty else {
             return .failure(DomainMessageError(message: "borrower_cannot_be_participant".localized))
@@ -62,10 +68,20 @@ enum DebtCreationSupport {
 
         switch splitType {
         case .equal:
-            if sanitizedAmount < uniqueLenderIds.count {
+            // Each lender must end up with at least one *legal* unit. The old
+            // floor was one storage minor unit, so a 3-tiyin UZS total across
+            // three lenders passed here and came back 422 from the server.
+            if sanitizedAmount < uniqueLenderIds.count * step {
                 return .failure(DomainMessageError(message: "amount_too_small_equal".localized))
             }
-            if sanitizedAmount % uniqueLenderIds.count != 0 {
+            // The EQUAL wire shape carries ONE `per_member_amount` for everybody
+            // and explicitly *prohibits* `participants.*.planned_amount`
+            // (`app/Http/Requests/Api/Debts/CreateDebtRequest.php:60-74`), so an
+            // equal split only exists when the total divides into identical legal
+            // shares. Dividing by the lender count alone was not enough: 100 000
+            // soʻm / 3 is 10 000 000 minor units, which is divisible by nothing
+            // useful and yielded "33333.34".
+            if sanitizedAmount % (uniqueLenderIds.count * step) != 0 {
                 return .failure(DomainMessageError(message: "equal_split_divide_evenly".localized))
             }
         case .custom:
@@ -100,7 +116,7 @@ enum DebtCreationSupport {
                     mode: mode,
                     splitType: splitType,
                     customAmountsByLenderId: filteredCustomAmounts,
-                    currencyCode: MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS",
+                    currencyCode: normalizedCurrency,
                     period: trimmedOptional(period),
                     dueDate: trimmedOptional(dueDate)
                 )
@@ -116,7 +132,7 @@ enum DebtCreationSupport {
                 mode: mode,
                 splitType: splitType,
                 customAmountsByLenderId: [:],
-                currencyCode: MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS",
+                currencyCode: normalizedCurrency,
                 period: trimmedOptional(period),
                 dueDate: trimmedOptional(dueDate)
             )
@@ -157,9 +173,18 @@ enum DebtCreationSupport {
     }
 
     static func buildGroupRequest(from input: DebtGroupCreateInput, note: String?) -> Encodable {
+        let step = MoneyCodec.minorStep(for: input.currencyCode)
+
         if input.splitType == .equal {
             let count = input.lenderIds.count
-            let perMemberAmount = input.amountMinor / count
+            // `validateGroupInput` has already refused a total that does not
+            // divide into identical legal shares, so this division is exact. The
+            // floor onto `step` stays as the belt-and-braces for any future
+            // caller that reaches `buildGroupRequest` directly: a bare
+            // `amountMinor / count` is what emitted "33333.34" for UZS, which
+            // `CreateDebtRequest::passedValidation` (`CreateDebtRequest.php:99-120`)
+            // answers with 422 `amount.sub_unit_not_allowed`.
+            let perMemberAmount = max((input.amountMinor / count / step) * step, step)
             return CreateDebtEqualRequest(
                 title: input.title,
                 note: trimmedOptional(note),
@@ -174,11 +199,28 @@ enum DebtCreationSupport {
             )
         }
 
-        let defaultSplit = distributeAmount(input.amountMinor, across: input.lenderIds)
+        let defaultSplit = distributeAmount(
+            input.amountMinor,
+            across: input.lenderIds,
+            minorStep: step
+        )
         let participants = input.lenderIds.map { userId in
             let customMinorAmount = input.customAmountsByLenderId[userId]
                 .flatMap { MoneyCodec.minorUnits(fromMajorString: $0) }
-            let plannedAmount = max(customMinorAmount ?? defaultSplit[userId] ?? 0, 1)
+            // The *derived* fallback share is floored onto one legal unit rather
+            // than one storage minor unit: a "0.01" fallback is an unpayable
+            // tiyin under UZS, where the server's `min:0.01`
+            // (`CreateDebtRequest.php:90`) is checked and then handed to
+            // `Money::toMinor` for the currency.
+            //
+            // A figure the user actually typed is passed through untouched.
+            // Rounding it up to the next whole soʻm here would silently change
+            // one lender's money by up to a som and leave the request disagreeing
+            // with the total the form validated; letting the server answer 422
+            // `amount.sub_unit_not_allowed` is the honest outcome, and
+            // `validateGroupInput` has already refused anything at or below zero.
+            let fallbackShare = max(defaultSplit[userId] ?? 0, step)
+            let plannedAmount = customMinorAmount.map { max($0, 1) } ?? fallbackShare
             return DebtPlannedParticipant(
                 userId: userId,
                 plannedAmount: MoneyCodec.decimalString(fromMinorUnits: plannedAmount)
@@ -217,15 +259,35 @@ enum DebtCreationSupport {
         return cleaned.isEmpty ? nil : cleaned
     }
 
-    /// Even split with the remainder spread one minor unit at a time over the
+    /// Even split with the remainder spread one *legal* unit at a time over the
     /// first participants. The create form previews the same numbers it sends.
-    static func distributeAmount(_ amount: Int, across participantIds: [Int]) -> [Int: Int] {
+    ///
+    /// - Parameter minorStep: `MoneyCodec.minorStep(for:)` — the currency's own
+    ///   smallest expressible amount in storage minor units. It is required, not
+    ///   defaulted, because a silent `1` is exactly the bug this fixes: dividing
+    ///   10 000 000 (100 000 soʻm) across three lenders in raw minor units gave
+    ///   3 333 334 / 3 333 333 / 3 333 333, i.e. "33333.34"/"33333.33", and
+    ///   `Money::toMinor` (`app/Domain/Shared/Support/Money.php:154-171`) answers
+    ///   a UZS tiyin with `422 amount.sub_unit_not_allowed`.
+    ///
+    /// The division happens in whole steps and is only converted back at the end,
+    /// so no share can land between two figures the currency can express. A total
+    /// carrying a sub-step residue (which the amount field's `MoneyInput.sanitize`
+    /// pass already prevents) loses that residue here rather than smearing an
+    /// unpayable fraction across every participant.
+    static func distributeAmount(
+        _ amount: Int,
+        across participantIds: [Int],
+        minorStep: Int
+    ) -> [Int: Int] {
         guard !participantIds.isEmpty else { return [:] }
-        let base = amount / participantIds.count
-        let remainder = amount % participantIds.count
+        let step = max(minorStep, 1)
+        let steps = amount / step
+        let base = steps / participantIds.count
+        let remainderSteps = steps % participantIds.count
         var result: [Int: Int] = [:]
         for (index, userId) in participantIds.enumerated() {
-            result[userId] = base + (index < remainder ? 1 : 0)
+            result[userId] = (base + (index < remainderSteps ? 1 : 0)) * step
         }
         return result
     }

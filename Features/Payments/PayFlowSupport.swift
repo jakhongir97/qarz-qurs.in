@@ -36,9 +36,27 @@ struct PayFlowFormState: Equatable {
         PayFlowCurrencySupport.selectedSourceCurrencyCode(from: sourceCurrencySelection)
     }
 
+    /// The currency the amount field is denominated in — the suffix beside the
+    /// number, its VoiceOver label, and the code the fraction/ceiling rules are
+    /// applied under.
+    ///
+    /// It must name the **pay** currency and nothing else. The source currency
+    /// used to sit on the second rung, and it is a different axis entirely:
+    /// `source_currency_code` only *filters which obligations* are payable
+    /// (PreparePayAmountAction::resolveOptionalSourceCurrencyFilter, wepay
+    /// app/Domain/Payments/Actions/Core/PreparePayAmountAction.php:41-50), while the
+    /// typed amount is always interpreted in the pay currency
+    /// (same file:78-80, `convertMinor($payAmountMinor, $payCurrency, $sourceCurrency)`).
+    /// So "Pay currency: Default, Source currency: USD" labelled the field USD
+    /// while the body sent no `pay_currency_code` at all, the server resolved it
+    /// to config('currency.default_code') = UZS (same file:52-55) and 100 typed
+    /// "dollars" were booked as 100 soʻm.
+    ///
+    /// The last rung mirrors `PayFlowView.resolvedDefaultPayCurrencyCode`, and
+    /// the two must stay identical: that is the whole guarantee that the suffix
+    /// and the wire body can never name different currencies.
     func defaultDisplayCurrencyCode(defaultPayCurrencyCode: String?) -> String {
         selectedPayCurrencyCode
-            ?? selectedSourceCurrencyCode
             ?? MoneyCodec.normalizedCurrencyCode(defaultPayCurrencyCode)
             ?? "UZS"
     }

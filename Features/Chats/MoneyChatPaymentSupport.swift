@@ -18,17 +18,28 @@ enum MoneyChatPaymentSupport {
         return 0
     }
 
-    static func debtDisplayAmount(_ debt: Debt, fallbackAmount: Int?) -> Int {
+    /// The debt's headline figure, or `nil` when nothing on the wire carries one.
+    ///
+    /// Optional on purpose. The chain used to end in `return 0`, reached through
+    /// `target_amount` and `per_member_amount` — neither of which any debt
+    /// endpoint sends (`ShowDebtAction.php:90-120`,
+    /// `ListGroupDebtsAction.php:45-66`, `ListPairDebtsAction.php:40-75`), so a
+    /// draft debt of 500 000 so'm rendered in the thread as "0 so'm". A debt of
+    /// nothing is a different claim from a debt whose amount this payload does
+    /// not state, and only the second one is ever true here.
+    ///
+    /// `finalized_amount` is authoritative once finalize has run
+    /// (`CreateDebtCoreAction.php:66` leaves it null before that). Until then the
+    /// participants' `planned_amount` sum is the debt — the same reading
+    /// `DebtDetailSnapshot.plannedTotalMinor` gives the detail screen, reused so
+    /// the two surfaces cannot drift. Both list endpoints omit `participants`
+    /// entirely, which is why a list-sourced draft still resolves to nil and the
+    /// caller-supplied `fallbackAmount` (the amount this device just typed into
+    /// the create sheet) is the last resort.
+    static func debtDisplayAmount(_ debt: Debt, fallbackAmount: Int?) -> Int? {
         if let value = parseAmount(debt.finalizedAmount) { return value }
-        if let value = parseAmount(debt.targetAmount) { return value }
-        if let perMember = parseAmount(debt.perMemberAmount),
-           let count = debt.participants?.count,
-           count > 0 {
-            return perMember * count
-        }
-        if let perMember = parseAmount(debt.perMemberAmount) { return perMember }
-        if let fallbackAmount { return fallbackAmount }
-        return 0
+        if let planned = DebtDetailSnapshot.plannedTotalMinor(for: debt) { return planned }
+        return fallbackAmount
     }
 
     static func netAmount(from obligations: [ObligationSnapshot], userId: Int) -> Int? {
@@ -97,10 +108,14 @@ enum MoneyChatPaymentSupport {
         )
     }
 
+    /// `totalAmount` is optional because `debtDisplayAmount` is: a debt whose
+    /// planned total this payload does not state cannot have a "you owe" line
+    /// derived from it, and inventing one from `0` is how the fabricated zero
+    /// used to reach the reader.
     static func debtDetail(
         debt: Debt,
         currentUserId: Int?,
-        totalAmount: Int,
+        totalAmount: Int?,
         allowNonParticipantFallback: Bool,
         copyStyle: MoneyChatSurfaceCopy
     ) -> MoneyChatDetail? {
@@ -137,10 +152,13 @@ enum MoneyChatPaymentSupport {
     static func debtNetAmountWithoutObligations(
         debt: Debt,
         userId: Int,
-        totalAmount: Int,
+        totalAmount: Int?,
         allowNonParticipantFallback: Bool
     ) -> Int? {
-        guard totalAmount > 0 else { return nil }
+        // An unknown total and a total of zero are both "no figure to reason
+        // from" here, and the previous `> 0` gate already returned nil for the
+        // second, so nil simply joins it.
+        guard let totalAmount, totalAmount > 0 else { return nil }
         if debt.isCreditor(userId) { return totalAmount }
         if let participants = debt.participants {
             if let match = participants.first(where: { $0.userId == userId }),
@@ -175,7 +193,7 @@ enum MoneyChatPaymentSupport {
     static func debtNetAmount(
         debt: Debt,
         userId: Int,
-        totalAmount: Int,
+        totalAmount: Int?,
         allowNonParticipantFallback: Bool
     ) -> Int? {
         if let obligations = debt.obligations, !obligations.isEmpty {

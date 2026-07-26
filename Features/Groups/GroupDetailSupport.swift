@@ -153,11 +153,14 @@ struct GroupProfileSnapshot {
         AppAvatar.initials(from: title)
     }
 
+    /// Laravel serializes `created_at` with microseconds
+    /// (`2026-07-27T09:14:22.123456Z`), and a bare `ISO8601DateFormatter` has
+    /// `.withFractionalSeconds` OFF by default, so it rejected every timestamp the
+    /// server has ever sent — the hero read "Created Unknown" permanently. `DateParser`
+    /// is the app's one tolerant reader (fractional seconds, plain internet date,
+    /// timezone-less, date-only, epoch) and is what every other screen already uses.
     private static func createdAtText(from rawValue: String?) -> String {
-        guard
-            let rawValue,
-            let date = ISO8601DateFormatter().date(from: rawValue)
-        else {
+        guard let date = DateParser.parse(rawValue) else {
             return "unknown".localized
         }
 

@@ -370,10 +370,11 @@ struct ContactsView: View {
 
         isAcceptingInvite = true
         acceptInviteError = nil
-        let outcome = await appState.acceptInvite(token: trimmedToken)
+        let acceptance = await viewModel.acceptInvite(token: trimmedToken)
         isAcceptingInvite = false
 
-        if outcome.success {
+        switch acceptance {
+        case .accepted(let context):
             AppHaptics.success()
             withAnimation(AppMotion.standard) {
                 statusBanner = .init(text: "msg_invite_accepted".localized, tone: .success)
@@ -383,7 +384,7 @@ struct ContactsView: View {
             await viewModel.fetchContacts()
             loadErrorMessage = viewModel.errorMessage
 
-            if let context = outcome.context {
+            if let context {
                 switch context {
                 case .pair(let pairId):
                     selectedPairId = pairId
@@ -393,10 +394,23 @@ struct ContactsView: View {
                     showGroupChat = true
                 }
             }
-        } else {
+        case .notLinkedYet:
+            // A 200 that linked nobody — see `ContactInviteAcceptance`. This used to
+            // read as success, so the confirmation "Invite accepted successfully."
+            // appeared over a Friends list that came back exactly as it was, with no
+            // chat to open and nothing to show for the code the user was given. The
+            // sheet stays open and says the code led nowhere instead.
+            AppHaptics.error()
+            // Not "this code is invalid" — no code can resolve, because the accept
+            // endpoint is an unimplemented stub server-side. Saying the link is bad
+            // sends the user back to their friend for a new one that cannot work
+            // either. `error_code_invite_invalid` stays correct on the `.failed`
+            // path, where the server really did refuse a specific token.
+            acceptInviteError = "invite_codes_not_available_yet".localized
+        case .failed(let message):
             // The sheet is still open; a banner behind it is invisible.
             AppHaptics.error()
-            acceptInviteError = "msg_invite_failed".localized
+            acceptInviteError = message
         }
     }
 

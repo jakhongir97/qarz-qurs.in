@@ -103,8 +103,29 @@ struct CreateExpenseView: View {
         return String(format: "split_remainder_note".localized, remainderText)
     }
 
+    /// People this form may offer as participants.
+    ///
+    /// "Is not me" is not the whole rule. `GET /groups/{group}/members` returns LEFT
+    /// and REMOVED rows by design — `ListGroupMembersAction.php:16-24` loads the
+    /// membership relation with no status filter at all, and the group profile list
+    /// deliberately renders those rows dimmed as history. Offering one of them here
+    /// builds a request the server always refuses: `CreateExpenseAction.php:134-149`
+    /// counts participants `whereNull('left_at')` and answers 422
+    /// `expense.participants_invalid`, and the debt form's twin gate
+    /// (`CreateDebtAction.php:193-206`) answers 403 `debt.participant_not_member`.
+    /// Re-adding the departed member first is not an escape either:
+    /// `AddGroupMemberAction.php:64-69` looks up existing memberships with no status
+    /// filter, so a LEFT row reports back as `group.member_already_exists`.
+    ///
+    /// The caller may already have narrowed the list (`GroupDetailChatView`
+    /// .selectableMembers does), but this view overrides `members` with its own
+    /// `GET /groups/{group}/members` fetch whenever the caller passes none — so the
+    /// predicate has to live on THIS side of `effectiveMembers` to cover both.
     private var selectableMembers: [GroupMember] {
-        effectiveMembers.filter { $0.userId != currentUserId }
+        effectiveMembers.filter { member in
+            member.userId != currentUserId &&
+            (member.status == .active || member.status == .invited)
+        }
     }
 
     private var memberNamesById: [Int: String] {

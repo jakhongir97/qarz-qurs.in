@@ -914,7 +914,11 @@ final class MoneyPresentationContractTests: XCTestCase {
         let debt = try JSONDecoder().decode(
             Debt.self,
             from: Data(
-                #"{"id":41,"scope_id":7,"creator_id":10,"borrower_id":20,"title":"Loan","currency_code":"USD","mode":2,"status":2,"target_amount":"125.00","participants":[{"user_id":20,"full_name":"Ali","planned_amount":"125.00","status":1}],"obligations":[{"id":91,"debtor_id":20,"currency_code":"USD","amount":"125.00","amount_paid":"25.00","remaining_amount":"100.00","status":1}]}"#.utf8
+                // No `target_amount`: no debt endpoint sends one
+                // (`ShowDebtAction.php:90-120`), so the headline figure has to
+                // come from the participants' `planned_amount` — which is what
+                // `snapshot.amountText` asserts below.
+                #"{"id":41,"scope_id":7,"creator_id":10,"borrower_id":20,"title":"Loan","currency_code":"USD","mode":2,"status":2,"participants":[{"user_id":20,"full_name":"Ali","planned_amount":"125.00","status":1}],"obligations":[{"id":91,"debtor_id":20,"currency_code":"USD","amount":"125.00","amount_paid":"25.00","remaining_amount":"100.00","status":1}]}"#.utf8
             )
         )
 
@@ -1484,7 +1488,12 @@ final class CashPaymentPresentationTests: XCTestCase {
         )
     }
 
-    func testCashRequestPrefersReviewedCrossCurrencyTenderEvidence() throws {
+    /// The inverse of what this test used to assert. `tender_amount`,
+    /// `tender_currency_code` and `reviewed_fx_rate` exist in no migration and no
+    /// formatter on `wepay@dev` — they came from the vendored `backend/` spec. A cash
+    /// request is denominated only in its own `amount`/`currency_code`, so preferring
+    /// "tender evidence" rendered a $9.00 request as 10 800 000 so'm.
+    func testCashRequestAmountUsesTheRowsOwnAmountAndCurrency() throws {
         let request = try JSONDecoder().decode(
             CashPaymentRequest.self,
             from: Data(
@@ -1494,12 +1503,9 @@ final class CashPaymentPresentationTests: XCTestCase {
 
         XCTAssertEqual(request.amount, 900)
         XCTAssertEqual(request.currencyCode, "USD")
-        XCTAssertEqual(request.tenderAmount, 10_800_000)
-        XCTAssertEqual(request.tenderCurrencyCode, "UZS")
-        XCTAssertEqual(request.reviewedFxRate, "12000.000000000000")
         XCTAssertEqual(
             PayFlowComponentSupport.cashRequestAmountText(request, fallbackCurrencyCode: "USD"),
-            MoneyCodec.currencyString(fromMinorUnits: 10_800_000, code: "UZS")
+            MoneyCodec.currencyString(fromMinorUnits: 900, code: "USD")
         )
     }
 
@@ -2694,7 +2700,7 @@ final class ErrorRecoveryPayloadTests: XCTestCase {
         }
         let viewModel = UsersViewModel(apiClient: client)
 
-        await viewModel.fetchUsers()
+        await viewModel.fetchUsers(search: "ali")
 
         // The sentence is deliberately fixed, so the payload is the only thing left
         // that can tell AddMembersView to render no Retry.
@@ -2702,5 +2708,224 @@ final class ErrorRecoveryPayloadTests: XCTestCase {
         XCTAssertEqual(viewModel.errorPayload?.status, 403)
         XCTAssertEqual(viewModel.errorPayload?.recovery, .notAllowed)
         XCTAssertFalse(viewModel.errorPayload?.recovery.allowsRetry == true)
+    }
+}
+
+/// The three wire contracts the chat surfaces get money and money-adjacent
+/// deadlines from. Each of these decoded to a plausible-looking wrong answer
+/// before — a fabricated 0, a hardcoded "UZS", a timestamp nobody could read —
+/// and none of them was visible to the compiler.
+final class MoneyChatWireContractTests: XCTestCase {
+    // MARK: - Balances currency
+
+    /// `ShowPairAction.php:72` puts `balances_currency_code` beside the sums it
+    /// describes, and `ShowPairController.php:19-21` nests the whole array under
+    /// `pair` — so it decodes at the pair's own top level.
+    func testPairDecodesBalancesCurrencyCodeThatItsConvertedSumsAreStatedIn() throws {
+        let pair = try JSONDecoder().decode(
+            Pair.self,
+            from: Data(
+                #"{"id":7,"balances_currency_code":"usd","current_user_owes_sum":"125.00","current_user_takes_sum":"0.00"}"#.utf8
+            )
+        )
+
+        XCTAssertEqual(pair.balancesCurrencyCode, "USD")
+        XCTAssertEqual(pair.currentUserOwesSum, 12_500)
+    }
+
+    /// The group endpoint spells the same fact differently:
+    /// `ShowGroupController.php:22,34-36` consumes the action's
+    /// `balances_currency_code` and re-emits it inside
+    /// `current_user_obligations`, so there is no top-level key to read.
+    func testGroupResolvesBalancesCurrencyCodeFromTheNestedObligationsBlock() throws {
+        let group = try JSONDecoder().decode(
+            AppGroup.self,
+            from: Data(
+                #"{"id":9,"title":"Studio","owner_id":3,"current_user_obligations":{"currency_code":"eur","owes":"40.00","takes":"0.00"}}"#.utf8
+            )
+        )
+
+        XCTAssertEqual(group.balancesCurrencyCode, "EUR")
+        XCTAssertEqual(group.currentUserOwesSum, 4_000)
+    }
+
+    /// A pair the snapshot has not loaded yet must state no opinion rather than
+    /// let a default stand in: `PayFlowView` resolves its own fallback, and a
+    /// guessed code now travels as `pay_currency_code` on the payment.
+    func testBalancesCurrencyCodeStaysNilWhenThePayloadNamesNoCurrency() throws {
+        let pair = try JSONDecoder().decode(
+            Pair.self,
+            from: Data(#"{"id":7,"current_user_owes_sum":"125.00"}"#.utf8)
+        )
+
+        XCTAssertNil(pair.balancesCurrencyCode)
+    }
+
+    // MARK: - Draft debt amounts
+
+    /// The regression: a 500 000 so'm draft rendered as "0 so'm". `finalized_amount`
+    /// is null until finalize (`CreateDebtCoreAction.php:66`), and the two keys the
+    /// old fallback chain reached for — `target_amount`, `per_member_amount` — are
+    /// not debt response keys at all, so the chain ran to its `return 0`.
+    func testDraftDebtDisplayAmountSumsParticipantPlannedAmountsInsteadOfReturningZero() throws {
+        let debt = try JSONDecoder().decode(
+            Debt.self,
+            from: Data(
+                #"{"id":41,"scope_id":7,"creator_id":10,"creditor_id":10,"title":"Loan","currency_code":"UZS","mode":2,"status":1,"participants":[{"user_id":20,"full_name":"Ali","planned_amount":"300000.00","status":1},{"user_id":21,"full_name":"Vali","planned_amount":"200000.00","status":1}]}"#.utf8
+            )
+        )
+
+        XCTAssertEqual(
+            MoneyChatPaymentSupport.debtDisplayAmount(debt, fallbackAmount: nil),
+            50_000_000
+        )
+    }
+
+    /// Both list endpoints omit `participants` (`ListGroupDebtsAction.php:45-66`,
+    /// `ListPairDebtsAction.php:40-75`), so a list-sourced draft genuinely has no
+    /// figure. That has to read as unknown, never as a debt of nothing.
+    func testDebtDisplayAmountIsNilRatherThanZeroWhenNoAmountIsOnTheWire() throws {
+        let debt = try JSONDecoder().decode(
+            Debt.self,
+            from: Data(
+                #"{"id":41,"scope_id":7,"creator_id":10,"title":"Loan","currency_code":"UZS","mode":2,"status":1}"#.utf8
+            )
+        )
+
+        XCTAssertNil(MoneyChatPaymentSupport.debtDisplayAmount(debt, fallbackAmount: nil))
+        // The create sheet's own figure is the last resort, and only on the
+        // device that typed it.
+        XCTAssertEqual(
+            MoneyChatPaymentSupport.debtDisplayAmount(debt, fallbackAmount: 50_000_000),
+            50_000_000
+        )
+    }
+
+    /// A missing figure prints an em-dash, the same placeholder the debt detail
+    /// screen uses — not a formatted zero, which states an amount the server
+    /// never sent.
+    func testDebtBubbleRendersEmDashForAnUnknownAmountAndRealMoneyOtherwise() throws {
+        let debt = try JSONDecoder().decode(
+            Debt.self,
+            from: Data(
+                #"{"id":41,"scope_id":7,"creator_id":10,"title":"Loan","currency_code":"UZS","mode":2,"status":1}"#.utf8
+            )
+        )
+
+        XCTAssertEqual(Self.debtBubble(debt, displayAmount: nil).amount, "—")
+        XCTAssertEqual(
+            Self.debtBubble(debt, displayAmount: 50_000_000).amount,
+            MoneyCodec.currencyString(fromMinorUnits: 50_000_000, code: "UZS")
+        )
+        XCTAssertNotEqual(
+            Self.debtBubble(debt, displayAmount: nil).amount,
+            MoneyCodec.currencyString(fromMinorUnits: 0, code: "UZS")
+        )
+    }
+
+    /// No total means no derived "you owe" line and nothing to prefill a payment
+    /// with — an unknown amount must not become a zero-amount claim either.
+    func testDebtNetAndPayableRefuseToInventAFigureFromAnUnknownTotal() throws {
+        let debt = try JSONDecoder().decode(
+            Debt.self,
+            from: Data(
+                #"{"id":41,"scope_id":7,"creator_id":10,"creditor_id":10,"title":"Loan","currency_code":"UZS","mode":2,"status":2}"#.utf8
+            )
+        )
+
+        XCTAssertNil(
+            MoneyChatPaymentSupport.debtNetAmount(
+                debt: debt,
+                userId: 20,
+                totalAmount: nil,
+                allowNonParticipantFallback: true
+            )
+        )
+        // Creditor on a REPAY_EXACT debt — the shape whose reverse leg would be
+        // prefilled straight from `totalAmount` had one been known.
+        XCTAssertNil(
+            MoneyChatPaymentSupport.payableAmountForDebt(
+                debt: debt,
+                currentUserId: 10,
+                targetOptions: [],
+                totalAmount: nil,
+                allowNonParticipantFallback: true
+            )
+        )
+    }
+
+    // MARK: - Cash handover deadline
+
+    /// `BuildBorrowRequestDataAction.php:69-82` is the only place a disbursement
+    /// is serialized, and it sends none of `created_at`/`updated_at` — the two
+    /// keys this model used to read, to the exclusion of all eight it does send.
+    func testLatestDisbursementDecodesTheKeysTheBackendActuallySends() throws {
+        let request = try JSONDecoder().decode(
+            BorrowRequest.self,
+            from: Data(
+                #"{"id":5,"pair_id":7,"title":"Loan","status":4,"amount":"500000.00","currency_code":"UZS","latest_disbursement":{"id":31,"method":2,"status":2,"provider":null,"provider_reference":"ref-1","failure_reason":null,"started_at":"2026-07-26T09:00:00Z","handed_over_at":"2026-07-26T10:00:00Z","completed_at":null,"failed_at":null}}"#.utf8
+            )
+        )
+
+        let disbursement = try XCTUnwrap(request.latestDisbursement)
+        XCTAssertEqual(disbursement.id, 31)
+        XCTAssertEqual(disbursement.status, 2)
+        XCTAssertEqual(disbursement.providerReference, "ref-1")
+        XCTAssertEqual(disbursement.startedAt, "2026-07-26T09:00:00Z")
+        XCTAssertEqual(disbursement.handedOverAt, "2026-07-26T10:00:00Z")
+        XCTAssertNil(disbursement.completedAt)
+        XCTAssertNil(disbursement.failedAt)
+    }
+
+    /// The new link, and the only one that was missing: payload string → Date →
+    /// deadline. `PairBorrowHandoverClockTests` already pins the arithmetic; what
+    /// matters here is that `handed_over_at` off the wire is a usable handover
+    /// instant, so the BORROWER's device — which never performed the handover and
+    /// so held no local timestamp — can finally date the deadline it has to beat.
+    /// The clock is parsed through `DateParser`, which accepts every ISO-8601
+    /// shape Laravel's `toIso8601String()` emits.
+    func testWireHandoverTimestampFeedsTheDeadlineOnTheBorrowersDeviceToo() throws {
+        let disbursement = try JSONDecoder().decode(
+            BorrowRequestDisbursement.self,
+            from: Data(
+                #"{"id":31,"method":2,"status":2,"handed_over_at":"2026-07-26T10:00:00Z"}"#.utf8
+            )
+        )
+
+        let handedOverAt = try XCTUnwrap(DateParser.parse(disbursement.handedOverAt))
+        XCTAssertNotNil(PairBorrowHandoverClock.deadline(from: handedOverAt))
+        XCTAssertNotNil(
+            PairBorrowHandoverClock.deadlineText(handedOverAt: handedOverAt, isBorrower: true)
+        )
+
+        // A disbursement that has not reached the handover step yet dates
+        // nothing, and must not borrow another row's clock.
+        let started = try JSONDecoder().decode(
+            BorrowRequestDisbursement.self,
+            from: Data(#"{"id":32,"method":2,"status":1,"started_at":"2026-07-26T09:00:00Z"}"#.utf8)
+        )
+        XCTAssertNil(started.handedOverAt)
+        XCTAssertNil(PairBorrowHandoverClock.deadline(from: DateParser.parse(started.handedOverAt)))
+    }
+
+    private static func debtBubble(_ debt: Debt, displayAmount: Int?) -> MoneyChatItemPresentation {
+        MoneyChatPresentationSupport.debtPresentation(
+            debt: debt,
+            currentUserId: 20,
+            displayAmount: displayAmount,
+            currencyCode: "UZS",
+            detail: nil,
+            meta: nil,
+            sender: nil,
+            senderLabel: nil,
+            avatarText: nil,
+            hasPayableAmount: false,
+            typeTitle: "type_debt".localized,
+            badgeTitle: "badge_debt".localized,
+            finalizeTitle: "finalize_debt".localized,
+            payTitle: "pay_this_debt".localized,
+            todayLocalizationKey: "today",
+            yesterdayLocalizationKey: "yesterday"
+        )
     }
 }

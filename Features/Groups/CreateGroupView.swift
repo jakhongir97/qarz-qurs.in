@@ -38,6 +38,15 @@ struct CreateGroupView: View {
         case description
     }
 
+    /// `CreateGroupRequest` validates `'title' => ['required', 'string', 'min:1', 'max:120']`
+    /// (wepay dev, app/Http/Requests/Api/Groups/CreateGroupRequest.php:20). Its 422 is a
+    /// plain Laravel validation body with no `code`, so `ErrorMessageResolver` has
+    /// nothing to key off and a 121-character name comes back as the generic
+    /// "something went wrong" sentence — with the typed name still sitting in the
+    /// field, unexplained. The field stops at the limit instead of letting the
+    /// request be made.
+    private static let titleCharacterLimit = 120
+
     private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
 
     private var isFormValid: Bool {
@@ -87,6 +96,14 @@ struct CreateGroupView: View {
                         // dismissing the keyboard mid-form.
                         .submitLabel(.next)
                         .onSubmit { focusedField = .description }
+                        // Truncating at the backend's own ceiling keeps the rule
+                        // where the person can feel it: typing simply stops, rather
+                        // than a submitted form bouncing back with an unreadable
+                        // 422. Paste is covered too, since it comes through here.
+                        .onChange(of: title) { newValue in
+                            guard newValue.count > Self.titleCharacterLimit else { return }
+                            title = String(newValue.prefix(Self.titleCharacterLimit))
+                        }
 
                         formField(
                             title: "label_description_optional".localized,
@@ -175,6 +192,10 @@ struct CreateGroupView: View {
         }
         .navigationDestination(isPresented: $showAddMembers) {
             if let createdGroupId {
+                // Deliberately un-gated, unlike the three entry points on the group
+                // screens: `CreateGroupAction` sets `owner_id` to the caller, so the
+                // person standing here IS the owner the `archive` ability
+                // (AddGroupMemberController.php:25 → GroupPolicy::archive) demands.
                 AddMembersView(groupId: createdGroupId) { dismiss() }
             }
         }

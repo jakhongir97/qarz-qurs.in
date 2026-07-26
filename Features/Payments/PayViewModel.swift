@@ -162,7 +162,13 @@ class PayViewModel: ObservableObject {
                 properties: PayAnalyticsSupport.executionProperties(
                     input: reviewedInput,
                     paymentChannel: paymentChannel,
-                    fxRate: reviewedSnapshot.preview.fxRate
+                    // The rate the ledger actually booked, not the one the payer
+                    // was quoted a moment earlier: POST /pay re-derives its own
+                    // `fx_rate` (wepay app/Domain/Payments/Actions/ExecutePayAction.php:129)
+                    // and that is the figure a money analytic has to carry. The
+                    // preview rate stays the fallback for the replay case, where
+                    // the response quotes no rate at all.
+                    fxRate: response.data.fxRate ?? reviewedSnapshot.preview.fxRate
                 )
             )
             return true
