@@ -6,30 +6,19 @@ struct EditNameView: View {
     @Environment(\.dismiss) var dismiss
     @Environment(\.colorScheme) private var colorScheme
 
-    @State private var firstName: String = ""
-    @State private var lastName: String = ""
+    @State private var displayName: String = ""
     @State private var isLoading = false
     @State private var saveErrorMessage: String?
-    @FocusState private var focusedField: Field?
+    @FocusState private var isNameFocused: Bool
 
-    private enum Field: Hashable {
-        case first
-        case last
-    }
-
-    private var trimmedFirstName: String {
-        firstName.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private var trimmedLastName: String {
-        lastName.trimmingCharacters(in: .whitespacesAndNewlines)
+    private var trimmedDisplayName: String {
+        displayName.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private var isSaveDisabled: Bool {
-        // Only the first name is required. Plenty of people go by a single
-        // name, and gating Save on a surname left them unable to correct even
-        // their first name.
-        isLoading || trimmedFirstName.isEmpty
+        // One field, one requirement. The legal first/last name is owned by MyID and
+        // cannot be edited here at all, so there is nothing else to gate on.
+        isLoading || trimmedDisplayName.isEmpty
     }
 
     var body: some View {
@@ -37,24 +26,17 @@ struct EditNameView: View {
 
         Form {
             Section {
-                TextField("placeholder_first_name".localized, text: $firstName)
-                    .textContentType(.givenName)
+                TextField("placeholder_display_name".localized, text: $displayName)
+                    .textContentType(.name)
                     .textInputAutocapitalization(.words)
                     .autocorrectionDisabled()
-                    .focused($focusedField, equals: .first)
-                    .submitLabel(.next)
-                    .onSubmit { focusedField = .last }
-                TextField("placeholder_last_name".localized, text: $lastName)
-                    .textContentType(.familyName)
-                    .textInputAutocapitalization(.words)
-                    .autocorrectionDisabled()
-                    .focused($focusedField, equals: .last)
+                    .focused($isNameFocused)
                     .submitLabel(.done)
                     .onSubmit(save)
             } header: {
                 Text("edit_name_title".localized)
             } footer: {
-                Text("edit_name_subtitle".localized)
+                Text("edit_display_name_subtitle".localized)
             }
         }
         .listStyle(.insetGrouped)
@@ -91,13 +73,13 @@ struct EditNameView: View {
             Text(saveErrorMessage ?? ErrorMessageResolver.fallbackMessage)
         }
         .onAppear {
-            if firstName.isEmpty {
-                firstName = appState.currentUser?.firstName ?? ""
+            if displayName.isEmpty {
+                // Prefill from the name being edited, not the legal one: seeding the
+                // passport name here is what made a successful save look like it had
+                // reverted the moment the screen came back.
+                displayName = appState.currentUser?.displayName ?? ""
             }
-            if lastName.isEmpty {
-                lastName = appState.currentUser?.lastName ?? ""
-            }
-            focusedField = .first
+            isNameFocused = true
         }
         .scrollDismissesKeyboard(.interactively)
     }
@@ -106,20 +88,18 @@ struct EditNameView: View {
         guard !isSaveDisabled else { return }
         Task {
             isLoading = true
-            let success = await appState.updateName(
-                firstName: trimmedFirstName,
-                lastName: trimmedLastName
-            )
+            let failureMessage = await appState.updateName(displayName: trimmedDisplayName)
             isLoading = false
-            if success {
+            guard let failureMessage else {
                 AppHaptics.success()
                 dismiss()
-            } else {
-                // A stopped spinner is not an answer: the screen has
-                // to say the name did not save, and stay open.
-                AppHaptics.error()
-                saveErrorMessage = ErrorMessageResolver.fallbackMessage
+                return
             }
+            // A stopped spinner is not an answer: the screen has to say the name did
+            // not save — and say why, since the server names the reason (a locked
+            // legal name reads very differently from a dropped connection).
+            AppHaptics.error()
+            saveErrorMessage = failureMessage
         }
     }
 }

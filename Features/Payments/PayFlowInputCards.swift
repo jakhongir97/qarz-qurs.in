@@ -187,28 +187,17 @@ struct PayFlowAmountCard: View {
         .padding(AppSpacing.xLarge)
         .appSurface(cornerRadius: AppRadius.xLarge, shadow: .raised)
         .onChange(of: amountText) { newValue in
-            // 1. Enforce the currency's fraction rule (drops "." + decimals for
-            //    a zero-decimal currency like UZS that can't pay fractional soʻm).
-            let sanitized = MoneyInput.sanitize(newValue, currencyCode: currencyCode)
-            // 2. Cap at the outstanding balance so an overpayment can't be typed.
-            let capped: String
-            if let overpaymentCapMinor {
-                capped = MoneyInput.clamp(sanitized, maxMinor: overpaymentCapMinor)
-            } else {
-                capped = sanitized
-            }
-            let wasCapped = capped != sanitized
-            if wasCapped != didCapOverpayment {
-                didCapOverpayment = wasCapped
-            }
-            // 3. Re-apply live thousands grouping.
-            let grouped = PayFlowAmountFormatting.grouped(capped)
-            if grouped != newValue {
-                amountText = grouped
-            }
+            applyMoneyRules(to: newValue, currencyCode: currencyCode)
+        }
+        // The payer can change the pay currency under a typed amount, and the
+        // sanitizer only ever saw the keystrokes: "12.34" entered as USD stayed
+        // "12.34" after a switch to UZS and was submitted as a fractional soʻm
+        // (422 amount.sub_unit_not_allowed).
+        .onChange(of: currencyCode) { newCode in
+            applyMoneyRules(to: amountText, currencyCode: newCode)
         }
         .onAppear {
-            amountText = PayFlowAmountFormatting.grouped(amountText)
+            applyMoneyRules(to: amountText, currencyCode: currencyCode)
         }
         // Presentation-safe autofocus: yield once so the field is in the
         // hierarchy and the sheet has settled, instead of the fragile
@@ -218,6 +207,31 @@ struct PayFlowAmountCard: View {
             guard autoFocusAmountField else { return }
             await Task.yield()
             isAmountFieldFocused = true
+        }
+    }
+
+    /// The one money pass this field runs — currency fraction rule, domain
+    /// ceiling, outstanding-balance cap, live grouping — driven by both the text
+    /// and the currency so neither can go stale behind the other.
+    ///
+    /// The "capped to what's left" notice is raised only when the *outstanding
+    /// balance* is what moved the number, which is why the same text is
+    /// normalized a second time without the cap: with no obligation to compare
+    /// against, a value pulled back off the domain ceiling is not an
+    /// overpayment, and saying so would name the wrong reason.
+    private func applyMoneyRules(to value: String, currencyCode: String) {
+        let normalized = MoneyInput.normalizedForDisplay(
+            value,
+            currencyCode: currencyCode,
+            capMinor: overpaymentCapMinor
+        )
+        let withoutCap = MoneyInput.normalizedForDisplay(value, currencyCode: currencyCode)
+        let wasCapped = overpaymentCapMinor != nil && normalized != withoutCap
+        if wasCapped != didCapOverpayment {
+            didCapOverpayment = wasCapped
+        }
+        if normalized != amountText {
+            amountText = normalized
         }
     }
 }
@@ -248,13 +262,18 @@ struct PayFlowPreferencesCard: View {
                 colorScheme: colorScheme,
                 title: "label_pay_currency".localized
             ) {
-                Picker("label_pay_currency".localized, selection: $payCurrencySelection) {
-                    Text(defaultOptionTitle).tag("DEFAULT")
-                    ForEach(currencyOptions, id: \.self) { code in
-                        Text(code).tag(code)
-                    }
-                }
-                .pickerStyle(.menu)
+                // "Default (UZS)" is a routing tag, not a currency, so it is
+                // passed as a leading option: it has to stay reachable when the
+                // control becomes a searchable sheet at the backend's 76 codes.
+                CurrencyPickerControl(
+                    selection: $payCurrencySelection,
+                    options: currencyOptions,
+                    title: "label_pay_currency".localized,
+                    leadingOptions: [
+                        CurrencyPickerLeadingOption(tag: "DEFAULT", title: defaultOptionTitle)
+                    ],
+                    allowsSegmented: false
+                )
                 .paySelectionFeedback(payCurrencySelection)
             }
 
@@ -271,13 +290,15 @@ struct PayFlowPreferencesCard: View {
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(.secondary)
                 } else {
-                    Picker("source_currency_optional".localized, selection: $sourceCurrencySelection) {
-                        Text("option_auto".localized).tag("AUTO")
-                        ForEach(currencyOptions, id: \.self) { code in
-                            Text(code).tag(code)
-                        }
-                    }
-                    .pickerStyle(.menu)
+                    CurrencyPickerControl(
+                        selection: $sourceCurrencySelection,
+                        options: currencyOptions,
+                        title: "source_currency_optional".localized,
+                        leadingOptions: [
+                            CurrencyPickerLeadingOption(tag: "AUTO", title: "option_auto".localized)
+                        ],
+                        allowsSegmented: false
+                    )
                     .paySelectionFeedback(sourceCurrencySelection)
                 }
             }

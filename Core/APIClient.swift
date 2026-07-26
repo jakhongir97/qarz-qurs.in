@@ -223,7 +223,7 @@ class APIClient: ObservableObject {
             throw APIError.unauthorized
         }
         guard (200...299).contains(httpResponse.statusCode) else {
-            throw APIError.serverError(serverErrorMessage(statusCode: httpResponse.statusCode, data: data))
+            throw APIError.serverError(serverErrorPayload(response: httpResponse, data: data))
         }
         guard tokenStore.isCurrentSession(preparedRequest.session) else {
             throw APIError.staleSession
@@ -294,29 +294,34 @@ class APIClient: ObservableObject {
         }
     }
     
-    private func serverErrorMessage(statusCode: Int, data: Data) -> String {
-        if let payload = try? JSONDecoder().decode(ServerErrorPayload.self, from: data) {
-            let message = payload.message?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            let code = payload.code?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            let validationMessage = payload.validationMessage
-            if !message.isEmpty, let validationMessage {
-                return "\(message) \(validationMessage)"
-            }
-            if !message.isEmpty && !code.isEmpty {
-                return "\(message) [\(code)]"
-            }
-            if !message.isEmpty {
-                return message
-            }
-            if !code.isEmpty {
-                // The payload carried a machine code but no sentence. Keep the
-                // code so ErrorMessageResolver can still map it, and carry a
-                // localized sentence for the codes it does not recognise —
-                // "Server error" would reach ru/uz users untranslated.
-                return "\("unknown_error_message".localized) [\(code)]"
-            }
+    /// Keeps the whole failure instead of flattening it into a sentence. The old
+    /// `"\(message) [\(code)]"` string lost `code` entirely whenever the body was
+    /// Laravel's validation shape, so every code-based lookup silently no-opped on
+    /// exactly the responses that carry field errors. Status, code, field errors
+    /// and the retry hint now travel together.
+    private func serverErrorPayload(response: HTTPURLResponse, data: Data) -> APIErrorPayload {
+        let decoded = try? JSONDecoder().decode(ServerErrorPayload.self, from: data)
+        // The throttle answers with the seconds twice: in the body and in the
+        // standard header. Prefer the body, fall back to the header, so a proxy
+        // that rewrites one of the two still yields a real countdown.
+        let headerRetryAfter = response.value(forHTTPHeaderField: "Retry-After")
+            .flatMap { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+
+        return APIErrorPayload(
+            status: response.statusCode,
+            code: Self.trimmedNonEmpty(decoded?.code),
+            message: Self.trimmedNonEmpty(decoded?.message),
+            fieldErrors: decoded?.errors ?? [:],
+            retryAfter: decoded?.retryAfter ?? headerRetryAfter
+        )
+    }
+
+    private static func trimmedNonEmpty(_ value: String?) -> String? {
+        guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty else {
+            return nil
         }
-        return String(format: "request_failed".localized, statusCode)
+        return trimmed
     }
 
     // MARK: - Debug Logging
@@ -683,21 +688,133 @@ private struct ServerErrorPayload: Decodable {
     let message: String?
     let code: String?
     let errors: [String: [String]]?
+    let retryAfter: Int?
 
-    var validationMessage: String? {
-        guard let errors, !errors.isEmpty else { return nil }
-        // The raw field key ("amount", "participants.0.user_id") is backend diction:
-        // the validation sentence already names the field in prose, so only the
-        // sentence is kept.
-        let messages = errors
-            .sorted { $0.key < $1.key }
-            .flatMap { _, messages in messages }
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-        guard !messages.isEmpty else { return nil }
-        return messages.joined(separator: " ")
+    private enum CodingKeys: String, CodingKey {
+        case message
+        case code
+        case errors
+        case retryAfter = "retry_after"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        // Each field is tolerated independently. A synthesized decoder aborts the
+        // WHOLE payload on one type mismatch, which would throw away the `code`
+        // over an unexpected `retry_after` — the single field the client can most
+        // afford to lose.
+        message = (try? container.decodeIfPresent(String.self, forKey: .message)) ?? nil
+        code = (try? container.decodeIfPresent(String.self, forKey: .code)) ?? nil
+        errors = (try? container.decodeIfPresent([String: [String]].self, forKey: .errors)) ?? nil
+        if let seconds = (try? container.decodeIfPresent(Int.self, forKey: .retryAfter)) ?? nil {
+            retryAfter = seconds
+        } else if let seconds = (try? container.decodeIfPresent(String.self, forKey: .retryAfter)) ?? nil {
+            retryAfter = Int(seconds)
+        } else {
+            retryAfter = nil
+        }
     }
 }
+
+/// A server failure kept whole. The backend contract (§1 "Errors") guarantees a
+/// stable machine `code` on every domain failure, Laravel's own `errors` map on a
+/// validation failure, and `retry_after` seconds on a throttle — and it guarantees
+/// nothing about `message`, which is English and may be reworded at any time.
+/// Those parts have to reach the UI together: code and field errors coexist on the
+/// same 422, and only `status` says what the user is allowed to do next.
+struct APIErrorPayload: Equatable {
+    /// The HTTP status. Contract §1 keys the recovery grammar off this, not off `code`.
+    let status: Int
+    /// The stable machine code. The ONLY thing localization may switch on.
+    let code: String?
+    /// The server's English sentence. Diagnostics only — it must never be shown.
+    let message: String?
+    /// Laravel's validation map, field name to sentences. Present ALONGSIDE `code`,
+    /// never instead of it.
+    let fieldErrors: [String: [String]]
+    /// Seconds the server asked us to wait before retrying (429).
+    let retryAfter: Int?
+    /// When the response landed, so a countdown is anchored to the moment the
+    /// server measured from rather than to whenever a view happens to appear.
+    let receivedAt: Date
+
+    init(
+        status: Int,
+        code: String? = nil,
+        message: String? = nil,
+        fieldErrors: [String: [String]] = [:],
+        retryAfter: Int? = nil,
+        receivedAt: Date = Date()
+    ) {
+        self.status = status
+        self.code = code
+        self.message = message
+        self.fieldErrors = fieldErrors
+        self.retryAfter = retryAfter
+        self.receivedAt = receivedAt
+    }
+
+    var recovery: APIErrorRecovery {
+        switch status {
+        case 401: return .reauthenticate
+        case 403: return .notAllowed
+        case 404: return .refresh
+        case 409: return .refetch
+        case 422: return .fieldError
+        case 429: return .countdown(seconds: retryAfter ?? 0)
+        default: return .retry
+        }
+    }
+
+    /// The moment a throttled call may be tried again, or nil when nothing is
+    /// throttled. Replaces the hardcoded 60s cooldown: the server is the only
+    /// party that knows how long its own window has left to run.
+    var retryAvailableAt: Date? {
+        guard case .countdown(let seconds) = recovery, seconds > 0 else { return nil }
+        return receivedAt.addingTimeInterval(TimeInterval(seconds))
+    }
+
+    /// The server's sentences for one form field, for screens that render errors
+    /// next to the input that caused them. The field key ("amount",
+    /// "participants.0.user_id") is backend diction and stays out of the UI.
+    func fieldMessages(for field: String) -> [String] {
+        fieldErrors[field] ?? []
+    }
+}
+
+/// The backend contract's §1 status policy, in one place. What a failure lets the
+/// person do next is decided by the HTTP status alone — a 403 must never render a
+/// live Retry, and a 429 must count down rather than invite an immediate refusal.
+enum APIErrorRecovery: Equatable {
+    /// 401 — token missing or expired; log out and re-authenticate.
+    case reauthenticate
+    /// 403 — not allowed. Show the error and offer NO retry: the answer will not change.
+    case notAllowed
+    /// 404 — gone or out of scope; refresh the list rather than repeat the call.
+    case refresh
+    /// 409 — valid request, wrong state; refetch and show what is actually true now.
+    case refetch
+    /// 422 — validation or business rule; surface it on the field or the action.
+    case fieldError
+    /// 429 — rate limited; count the server's window down, then allow a retry.
+    case countdown(seconds: Int)
+    /// 503 and anything unclassified — a plain retry screen.
+    case retry
+
+    /// Whether a Retry affordance may be offered right now. A countdown only
+    /// permits it once the server's window has already elapsed.
+    var allowsRetry: Bool {
+        switch self {
+        case .notAllowed, .refresh:
+            return false
+        case .countdown(let seconds):
+            return seconds <= 0
+        case .reauthenticate, .refetch, .fieldError, .retry:
+            return true
+        }
+    }
+}
+
 enum APIError: Error, LocalizedError {
     case invalidURL
     case noData
@@ -706,7 +823,9 @@ enum APIError: Error, LocalizedError {
     /// a developer-facing anomaly with no server sentence to show, so it must
     /// never carry raw English into the UI.
     case invalidResponse
-    case serverError(String)
+    /// A non-2xx answer, carried whole. It used to be a flattened sentence, which
+    /// forced every consumer to substring-match prose to learn anything about it.
+    case serverError(APIErrorPayload)
     case unauthorized
     case staleSession
 
@@ -720,12 +839,26 @@ enum APIError: Error, LocalizedError {
             return "decoding_error".localized
         case .invalidResponse:
             return "unknown_error_message".localized
-        case .serverError(let message):
-            return message
+        case .serverError(let payload):
+            // Resolved off the machine code, never off the server's English
+            // sentence, so `localizedDescription` cannot leak foreign prose into
+            // a ru/uz screen that reads it directly.
+            return ErrorMessageResolver.readableMessage(for: payload)
         case .unauthorized:
             return "session_expired".localized
         case .staleSession:
             return "error_try_again".localized
         }
+    }
+}
+
+/// The transport now preserves the server's own `retry_after`, so the auth
+/// countdowns can stop guessing 60 seconds — the server is the only party that
+/// knows how much of its window is left. `AuthRetryAdvice` already reads the wait
+/// through this protocol, so this conformance is all it needed.
+extension APIError: ServerRetryAdvising {
+    var retryAfterSeconds: Int? {
+        guard case .serverError(let payload) = self else { return nil }
+        return payload.retryAfter
     }
 }

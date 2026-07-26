@@ -172,4 +172,449 @@ final class AuditFixesTests: XCTestCase {
         XCTAssertEqual(user.identification?.status, 3, "Nested identification object must take precedence.")
         XCTAssertEqual(user.identification?.provider, "myid")
     }
+
+    // MARK: - Contract sync: share_amount / planned_amount are the same column
+
+    func testExpenseParticipantDecodesPlannedAmountAliasForShareAmount() throws {
+        // The live create validators and GET show name this column `share_amount`;
+        // the integration handoff documents `planned_amount` for the same number.
+        // Losing it corrupts a custom split rather than degrading it.
+        let aliased = try JSONDecoder().decode(
+            ExpenseParticipant.self,
+            from: Data(#"{"user_id":3,"planned_amount":"10.00"}"#.utf8)
+        )
+        XCTAssertEqual(aliased.shareAmount, 1000)
+
+        let both = try JSONDecoder().decode(
+            ExpenseParticipant.self,
+            from: Data(#"{"user_id":3,"share_amount":"10.00","planned_amount":"99.00"}"#.utf8)
+        )
+        XCTAssertEqual(both.shareAmount, 1000, "share_amount is the column the server writes back.")
+    }
+
+    // MARK: - §6: the two bundle 409s are separate states with separate remedies
+
+    func testExpenseBundleConflictClassifiesBothConflictCodes() {
+        XCTAssertEqual(
+            ExpenseBundleConflict(
+                error: APIError.serverError(
+                    APIErrorPayload(
+                        status: 409,
+                        code: "expense_bundle.expense_already_bundled",
+                        message: "Expense 5 already belongs to another bundle."
+                    )
+                )
+            ),
+            .expenseAlreadyBundled
+        )
+        XCTAssertEqual(
+            ExpenseBundleConflict(
+                error: APIError.serverError(
+                    APIErrorPayload(
+                        status: 409,
+                        code: "expense_bundle.expense_obligations_already_paid",
+                        message: "The expense's obligations already have payments."
+                    )
+                )
+            ),
+            .expenseObligationsAlreadyPaid
+        )
+        XCTAssertNil(
+            ExpenseBundleConflict(
+                error: APIError.serverError(APIErrorPayload(status: 409, code: "pair.not_member"))
+            )
+        )
+        XCTAssertNil(ExpenseBundleConflict(error: URLError(.timedOut)))
+
+        // They must not collapse into one "some expenses can't be attached" line.
+        XCTAssertFalse(ExpenseBundleConflict.expenseAlreadyBundled.message.isEmpty)
+        XCTAssertFalse(ExpenseBundleConflict.expenseObligationsAlreadyPaid.message.isEmpty)
+        XCTAssertNotEqual(
+            ExpenseBundleConflict.expenseAlreadyBundled.message,
+            ExpenseBundleConflict.expenseObligationsAlreadyPaid.message
+        )
+    }
+
+    // MARK: - §2.5: the completion response is the whole point of the call
+
+    func testMyIDCompletionDecodesWithAMalformedVerificationBlock() throws {
+        let response = try JSONDecoder().decode(
+            MyIDCompletionResponse.self,
+            from: Data(#"{"token":"t","user":{"id":1},"verification":{"status":"unexpected-string"}}"#.utf8)
+        )
+
+        XCTAssertEqual(response.token, "t")
+        XCTAssertEqual(response.user.id, 1)
+        // Both inputs that produced this response are already spent by the time it
+        // is parsed, so a block nothing displays must not cost the whole run.
+        XCTAssertNil(response.verification)
+
+        XCTAssertThrowsError(
+            try JSONDecoder().decode(
+                MyIDCompletionResponse.self,
+                from: Data(#"{"user":{"id":1}}"#.utf8)
+            )
+        )
+        XCTAssertThrowsError(
+            try JSONDecoder().decode(
+                MyIDCompletionResponse.self,
+                from: Data(#"{"token":"t"}"#.utf8)
+            )
+        )
+    }
+
+    // MARK: - §3: display_name is what contacts see; the legal name is immutable
+
+    func testUserResolvesDisplayNameOverLegalName() throws {
+        let chosen = try JSONDecoder().decode(
+            User.self,
+            from: Data(
+                #"{"id":1,"first_name":"TEST","last_name":"USER0640","display_name":"  Aziza Karimova  "}"#.utf8
+            )
+        )
+        XCTAssertEqual(chosen.resolvedDisplayName, "Aziza Karimova")
+
+        let nullName = try JSONDecoder().decode(
+            User.self,
+            from: Data(#"{"id":1,"first_name":"TEST","last_name":"USER0640","display_name":null}"#.utf8)
+        )
+        XCTAssertEqual(nullName.resolvedDisplayName, "TEST USER0640")
+
+        let blankName = try JSONDecoder().decode(
+            User.self,
+            from: Data(#"{"id":1,"first_name":"TEST","last_name":"USER0640","display_name":"   "}"#.utf8)
+        )
+        XCTAssertEqual(blankName.resolvedDisplayName, "TEST USER0640")
+
+        // The hero label and the monogram must read the SAME name.
+        let presentation = ProfileAccountPresentation(user: chosen)
+        XCTAssertEqual(presentation.displayName, "Aziza Karimova")
+        XCTAssertEqual(presentation.initials, AppAvatar.initials(from: "Aziza Karimova"))
+    }
+
+    // MARK: - Activity CSV is assembled on device (§10: no export endpoint)
+
+    func testExportCSVQuotesSeparatorsAndNeutralisesFormulaCells() {
+        XCTAssertEqual(ActivityCSVExportSupport.escaped("Ali, Vali"), "\"Ali, Vali\"")
+        XCTAssertEqual(ActivityCSVExportSupport.escaped("say \"hi\""), "\"say \"\"hi\"\"\"")
+        // Leading apostrophe first; no comma left, so no quoting is needed.
+        XCTAssertEqual(
+            ActivityCSVExportSupport.escaped("=cmd|'/c calc'!A1"),
+            "'=cmd|'/c calc'!A1"
+        )
+        XCTAssertEqual(ActivityCSVExportSupport.escaped("-5"), "'-5")
+        XCTAssertEqual(ActivityCSVExportSupport.escaped("plain"), "plain")
+    }
+
+    func testExportCSVCarriesBOMHeaderAndWireFormatAmounts() throws {
+        let obligation = try JSONDecoder().decode(
+            Obligation.self,
+            from: Data(
+                #"{"id":91,"source_type":2,"source_id":41,"scope_id":7,"amount":"50000.00","currency_code":"UZS","status":1,"created_at":"2026-07-26T10:00:00Z"}"#.utf8
+            )
+        )
+        let item = try JSONDecoder().decode(
+            MeBalanceItem.self,
+            from: Data(
+                #"{"type":"pay","source":{"type":2,"id":41,"title":"Dinner","currency_code":"UZS"},"scope":{"type":"pair","id":7},"obligation_id":91,"amounts":{"total":"50000.00","paid":"10000.00","remaining":"40000.00","currency_code":"UZS"}}"#.utf8
+            )
+        )
+
+        let csv = ActivityCSVExportSupport.makeCSV(
+            obligations: [obligation],
+            itemByObligationID: [91: item]
+        )
+
+        // Excel reads a BOM-less UTF-8 CSV as the legacy codepage, which turns
+        // Cyrillic counterparty names into mojibake.
+        XCTAssertTrue(csv.hasPrefix("\u{FEFF}"))
+        // RFC 4180 CRLF: a lone LF is the one ending Excel folds into a single row.
+        XCTAssertTrue(csv.contains("\r\n"))
+
+        let rows = csv
+            .replacingOccurrences(of: "\u{FEFF}", with: "")
+            .components(separatedBy: "\r\n")
+            .filter { !$0.isEmpty }
+        XCTAssertEqual(rows.count, 2)
+        XCTAssertEqual(rows[0].components(separatedBy: ",").count, 12)
+
+        // Major units with two decimals, matching Money::fromMinor on the wire —
+        // not the grouped-and-symbolled display form.
+        let dataRow = rows[1]
+        XCTAssertTrue(dataRow.contains("50000.00"), dataRow)
+        XCTAssertTrue(dataRow.contains("10000.00"), dataRow)
+        XCTAssertTrue(dataRow.contains("40000.00"), dataRow)
+        XCTAssertTrue(dataRow.contains("UZS"), dataRow)
+    }
+
+    // MARK: - Every mapped code must have real copy in all three languages
+
+    func testEveryMappedLocalizationKeyExistsInAllThreeLanguages() throws {
+        let bundle = Bundle(for: QarzQursAppDelegate.self)
+        let suiteName = "ErrorCopyParityTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let managers = LocalizationManager.Language.allCases.map { language -> (LocalizationManager.Language, LocalizationManager) in
+            let manager = LocalizationManager(defaults: defaults, bundle: bundle)
+            manager.language = language
+            return (language, manager)
+        }
+
+        for (code, key) in Self.mappedServerCodes {
+            // A code the resolver claims to map must not land on the generic line.
+            XCTAssertNotEqual(
+                ErrorMessageResolver.readableMessage(forServerCode: code),
+                ErrorMessageResolver.fallbackMessage,
+                code
+            )
+
+            var byLanguage: [LocalizationManager.Language: String] = [:]
+            for (language, manager) in managers {
+                let value = manager.localized(key)
+                XCTAssertNotEqual(value, key, "\(key) is missing from \(language.rawValue).lproj")
+                XCTAssertFalse(value.isEmpty, "\(key) is empty in \(language.rawValue).lproj")
+                byLanguage[language] = value
+            }
+
+            // A missing ru/uz entry silently falls back to English, so identical
+            // copy is exactly the symptom a newStrings entry that never landed has.
+            XCTAssertNotEqual(
+                byLanguage[.russian],
+                byLanguage[.english],
+                "\(key) has no Russian translation"
+            )
+            XCTAssertNotEqual(
+                byLanguage[.uzbek],
+                byLanguage[.english],
+                "\(key) has no Uzbek translation"
+            )
+        }
+    }
+
+    /// One representative code per key `ErrorMessageResolver` maps, harvested from
+    /// the resolver's own table. Aliases that share a key are covered by the first
+    /// spelling — what is under test is the KEY's presence in all three catalogs.
+    private static let mappedServerCodes: [(String, String)] = [
+        ("auth.rate_limited", "auth_otp_rate_limited"),
+        ("auth.otp_resend_cooldown", "auth_otp_cooldown"),
+        ("auth.otp_attempts_exceeded", "auth_otp_attempts_exhausted"),
+        ("auth.otp_invalid", "error_code_otp_invalid"),
+        ("auth.phone_invalid", "error_code_phone_invalid"),
+        ("auth.phone_confirmation_required", "error_code_phone_confirmation_required"),
+        ("auth.user_inactive", "error_code_user_inactive"),
+        ("identity.disabled", "auth_identity_unavailable"),
+        ("identity.myid.request_failed", "auth_myid_session_failed"),
+        ("identity.verification.already_completed", "auth_myid_verification_expired"),
+        ("identity.profile.pinfl_conflict", "error_code_identity_pinfl_conflict"),
+        ("identity.profile.pinfl_already_linked", "error_code_identity_pinfl_already_linked"),
+        ("identity.profile.pinfl_required", "error_code_identity_pinfl_required"),
+        ("identity.name_locked", "error_code_identity_name_locked"),
+        ("legal.acceptance_required", "error_code_legal_acceptance_required"),
+        ("legal.document_version_stale", "error_code_legal_terms_outdated"),
+        ("pair.not_member", "error_code_no_access"),
+        ("debt.participant_not_found", "error_code_not_participant"),
+        ("debt.only_creator_allowed", "error_code_only_creator_allowed"),
+        ("group.only_owner_allowed", "error_code_group_owner_only"),
+        ("borrow_request.decision.forbidden", "error_code_lender_only"),
+        ("borrow_request.cash_receipt.forbidden", "error_code_borrower_only"),
+        ("cash_payment.cancel.forbidden", "error_code_payer_only"),
+        ("cash_payment.confirm.forbidden", "error_code_receiver_only"),
+        ("obligation_consolidation.only_reviewer_can_decide", "error_code_reviewer_only"),
+        ("group.member_not_found", "error_code_group_member_not_found"),
+        ("group.member_not_active", "error_code_group_member_not_active"),
+        ("group.owner_cannot_leave", "error_code_group_owner_cannot_leave"),
+        ("group.already_archived", "error_code_group_already_archived"),
+        ("group.leave_has_open_obligations", "error_code_group_leave_open_obligations"),
+        ("group.leave_has_pending_financial_approvals", "error_code_group_leave_pending_approvals"),
+        ("group.title_required", "error_code_group_title_required"),
+        ("group.user_not_found", "error_code_group_user_not_found"),
+        ("group.member_already_exists", "error_code_group_member_already_exists"),
+        ("contact.user_already_registered", "error_code_contact_already_registered"),
+        ("invites.token_invalid", "error_code_invite_invalid"),
+        ("user.delete_has_open_obligations", "account_delete_unresolved_borrow_activity"),
+        ("user.delete_has_pending_financial_approvals", "error_code_delete_pending_approvals"),
+        ("resource_not_found", "error_code_resource_gone"),
+        ("debt.not_draft", "error_code_not_draft"),
+        ("debt.delete_has_obligations", "error_code_delete_has_obligations"),
+        ("debt.invalid_state", "error_code_already_finalized"),
+        ("debt.not_finalized", "error_code_not_finalized"),
+        ("debt.participant_decision_closed", "error_code_decision_closed"),
+        ("debt.obligations_locked_by_payments", "error_code_obligations_locked_by_payments"),
+        ("expense.not_settled", "error_code_expense_not_settled"),
+        ("debt.participants_required", "error_code_participants_required"),
+        ("expense.participants_invalid", "error_code_participants_invalid"),
+        ("debt.participants_duplicate", "error_code_participants_duplicate"),
+        ("debt.creditor_in_participants", "error_code_creditor_in_participants"),
+        ("expense.custom_shares_sum_mismatch", "error_custom_shares_total"),
+        ("expense.custom_shares_incomplete", "error_code_custom_shares_incomplete"),
+        ("debt.finalized_amount_required", "error_invalid_amount"),
+        ("amount.exceeds_max", "error_code_amount_exceeds_max"),
+        ("amount.sub_unit_not_allowed", "error_code_amount_sub_unit_not_allowed"),
+        ("expense_bundle.not_editable", "error_code_bundle_not_editable"),
+        ("expense_bundle.expense_already_bundled", "error_code_bundle_expense_already_bundled"),
+        ("expense_bundle.expense_missing_payment_data", "error_code_bundle_expense_incomplete"),
+        ("expense_bundle.no_expenses", "error_code_bundle_empty"),
+        ("expense_bundle.expenses_not_found", "error_code_bundle_expenses_not_found"),
+        ("expense_bundle.scope_not_supported", "error_code_bundle_group_only"),
+        ("obligation.already_settled", "payment_already_paid_subtitle"),
+        ("obligation.not_payable", "error_code_obligation_not_payable"),
+        ("obligation.payment_exceeds_remaining", "error_code_payment_exceeds_remaining"),
+        ("payment.nothing_to_pay", "error_code_nothing_to_pay"),
+        ("payment.currency_not_supported", "error_code_payment_currency_unsupported"),
+        ("payment.multi_currency_not_supported", "error_code_payment_multi_currency"),
+        ("payment.amount_too_small_after_conversion", "error_code_payment_amount_too_small"),
+        ("payment.method_required", "error_code_payment_method_unsupported"),
+        ("payments.direct.disabled", "error_code_payments_disabled"),
+        ("obligation.idempotency_key_reused", "error_code_duplicate_request"),
+        ("currency.rate_not_available", "error_code_fx_rate_unavailable"),
+        ("cash_payment.cancel.invalid_state", "error_code_cash_payment_state"),
+        ("borrow_request.decision.invalid_state", "error_code_borrow_request_state"),
+        ("borrow_request.disbursement_cancel.cash_already_handed_over", "error_code_borrow_cash_already_handed_over"),
+        ("borrow_request.disbursement.online_transfer_unavailable", "error_code_online_transfer_unavailable"),
+        ("obligation_acceptance.document_hash_mismatch", "error_code_acceptance_document_outdated"),
+        ("obligation_consolidation.disabled", "error_code_consolidation_disabled"),
+        ("obligation_consolidation.not_pending", "error_code_consolidation_not_pending"),
+        ("obligation_consolidation.source_changed", "error_code_consolidation_source_changed"),
+        ("obligation_consolidation.pending_exists", "error_code_consolidation_pending_exists"),
+        ("obligation_consolidation.pending_cash_payment_exists", "error_code_consolidation_pending_cash"),
+        ("obligation_consolidation.no_open_obligations", "error_code_consolidation_no_obligations"),
+        ("obligation_consolidation.repay_exact_not_supported", "error_code_consolidation_repay_exact")
+    ]
+}
+
+/// A bundled expense can never carry its own payment: attaching one refuses with
+/// 409 `expense_bundle.expense_obligations_already_paid` when a payment exists and
+/// deletes the per-expense obligations otherwise, and the materializer skips any
+/// expense with a `bundle_id`. So `summary.total_paid` is STRUCTURALLY zero, and
+/// rendering it told a fully settled bundle that nothing had ever been paid.
+final class BundlePaidAmountContractTests: XCTestCase {
+    func testBundleDetailWithholdsPaidFigureWhenObligationsCannotStateIt() throws {
+        // The live `ListExpenseBundleObligationsController` shape: no `amount_paid`
+        // and no `remaining_amount`, so an OPEN row may be untouched or part-paid
+        // and the two must not be reported as the same number.
+        let bundle = try Self.finalizedBundle(totalPaid: #""0.00""#)
+        let obligations = try Self.obligations(
+            #"[{"id":91,"from_user_id":20,"to_user_id":10,"currency_code":"UZS","amount":"540000.00","status":1,"settled_at":null},{"id":92,"from_user_id":30,"to_user_id":10,"currency_code":"UZS","amount":"280000.00","status":1,"settled_at":null}]"#
+        )
+
+        let snapshot = BundleDetailSnapshot.make(
+            bundle: bundle,
+            obligations: obligations,
+            currentUserId: 20
+        )
+
+        // A hidden stat is recoverable; a wrong money fact is not.
+        XCTAssertEqual(bundle.summary?.totalPaid, 0)
+        XCTAssertNil(snapshot.paidAmountText)
+    }
+
+    func testBundleDetailReportsFullPaidAmountWhenEveryObligationIsSettled() throws {
+        let bundle = try Self.finalizedBundle(totalPaid: #""0.00""#)
+        // SETTLED(2) is the one state that is unambiguous without the paid columns.
+        let obligations = try Self.obligations(
+            #"[{"id":91,"from_user_id":20,"to_user_id":10,"currency_code":"UZS","amount":"540000.00","status":2,"settled_at":"2026-07-22T10:00:00Z"},{"id":92,"from_user_id":20,"to_user_id":10,"currency_code":"UZS","amount":"280000.00","status":2,"settled_at":"2026-07-22T10:00:00Z"}]"#
+        )
+
+        let snapshot = BundleDetailSnapshot.make(
+            bundle: bundle,
+            obligations: obligations,
+            currentUserId: 20
+        )
+
+        XCTAssertEqual(
+            snapshot.paidAmountText,
+            MoneyCodec.currencyString(fromMinorUnits: 82_000_000, code: "UZS")
+        )
+        // A settled obligation owes nothing — without the status guard the missing
+        // `remaining_amount` re-asked for the FULL amount and kept Pay alive.
+        XCTAssertNil(snapshot.suggestedPayAmount)
+        XCTAssertNil(snapshot.yourShareText)
+    }
+
+    private static func finalizedBundle(totalPaid: String) throws -> ExpenseBundle {
+        try JSONDecoder().decode(
+            ExpenseBundle.self,
+            from: Data(
+                #"{"id":4,"group_id":7,"creator_id":10,"title":"Trip","note":null,"status":2,"finalized_at":"2026-07-21T10:00:00Z","settled_at":null,"created_at":"2026-07-20T10:00:00Z","expenses":[{"id":1,"bundle_id":4,"scope_type":1,"scope_id":7,"creator_id":10,"title":"Hotel","currency_code":"UZS","planned_amount":"820000.00","split_type":1,"status":2,"total_paid":"0.00"}],"summary":{"expenses_count":1,"total_planned_amount":"820000.00","total_paid":\#(totalPaid),"totals_by_currency":[{"currency_code":"UZS","total_planned_amount":"820000.00","total_paid":\#(totalPaid)}]}}"#.utf8
+            )
+        )
+    }
+
+    private static func obligations(_ json: String) throws -> [ObligationSnapshot] {
+        try JSONDecoder().decode([ObligationSnapshot].self, from: Data(json.utf8))
+    }
+}
+
+/// §13.2 again, on the one screen where the English sentence was still being read:
+/// the bundle-items endpoint refuses with a machine `code`, and one rewording (or a
+/// deployment answering in the user's own language) used to collapse every conflict
+/// into the generic "some expenses can't be attached" line.
+@MainActor
+final class BundleAddItemsErrorRoutingTests: XCTestCase {
+    func testBundleAddItemsErrorRoutesThroughMachineCodeNotProse() async {
+        let mapped = await Self.addItemsErrorMessage(
+            body: #"{"message":"The expense's obligations already have payments.","code":"expense_bundle.expense_obligations_already_paid"}"#
+        )
+        XCTAssertEqual(mapped, "bundle_add_items_payments_recorded_error".localized)
+        XCTAssertNotEqual(mapped, "bundle_add_items_already_bundled_error".localized)
+
+        // An English sentence that reads like a bundle conflict but carries a code
+        // this build does not map must NOT be pattern-matched back into one.
+        let unmapped = await Self.addItemsErrorMessage(
+            body: #"{"message":"This expense cannot be added to a bundle right now.","code":"expense_bundle.some_state_this_build_predates"}"#
+        )
+        XCTAssertEqual(unmapped, ErrorMessageResolver.fallbackMessage)
+        XCTAssertNotEqual(unmapped, "bundle_add_items_ineligible_error".localized)
+    }
+
+    private static func addItemsErrorMessage(body: String) async -> String? {
+        let client = APIClient(tokenStore: BundleErrorTokenStore(token: "token")) { request in
+            guard let url = request.url,
+                  let response = HTTPURLResponse(
+                      url: url,
+                      statusCode: 409,
+                      httpVersion: nil,
+                      headerFields: ["Content-Type": "application/json"]
+                  ) else {
+                throw URLError(.badServerResponse)
+            }
+            return (Data(body.utf8), response)
+        }
+        let viewModel = BundlesViewModel(groupId: 7, apiClient: client)
+
+        let added = await viewModel.addBundleItems(bundleId: 4, expenseIds: [1])
+        XCTAssertFalse(added)
+        return viewModel.errorMessage
+    }
+}
+
+private final class BundleErrorTokenStore: SessionTokenStore {
+    private let lock = NSLock()
+    private var token: String?
+
+    var isLoggedIn: Bool { getToken() != nil }
+
+    init(token: String?) {
+        self.token = token
+    }
+
+    func saveToken(_ token: String) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        self.token = token
+        return true
+    }
+
+    func getToken() -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        return token
+    }
+
+    func clearToken() {
+        lock.lock()
+        defer { lock.unlock() }
+        token = nil
+    }
 }

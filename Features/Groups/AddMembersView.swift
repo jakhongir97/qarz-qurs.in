@@ -152,9 +152,11 @@ struct AddMembersView: View {
                     } else if let loadError = usersViewModel.errorMessage, !loadError.isEmpty {
                         // A failed /users request must never read as "you have
                         // nobody to add"; recovery is offered in place.
-                        AppErrorBanner(message: loadError) {
-                            Task { await usersViewModel.fetchUsers() }
-                        }
+                        AppErrorBanner(
+                            message: loadError,
+                            onRetry: { Task { await usersViewModel.fetchUsers() } },
+                            serverError: usersViewModel.errorPayload
+                        )
                     } else if filteredUsers.isEmpty {
                         AppEmptyState(
                             systemImage: "person.2.slash",

@@ -76,10 +76,11 @@ struct ChatsView: View {
 
             ScrollView {
                 LazyVStack(spacing: AppSpacing.large) {
-                    ForEach(chatErrorMessages, id: \.self) { errorMessage in
+                    ForEach(chatLoadFailures) { failure in
                         AppErrorBanner(
-                            message: errorMessage,
-                            onRetry: { Task { await refreshAllChats() } }
+                            message: failure.message,
+                            onRetry: { Task { await refreshAllChats() } },
+                            serverError: failure.payload
                         )
                     }
 
@@ -99,7 +100,7 @@ struct ChatsView: View {
                         emptySecondaryButtonTitle: "create_group_button".localized,
                         items: conversationItems,
                         isLoading: pairsViewModel.isLoading || groupsViewModel.isLoading,
-                        hasLoadError: !chatErrorMessages.isEmpty,
+                        hasLoadError: !chatLoadFailures.isEmpty,
                         onRetry: { Task { await refreshAllChats() } },
                         emptyAction: presentContacts,
                         emptySecondaryAction: presentCreateGroup
@@ -359,11 +360,30 @@ struct ChatsView: View {
         }
     }
 
-    private var chatErrorMessages: [String] {
-        [pairsViewModel.errorMessage, groupsViewModel.errorMessage]
-            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-            .uniquedPreservingOrder()
+    /// One list's failure, sentence and status kept together. Carrying only the
+    /// sentence left every banner here with a live Retry, which contract §1
+    /// forbids on a 403 and during a 429's window — and the two lists can fail
+    /// differently, so the status cannot be inferred from the screen.
+    private struct ChatsLoadFailure: Identifiable {
+        let message: String
+        let payload: APIErrorPayload?
+        /// The sentence is the identity, preserving the previous de-duplication:
+        /// pairs and groups failing the same way still render one banner.
+        var id: String { message }
+    }
+
+    private var chatLoadFailures: [ChatsLoadFailure] {
+        var seenMessages = Set<String>()
+        return [
+            (pairsViewModel.errorMessage, pairsViewModel.errorPayload),
+            (groupsViewModel.errorMessage, groupsViewModel.errorPayload)
+        ]
+        .compactMap { candidate -> ChatsLoadFailure? in
+            guard let message = candidate.0?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !message.isEmpty,
+                  seenMessages.insert(message).inserted else { return nil }
+            return ChatsLoadFailure(message: message, payload: candidate.1)
+        }
     }
 
 }

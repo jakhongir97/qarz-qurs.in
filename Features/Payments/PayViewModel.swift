@@ -1,5 +1,15 @@
 import Foundation
 
+extension Notification.Name {
+    /// Pending cash requests just created by `POST /pay`. The receiver-facing inbox
+    /// listens for this because the backend exposes no endpoint to read them back.
+    static let cashPaymentRequestsCreated = Notification.Name("PayViewModel.cashPaymentRequestsCreated")
+}
+
+enum CashPaymentRequestsCreatedKey {
+    static let requests = "requests"
+}
+
 @MainActor
 class PayViewModel: ObservableObject {
     @Published private(set) var reviewState = PayReviewState()
@@ -131,12 +141,22 @@ class PayViewModel: ObservableObject {
                 method: "POST",
                 body: reviewedInput.makeExecuteRequest(
                     paymentChannel: paymentChannel,
-                    idempotencyKey: idempotencyKey,
-                    reviewToken: reviewedSnapshot.reviewToken
+                    idempotencyKey: idempotencyKey
                 )
             )
             execution = response.data
             isLoading = false
+            // `POST /pay` is the ONLY place these pending requests are ever handed to
+            // the client — §10 confirms `GET /me/cash-payment-requests` does not exist,
+            // so nothing can re-fetch them. Broadcast them here or the receiver-facing
+            // inbox has no way to ever be populated.
+            if let created = response.data.cashPaymentRequests, !created.isEmpty {
+                NotificationCenter.default.post(
+                    name: .cashPaymentRequestsCreated,
+                    object: nil,
+                    userInfo: [CashPaymentRequestsCreatedKey.requests: created]
+                )
+            }
             Analytics.track(
                 "pay_execute_success",
                 properties: PayAnalyticsSupport.executionProperties(
@@ -148,11 +168,7 @@ class PayViewModel: ObservableObject {
             return true
         } catch {
             isLoading = false
-            let readableError = ErrorMessageResolver.readableMessage(for: error)
-            if Self.requiresFreshReview(after: error) {
-                reviewState.invalidate()
-            }
-            errorMessage = readableError
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
             Analytics.track(
                 "pay_execute_failed",
                 properties: PayAnalyticsSupport.executionProperties(
@@ -205,12 +221,6 @@ class PayViewModel: ObservableObject {
             requests.append(request)
         }
         self.execution = execution.replacingCashPaymentRequests(requests)
-    }
-
-    private static func requiresFreshReview(after error: Error) -> Bool {
-        guard let apiError = error as? APIError,
-              case .serverError(let message) = apiError else { return false }
-        return message.localizedCaseInsensitiveContains("payment.review_")
     }
 }
 

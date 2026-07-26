@@ -29,7 +29,13 @@ struct ProfileSetupView: View {
 
                 AuthCard(metrics: metrics) {
                     VStack(alignment: .leading, spacing: 8) {
-                        AuthFieldCaption("full_name".localized)
+                        // This step writes `display_name`, not the legal name —
+                        // the passport first/last name is owned by MyID and is
+                        // not editable anywhere in the app. Labelling it "Full
+                        // name" invited people to retype their passport name and
+                        // wonder why it did not stick. Same vocabulary and same
+                        // keys as EditNameView, which edits the very same field.
+                        AuthFieldCaption("placeholder_display_name".localized)
 
                         // A name is one logical value, so the field stays a
                         // single line: a vertical (multiline) field turns Return
@@ -38,7 +44,7 @@ struct ProfileSetupView: View {
                         TextField(
                             "",
                             text: $viewModel.fullName,
-                            prompt: Text("enter_full_name".localized).foregroundColor(OnboardingColors.textSecondary)
+                            prompt: Text("enter_display_name".localized).foregroundColor(OnboardingColors.textSecondary)
                         )
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(OnboardingColors.textPrimary)
@@ -51,6 +57,15 @@ struct ProfileSetupView: View {
                         .onSubmit(dismissNameFocus)
                         .lineLimit(1)
                         .frame(minHeight: 44)
+
+                        // Onboarding runs straight out of MyID verification, so
+                        // this is exactly where "then what happened to my
+                        // passport name?" gets asked. Answer it in place, with
+                        // the sentence the edit screen already uses.
+                        Text("edit_display_name_subtitle".localized)
+                            .font(.footnote)
+                            .foregroundStyle(OnboardingColors.textTertiary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 AuthErrorText(viewModel.errorMessage)

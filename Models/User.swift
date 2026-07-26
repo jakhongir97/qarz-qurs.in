@@ -260,6 +260,80 @@ enum MyIDSDKSessionPolicy {
     }
 }
 
+/// The backend's stable machine codes this flow has to *act* on rather than merely
+/// show (§2.2, §2.4, §2.5). Behaviour is decided off the code — `message` is English
+/// prose the server may reword at any time.
+enum AuthServerErrorCode: String, CaseIterable {
+    case otpAttemptsExceeded = "auth.otp_attempts_exceeded"
+    case otpResendCooldown = "auth.otp_resend_cooldown"
+    case rateLimited = "auth.rate_limited"
+    case phoneConfirmationRequired = "auth.phone_confirmation_required"
+    case pinflConflict = "identity.profile.pinfl_conflict"
+    case pinflAlreadyLinked = "identity.profile.pinfl_already_linked"
+    case codeAlreadyUsed = "identity.verification.code_already_used"
+
+    /// Reads the code straight off the transport's typed payload.
+    ///
+    /// This deliberately does NOT look at any rendered sentence. It used to scan
+    /// `errorDescription` for the code the old transport appended as "… [code]",
+    /// but `errorDescription` now returns a *localized* sentence resolved from the
+    /// code — so the dotted code is nowhere in it and every match silently failed,
+    /// taking the whole terminal-failure and token-reset layer with it. There is
+    /// no sentence to parse; only the payload is authoritative.
+    init?(error: Error) {
+        guard let apiError = error as? APIError,
+              case .serverError(let payload) = apiError,
+              let code = payload.code,
+              let match = Self(rawValue: code.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+            return nil
+        }
+        self = match
+    }
+}
+
+/// A failure that carries the server's own `retry_after` (seconds). Throttled auth
+/// answers are the only place the client is told how long the wait actually is: the
+/// local 60s cooldown is a guess, and it only exists when a send *succeeded*.
+protocol ServerRetryAdvising {
+    var retryAfterSeconds: Int? { get }
+}
+
+enum AuthRetryAdvice {
+    /// The server's wait, when the transport preserved it. `APIError.serverError` does
+    /// not carry `retry_after` yet — conforming it to `ServerRetryAdvising` is the only
+    /// change needed for every countdown below to start using the real number.
+    static func seconds(from error: Error) -> TimeInterval? {
+        guard let advised = (error as? ServerRetryAdvising)?.retryAfterSeconds else { return nil }
+        // A `retry_after` of 0 is an answer too — the cooldown has already elapsed and
+        // the resend is available now. Falling back to the local minute there would
+        // hide the one action that works.
+        return TimeInterval(max(0, advised))
+    }
+}
+
+/// The §2.5 answers the contract says must not be retried: the phone, or the passport,
+/// already belongs to a different verified person. Another attempt cannot change that,
+/// so the step stops offering one instead of burning MyID attempts on a dead end.
+enum MyIDTerminalFailure: String {
+    case pinflConflict
+    case pinflAlreadyLinked
+
+    init?(code: AuthServerErrorCode?) {
+        switch code {
+        case .pinflConflict: self = .pinflConflict
+        case .pinflAlreadyLinked: self = .pinflAlreadyLinked
+        default: return nil
+        }
+    }
+
+    var messageKey: String {
+        switch self {
+        case .pinflConflict: "auth_myid_pinfl_conflict"
+        case .pinflAlreadyLinked: "auth_myid_pinfl_already_linked"
+        }
+    }
+}
+
 struct MyIDCompleteRequest: Codable, Hashable {
     let code: String
 }
@@ -268,6 +342,22 @@ struct MyIDCompletionResponse: Codable, Hashable {
     let token: String
     let user: User
     let verification: MyIDVerificationSnapshot?
+
+    enum CodingKeys: String, CodingKey {
+        case token, user, verification
+    }
+
+    /// `token` and `user` are the whole point of the call and must be strict. The
+    /// verification block is read by nothing: both inputs that produced this response
+    /// — the MyID one-time code and the phone confirmation token — are already spent
+    /// by the time it is parsed, so a throw over an unexpected field in a block the
+    /// app never displays would cost the user the entire onboarding run.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        token = try container.decode(String.self, forKey: .token)
+        user = try container.decode(User.self, forKey: .user)
+        verification = try? container.decodeIfPresent(MyIDVerificationSnapshot.self, forKey: .verification)
+    }
 }
 
 struct MyIDVerificationSnapshot: Codable, Hashable {
@@ -297,6 +387,9 @@ struct User: Codable, Identifiable, Hashable {
     let firstName: String?
     let lastName: String?
     let middleName: String?
+    /// What contacts see. `first_name`/`last_name` are the MyID legal name and are
+    /// immutable once verified, so this is the only identity string the user owns.
+    let displayName: String?
     let role: String?
     let status: UserStatus?
     let identification: UserIdentificationSnapshot?
@@ -313,6 +406,7 @@ struct User: Codable, Identifiable, Hashable {
         case firstName = "first_name"
         case lastName = "last_name"
         case middleName = "middle_name"
+        case displayName = "display_name"
         case identification
         case identificationStatus = "identification_status"
         case requiresIdentification = "requires_identification"
@@ -333,6 +427,7 @@ struct User: Codable, Identifiable, Hashable {
         firstName = try container.decodeIfPresent(String.self, forKey: .firstName)
         lastName = try container.decodeIfPresent(String.self, forKey: .lastName)
         middleName = try container.decodeIfPresent(String.self, forKey: .middleName)
+        displayName = try container.decodeIfPresent(String.self, forKey: .displayName)
         role = try container.decodeIfPresent(String.self, forKey: .role)
         status = try container.decodeIfPresent(UserStatus.self, forKey: .status)
         if let nestedIdentification = try container.decodeIfPresent(UserIdentificationSnapshot.self, forKey: .identification) {
@@ -397,6 +492,7 @@ struct User: Codable, Identifiable, Hashable {
         try container.encodeIfPresent(firstName, forKey: .firstName)
         try container.encodeIfPresent(lastName, forKey: .lastName)
         try container.encodeIfPresent(middleName, forKey: .middleName)
+        try container.encodeIfPresent(displayName, forKey: .displayName)
         try container.encodeIfPresent(role, forKey: .role)
         try container.encodeIfPresent(status, forKey: .status)
         try container.encodeIfPresent(identification, forKey: .identification)
@@ -450,7 +546,40 @@ struct User: Codable, Identifiable, Hashable {
     var fullName: String {
         [firstName, lastName].compactMap { $0 }.joined(separator: " ")
     }
-    
+
+    /// §3: show `display_name` when set, else the legal name. Every surface that names
+    /// this user reads this one string, so a chosen name can never appear on one screen
+    /// and the passport name on the next.
+    var resolvedDisplayName: String {
+        let chosen = displayName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return chosen.isEmpty ? fullName.trimmingCharacters(in: .whitespacesAndNewlines) : chosen
+    }
+
+    /// A copy carrying a freshly saved `display_name`. `PUT /me/name` answers with a
+    /// trimmed user — no identification, legal or balance blocks — so swapping the whole
+    /// session user for that response would drop everything the rest of the app reads.
+    /// Merge the single field the call actually changed instead.
+    func withDisplayName(_ newValue: String?) -> User {
+        User(
+            id: id,
+            phone: phone,
+            firstName: firstName,
+            lastName: lastName,
+            middleName: middleName,
+            displayName: newValue,
+            role: role,
+            status: status,
+            identification: identification,
+            legal: legal,
+            currentPay: currentPay,
+            currentReceive: currentReceive,
+            currentPayByCurrency: currentPayByCurrency,
+            currentReceiveByCurrency: currentReceiveByCurrency,
+            overallByViewCurrency: overallByViewCurrency,
+            selectedCurrencyCode: selectedCurrencyCode
+        )
+    }
+
     // For manual init if needed
     init(
         id: Int,
@@ -458,6 +587,7 @@ struct User: Codable, Identifiable, Hashable {
         firstName: String?,
         lastName: String?,
         middleName: String? = nil,
+        displayName: String? = nil,
         role: String?,
         status: UserStatus?,
         identification: UserIdentificationSnapshot? = nil,
@@ -474,6 +604,7 @@ struct User: Codable, Identifiable, Hashable {
         self.firstName = firstName
         self.lastName = lastName
         self.middleName = middleName
+        self.displayName = displayName
         self.role = role
         self.status = status
         self.identification = identification

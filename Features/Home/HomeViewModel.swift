@@ -108,6 +108,11 @@ class HomeViewModel: ObservableObject {
     @Published private(set) var balanceItemByObligationID: [Int: MeBalanceItem] = [:]
     @Published var isLoadingActivity = false
     @Published var activityErrorMessage: String?
+    /// The typed failure behind `activityErrorMessage` — the same one, since both
+    /// come from `collectedErrors.first`. The sentence cannot say what the person
+    /// may do next; contract §1 keys that off the HTTP status, so the Recent
+    /// Activity banner needs this to drop Retry on a 403 and count a 429 down.
+    @Published private(set) var activityErrorPayload: APIErrorPayload?
     @Published var stats: HomeStats = HomeStats()
     /// True once `stats` reflects real data (a fetched user or backend balance totals).
     /// Until then the hero must render a placeholder, not a confident "0 UZS".
@@ -242,6 +247,7 @@ class HomeViewModel: ObservableObject {
         let requestSession = tokenStore.captureSessionIdentity()
         isLoadingActivity = true
         activityErrorMessage = nil
+        activityErrorPayload = nil
 
         async let payBalancesResult = fetchBalancesResult(type: .pay, forceRefresh: forceRefresh)
         async let receiveBalancesResult = fetchBalancesResult(type: .receive, forceRefresh: forceRefresh)
@@ -249,7 +255,10 @@ class HomeViewModel: ObservableObject {
         let payBalances = await payBalancesResult
         let receiveBalances = await receiveBalancesResult
         guard tokenStore.isCurrentSession(requestSession) else { return }
-        var collectedErrors: [String] = []
+        // Sentence and payload travel together: whichever failure ends up being
+        // shown, the banner must be able to read its status. Collecting only the
+        // sentence is what left every Home failure with a live Retry button.
+        var collectedErrors: [(message: String, payload: APIErrorPayload?)] = []
         var payBalancesData: MeBalancesData?
         var receiveBalancesData: MeBalancesData?
 
@@ -260,7 +269,9 @@ class HomeViewModel: ObservableObject {
             payItems = data.items
         case .failure(let error):
             payItems = []
-            collectedErrors.append(ErrorMessageResolver.readableMessage(for: error))
+            collectedErrors.append(
+                (message: ErrorMessageResolver.readableMessage(for: error), payload: APIErrorPayload.from(error))
+            )
         }
 
         let receiveItems: [MeBalanceItem]
@@ -270,7 +281,9 @@ class HomeViewModel: ObservableObject {
             receiveItems = data.items
         case .failure(let error):
             receiveItems = []
-            collectedErrors.append(ErrorMessageResolver.readableMessage(for: error))
+            collectedErrors.append(
+                (message: ErrorMessageResolver.readableMessage(for: error), payload: APIErrorPayload.from(error))
+            )
         }
 
         updateStatsFromGlobalBalanceTotals(payData: payBalancesData, receiveData: receiveBalancesData)
@@ -286,7 +299,7 @@ class HomeViewModel: ObservableObject {
             hasLoadedStats = true
             statsErrorMessage = nil
         } else if !hasLoadedStats {
-            statsErrorMessage = collectedErrors.first
+            statsErrorMessage = collectedErrors.first?.message
         }
 
         let merged = ObligationProjectionSupport.makeObligations(
@@ -295,7 +308,8 @@ class HomeViewModel: ObservableObject {
         )
         balanceItemByObligationID = merged.itemLookup
         obligations = Array(merged.obligations.prefix(max(limit, 0)))
-        activityErrorMessage = obligations.isEmpty ? collectedErrors.first : nil
+        activityErrorMessage = obligations.isEmpty ? collectedErrors.first?.message : nil
+        activityErrorPayload = obligations.isEmpty ? collectedErrors.first?.payload : nil
         isLoadingActivity = false
     }
 
@@ -447,6 +461,9 @@ extension HomeViewModel {
         self.balanceItemByObligationID = balanceItemByObligationID
         self.isLoadingActivity = isLoadingActivity
         self.activityErrorMessage = activityErrorMessage
+        // A seeded sentence never came from a server, so it carries no status —
+        // leaving a real payload behind would give it someone else's recovery.
+        self.activityErrorPayload = nil
         self.stats = stats
         self.hasLoadedStats = hasLoadedStats
         self.statsErrorMessage = statsErrorMessage

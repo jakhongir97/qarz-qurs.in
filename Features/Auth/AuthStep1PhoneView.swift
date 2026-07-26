@@ -477,6 +477,10 @@ struct Step2PhoneCodeView: View {
 
         guard viewModel.currentStep == 2,
               code.count == 6,
+              // After 5 wrong codes the challenge is dead and even a correct code is
+              // refused (§2.2), so the view model drops the sent state. Auto-submitting
+              // into that would spend the user's next correct guess on nothing.
+              viewModel.isPhoneOTPSent,
               !viewModel.isLoading,
               autoSubmittedCode != code else {
             return

@@ -67,6 +67,14 @@ struct BundleDetailSnapshot {
 
         let statusPresentation = statusPresentation(for: bundle.status)
 
+        let currencyCode = resolvedCurrencyCode(bundle: bundle, obligations: obligations)
+        // GET bundle leaves `summary.total_planned_amount` / `total_paid` null when
+        // the bundle spans more than one currency (only `totals_by_currency` is
+        // filled), and the decoder folds null to 0 — so a mixed bundle would claim a
+        // combined total of zero. One figure is only honest for one currency.
+        let expenseCurrencyCodes: Set<String> = Set((bundle.expenses ?? []).compactMap { $0.currencyCode })
+        let combinableSummary: BundleSummary? = expenseCurrencyCodes.count <= 1 ? bundle.summary : nil
+
         return BundleDetailSnapshot(
             title: bundle.title,
             note: normalizedNote(bundle.note),
@@ -74,24 +82,19 @@ struct BundleDetailSnapshot {
             statusIconName: statusPresentation.icon,
             createdAtText: formattedDate(bundle.createdAt),
             expenseCount: bundle.summary?.expensesCount ?? bundle.expenses?.count ?? 0,
-            plannedAmountText: bundle.summary.map {
+            plannedAmountText: combinableSummary.map {
                 MoneyCodec.currencyString(
                     fromMinorUnits: $0.totalPlannedAmount,
-                    code: $0.currencyCode ?? "UZS"
+                    code: currencyCode
                 )
             },
-            paidAmountText: bundle.summary.map {
-                MoneyCodec.currencyString(
-                    fromMinorUnits: $0.totalPaid,
-                    code: $0.currencyCode ?? "UZS"
-                )
-            },
+            paidAmountText: resolvedPaidAmountText(obligations: obligations, fallbackCurrencyCode: currencyCode),
             statusSteps: statusSteps(for: bundle.status),
             suggestedPayAmount: suggestedPayAmount,
             yourShareText: suggestedPayAmount.map {
                 MoneyCodec.currencyString(
                     fromMinorUnits: $0,
-                    code: bundle.summary?.currencyCode ?? "UZS"
+                    code: currencyCode
                 )
             },
             nextStep: nextState.nextStep,
@@ -111,6 +114,85 @@ struct BundleDetailSnapshot {
         case .settled:
             return ("status_settled".localized, "checkmark.circle.fill")
         }
+    }
+
+    /// The one currency the bundle's figures are expressed in.
+    ///
+    /// `summary` carries the per-currency breakdown but no top-level
+    /// `currency_code` (GET bundle only puts the code inside `totals_by_currency`),
+    /// so `summary.currencyCode` is nil against the live backend and the old
+    /// `?? "UZS"` labelled every USD bundle in soʻm. The expenses — and, once the
+    /// bundle is finalized, its obligations — do carry the real code.
+    private static func resolvedCurrencyCode(
+        bundle: ExpenseBundle,
+        obligations: [ObligationSnapshot]
+    ) -> String {
+        if let summaryCode = bundle.summary?.currencyCode {
+            return summaryCode
+        }
+
+        let expenseCurrencies: Set<String> = Set((bundle.expenses ?? []).compactMap { $0.currencyCode })
+        if expenseCurrencies.count == 1, let code = expenseCurrencies.first {
+            return code
+        }
+
+        let obligationCurrencies: Set<String> = Set(obligations.compactMap { $0.currencyCode })
+        if obligationCurrencies.count == 1, let code = obligationCurrencies.first {
+            return code
+        }
+
+        return "UZS"
+    }
+
+    /// Money actually paid on THIS bundle, or nil when the ledger the client can
+    /// see cannot state it.
+    ///
+    /// It deliberately does not read `summary.total_paid`. That field sums the
+    /// allocation ledger of the *expenses'* own obligations, and a bundled expense
+    /// can never have one: attaching an expense refuses with 409
+    /// `expense_bundle.expense_obligations_already_paid` if a payment exists and
+    /// deletes the per-expense obligations otherwise, and the obligation
+    /// materializer skips any expense carrying a `bundle_id`. Payments land on the
+    /// bundle's own EXPENSE_BUNDLE obligations instead — so the summary figure is
+    /// structurally zero, and rendering it under "Paid" told a fully settled bundle
+    /// that nothing had ever been paid.
+    ///
+    /// GET bundle obligations omits `amount_paid` and `remaining_amount` today, so
+    /// only a settled row states its paid amount with certainty. When any row is
+    /// unknown the figure is withheld rather than understated: a hidden stat is
+    /// recoverable, a wrong money fact is not.
+    private static func resolvedPaidAmountText(
+        obligations: [ObligationSnapshot],
+        fallbackCurrencyCode: String
+    ) -> String? {
+        guard !obligations.isEmpty else { return nil }
+
+        let currencies: Set<String> = Set(obligations.compactMap { $0.currencyCode })
+        guard currencies.count <= 1 else { return nil }
+
+        var total = 0
+        for obligation in obligations {
+            guard let paid = knownPaidAmount(for: obligation) else { return nil }
+            total += paid
+        }
+
+        return MoneyCodec.currencyString(
+            fromMinorUnits: total,
+            code: currencies.first ?? fallbackCurrencyCode
+        )
+    }
+
+    private static func knownPaidAmount(for obligation: ObligationSnapshot) -> Int? {
+        if let amountPaid = obligation.amountPaid {
+            return max(amountPaid, 0)
+        }
+        if let remaining = obligation.remainingAmount {
+            return max(obligation.amount - remaining, 0)
+        }
+        // Without the paid columns only a settled row is unambiguous: it is paid in
+        // full. An open row may be untouched or partly paid, and the two must not
+        // be reported as the same number.
+        return obligation.status == .settled ? max(obligation.amount, 0) : nil
     }
 
     private static func normalizedNote(_ note: String?) -> String? {
@@ -163,6 +245,12 @@ struct BundleDetailSnapshot {
             guard obligation.fromUserId == currentUserId || obligation.debtorId == currentUserId else {
                 return partial
             }
+            // A settled or closed row owes nothing. The bundle-obligations endpoint
+            // sends neither `remaining_amount` nor `amount_paid`, so without this
+            // guard the fallback below re-asks for the FULL amount of an obligation
+            // the server has already marked paid — and keeps the Pay step alive on a
+            // bundle whose obligations are all settled.
+            guard obligation.status == .open else { return partial }
             let outstanding = obligation.remainingAmount ?? max(obligation.amount - (obligation.amountPaid ?? 0), 0)
             return partial + max(outstanding, 0)
         }

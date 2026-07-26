@@ -390,6 +390,23 @@ private struct PairBorrowRequestSheet: View {
                         ? String(format: "a11y_pay_amount_field".localized, currencyCode)
                         : fieldTitle
                 )
+                // The .decimalPad hands a ru/uz keyboard a comma, and the
+                // endpoint's `amount` regex takes neither a comma nor a grouping
+                // space, so every keystroke goes through the one shared pass.
+                .onChange(of: text.wrappedValue) { newValue in
+                    guard showCurrency else { return }
+                    let normalized = MoneyInput.normalizedForDisplay(newValue, currencyCode: currencyCode)
+                    if normalized != newValue { text.wrappedValue = normalized }
+                }
+                // Re-running it on the currency is the point: "12.34" typed
+                // under USD must not survive a switch to UZS, which cannot
+                // carry tiyin (422 amount.sub_unit_not_allowed).
+                .onChange(of: currencyCode) { newCode in
+                    guard showCurrency else { return }
+                    let current = text.wrappedValue
+                    let normalized = MoneyInput.normalizedForDisplay(current, currencyCode: newCode)
+                    if normalized != current { text.wrappedValue = normalized }
+                }
 
             if let field {
                 // Title advances to the amount on Return; the amount is the

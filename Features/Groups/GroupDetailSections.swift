@@ -6,6 +6,10 @@ struct GroupDetailContent: View {
     let members: [GroupMember]
     let isRefreshing: Bool
     let errorMessage: String?
+    /// The typed failure `errorMessage` was resolved from. It travels as its own
+    /// parameter rather than being read back off `groupViewModel`, so the sentence
+    /// and the status the banner obeys are always the same failure's.
+    var errorPayload: APIErrorPayload? = nil
     let groupViewModel: GroupDetailViewModel
     var onRetry: (() -> Void)? = nil
 
@@ -19,7 +23,7 @@ struct GroupDetailContent: View {
             if let errorMessage, !errorMessage.isEmpty {
                 // One error grammar app-wide: message in primary ink, colour on
                 // the icon only, recovery offered in place.
-                AppErrorBanner(message: errorMessage, onRetry: onRetry)
+                AppErrorBanner(message: errorMessage, onRetry: onRetry, serverError: errorPayload)
             }
 
             AppSectionHeader(

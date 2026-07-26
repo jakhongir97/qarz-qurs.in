@@ -10,18 +10,19 @@ struct ProfileAccountPresentation: Equatable {
     let initials: String
 
     init(user: User?) {
-        let trimmedFirstName = user?.firstName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let trimmedFullName = user?.fullName.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let resolvedName = !trimmedFirstName.isEmpty
-            ? trimmedFirstName
-            : (trimmedFullName.isEmpty ? "user_default_name".localized : trimmedFullName)
+        // §3: the chosen `display_name` when there is one, else the MyID legal name.
+        // Hero label and monogram both read this single string — deriving the initials
+        // from a different name than the one printed under them is how a "JT" ended up
+        // over "Jasur Tursunov"'s chosen handle.
+        let resolvedName = user?.resolvedDisplayName ?? ""
+        let displayedName = resolvedName.isEmpty ? "user_default_name".localized : resolvedName
 
-        displayName = resolvedName
+        displayName = displayedName
         phoneText = user?.phone ?? "no_phone".localized
         metadataText = Self.metadataText(role: user?.role, status: user?.status)
         // The hero keeps its brand-inverse tile, but the initials rule itself
         // lives in one place: AppAvatar.
-        initials = AppAvatar.initials(from: resolvedName)
+        initials = AppAvatar.initials(from: displayedName)
     }
 
     /// The backend role arrives as a raw English string ("MEMBER"), which would
@@ -55,19 +56,17 @@ struct ProfileAccountPresentation: Equatable {
 }
 
 enum ProfileCurrencySupport {
-    static let defaultCurrencyCodes = ["UZS", "USD"]
+    /// The pre-network list, shared with every other bootstrap site.
+    static let defaultCurrencyCodes = AppPreferenceDefaults.supportedCurrencyCodeSeed
 
+    /// Profile used to run its own parse: `Array(Set(...)).sorted()`, i.e. plain
+    /// alphabetical. At two codes that read as "USD, UZS" — merely inconsistent
+    /// with the forms. At the backend's 76 it opens the payment-currency menu on
+    /// AED/AFN/AMD and buries soʻm 71 rows down, disagreeing with every other
+    /// currency surface in the app. There is one parser now, and it ranks the home
+    /// currency first.
     static func currencyCodes(from storageValue: String) -> [String] {
-        let parsed = storageValue
-            .split(separator: ",")
-            .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines).uppercased() }
-            .filter { !$0.isEmpty }
-
-        if parsed.isEmpty {
-            return defaultCurrencyCodes
-        }
-
-        return Array(Set(parsed)).sorted()
+        CurrencyPreferences.parseSupportedCodes(storageValue)
     }
 
     static func validatedPreferredPayCurrencyCode(

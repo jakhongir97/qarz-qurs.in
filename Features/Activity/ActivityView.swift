@@ -108,6 +108,8 @@ struct ActivityView: View {
                         actionRequestID: viewModel.cashPaymentRequestActionID,
                         isBusy: viewModel.isLoading,
                         errorMessage: viewModel.cashPaymentErrorMessage,
+                        limitationNotice: ActivityCashRequestInboxAvailability.current.limitationNotice,
+                        emptyStateNotice: ActivityCashRequestInboxAvailability.current.emptyStateNotice,
                         onAction: performCashPaymentRequestAction
                     )
 
@@ -144,7 +146,13 @@ struct ActivityView: View {
         .navigationTitle("activity_title".localized)
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
-            if appState.capabilities.activityCSVExportEnabled {
+            // No longer gated on `capabilities.activityCSVExportEnabled`: the
+            // file is written from the pages already on screen, so it works
+            // whatever the server says — and `/enums` says nothing at all, which
+            // had kept this button permanently hidden. What does gate it is
+            // having something to export; an Export that can only answer
+            // "nothing to export" is a button that lies about being available.
+            if !viewModel.obligations.isEmpty {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     ActivityExportToolbarButton(
                         isExporting: isExporting,
@@ -158,14 +166,23 @@ struct ActivityView: View {
         .task {
             await fetchIfNeeded()
         }
-        .task(id: appState.capabilities.cashPaymentRecoveryEnabled) {
-            await refreshPendingCashPaymentRequestsIfAvailable()
+        // Bind the card to the app-wide adopted set before anything can be adopted
+        // into it, so the tab badge and this list are one set seen twice rather
+        // than two caches. Idempotent: re-appearing re-binds and re-flushes.
+        .onAppear {
+            viewModel.attachInboxStore(appState)
+        }
+        .task {
+            await refreshPendingCashPaymentRequests()
         }
         .refreshable {
             await refreshActivities()
         }
         .sheet(item: $quickPayRequest, onDismiss: reconcileAfterQuickPay) { request in
             quickPaySheet(for: request)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .cashPaymentRequestsCreated)) { notification in
+            adoptCreatedCashPaymentRequests(notification)
         }
         .sheet(item: $exportItem) { item in
             ActivityShareSheet(items: [item.fileURL])
@@ -201,11 +218,14 @@ struct ActivityView: View {
 
     private func refreshActivities() async {
         await viewModel.fetchObligations(forceRefresh: true)
-        await refreshPendingCashPaymentRequestsIfAvailable()
+        await refreshPendingCashPaymentRequests()
     }
 
-    private func refreshPendingCashPaymentRequestsIfAvailable() async {
-        guard appState.capabilities.cashPaymentRecoveryEnabled else { return }
+    /// No capability check any more: this makes no request. It re-resolves the
+    /// counterparty names on the requests this device already holds, and the
+    /// flag it used to consult (`payments.features.cash_payment_recovery_enabled`)
+    /// is never sent by `/enums`, so it only ever read false.
+    private func refreshPendingCashPaymentRequests() async {
         await viewModel.refreshPendingCashPaymentRequests(currentUserId: currentUserId)
     }
 
@@ -216,7 +236,18 @@ struct ActivityView: View {
     private func reconcileAfterQuickPay() {
         Task {
             await viewModel.reconcileAfterQuickPay()
-            await refreshPendingCashPaymentRequestsIfAvailable()
+            await refreshPendingCashPaymentRequests()
+        }
+    }
+
+    /// `POST /pay` is the only source of these rows, from any pay sheet anywhere in
+    /// the app — not just this tab's own quick-pay. Adopting them on the broadcast
+    /// rather than on sheet dismissal is what makes the inbox fill at all.
+    private func adoptCreatedCashPaymentRequests(_ notification: Notification) {
+        guard let requests = notification.userInfo?[CashPaymentRequestsCreatedKey.requests] as? [CashPaymentRequest],
+              !requests.isEmpty else { return }
+        Task {
+            await viewModel.adoptCashPaymentRequests(requests, currentUserId: currentUserId)
         }
     }
 
@@ -293,7 +324,6 @@ struct ActivityView: View {
 
     private func exportActivity() async {
         guard !isExporting else { return }
-        guard appState.capabilities.activityCSVExportEnabled else { return }
         isExporting = true
         defer { isExporting = false }
 

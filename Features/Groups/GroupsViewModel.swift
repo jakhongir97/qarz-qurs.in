@@ -8,6 +8,11 @@ class GroupsViewModel: ObservableObject {
     @Published var balanceByGroupId: [Int: (owes: Int, gets: Int)] = [:]
     @Published var isLoading: Bool = false
     @Published var errorMessage: String?
+    /// The typed failure behind `errorMessage`. Contract §1 keys the recovery
+    /// affordance off the HTTP status, not off the sentence, so a screen holding
+    /// only the sentence would keep offering Retry on a 403 the server will
+    /// refuse forever and on a 429 whose window has not run out.
+    @Published private(set) var errorPayload: APIErrorPayload?
     @Published private(set) var hasLoaded = false
 
     private typealias CachePayload = SessionScopedListCachePayload<AppGroup>
@@ -84,7 +89,8 @@ class GroupsViewModel: ObservableObject {
         let requestSession = tokenStore.captureSessionIdentity()
         isLoading = groups.isEmpty
         errorMessage = nil
-        
+        errorPayload = nil
+
         do {
             let fetchedGroups = try await fetchAllGroups()
             let hydratedGroups = await enrichGroupsWithDetailBalancesIfNeeded(
@@ -113,9 +119,10 @@ class GroupsViewModel: ObservableObject {
             guard tokenStore.isCurrentSession(requestSession) else { return }
             isLoading = false
             errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorPayload = APIErrorPayload.from(error)
         }
     }
-    
+
     /// Returns the created group so the caller can continue into it — a new
     /// group with nobody in it is a dead end if creation just dismisses.
     @discardableResult
@@ -123,6 +130,7 @@ class GroupsViewModel: ObservableObject {
         let requestSession = tokenStore.captureSessionIdentity()
         isLoading = true
         errorMessage = nil
+        errorPayload = nil
 
         do {
             let body: [String: String] = [
@@ -151,6 +159,7 @@ class GroupsViewModel: ObservableObject {
             guard tokenStore.isCurrentSession(requestSession) else { return nil }
             isLoading = false
             errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorPayload = APIErrorPayload.from(error)
             return nil
         }
     }
@@ -273,6 +282,9 @@ extension GroupsViewModel {
         self.balanceByGroupId = balanceByGroupId
         self.isLoading = isLoading
         self.errorMessage = errorMessage
+        // A seeded sentence never came from a server, so it carries no status —
+        // leaving a real payload behind would give it someone else's recovery.
+        self.errorPayload = nil
         self.hasLoaded = hasLoaded
     }
 }

@@ -20,10 +20,15 @@ class ActivityViewModel: ObservableObject {
 
     private let apiClient: APIClient
     private let balancesRepository: MeBalancesRepository
+    /// The app-wide owner of the adopted set (`AppState`), so the tab badge and
+    /// this card can never disagree. Weak: the store outlives every view model,
+    /// never the other way round. Nil only in tests and previews, where the card
+    /// is the whole world.
+    private weak var inboxStore: CashPaymentRequestInboxStore?
     private let pageSize = 20
-    private let cashPaymentPageSize = 100
-    // ponytail: 10,000 pending requests is a safety ceiling; switch to on-demand paging before raising it.
-    private let cashPaymentMaxPages = 100
+    // The export drains the ledger before writing, so it needs its own ceiling:
+    // 100 sweeps is ~4,000 rows across both directions, past any personal ledger.
+    private let exportMaxPageSweeps = 100
     private var payItems: [MeBalanceItem] = []
     private var receiveItems: [MeBalanceItem] = []
     private var isReconciling = false
@@ -276,26 +281,58 @@ class ActivityViewModel: ObservableObject {
         itemByObligationID[obligationID]
     }
 
+    /// Re-resolves the inbox against the current user without touching the
+    /// network. There is nothing to fetch: dev @93c693a has no endpoint that
+    /// lists a user's cash payment requests, so the old page sweep could only
+    /// ever fill the card with a 404 the reader was invited to retry forever.
+    /// The inbox now holds exactly what this device saw itself — see
+    /// `ActivityCashRequestInboxAvailability` — and this pass only re-reads the
+    /// counterparty names, which do change when the profile language does.
     func refreshPendingCashPaymentRequests(currentUserId: Int? = nil) async {
         cashPaymentErrorMessage = nil
+        await resolveCashRequestCounterparties(currentUserId: currentUserId)
+    }
 
-        do {
-            pendingCashPaymentRequests = try await PaginationSupport.collectAllPages(
-                pageSize: cashPaymentPageSize,
-                maxPages: cashPaymentMaxPages
-            ) { page, perPage in
-                let response: FlexibleListPayload<CashPaymentRequest> = try await apiClient.request(
-                    .meCashPaymentRequests(page: page, perPage: perPage)
-                )
-                return PaginationSupport.Page(
-                    items: response.items,
-                    pagination: response.pagination
-                )
+    /// Binds this card to the app-wide adopted set. Called by the view with the
+    /// live `AppState`, and it flushes what the card already holds into the store
+    /// on the way in: the `.cashPaymentRequestsCreated` broadcast and this view's
+    /// first `.task` race, and the loser must not be the badge.
+    func attachInboxStore(_ store: CashPaymentRequestInboxStore?) {
+        inboxStore = store
+        guard let store, !pendingCashPaymentRequests.isEmpty else { return }
+        store.adoptCashPaymentRequests(pendingCashPaymentRequests)
+    }
+
+    /// Takes in the requests `POST /pay` echoed back after a cash payment
+    /// (`data.cash_payment_requests`). That response is the only moment the app
+    /// is ever told a request exists, so a caller that executes a cash pay must
+    /// hand it over here or the receiver loses the row that lets them confirm.
+    /// Re-adopting the same id replaces it rather than duplicating the row.
+    ///
+    /// Everything adopted goes straight through to the store as well, which is
+    /// what makes the tab badge and this card two views of one set instead of two
+    /// caches that agree only by luck.
+    func adoptCashPaymentRequests(
+        _ requests: [CashPaymentRequest],
+        currentUserId: Int? = nil
+    ) async {
+        guard !requests.isEmpty else { return }
+
+        var merged = pendingCashPaymentRequests
+        for request in requests {
+            if let index = merged.firstIndex(where: { $0.id == request.id }) {
+                merged[index] = request
+            } else {
+                merged.append(request)
             }
-            await resolveCashRequestCounterparties(currentUserId: currentUserId)
-        } catch {
-            cashPaymentErrorMessage = ErrorMessageResolver.readableMessage(for: error)
         }
+        // The card's whole claim is "pending". A handover that has already been
+        // confirmed, cancelled, disputed or expired offers no action and must not
+        // sit under that heading — but the store still needs it, because carrying
+        // the terminal status is exactly how it leaves the badge count.
+        pendingCashPaymentRequests = merged.filter(Self.isAwaitingResolution)
+        inboxStore?.adoptCashPaymentRequests(requests)
+        await resolveCashRequestCounterparties(currentUserId: currentUserId)
     }
 
     /// Confirming cash is trust-critical: the row must say who handed it over.
@@ -348,6 +385,19 @@ class ActivityViewModel: ObservableObject {
         cashRequestCounterpartyNames = resolved
     }
 
+    /// Exhaustive on purpose: a status the backend adds later must break this
+    /// build rather than quietly decide for itself whether a handover is still
+    /// live. An absent status is treated as live — dropping a row the app cannot
+    /// classify would take away the receiver's only way to confirm it.
+    private static func isAwaitingResolution(_ request: CashPaymentRequest) -> Bool {
+        switch request.status {
+        case .pending, .none:
+            return true
+        case .confirmed, .cancelled, .disputed, .expired:
+            return false
+        }
+    }
+
     private static func counterpartyId(
         for request: CashPaymentRequest,
         currentUserId: Int
@@ -395,6 +445,11 @@ class ActivityViewModel: ObservableObject {
             let response: CashPaymentRequestResponse = try await apiClient.request(endpoint, method: "POST")
             guard response.data.id == requestID else { throw APIError.decodingError }
             pendingCashPaymentRequests.removeAll { $0.id == requestID }
+            // The row leaves the card, but the store keeps it — now carrying the
+            // terminal status the server just returned. That is what drops it out
+            // of the badge count; deleting it locally instead would leave the
+            // badge counting a handover that is already settled.
+            inboxStore?.adoptCashPaymentRequests([response.data])
             Analytics.track("cash_payment_request_updated")
             AppHaptics.success()
             return true
@@ -406,32 +461,43 @@ class ActivityViewModel: ObservableObject {
         }
     }
 
-    func exportActivity(
-        contextType: ActivityExportContextType? = nil,
-        contextId: Int? = nil,
-        dateFrom: String? = nil,
-        dateTo: String? = nil
-    ) async -> URL? {
+    /// Writes the ledger to a CSV on device. There is no export endpoint — dev
+    /// @93c693a routes nothing under `/activity` — and there never needed to be:
+    /// every column is already in the balance pages this view model holds.
+    func exportActivity() async -> URL? {
         exportErrorMessage = nil
 
-        do {
-            let data = try await apiClient.requestData(
-                .activityExportCSV(
-                    contextType: contextType,
-                    contextId: contextId,
-                    dateFrom: dateFrom,
-                    dateTo: dateTo
-                )
-            )
-            guard !data.isEmpty else {
-                exportErrorMessage = "activity_export_empty".localized
-                return nil
-            }
+        // A refresh in flight is rebuilding the very pages the file is made of,
+        // so exporting now would write a truncated ledger and call it complete.
+        // Say to wait — and here the alert's Retry really does resolve it.
+        guard !isLoading, !isLoadingMore else {
+            exportErrorMessage = "activity_export_busy".localized
+            return nil
+        }
 
-            let timestamp = Self.exportFileTimestampFormatter.string(from: Date())
-            let fileName = "activity-export-\(timestamp).csv"
-            let destinationURL = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
-            try data.write(to: destinationURL, options: .atomic)
+        // The tab shows one page at a time, but a file named "your activity"
+        // that silently stops at row 20 is a quiet lie. Finish paging first, and
+        // fail the export outright if a page is missing rather than hand over a
+        // short file — that also makes the alert's Retry mean something again.
+        if let failure = await drainRemainingPagesForExport() {
+            exportErrorMessage = failure
+            Analytics.track("activity_export_failed", properties: ["export_format": "csv"])
+            return nil
+        }
+
+        guard !obligations.isEmpty else {
+            exportErrorMessage = "activity_export_no_rows".localized
+            return nil
+        }
+
+        do {
+            let csv = ActivityCSVExportSupport.makeCSV(
+                obligations: obligations,
+                itemByObligationID: itemByObligationID
+            )
+            let destinationURL = FileManager.default.temporaryDirectory
+                .appendingPathComponent(ActivityCSVExportSupport.fileName(at: Date()))
+            try Data(csv.utf8).write(to: destinationURL, options: .atomic)
             Analytics.track("activity_exported", properties: ["export_format": "csv"])
             return destinationURL
         } catch {
@@ -439,6 +505,25 @@ class ActivityViewModel: ObservableObject {
             Analytics.track("activity_export_failed", properties: ["export_format": "csv"])
             return nil
         }
+    }
+
+    /// Pages until both directions are exhausted, returning the first failure
+    /// message if one turns up. Borrows `isLoadingMore` so a scroll-driven
+    /// `loadMore()` cannot interleave and append the same pages twice.
+    private func drainRemainingPagesForExport() async -> String? {
+        guard !isLoading, !isLoadingMore else { return nil }
+        isLoadingMore = true
+        defer { isLoadingMore = false }
+
+        var sweeps = 0
+        while hasMoreByType.values.contains(true), sweeps < exportMaxPageSweeps {
+            sweeps += 1
+            let collectedErrors = await fetchNextPages(forceRefresh: false)
+            if let firstError = BalanceType.allCases.compactMap({ collectedErrors[$0] }).first {
+                return firstError
+            }
+        }
+        return nil
     }
 
     private func makeSections(from obligations: [Obligation]) -> [ActivitySection] {
@@ -464,13 +549,6 @@ class ActivityViewModel: ObservableObject {
         }
         .sorted { $0.date > $1.date }
     }
-
-    private static let exportFileTimestampFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyyMMdd-HHmmss"
-        return formatter
-    }()
 }
 
 #if DEBUG

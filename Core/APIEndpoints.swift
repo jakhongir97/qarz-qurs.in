@@ -6,12 +6,6 @@ enum BalanceType: String, Codable, Hashable, CaseIterable {
     case receive
 }
 
-enum ActivityExportContextType: String, Codable, Hashable, CaseIterable {
-    case pair
-    case group
-    case bundle
-}
-
 struct APIEndpoints {
     private static let productionBaseURL = "https://qarz-qurs.uz/api"
 
@@ -135,7 +129,13 @@ struct APIEndpoints {
             page: Int? = nil,
             perPage: Int? = nil
         )
-        case meCashPaymentRequests(page: Int? = nil, perPage: Int? = nil)
+        // `meCashPaymentRequests` (GET /me/cash-payment-requests) used to sit here and
+        // is deliberately gone: dev @93c693a's `routes/api.php` declares only the three
+        // POST verbs on `/cash-payment-requests/{id}` and nothing that enumerates the
+        // caller's own requests, so every call answered 404. A defined endpoint that
+        // always 404s reads like a working one to the next developer. If a listing
+        // route ever ships, re-add the case *and* flip
+        // `ActivityCashRequestInboxAvailability.current` to `.serverListed`.
         case updateName
         case deleteAccount
         case users
@@ -203,12 +203,6 @@ struct APIEndpoints {
         case pairConsolidationDecision(pairId: Int, proposalId: Int)
         case pairPayPreview(pairId: Int)
         case pairPayExecute(pairId: Int)
-        case activityExportCSV(
-            contextType: ActivityExportContextType? = nil,
-            contextId: Int? = nil,
-            dateFrom: String? = nil,
-            dateTo: String? = nil
-        )
         case unifiedPayPreview
         case unifiedPayExecute
         case confirmCashPaymentRequest(id: Int)
@@ -227,7 +221,6 @@ struct APIEndpoints {
             case .logout: return "/logout"
             case .me: return "/me"
             case .meBalances: return "/me/balances"
-            case .meCashPaymentRequests: return "/me/cash-payment-requests"
             case .updateName: return "/me/name"
             case .deleteAccount: return "/me"
             case .users: return "/users"
@@ -295,7 +288,6 @@ struct APIEndpoints {
             case .pairConsolidationDecision(let pairId, let proposalId): return "/pairs/\(pairId)/obligation-consolidations/\(proposalId)/decision"
             case .pairPayPreview(let pairId): return "/pairs/\(pairId)/pay/preview"
             case .pairPayExecute(let pairId): return "/pairs/\(pairId)/pay"
-            case .activityExportCSV: return "/activity/export.csv"
             case .unifiedPayPreview: return "/pay/preview"
             case .unifiedPayExecute: return "/pay"
             case .confirmCashPaymentRequest(let id): return "/cash-payment-requests/\(id)/confirm"
@@ -335,8 +327,6 @@ struct APIEndpoints {
                     items.append(URLQueryItem(name: "per_page", value: "\(perPage)"))
                 }
                 return items
-            case .meCashPaymentRequests(let page, let perPage):
-                return paginationQueryItems(page: page, perPage: perPage)
             case .groups(let page, let perPage):
                 return paginationQueryItems(page: page, perPage: perPage)
             case .listExpenses(_, let page, let perPage):
@@ -363,23 +353,6 @@ struct APIEndpoints {
                 return paginationQueryItems(page: page, perPage: perPage)
             case .listBorrowRequests(_, let page, let perPage):
                 return paginationQueryItems(page: page, perPage: perPage)
-            case .activityExportCSV(let contextType, let contextId, let dateFrom, let dateTo):
-                var items: [URLQueryItem] = []
-                if let contextType {
-                    items.append(URLQueryItem(name: "context_type", value: contextType.rawValue))
-                }
-                if let contextId {
-                    items.append(URLQueryItem(name: "context_id", value: "\(contextId)"))
-                }
-                if let dateFrom,
-                   !dateFrom.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    items.append(URLQueryItem(name: "date_from", value: dateFrom))
-                }
-                if let dateTo,
-                   !dateTo.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    items.append(URLQueryItem(name: "date_to", value: dateTo))
-                }
-                return items
             default:
                 return []
             }

@@ -3402,8 +3402,8 @@ private enum DebugUIStateFixtures {
           "description": "Shared purchases, rent advances, and team supplies",
           "status": "active",
           "owner_id": 11,
-          "current_user_owes_sum": 273333,
-          "current_user_takes_sum": 0,
+          "current_user_owes_sum": "273333.00",
+          "current_user_takes_sum": "0.00",
           "created_at": "2026-03-02T10:00:00Z",
           "members": [
             {
@@ -3437,8 +3437,8 @@ private enum DebugUIStateFixtures {
           "description": "Waiting for the first members and ledger items",
           "status": "active",
           "owner_id": 11,
-          "current_user_owes_sum": 0,
-          "current_user_takes_sum": 0,
+          "current_user_owes_sum": "0.00",
+          "current_user_takes_sum": "0.00",
           "created_at": "2026-03-10T08:00:00Z",
           "members": []
         }
@@ -3476,6 +3476,18 @@ private enum DebugUIStateFixtures {
         """
     )
 
+    /// Money is a MAJOR-unit decimal string in both directions (contract §1) —
+    /// every response builds its amounts through `Money::fromMinor()`. Bare JSON
+    /// numbers are off-contract and the decoder has to guess at them, so fixtures
+    /// spell money the way the server does.
+    ///
+    /// `total_paid` reports money that ACTUALLY moved, so it is "0.00" here: these
+    /// expenses have no payment allocations, and the ones already carrying a
+    /// `bundle_id` structurally cannot (their per-expense obligations are deleted
+    /// when they join a bundle). The old fixture echoed `planned_amount` into
+    /// `total_paid` — the pre-fix meaning — which marked every row `.hasPayments`
+    /// and left this screen with nothing selectable and no submit bar at all.
+    /// 9004 keeps that state reachable on purpose, with a real partial payment.
     static let bundleAddItemsExpenses: [Expense] = decode(
         """
         [
@@ -3488,8 +3500,9 @@ private enum DebugUIStateFixtures {
             "title": "Printer Toner",
             "status": "draft",
             "split_type": "equal",
-            "planned_amount": 850000,
-            "total_paid": 850000,
+            "currency_code": "UZS",
+            "planned_amount": "850000.00",
+            "total_paid": "0.00",
             "participants": [11, 17]
           },
           {
@@ -3500,8 +3513,9 @@ private enum DebugUIStateFixtures {
             "title": "Desk Lamps",
             "status": "finalized",
             "split_type": "equal",
-            "planned_amount": 420000,
-            "total_paid": 420000,
+            "currency_code": "UZS",
+            "planned_amount": "420000.00",
+            "total_paid": "0.00",
             "participants": [11, 17, 19]
           },
           {
@@ -3512,9 +3526,23 @@ private enum DebugUIStateFixtures {
             "title": "Whiteboard Markers",
             "status": "settled",
             "split_type": "equal",
-            "planned_amount": 160000,
-            "total_paid": 160000,
+            "currency_code": "UZS",
+            "planned_amount": "160000.00",
+            "total_paid": "160000.00",
             "participants": [11, 19]
+          },
+          {
+            "id": 9004,
+            "scope_type": "group",
+            "scope_id": 42,
+            "creator_id": 11,
+            "title": "Meeting Room Chairs",
+            "status": "finalized",
+            "split_type": "equal",
+            "currency_code": "UZS",
+            "planned_amount": "980000.00",
+            "total_paid": "245000.00",
+            "participants": [11, 17, 19]
           }
         ]
         """
@@ -3540,16 +3568,16 @@ private enum DebugUIStateFixtures {
               "title": "Printer Toner",
               "status": "draft",
               "split_type": "equal",
-              "planned_amount": 850000,
-              "total_paid": 850000,
+              "currency_code": "UZS",
+              "planned_amount": "850000.00",
+              "total_paid": "0.00",
               "participants": [11, 17]
             }
           ],
           "summary": {
             "expenses_count": 1,
-            "total_planned_amount": 850000,
-            "total_paid": 850000,
-            "currency_code": "UZS"
+            "total_planned_amount": "850000.00",
+            "total_paid": "0.00"
           }
         }
         """
@@ -3576,8 +3604,9 @@ private enum DebugUIStateFixtures {
               "title": "Floor Lamp",
               "status": "finalized",
               "split_type": "equal",
-              "planned_amount": 540000,
-              "total_paid": 540000,
+              "currency_code": "UZS",
+              "planned_amount": "540000.00",
+              "total_paid": "0.00",
               "participants": [11, 17, 19]
             },
             {
@@ -3589,16 +3618,16 @@ private enum DebugUIStateFixtures {
               "title": "Storage Bins",
               "status": "finalized",
               "split_type": "equal",
-              "planned_amount": 280000,
-              "total_paid": 280000,
+              "currency_code": "UZS",
+              "planned_amount": "280000.00",
+              "total_paid": "0.00",
               "participants": [11, 17]
             }
           ],
           "summary": {
             "expenses_count": 2,
-            "total_planned_amount": 820000,
-            "total_paid": 820000,
-            "currency_code": "UZS"
+            "total_planned_amount": "820000.00",
+            "total_paid": "0.00"
           }
         }
         """
@@ -3617,59 +3646,61 @@ private enum DebugUIStateFixtures {
           "expenses": [],
           "summary": {
             "expenses_count": 0,
-            "total_planned_amount": 0,
-            "total_paid": 0,
-            "currency_code": "UZS"
+            "total_planned_amount": null,
+            "total_paid": null
           }
         }
         """
     )
 
+    /// GET groups/{group}/expense-bundles/{bundle}/obligations emits exactly these
+    /// keys: no `creditor_id`/`debtor_id`, and — importantly — no `amount_paid` or
+    /// `remaining_amount`. Inventing those two here is what would let the bundle
+    /// screen show a payment figure the live endpoint can never supply.
     static let bundleDetailObligations: [ObligationSnapshot] = decode(
         """
         [
           {
             "id": 9901,
-            "creditor_id": 17,
-            "debtor_id": 11,
             "from_user_id": 11,
             "to_user_id": 17,
             "currency_code": "UZS",
-            "amount": 273333,
-            "amount_paid": 0,
-            "remaining_amount": 273333,
-            "status": "open",
-            "created_at": "2026-03-09T18:35:00Z"
+            "amount": "273333.00",
+            "status": 1,
+            "settled_at": null
           }
         ]
         """
     )
 
+    /// POST pay/preview answers with the allocation plan and the fx figures and
+    /// nothing else. It has never issued a `review_token` (nor a `review_expires_at`
+    /// or a per-allocation `source_title`) — those three were fiction that made this
+    /// debug screen look healthier than the real, then-dead, pay flow.
     static let previewResult: PayPreviewResult = decode(
         """
         {
           "allocations": [
             {
               "obligation_id": 4101,
-              "source_type": "expense",
+              "source_type": 2,
               "source_id": 2201,
-              "source_title": "March Utilities",
               "creditor_id": 17,
-              "remaining_before": 900,
-              "allocate_amount": 900,
-              "remaining_after": 0
+              "currency_code": "USD",
+              "remaining_before": "900.00",
+              "allocate_amount": "900.00",
+              "remaining_after": "0.00"
             }
           ],
-          "total_allocated": 900,
-          "amount_left": 0,
-          "requested_pay_amount": 11565000,
-          "total_allocated_pay_amount": 11565000,
-          "amount_left_pay_amount": 0,
+          "total_allocated": "900.00",
+          "amount_left": "0.00",
+          "requested_amount": "900.00",
+          "requested_pay_amount": "11565000.00",
+          "total_allocated_pay_amount": "11565000.00",
+          "amount_left_pay_amount": "0.00",
           "source_currency_code": "USD",
           "pay_currency_code": "UZS",
-          "fx_rate": "12850.00",
-          "review_token": "debug-review-token",
-          "review_expires_at": "2026-03-09T18:40:00Z"
+          "fx_rate": "12850.00"
         }
         """
     )

@@ -27,6 +27,10 @@ class AuthViewModel: ObservableObject {
     @Published var fullName: String = ""
     @Published var isLoading: Bool = false
     @Published var errorMessage: String?
+    /// Set when the backend answered with a §2.5 code the contract forbids retrying.
+    /// The step turns into a terminal explanation: offering "Try again" there only
+    /// repeats a call whose answer cannot change.
+    @Published private(set) var myIDTerminalFailure: MyIDTerminalFailure?
     
     @Published var currentStep: Int = 1
     @Published private(set) var navDirection: AuthNavDirection = .forward
@@ -39,6 +43,10 @@ class AuthViewModel: ObservableObject {
     /// Non-sensitive marker: only that a verification was in flight, never any
     /// phone number, code, or document data.
     private static let verificationInProgressKey = "auth.verificationInProgress"
+
+    /// Local stand-in for the resend cooldown the backend enforces. Used only when the
+    /// answer carried no `retry_after` of its own.
+    private static let assumedResendCooldownSeconds: TimeInterval = 60
 
     /// When the current SMS code stops being accepted, if the API said so.
     var phoneConfirmationExpiresDate: Date? {
@@ -92,6 +100,7 @@ class AuthViewModel: ObservableObject {
             acceptedLegalTerms = false
             fullName = ""
             errorMessage = nil
+            myIDTerminalFailure = nil
         case .authenticated:
             break
         }
@@ -189,8 +198,15 @@ class AuthViewModel: ObservableObject {
         Analytics.track("auth_myid_sdk_failed", properties: diagnosticProperties)
     }
 
+    /// The confirmation token is spent by the first `POST /auth/myid/session` (§2.4),
+    /// so a second attempt can only start from a fresh SMS. Steps that would otherwise
+    /// replay the dead token ask for the phone step instead of failing generically.
+    var needsPhoneReconfirmation: Bool {
+        !phoneConfirmed || MyIDSDKSessionPolicy.normalized(phoneConfirmationToken) == nil
+    }
+
     var canStartMyIDSession: Bool {
-        phoneConfirmed && phoneConfirmationToken?.isEmpty == false && acceptedLegalTerms && isMyIDBirthDateValid && isMyIDPassDataValid
+        !needsPhoneReconfirmation && acceptedLegalTerms && isMyIDBirthDateValid && isMyIDPassDataValid
     }
 
     var canRequestOTP: Bool {
@@ -386,7 +402,7 @@ class AuthViewModel: ObservableObject {
             isLoading = false
             // Users double-tap resend when SMS is slow; a visible cooldown
             // sets the expectation the backend already enforces.
-            resendAvailableAt = Date().addingTimeInterval(60)
+            resendAvailableAt = Date().addingTimeInterval(Self.assumedResendCooldownSeconds)
             // Steps 1-4 cannot be resumed after a relaunch; remember that an
             // attempt was under way so the restart can be explained.
             Self.setVerificationInProgress(true)
@@ -396,6 +412,13 @@ class AuthViewModel: ObservableObject {
             }
         } catch {
             isLoading = false
+            // A refused send is the one answer that states the real wait
+            // (`auth.otp_resend_cooldown` / 429 carry `retry_after`). Honour it, so the
+            // resend button is locked for as long as the server actually says and not
+            // for a local minute it invented.
+            if let advisedWait = AuthRetryAdvice.seconds(from: error) {
+                resendAvailableAt = Date().addingTimeInterval(advisedWait)
+            }
             errorMessage = ErrorMessageResolver.readableMessage(for: error)
             Analytics.track("auth_otp_request_failed")
         }
@@ -451,9 +474,30 @@ class AuthViewModel: ObservableObject {
             // an invisible field, and a mistyped code otherwise feels exactly
             // like a network stall. Clear the row and say so physically.
             otpCode = ""
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            let failureCode = AuthServerErrorCode(error: error)
+            if failureCode == .otpAttemptsExceeded {
+                // After 5 wrong codes the challenge is burned and even the correct code
+                // is refused (§2.2). Drop the sent state so the step stops auto-firing
+                // the sixth digit into a dead challenge, and hand the countdown the
+                // server's own `retry_after`: the local clock is only wound on a
+                // successful send, so resend — the one action that still works — would
+                // otherwise sit behind a stale or missing timer.
+                isPhoneOTPSent = false
+                phoneConfirmed = false
+                phoneConfirmationToken = nil
+                phoneConfirmationExpiresAt = nil
+                resendAvailableAt = Date().addingTimeInterval(
+                    AuthRetryAdvice.seconds(from: error) ?? Self.assumedResendCooldownSeconds
+                )
+                errorMessage = "auth_otp_attempts_exhausted".localized
+            } else {
+                errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            }
             AppHaptics.error()
-            Analytics.track("auth_otp_verify_failed")
+            Analytics.track(
+                "auth_otp_verify_failed",
+                properties: ["failure_code": failureCode?.rawValue ?? "unmapped"]
+            )
         }
     }
 
@@ -489,8 +533,12 @@ class AuthViewModel: ObservableObject {
 
         guard phoneConfirmed,
               let fullPhoneNumber,
-              let phoneConfirmationToken = phoneConfirmationToken?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !phoneConfirmationToken.isEmpty else {
+              // Deliberately NOT shadowing `phoneConfirmationToken`: the token is
+              // single-use, so the code below has to null the stored property the
+              // moment the session consumes it, and a same-name binding would
+              // silently retarget those writes at this local copy.
+              let confirmedPhoneToken = phoneConfirmationToken?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !confirmedPhoneToken.isEmpty else {
             errorMessage = "auth_confirm_phone_before_myid".localized
             go(to: 1)
             return
@@ -517,12 +565,13 @@ class AuthViewModel: ObservableObject {
 
         isLoading = true
         errorMessage = nil
+        myIDTerminalFailure = nil
 
         do {
             let request = MyIDSessionRequest(
                 acceptedLegalDocuments: acceptedDocuments,
                 phoneNumber: fullPhoneNumber,
-                phoneConfirmationToken: phoneConfirmationToken,
+                phoneConfirmationToken: confirmedPhoneToken,
                 birthDate: confirmedBirthDate,
                 deviceId: currentDeviceId(),
                 appVersion: currentAppVersion(),
@@ -535,6 +584,15 @@ class AuthViewModel: ObservableObject {
                 method: "POST",
                 body: request
             )
+            // §2.4: this call consumed the phone confirmation token. Holding on to it
+            // means every later retry — an SDK failure, a rejected session payload, a
+            // second run at this step — re-sends a token the backend has already
+            // buried, which comes back as a generic `auth.phone_confirmation_required`
+            // with no way forward. Forget it here, while the reason is still local, so
+            // `needsPhoneReconfirmation` routes retries back to a fresh SMS.
+            phoneConfirmationToken = nil
+            phoneConfirmationExpiresAt = nil
+            phoneConfirmed = false
             myIDCorrelationId = response.data.correlationId
             myIDVerificationId = response.data.verificationId
             myIDSessionId = response.data.sdk.sessionId
@@ -559,7 +617,18 @@ class AuthViewModel: ObservableObject {
             }
         } catch {
             isLoading = false
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            if AuthServerErrorCode(error: error) == .phoneConfirmationRequired {
+                // The token is already spent — a retry after a session that landed
+                // server-side but never reached us, or a challenge that expired. Drop it
+                // rather than posting it a third time for the same refusal, and name the
+                // step that can hand out a new one.
+                phoneConfirmationToken = nil
+                phoneConfirmationExpiresAt = nil
+                phoneConfirmed = false
+                errorMessage = "auth_confirm_phone_before_myid".localized
+            } else {
+                errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            }
             Analytics.track("auth_myid_session_failed")
         }
     }
@@ -592,7 +661,11 @@ class AuthViewModel: ObservableObject {
                 return
             }
             let user = await refreshedAuthenticatedUser(fallback: response.user)
-            let hasName = user.firstName?.isEmpty == false || user.lastName?.isEmpty == false
+            // MyID always fills the legal first/last name, so gating the profile step on
+            // those skipped it for every verified user — i.e. always. §4.5: that step is
+            // about `display_name`, so `display_name` is what decides whether it still
+            // has a job to do.
+            let hasName = user.displayName?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
             let resumeStep = hasName ? 6 : 5
             await MainActor.run {
                 let didBeginSession = appState.beginOnboardingSession(
@@ -618,7 +691,7 @@ class AuthViewModel: ObservableObject {
             Analytics.track("auth_myid_completed", properties: ["has_name": hasName ? "true" : "false"])
 
             if hasName {
-                fullName = user.fullName
+                fullName = user.resolvedDisplayName
                 if originatingStep == 4, currentStep == originatingStep {
                     go(to: 6)
                 }
@@ -630,9 +703,60 @@ class AuthViewModel: ObservableObject {
             }
         } catch {
             isLoading = false
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
-            Analytics.track("auth_myid_complete_failed")
+            applyMyIDCompletionFailure(error)
         }
+    }
+
+    /// §2.5 splits completion failures into three shapes the user experiences very
+    /// differently, and the old single "try again" line covered all of them with the
+    /// one instruction that is wrong for two.
+    private func applyMyIDCompletionFailure(_ error: Error) {
+        let failureCode = AuthServerErrorCode(error: error)
+
+        if let terminalFailure = MyIDTerminalFailure(code: failureCode) {
+            // The identity behind this phone, or this passport, belongs to somebody
+            // else. The contract is explicit that retrying is not the answer, so the
+            // session is dropped and the step stops offering one.
+            clearCurrentMyIDSession()
+            myIDTerminalFailure = terminalFailure
+            errorMessage = terminalFailure.messageKey.localized
+        } else if failureCode == .codeAlreadyUsed {
+            // The SDK code was already exchanged: only a brand-new session can mint a
+            // usable one, and starting a session needs a phone confirmation token that
+            // this run has already spent — so the honest restart point is the SMS step.
+            clearCurrentMyIDSession()
+            errorMessage = "auth_myid_code_already_used".localized
+            go(to: needsPhoneReconfirmation ? 1 : 3)
+        } else {
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+        }
+
+        Analytics.track(
+            "auth_myid_complete_failed",
+            properties: ["failure_code": failureCode?.rawValue ?? "unmapped"]
+        )
+    }
+
+    /// The retry path out of a spent confirmation token: the details the user already
+    /// typed survive, only the phone leg is redone.
+    func restartPhoneConfirmation() {
+        errorMessage = "auth_confirm_phone_before_myid".localized
+        myIDTerminalFailure = nil
+        clearCurrentMyIDSession()
+        go(to: 1)
+    }
+
+    /// The only move left after a terminal §2.5 answer: this number (or this passport)
+    /// is spoken for, so the run starts over on a different one.
+    func restartWithDifferentPhone() {
+        myIDTerminalFailure = nil
+        errorMessage = nil
+        clearCurrentMyIDSession()
+        setPhoneDigits(from: "")
+        otpCode = ""
+        isPhoneOTPSent = false
+        resendAvailableAt = nil
+        go(to: 1)
     }
 
     private func refreshedAuthenticatedUser(fallback user: User) async -> User {
@@ -724,10 +848,11 @@ class AuthViewModel: ObservableObject {
         do {
             let user: User = try await apiClient.request(.me)
             await MainActor.run {
-                if self.fullName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                   let firstName = user.firstName,
-                   let lastName = user.lastName {
-                    self.fullName = "\(firstName) \(lastName)".trimmingCharacters(in: .whitespaces)
+                if self.fullName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    // A chosen name wins over the passport name here too: the step is
+                    // asking what contacts should see, and re-offering the legal name to
+                    // someone who already picked something else reads as a rollback.
+                    self.fullName = user.resolvedDisplayName
                 }
             }
         } catch {
@@ -747,18 +872,22 @@ class AuthViewModel: ObservableObject {
         
         isLoading = true
         errorMessage = nil
-        
-        let components = normalizedFullName.split(maxSplits: 1, whereSeparator: \.isWhitespace)
-        let firstName = String(components.first ?? "")
-        let lastName = components.count > 1 ? String(components[1]) : ""
-        
+
         do {
-            let body = ["first_name": firstName, "last_name": lastName]
+            // §4.5: this step runs after MyID, so the legal name is locked. Splitting the
+            // typed name back into first/last only works because the backend quietly
+            // reroutes that pair to `display_name` for verified users — and sending it
+            // *alongside* `display_name` is read as an attempt on the legal name and
+            // 409s. Send the one field this screen actually means.
+            let body = ["display_name": normalizedFullName]
             let response: APIResponse<User> = try await apiClient.request(.updateName, method: "PUT", body: body)
-            
+
             isLoading = false
             await MainActor.run {
-                appState.updateSessionUser(response.data)
+                // The answer is a trimmed user (no identification, legal or balance
+                // block); merging keeps the session user whole.
+                let mergedUser = appState.currentUser?.withDisplayName(response.data.displayName)
+                appState.updateSessionUser(mergedUser ?? response.data)
                 appState.markOnboardingStep(6)
             }
             // Confirm the saved profile with the same success tap every other
@@ -770,7 +899,12 @@ class AuthViewModel: ObservableObject {
             }
         } catch {
             isLoading = false
-            errorMessage = "error_update_profile".localized
+            // Keep the specific "profile did not save" line, but let a server that
+            // explained itself (a locked name, a validation rule) be heard.
+            let readableMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorMessage = readableMessage == ErrorMessageResolver.fallbackMessage
+                ? "error_update_profile".localized
+                : readableMessage
 #if DEBUG
             print("Profile update error: \(error)")
 #endif

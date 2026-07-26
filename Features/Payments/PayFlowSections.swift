@@ -53,13 +53,30 @@ struct PayFlowScreen: View {
     let amountText: (Int, String) -> String
     let allocationLabel: (PayAllocation) -> String
 
+    /// What the server did, so the same fact drives the hero and the result card
+    /// and the two can never contradict each other.
+    private var executionOutcome: PayExecutionOutcome? {
+        viewModel.execution.map(PayFlowComponentSupport.executionOutcome(for:))
+    }
+
     /// Once the payment lands, the hero must stop shouting "REVIEW" — the card
-    /// is a receipt now, not a decision.
+    /// is a receipt now, not a decision. "Recorded" is reserved for a ledger
+    /// that actually holds the money; a 200 alone never earns it.
     private var executionEyebrow: String? {
-        guard let execution = viewModel.execution else { return nil }
-        return execution.cashPaymentRequests?.isEmpty == false
-            ? "pay_hero_eyebrow_pending".localized
-            : "pay_hero_eyebrow_recorded".localized
+        switch executionOutcome {
+        case .awaitingConfirmation:
+            return "pay_hero_eyebrow_pending".localized
+        case .recorded:
+            return "pay_hero_eyebrow_recorded".localized
+        case .notRecorded:
+            return "pay_hero_eyebrow_not_recorded".localized
+        case .mixed:
+            return "pay_hero_eyebrow_mixed".localized
+        // A result the client cannot characterise gets no badge: the card below
+        // carries the whole explanation instead of a one-word verdict.
+        case .inconsistent, nil:
+            return nil
+        }
     }
 
     private func scroll(
@@ -224,7 +241,7 @@ struct PayFlowScreen: View {
         // matching the create-form convention. The explicit Close/Done
         // buttons remain the way out.
         .interactiveDismissDisabled(
-            viewModel.isLoading || (viewModel.execution?.cashPaymentRequests?.isEmpty == false)
+            viewModel.isLoading || executionOutcome == .awaitingConfirmation
         )
     }
 }
@@ -246,13 +263,61 @@ private struct PayFlowExecutionResultCard: View {
     @State private var didLand = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// The single fact the whole card is written from: POST /pay opens cash
+    /// requests, it never settles, so the receipt states what the rows say
+    /// happened rather than assuming an empty list means "done".
+    private var outcome: PayExecutionOutcome {
+        PayFlowComponentSupport.executionOutcome(for: execution)
+    }
+
+    private var outcomeGlyph: String {
+        switch outcome {
+        case .awaitingConfirmation: return "clock.badge.checkmark"
+        case .recorded: return "checkmark.circle.fill"
+        case .notRecorded: return "xmark.circle.fill"
+        case .mixed: return "exclamationmark.circle.fill"
+        case .inconsistent: return "exclamationmark.triangle.fill"
+        }
+    }
+
+    private var outcomeTint: Color {
+        switch outcome {
+        case .awaitingConfirmation: return AppColors.warning
+        case .recorded: return AppColors.success
+        case .mixed: return AppColors.warning
+        case .notRecorded, .inconsistent: return AppColors.error
+        }
+    }
+
+    private var outcomeTitle: String {
+        switch outcome {
+        case .awaitingConfirmation: return "pay_cash_confirmation_pending".localized
+        case .recorded: return "pay_recorded".localized
+        case .notRecorded: return "pay_cash_not_recorded".localized
+        case .mixed: return "pay_cash_mixed_title".localized
+        case .inconsistent: return "pay_cash_no_request_title".localized
+        }
+    }
+
+    private var outcomeDescription: String {
+        switch outcome {
+        case .awaitingConfirmation: return "pay_cash_confirmation_desc".localized
+        // Never "The payment was accepted": the ledger holds this money only
+        // because a receiver confirmed the handover, and the copy has to say so.
+        case .recorded: return "pay_recorded_desc_confirmed".localized
+        case .notRecorded: return "pay_cash_not_recorded_desc".localized
+        case .mixed: return "pay_cash_mixed_desc".localized
+        case .inconsistent: return "pay_cash_no_request_desc".localized
+        }
+    }
+
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
         let requests = execution.cashPaymentRequests ?? []
 
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
             HStack(spacing: AppSpacing.medium) {
-                Image(systemName: requests.isEmpty ? "checkmark.circle.fill" : "clock.badge.checkmark")
+                Image(systemName: outcomeGlyph)
                     .font(.headline.weight(.bold))
                     // The badge glyph gains depth; the state swap (recorded ↔
                     // pending) morphs instead of hard-cutting on iOS 17+, and the
@@ -261,14 +326,14 @@ private struct PayFlowExecutionResultCard: View {
                     .symbolRenderingMode(.hierarchical)
                     .paySymbolReplaceTransition()
                     .payStatusSymbolBounce(didLand, reduceMotion: reduceMotion)
-                    .foregroundStyle(requests.isEmpty ? AppColors.success : AppColors.warning)
+                    .foregroundStyle(outcomeTint)
                     .onAppear { didLand = true }
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(requests.isEmpty ? "pay_recorded".localized : "pay_cash_confirmation_pending".localized)
+                    Text(outcomeTitle)
                         .font(.headline)
                         .foregroundStyle(.primary)
-                    Text(requests.isEmpty ? "pay_recorded_desc".localized : "pay_cash_confirmation_desc".localized)
+                    Text(outcomeDescription)
                         .font(.subheadline)
                         .foregroundStyle(palette.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -331,7 +396,7 @@ private struct PayFlowExecutionResultCard: View {
                         // the width out from under this column.
                         .lineLimit(1)
 
-                    if let dateLabel = DateParser.shortDateLabel(from: request.createdAt) {
+                    if let dateLabel = DateParser.shortDateLabel(from: request.requestedAt) {
                         Text(dateLabel)
                             .font(.caption)
                             .foregroundStyle(palette.textSecondary)
@@ -375,6 +440,19 @@ private struct PayFlowExecutionResultCard: View {
                             }
                         }
                 }
+            }
+
+            // A part of the handover the ledger could not take. It outranks the
+            // waiting line because it is the one fact that contradicts what the
+            // amount above appears to promise.
+            if let shortfallText = PayFlowComponentSupport.cashRequestShortfallText(
+                request,
+                fallbackCurrencyCode: fallbackCurrencyCode
+            ) {
+                Text(shortfallText)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(AppColors.error)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             if let counterpartyName, request.payerId == currentUserId {

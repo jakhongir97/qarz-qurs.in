@@ -41,15 +41,51 @@ struct ActivityPendingCashSection: View {
     let actionRequestID: Int?
     let isBusy: Bool
     let errorMessage: String?
+    /// What the card may not know about, stated once beneath it. Empty when the
+    /// inbox is complete.
+    var limitationNotice: String? = nil
+    /// Stands in for the card when there is nothing to list — see
+    /// `ActivityCashRequestInboxAvailability.emptyStateNotice`. Separate copy
+    /// because an empty inbox here means something different from a short one.
+    var emptyStateNotice: String? = nil
     let onAction: (CashPaymentRequestUserAction, CashPaymentRequest) -> Void
     @State private var pendingAction: CashPaymentRequestUserAction?
     @State private var pendingRequest: CashPaymentRequest?
     @State private var performingAction: CashPaymentRequestUserAction?
     @Environment(\.colorScheme) private var colorScheme
 
-    @ViewBuilder
+    private var hasCard: Bool {
+        !requests.isEmpty || errorMessage?.isEmpty == false
+    }
+
+    /// With no listing endpoint the usual case is an empty inbox, and that is
+    /// exactly when the reader most needs to be told where a cash confirmation
+    /// actually lives — so the notice outlives the card, and changes wording
+    /// rather than disappearing. Caption weight, no banner chrome and no Retry:
+    /// nothing here is a failure, and nothing a retry could reach.
+    private var notice: String? {
+        let text = requests.isEmpty ? emptyStateNotice : limitationNotice
+        return text?.isEmpty == false ? text : nil
+    }
+
     var body: some View {
-        if !requests.isEmpty || errorMessage?.isEmpty == false {
+        VStack(alignment: .leading, spacing: AppSpacing.small) {
+            pendingCard
+
+            if let notice {
+                Text(notice)
+                    .font(.footnote)
+                    .foregroundStyle(AppColors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, hasCard ? AppSpacing.xSmall : 0)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var pendingCard: some View {
+        if hasCard {
             let palette = ChatPalette(colorScheme: colorScheme)
 
             VStack(alignment: .leading, spacing: 0) {

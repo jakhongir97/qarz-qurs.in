@@ -18,7 +18,7 @@
 "set_name" = "Ismingizni kiriting";
 "name_visible_message" = "Kontaktlaringiz sizni shu ism bilan koʻradi.";
 "full_name" = "Toʻliq ism";
-"enter_full_name" = "Toʻliq ismingizni kiriting";
+"enter_display_name" = "Koʻrinadigan ismni kiriting";
 "continue" = "Davom etish";
 "skip_for_now" = "Hozircha oʻtkazib yuborish";
 "sync_contacts" = "Kontaktlarni sinxronlash";
@@ -96,7 +96,6 @@
 // MARK: - Common
 "loading" = "Yuklanmoqda…";
 "selected" = "Tanlangan";
-"activity_export_empty" = "Eksport qilingan fayl boʻsh.";
 
 // MARK: - Expenses
 "no_expenses" = "Xarajatlar yoʻq";
@@ -177,7 +176,6 @@
 "debt_review_terms_desc" = "Qarzni qabul qilishdan oldin majburiyat shartlarini koʻrib chiqing.";
 "debt_cancellation_reason_required" = "Bekor qilish sababini tanlang.";
 "pay_recorded" = "Toʻlov qayd etildi";
-"pay_recorded_desc" = "Toʻlov qabul qilindi.";
 "pay_cash_confirmation_pending" = "Naqd toʻlov tasdiqlanishi kutilmoqda";
 "pay_cash_confirmation_desc" = "Balans yopilishidan oldin qabul qiluvchi naqd pul topshirilganini tasdiqlashi kerak.";
 "pay_request_number" = "Soʻrov #%d";
@@ -401,7 +399,6 @@
 "keep_editing_action" = "Tahrirlashda davom etish";
 
 // MARK: - Debt cancellation
-"debt_cancel" = "Qarzni bekor qilish";
 "debt_cancellation_reason" = "Bekor qilish sababi";
 "debt_cancellation_note_optional" = "Izoh (ixtiyoriy)";
 "debt_cancellation_note_placeholder" = "Audit uchun tafsilot qoʻshing";
@@ -411,6 +408,11 @@
 "debt_cancel_reason_owner_decision" = "Egasi qarori";
 "expense_delete_draft" = "Qoralamani oʻchirish";
 "expense_delete_draft_confirmation" = "Bu xarajat qoralamasi oʻchirilsinmi? Bu amalni bekor qilib boʻlmaydi.";
+/* A finalized debt has no reversal endpoint (§10), so the destructive action
+   says what it really does — the same wording expenses already use. */
+"debt_delete_draft" = "Qoralamani oʻchirish";
+"debt_delete_draft_confirmation" = "Bu qarz qoralamasi oʻchirilsinmi? Bu amalni bekor qilib boʻlmaydi.";
+"debt_delete_draft_message" = "Faqat yakunlanmagan qoralamani oʻchirish mumkin. Qarz yakunlangandan keyin uni bekor qilib yoki qaytarib boʻlmaydi — faqat toʻlash mumkin.";
 "create_bundle" = "Toʻplam yaratish";
 "new_bundle_title" = "Yangi toʻplam";
 "create_bundle_subtitle" = "Xarajatlarni birlashtiring";
@@ -508,11 +510,8 @@
 "privacy_policy_link_hint" = "Ochiq maxfiylik siyosatini brauzerda ochadi";
 "language_title" = "Til";
 "edit_name_title" = "Ismni tahrirlash";
-"edit_name_subtitle" = "Faqat ism majburiy. Ism va familiya profilingizda va barcha chatlarda koʻrinadi.";
 "label_first_name" = "Ism";
-"placeholder_first_name" = "Ism";
 "label_last_name" = "Familiya";
-"placeholder_last_name" = "Familiya";
 
 // MARK: - Contacts
 "contacts_sync_desc" = "Qarz-Qursda mavjud boʻlgan telefon kitobingizdagi odamlarni toping.";
@@ -1198,8 +1197,6 @@
 "amount_range" = "%1$@ – %2$@";
 "names_plus_more" = "%1$@ +%2$d";
 "edit" = "Oʻzgartirish";
-"debt_mode_collect_only_desc" = "Qarz beruvchilar faqat bergan summani qayd etadi; aniq qaytarish talab qilinmaydi.";
-"debt_mode_repay_exact_desc" = "Aynan shu summani qaytarasiz va har bir toʻlov toʻliq yopilgunicha tasdiqlanadi.";
 "debt_keep" = "Qarzni saqlash";
 "debt_reject_confirm_title" = "Bu qarz rad etilsinmi?";
 "debt_reject_confirm_message" = "Rad etishni bekor qilib boʻlmaydi. Qarz rad etilgan holatda yozuvda qoladi.";
@@ -1256,7 +1253,10 @@
 "borrow_confirm_reject_title" = "Bu soʻrov rad etilsinmi?";
 "borrow_confirm_reject_message" = "Soʻrov yopiladi va uni qayta ochib boʻlmaydi.";
 "borrow_confirm_handover_title" = "Naqd pul topshirildi deb belgilansinmi?";
-"borrow_confirm_handover_message" = "Buni faqat naqd pulni haqiqatan berganingizdan keyin tasdiqlang.";
+/* %d is PairBorrowHandoverClock.timeoutHours. The old copy stopped at "given the
+   cash" and hid the sweep to DISPUTED, i.e. the one fact worth knowing before
+   real money leaves the lender's hands. */
+"borrow_confirm_handover_message_timeout" = "Buni faqat naqd pulni haqiqatan berganingizdan keyin tasdiqlang. Shundan keyin qarz oluvchida qabul qilganini tasdiqlash uchun %d soat boʻladi. Tasdiqlamasa, soʻrov nizolangan holatga oʻtadi va qarz yozib qoʻyilmaydi.";
 "borrow_confirm_receipt_title" = "Naqd pulni olganingiz tasdiqlansinmi?";
 "borrow_confirm_receipt_message" = "Bu topshirishni yakunlaydi va pul olingan deb qayd etiladi.";
 "borrow_confirm_dispute_title" = "Bu topshirish nizolansinmi?";
@@ -1328,3 +1328,203 @@
 "text_scale_system_subtitle" = "Qurilma sozlamasiga mos";
 "text_scale_large_subtitle" = "Ilova boʻylab yirikroq matn";
 "text_scale_extra_large_subtitle" = "Eng yirik matn, oʻqish oson";
+
+/* MARK: Backend contract sync (2026-07-26) */
+
+/* Cash handover outcomes — a 200 no longer implies the balance moved */
+"cash_status_expired" = "Muddati oʻtgan";
+"pay_recorded_desc_confirmed" = "Qabul qiluvchi naqd pul topshirilganini tasdiqladi, shuning uchun bu balans yopildi.";
+"pay_cash_not_recorded" = "Hisobga olinmadi";
+"pay_cash_not_recorded_desc" = "Bu naqd pul soʻrovi tasdiqlanmasdan yakunlandi, shuning uchun balans oʻzgarmadi.";
+"pay_hero_eyebrow_mixed" = "TURLICHA";
+"pay_cash_mixed_title" = "Qabul qiluvchilar turlicha javob berdi";
+"pay_cash_mixed_desc" = "Bu toʻlovning bir qismi tasdiqlandi, bir qismi esa yoʻq. Quyidagi har bir soʻrovni tekshiring — balansni faqat tasdiqlanganlari oʻzgartirdi.";
+"pay_cash_no_request_title" = "Hech narsa yaratilmadi";
+"pay_cash_no_request_desc" = "Server soʻrovni qabul qildi, lekin naqd pul tasdigʻini ochmadi, shuning uchun hech narsa hisobga olinmadi. Qayta urinib koʻring.";
+"pay_hero_eyebrow_not_recorded" = "Hisobga olinmadi";
+"pay_cash_shortfall_notice" = "%@ hisobga olinmadi: balans allaqachon kamaygan edi.";
+
+/* Bundle add-items conflicts */
+"bundle_add_items_already_bundled_error" = "Tanlangan xarajatlardan biri allaqachon boshqa toʻplamga kiritilgan. Avval uni oʻsha toʻplamdan chiqaring.";
+"bundle_add_items_payments_recorded_error" = "Tanlangan xarajatlardan biri boʻyicha toʻlovlar qayd etilgan. Uni toʻplamga qoʻshish bu toʻlovlarni oʻchirib yuboradi.";
+
+/* Client-side amount ceiling (Money::MAX_MAJOR) */
+"error_amount_exceeds_max" = "Summa juda katta. Kichikroq summa kiriting.";
+
+/* Debt creation — mode and direction are independent, so the copy no longer implies one from the other */
+"debt_must_accept_self" = "Bu qarz faollashishidan oldin uni siz qabul qilishingiz kerak.";
+"debt_mode_collect_only_note" = "Summa faqat qayd etiladi — aniq miqdorda qaytarish talab qilinmaydi.";
+"debt_mode_repay_exact_note" = "Qarzdor aynan shu summani qaytaradi va qarz toʻliq yopilgunga qadar har bir toʻlov tasdiqlanadi.";
+"debt_group_direction_note" = "Guruh qarzi faqat bir tomonlama boʻladi: siz tanlagan kishilar sizga qarzdor boʻladi.";
+
+/* Error banner countdown (429 Retry-After) */
+"error_retry_in_seconds" = "Qayta urinish: %d soniya";
+
+/* MARK: Server error codes (ErrorMessageResolver) — auth & identity */
+"error_code_otp_invalid" = "Kod notoʻgʻri. Uni tekshirib, qayta urinib koʻring.";
+"error_code_phone_invalid" = "Toʻgʻri telefon raqamini kiriting.";
+"error_code_phone_confirmation_required" = "Davom etishdan oldin telefon raqamingizni tasdiqlang.";
+"error_code_user_inactive" = "Hisob faol emas. Kirishni tiklash uchun qoʻllab-quvvatlash xizmatiga murojaat qiling.";
+"error_code_identity_pinfl_conflict" = "Bu hisob boshqa tasdiqlangan shaxsga bogʻlangan. Qoʻllab-quvvatlash xizmatiga murojaat qiling.";
+"error_code_identity_pinfl_already_linked" = "Bu pasport maʼlumotlari boshqa hisobga bogʻlangan.";
+"error_code_identity_pinfl_required" = "MyID pasport maʼlumotlarini qaytarmadi. Tekshiruvni qaytadan boshlang.";
+"error_code_identity_name_locked" = "Tasdiqlangan rasmiy ismni bu yerda oʻzgartirib boʻlmaydi.";
+"error_code_legal_acceptance_required" = "Davom etish uchun majburiy shartlarni qabul qiling.";
+"error_code_legal_terms_outdated" = "Shartlar yangilandi. Ularni qayta yuklab, yangi versiyasini qabul qiling.";
+
+/* Server error codes — access and role (403) */
+"error_code_no_access" = "Bu chatga endi kirish huquqingiz yoʻq.";
+"error_code_not_participant" = "Siz bu yozuvning ishtirokchisi emassiz.";
+"error_code_only_creator_allowed" = "Buni faqat yozuvni yaratgan shaxs qila oladi.";
+"error_code_group_owner_only" = "Buni faqat guruh egasi qila oladi.";
+"error_code_lender_only" = "Buni faqat qarz beruvchi qila oladi.";
+"error_code_borrower_only" = "Buni faqat qarz oluvchi qila oladi.";
+"error_code_payer_only" = "Buni faqat toʻlovchi qila oladi.";
+"error_code_receiver_only" = "Buni faqat naqd pulni qabul qiluvchi qila oladi.";
+"error_code_reviewer_only" = "Bu taklif boʻyicha qarorni faqat uni koʻrib chiquvchi qabul qiladi.";
+
+/* Server error codes — groups, contacts, invites, account deletion */
+"error_code_group_member_not_found" = "Bu shaxs guruh aʼzosi emas.";
+"error_code_group_member_not_active" = "Guruhni faqat faol aʼzolar tark eta oladi.";
+"error_code_group_owner_cannot_leave" = "Chiqishdan oldin guruhni boshqa aʼzoga topshiring.";
+"error_code_group_already_archived" = "Bu guruh allaqachon arxivlangan.";
+"error_code_group_leave_open_obligations" = "Chiqishdan oldin bu guruhdagi barcha ochiq summalarni yoping.";
+"error_code_group_leave_pending_approvals" = "Chiqishdan oldin guruhdagi kutilayotgan tasdiqlarga javob bering.";
+"error_code_group_title_required" = "Guruh nomini kiriting.";
+"error_code_group_user_not_found" = "Bu shaxs uchun hisob topilmadi.";
+"error_code_group_member_already_exists" = "Bu shaxs allaqachon guruhda.";
+"error_code_contact_already_registered" = "Bu shaxsning hisobi allaqachon bor. Uni kontaktlardan qoʻshing.";
+"error_code_invite_invalid" = "Bu taklif havolasi endi ishlamaydi.";
+"error_code_delete_pending_approvals" = "Hisobni oʻchirishdan oldin kutilayotgan tasdiqlarga javob bering.";
+
+/* Server error codes — record lifecycle (404 / 409) */
+"error_code_resource_gone" = "Bu yozuv endi mavjud emas. Eng soʻnggi maʼlumotni koʻrish uchun yangilang.";
+"error_code_not_draft" = "Bu endi qoralama emas, shuning uchun uni oʻchirib boʻlmaydi.";
+"error_code_delete_has_obligations" = "Bu yozuv asosida summalar yaratilgan, shuning uchun uni oʻchirib boʻlmaydi.";
+"error_code_already_finalized" = "Bu allaqachon tasdiqlangan. Joriy holatni koʻrish uchun yangilang.";
+"error_code_not_finalized" = "Avval buni tasdiqlash kerak.";
+"error_code_decision_closed" = "Bu javobni endi oʻzgartirib boʻlmaydi.";
+"error_code_obligations_locked_by_payments" = "Bu yerda toʻlovlar mavjud, shuning uchun uni endi oʻzgartirib boʻlmaydi.";
+"error_code_expense_not_settled" = "Faqat toʻliq hisob-kitob qilingan xarajatlarni yopish mumkin.";
+
+/* Server error codes — participants and shares (422) */
+"error_code_participants_required" = "Kamida bitta ishtirokchini tanlang.";
+"error_code_participants_invalid" = "Siz tanlagan ayrim shaxslar bu yerda aʼzo emas.";
+"error_code_participants_duplicate" = "Bir shaxs ikki marta koʻrsatilgan.";
+"error_code_creditor_in_participants" = "Qarz beruvchi ayni vaqtda qarzdor ham boʻla olmaydi.";
+"error_code_custom_shares_incomplete" = "Har bir ishtirokchi uchun ulush kiriting.";
+"error_code_amount_exceeds_max" = "Bu summa juda katta.";
+"error_code_amount_sub_unit_not_allowed" = "Bu valyutada kasr qism ishlatilmaydi. Butun summani kiriting.";
+
+/* Server error codes — expense bundles */
+"error_code_bundle_not_editable" = "Bu toʻplamni endi tahrirlab boʻlmaydi.";
+"error_code_bundle_expense_already_bundled" = "Bu xarajat allaqachon boshqa toʻplamga kiritilgan.";
+"error_code_bundle_expense_incomplete" = "Toʻplamdagi har bir xarajatda toʻlovchi va har bir ishtirokchi uchun ulush boʻlishi kerak.";
+"error_code_bundle_empty" = "Toʻplamga kamida bitta xarajat qoʻshing.";
+"error_code_bundle_expenses_not_found" = "Tanlangan ayrim xarajatlar endi bu guruhda yoʻq.";
+"error_code_bundle_group_only" = "Toʻplamlar faqat guruh xarajatlari uchun mavjud.";
+
+/* Server error codes — payments, currency and idempotency */
+"error_code_obligation_not_payable" = "Buni endi toʻlab boʻlmaydi. Joriy holatni koʻrish uchun yangilang.";
+"error_code_payment_exceeds_remaining" = "Summa toʻlanishi qolgan miqdordan koʻp.";
+"error_code_nothing_to_pay" = "Bu yerda toʻlanadigan hech narsa qolmadi.";
+"error_code_payment_currency_unsupported" = "Bu valyuta toʻlovlar uchun qoʻllab-quvvatlanmaydi.";
+"error_code_payment_multi_currency" = "Tanlangan yozuvlar turli valyutalarda. Toʻlash uchun bitta valyutani tanlang.";
+"error_code_payment_amount_too_small" = "Konvertatsiyadan keyin summa toʻlash uchun juda kichik. Kattaroq summa kiriting.";
+"error_code_payment_method_unsupported" = "Qoʻllab-quvvatlanadigan toʻlov usulini tanlang.";
+"error_code_payments_disabled" = "Toʻlovlar vaqtincha ishlamayapti. Keyinroq qayta urinib koʻring.";
+"error_code_duplicate_request" = "Bu soʻrov allaqachon bajarilgan. Natijani koʻrish uchun yangilang.";
+"error_code_fx_rate_unavailable" = "Ayirboshlash kursi hozir mavjud emas. Keyinroq qayta urinib koʻring.";
+
+/* Server error codes — cash handover and borrow requests */
+"error_code_cash_payment_state" = "Bu naqd toʻlov allaqachon koʻrib chiqilgan. Joriy holatni koʻrish uchun yangilang.";
+"error_code_borrow_request_state" = "Bu soʻrovning holati oʻzgardi. Joriy holatni koʻrish uchun yangilang.";
+"error_code_borrow_cash_already_handed_over" = "Naqd pul allaqachon topshirilgan deb belgilangan. Uni qarz oluvchi tasdiqlashi yoki eʼtiroz bildirishi kerak.";
+"error_code_online_transfer_unavailable" = "Onlayn oʻtkazma hozircha mavjud emas. Naqd pulni topshiring.";
+"error_code_acceptance_document_outdated" = "Kelishuv matni oʻzgardi. Uni qayta ochib, yangi versiyasini qabul qiling.";
+
+/* Server error codes — obligation consolidation */
+"error_code_consolidation_disabled" = "Qarzlarni birlashtirish hozir oʻchirilgan.";
+"error_code_consolidation_not_pending" = "Bu taklif boʻyicha qaror allaqachon qabul qilingan.";
+"error_code_consolidation_source_changed" = "Bu taklifdagi qarzlar oʻzgardi. Yangi taklif yarating.";
+"error_code_consolidation_pending_exists" = "Bu qarzlardan biri boʻyicha javob kutilayotgan taklif allaqachon mavjud.";
+"error_code_consolidation_pending_cash" = "Bu qarzlardan biri boʻyicha tasdiq kutayotgan naqd toʻlov bor.";
+"error_code_consolidation_no_obligations" = "Birlashtirish uchun kamida bitta ochiq qarzni tanlang.";
+"error_code_consolidation_repay_exact" = "Aniq qaytariladigan qarzlarni birlashtirib boʻlmaydi — qarama-qarshi talab yoʻqoladi.";
+
+/* MyID terminal failures — retrying cannot clear these, so the copy sends the user elsewhere */
+"auth_myid_pinfl_conflict" = "Bu telefon raqami boshqa tasdiqlangan shaxsga tegishli. Boshqa raqamdan foydalaning yoki qoʻllab-quvvatlash xizmatiga murojaat qiling.";
+"auth_myid_pinfl_already_linked" = "Bu pasport boshqa hisobga biriktirilgan. Oʻsha hisobga kiring yoki qoʻllab-quvvatlash xizmatiga murojaat qiling.";
+"auth_myid_code_already_used" = "Bu MyID kodi allaqachon ishlatilgan. Tekshiruvni qaytadan boshlang.";
+"auth_myid_blocked_title" = "Bu hisobni tasdiqlab boʻlmadi";
+"auth_myid_blocked_subtitle" = "Qayta urinish natijani oʻzgartirmaydi. Boshqa raqamdan foydalaning yoki qoʻllab-quvvatlash xizmatiga murojaat qiling.";
+"auth_myid_use_different_phone" = "Boshqa raqamdan foydalanish";
+"auth_reconfirm_phone_cta" = "Yangi SMS kod olish";
+"auth_reconfirm_phone_reason" = "Har bir shaxsni tekshirish uchun yangi SMS kod kerak. Davom etish uchun yangisini soʻrang.";
+
+/* Profile — only the display name is editable once MyID has verified the legal name */
+"placeholder_display_name" = "Koʻrinadigan ism";
+"edit_display_name_subtitle" = "Bu ismni kontaktlaringiz koʻradi. Pasportdagi ism MyID tasdiqlaganicha qoladi.";
+
+/* Activity — the pending cash inbox is per-session, not just per-device: the
+   list is rebuilt in memory, so a relaunch on THIS device also empties it. The
+   empty state must not claim "nothing is pending" — the receiver is never told
+   a handover exists, and that claim has real money behind it. Plus CSV export. */
+"cash_request_inbox_session_only" = "Boshqa qurilmada yoki ilova ochilishidan oldin boshlangan naqd pul topshiruvlari bu yerda koʻrsatilmaydi. Ularni tasdiqlash yoki eʼtiroz bildirish uchun oʻsha odam bilan chatni oching.";
+"cash_request_inbox_empty_session_only" = "Naqd pul topshiruvi bu yerda faqat ilova ochiq turganda shu qurilmada boshlangan boʻlsa koʻrinadi. Boshqasini tasdiqlash yoki eʼtiroz bildirish uchun tegishli odam bilan chatni oching.";
+"activity_export_busy" = "Roʻyxat hali yuklanmoqda. Bir lahzadan soʻng yana eksport qilib koʻring.";
+"activity_export_no_rows" = "Hozircha eksport qiladigan narsa yoʻq.";
+"activity_export_column_id" = "ID";
+"activity_export_column_date" = "Sana";
+"activity_export_column_type" = "Turi";
+"activity_export_column_status" = "Holati";
+"activity_export_column_direction" = "Yoʻnalishi";
+"activity_export_column_counterparty" = "Qarshi tomon";
+"activity_export_column_scope" = "Kontekst";
+"activity_export_column_title" = "Nomi";
+"activity_export_column_amount" = "Summa";
+"activity_export_column_paid" = "Toʻlangan";
+"activity_export_column_remaining" = "Qoldiq";
+"activity_export_column_currency" = "Valyuta";
+"activity_export_direction_pay" = "Siz qarzdorsiz";
+"activity_export_direction_receive" = "Sizga qarzdor";
+
+/* Cash-handover clock — the backend sweeps an unconfirmed handover to DISPUTED
+   after config/borrow_requests.php → cash_handover_timeout_hours, and a swept
+   handover writes NO obligation. Both sides need the deadline in words.
+   deadline/window: %@ is the formatted deadline, %d the window in hours. */
+"borrow_handover_deadline" = "Qarz oluvchi %@ gacha tasdiqlashi kerak. Undan keyin soʻrov nizolangan boʻladi va qarz yozib qoʻyilmaydi.";
+"borrow_handover_deadline_you" = "Naqd pulni olganingizni %@ gacha tasdiqlang. Undan keyin soʻrov nizolangan boʻladi va qarz yozib qoʻyilmaydi.";
+"borrow_handover_window" = "Qarz oluvchida pul topshirilgan paytdan boshlab tasdiqlash uchun %d soat bor. Tasdiqlamasa, soʻrov nizolangan boʻladi va qarz yozib qoʻyilmaydi.";
+"borrow_handover_window_you" = "Naqd pulni olganingizni tasdiqlash uchun pul topshirilgan paytdan boshlab %d soat bor. Tasdiqlamasangiz, soʻrov nizolangan boʻladi va qarz yozib qoʻyilmaydi.";
+"borrow_disputed_no_debt" = "Naqd pul olingani tasdiqlanmadi, shuning uchun bu soʻrov boʻyicha qarz yozilmadi. Agar pul haqiqatan berilgan boʻlsa, uni yangi qarz sifatida qayd eting.";
+
+/* Timeline status for obligation_consolidation history rows (wire codes 1–5) */
+"consolidation_status_pending" = "Javob kutilmoqda";
+"consolidation_status_accepted" = "Qabul qilingan";
+"consolidation_status_rejected" = "Rad etilgan";
+"consolidation_status_cancelled" = "Bekor qilingan";
+"consolidation_status_expired" = "Muddati oʻtgan";
+
+/* Overdue buckets on debt + expense detail. This is money between friends, so
+   the bands state a fact and stop; only 90_plus is allowed to look alarming. */
+"overdue_bucket_current" = "Muddati oʻtmagan";
+"overdue_bucket_no_due_date" = "Muddat kelishilmagan";
+"overdue_bucket_1_30" = "Muddati oʻtgan";
+"overdue_bucket_31_60" = "Bir oydan ortiq kechikkan";
+"overdue_bucket_61_90" = "Ikki oydan ortiq kechikkan";
+"overdue_bucket_90_plus" = "Uch oydan ortiq kechikkan";
+/* No .stringsdict on this table, so the day count picks its own plural form.
+   Uzbek has no count agreement, so all three forms are identical by design —
+   they still have to exist, because the English fallback would leak. Keep the %d. */
+"overdue_days_one" = "%d kun muddatdan oshgan";
+"overdue_days_few" = "%d kun muddatdan oshgan";
+"overdue_days_many" = "%d kun muddatdan oshgan";
+
+/* Currency picker sheet */
+"currency_picker_search_prompt" = "Valyutani qidirish";
+"currency_picker_recent" = "Yaqinda ishlatilgan";
+"currency_picker_all" = "Barcha valyutalar";
+"currency_picker_results" = "Natijalar";
+"currency_picker_no_results" = "Bu soʻrov boʻyicha valyuta topilmadi.";
+"currency_picker_open_hint" = "Valyutalar roʻyxatini ochadi";

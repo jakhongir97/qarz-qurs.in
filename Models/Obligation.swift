@@ -39,12 +39,42 @@ enum DebtMode: Int, Codable, CaseIterable {
     }
 }
 
+/// Who owes whom, expressed **relative to the viewer**: the same pair debt
+/// reads `they_owe_me` for the creditor and `i_owe_them` for the debtor, while
+/// `creditorId`/`debtorId` stay absolute ids. Direction is independent of
+/// `DebtMode` — the mode is the settlement rule, the direction is who is in
+/// debt — so neither may ever be derived from the other.
+enum DebtDirection: String, Codable, CaseIterable {
+    case theyOweMe = "they_owe_me"
+    case iOweThem = "i_owe_them"
+
+    /// A direction the server invents later must not take a whole debt list
+    /// down with it, so an unrecognised value resolves to nil and callers fall
+    /// back to the absolute creditor id instead of a decoding failure.
+    init?(wireValue: String?) {
+        guard let wireValue else { return nil }
+        switch normalizedEnumKey(wireValue) {
+        case "THEY_OWE_ME", "THEYOWEME":
+            self = .theyOweMe
+        case "I_OWE_THEM", "IOWETHEM":
+            self = .iOweThem
+        default:
+            return nil
+        }
+    }
+}
+
 struct Debt: Codable, Identifiable, Hashable {
     let id: Int
     let scopeType: ScopeType?
     let scopeId: Int
     let creatorId: Int
-    let borrowerId: Int
+    /// Viewer-relative; absent on group debts, whose shape cannot express it.
+    let direction: DebtDirection?
+    /// Absolute ids. These, not `creatorId`, say who is owed and who owes: on an
+    /// `i_owe_them` debt the creator is the debtor.
+    let creditorId: Int?
+    let debtorId: Int?
     let title: String
     let note: String?
     let period: String?
@@ -67,14 +97,19 @@ struct Debt: Codable, Identifiable, Hashable {
     var groupId: Int { scopeId }
 
     enum CodingKeys: String, CodingKey {
-        case id, title, note, period, status, mode, participants, obligations, overdue
+        case id, title, note, period, status, mode, participants, obligations, overdue, direction
         case acceptanceDocument = "acceptance_document"
         case dueDate = "due_date"
         case scopeType = "scope_type"
         case scopeId = "scope_id"
         case groupId = "group_id"
         case creatorId = "creator_id"
+        case creditorId = "creditor_id"
+        // Legacy name for `creditor_id`. It never described a borrower, and it
+        // is only read as a fallback so an older deployment still resolves the
+        // creditor; nothing is ever written back under it.
         case borrowerId = "borrower_id"
+        case debtorId = "debtor_id"
         case currencyCode = "currency_code"
         case splitType = "split_type"
         case perMemberAmount = "per_member_amount"
@@ -93,7 +128,15 @@ struct Debt: Codable, Identifiable, Hashable {
             ?? container.decodeIfPresent(Int.self, forKey: .groupId)
             ?? 0
         creatorId = try container.decodeIfPresent(Int.self, forKey: .creatorId) ?? 0
-        borrowerId = try container.decodeIfPresent(Int.self, forKey: .borrowerId) ?? 0
+        direction = DebtDirection(
+            wireValue: try container.decodeIfPresent(String.self, forKey: .direction)
+        )
+        // Optional on purpose: the old `borrower_id ?? 0` collapsed "unknown"
+        // into user 0, which compares equal to nobody and read as "you owe" for
+        // both parties. An absent creditor must stay absent.
+        creditorId = try container.decodeIfPresent(Int.self, forKey: .creditorId)
+            ?? container.decodeIfPresent(Int.self, forKey: .borrowerId)
+        debtorId = try container.decodeIfPresent(Int.self, forKey: .debtorId)
         title = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
         note = try container.decodeIfPresent(String.self, forKey: .note)
         period = try container.decodeIfPresent(String.self, forKey: .period)
@@ -120,7 +163,9 @@ struct Debt: Codable, Identifiable, Hashable {
         try container.encodeIfPresent(scopeType, forKey: .scopeType)
         try container.encode(scopeId, forKey: .scopeId)
         try container.encode(creatorId, forKey: .creatorId)
-        try container.encode(borrowerId, forKey: .borrowerId)
+        try container.encodeIfPresent(direction, forKey: .direction)
+        try container.encodeIfPresent(creditorId, forKey: .creditorId)
+        try container.encodeIfPresent(debtorId, forKey: .debtorId)
         try container.encode(title, forKey: .title)
         try container.encodeIfPresent(note, forKey: .note)
         try container.encodeIfPresent(period, forKey: .period)
@@ -139,6 +184,19 @@ struct Debt: Codable, Identifiable, Hashable {
         try container.encodeIfPresent(createdAt, forKey: .createdAt)
         try container.encodeIfPresent(participants, forKey: .participants)
         try container.encodeIfPresent(obligations, forKey: .obligations)
+    }
+
+    /// Whether `userId` is the party the money is owed **to**.
+    ///
+    /// This replaces the retired `borrower_id`, which despite its name always
+    /// carried the creditor and so read backwards to anyone new to the payload.
+    /// `creditorId` is absolute and settles it outright; `direction` is only a
+    /// fallback because the server computes it *for the requesting user*, so it
+    /// answers for the current session and for nobody else.
+    func isCreditor(_ userId: Int) -> Bool {
+        if let creditorId { return creditorId == userId }
+        if let direction { return direction == .theyOweMe }
+        return false
     }
 }
 

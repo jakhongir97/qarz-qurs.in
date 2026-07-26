@@ -44,6 +44,13 @@ struct PairChatView: View {
     @State private var isTimelineNearBottom = true
     @State private var bottomScrollSignal = 0
     @State private var actionErrorMessage: String?
+    /// When this device marked a borrow request's cash as handed over, keyed by
+    /// request id. `latest_disbursement` carries `handed_over_at` on the wire
+    /// but the client model does not decode it, so a handover performed here is
+    /// the only handover moment the UI can date — and the lender who just gave
+    /// the cash away is exactly the person who needs the deadline. Session-only
+    /// on purpose: it is a convenience over the payload, never a substitute.
+    @State private var localHandoverTimes: [Int: Date] = [:]
 
     private let chatBottomAnchorId = "pair-chat-bottom-anchor"
 
@@ -135,6 +142,7 @@ struct PairChatView: View {
                 targetedPayRequestForExpense: makeTargetedPayRequest(for:),
                 targetedPayRequestForDebt: makeTargetedPayRequest(for:),
                 performBorrowAction: performBorrowAction(_:for:),
+                localHandoverTimes: localHandoverTimes,
                 performConsolidationDecision: performConsolidationDecision(_:for:),
                 isUpdatingCashRequest: payViewModel.isLoading,
                 performCashRequestAction: performCashRequestAction(_:for:),
@@ -417,6 +425,13 @@ struct PairChatView: View {
             }
 
             if success {
+                if action == .markCashHandedOver {
+                    // The server starts the confirmation timeout at this
+                    // moment; remember it so the row can show a real deadline
+                    // instead of the duration-only warning.
+                    localHandoverTimes[request.id] = Date()
+                }
+
                 switch action {
                 case .accept, .startCash, .markCashHandedOver, .confirmReceipt:
                     AppHaptics.success()

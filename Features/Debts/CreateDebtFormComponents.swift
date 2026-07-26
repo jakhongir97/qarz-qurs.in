@@ -163,55 +163,53 @@ struct CreateDebtAmountHero: View {
 /// Plain-language reading of the settlement modes. "Collect Only" and "Repay
 /// Exact" are backend vocabulary; nobody can predict what either does to their
 /// money from the label alone, so the choice always carries its consequence.
+///
+/// The wording deliberately names *the debtor*, never "you": mode and direction
+/// are independent, so on a `they_owe_me` debt the person repaying is the
+/// partner, not the reader.
 enum CreateDebtModeCopy {
     static func explanation(for mode: DebtMode) -> String {
         switch mode {
-        case .collectOnly: return "debt_mode_collect_only_desc".localized
-        case .repayExact: return "debt_mode_repay_exact_desc".localized
+        case .collectOnly: return "debt_mode_collect_only_note".localized
+        case .repayExact: return "debt_mode_repay_exact_note".localized
         }
     }
 }
 
-/// Plain-language reading of the debt's *direction*. The settlement mode is a
-/// backend concept; what a person actually decides is "do they owe me, or do I
-/// owe them", so the choice is presented — and explained — in exactly those
-/// terms while the enum values underneath stay unchanged.
-///
-/// Mapping (verified against the backend `DebtModeEnum` + create actions, where
-/// the creator is always the debt's `borrower_id`, i.e. the one money is given
-/// to):
-/// - `.collectOnly` — the other people give the creator money and owe nothing
-///   back, so **they owe the creator**: "They owe me".
-/// - `.repayExact`  — the creator takes the money and must return it, so the
-///   **creator owes them**: "I owe them".
+/// Plain-language reading of the debt's *direction*: what a person actually
+/// decides is "do they owe me, or do I owe them". It is keyed on `DebtDirection`
+/// — the field the server reads — and never on `DebtMode`, which answers the
+/// unrelated question of how the debt is settled.
 enum CreateDebtDirectionCopy {
-    static func optionTitle(for mode: DebtMode) -> String {
-        switch mode {
-        case .collectOnly: return "debt_dir_they_owe".localized
-        case .repayExact: return "debt_dir_i_owe".localized
+    static func optionTitle(for direction: DebtDirection) -> String {
+        switch direction {
+        case .theyOweMe: return "debt_dir_they_owe".localized
+        case .iOweThem: return "debt_dir_i_owe".localized
         }
     }
 
-    static func explanation(for mode: DebtMode) -> String {
-        switch mode {
-        case .collectOnly: return "debt_dir_they_owe_desc".localized
-        case .repayExact: return "debt_dir_i_owe_desc".localized
+    static func explanation(for direction: DebtDirection) -> String {
+        switch direction {
+        case .theyOweMe: return "debt_dir_they_owe_desc".localized
+        case .iOweThem: return "debt_dir_i_owe_desc".localized
         }
     }
 
-    static func symbol(for mode: DebtMode) -> String {
-        switch mode {
-        case .collectOnly: return "tray.and.arrow.down"
-        case .repayExact: return "arrow.uturn.left"
+    static func symbol(for direction: DebtDirection) -> String {
+        switch direction {
+        case .theyOweMe: return "tray.and.arrow.down"
+        case .iOweThem: return "arrow.uturn.left"
         }
     }
 }
 
-/// The up-front "who owes whom" choice. It replaces the buried settlement-mode
-/// picker: the single most important fact of a debt is stated as a plain,
-/// always-visible decision rather than hidden inside More Options.
+/// The up-front "who owes whom" choice. The single most important fact of a debt
+/// is stated as a plain, always-visible decision rather than hidden inside More
+/// Options — and it writes `direction` only: the settlement mode has its own
+/// control, because one segmented switch silently rewriting two unrelated
+/// contract fields is how every default-path debt ended up backwards.
 struct CreateDebtDirectionPicker: View {
-    @Binding var selection: DebtMode
+    @Binding var selection: DebtDirection
     let palette: ChatPalette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -222,13 +220,13 @@ struct CreateDebtDirectionPicker: View {
                 .foregroundStyle(palette.textSecondary)
 
             Picker("debt_direction_prompt".localized, selection: $selection) {
-                // "They owe me" (collect) is listed first: it is the more common
-                // intent in a debt-tracking app and reads left-to-right as the
-                // money coming toward the creator.
-                Text(CreateDebtDirectionCopy.optionTitle(for: .collectOnly))
-                    .tag(DebtMode.collectOnly)
-                Text(CreateDebtDirectionCopy.optionTitle(for: .repayExact))
-                    .tag(DebtMode.repayExact)
+                // "They owe me" is listed first: it is the more common intent in
+                // a debt-tracking app, it reads left-to-right as the money coming
+                // toward the creator, and it is the server's own default.
+                Text(CreateDebtDirectionCopy.optionTitle(for: .theyOweMe))
+                    .tag(DebtDirection.theyOweMe)
+                Text(CreateDebtDirectionCopy.optionTitle(for: .iOweThem))
+                    .tag(DebtDirection.iOweThem)
             }
             .pickerStyle(.segmented)
             .debtSelectionFeedback(selection)
@@ -304,21 +302,15 @@ struct CreateDebtCurrencyPicker: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(palette.textSecondary)
 
-            if options.count <= 3 {
-                Picker("label_currency".localized, selection: $selection) {
-                    ForEach(options, id: \.self) { code in
-                        Text(code).tag(code)
-                    }
-                }
-                .pickerStyle(.segmented)
-            } else {
-                Picker("label_currency".localized, selection: $selection) {
-                    ForEach(options, id: \.self) { code in
-                        Text(code).tag(code)
-                    }
-                }
-                .pickerStyle(.menu)
-            }
+            // Two segments while the list is the bootstrap seed, a searchable
+            // sheet once `/enums` widens it to the backend's 76 — the same
+            // control everywhere, so the threshold lives in one place instead of
+            // being re-decided per form.
+            CurrencyPickerControl(
+                selection: $selection,
+                options: options,
+                title: "label_currency".localized
+            )
         }
         .debtSelectionFeedback(selection)
     }

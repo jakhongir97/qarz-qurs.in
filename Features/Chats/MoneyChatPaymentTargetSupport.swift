@@ -106,7 +106,13 @@ extension MoneyChatPaymentSupport {
                 allowNonParticipantFallback: allowNonParticipantFallback
               ) else { return nil }
         if net < 0 { return -net }
-        if debt.mode == .repayExact, debt.borrowerId == currentUserId {
+        // The mode gate is NOT the mode-as-direction confusion §5.1 retires — it is
+        // load-bearing. Per DebtModeEnum, COLLECT_ONLY expects no repayment at all,
+        // while REPAY_EXACT obliges the recipient to return the exact amount. So only
+        // under REPAY_EXACT does the party who collected owe a reverse leg it could
+        // pay; offering it for COLLECT_ONLY buys a `payment.no_open_obligations` 409.
+        // What direction fixes here is only WHO that party is.
+        if debt.mode == .repayExact, debt.isCreditor(currentUserId) {
             return totalAmount > 0 ? totalAmount : nil
         }
         return nil

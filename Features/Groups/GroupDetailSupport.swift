@@ -86,7 +86,12 @@ struct GroupProfileSnapshot {
         var totalSpendByCurrency: [String: Int] = [:]
         for expense in expenses {
             let code = MoneyCodec.normalizedCurrencyCode(expense.currencyCode) ?? "UZS"
-            totalSpendByCurrency[code, default: 0] += expense.totalPaid
+            // "Total spent" is what the group has committed to, not what has been
+            // reimbursed between members. `total_paid` is now summed from the
+            // payment ledger, so adding it up made the headline read 0 for a group
+            // where the money moved outside the app — and made it FALL whenever a
+            // new expense was logged next to older, already-reimbursed ones.
+            totalSpendByCurrency[code, default: 0] += expense.plannedAmount
         }
         if totalSpendByCurrency.isEmpty {
             totalSpendByCurrency["UZS"] = 0

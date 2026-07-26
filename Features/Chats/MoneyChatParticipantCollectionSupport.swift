@@ -72,14 +72,22 @@ extension MoneyChatParticipantSupport {
         fallbackName: (Int) -> String,
         excludeCreatorIfPossible: Bool
     ) -> [MoneyChatParticipantTag] {
-        var tags: [MoneyChatParticipantTag] = [
-            participantTag(
-                userId: debt.borrowerId,
-                preferredName: nil,
-                currentUserId: currentUserId,
-                fallbackName: fallbackName
+        // The creditor leads the tag list. `direction` answers it first because
+        // it is already viewer-relative and survives a payload that omits ids;
+        // `creditorId` is the absolute fallback. `creatorId` is never consulted:
+        // on an "I owe them" debt the creator is the debtor, so leading with it
+        // named the wrong side of the obligation.
+        var tags: [MoneyChatParticipantTag] = []
+        if let creditorUserId = resolvedCreditorUserId(for: debt, currentUserId: currentUserId) {
+            tags.append(
+                participantTag(
+                    userId: creditorUserId,
+                    preferredName: nil,
+                    currentUserId: currentUserId,
+                    fallbackName: fallbackName
+                )
             )
-        ]
+        }
 
         if let participants = debt.participants, !participants.isEmpty {
             tags.append(
@@ -105,6 +113,16 @@ extension MoneyChatParticipantSupport {
             return creatorFilteredTags(tags, creatorId: debt.creatorId)
         }
         return deduplicatedParticipantTags(tags)
+    }
+
+    /// `they_owe_me` names the viewer as the creditor outright; `i_owe_them`
+    /// only says the creditor is somebody else, so the absolute id has to
+    /// answer it. Nil means "unknown" and the creditor tag is simply omitted —
+    /// better a short list than a confidently wrong name.
+    private static func resolvedCreditorUserId(for debt: Debt, currentUserId: Int?) -> Int? {
+        if debt.direction == .theyOweMe, let currentUserId { return currentUserId }
+        if let creditorId = debt.creditorId, creditorId > 0 { return creditorId }
+        return nil
     }
 
     static func bundleParticipantTags(

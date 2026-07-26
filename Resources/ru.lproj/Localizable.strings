@@ -13,7 +13,7 @@
 "set_name" = "Укажите своё имя";
 "name_visible_message" = "Так вас будут видеть ваши контакты.";
 "full_name" = "Полное имя";
-"enter_full_name" = "Введите полное имя";
+"enter_display_name" = "Введите отображаемое имя";
 "continue" = "Продолжить";
 "skip_for_now" = "Пока пропустить";
 "sync_contacts" = "Синхронизируйте контакты";
@@ -91,7 +91,6 @@
 // MARK: - Common
 "loading" = "Загрузка…";
 "selected" = "Выбрано";
-"activity_export_empty" = "Экспортированный файл пуст.";
 
 // MARK: - Expenses
 "no_expenses" = "Нет расходов";
@@ -172,7 +171,6 @@
 "debt_review_terms_desc" = "Проверьте условия обязательства перед принятием долга.";
 "debt_cancellation_reason_required" = "Выберите причину отмены.";
 "pay_recorded" = "Платёж записан";
-"pay_recorded_desc" = "Платёж принят.";
 "pay_cash_confirmation_pending" = "Ожидается подтверждение наличных";
 "pay_cash_confirmation_desc" = "Получатель должен подтвердить передачу наличных до погашения баланса.";
 "pay_request_number" = "Запрос №%d";
@@ -396,7 +394,6 @@
 "keep_editing_action" = "Продолжить редактирование";
 
 // MARK: - Debt cancellation
-"debt_cancel" = "Отменить долг";
 "debt_cancellation_reason" = "Причина отмены";
 "debt_cancellation_note_optional" = "Примечание (необязательно)";
 "debt_cancellation_note_placeholder" = "Добавьте сведения для истории";
@@ -406,6 +403,11 @@
 "debt_cancel_reason_owner_decision" = "Решение владельца";
 "expense_delete_draft" = "Удалить черновик";
 "expense_delete_draft_confirmation" = "Удалить этот черновик расхода? Это действие нельзя отменить.";
+/* A finalized debt has no reversal endpoint (§10), so the destructive action
+   says what it really does — the same wording expenses already use. */
+"debt_delete_draft" = "Удалить черновик";
+"debt_delete_draft_confirmation" = "Удалить этот черновик долга? Это действие нельзя отменить.";
+"debt_delete_draft_message" = "Удалить можно только незавершённый черновик. После завершения долг нельзя отменить или откатить — его можно только погасить.";
 "create_bundle" = "Создать подборку";
 "new_bundle_title" = "Новая подборка";
 "create_bundle_subtitle" = "Объедините расходы";
@@ -503,11 +505,8 @@
 "privacy_policy_link_hint" = "Открывает общедоступную политику конфиденциальности в браузере";
 "language_title" = "Язык";
 "edit_name_title" = "Изменить имя";
-"edit_name_subtitle" = "Обязательно только имя. Имя и фамилия видны в профиле и во всех чатах.";
 "label_first_name" = "Имя";
-"placeholder_first_name" = "Имя";
 "label_last_name" = "Фамилия";
-"placeholder_last_name" = "Фамилия";
 
 // MARK: - Contacts
 "contacts_sync_desc" = "Найдите людей из телефонной книги, которые уже пользуются Qarz-Qurs.";
@@ -982,8 +981,6 @@
 "amount_range" = "%1$@ – %2$@";
 "names_plus_more" = "%1$@ +%2$d";
 "edit" = "Изменить";
-"debt_mode_collect_only_desc" = "Кредиторы просто фиксируют выданное — точный возврат не требуется.";
-"debt_mode_repay_exact_desc" = "Вы возвращаете ровно эту сумму, и каждый платёж подтверждается до полного погашения.";
 "debt_keep" = "Оставить долг";
 "debt_reject_confirm_title" = "Отклонить этот долг?";
 "debt_reject_confirm_message" = "Отклонение нельзя отменить. Долг останется в записях как отклонённый.";
@@ -1040,7 +1037,10 @@
 "borrow_confirm_reject_title" = "Отклонить этот запрос?";
 "borrow_confirm_reject_message" = "Запрос будет закрыт, и открыть его снова нельзя.";
 "borrow_confirm_handover_title" = "Отметить наличные переданными?";
-"borrow_confirm_handover_message" = "Подтверждайте только после того, как действительно передали наличные.";
+/* %d is PairBorrowHandoverClock.timeoutHours. The old copy stopped at "given the
+   cash" and hid the sweep to DISPUTED, i.e. the one fact worth knowing before
+   real money leaves the lender's hands. */
+"borrow_confirm_handover_message_timeout" = "Подтверждайте только после того, как действительно передали наличные. После этого у заёмщика есть %d ч, чтобы подтвердить получение. Если он не подтвердит, заявка станет оспоренной и долг не будет записан.";
 "borrow_confirm_receipt_title" = "Подтвердить, что вы получили наличные?";
 "borrow_confirm_receipt_message" = "Это завершит передачу и зафиксирует деньги как полученные.";
 "borrow_confirm_dispute_title" = "Оспорить эту передачу?";
@@ -1112,3 +1112,203 @@
 "text_scale_system_subtitle" = "Как в настройках устройства";
 "text_scale_large_subtitle" = "Более крупный текст во всём приложении";
 "text_scale_extra_large_subtitle" = "Самый крупный текст, легче читать";
+
+/* MARK: Backend contract sync (2026-07-26) */
+
+/* Cash handover outcomes — a 200 no longer implies the balance moved */
+"cash_status_expired" = "Истёк";
+"pay_recorded_desc_confirmed" = "Получатель подтвердил передачу наличных, поэтому этот баланс погашен.";
+"pay_cash_not_recorded" = "Не зачтено";
+"pay_cash_not_recorded_desc" = "Этот запрос на наличные завершился без подтверждения, поэтому баланс не изменился.";
+"pay_hero_eyebrow_mixed" = "ПО-РАЗНОМУ";
+"pay_cash_mixed_title" = "Получатели ответили по-разному";
+"pay_cash_mixed_desc" = "Часть этого платежа подтверждена, часть — нет. Проверьте каждый запрос ниже: баланс изменили только подтверждённые.";
+"pay_cash_no_request_title" = "Ничего не создано";
+"pay_cash_no_request_desc" = "Сервер принял запрос, но не создал подтверждение наличных, поэтому ничего не зачтено. Попробуйте ещё раз.";
+"pay_hero_eyebrow_not_recorded" = "Не зачтено";
+"pay_cash_shortfall_notice" = "%@ не удалось зачесть: баланс уже уменьшился.";
+
+/* Bundle add-items conflicts */
+"bundle_add_items_already_bundled_error" = "Один из выбранных расходов уже входит в другую подборку. Сначала удалите его оттуда.";
+"bundle_add_items_payments_recorded_error" = "По одному из выбранных расходов уже есть платежи. Добавление в подборку удалит их.";
+
+/* Client-side amount ceiling (Money::MAX_MAJOR) */
+"error_amount_exceeds_max" = "Сумма слишком большая. Введите меньшую сумму.";
+
+/* Debt creation — mode and direction are independent, so the copy no longer implies one from the other */
+"debt_must_accept_self" = "Вы должны принять этот долг, прежде чем он станет активным.";
+"debt_mode_collect_only_note" = "Сумма только фиксируется — точный возврат не требуется.";
+"debt_mode_repay_exact_note" = "Должник возвращает ровно эту сумму, и каждый платёж подтверждается до полного погашения.";
+"debt_group_direction_note" = "Групповой долг работает только в одну сторону: выбранные вами люди будут должны вам.";
+
+/* Error banner countdown (429 Retry-After) */
+"error_retry_in_seconds" = "Повторить через %d с";
+
+/* MARK: Server error codes (ErrorMessageResolver) — auth & identity */
+"error_code_otp_invalid" = "Код неверный. Проверьте его и попробуйте снова.";
+"error_code_phone_invalid" = "Введите корректный номер телефона.";
+"error_code_phone_confirmation_required" = "Прежде чем продолжить, подтвердите номер телефона.";
+"error_code_user_inactive" = "Аккаунт неактивен. Обратитесь в поддержку, чтобы восстановить доступ.";
+"error_code_identity_pinfl_conflict" = "Этот аккаунт уже привязан к другой подтверждённой личности. Обратитесь в поддержку.";
+"error_code_identity_pinfl_already_linked" = "Эти паспортные данные уже привязаны к другому аккаунту.";
+"error_code_identity_pinfl_required" = "MyID не вернул паспортные данные. Начните проверку заново.";
+"error_code_identity_name_locked" = "Подтверждённое официальное имя нельзя изменить здесь.";
+"error_code_legal_acceptance_required" = "Чтобы продолжить, примите обязательные условия.";
+"error_code_legal_terms_outdated" = "Условия обновились. Загрузите их заново и примите новую версию.";
+
+/* Server error codes — access and role (403) */
+"error_code_no_access" = "У вас больше нет доступа к этому чату.";
+"error_code_not_participant" = "Вы не участник этой записи.";
+"error_code_only_creator_allowed" = "Это может сделать только тот, кто создал запись.";
+"error_code_group_owner_only" = "Это может сделать только владелец группы.";
+"error_code_lender_only" = "Это может сделать только тот, кто даёт в долг.";
+"error_code_borrower_only" = "Это может сделать только тот, кто берёт в долг.";
+"error_code_payer_only" = "Это может сделать только плательщик.";
+"error_code_receiver_only" = "Это может сделать только тот, кто получает наличные.";
+"error_code_reviewer_only" = "Решение по этому предложению принимает только тот, кто его рассматривает.";
+
+/* Server error codes — groups, contacts, invites, account deletion */
+"error_code_group_member_not_found" = "Этот человек не состоит в группе.";
+"error_code_group_member_not_active" = "Покинуть группу могут только активные участники.";
+"error_code_group_owner_cannot_leave" = "Прежде чем выйти, передайте группу другому участнику.";
+"error_code_group_already_archived" = "Эта группа уже в архиве.";
+"error_code_group_leave_open_obligations" = "Прежде чем выйти, закройте все открытые суммы в этой группе.";
+"error_code_group_leave_pending_approvals" = "Прежде чем выйти, ответьте на ожидающие подтверждения в группе.";
+"error_code_group_title_required" = "Введите название группы.";
+"error_code_group_user_not_found" = "Аккаунт этого человека не найден.";
+"error_code_group_member_already_exists" = "Этот человек уже в группе.";
+"error_code_contact_already_registered" = "У этого человека уже есть аккаунт. Добавьте его из контактов.";
+"error_code_invite_invalid" = "Эта ссылка-приглашение больше не действует.";
+"error_code_delete_pending_approvals" = "Прежде чем удалить аккаунт, ответьте на ожидающие подтверждения.";
+
+/* Server error codes — record lifecycle (404 / 409) */
+"error_code_resource_gone" = "Этой записи больше нет. Обновите, чтобы увидеть актуальные данные.";
+"error_code_not_draft" = "Это больше не черновик, поэтому удалить его нельзя.";
+"error_code_delete_has_obligations" = "По этой записи уже созданы суммы, поэтому удалить её нельзя.";
+"error_code_already_finalized" = "Это уже подтверждено. Обновите, чтобы увидеть текущее состояние.";
+"error_code_not_finalized" = "Сначала это нужно подтвердить.";
+"error_code_decision_closed" = "Этот ответ больше нельзя изменить.";
+"error_code_obligations_locked_by_payments" = "По этой записи уже есть платежи, поэтому изменить её нельзя.";
+"error_code_expense_not_settled" = "Закрыть можно только полностью рассчитанные расходы.";
+
+/* Server error codes — participants and shares (422) */
+"error_code_participants_required" = "Выберите хотя бы одного участника.";
+"error_code_participants_invalid" = "Некоторые из выбранных людей здесь не состоят.";
+"error_code_participants_duplicate" = "Один и тот же человек указан дважды.";
+"error_code_creditor_in_participants" = "Тот, кто даёт в долг, не может быть и должником.";
+"error_code_custom_shares_incomplete" = "Укажите долю для каждого участника.";
+"error_code_amount_exceeds_max" = "Эта сумма слишком велика.";
+"error_code_amount_sub_unit_not_allowed" = "Эта валюта не использует дробные части. Введите целую сумму.";
+
+/* Server error codes — expense bundles */
+"error_code_bundle_not_editable" = "Эту подборку больше нельзя редактировать.";
+"error_code_bundle_expense_already_bundled" = "Этот расход уже входит в другую подборку.";
+"error_code_bundle_expense_incomplete" = "У каждого расхода в подборке должен быть плательщик и доля для каждого участника.";
+"error_code_bundle_empty" = "Добавьте в подборку хотя бы один расход.";
+"error_code_bundle_expenses_not_found" = "Некоторых выбранных расходов больше нет в этой группе.";
+"error_code_bundle_group_only" = "Подборки доступны только для групповых расходов.";
+
+/* Server error codes — payments, currency and idempotency */
+"error_code_obligation_not_payable" = "Это больше нельзя оплатить. Обновите, чтобы увидеть текущее состояние.";
+"error_code_payment_exceeds_remaining" = "Сумма больше, чем осталось оплатить.";
+"error_code_nothing_to_pay" = "Здесь больше нечего оплачивать.";
+"error_code_payment_currency_unsupported" = "Эта валюта не поддерживается для платежей.";
+"error_code_payment_multi_currency" = "Выбранные записи в разных валютах. Выберите одну валюту для оплаты.";
+"error_code_payment_amount_too_small" = "После конвертации сумма слишком мала для оплаты. Введите большую сумму.";
+"error_code_payment_method_unsupported" = "Выберите поддерживаемый способ оплаты.";
+"error_code_payments_disabled" = "Платежи временно недоступны. Повторите попытку позже.";
+"error_code_duplicate_request" = "Этот запрос уже обработан. Обновите, чтобы увидеть результат.";
+"error_code_fx_rate_unavailable" = "Курс обмена сейчас недоступен. Повторите попытку позже.";
+
+/* Server error codes — cash handover and borrow requests */
+"error_code_cash_payment_state" = "Этот наличный платёж уже обработан. Обновите, чтобы увидеть текущее состояние.";
+"error_code_borrow_request_state" = "Статус этого запроса изменился. Обновите, чтобы увидеть текущее состояние.";
+"error_code_borrow_cash_already_handed_over" = "Наличные уже отмечены как переданные. Их должен подтвердить или оспорить получатель.";
+"error_code_online_transfer_unavailable" = "Онлайн-перевод пока недоступен. Передайте наличные.";
+"error_code_acceptance_document_outdated" = "Текст соглашения изменился. Откройте его заново и примите новую версию.";
+
+/* Server error codes — obligation consolidation */
+"error_code_consolidation_disabled" = "Объединение долгов сейчас отключено.";
+"error_code_consolidation_not_pending" = "По этому предложению уже принято решение.";
+"error_code_consolidation_source_changed" = "Долги в этом предложении изменились. Создайте новое предложение.";
+"error_code_consolidation_pending_exists" = "По одному из этих долгов уже есть предложение, ожидающее ответа.";
+"error_code_consolidation_pending_cash" = "По одному из этих долгов есть наличный платёж, ожидающий подтверждения.";
+"error_code_consolidation_no_obligations" = "Выберите хотя бы один открытый долг для объединения.";
+"error_code_consolidation_repay_exact" = "Долги с точным возвратом нельзя объединять — встречное требование будет утрачено.";
+
+/* MyID terminal failures — retrying cannot clear these, so the copy sends the user elsewhere */
+"auth_myid_pinfl_conflict" = "Этот номер телефона уже принадлежит другому подтверждённому человеку. Используйте другой номер или обратитесь в поддержку.";
+"auth_myid_pinfl_already_linked" = "Этот паспорт уже привязан к другому аккаунту. Войдите в него или обратитесь в поддержку.";
+"auth_myid_code_already_used" = "Этот код MyID уже использован. Начните проверку заново.";
+"auth_myid_blocked_title" = "Не удаётся подтвердить этот аккаунт";
+"auth_myid_blocked_subtitle" = "Повторная попытка ничего не изменит. Используйте другой номер или обратитесь в поддержку.";
+"auth_myid_use_different_phone" = "Использовать другой номер";
+"auth_reconfirm_phone_cta" = "Получить новый код по SMS";
+"auth_reconfirm_phone_reason" = "Для каждой проверки личности нужен новый SMS-код. Запросите его, чтобы продолжить.";
+
+/* Profile — only the display name is editable once MyID has verified the legal name */
+"placeholder_display_name" = "Отображаемое имя";
+"edit_display_name_subtitle" = "Это имя видят ваши контакты. Паспортное имя остаётся таким, каким его подтвердил MyID.";
+
+/* Activity — the pending cash inbox is per-session, not just per-device: the
+   list is rebuilt in memory, so a relaunch on THIS device also empties it. The
+   empty state must not claim "nothing is pending" — the receiver is never told
+   a handover exists, and that claim has real money behind it. Plus CSV export. */
+"cash_request_inbox_session_only" = "Передачи наличных, начатые на другом устройстве или до запуска приложения, здесь не отображаются. Чтобы подтвердить или оспорить их, откройте чат с этим человеком.";
+"cash_request_inbox_empty_session_only" = "Передача наличных появляется здесь, только если она была начата на этом устройстве при открытом приложении. Чтобы подтвердить или оспорить любую другую, откройте чат с нужным человеком.";
+"activity_export_busy" = "Список ещё загружается. Попробуйте экспортировать через мгновение.";
+"activity_export_no_rows" = "Экспортировать пока нечего.";
+"activity_export_column_id" = "ID";
+"activity_export_column_date" = "Дата";
+"activity_export_column_type" = "Тип";
+"activity_export_column_status" = "Статус";
+"activity_export_column_direction" = "Направление";
+"activity_export_column_counterparty" = "Контрагент";
+"activity_export_column_scope" = "Контекст";
+"activity_export_column_title" = "Название";
+"activity_export_column_amount" = "Сумма";
+"activity_export_column_paid" = "Оплачено";
+"activity_export_column_remaining" = "Остаток";
+"activity_export_column_currency" = "Валюта";
+"activity_export_direction_pay" = "Вы должны";
+"activity_export_direction_receive" = "Вам должны";
+
+/* Cash-handover clock — the backend sweeps an unconfirmed handover to DISPUTED
+   after config/borrow_requests.php → cash_handover_timeout_hours, and a swept
+   handover writes NO obligation. Both sides need the deadline in words.
+   deadline/window: %@ is the formatted deadline, %d the window in hours. */
+"borrow_handover_deadline" = "Заёмщик должен подтвердить до %@. После этого заявка станет оспоренной и долг не будет записан.";
+"borrow_handover_deadline_you" = "Подтвердите получение наличных до %@. После этого заявка станет оспоренной и долг не будет записан.";
+"borrow_handover_window" = "У заёмщика есть %d ч с момента передачи, чтобы подтвердить. Если он не подтвердит, заявка станет оспоренной и долг не будет записан.";
+"borrow_handover_window_you" = "У вас есть %d ч с момента передачи, чтобы подтвердить получение наличных. Если не подтвердить, заявка станет оспоренной и долг не будет записан.";
+"borrow_disputed_no_debt" = "Получение наличных не подтвердили, поэтому по этой заявке долг не записан. Если деньги действительно передали, оформите новый долг.";
+
+/* Timeline status for obligation_consolidation history rows (wire codes 1–5) */
+"consolidation_status_pending" = "Ожидает ответа";
+"consolidation_status_accepted" = "Принято";
+"consolidation_status_rejected" = "Отклонено";
+"consolidation_status_cancelled" = "Отменено";
+"consolidation_status_expired" = "Истекло";
+
+/* Overdue buckets on debt + expense detail. This is money between friends, so
+   the bands state a fact and stop; only 90_plus is allowed to look alarming. */
+"overdue_bucket_current" = "Срок не наступил";
+"overdue_bucket_no_due_date" = "Срок не указан";
+"overdue_bucket_1_30" = "Просрочено";
+"overdue_bucket_31_60" = "Просрочено больше месяца";
+"overdue_bucket_61_90" = "Просрочено больше двух месяцев";
+"overdue_bucket_90_plus" = "Просрочено больше трёх месяцев";
+/* No .stringsdict on this table, so the day count picks its own plural form.
+   Russian needs all three: one (1, 21…), few (2–4, 22–24), many (everything
+   else, including 11–14). Keep the %d. */
+"overdue_days_one" = "%d день после срока";
+"overdue_days_few" = "%d дня после срока";
+"overdue_days_many" = "%d дней после срока";
+
+/* Currency picker sheet */
+"currency_picker_search_prompt" = "Поиск валюты";
+"currency_picker_recent" = "Недавние";
+"currency_picker_all" = "Все валюты";
+"currency_picker_results" = "Результаты";
+"currency_picker_no_results" = "Валюта по этому запросу не найдена.";
+"currency_picker_open_hint" = "Открывает список валют";

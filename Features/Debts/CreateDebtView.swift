@@ -348,16 +348,18 @@ struct CreateDebtView: View {
     }
 
     private func submitDebt() async {
+        // The group shape has one creditor and many debtors, and this form only
+        // ever creates debts owed to its author — so the creator is the creditor.
         guard createdDebtId == nil,
-              let borrowerId = appState.currentUser?.id,
-              let submission = draft.submission(borrowerId: borrowerId) else {
+              let creditorId = appState.currentUser?.id,
+              let submission = draft.submission(creditorId: creditorId) else {
             return
         }
 
         let created = await viewModel.createDebt(
             title: submission.title,
             amount: submission.amount,
-            borrowerId: submission.borrowerId,
+            creditorId: submission.creditorId,
             lenderIds: submission.lenderIds,
             mode: submission.mode,
             splitType: submission.splitType,

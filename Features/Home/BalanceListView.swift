@@ -100,9 +100,11 @@ struct BalanceListView: View {
                     } else if let errorMessage = viewModel.errorMessage, viewModel.items.isEmpty {
                         // A failed first page must never render as "no items": that would
                         // assert the user owes nothing. Error and empty are never co-rendered.
-                        AppErrorBanner(message: errorMessage) {
-                            Task { await retryLoad() }
-                        }
+                        AppErrorBanner(
+                            message: errorMessage,
+                            onRetry: { Task { await retryLoad() } },
+                            serverError: viewModel.errorPayload
+                        )
                     } else if viewModel.items.isEmpty {
                         BalanceEmptyStateCard(
                             icon: type == .receive ? "tray" : "creditcard",

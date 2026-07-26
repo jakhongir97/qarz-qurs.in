@@ -214,11 +214,25 @@ class ExpensesViewModel: ObservableObject {
             case .pair(let pairId):
                 let pairUsers = input.splitType == .custom ? try await fetchPairUsers(pairId: pairId) : []
                 let request = try ExpenseCreationSupport.buildPairRequest(from: input, pairUsers: pairUsers)
-                try await apiClient.requestVoid(.createPairExpense(pairId: pairId), method: "POST", body: request)
+                // The pair endpoint returns the created DRAFT in the same `data`
+                // envelope the group endpoint does. Discarding it left
+                // `createdExpense` nil for pairs only, so the new row never
+                // appeared until the next full refetch.
+                let response: ExpensePayloadResponse = try await apiClient.request(
+                    .createPairExpense(pairId: pairId),
+                    method: "POST",
+                    body: request
+                )
+                createdExpense = response.data
             }
 
             if let createdExpense {
-                participantOverridesByExpenseId[createdExpense.id] = input.participants
+                // A pair create carries no participant list of its own, so an empty
+                // override would pin the row to "nobody is in this" until the server
+                // list catches up; only record one when the client picked people.
+                if !input.participants.isEmpty {
+                    participantOverridesByExpenseId[createdExpense.id] = input.participants
+                }
                 expenses.removeAll { $0.id == createdExpense.id }
                 expenses.insert(createdExpense, at: 0)
             }

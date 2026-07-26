@@ -248,6 +248,11 @@ struct HomeFrequentContactsSection: View {
     let contacts: [HomeContactSummary]
     let isLoading: Bool
     let errorMessage: String?
+    /// The typed failure `errorMessage` was resolved from, when the caller has it.
+    /// Contract §1 keys the recovery affordance off the HTTP status, so this is
+    /// what makes Retry disappear on a 403 and count down on a 429. Defaulted so a
+    /// caller that only ever had a sentence keeps today's plain Retry.
+    var errorPayload: APIErrorPayload? = nil
     var onRetry: (() -> Void)? = nil
     var onStartChat: (() -> Void)? = nil
     /// Long-press shortcut: record a debt against this contact without first
@@ -263,7 +268,7 @@ struct HomeFrequentContactsSection: View {
             if isLoading && contacts.isEmpty {
                 HomeSectionLoadingRow(title: "loading_direct_chats".localized)
             } else if let errorMessage, contacts.isEmpty {
-                AppErrorBanner(message: errorMessage, onRetry: onRetry)
+                AppErrorBanner(message: errorMessage, onRetry: onRetry, serverError: errorPayload)
             } else if contacts.isEmpty {
                 // The flagship screen gets the same empty treatment as the Chats
                 // tab, next action included — not a bare gray line.
@@ -320,6 +325,9 @@ struct HomeRecentActivitiesSection: View {
     let items: [HomeRecentActivityEntry]
     let isLoading: Bool
     let errorMessage: String?
+    /// The typed failure `errorMessage` was resolved from. See
+    /// `HomeFrequentContactsSection.errorPayload` — same contract §1 reason.
+    var errorPayload: APIErrorPayload? = nil
     let onPayNow: (HomeQuickPayRequest) -> Void
     var onRetry: (() -> Void)? = nil
     var onCreateDebt: (() -> Void)? = nil
@@ -351,7 +359,7 @@ struct HomeRecentActivitiesSection: View {
             if isLoading && items.isEmpty {
                 HomeSectionLoadingRow(title: "loading_activity".localized)
             } else if let errorMessage, items.isEmpty {
-                AppErrorBanner(message: errorMessage, onRetry: onRetry)
+                AppErrorBanner(message: errorMessage, onRetry: onRetry, serverError: errorPayload)
             } else if items.isEmpty {
                 // An empty ledger is exactly where the app's core job must be
                 // offered: copy promising content "as you use Qarz-Qurs" with no
@@ -418,6 +426,9 @@ struct HomeNewDebtCounterpartyPicker: View {
     let contacts: [HomeContactSummary]
     let isLoading: Bool
     let errorMessage: String?
+    /// The typed failure `errorMessage` was resolved from. See
+    /// `HomeFrequentContactsSection.errorPayload` — same contract §1 reason.
+    var errorPayload: APIErrorPayload? = nil
     var onRetry: (() -> Void)? = nil
     let onSelect: (HomeContactSummary) -> Void
     let onStartChat: () -> Void
@@ -461,7 +472,7 @@ struct HomeNewDebtCounterpartyPicker: View {
         if isLoading && contacts.isEmpty {
             HomeSectionLoadingRow(title: "loading_direct_chats".localized)
         } else if let errorMessage, contacts.isEmpty {
-            AppErrorBanner(message: errorMessage, onRetry: onRetry)
+            AppErrorBanner(message: errorMessage, onRetry: onRetry, serverError: errorPayload)
         } else if contacts.isEmpty {
             AppEmptyState(
                 systemImage: "person.crop.circle.badge.plus",
@@ -748,7 +759,8 @@ private struct HomeRecentActivityRow: View {
         if let amount = MoneyCodec.minorUnits(fromMajorString: obligation.amount) {
             return amount
         }
-        return MoneyCodec.minorUnits(fromMajorDecimal: Decimal(Double(obligation.amount) ?? 0))
+        // nil past the domain ceiling — see HomeView.amountMinorUnits.
+        return MoneyCodec.minorUnits(fromMajorDecimal: Decimal(Double(obligation.amount) ?? 0)) ?? 0
     }
 
     private var balanceAccessibilityTitle: String {

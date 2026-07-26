@@ -127,21 +127,71 @@ enum MoneyCodec {
         return normalized.isEmpty ? nil : normalized
     }
 
-    static func minorUnits(fromMajorString raw: String) -> Int? {
-        guard let sanitized = normalizedMajorDecimalString(raw) else {
-            return nil
-        }
-        guard let decimal = Decimal(string: sanitized, locale: parserLocale) else {
-            return nil
-        }
-        return minorUnits(fromMajorDecimal: decimal)
+    /// The backend's hard domain ceiling in storage minor units
+    /// (`Money::MAX_MINOR`, i.e. `Money::MAX_MAJOR` = "9999999999.99"). It is the
+    /// tightest money column in the schema — `debts.finalized_amount` and
+    /// `debt_participants.planned_amount` are DECIMAL(12,2) — so anything above it
+    /// cannot be persisted and comes back as `422 amount.exceeds_max`.
+    static let maxMinorUnits = 999_999_999_999
+
+    /// The same ceiling narrowed to what the currency can actually express. The
+    /// backend's ceiling is currency-agnostic, but a zero-decimal currency cannot
+    /// carry the trailing "99": sending 9999999999.99 as UZS is a
+    /// `422 amount.sub_unit_not_allowed`, not a legal maximum.
+    static func ceilingMinorUnits(for code: String?) -> Int {
+        isZeroDecimal(code) ? maxMinorUnits - (maxMinorUnits % 100) : maxMinorUnits
     }
 
-    static func minorUnits(fromMajorDecimal value: Decimal) -> Int {
+    /// Why an entered amount could not become minor units. A live amount field has
+    /// to tell "the user is mid-keystroke" apart from "this is past the domain
+    /// ceiling": the first must be left alone, the second must snap back — a plain
+    /// `nil` collapsed both into "leave the text as typed".
+    enum MajorAmountParse: Equatable {
+        case value(Int)
+        case exceedsCeiling
+        case unparseable
+    }
+
+    static func parse(majorString raw: String) -> MajorAmountParse {
+        guard let sanitized = normalizedMajorDecimalString(raw),
+              let decimal = Decimal(string: sanitized, locale: parserLocale) else {
+            return .unparseable
+        }
+        guard let minor = minorUnits(fromMajorDecimal: decimal) else {
+            return .exceedsCeiling
+        }
+        return .value(minor)
+    }
+
+    static func minorUnits(fromMajorString raw: String) -> Int? {
+        guard case .value(let minor) = parse(majorString: raw) else {
+            return nil
+        }
+        return minor
+    }
+
+    /// - Returns: `nil` past the domain ceiling, because up there no honest figure
+    ///   exists to return.
+    static func minorUnits(fromMajorDecimal value: Decimal) -> Int? {
+        // Bound BEFORE `.intValue` — and before the ×100 — because `.intValue`
+        // truncates silently: "99999999999999999999" used to land as a fabricated
+        // figure and ~24 digits went NEGATIVE, and the split preview rendered that
+        // number back to the user before anything was ever submitted. The server
+        // rejects this whole range with `amount.exceeds_max`, so there is no legal
+        // value up here worth clamping to instead.
+        guard !value.isNaN,
+              value <= maxMajorDecimal,
+              value >= -maxMajorDecimal else {
+            return nil
+        }
         let scaled = NSDecimalNumber(decimal: value * centsPerUnit)
             .rounding(accordingToBehavior: roundingBehavior)
         return scaled.intValue
     }
+
+    /// `Money::MAX_MAJOR` ("9999999999.99") as a Decimal. Signed on the way in:
+    /// balances read back from the DECIMAL columns carry a leading minus.
+    private static let maxMajorDecimal = Decimal(maxMinorUnits) / centsPerUnit
 
     static func decimalString(fromMinorUnits minorUnits: Int) -> String {
         let sign = minorUnits < 0 ? "-" : ""
@@ -165,7 +215,12 @@ enum MoneyCodec {
     /// Currencies whose minor unit is dead in practice. UZS tiyin cannot be paid
     /// in cash, so an 8 200 / 3 split must not render "2 733,33" beside the
     /// whole-number amounts filling the rest of the screen.
-    private static let zeroDecimalDisplayCodes: Set<String> = ["UZS", "JPY", "KRW", "VND"]
+    ///
+    /// This set must stay identical to `CurrencyCodeEnum::decimals()` on the server
+    /// (UZS plus the four ISO-4217 exponent-0 codes). ISK was missing here, so an
+    /// ISK field offered a decimal separator and the amount behind it came back as
+    /// `422 amount.sub_unit_not_allowed`.
+    private static let zeroDecimalDisplayCodes: Set<String> = ["UZS", "ISK", "JPY", "KRW", "VND"]
 
     /// Whether the currency has a dead minor unit in practice, so amount entry must
     /// forbid a decimal separator and formatting must not print a fraction.
@@ -340,13 +395,81 @@ enum MoneyInput {
 
     /// Caps an entered amount at `maxMinor` minor units (e.g. the outstanding
     /// balance) so an overpayment can't be typed. Text that is still partial
-    /// ("12."), unparseable, or already at/below the cap is returned untouched; only
-    /// a value strictly above the cap is rewritten to the cap.
+    /// ("12.") or unparseable, or already at/below the cap, is returned untouched;
+    /// only a value strictly above the cap is rewritten to the cap.
     static func clamp(_ text: String, maxMinor: Int) -> String {
         guard maxMinor >= 0 else { return text }
-        guard let minor = MoneyCodec.minorUnits(fromMajorString: text) else { return text }
-        guard minor > maxMinor else { return text }
-        return MoneyCodec.inputString(fromMinorUnits: maxMinor)
+        switch MoneyCodec.parse(majorString: text) {
+        case .value(let minor):
+            guard minor > maxMinor else { return text }
+            return MoneyCodec.inputString(fromMinorUnits: maxMinor)
+        case .exceedsCeiling:
+            // Past the domain ceiling the parser has no figure to compare, and
+            // returning the text untouched is what let a 20-digit entry survive
+            // into the split preview as a wrapped (sometimes negative) amount.
+            return MoneyCodec.inputString(fromMinorUnits: maxMinor)
+        case .unparseable:
+            // Mid-keystroke ("12.", "-") — never fight the user's typing.
+            return text
+        }
+    }
+
+    /// Live thousands grouping in the same ASCII-space style `MoneyCodec` renders,
+    /// so the field and the labels around it share one numeric style. The parser
+    /// strips spaces, so grouped text round-trips losslessly back through
+    /// `minorUnits(fromMajorString:)`.
+    static func grouped(_ raw: String) -> String {
+        let text = raw.replacingOccurrences(of: " ", with: "")
+        guard !text.isEmpty else { return "" }
+
+        var integerPart = text
+        var decimalTail = ""
+        if let separatorIndex = text.lastIndex(where: { $0 == "." || $0 == "," }) {
+            integerPart = String(text[text.startIndex..<separatorIndex])
+            decimalTail = String(text[separatorIndex...])
+        }
+
+        let digits = integerPart.filter(\.isNumber)
+        guard !digits.isEmpty else { return text }
+
+        var groupedReversed: [Character] = []
+        for (offset, character) in digits.reversed().enumerated() {
+            if offset != 0, offset.isMultiple(of: 3) {
+                groupedReversed.append(" ")
+            }
+            groupedReversed.append(character)
+        }
+        let sign = integerPart.hasPrefix("-") ? "-" : ""
+        return sign + String(groupedReversed.reversed()) + decimalTail
+    }
+
+    /// The one pass every amount field runs, in order: enforce the currency's
+    /// fraction rule, clamp to the backend's domain ceiling, apply the caller's own
+    /// cap, then re-group for display.
+    ///
+    /// Attach it to `.onChange` of BOTH the text and the currency code. The second
+    /// is the point: the sanitizer only ever saw keystrokes, so typing "12.34"
+    /// under USD and then switching to UZS left the stale tiyin in the field and
+    /// submitted it (`422 amount.sub_unit_not_allowed`). Feeding the current text
+    /// back through with the new code rewrites it to "12" — the function is
+    /// idempotent, so re-running it on unchanged text is free.
+    ///
+    /// - Parameter capMinor: an optional per-field cap in minor units (an
+    ///   outstanding balance, a remaining share). `nil` leaves only the ceiling.
+    static func normalizedForDisplay(
+        _ text: String,
+        currencyCode: String,
+        capMinor: Int? = nil
+    ) -> String {
+        var normalized = sanitize(text, currencyCode: currencyCode)
+        normalized = clamp(normalized, maxMinor: MoneyCodec.ceilingMinorUnits(for: currencyCode))
+        if let capMinor {
+            // A caller's cap is a raw minor figure (a balance, a remaining share) and
+            // is not guaranteed to land on the currency's own unit, so re-run the
+            // fraction rule over the rewritten text rather than trusting the cap.
+            normalized = sanitize(clamp(normalized, maxMinor: capMinor), currencyCode: currencyCode)
+        }
+        return grouped(normalized)
     }
 }
 
@@ -354,17 +477,47 @@ enum MoneyInput {
 enum CurrencyPreferences {
     private static let fallbackStorage = AppPreferenceDefaults.supportedCurrencyCodes
 
+    /// Last parse, keyed by the exact raw storage string.
+    ///
+    /// `parseSupportedCodes` is reached from computed properties that run inside
+    /// `body` (e.g. `CreateDebtView.currencyOptions`). At two codes the work was
+    /// invisible; at the backend's 76 it is ~480 comparisons per call and
+    /// `CurrencyDisplaySupport.codeSort` trims + uppercases both sides of every
+    /// one of them, so a scrolling form re-allocated ~1000 strings a frame. The
+    /// storage string changes at most once per session, so a one-entry memo makes
+    /// the widening free. Guarded by a lock because `body` is main-actor but the
+    /// helper is a plain `static func` any caller may reach.
+    private static let cacheLock = NSLock()
+    private static var cachedRaw: String?
+    private static var cachedCodes: [String] = []
+
     /// Turns a comma-separated list from storage into normalized currency codes,
     /// ordered by the app's currency ranking rather than alphabetically — the
     /// first element seeds every picker, and in a soʻm-denominated app that must
     /// not be USD just because "U-S" sorts before "U-Z".
     static func parseSupportedCodes(_ storage: String?) -> [String] {
         let raw = storage ?? fallbackStorage
+
+        cacheLock.lock()
+        if cachedRaw == raw {
+            let hit = cachedCodes
+            cacheLock.unlock()
+            return hit
+        }
+        cacheLock.unlock()
+
         let parsed = raw
             .split(separator: ",")
             .compactMap { MoneyCodec.normalizedCurrencyCode(String($0)) }
         let unique = parsed.uniquedPreservingOrder().sorted(by: CurrencyDisplaySupport.codeSort)
-        return unique.isEmpty ? ["UZS", "USD"] : unique
+        let resolved = unique.isEmpty ? AppPreferenceDefaults.supportedCurrencyCodeSeed : unique
+
+        cacheLock.lock()
+        cachedRaw = raw
+        cachedCodes = resolved
+        cacheLock.unlock()
+
+        return resolved
     }
 
     /// Returns preferred code if it is set and not "DEFAULT".
@@ -377,12 +530,18 @@ enum CurrencyPreferences {
     }
 
     /// Safe default selection used to seed pickers.
+    ///
+    /// `options.first` is load-bearing and must stay rank-ordered, not alphabetical:
+    /// once `/enums` widens the list to 76 codes an alphabetical first element would
+    /// be AED, so every fresh draft in a soʻm-denominated app would open in dirhams.
+    /// `parseSupportedCodes` sorts through `CurrencyDisplaySupport.codeSort`, which
+    /// pins UZS at rank 0, so widening cannot move the head of the list.
     static func defaultSelection(preferredRaw: String?, supportedRaw: String?) -> String {
         let options = parseSupportedCodes(supportedRaw)
         if let preferred = preferredCode(preferredRaw), options.contains(preferred) {
             return preferred
         }
-        return options.first ?? "UZS"
+        return options.first ?? AppPreferenceDefaults.preferredPayCurrencyCodeSeed
     }
 
     static func defaultSelectionFromDefaults(_ defaults: UserDefaults = .standard) -> String {
@@ -399,24 +558,35 @@ enum CurrencyPreferences {
 
 extension KeyedDecodingContainer {
     func decodeMinorUnits(forKey key: Key) throws -> Int {
-        if let intValue = try? decode(Int.self, forKey: key) {
-            return intValue
-        }
-
+        // Contract §1: money is a decimal string in MAJOR units in both directions
+        // ("50000.00"), never a float and never an integer — every response builds
+        // its amounts through `Money::fromMinor()`, which always emits that string.
+        // So the String branch has to win outright.
         if let stringValue = try? decode(String.self, forKey: key),
            let minorUnits = MoneyCodec.minorUnits(fromMajorString: stringValue) {
             return minorUnits
         }
 
-        if let doubleValue = try? decode(Double.self, forKey: key) {
-            return MoneyCodec.minorUnits(fromMajorDecimal: Decimal(doubleValue))
+        // A bare JSON number is off-contract, so the only safe reading is the one
+        // the contract gives every other shape: MAJOR units. This branch used to
+        // return the integer as-is, i.e. as minor units, which turned an
+        // off-contract `50000` into 500,00 soʻm — a silent 100x understatement,
+        // and one that disagreed with the Double branch right below it.
+        if let intValue = try? decode(Int.self, forKey: key),
+           let minorUnits = MoneyCodec.minorUnits(fromMajorDecimal: Decimal(intValue)) {
+            return minorUnits
+        }
+
+        if let doubleValue = try? decode(Double.self, forKey: key),
+           let minorUnits = MoneyCodec.minorUnits(fromMajorDecimal: Decimal(doubleValue)) {
+            return minorUnits
         }
 
         throw DecodingError.typeMismatch(
             Int.self,
             DecodingError.Context(
                 codingPath: codingPath + [key],
-                debugDescription: "Expected money value as Int/Double/String."
+                debugDescription: "Expected money as a major-unit decimal string (e.g. \"50000.00\") within the domain ceiling."
             )
         )
     }

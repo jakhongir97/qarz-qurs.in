@@ -434,6 +434,30 @@ struct CreatePairExpenseView: View {
         // Without this every share field in the list announces itself as "0",
         // so VoiceOver cannot tell whose share is being typed.
         .accessibilityLabel(displayName(for: userId))
+        // Shares are read against a grouped running total right below them and
+        // are submitted as their own `amount` strings, so they take the same
+        // pass as the total: currency fraction rule, domain ceiling, then a cap
+        // at the whole bill — one person's share can never exceed it.
+        .onChange(of: draft.customShareInputs[userId] ?? "") { newValue in
+            let normalized = MoneyInput.normalizedForDisplay(
+                newValue,
+                currencyCode: draft.currencyCode,
+                capMinor: draft.amountMinor
+            )
+            if normalized != newValue { draft.customShareInputs[userId] = normalized }
+        }
+        // Switching the currency after the shares are typed would otherwise
+        // leave sub-units the new currency cannot express in the payload.
+        .onChange(of: draft.currencyCode) { newCode in
+            let current = draft.customShareInputs[userId] ?? ""
+            guard !current.isEmpty else { return }
+            let normalized = MoneyInput.normalizedForDisplay(
+                current,
+                currencyCode: newCode,
+                capMinor: draft.amountMinor
+            )
+            if normalized != current { draft.customShareInputs[userId] = normalized }
+        }
     }
 
     private func displayName(for userId: Int) -> String {
@@ -501,6 +525,27 @@ struct CreatePairExpenseView: View {
                         ? String(format: "a11y_pay_amount_field".localized, draft.currencyCode)
                         : title
                 )
+                // The .decimalPad hands a ru/uz keyboard a comma, and the
+                // expense endpoint's `amount` regex takes neither a comma nor a
+                // grouping space, so every keystroke goes through the one shared
+                // pass (which also groups for display and holds the ceiling).
+                .onChange(of: text.wrappedValue) { newValue in
+                    guard showCurrency else { return }
+                    let normalized = MoneyInput.normalizedForDisplay(
+                        newValue,
+                        currencyCode: draft.currencyCode
+                    )
+                    if normalized != newValue { text.wrappedValue = normalized }
+                }
+                // Re-running it on the currency is the point: "12.34" typed
+                // under USD must not survive a switch to UZS, which cannot carry
+                // tiyin (422 amount.sub_unit_not_allowed).
+                .onChange(of: draft.currencyCode) { newCode in
+                    guard showCurrency else { return }
+                    let current = text.wrappedValue
+                    let normalized = MoneyInput.normalizedForDisplay(current, currencyCode: newCode)
+                    if normalized != current { text.wrappedValue = normalized }
+                }
 
             if let field {
                 // Title advances to the amount on Return; the amount closes the

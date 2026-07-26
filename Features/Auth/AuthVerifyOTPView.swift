@@ -27,12 +27,21 @@ struct VerifyOTPView: View {
         return viewModel.errorMessage?.isEmpty == false
     }
 
+    /// §2.5 answers the contract says not to retry. They look like an error but must not
+    /// be dressed as one that a second tap could clear.
+    private var showsTerminalFailure: Bool {
+        !isBusy && viewModel.myIDTerminalFailure != nil
+    }
+
     private var statusTitle: String {
         if isCompletingMyID || viewModel.isLoading {
             return "auth_completing_myid".localized
         }
         if myIDSDKBridge.isRunning {
             return "auth_opening_myid".localized
+        }
+        if showsTerminalFailure {
+            return "auth_myid_blocked_title".localized
         }
         if showsErrorState {
             return "auth_myid_problem_title".localized
@@ -49,6 +58,9 @@ struct VerifyOTPView: View {
     private var statusSubtitle: String {
         if isBusy {
             return "auth_myid_camera_instructions".localized
+        }
+        if showsTerminalFailure {
+            return "auth_myid_blocked_subtitle".localized
         }
         if showsErrorState {
             return "auth_myid_problem_subtitle".localized
@@ -81,6 +93,9 @@ struct VerifyOTPView: View {
         }
         if isBusy {
             return "auth_opening_myid_progress".localized
+        }
+        if showsTerminalFailure {
+            return "auth_myid_use_different_phone".localized
         }
         if showsErrorState {
             return "retry".localized
@@ -154,7 +169,7 @@ struct VerifyOTPView: View {
                     // One indicator per process: the status card already spins.
                     // A second spinner in the pill reads as two things happening.
                     isLoading: false,
-                    isEnabled: (viewModel.myIDSDKSession != nil || showsErrorState) && !isBusy,
+                    isEnabled: (viewModel.myIDSDKSession != nil || showsErrorState || showsTerminalFailure) && !isBusy,
                     metrics: metrics,
                     action: handlePrimaryAction
                 )
@@ -207,12 +222,22 @@ struct VerifyOTPView: View {
 
     private func handlePrimaryAction() {
         didLeaveMyIDEarly = false
+        if showsTerminalFailure {
+            // This phone (or this passport) is already someone else's verified identity.
+            // Relaunching MyID cannot change that answer, so the only honest CTA starts
+            // the run over on a different number.
+            viewModel.restartWithDifferentPhone()
+            return
+        }
         if showsErrorState {
             viewModel.errorMessage = nil
             // The failure may have invalidated the session; rebuild it from
             // the details step instead of relaunching into a dead session.
             if viewModel.myIDSDKSession == nil {
-                viewModel.go(to: 3)
+                // The session that failed also spent the phone confirmation token
+                // (§2.4), so the details step has nothing left to post: go back to the
+                // SMS leg rather than bouncing between two screens that both refuse.
+                viewModel.go(to: viewModel.needsPhoneReconfirmation ? 1 : 3)
                 return
             }
         }

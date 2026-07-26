@@ -58,6 +58,10 @@ struct CreateExpenseView: View {
     @State private var loadedMembers: [GroupMember] = []
     @State private var isLoadingMembers = false
     @State private var membersLoadError: String?
+    /// The typed failure behind `membersLoadError`. The sentence is a fixed one,
+    /// so this is the only thing that can tell the banner what contract §1 allows
+    /// next — no Retry when the group refused us (403), a countdown on a 429.
+    @State private var membersLoadErrorPayload: APIErrorPayload?
     @State private var showDiscardDialog = false
     @FocusState private var focusedField: FocusField?
 
@@ -182,6 +186,7 @@ struct CreateExpenseView: View {
                             selectedMemberIds: draft.selectedMemberIds,
                             isLoadingMembers: isLoadingMembers,
                             membersLoadError: membersLoadError,
+                            membersLoadErrorPayload: membersLoadErrorPayload,
                             memberNamesById: memberNamesById,
                             perPersonShareText: perPersonShareText,
                             splitRemainderText: splitRemainderText,
@@ -353,12 +358,14 @@ struct CreateExpenseView: View {
 
         isLoadingMembers = true
         membersLoadError = nil
+        membersLoadErrorPayload = nil
         defer { isLoadingMembers = false }
 
         do {
             loadedMembers = try await viewModel.fetchGroupMembers()
         } catch {
             membersLoadError = "error_load_members".localized
+            membersLoadErrorPayload = APIErrorPayload.from(error)
         }
     }
 

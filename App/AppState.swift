@@ -102,6 +102,9 @@ class AppState: ObservableObject {
     /// tab bar can badge Activity and Home can surface an inbox row — otherwise the
     /// receiver never learns money is waiting on them unless they open Activity.
     @Published private(set) var pendingCashPaymentRequestCount: Int = 0
+    /// Cash requests handed to this device by a `POST /pay` response. Session-scoped by
+    /// nature: with no read endpoint there is nothing to rehydrate them from on launch.
+    private var adoptedCashPaymentRequests: [CashPaymentRequest] = []
     /// Count of conversations with unsettled balances, reported by the Chats feature
     /// (see ChatsListSupport.unsettledChatCount) so the Chats tab can carry a badge.
     @Published private(set) var unsettledChatCount: Int = 0
@@ -295,20 +298,30 @@ class AppState: ObservableObject {
         clearLocalSessionState()
     }
 
-    func updateName(firstName: String, lastName: String) async -> Bool {
+    /// Saves the name contacts see. `first_name`/`last_name` are the MyID legal name and
+    /// are immutable once verified — sending them next to `display_name` is read as an
+    /// attempt on the legal name and answered with `409 identity.name_locked` — so only
+    /// `display_name` goes up. Returns `nil` on success, otherwise the reason to show:
+    /// a bare `false` left the caller with nothing to say.
+    func updateName(displayName: String) async -> String? {
         let requestRevision = sessionRevision
         let requestSession = tokenStore.captureSessionIdentity()
         do {
-            let body = ["first_name": firstName, "last_name": lastName]
+            let body = ["display_name": displayName]
             let response: APIResponse<User> = try await apiClient.request(.updateName, method: "PUT", body: body)
-            guard isCurrentSession(revision: requestRevision, identity: requestSession) else { return false }
-            updateSessionUser(response.data)
-            return true
+            guard isCurrentSession(revision: requestRevision, identity: requestSession) else {
+                return ErrorMessageResolver.fallbackMessage
+            }
+            // `PUT /me/name` answers with a trimmed user — no identification, legal or
+            // balance block — so adopting it wholesale would blank everything the rest
+            // of the app reads off `currentUser`. Merge the field that changed.
+            updateSessionUser(currentUser?.withDisplayName(response.data.displayName) ?? response.data)
+            return nil
         } catch {
 #if DEBUG
             print("Failed to update name: \(error)")
 #endif
-            return false
+            return ErrorMessageResolver.readableMessage(for: error)
         }
     }
     
@@ -395,28 +408,39 @@ class AppState: ObservableObject {
         }
     }
 
+    /// There is no endpoint behind this badge. `GET /me/cash-payment-requests` does not
+    /// exist on the backend (confirmed against `routes/api.php`), so the call this used
+    /// to make 404'd every time and the count never moved off its last value. The only
+    /// place the client is ever handed a pending request is the `POST /pay` response,
+    /// so the badge now counts what that broadcast delivered for this user rather than
+    /// asking a route that isn't there.
     private func refreshPendingCashPaymentRequestCountNow() async {
         guard sessionState.isLoggedIn, capabilities.cashPaymentRecoveryEnabled else {
             pendingCashPaymentRequestCount = 0
             return
         }
+        pendingCashPaymentRequestCount = locallyKnownPendingCashPaymentRequests.count
+    }
 
-        let requestRevision = sessionRevision
-        let requestSession = tokenStore.captureSessionIdentity()
-
-        do {
-            let response: FlexibleListPayload<CashPaymentRequest> = try await apiClient.request(
-                .meCashPaymentRequests(page: 1, perPage: 100)
-            )
-            guard isCurrentSession(revision: requestRevision, identity: requestSession) else { return }
-            pendingCashPaymentRequestCount = response.pagination?.total ?? response.items.count
-        } catch {
-            // The badge is a passive signal; keep the last known count on a failed refresh.
-            guard isCurrentSession(revision: requestRevision, identity: requestSession) else { return }
-#if DEBUG
-            print("Failed to refresh pending cash payment request count: \(error)")
-#endif
+    /// Requests this session saw created and that still await *this* user's confirmation.
+    /// Receiver-only: the payer's own outgoing requests are not an action item for them.
+    private var locallyKnownPendingCashPaymentRequests: [CashPaymentRequest] {
+        guard let userId = currentUser?.id else { return [] }
+        return adoptedCashPaymentRequests.filter {
+            $0.receiverId == userId && $0.status == .pending
         }
+    }
+
+    func adoptCashPaymentRequests(_ requests: [CashPaymentRequest]) {
+        guard !requests.isEmpty else { return }
+        for request in requests {
+            if let index = adoptedCashPaymentRequests.firstIndex(where: { $0.id == request.id }) {
+                adoptedCashPaymentRequests[index] = request
+            } else {
+                adoptedCashPaymentRequests.append(request)
+            }
+        }
+        refreshPendingCashPaymentRequestCount()
     }
 
     func setContactsSyncStatus(synced: Bool) {
@@ -490,6 +514,8 @@ class AppState: ObservableObject {
         activePushRoutingContext = nil
         capabilities = .unavailable
         pendingCashPaymentRequestCount = 0
+        // Another person's pending requests must never survive into a new session.
+        adoptedCashPaymentRequests = []
         unsettledChatCount = 0
         isAcceptingLegalDocuments = false
         legalAcceptanceError = nil
@@ -607,6 +633,18 @@ class AppState: ObservableObject {
             let response: AppEnumsResponse = try await apiClient.request(.enums)
             guard isCurrentSession(revision: requestRevision, identity: requestSession) else { return }
             capabilities = response.resolvedCapabilities
+            // Contract rule 1: `/enums` is the source of truth for the currency list.
+            // Every picker is an @AppStorage over this key, so persisting it here is the
+            // whole wiring — without it they stayed on the two-code bootstrap seed and
+            // 73 of the 75 supported currencies were unreachable. Guarded because an
+            // empty list would leave the user with no currency at all.
+            let serverCurrencyCodes = response.currencyCodes
+            if !serverCurrencyCodes.isEmpty {
+                defaults.set(
+                    serverCurrencyCodes.joined(separator: ","),
+                    forKey: AppPreferenceKey.supportedCurrencyCodes
+                )
+            }
         } catch {
             guard isCurrentSession(revision: requestRevision, identity: requestSession) else { return }
             capabilities = .unavailable

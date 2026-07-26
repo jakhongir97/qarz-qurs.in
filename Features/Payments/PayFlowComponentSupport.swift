@@ -76,16 +76,45 @@ enum CashPaymentRequestUserAction: String, Identifiable, Equatable {
     }
 }
 
+/// What POST /pay actually achieved, read off the request rows the call opened
+/// rather than guessed from their absence.
+///
+/// The call never settles a balance: it opens one cash payment request per
+/// receiver, and only a confirm writes the ledger (§7.3). So an empty
+/// `cash_payment_requests` is not a completed payment — it is a 200 that left
+/// nothing to confirm and nothing recorded.
+enum PayExecutionOutcome: Equatable {
+    /// Cash is with the receiver; the balance moves when they confirm.
+    case awaitingConfirmation
+    /// A receiver has confirmed — the only state in which the ledger holds this
+    /// money. Reachable on execute only by replaying a key whose request was
+    /// already confirmed.
+    case recorded
+    /// Cancelled, disputed or expired before settlement: the ledger never took it.
+    case notRecorded
+    /// A fan-out whose receivers disagree — one confirmed, another cancelled. The
+    /// backend models this separately (`cashRequestsTopLevelStatus` answers `mixed`
+    /// whenever the distinct status count is not 1) because no single verdict is
+    /// true of the whole payment, so the card must send the reader to the rows.
+    case mixed
+    /// Success with no request at all. Nothing to act on and nothing to claim.
+    case inconsistent
+}
+
 enum CashPaymentRequestActionSupport {
     static func availableActions(
         for request: CashPaymentRequest,
         currentUserId: Int?
     ) -> [CashPaymentRequestUserAction] {
-        guard let currentUserId else { return [] }
-        let normalizedStatus = request.status?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
-        guard normalizedStatus == "pending" || normalizedStatus == "1" else {
+        guard let currentUserId, let status = request.status else { return [] }
+
+        switch status {
+        case .pending:
+            break
+        // Every terminal state is final on the server: confirm, cancel and
+        // dispute all answer 409 from here, so offering the button would only
+        // buy the payer an error.
+        case .confirmed, .cancelled, .disputed, .expired:
             return []
         }
 
@@ -113,31 +142,77 @@ enum PayFlowComponentSupport {
         return MoneyCodec.currencyString(fromMinorUnits: amount, code: currencyCode)
     }
 
-    /// The backend speaks its own status vocabulary (and sometimes a bare
-    /// numeric code). A money status is only worth showing when it can be
-    /// stated in the payer's language, so anything unmapped renders no pill at
-    /// all rather than an English word or a "1".
-    static func cashRequestStatusLabel(_ status: String?) -> String? {
-        guard let normalized = status?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased(),
-              !normalized.isEmpty else {
-            return nil
-        }
+    /// A money status is only worth showing when it can be stated in the payer's
+    /// own language. The server's `status_label` is English prose it may reword,
+    /// so the code — never the label — picks the wording here, and an unknown
+    /// code renders no pill at all rather than a bare "6".
+    static func cashRequestStatusLabel(_ status: CashPaymentRequestStatus?) -> String? {
+        guard let status else { return nil }
 
-        switch normalized {
-        // "1" is the pending alias the action logic already trusts.
-        case "pending", "1":
+        switch status {
+        case .pending:
             return "cash_status_pending".localized
-        case "confirmed", "accepted":
+        case .confirmed:
             return "cash_status_confirmed".localized
-        case "disputed", "rejected":
-            return "cash_status_disputed".localized
-        case "cancelled", "canceled":
+        case .cancelled:
             return "cash_status_cancelled".localized
-        default:
-            return nil
+        case .disputed:
+            return "cash_status_disputed".localized
+        case .expired:
+            return "cash_status_expired".localized
         }
+    }
+
+    /// The rows are the per-receiver truth and they stay fresh through an
+    /// in-flow confirm or cancel, so they lead; the response's own
+    /// `ledger_status` answers only when no row carries a code the client knows.
+    /// Neither is `requests.isEmpty`, which claimed a settled payment out of an
+    /// empty list.
+    static func executionOutcome(for execution: PayExecutionResult) -> PayExecutionOutcome {
+        let requests = execution.cashPaymentRequests ?? []
+        guard !requests.isEmpty else { return .inconsistent }
+
+        let statuses = requests.compactMap(\.status)
+        // Disagreement outranks every single verdict, but only real disagreement:
+        // what splits a payment is whether money reached the ledger, not which of
+        // the labels says it did not. Cancelled, disputed and expired are three
+        // different statuses that agree — nothing settled — so [3,4,5] is honestly
+        // "not recorded". Only a confirmed leg sitting alongside a leg that is not
+        // confirmed leaves no verdict true of the whole payment.
+        if statuses.contains(.confirmed), statuses.contains(where: { $0 != .confirmed }) {
+            return .mixed
+        }
+        if statuses.contains(.pending) { return .awaitingConfirmation }
+        if statuses.contains(.confirmed) { return .recorded }
+        if !statuses.isEmpty { return .notRecorded }
+
+        switch execution.ledgerStatus {
+        case .recorded:
+            return .recorded
+        case .notRecorded:
+            return .notRecorded
+        // With neither a row code nor a ledger word, the only honest reading is
+        // the one that promises the payer nothing.
+        case .pendingReceiverConfirmation, nil:
+            return .awaitingConfirmation
+        }
+    }
+
+    /// §7.3: the handover happened but the ledger could only take part of it,
+    /// because the obligation shrank while the request sat pending. Silence here
+    /// would leave the receiver believing a debt was cleared that is still open.
+    static func cashRequestShortfallText(
+        _ request: CashPaymentRequest,
+        fallbackCurrencyCode: String
+    ) -> String? {
+        guard let shortfall = request.shortfallAmount, shortfall > 0 else { return nil }
+        let currencyCode = MoneyCodec.normalizedCurrencyCode(request.currencyCode)
+            ?? MoneyCodec.normalizedCurrencyCode(fallbackCurrencyCode)
+            ?? "UZS"
+        return String(
+            format: "pay_cash_shortfall_notice".localized,
+            MoneyCodec.currencyString(fromMinorUnits: shortfall, code: currencyCode)
+        )
     }
 
     static func previewPresentation(preview: PayPreviewResult) -> PayFlowPreviewPresentation {

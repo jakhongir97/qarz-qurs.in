@@ -8,6 +8,10 @@ final class BalanceListViewModel: ObservableObject {
     @Published var isLoading = false
     @Published var isLoadingMore = false
     @Published var errorMessage: String?
+    /// The typed failure behind `errorMessage`. The sentence alone cannot say what
+    /// the person may do next — contract §1 keys that off the HTTP status, so a 403
+    /// must render no Retry and a 429 must count the server's own window down.
+    @Published private(set) var errorPayload: APIErrorPayload?
     /// Backend total for the whole list, not the loaded page. The summary badge
     /// must not read "20 items" for 57 and then grow while the user scrolls.
     @Published private(set) var totalItemCount: Int?
@@ -41,10 +45,10 @@ final class BalanceListViewModel: ObservableObject {
             return true
         }
 
-        if case APIError.serverError(let message) = error,
-           message.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "cancelled" {
-            return true
-        }
+        // A cancellation used to be sniffed out of the flattened server sentence.
+        // `.serverError` now carries a typed payload built only from a real HTTP
+        // response, and a cancelled request never produces one — the cases above
+        // are the whole story.
 
         return error.localizedDescription
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -57,6 +61,7 @@ final class BalanceListViewModel: ObservableObject {
         if isLoading || isLoadingMore { return }
         isLoading = true
         errorMessage = nil
+        errorPayload = nil
         defer { isLoading = false }
 
         do {
@@ -86,6 +91,7 @@ final class BalanceListViewModel: ObservableObject {
             }
 
             errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorPayload = APIErrorPayload.from(error)
         }
     }
 
@@ -125,6 +131,7 @@ final class BalanceListViewModel: ObservableObject {
         } catch {
             if isTransientCancellation(error) { return }
             errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorPayload = APIErrorPayload.from(error)
         }
     }
 

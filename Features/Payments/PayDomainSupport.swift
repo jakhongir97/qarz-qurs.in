@@ -50,8 +50,7 @@ struct PayOperationInput: Hashable {
 
     func makeExecuteRequest(
         paymentChannel: PaymentChannel,
-        idempotencyKey: String,
-        reviewToken: String
+        idempotencyKey: String
     ) -> UnifiedPayExecuteRequest {
         UnifiedPayExecuteRequest(
             scopeType: scopeType,
@@ -62,8 +61,7 @@ struct PayOperationInput: Hashable {
             payCurrencyCode: payCurrencyCode,
             sourceCurrencyCode: sourceCurrencyCode,
             paymentChannel: paymentChannel,
-            idempotencyKey: idempotencyKey,
-            reviewToken: reviewToken
+            idempotencyKey: idempotencyKey
         )
     }
 
@@ -74,11 +72,14 @@ struct PayPreviewRequestRevision: Hashable {
     let input: PayOperationInput
 }
 
+/// The preview the payer actually looked at, pinned to the revision it was
+/// requested under. Nothing on the wire ties an execute back to a preview — the
+/// server issues no review token — so this pairing is purely client-side: it is
+/// what stops an execute from running against figures the payer never saw.
 struct PayReviewedSnapshot: Hashable {
     let revision: Int
     let input: PayOperationInput
     let preview: PayPreviewResult
-    let reviewToken: String
 }
 
 struct PayReviewState: Equatable {
@@ -108,8 +109,7 @@ struct PayReviewState: Equatable {
         let snapshot = PayReviewedSnapshot(
             revision: request.revision,
             input: request.input,
-            preview: preview,
-            reviewToken: preview.reviewToken
+            preview: preview
         )
         reviewedSnapshot = snapshot
         return snapshot

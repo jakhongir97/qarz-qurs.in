@@ -11,6 +11,11 @@ class GroupDetailViewModel: ObservableObject {
     @Published var bundles: [ExpenseBundle] = []
     @Published var isLoading: Bool = false
     @Published var errorMessage: String?
+    /// The typed failure behind `errorMessage`, always set from the SAME error the
+    /// sentence came from. Contract §1 keys the recovery affordance off the HTTP
+    /// status: the detail banner must not offer Retry on a 403 (the user is simply
+    /// not in this group) or during a 429's window.
+    @Published private(set) var errorPayload: APIErrorPayload?
     
     let groupId: Int
     private var realtimeObserver: RealtimeScopeObserver?
@@ -55,6 +60,7 @@ class GroupDetailViewModel: ObservableObject {
         } catch {
             isLoading = false
             errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorPayload = APIErrorPayload.from(error)
             return false
         }
     }
@@ -93,6 +99,7 @@ class GroupDetailViewModel: ObservableObject {
             onStart: {
                 isLoading = true
                 errorMessage = nil
+                errorPayload = nil
             },
             onFinish: {
                 isLoading = false
@@ -107,6 +114,7 @@ class GroupDetailViewModel: ObservableObject {
                 _ = await (expensesTask, debtsTask, bundlesTask)
             } catch {
                 errorMessage = ErrorMessageResolver.readableMessage(for: error)
+                errorPayload = APIErrorPayload.from(error)
             }
         }
     }
@@ -145,7 +153,11 @@ class GroupDetailViewModel: ObservableObject {
 #endif
         guard !isTransientCancellation(error) else { return }
         if errorMessage == nil {
+            // Both fields are written in the same branch, from the same error:
+            // a payload that outlived the sentence it belongs to would hand the
+            // banner some earlier failure's recovery grammar.
             errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorPayload = APIErrorPayload.from(error)
         }
     }
 
@@ -397,6 +409,9 @@ extension GroupDetailViewModel {
         self.bundles = bundles
         self.isLoading = isLoading
         self.errorMessage = errorMessage
+        // A seeded sentence never came from a server, so it carries no status —
+        // leaving a real payload behind would give it someone else's recovery.
+        self.errorPayload = nil
     }
 }
 #endif

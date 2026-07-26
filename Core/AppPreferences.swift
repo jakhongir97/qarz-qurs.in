@@ -8,6 +8,10 @@ enum AppPreferenceKey {
     static let faceIDEnabled = "pref_face_id"
     static let appLanguage = "app_language"
     static let textScale = "app_text_scale"
+    /// Codes the user has actually picked, most recent first. Purely a UI
+    /// affordance: with 76 supported currencies a flat list is a scroll-hunt, so
+    /// the picker pins the handful this person really uses above it.
+    static let recentCurrencyCodes = "recent_currency_codes"
 }
 
 enum AppPreferenceDefaults {
@@ -18,7 +22,17 @@ enum AppPreferenceDefaults {
     /// wrong-currency entries in real money flows.
     static let preferredPayCurrencyCodeSeed = "UZS"
     static let preferredPayCurrencyCodeFallback = "DEFAULT"
-    static let supportedCurrencyCodes = "UZS,USD"
+    /// THE bootstrap currency list — the only hardcoded pair left in the app.
+    /// `GET /enums` widens this to the backend's full `CurrencyCodeEnum` (76 codes)
+    /// on the first capabilities fetch and `AppState` persists that, but every
+    /// screen has to render before the fetch lands. There used to be four
+    /// independent `["UZS", "USD"]` literals covering that window (here, in
+    /// `CurrencyPreferences`, in `PayFlowCurrencySupport`, in
+    /// `ProfileCurrencySupport`); they could drift apart silently, so everything
+    /// that needs a pre-network fallback now derives from this one array.
+    static let supportedCurrencyCodeSeed = ["UZS", "USD"]
+    /// The same list in the comma-separated shape `@AppStorage` persists.
+    static let supportedCurrencyCodes = supportedCurrencyCodeSeed.joined(separator: ",")
 }
 
 /// An in-app Dynamic Type floor for readers who want the whole app bigger without

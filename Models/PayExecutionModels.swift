@@ -46,9 +46,10 @@ struct PayPreviewResult: Codable, Hashable {
     let sourceCurrencyCode: String?
     let payCurrencyCode: String?
     let fxRate: String?
-    let reviewToken: String
-    let reviewExpiresAt: String
 
+    // POST /pay/preview answers with the allocation plan and the fx figures and
+    // nothing else. It never issued a review token, so hard-decoding one turned
+    // every 200 into a keyNotFound and every settle attempt into a generic error.
     enum CodingKeys: String, CodingKey {
         case allocations
         case totalAllocated = "total_allocated"
@@ -59,8 +60,6 @@ struct PayPreviewResult: Codable, Hashable {
         case sourceCurrencyCode = "source_currency_code"
         case payCurrencyCode = "pay_currency_code"
         case fxRate = "fx_rate"
-        case reviewToken = "review_token"
-        case reviewExpiresAt = "review_expires_at"
     }
 
     init(from decoder: Decoder) throws {
@@ -74,8 +73,6 @@ struct PayPreviewResult: Codable, Hashable {
         sourceCurrencyCode = Self.decodeStringOrNumber(container: container, key: .sourceCurrencyCode)
         payCurrencyCode = Self.decodeStringOrNumber(container: container, key: .payCurrencyCode)
         fxRate = Self.decodeStringOrNumber(container: container, key: .fxRate)
-        reviewToken = try container.decode(String.self, forKey: .reviewToken)
-        reviewExpiresAt = try container.decode(String.self, forKey: .reviewExpiresAt)
     }
 
     private static func decodeStringOrNumber(
@@ -109,10 +106,25 @@ struct PayPreviewResult: Codable, Hashable {
     }
 }
 
+/// What POST /pay did to the ledger, in the server's own vocabulary.
+///
+/// The call itself never settles anything: it opens one cash payment request per
+/// receiver and the ledger entry is written only when that receiver confirms, so
+/// `pending_receiver_confirmation` is the answer to a first-time execute and
+/// `recorded` only ever comes back from replaying a key whose request was
+/// already confirmed. Anything unrecognised decodes to `nil` rather than
+/// throwing — one new server word must not cost the payer their receipt.
+enum PayLedgerStatus: String, Codable, Hashable {
+    case pendingReceiverConfirmation = "pending_receiver_confirmation"
+    case recorded
+    case notRecorded = "not_recorded"
+}
+
 struct PayExecutionResult: Codable, Hashable {
     let success: Bool?
     let status: String?
     let message: String?
+    let ledgerStatus: PayLedgerStatus?
     let requestedAmount: Int?
     let totalAllocated: Int?
     let amountLeft: Int?
@@ -122,6 +134,7 @@ struct PayExecutionResult: Codable, Hashable {
 
     enum CodingKeys: String, CodingKey {
         case success, status, message, allocations, executed
+        case ledgerStatus = "ledger_status"
         case cashPaymentRequests = "cash_payment_requests"
         case requestedAmount = "requested_amount"
         case totalAllocated = "total_allocated"
@@ -132,6 +145,7 @@ struct PayExecutionResult: Codable, Hashable {
         success: Bool?,
         status: String?,
         message: String?,
+        ledgerStatus: PayLedgerStatus?,
         requestedAmount: Int?,
         totalAllocated: Int?,
         amountLeft: Int?,
@@ -142,6 +156,7 @@ struct PayExecutionResult: Codable, Hashable {
         self.success = success
         self.status = status
         self.message = message
+        self.ledgerStatus = ledgerStatus
         self.requestedAmount = requestedAmount
         self.totalAllocated = totalAllocated
         self.amountLeft = amountLeft
@@ -154,7 +169,10 @@ struct PayExecutionResult: Codable, Hashable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         success = try container.decodeIfPresent(Bool.self, forKey: .success)
         status = try container.decodeIfPresent(String.self, forKey: .status)
+        // `message` is English server prose that may be reworded at any time, so
+        // it stays a diagnostic — it is never rendered.
         message = try container.decodeIfPresent(String.self, forKey: .message)
+        ledgerStatus = try? container.decodeIfPresent(PayLedgerStatus.self, forKey: .ledgerStatus)
         requestedAmount = try container.decodeMinorUnitsIfPresent(forKey: .requestedAmount)
         totalAllocated = try container.decodeMinorUnitsIfPresent(forKey: .totalAllocated)
         amountLeft = try container.decodeMinorUnitsIfPresent(forKey: .amountLeft)
@@ -168,6 +186,7 @@ struct PayExecutionResult: Codable, Hashable {
             success: success,
             status: status,
             message: message,
+            ledgerStatus: ledgerStatus,
             requestedAmount: requestedAmount,
             totalAllocated: totalAllocated,
             amountLeft: amountLeft,
@@ -178,61 +197,106 @@ struct PayExecutionResult: Codable, Hashable {
     }
 }
 
+/// The cash-request lifecycle, wire-encoded as the backend's integer codes.
+///
+/// The payload also carries a `status_label`, but that is English prose the
+/// contract reserves the right to reword, so it must never reach a screen: the
+/// code is the fact, and the client owns the wording in all three languages.
+enum CashPaymentRequestStatus: Int, Codable, Hashable {
+    case pending = 1
+    case confirmed = 2
+    case cancelled = 3
+    case disputed = 4
+    case expired = 5
+}
+
 struct CashPaymentRequest: Codable, Identifiable, Hashable {
     let id: Int
-    let status: String?
+    let status: CashPaymentRequestStatus?
     let payerId: Int?
     let receiverId: Int?
+    /// This receiver's share of the handover — a payment that fans out across
+    /// several creditors becomes one request each.
     let amount: Int?
+    /// What the payer originally asked to settle, before that split, so a single
+    /// row can still say what the whole payment was for.
+    let requestedAmount: Int?
+    /// The part of `amount` a confirm could not apply because the obligation
+    /// shrank while the request was pending (netting, consolidation, another
+    /// payment). Non-zero means the cash changed hands but the ledger only took
+    /// part of it, which the receiver has to be told.
+    let shortfallAmount: Int?
     let currencyCode: String?
     let tenderAmount: Int?
     let tenderCurrencyCode: String?
     let reviewedFxRate: String?
+    /// Null even on a successful confirm when nothing could be applied, so it is
+    /// never a success signal — `status` is the only one.
+    let confirmedPaymentId: Int?
+    let failureReason: String?
     let scopeType: PayScopeType?
     let scopeId: Int?
+    /// When the payer opened the request. `created_at` is only the fallback: the
+    /// cash-request formatter emits `requested_at` and no row timestamp at all,
+    /// which is why these rows used to render dateless.
+    let requestedAt: String?
     let createdAt: String?
     let updatedAt: String?
     let confirmedAt: String?
     let cancelledAt: String?
     let disputedAt: String?
+    let expiresAt: String?
 
     enum CodingKeys: String, CodingKey {
         case id, status, amount
         case payerId = "payer_id"
         case receiverId = "receiver_id"
+        case requestedAmount = "requested_amount"
+        case shortfallAmount = "shortfall_amount"
         case currencyCode = "currency_code"
         case tenderAmount = "tender_amount"
         case tenderCurrencyCode = "tender_currency_code"
         case reviewedFxRate = "reviewed_fx_rate"
+        case confirmedPaymentId = "confirmed_payment_id"
+        case failureReason = "failure_reason"
         case scopeType = "scope_type"
         case scopeId = "scope_id"
+        case requestedAt = "requested_at"
         case createdAt = "created_at"
         case updatedAt = "updated_at"
         case confirmedAt = "confirmed_at"
         case cancelledAt = "cancelled_at"
         case disputedAt = "disputed_at"
+        case expiresAt = "expires_at"
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(Int.self, forKey: .id)
-        status = try container.decodeFlexibleStringIfPresent(forKey: .status)
+        status = container.decodeCashPaymentRequestStatusIfPresent(forKey: .status)
         payerId = try container.decodeIfPresent(Int.self, forKey: .payerId)
         receiverId = try container.decodeIfPresent(Int.self, forKey: .receiverId)
         amount = try container.decodeMinorUnitsIfPresent(forKey: .amount)
+        requestedAmount = try container.decodeMinorUnitsIfPresent(forKey: .requestedAmount)
+        shortfallAmount = try container.decodeMinorUnitsIfPresent(forKey: .shortfallAmount)
         currencyCode = MoneyCodec.normalizedCurrencyCode(try container.decodeIfPresent(String.self, forKey: .currencyCode))
         tenderAmount = try container.decodeMinorUnitsIfPresent(forKey: .tenderAmount)
         tenderCurrencyCode = MoneyCodec.normalizedCurrencyCode(
             try container.decodeIfPresent(String.self, forKey: .tenderCurrencyCode)
         )
         reviewedFxRate = try container.decodeFlexibleStringIfPresent(forKey: .reviewedFxRate)
+        confirmedPaymentId = try container.decodeIfPresent(Int.self, forKey: .confirmedPaymentId)
+        failureReason = try container.decodeIfPresent(String.self, forKey: .failureReason)
         scopeType = try container.decodeIfPresent(PayScopeType.self, forKey: .scopeType)
         scopeId = try container.decodeIfPresent(Int.self, forKey: .scopeId)
-        createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
+        let decodedCreatedAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
+        requestedAt = try container.decodeIfPresent(String.self, forKey: .requestedAt) ?? decodedCreatedAt
+        createdAt = decodedCreatedAt
         updatedAt = try container.decodeIfPresent(String.self, forKey: .updatedAt)
         confirmedAt = try container.decodeIfPresent(String.self, forKey: .confirmedAt)
         cancelledAt = try container.decodeIfPresent(String.self, forKey: .cancelledAt)
         disputedAt = try container.decodeIfPresent(String.self, forKey: .disputedAt)
+        expiresAt = try container.decodeIfPresent(String.self, forKey: .expiresAt)
     }
 }
 
@@ -296,6 +360,22 @@ struct PaymentExecution: Codable, Hashable, Identifiable {
 }
 
 private extension KeyedDecodingContainer {
+    /// A status code the client does not know must degrade to "no status", never
+    /// to a thrown error: one unrecognised value would otherwise fail the whole
+    /// pay result and take the settle flow down with it, which is exactly how
+    /// the review token killed this screen. Numeric strings are accepted because
+    /// the pair history has carried the code both ways.
+    func decodeCashPaymentRequestStatusIfPresent(forKey key: Key) -> CashPaymentRequestStatus? {
+        if let value = try? decodeIfPresent(Int.self, forKey: key) {
+            return CashPaymentRequestStatus(rawValue: value)
+        }
+        if let value = try? decodeIfPresent(String.self, forKey: key),
+           let numeric = Int(value.trimmingCharacters(in: .whitespacesAndNewlines)) {
+            return CashPaymentRequestStatus(rawValue: numeric)
+        }
+        return nil
+    }
+
     func decodeFlexibleStringIfPresent(forKey key: Key) throws -> String? {
         if let value = try? decodeIfPresent(String.self, forKey: key) {
             let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)

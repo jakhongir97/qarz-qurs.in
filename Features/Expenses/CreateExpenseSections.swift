@@ -80,6 +80,10 @@ struct CreateExpenseParticipantsSection: View {
     let selectedMemberIds: Set<Int>
     let isLoadingMembers: Bool
     let membersLoadError: String?
+    /// The typed failure `membersLoadError` was resolved from, when the caller has
+    /// it. Contract §1 keys the recovery affordance off the HTTP status, so this
+    /// is what drops Retry on a 403 and turns a 429 into the server's own wait.
+    var membersLoadErrorPayload: APIErrorPayload? = nil
     let memberNamesById: [Int: String]
     var perPersonShareText: String? = nil
     /// Set only for an equal split that doesn't divide cleanly — names the
@@ -183,7 +187,11 @@ struct CreateExpenseParticipantsSection: View {
             }
 
             if let membersLoadError {
-                AppErrorBanner(message: membersLoadError, onRetry: onRetryLoadMembers)
+                AppErrorBanner(
+                    message: membersLoadError,
+                    onRetry: onRetryLoadMembers,
+                    serverError: membersLoadErrorPayload
+                )
             }
         }
         .padding(AppSpacing.xLarge)
@@ -324,23 +332,38 @@ private struct CreateExpenseCustomShareRow: View {
             .keyboardType(.decimalPad)
             // The person's name is the only thing naming this field on screen.
             .accessibilityLabel(displayName)
-            // Shares are read against a grouped running total right below them,
-            // so they group as they are typed too. First drop any fraction the
-            // currency can't hold (UZS is zero-decimal), then cap the entry at
-            // the whole bill; the money parser strips the spaces again on submit.
+            // Shares are read against a grouped running total right below them
+            // and are submitted as their own `amount` strings, so they take the
+            // one shared pass: currency fraction rule (UZS is zero-decimal),
+            // domain ceiling, then a cap at the whole bill. The money parser
+            // strips the grouping spaces again on submit.
             .onChange(of: amountText) { newValue in
-                var next = MoneyInput.sanitize(newValue, currencyCode: currencyCode)
-                if let maxShareMinor {
-                    next = MoneyInput.clamp(next, maxMinor: maxShareMinor)
+                let normalized = MoneyInput.normalizedForDisplay(
+                    newValue,
+                    currencyCode: currencyCode,
+                    capMinor: maxShareMinor
+                )
+                if normalized != newValue {
+                    amountText = normalized
                 }
-                let grouped = PayFlowAmountFormatting.grouped(next)
-                if grouped != newValue {
-                    amountText = grouped
+            }
+            // A share typed under USD keeps its cents when the picker moves to
+            // UZS unless the new code is fed back through the same pass.
+            .onChange(of: currencyCode) { newCode in
+                let normalized = MoneyInput.normalizedForDisplay(
+                    amountText,
+                    currencyCode: newCode,
+                    capMinor: maxShareMinor
+                )
+                if normalized != amountText {
+                    amountText = normalized
                 }
             }
             .onAppear {
-                amountText = PayFlowAmountFormatting.grouped(
-                    MoneyInput.sanitize(amountText, currencyCode: currencyCode)
+                amountText = MoneyInput.normalizedForDisplay(
+                    amountText,
+                    currencyCode: currencyCode,
+                    capMinor: maxShareMinor
                 )
             }
     }

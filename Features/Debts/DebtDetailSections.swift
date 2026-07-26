@@ -4,11 +4,18 @@ struct DebtDetailContent: View {
     let snapshot: DebtDetailSnapshot
     let isLoading: Bool
     let onNextStep: (DebtDetailAction) -> Void
-    let onCancel: () -> Void
+    let onDeleteDraft: () -> Void
 
     var body: some View {
         VStack(spacing: AppSpacing.xxLarge) {
             DebtDetailSummaryCard(snapshot: snapshot)
+
+            // How overdue this is sits directly under the headline figure: the
+            // due date alone in the facts card leaves the reader doing the
+            // arithmetic the server already did.
+            if let overdue = snapshot.overdue {
+                ObligationOverdueBanner(presentation: overdue)
+            }
 
             DebtDetailFactsSection(snapshot: snapshot)
 
@@ -37,9 +44,12 @@ struct DebtDetailContent: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            if snapshot.canCancel {
-                Button(role: .destructive, action: onCancel) {
-                    Text("debt_cancel".localized)
+            // Not "Cancel debt": the API has no cancel or void of an active
+            // debt, only a delete of an un-finalized draft you created. The
+            // control now names what it actually does.
+            if snapshot.canDeleteDraft {
+                Button(role: .destructive, action: onDeleteDraft) {
+                    Text("debt_delete_draft".localized)
                         .font(.headline.weight(.semibold))
                         .frame(maxWidth: .infinity)
                         .frame(minHeight: AppIconSize.control)
@@ -292,6 +302,17 @@ private struct DebtDetailFactsSection: View {
                 .padding(.horizontal, AppSpacing.xSmall)
 
             VStack(spacing: 0) {
+                // Direction leads: "who owes whom" is what the reader came for,
+                // and it is a different question from how the debt settles.
+                if let directionText = snapshot.directionText {
+                    DebtFactRow(
+                        title: "debt_direction_prompt".localized,
+                        value: directionText,
+                        caption: snapshot.directionExplanation
+                    )
+                    Divider()
+                }
+
                 DebtFactRow(
                     title: "label_mode".localized,
                     value: snapshot.modeText,

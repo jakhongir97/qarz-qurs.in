@@ -278,6 +278,200 @@ struct ActivityExportShareItem: Identifiable {
     let fileURL: URL
 }
 
+/// How complete the pending-cash inbox can honestly claim to be.
+///
+/// Dev @93c693a exposes no listing for cash payment requests — `routes/api.php`
+/// carries only the three POST verbs on `/cash-payment-requests/{id}`, and
+/// `/me/balances` returns obligations, never requests. The one place a request
+/// can be read back is the pair timeline (`data[].type == "cash_payment_request"`),
+/// which would cost one call per pair and would still be blind to every
+/// group-scope handover, because no group history endpoint exists at all. An
+/// inbox that quietly omits handovers is worse than one that admits its limits
+/// for an action whose whole purpose is swearing that money changed hands, so
+/// the app lists only what it saw itself and says so.
+///
+/// Flip `current` to `.serverListed` the day a listing endpoint ships; nothing
+/// else about the inbox has to change.
+enum ActivityCashRequestInboxAvailability {
+    /// Only requests this device opened: `POST /pay` echoes back the ones it just
+    /// created (`data.cash_payment_requests`), and that is the whole source.
+    case localOnly
+    /// A listing endpoint backs the inbox, so the card speaks for the account.
+    case serverListed
+
+    static let current: ActivityCashRequestInboxAvailability = .localOnly
+
+    /// The caveat a card with rows in it carries. Not an error and not a retry:
+    /// nothing the reader can do makes the missing endpoint appear, but they can
+    /// still act on the handover from the chat it belongs to.
+    var limitationNotice: String? {
+        switch self {
+        case .localOnly:
+            return "cash_request_inbox_session_only".localized
+        case .serverListed:
+            return nil
+        }
+    }
+
+    /// What stands in for the card when there is nothing to list.
+    ///
+    /// The empty inbox is the normal case, not a failure and not a verdict: the
+    /// receiver's device is never told a handover exists (only the payer's `POST
+    /// /pay` response carries one), and even the payer's copy is session-scoped.
+    /// So this must not say "nothing is pending" — that is a claim the app cannot
+    /// support and, said to someone waiting on cash, is a lie with money behind
+    /// it. It says what the list can show and where everything else lives.
+    var emptyStateNotice: String? {
+        switch self {
+        case .localOnly:
+            return "cash_request_inbox_empty_session_only".localized
+        case .serverListed:
+            return nil
+        }
+    }
+}
+
+/// The one place a pending cash payment request lives for the whole app.
+///
+/// `AppState` owns the adopted set: the tab badge counts the part of it awaiting
+/// *this* user's confirmation, and the Activity inbox lists it. Two independent
+/// caches drift the instant either one acts — a confirmed handover would leave
+/// the card and keep its badge, which for an action whose entire purpose is
+/// swearing that money changed hands is not a cosmetic defect. So every mutation
+/// the inbox makes is written through this seam, and the inbox never holds a
+/// request the store was not told about.
+@MainActor
+protocol CashPaymentRequestInboxStore: AnyObject {
+    /// Insert-or-replace by id. Replacement is how a terminal status reaches the
+    /// badge: the confirmed/cancelled/disputed row stays adopted, stops being
+    /// `.pending`, and so drops out of the count without needing a delete API.
+    func adoptCashPaymentRequests(_ requests: [CashPaymentRequest])
+}
+
+/// Declared here rather than in `AppState` so the store stays one type: AppState
+/// already exposes exactly this method for the badge.
+extension AppState: CashPaymentRequestInboxStore {}
+
+/// The activity CSV is assembled on the device. There is no export endpoint:
+/// dev @93c693a routes nothing under `/activity`, so `GET /activity/export.csv`
+/// could only ever answer 404. Every column below already arrives with
+/// `/me/balances`, so the file is written from the pages the tab has loaded
+/// instead of being asked for a second time.
+enum ActivityCSVExportSupport {
+    /// Excel reads a BOM-less UTF-8 CSV as the legacy system codepage on both
+    /// Windows and macOS, which turns Cyrillic counterparty names into mojibake.
+    /// Three bytes, ignored by every other reader.
+    private static let byteOrderMark = "\u{FEFF}"
+
+    /// RFC 4180 specifies CRLF, and a lone LF is the one line ending Excel for
+    /// Windows still folds into a single row.
+    private static let lineSeparator = "\r\n"
+
+    static func makeCSV(
+        obligations: [Obligation],
+        itemByObligationID: [Int: MeBalanceItem]
+    ) -> String {
+        var rows: [String] = [row(headerFields)]
+
+        for obligation in obligations {
+            let item = itemByObligationID[obligation.id]
+            let presentation = ActivityItemPresentationSupport.make(
+                obligation: obligation,
+                item: item
+            )
+            let currencyCode = item?.displayCurrencyCode
+                ?? MoneyCodec.normalizedCurrencyCode(obligation.currencyCode)
+                ?? "UZS"
+
+            rows.append(
+                row([
+                    "\(obligation.id)",
+                    obligation.createdAt,
+                    obligation.sourceType.title,
+                    obligation.status.title,
+                    directionText(for: item),
+                    item?.counterpartyFullName ?? "",
+                    item?.scopeTitle ?? "",
+                    presentation.title,
+                    // The wire already speaks major units with two decimals
+                    // ("50000.00"); a spreadsheet column has to match it, not
+                    // the screen's grouped-and-symbolled display form.
+                    item?.totalAmount.map(MoneyCodec.decimalString(fromMinorUnits:))
+                        ?? obligation.amount,
+                    item?.paidAmount.map(MoneyCodec.decimalString(fromMinorUnits:)) ?? "",
+                    item?.remainingAmount.map(MoneyCodec.decimalString(fromMinorUnits:)) ?? "",
+                    currencyCode
+                ])
+            )
+        }
+
+        return byteOrderMark + rows.joined(separator: lineSeparator) + lineSeparator
+    }
+
+    static func fileName(at date: Date) -> String {
+        "activity-export-\(fileTimestampFormatter.string(from: date)).csv"
+    }
+
+    private static var headerFields: [String] {
+        [
+            "activity_export_column_id".localized,
+            "activity_export_column_date".localized,
+            "activity_export_column_type".localized,
+            "activity_export_column_status".localized,
+            "activity_export_column_direction".localized,
+            "activity_export_column_counterparty".localized,
+            "activity_export_column_scope".localized,
+            "activity_export_column_title".localized,
+            "activity_export_column_amount".localized,
+            "activity_export_column_paid".localized,
+            "activity_export_column_remaining".localized,
+            "activity_export_column_currency".localized
+        ]
+    }
+
+    /// A blank direction would read as "neither", so an item the balance feed
+    /// did not classify keeps an em-dash the way the summary chips do.
+    private static func directionText(for item: MeBalanceItem?) -> String {
+        switch item?.balanceType {
+        case .pay:
+            return "activity_export_direction_pay".localized
+        case .receive:
+            return "activity_export_direction_receive".localized
+        case nil:
+            return "—"
+        }
+    }
+
+    private static func row(_ fields: [String]) -> String {
+        fields.map(escaped).joined(separator: ",")
+    }
+
+    /// Two separate hazards in one place. RFC 4180 quoting keeps a comma or a
+    /// newline inside a counterparty name from splitting the row; the leading
+    /// apostrophe keeps a cell that begins `=`, `+`, `-`, `@` or a control
+    /// character from being executed as a formula by Excel and Numbers. Both
+    /// matter here because every name in this file was typed by someone else.
+    static func escaped(_ field: String) -> String {
+        var value = field
+        if let first = value.first,
+           "=+-@\t\r".contains(first) {
+            value = "'" + value
+        }
+
+        guard value.contains(where: { ",\"\n\r".contains($0) }) else {
+            return value
+        }
+        return "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+    }
+
+    private static let fileTimestampFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        return formatter
+    }()
+}
+
 enum ActivityQuickPaySupport {
     static func makeRequest(
         obligation: Obligation,
@@ -340,8 +534,9 @@ enum ActivityQuickPaySupport {
         if let minor = MoneyCodec.minorUnits(fromMajorString: obligation.amount) {
             return minor
         }
+        // nil past the domain ceiling — see HomeView.amountMinorUnits.
         let doubleValue = Double(obligation.amount) ?? 0
-        return MoneyCodec.minorUnits(fromMajorDecimal: Decimal(doubleValue))
+        return MoneyCodec.minorUnits(fromMajorDecimal: Decimal(doubleValue)) ?? 0
     }
 
     private static func absoluteMinorUnits(from obligation: Obligation) -> Int {

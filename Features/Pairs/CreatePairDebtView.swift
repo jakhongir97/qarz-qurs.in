@@ -2,7 +2,9 @@ import SwiftUI
 
 struct CreatePairDebtView: View {
     @ObservedObject var viewModel: DebtsViewModel
-    /// Name of the pair partner — the lender who must accept this debt.
+    /// Name of the pair partner. Whether they are the one who must accept
+    /// depends on the direction: under `i_owe_them` the creator is the debtor
+    /// and signs their own document.
     var counterpartyName: String? = nil
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
@@ -26,10 +28,16 @@ struct CreatePairDebtView: View {
 
     private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
 
-    // The two-sided contract — the partner must accept before the debt is
-    // real — is stated in words before submit, not discovered later in chat.
+    // The two-sided contract is stated in words before submit, not discovered
+    // later in chat — and it names the right signer. The debtor is the party who
+    // accepts, so under `i_owe_them` that is the creator, not the partner. The
+    // old copy always promised the partner would accept and left the creator
+    // waiting for an approval that was in fact sitting in their own inbox.
     private var acceptanceFootnote: String {
-        let name = counterpartyName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard draft.direction == .theyOweMe else {
+            return "debt_must_accept_self".localized
+        }
+        let name = trimmedCounterpartyName
         if !name.isEmpty {
             return String(format: "debt_must_accept_named".localized, name)
         }
@@ -40,20 +48,17 @@ struct CreatePairDebtView: View {
         counterpartyName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     }
 
-    // Truthful, mode-aware statement of who ends up owing. The backend fixes the
-    // creator as the debt's creditor and the partner as its participant, so the
-    // mode alone flips the obligation: COLLECT_ONLY => the partner owes the
-    // creator; REPAY_EXACT => the creator owes the partner. The label mirrors
-    // exactly what is persisted.
+    // Who ends up owing, read from the direction the request actually carries —
+    // never from the settlement mode, which answers a different question.
     private var directionText: String {
         let name = trimmedCounterpartyName
-        switch draft.mode {
-        case .collectOnly:
+        switch draft.direction {
+        case .theyOweMe:
             if !name.isEmpty {
                 return String(format: "debt_direction_lend".localized, name)
             }
             return "pair_debt_direction_lend".localized
-        case .repayExact:
+        case .iOweThem:
             if !name.isEmpty {
                 return String(format: "debt_direction_borrow".localized, name)
             }
@@ -62,7 +67,7 @@ struct CreatePairDebtView: View {
     }
 
     private var directionSymbol: String {
-        CreateDebtDirectionCopy.symbol(for: draft.mode)
+        CreateDebtDirectionCopy.symbol(for: draft.direction)
     }
 
     private var isFormValid: Bool {
@@ -103,25 +108,33 @@ struct CreatePairDebtView: View {
 
                             // The direction ("they owe me" vs "I owe them") is
                             // the debt's most consequential fact, so it is an
-                            // up-front, always-visible choice — not buried in
-                            // More Options where the old static label also lied
-                            // (it always claimed "you will owe your partner",
-                            // even though COLLECT_ONLY means the partner owes).
+                            // up-front, always-visible choice. It writes only
+                            // `direction`: it used to double as the settlement
+                            // mode switch, so choosing "They owe me" quietly
+                            // changed how the debt would be repaid.
                             CreateDebtDirectionPicker(
-                                selection: $draft.mode,
+                                selection: $draft.direction,
                                 palette: palette
                             )
 
                             // The single most important fact of a debt — who will owe
-                            // whom — stated in words, now following the chosen direction.
+                            // whom — stated in words, following the chosen direction.
                             Label(directionText, systemImage: directionSymbol)
                                 .font(.footnote.weight(.medium))
                                 .foregroundStyle(palette.textSecondary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .animation(AppMotion.standard, value: draft.mode)
+                                .animation(AppMotion.standard, value: draft.direction)
 
                             DisclosureGroup(isExpanded: $showsOptions) {
                                 VStack(spacing: AppSpacing.large) {
+                                    // The settlement rule is its own secondary
+                                    // decision, independent of who owes whom.
+                                    CreateDebtModePicker(
+                                        title: "label_mode".localized,
+                                        selection: $draft.mode,
+                                        palette: palette
+                                    )
+
                                     VStack(alignment: .leading, spacing: AppSpacing.small) {
                                         Text("label_currency".localized)
                                             .font(.subheadline.weight(.semibold))
@@ -310,6 +323,7 @@ struct CreatePairDebtView: View {
         let created = await viewModel.createPairDebt(
             title: submission.title,
             amount: submission.amount,
+            direction: submission.direction,
             mode: submission.mode,
             currencyCode: submission.currencyCode,
             period: submission.period,

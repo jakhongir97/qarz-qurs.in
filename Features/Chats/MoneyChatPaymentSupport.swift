@@ -6,9 +6,15 @@ enum MoneyChatPaymentSupport {
         return MoneyCodec.minorUnits(fromMajorString: amount)
     }
 
+    /// A chat bubble states what the expense IS, not how much of it has been
+    /// settled. `total_paid` is now summed from the obligation payment ledger, so
+    /// preferring it turned a 500 000 dinner with 100 000 reimbursed into a
+    /// 100 000 expense — and halved every "You owe" line derived from it.
+    /// `planned_amount` is the expense; `total_paid` survives only as a floor for
+    /// a row that somehow carries no planned amount at all.
     static func expenseDisplayAmount(_ expense: Expense) -> Int {
-        if expense.totalPaid > 0 { return expense.totalPaid }
         if expense.plannedAmount > 0 { return expense.plannedAmount }
+        if expense.totalPaid > 0 { return expense.totalPaid }
         return 0
     }
 
@@ -135,7 +141,7 @@ enum MoneyChatPaymentSupport {
         allowNonParticipantFallback: Bool
     ) -> Int? {
         guard totalAmount > 0 else { return nil }
-        if debt.borrowerId == userId { return totalAmount }
+        if debt.isCreditor(userId) { return totalAmount }
         if let participants = debt.participants {
             if let match = participants.first(where: { $0.userId == userId }),
                let planned = parseAmount(match.plannedAmount) {
@@ -156,7 +162,14 @@ enum MoneyChatPaymentSupport {
             return netAmount(from: obligations, userId: userId)
         }
         guard displayAmount > 0, let shareAmount else { return nil }
-        return expense.creatorId == userId ? displayAmount - shareAmount : -shareAmount
+        // Obligations are only created once each participant accepts, so this
+        // branch is what renders through the entire DRAFT -> APPROVAL_PENDING
+        // window. `paid_by_user_id` is the person who actually fronted the cash
+        // and is owed it back; `creator_id` is merely whoever typed the expense
+        // in, and the two are routinely different. Fall back to the creator so
+        // rows that predate paid_by_user_id keep their previous reading.
+        let payerId = expense.paidByUserId ?? expense.creatorId
+        return payerId == userId ? displayAmount - shareAmount : -shareAmount
     }
 
     static func debtNetAmount(

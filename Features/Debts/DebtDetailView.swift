@@ -40,7 +40,7 @@ struct DebtDetailView: View {
                         snapshot: snapshot,
                         isLoading: viewModel.isLoading,
                         onNextStep: handleNextStep,
-                        onCancel: { showDeleteConfirmation = true }
+                        onDeleteDraft: { showDeleteConfirmation = true }
                     )
                 }
                 // A read/detail screen should only bounce when it actually
@@ -90,19 +90,24 @@ struct DebtDetailView: View {
             }
         }
         .confirmationDialog(
-            "debt_cancel".localized,
+            "debt_delete_draft_confirmation".localized,
             isPresented: $showDeleteConfirmation,
             titleVisibility: .visible
         ) {
-            Button("debt_cancel".localized, role: .destructive) {
+            Button("debt_delete_draft".localized, role: .destructive) {
                 Task { await deleteDraftDebt() }
             }
-            // "Cancel debt" beside "Cancel" makes the user parse which cancel
+            // "Cancel debt" beside "Cancel" made the user parse which cancel
             // means abort; the safe option names what it keeps instead.
-            Button("debt_keep".localized, role: .cancel) {}
+            Button("debt_keep_as_draft".localized, role: .cancel) {}
+        } message: {
+            // The screen used to promise a cancellation the API does not have.
+            // Say plainly that this is the draft going away and that a
+            // finalized debt has no undo — only repayment.
+            Text("debt_delete_draft_message".localized)
         }
         // Rejecting is irreversible for this participant, so it gets at least
-        // the friction the far milder draft cancellation already has.
+        // the friction the far milder draft deletion already has.
         .confirmationDialog(
             "debt_reject_confirm_title".localized,
             isPresented: $showRejectConfirmation,
@@ -176,6 +181,10 @@ struct DebtDetailView: View {
 
     private func deleteDraftDebt() async {
         guard let debt = viewModel.selectedDebt else { return }
+        // The dialog can still be on screen when a refresh finalizes the debt
+        // underneath it; re-check against the current snapshot so a confirmed
+        // tap cannot fire a call the backend will reject with `debt.not_draft`.
+        guard snapshot?.canDeleteDraft == true else { return }
         if await viewModel.deleteDraftDebt(debtId: debt.id) {
             AppHaptics.success()
             dismiss()

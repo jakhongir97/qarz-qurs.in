@@ -204,31 +204,17 @@ enum PayFlowTargetSupport {
 }
 
 enum PayFlowAmountFormatting {
-    /// Live thousands grouping while typing, using the same space separator
-    /// MoneyCodec renders. The parser strips spaces, so grouped text
-    /// round-trips losslessly through `minorUnits(fromMajorString:)`.
+    /// Live thousands grouping while typing. One implementation only:
+    /// `MoneyInput.grouped` in Core/Extensions.swift, which every other money field
+    /// already runs through `MoneyInput.normalizedForDisplay`.
+    ///
+    /// This used to be a byte-for-byte copy that had drifted in one place — it
+    /// dropped a leading minus, so "-1 000" silently became a positive 1 000 in the
+    /// create-debt fields while the parser (`^-?\d+…`) still accepted the sign
+    /// everywhere else. The forwarder stays only because the remaining call sites
+    /// live in files this change does not own.
     static func grouped(_ raw: String) -> String {
-        let text = raw.replacingOccurrences(of: " ", with: "")
-        guard !text.isEmpty else { return "" }
-
-        var integerPart = text
-        var decimalTail = ""
-        if let separatorIndex = text.lastIndex(where: { $0 == "." || $0 == "," }) {
-            integerPart = String(text[text.startIndex..<separatorIndex])
-            decimalTail = String(text[separatorIndex...])
-        }
-
-        let digits = integerPart.filter(\.isNumber)
-        guard !digits.isEmpty else { return text }
-
-        var groupedReversed: [Character] = []
-        for (offset, character) in digits.reversed().enumerated() {
-            if offset != 0, offset.isMultiple(of: 3) {
-                groupedReversed.append(" ")
-            }
-            groupedReversed.append(character)
-        }
-        return String(groupedReversed.reversed()) + decimalTail
+        MoneyInput.grouped(raw)
     }
 }
 
@@ -243,25 +229,39 @@ enum PayFlowAmountSupport {
         amountText: String,
         target: PayTarget?
     ) -> PayFlowAmountResolution {
-        let parsedAmount = MoneyCodec.minorUnits(fromMajorString: amountText)
+        // Parsed, not `minorUnits(fromMajorString:)`: that helper folds "past the
+        // domain ceiling" into the same `nil` as "still mid-keystroke". In .all
+        // mode `nil` *means* "pay everything outstanding", so an over-ceiling
+        // entry the server would answer with 422 amount.exceeds_max was silently
+        // executed as the largest possible payment instead of being refused.
+        let parsedAmount = MoneyCodec.parse(majorString: amountText)
 
         if mode == .target {
             guard target != nil else {
                 return .invalid(messageKey: "error_select_target")
             }
-            guard let parsedAmount, parsedAmount > 0 else {
+            switch parsedAmount {
+            case .value(let minor) where minor > 0:
+                return .value(minor)
+            case .exceedsCeiling:
+                return .invalid(messageKey: "error_amount_exceeds_max")
+            case .value, .unparseable:
                 return .invalid(messageKey: "enter_valid_amount")
             }
-            return .value(parsedAmount)
         }
 
-        if let parsedAmount {
-            guard parsedAmount > 0 else {
+        switch parsedAmount {
+        case .value(let minor):
+            guard minor > 0 else {
                 return .invalid(messageKey: "error_enter_amount")
             }
-            return .value(parsedAmount)
+            return .value(minor)
+        case .exceedsCeiling:
+            return .invalid(messageKey: "error_amount_exceeds_max")
+        case .unparseable:
+            // An empty (or still partial) field is how "pay all outstanding" is
+            // expressed — unchanged.
+            return .value(nil)
         }
-
-        return .value(nil)
     }
 }

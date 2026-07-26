@@ -147,8 +147,11 @@ struct UnifiedPayExecuteRequest: Encodable {
     let sourceCurrencyCode: String?
     let paymentChannel: PaymentChannel
     let idempotencyKey: String
-    let reviewToken: String
 
+    // Exactly the keys POST /pay validates — scope, method, mode, amount, the two
+    // currency codes, target and the uuid idempotency key. There is no
+    // review-token concept on the server, so sending one only ever added a key
+    // the validator drops.
     enum CodingKeys: String, CodingKey {
         case scopeType = "scope_type"
         case scopeId = "scope_id"
@@ -157,7 +160,6 @@ struct UnifiedPayExecuteRequest: Encodable {
         case sourceCurrencyCode = "source_currency_code"
         case paymentMethod = "payment_method"
         case idempotencyKey = "idempotency_key"
-        case reviewToken = "review_token"
     }
 
     init(
@@ -169,8 +171,7 @@ struct UnifiedPayExecuteRequest: Encodable {
         payCurrencyCode: String?,
         sourceCurrencyCode: String?,
         paymentChannel: PaymentChannel,
-        idempotencyKey: String,
-        reviewToken: String
+        idempotencyKey: String
     ) {
         self.scopeType = scopeType
         self.scopeId = scopeId
@@ -181,7 +182,6 @@ struct UnifiedPayExecuteRequest: Encodable {
         self.sourceCurrencyCode = sourceCurrencyCode
         self.paymentChannel = paymentChannel
         self.idempotencyKey = idempotencyKey
-        self.reviewToken = reviewToken
     }
 
     func encode(to encoder: Encoder) throws {
@@ -198,6 +198,5 @@ struct UnifiedPayExecuteRequest: Encodable {
             try container.encode(PaymentMethod.cash, forKey: .paymentMethod)
         }
         try container.encode(idempotencyKey, forKey: .idempotencyKey)
-        try container.encode(reviewToken, forKey: .reviewToken)
     }
 }

@@ -617,10 +617,23 @@ struct AppEmptyState: View {
 /// carries the error identity — a neutral card stacked under neutral rows scans
 /// as one more row. The message still reads in primary ink per the
 /// color-for-danger rule; the soft wash and tinted edge do the signalling.
+/// The recovery affordance is not a free choice per screen: pass `serverError` and
+/// the banner obeys the backend contract's status policy for it.
 struct AppErrorBanner: View {
     let message: String
     var onRetry: (() -> Void)? = nil
+    /// The typed failure behind the sentence, when the caller has it. Contract §1
+    /// makes the recovery affordance a function of the HTTP status, not of the
+    /// screen: a 403 must show NO Retry (the answer will not change however many
+    /// times it is asked), a 404 sends the caller to a refresh instead, and a 429
+    /// counts the server's own window down. Callers holding only a sentence leave
+    /// this nil and keep the plain Retry they have always had.
+    var serverError: APIErrorPayload? = nil
     @Environment(\.colorScheme) private var colorScheme
+
+    private var recovery: APIErrorRecovery {
+        serverError?.recovery ?? .retry
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.small) {
@@ -638,13 +651,29 @@ struct AppErrorBanner: View {
             }
 
             if let onRetry {
-                Button("retry".localized, action: onRetry)
-                    .font(.footnote.weight(.bold))
-                    .foregroundStyle(AppColors.onPrimary)
-                    .padding(.horizontal, AppSpacing.medium)
-                    .frame(minHeight: 44)
-                    .background(AppColors.primary, in: Capsule())
-                    .contentShape(Capsule())
+                if let retryAvailableAt = serverError?.retryAvailableAt {
+                    // The wait is the server's, not ours: it ticks down from
+                    // `retry_after` and hands the button back at zero. Tapping
+                    // through the window would only earn another 429.
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        let remaining = Self.secondsRemaining(until: retryAvailableAt, at: context.date)
+                        if remaining > 0 {
+                            Text(String(format: "error_retry_in_seconds".localized, remaining))
+                                .font(.footnote.weight(.bold))
+                                .foregroundStyle(AppColors.textSecondary)
+                                .monospacedDigit()
+                                // Matches the auth resend timer: seconds roll
+                                // downward rather than snapping.
+                                .contentTransition(.numericText(countsDown: true))
+                                .animation(AppMotion.standard, value: remaining)
+                                .frame(minHeight: 44)
+                        } else {
+                            retryButton(onRetry)
+                        }
+                    }
+                } else if recovery.allowsRetry {
+                    retryButton(onRetry)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -655,6 +684,45 @@ struct AppErrorBanner: View {
             fill: AppColors.errorSoft,
             border: AppColors.error.opacity(colorScheme == .dark ? 0.42 : 0.26)
         )
+    }
+
+    private func retryButton(_ action: @escaping () -> Void) -> some View {
+        Button("retry".localized, action: action)
+            .font(.footnote.weight(.bold))
+            .foregroundStyle(AppColors.onPrimary)
+            .padding(.horizontal, AppSpacing.medium)
+            .frame(minHeight: 44)
+            .background(AppColors.primary, in: Capsule())
+            .contentShape(Capsule())
+    }
+
+    private static func secondsRemaining(until deadline: Date, at date: Date) -> Int {
+        max(0, Int(deadline.timeIntervalSince(date).rounded(.up)))
+    }
+}
+
+extension AppErrorBanner {
+    /// Convenience for the common call site: the screen has the caught `Error` and
+    /// the sentence it already resolved from it, and wants the contract's recovery
+    /// grammar without unwrapping `APIError` itself.
+    init(message: String, error: Error?, onRetry: (() -> Void)? = nil) {
+        self.init(message: message, onRetry: onRetry, serverError: error.flatMap(APIErrorPayload.from))
+    }
+}
+
+extension APIErrorPayload {
+    /// The payload behind a caught error, or nil when the failure never reached a
+    /// server that could classify it — a transport drop, a decode failure or a
+    /// cancellation has no HTTP status, so it keeps the default `.retry` grammar.
+    ///
+    /// It lives beside the banner because the banner is what the answer is for: a
+    /// viewmodel that stores only `ErrorMessageResolver.readableMessage(for:)` has
+    /// already thrown away the one thing contract §1 keys the recovery affordance
+    /// off, and this is the single line that keeps it.
+    static func from(_ error: Error) -> APIErrorPayload? {
+        guard let apiError = error as? APIError,
+              case .serverError(let payload) = apiError else { return nil }
+        return payload
     }
 }
 

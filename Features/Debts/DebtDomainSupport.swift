@@ -7,7 +7,9 @@ struct DomainMessageError: Error {
 struct DebtGroupCreateInput {
     let title: String
     let amountMinor: Int
-    let borrowerId: Int
+    /// The user the participants owe. A group debt has no direction — the shape
+    /// only ever points one way — so this absolute id is the whole story.
+    let creditorId: Int
     let lenderIds: [Int]
     let mode: DebtMode
     let splitType: SplitType
@@ -20,6 +22,9 @@ struct DebtGroupCreateInput {
 struct DebtPairCreateInput {
     let title: String
     let amountMinor: Int
+    /// Sent to the server, which derives creditor/debtor from it. Without it the
+    /// server silently records THEY_OWE_ME and half the debts are backwards.
+    let direction: DebtDirection
     let mode: DebtMode
     let currencyCode: String
     let period: String?
@@ -30,7 +35,7 @@ enum DebtCreationSupport {
     static func validateGroupInput(
         title: String,
         amount: String,
-        borrowerId: Int,
+        creditorId: Int,
         lenderIds: [Int],
         mode: DebtMode,
         splitType: SplitType,
@@ -50,7 +55,7 @@ enum DebtCreationSupport {
             return .failure(DomainMessageError(message: "enter_valid_amount".localized))
         }
 
-        let uniqueLenderIds = Array(Set(lenderIds.filter { $0 != borrowerId })).sorted()
+        let uniqueLenderIds = Array(Set(lenderIds.filter { $0 != creditorId })).sorted()
         guard !uniqueLenderIds.isEmpty else {
             return .failure(DomainMessageError(message: "borrower_cannot_be_participant".localized))
         }
@@ -90,7 +95,7 @@ enum DebtCreationSupport {
                 DebtGroupCreateInput(
                     title: normalizedTitle,
                     amountMinor: sanitizedAmount,
-                    borrowerId: borrowerId,
+                    creditorId: creditorId,
                     lenderIds: uniqueLenderIds,
                     mode: mode,
                     splitType: splitType,
@@ -106,7 +111,7 @@ enum DebtCreationSupport {
             DebtGroupCreateInput(
                 title: normalizedTitle,
                 amountMinor: sanitizedAmount,
-                borrowerId: borrowerId,
+                creditorId: creditorId,
                 lenderIds: uniqueLenderIds,
                 mode: mode,
                 splitType: splitType,
@@ -121,6 +126,7 @@ enum DebtCreationSupport {
     static func validatePairInput(
         title: String,
         amount: String,
+        direction: DebtDirection,
         mode: DebtMode,
         currencyCode: String,
         period: String? = nil,
@@ -141,6 +147,7 @@ enum DebtCreationSupport {
             DebtPairCreateInput(
                 title: normalizedTitle,
                 amountMinor: sanitizedAmount,
+                direction: direction,
                 mode: mode,
                 currencyCode: MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS",
                 period: trimmedOptional(period),
@@ -156,7 +163,7 @@ enum DebtCreationSupport {
             return CreateDebtEqualRequest(
                 title: input.title,
                 note: trimmedOptional(note),
-                borrowerId: input.borrowerId,
+                creditorId: input.creditorId,
                 mode: input.mode.rawValue,
                 splitType: input.splitType.rawValue,
                 perMemberAmount: MoneyCodec.decimalString(fromMinorUnits: perMemberAmount),
@@ -181,7 +188,7 @@ enum DebtCreationSupport {
         return CreateDebtCustomRequest(
             title: input.title,
             note: trimmedOptional(note),
-            borrowerId: input.borrowerId,
+            creditorId: input.creditorId,
             mode: input.mode.rawValue,
             splitType: input.splitType.rawValue,
             currencyCode: input.currencyCode,
@@ -199,7 +206,8 @@ enum DebtCreationSupport {
             currencyCode: input.currencyCode,
             period: input.period,
             dueDate: input.dueDate,
-            mode: input.mode.rawValue
+            mode: input.mode.rawValue,
+            direction: input.direction
         )
     }
 
@@ -226,7 +234,7 @@ enum DebtCreationSupport {
 private struct CreateDebtEqualRequest: Encodable {
     let title: String
     let note: String?
-    let borrowerId: Int
+    let creditorId: Int
     let mode: Int
     let splitType: Int
     let perMemberAmount: String
@@ -238,7 +246,7 @@ private struct CreateDebtEqualRequest: Encodable {
     enum CodingKeys: String, CodingKey {
         case title, note, mode, period, participants
         case dueDate = "due_date"
-        case borrowerId = "borrower_id"
+        case creditorId = "creditor_id"
         case splitType = "split_type"
         case perMemberAmount = "per_member_amount"
         case currencyCode = "currency_code"
@@ -258,7 +266,7 @@ private struct DebtPlannedParticipant: Encodable {
 private struct CreateDebtCustomRequest: Encodable {
     let title: String
     let note: String?
-    let borrowerId: Int
+    let creditorId: Int
     let mode: Int
     let splitType: Int
     let currencyCode: String
@@ -269,7 +277,7 @@ private struct CreateDebtCustomRequest: Encodable {
     enum CodingKeys: String, CodingKey {
         case title, note, mode, period, participants
         case dueDate = "due_date"
-        case borrowerId = "borrower_id"
+        case creditorId = "creditor_id"
         case splitType = "split_type"
         case currencyCode = "currency_code"
     }
@@ -283,9 +291,12 @@ struct CreatePairDebtRequest: Codable {
     let period: String?
     let dueDate: String?
     let mode: Int
+    /// Always sent. The server defaults an omitted direction to THEY_OWE_ME, so
+    /// leaving it off records every "I owe them" debt the wrong way round.
+    let direction: DebtDirection
 
     enum CodingKeys: String, CodingKey {
-        case title, amount, note, period, mode
+        case title, amount, note, period, mode, direction
         case dueDate = "due_date"
         case currencyCode = "currency_code"
     }

@@ -239,6 +239,7 @@ struct ExpenseParticipant: Codable, Identifiable, Hashable {
         case lastName = "last_name"
         case name
         case shareAmount = "share_amount"
+        case plannedAmount = "planned_amount"
         case status
         case user
     }
@@ -292,7 +293,13 @@ struct ExpenseParticipant: Codable, Identifiable, Hashable {
             firstName: directFirstName ?? nestedFirstName,
             lastName: directLastName ?? nestedLastName
         )
+        // The live create validators and GET show both name this column
+        // `share_amount`, while the integration handoff documents `planned_amount`
+        // for the same number. Accept either so a rename on one side cannot
+        // silently drop the per-person column: a custom split is by definition not
+        // an even division, so losing it corrupts the split rather than degrading it.
         shareAmount = try container.decodeMinorUnitsIfPresent(forKey: .shareAmount)
+            ?? container.decodeMinorUnitsIfPresent(forKey: .plannedAmount)
         // Lenient: an unrecognized future status value degrades to nil rather than
         // failing the whole participant/expense decode.
         status = (try? container.decodeIfPresent(ExpenseParticipantStatus.self, forKey: .status)) ?? nil
@@ -434,6 +441,43 @@ enum BundleStatus: Int, Codable {
         case .draft: return "bundle_status_draft".localized
         case .finalized: return "status_finalized".localized
         case .settled: return "status_settled".localized
+        }
+    }
+}
+
+/// The two 409s the add-bundle-items endpoint raises. They are separate states
+/// with separate remedies — one asks the person to detach the expense from the
+/// other bundle, the other says the expense can never be bundled because
+/// bundling would replace its obligations and discard recorded payments — so
+/// they must not collapse into one "some expenses can't be attached" line.
+enum ExpenseBundleConflict {
+    case expenseAlreadyBundled
+    case expenseObligationsAlreadyPaid
+
+    /// Switches on the payload's machine `code`, per contract rule 2. This used to
+    /// substring-match the server's English sentence, which meant a reworded
+    /// message silently collapsed both states into the generic fallback.
+    init?(error: Error) {
+        guard let apiError = error as? APIError,
+              case .serverError(let payload) = apiError,
+              let code = payload.code else { return nil }
+
+        switch code {
+        case "expense_bundle.expense_obligations_already_paid":
+            self = .expenseObligationsAlreadyPaid
+        case "expense_bundle.expense_already_bundled":
+            self = .expenseAlreadyBundled
+        default:
+            return nil
+        }
+    }
+
+    var message: String {
+        switch self {
+        case .expenseAlreadyBundled:
+            return "bundle_add_items_already_bundled_error".localized
+        case .expenseObligationsAlreadyPaid:
+            return "bundle_add_items_payments_recorded_error".localized
         }
     }
 }

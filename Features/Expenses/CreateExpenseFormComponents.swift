@@ -64,25 +64,35 @@ struct CreateExpenseDraftField: View {
                     // and the "0" placeholder would otherwise become the label.
                     .accessibilityLabel(title)
                     // Six- and seven-digit soʻm sums are unreadable ungrouped,
-                    // and the total under this field is already grouped. Group
-                    // while typing, exactly as the pay and debt flows do; the
-                    // money parser strips spaces, so the value round-trips.
-                    // The .decimalPad still offers a separator on every locale,
-                    // so first drop any fraction the currency can't hold (UZS is
-                    // zero-decimal — "12.34" soʻm is unpayable) before grouping.
+                    // and the total under this field is already grouped. The one
+                    // shared pass does all of it — currency fraction rule (the
+                    // .decimalPad offers a separator on every locale, and "12.34"
+                    // soʻm is unpayable), domain ceiling, then grouping — so the
+                    // rule lives in exactly one place. The money parser strips
+                    // spaces, so the grouped value round-trips on submit.
                     .onChange(of: text) { newValue in
                         guard showCurrency else { return }
-                        let sanitized = MoneyInput.sanitize(newValue, currencyCode: currencyCode)
-                        let grouped = PayFlowAmountFormatting.grouped(sanitized)
-                        if grouped != newValue {
-                            text = grouped
+                        let normalized = MoneyInput.normalizedForDisplay(
+                            newValue,
+                            currencyCode: currencyCode
+                        )
+                        if normalized != newValue {
+                            text = normalized
+                        }
+                    }
+                    // Without this an amount typed under USD keeps its cents
+                    // after the picker moves to UZS, and the stale "12.34" is
+                    // what gets submitted (422 amount.sub_unit_not_allowed).
+                    .onChange(of: currencyCode) { newCode in
+                        guard showCurrency else { return }
+                        let normalized = MoneyInput.normalizedForDisplay(text, currencyCode: newCode)
+                        if normalized != text {
+                            text = normalized
                         }
                     }
                     .onAppear {
                         guard showCurrency else { return }
-                        text = PayFlowAmountFormatting.grouped(
-                            MoneyInput.sanitize(text, currencyCode: currencyCode)
-                        )
+                        text = MoneyInput.normalizedForDisplay(text, currencyCode: currencyCode)
                     }
             }
         }
@@ -103,21 +113,11 @@ struct CreateExpenseCurrencyPicker: View {
             // The control sits flat under its caption: a gray pill around a gray
             // segmented control inside a white card is three nested surfaces,
             // and the extra chrome only shrinks the segments' hit area.
-            if options.count <= 3 {
-                Picker("label_currency".localized, selection: $selection) {
-                    ForEach(options, id: \.self) { code in
-                        Text(code).tag(code)
-                    }
-                }
-                .pickerStyle(.segmented)
-            } else {
-                Picker("label_currency".localized, selection: $selection) {
-                    ForEach(options, id: \.self) { code in
-                        Text(code).tag(code)
-                    }
-                }
-                .pickerStyle(.menu)
-            }
+            CurrencyPickerControl(
+                selection: $selection,
+                options: options,
+                title: "label_currency".localized
+            )
         }
         // Switching the money currency is a deliberate choice; give it the
         // same light selection tick the split control gets.

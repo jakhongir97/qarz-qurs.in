@@ -18,7 +18,7 @@
 "set_name" = "Set your name";
 "name_visible_message" = "This is how your contacts will see you.";
 "full_name" = "Full name";
-"enter_full_name" = "Enter your full name";
+"enter_display_name" = "Enter your display name";
 "continue" = "Continue";
 "skip_for_now" = "Skip for now";
 "sync_contacts" = "Sync your contacts";
@@ -96,7 +96,6 @@
 // MARK: - Common
 "loading" = "Loading…";
 "selected" = "Selected";
-"activity_export_empty" = "The exported file is empty.";
 
 // MARK: - Expenses
 "no_expenses" = "No Expenses";
@@ -177,7 +176,6 @@
 "debt_review_terms_desc" = "Review the obligation terms before accepting this debt.";
 "debt_cancellation_reason_required" = "Select a cancellation reason.";
 "pay_recorded" = "Payment recorded";
-"pay_recorded_desc" = "The payment was accepted.";
 "pay_cash_confirmation_pending" = "Cash confirmation pending";
 "pay_cash_confirmation_desc" = "The receiver must confirm the cash handover before the balance is settled.";
 "pay_request_number" = "Request #%d";
@@ -610,7 +608,6 @@
 "keep_editing_action" = "Keep Editing";
 
 // MARK: - Debt cancellation
-"debt_cancel" = "Cancel debt";
 "debt_cancellation_reason" = "Cancellation reason";
 "debt_cancellation_note_optional" = "Note (optional)";
 "debt_cancellation_note_placeholder" = "Add details for audit trail";
@@ -620,6 +617,11 @@
 "debt_cancel_reason_owner_decision" = "Owner decision";
 "expense_delete_draft" = "Delete draft";
 "expense_delete_draft_confirmation" = "Delete this draft expense? This cannot be undone.";
+/* A finalized debt has no reversal endpoint (§10), so the destructive action
+   says what it really does — the same wording expenses already use. */
+"debt_delete_draft" = "Delete draft";
+"debt_delete_draft_confirmation" = "Delete this draft debt? This cannot be undone.";
+"debt_delete_draft_message" = "Only an un-finalized draft can be removed. Once a debt is finalized it cannot be cancelled or reversed — it can only be repaid.";
 "create_bundle" = "Create Bundle";
 "new_bundle_title" = "New Bundle";
 "create_bundle_subtitle" = "Group expenses together";
@@ -717,11 +719,8 @@
 "privacy_policy_link_hint" = "Opens the public privacy policy in your browser";
 "language_title" = "Language";
 "edit_name_title" = "Edit Name";
-"edit_name_subtitle" = "Only your first name is required. Both names appear on your profile and in every chat.";
 "label_first_name" = "First name";
-"placeholder_first_name" = "First name";
 "label_last_name" = "Last name";
-"placeholder_last_name" = "Last name";
 
 // MARK: - Contacts
 "contacts_sync_desc" = "Find people from your phonebook who are already on Qarz-Qurs.";
@@ -1198,8 +1197,6 @@
 "amount_range" = "%1$@ – %2$@";
 "names_plus_more" = "%1$@ +%2$d";
 "edit" = "Edit";
-"debt_mode_collect_only_desc" = "Lenders only track what they gave; no exact repayment is required.";
-"debt_mode_repay_exact_desc" = "You return exactly this amount, and every repayment is confirmed until it is settled.";
 "debt_keep" = "Keep debt";
 "debt_reject_confirm_title" = "Reject this debt?";
 "debt_reject_confirm_message" = "Rejecting cannot be undone. The debt stays on record as rejected.";
@@ -1256,7 +1253,10 @@
 "borrow_confirm_reject_title" = "Reject this request?";
 "borrow_confirm_reject_message" = "The request is closed and can’t be reopened.";
 "borrow_confirm_handover_title" = "Mark the cash as handed over?";
-"borrow_confirm_handover_message" = "Confirm this only after you have actually given the cash.";
+/* %d is PairBorrowHandoverClock.timeoutHours. The old copy stopped at "given the
+   cash" and hid the sweep to DISPUTED, i.e. the one fact worth knowing before
+   real money leaves the lender's hands. */
+"borrow_confirm_handover_message_timeout" = "Confirm this only after you have actually given the cash. The borrower then has %d hours to confirm they received it — if they don’t, the request becomes disputed and no debt is recorded.";
 "borrow_confirm_receipt_title" = "Confirm you received the cash?";
 "borrow_confirm_receipt_message" = "This closes the handover and records the money as received.";
 "borrow_confirm_dispute_title" = "Dispute this handover?";
@@ -1328,3 +1328,202 @@
 "text_scale_system_subtitle" = "Follows your device text size";
 "text_scale_large_subtitle" = "Bigger text throughout the app";
 "text_scale_extra_large_subtitle" = "Largest text, easiest to read";
+
+/* MARK: Backend contract sync (2026-07-26) */
+
+/* Cash handover outcomes — a 200 no longer implies the balance moved */
+"cash_status_expired" = "Expired";
+"pay_recorded_desc_confirmed" = "The receiver confirmed the cash handover, so this balance is settled.";
+"pay_cash_not_recorded" = "Not recorded";
+"pay_cash_not_recorded_desc" = "This cash request ended without confirmation, so no balance changed.";
+"pay_hero_eyebrow_mixed" = "MIXED";
+"pay_cash_mixed_title" = "Receivers disagree";
+"pay_cash_mixed_desc" = "Some of this payment was confirmed and some was not. Check each request below — only confirmed ones changed a balance.";
+"pay_cash_no_request_title" = "Nothing was created";
+"pay_cash_no_request_desc" = "The server accepted the request but opened no cash confirmation, so nothing was recorded. Please try again.";
+"pay_hero_eyebrow_not_recorded" = "Not recorded";
+"pay_cash_shortfall_notice" = "%@ could not be applied: the balance had already shrunk.";
+
+/* Bundle add-items conflicts */
+"bundle_add_items_already_bundled_error" = "One of the selected expenses is already in another bundle. Remove it from that bundle first.";
+"bundle_add_items_payments_recorded_error" = "One of the selected expenses already has payments recorded. Adding it to a bundle would discard them.";
+
+/* Client-side amount ceiling (Money::MAX_MAJOR) */
+"error_amount_exceeds_max" = "Amount is too large. Enter a smaller amount.";
+
+/* Debt creation — mode and direction are independent, so the copy no longer implies one from the other */
+"debt_must_accept_self" = "You must accept this debt before it becomes active.";
+"debt_mode_collect_only_note" = "The amount is only recorded — no exact repayment is required.";
+"debt_mode_repay_exact_note" = "The debtor returns exactly this amount, and every repayment is confirmed until it is settled.";
+"debt_group_direction_note" = "A group debt only runs one way: the people you select will owe you.";
+
+/* Error banner countdown (429 Retry-After) */
+"error_retry_in_seconds" = "Try again in %d s";
+
+/* MARK: Server error codes (ErrorMessageResolver) — auth & identity */
+"error_code_otp_invalid" = "That code is incorrect. Check it and try again.";
+"error_code_phone_invalid" = "Enter a valid phone number.";
+"error_code_phone_confirmation_required" = "Confirm your phone number before continuing.";
+"error_code_user_inactive" = "This account is not active. Contact support to restore access.";
+"error_code_identity_pinfl_conflict" = "This account is already linked to a different verified person. Contact support.";
+"error_code_identity_pinfl_already_linked" = "These passport details are already linked to another account.";
+"error_code_identity_pinfl_required" = "MyID did not return your passport details. Start verification again.";
+"error_code_identity_name_locked" = "Your verified legal name can’t be changed here.";
+"error_code_legal_acceptance_required" = "Accept the required terms to continue.";
+"error_code_legal_terms_outdated" = "The terms were updated. Load them again and accept the new version.";
+
+/* Server error codes — access and role (403) */
+"error_code_no_access" = "You no longer have access to this chat.";
+"error_code_not_participant" = "You are not a participant in this record.";
+"error_code_only_creator_allowed" = "Only the person who created this can do that.";
+"error_code_group_owner_only" = "Only the group owner can do this.";
+"error_code_lender_only" = "Only the lender can do this.";
+"error_code_borrower_only" = "Only the borrower can do this.";
+"error_code_payer_only" = "Only the payer can do this.";
+"error_code_receiver_only" = "Only the person receiving the cash can do this.";
+"error_code_reviewer_only" = "Only the person reviewing this proposal can decide it.";
+
+/* Server error codes — groups, contacts, invites, account deletion */
+"error_code_group_member_not_found" = "This person is not a member of the group.";
+"error_code_group_member_not_active" = "Only active members can leave the group.";
+"error_code_group_owner_cannot_leave" = "Hand the group over to someone else before you leave.";
+"error_code_group_already_archived" = "This group is already archived.";
+"error_code_group_leave_open_obligations" = "Settle every open amount in this group before you leave.";
+"error_code_group_leave_pending_approvals" = "Answer the group’s pending approvals before you leave.";
+"error_code_group_title_required" = "Enter a group name.";
+"error_code_group_user_not_found" = "No account was found for this person.";
+"error_code_group_member_already_exists" = "This person is already in the group.";
+"error_code_contact_already_registered" = "This person already has an account. Add them from your contacts.";
+"error_code_invite_invalid" = "This invite link is no longer valid.";
+"error_code_delete_pending_approvals" = "Answer your pending approvals before deleting your account.";
+
+/* Server error codes — record lifecycle (404 / 409) */
+"error_code_resource_gone" = "This item is no longer available. Refresh to see the latest.";
+"error_code_not_draft" = "This is no longer a draft, so it can’t be deleted.";
+"error_code_delete_has_obligations" = "Amounts have already been created from this, so it can’t be deleted.";
+"error_code_already_finalized" = "This was already confirmed. Refresh to see the current state.";
+"error_code_not_finalized" = "This has to be confirmed first.";
+"error_code_decision_closed" = "This answer can no longer be changed.";
+"error_code_obligations_locked_by_payments" = "Payments already exist here, so this can no longer be changed.";
+"error_code_expense_not_settled" = "Only fully settled expenses can be closed.";
+
+/* Server error codes — participants and shares (422) */
+"error_code_participants_required" = "Select at least one participant.";
+"error_code_participants_invalid" = "Some of the people you picked are not members here.";
+"error_code_participants_duplicate" = "The same person is listed twice.";
+"error_code_creditor_in_participants" = "The lender can’t also be one of the borrowers.";
+"error_code_custom_shares_incomplete" = "Enter a share for every participant.";
+"error_code_amount_exceeds_max" = "That amount is too large.";
+"error_code_amount_sub_unit_not_allowed" = "This currency doesn’t use fractions. Enter a whole amount.";
+
+/* Server error codes — expense bundles */
+"error_code_bundle_not_editable" = "This bundle can no longer be edited.";
+"error_code_bundle_expense_already_bundled" = "That expense already belongs to another bundle.";
+"error_code_bundle_expense_incomplete" = "Every expense in the bundle needs a payer and a share for each participant.";
+"error_code_bundle_empty" = "Add at least one expense to the bundle.";
+"error_code_bundle_expenses_not_found" = "Some of the selected expenses are no longer in this group.";
+"error_code_bundle_group_only" = "Bundles are only available for group expenses.";
+
+/* Server error codes — payments, currency and idempotency */
+"error_code_obligation_not_payable" = "This can no longer be paid. Refresh to see the current state.";
+"error_code_payment_exceeds_remaining" = "The amount is larger than what is left to pay.";
+"error_code_nothing_to_pay" = "There is nothing left to pay here.";
+"error_code_payment_currency_unsupported" = "This currency isn’t supported for payments.";
+"error_code_payment_multi_currency" = "The selected items use different currencies. Choose one currency to pay in.";
+"error_code_payment_amount_too_small" = "After conversion the amount is too small to pay. Enter a larger amount.";
+"error_code_payment_method_unsupported" = "Choose a supported payment method.";
+"error_code_payments_disabled" = "Payments are temporarily unavailable. Please try again later.";
+"error_code_duplicate_request" = "This request was already processed. Refresh to see the result.";
+"error_code_fx_rate_unavailable" = "The exchange rate is unavailable right now. Please try again later.";
+
+/* Server error codes — cash handover and borrow requests */
+"error_code_cash_payment_state" = "This cash payment was already handled. Refresh to see the current state.";
+"error_code_borrow_request_state" = "This request has moved on. Refresh to see its current state.";
+"error_code_borrow_cash_already_handed_over" = "The cash was already marked as handed over. The borrower has to confirm or dispute it.";
+"error_code_online_transfer_unavailable" = "Online transfer isn’t available yet. Hand the cash over instead.";
+"error_code_acceptance_document_outdated" = "The agreement text changed. Open it again and accept the new version.";
+
+/* Server error codes — obligation consolidation */
+"error_code_consolidation_disabled" = "Combining debts is turned off right now.";
+"error_code_consolidation_not_pending" = "This proposal has already been decided.";
+"error_code_consolidation_source_changed" = "The debts in this proposal changed. Create a new proposal.";
+"error_code_consolidation_pending_exists" = "One of these debts already has a proposal waiting for an answer.";
+"error_code_consolidation_pending_cash" = "One of these debts has a cash payment waiting for confirmation.";
+"error_code_consolidation_no_obligations" = "Select at least one open debt to combine.";
+"error_code_consolidation_repay_exact" = "Debts that must be repaid exactly can’t be combined — the reverse claim would be lost.";
+
+/* MyID terminal failures — retrying cannot clear these, so the copy sends the user elsewhere */
+"auth_myid_pinfl_conflict" = "This phone number already belongs to a different verified person. Use another number or contact support.";
+"auth_myid_pinfl_already_linked" = "This passport is already linked to another account. Sign in with that account or contact support.";
+"auth_myid_code_already_used" = "This MyID code has already been used. Start the verification again.";
+"auth_myid_blocked_title" = "We can’t verify this account";
+"auth_myid_blocked_subtitle" = "Trying again won’t change this. Use a different number or contact support.";
+"auth_myid_use_different_phone" = "Use a different number";
+"auth_reconfirm_phone_cta" = "Get a new SMS code";
+"auth_reconfirm_phone_reason" = "Each identity check needs a fresh SMS code. Request a new one to continue.";
+
+/* Profile — only the display name is editable once MyID has verified the legal name */
+"placeholder_display_name" = "Display name";
+"edit_display_name_subtitle" = "This is the name your contacts see. Your passport name stays as MyID verified it.";
+
+/* Activity — the pending cash inbox is per-session, not just per-device: the
+   list is rebuilt in memory, so a relaunch on THIS device also empties it. The
+   empty state must not claim "nothing is pending" — the receiver is never told
+   a handover exists, and that claim has real money behind it. Plus CSV export. */
+"cash_request_inbox_session_only" = "Handovers started on another device, or before you opened the app, aren’t listed here. Open your chat with that person to confirm or dispute those.";
+"cash_request_inbox_empty_session_only" = "A cash handover only appears here if it was started on this device while the app was open. To confirm or dispute any other one, open your chat with the person involved.";
+"activity_export_busy" = "The list is still loading. Try exporting again in a moment.";
+"activity_export_no_rows" = "There is nothing to export yet.";
+"activity_export_column_id" = "ID";
+"activity_export_column_date" = "Date";
+"activity_export_column_type" = "Type";
+"activity_export_column_status" = "Status";
+"activity_export_column_direction" = "Direction";
+"activity_export_column_counterparty" = "Counterparty";
+"activity_export_column_scope" = "Context";
+"activity_export_column_title" = "Title";
+"activity_export_column_amount" = "Amount";
+"activity_export_column_paid" = "Paid";
+"activity_export_column_remaining" = "Remaining";
+"activity_export_column_currency" = "Currency";
+"activity_export_direction_pay" = "You owe";
+"activity_export_direction_receive" = "Owed to you";
+
+/* Cash-handover clock — the backend sweeps an unconfirmed handover to DISPUTED
+   after config/borrow_requests.php → cash_handover_timeout_hours, and a swept
+   handover writes NO obligation. Both sides need the deadline in words.
+   deadline/window: %@ is the formatted deadline, %d the window in hours. */
+"borrow_handover_deadline" = "The borrower must confirm by %@. After that the request becomes disputed and no debt is recorded.";
+"borrow_handover_deadline_you" = "Confirm you received the cash by %@. After that the request becomes disputed and no debt is recorded.";
+"borrow_handover_window" = "The borrower has %d hours from the handover to confirm. If they don’t, the request becomes disputed and no debt is recorded.";
+"borrow_handover_window_you" = "You have %d hours from the handover to confirm you received the cash. If you don’t, the request becomes disputed and no debt is recorded.";
+"borrow_disputed_no_debt" = "The cash receipt was never confirmed, so no debt was recorded for this request. If the money did change hands, record it as a new debt.";
+
+/* Timeline status for obligation_consolidation history rows (wire codes 1–5) */
+"consolidation_status_pending" = "Waiting for an answer";
+"consolidation_status_accepted" = "Accepted";
+"consolidation_status_rejected" = "Rejected";
+"consolidation_status_cancelled" = "Cancelled";
+"consolidation_status_expired" = "Expired";
+
+/* Overdue buckets on debt + expense detail. This is money between friends, so
+   the bands state a fact and stop; only 90_plus is allowed to look alarming. */
+"overdue_bucket_current" = "Not overdue";
+"overdue_bucket_no_due_date" = "No due date agreed";
+"overdue_bucket_1_30" = "Overdue";
+"overdue_bucket_31_60" = "Over a month overdue";
+"overdue_bucket_61_90" = "Over two months overdue";
+"overdue_bucket_90_plus" = "Over three months overdue";
+/* No .stringsdict on this table, so the day count picks its own plural form:
+   English uses one/many, Russian all three, Uzbek only ever "one". Keep the %d. */
+"overdue_days_one" = "%d day past the due date";
+"overdue_days_few" = "%d days past the due date";
+"overdue_days_many" = "%d days past the due date";
+
+/* Currency picker sheet */
+"currency_picker_search_prompt" = "Search currency";
+"currency_picker_recent" = "Recent";
+"currency_picker_all" = "All currencies";
+"currency_picker_results" = "Results";
+"currency_picker_no_results" = "No currency matches that search.";
+"currency_picker_open_hint" = "Opens the currency list";

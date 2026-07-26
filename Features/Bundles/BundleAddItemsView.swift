@@ -348,6 +348,14 @@ struct BundleAddItemsView: View {
         case .settled, .closed, .approvalPending, .rejected:
             return .unavailableStatus
         }
+        // Correct under the CURRENT meaning of `total_paid`: it reports money that
+        // actually moved (the allocation ledger), not the planned total a finalize
+        // used to stamp on the expense. So this is the client-side mirror of the
+        // server's 409 `expense_bundle.expense_obligations_already_paid` — bundling
+        // replaces an expense's own obligations with net bundle obligations, which
+        // would discard any payment allocated against them. Under the OLD meaning
+        // every finalized expense reported a non-zero total and this branch quietly
+        // disqualified the whole list.
         if expense.totalPaid > 0 { return .hasPayments }
         return .eligible
     }

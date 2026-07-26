@@ -286,6 +286,11 @@ private struct CreateExpenseEqualRequest: Encodable {
     }
 }
 
+/// A custom split's per-person amount. The live group and pair create validators
+/// both require `participants.*.share_amount`, while the integration handoff
+/// documents the same number as `planned_amount`. Both keys are written: the
+/// validators whitelist their own key and drop the other, so the duplicate costs
+/// nothing today and keeps the request valid if the server side is renamed.
 private struct ExpenseShareParticipant: Encodable {
     let userId: Int
     let shareAmount: String
@@ -293,6 +298,14 @@ private struct ExpenseShareParticipant: Encodable {
     enum CodingKeys: String, CodingKey {
         case userId = "user_id"
         case shareAmount = "share_amount"
+        case plannedAmount = "planned_amount"
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(userId, forKey: .userId)
+        try container.encode(shareAmount, forKey: .shareAmount)
+        try container.encode(shareAmount, forKey: .plannedAmount)
     }
 }
 

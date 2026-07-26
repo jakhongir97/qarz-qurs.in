@@ -466,9 +466,19 @@ class PairDetailViewModel: ObservableObject {
 
     func createBorrowRequest(title: String, amount: String, note: String?, currencyCode: String) async -> Bool {
         let normalizedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let normalizedAmount = amount.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedCurrencyCode = MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS"
+        // `amount` arrives as *display* text: grouped with spaces, and on a ru/uz
+        // .decimalPad the separator the user gets is a comma. The endpoint
+        // validates it with `regex:/^\d+(?:\.\d{1,2})?$/`, which both of those
+        // fail outright, so the value is re-serialized from minor units the way
+        // every other create path does (DebtDomainSupport.buildPairRequest).
+        // Sanitizing first drops a fraction the currency cannot settle, which is
+        // the same rule the field enforces — a tiyin on a UZS request comes back
+        // as 422 amount.sub_unit_not_allowed.
+        let sanitizedAmount = MoneyInput.sanitize(amount, currencyCode: resolvedCurrencyCode)
         guard !normalizedTitle.isEmpty,
-              MoneyCodec.minorUnits(fromMajorString: normalizedAmount) ?? 0 > 0 else {
+              let amountMinor = MoneyCodec.minorUnits(fromMajorString: sanitizedAmount),
+              amountMinor > 0 else {
             errorMessage = "enter_title_and_valid_amount".localized
             return false
         }
@@ -478,9 +488,9 @@ class PairDetailViewModel: ObservableObject {
         do {
             let request = CreateBorrowRequestRequest(
                 title: normalizedTitle,
-                amount: normalizedAmount,
+                amount: MoneyCodec.decimalString(fromMinorUnits: amountMinor),
                 note: note?.trimmingCharacters(in: .whitespacesAndNewlines),
-                currencyCode: MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS"
+                currencyCode: resolvedCurrencyCode
             )
             let response: BorrowRequestPayloadResponse = try await apiClient.request(
                 .createBorrowRequest(pairId: pairId),

@@ -170,6 +170,7 @@ struct HomeView: View {
                         contacts: frequentContactItems,
                         isLoading: pairsViewModel.isLoading,
                         errorMessage: pairsViewModel.errorMessage,
+                        errorPayload: pairsViewModel.errorPayload,
                         onRetry: retryPairsLoad,
                         onStartChat: { showContacts = true },
                         onNewDebt: startNewDebt
@@ -179,6 +180,7 @@ struct HomeView: View {
                         items: recentActivityEntries,
                         isLoading: viewModel.isLoadingActivity,
                         errorMessage: viewModel.activityErrorMessage,
+                        errorPayload: viewModel.activityErrorPayload,
                         onPayNow: presentQuickPay,
                         onRetry: retryActivityLoad,
                         onCreateDebt: presentNewDebtPicker
@@ -272,6 +274,7 @@ struct HomeView: View {
                 contacts: allContactItems,
                 isLoading: pairsViewModel.isLoading,
                 errorMessage: pairsViewModel.errorMessage,
+                errorPayload: pairsViewModel.errorPayload,
                 onRetry: retryPairsLoad,
                 onSelect: { contact in
                     pendingNewDebtTarget = HomeNewDebtTarget(
@@ -406,8 +409,11 @@ struct HomeView: View {
             return minor
         }
 
+        // Past the domain ceiling the codec now returns nil rather than an Int that
+        // silently wrapped, so an unrepresentable figure reads as zero instead of
+        // rendering a fabricated (or negative) amount on the home card.
         let doubleValue = Double(obligation.amount) ?? 0
-        return MoneyCodec.minorUnits(fromMajorDecimal: Decimal(doubleValue))
+        return MoneyCodec.minorUnits(fromMajorDecimal: Decimal(doubleValue)) ?? 0
     }
 
     private func makePayRequest(for obligation: Obligation) -> HomeQuickPayRequest? {

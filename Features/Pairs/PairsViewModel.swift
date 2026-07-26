@@ -49,6 +49,11 @@ class PairsViewModel: ObservableObject {
     @Published var balanceByPairId: [Int: (owes: Int, gets: Int)] = [:]
     @Published var isLoading = false
     @Published var errorMessage: String?
+    /// The typed failure behind `errorMessage`. Contract §1 keys the recovery
+    /// affordance off the HTTP status, not off the sentence, so a screen holding
+    /// only the sentence would keep offering Retry on a 403 the server will
+    /// refuse forever and on a 429 whose window has not run out.
+    @Published private(set) var errorPayload: APIErrorPayload?
     @Published private(set) var hasLoaded = false
 
     private typealias CachePayload = SessionScopedListCachePayload<Pair>
@@ -147,6 +152,7 @@ class PairsViewModel: ObservableObject {
         let requestSession = tokenStore.captureSessionIdentity()
         isLoading = allPairs.isEmpty
         errorMessage = nil
+        errorPayload = nil
         do {
             let fetchedPairs = try await fetchAllPairs()
             let hydratedPairs = await enrichPairsWithDetailBalancesIfNeeded(
@@ -174,6 +180,7 @@ class PairsViewModel: ObservableObject {
             guard tokenStore.isCurrentSession(requestSession) else { return }
             isLoading = false
             errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorPayload = APIErrorPayload.from(error)
         }
     }
 
@@ -181,6 +188,7 @@ class PairsViewModel: ObservableObject {
         let requestSession = tokenStore.captureSessionIdentity()
         isLoading = true
         errorMessage = nil
+        errorPayload = nil
         do {
             let response: PairEnvelope = try await apiClient.request(.pairWith(userId: userId), method: "POST")
             guard tokenStore.isCurrentSession(requestSession) else { return nil }
@@ -211,6 +219,7 @@ class PairsViewModel: ObservableObject {
             guard tokenStore.isCurrentSession(requestSession) else { return nil }
             isLoading = false
             errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorPayload = APIErrorPayload.from(error)
             return nil
         }
     }
@@ -325,6 +334,9 @@ extension PairsViewModel {
         self.balanceByPairId = balanceByPairId
         self.isLoading = isLoading
         self.errorMessage = errorMessage
+        // A seeded sentence never came from a server, so it carries no status —
+        // leaving a real payload behind would give it someone else's recovery.
+        self.errorPayload = nil
         self.hasLoaded = hasLoaded
     }
 }

@@ -30,7 +30,7 @@ class DebtsViewModel: ObservableObject {
             isLoading = false
         } catch {
             isLoading = false
-            errorMessage = error.localizedDescription
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
         }
     }
 
@@ -54,14 +54,14 @@ class DebtsViewModel: ObservableObject {
             isLoading = false
         } catch {
             isLoading = false
-            errorMessage = error.localizedDescription
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
         }
     }
 
     func createDebt(
         title: String,
         amount: String,
-        borrowerId: Int,
+        creditorId: Int,
         lenderIds: [Int],
         mode: DebtMode = .repayExact,
         splitType: SplitType = .custom,
@@ -80,7 +80,7 @@ class DebtsViewModel: ObservableObject {
         switch DebtCreationSupport.validateGroupInput(
             title: title,
             amount: amount,
-            borrowerId: borrowerId,
+            creditorId: creditorId,
             lenderIds: lenderIds,
             mode: mode,
             splitType: splitType,
@@ -112,7 +112,7 @@ class DebtsViewModel: ObservableObject {
             return true
         } catch {
             isLoading = false
-            errorMessage = error.localizedDescription
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
             return false
         }
     }
@@ -120,6 +120,9 @@ class DebtsViewModel: ObservableObject {
     func createPairDebt(
         title: String,
         amount: String,
+        // Independent defaults: the direction matches the server's own default
+        // for an omitted field, the mode is only the settlement rule.
+        direction: DebtDirection = .theyOweMe,
         mode: DebtMode = .repayExact,
         note: String? = nil,
         currencyCode: String = "UZS",
@@ -135,6 +138,7 @@ class DebtsViewModel: ObservableObject {
         switch DebtCreationSupport.validatePairInput(
             title: title,
             amount: amount,
+            direction: direction,
             mode: mode,
             currencyCode: currencyCode,
             period: period,
@@ -163,7 +167,7 @@ class DebtsViewModel: ObservableObject {
             return true
         } catch {
             isLoading = false
-            errorMessage = error.localizedDescription
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
             return false
         }
     }
@@ -217,7 +221,7 @@ class DebtsViewModel: ObservableObject {
             return true
         } catch {
             isLoading = false
-            errorMessage = error.localizedDescription
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
             return false
         }
     }
@@ -237,7 +241,7 @@ class DebtsViewModel: ObservableObject {
             return true
         } catch {
             isLoading = false
-            errorMessage = error.localizedDescription
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
             Analytics.track(
                 "debt_draft_delete_failed",
                 properties: ["scope_type": scopePayType().rawValue]

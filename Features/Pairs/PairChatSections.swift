@@ -189,6 +189,10 @@ struct PairChatTimelineContent: View {
     let targetedPayRequestForExpense: (Expense) -> MoneyChatTargetedPayRequest
     let targetedPayRequestForDebt: (Debt) -> MoneyChatTargetedPayRequest
     let performBorrowAction: (PairBorrowRequestAction, BorrowRequest) -> Void
+    /// Cash handovers this device performed this session, keyed by request id.
+    /// The payload has no handover timestamp the client decodes, so this is the
+    /// only source for an exact "confirm by" deadline on the lender's own row.
+    var localHandoverTimes: [Int: Date] = [:]
     let performConsolidationDecision: (ConsolidationDecisionValue, ConsolidationProposal) -> Void
     let isUpdatingCashRequest: Bool
     let performCashRequestAction: (CashPaymentRequestUserAction, CashPaymentRequest) -> Void
@@ -296,6 +300,7 @@ struct PairChatTimelineContent: View {
                     PairBorrowRequestsSection(
                         requests: borrowRequests,
                         currentUserId: currentUserId,
+                        localHandoverTimes: localHandoverTimes,
                         performAction: performBorrowAction
                     )
                 }
@@ -394,7 +399,17 @@ enum PairBorrowRequestAction: String, CaseIterable, Identifiable {
         case .reject:
             return ("borrow_confirm_reject_title".localized, "borrow_confirm_reject_message".localized)
         case .markCashHandedOver:
-            return ("borrow_confirm_handover_title".localized, "borrow_confirm_handover_message".localized)
+            // Handing cash over starts a clock the lender cannot see anywhere
+            // else: if the borrower never confirms, the request is swept to
+            // DISPUTED and nothing is written to the ledger. Say that before
+            // the money leaves their hands, not after.
+            return (
+                "borrow_confirm_handover_title".localized,
+                String(
+                    format: "borrow_confirm_handover_message_timeout".localized,
+                    PairBorrowHandoverClock.timeoutHours
+                )
+            )
         case .confirmReceipt:
             return ("borrow_confirm_receipt_title".localized, "borrow_confirm_receipt_message".localized)
         case .disputeReceipt:
@@ -402,6 +417,139 @@ enum PairBorrowRequestAction: String, CaseIterable, Identifiable {
         case .cancelDisbursement:
             return ("borrow_confirm_cancel_title".localized, "borrow_confirm_cancel_message".localized)
         }
+    }
+}
+
+/// The one place the pair timeline turns a wire status code into a word.
+///
+/// Contract §1 is explicit: the payload's prose (`message`, and the
+/// `status_label` the history rows carry beside every code) is English the
+/// server may reword at will, so it is a diagnostic and never copy. Until now
+/// the timeline printed `status_label` verbatim, which meant a ru or uz reader
+/// met "Approval pending" in the app's most trust-critical screen — and the
+/// borrow-request rows, whose payload carries no label at all, read "Unknown".
+///
+/// The numeric code is the fact. An unmapped code yields nil so the row simply
+/// omits the status instead of showing a stale English word or a bare "6".
+enum PairTimelineStatusCopy {
+    /// `borrow_requests.status` — wepay `BorrowRequestStatusEnum`.
+    static func borrowRequest(_ status: Int?) -> String? {
+        switch status {
+        case 1: return "borrow_status_pending".localized
+        case 2: return "borrow_status_rejected".localized
+        case 3: return "borrow_status_awaiting_disbursement".localized
+        case 4: return "borrow_status_disbursement_in_progress".localized
+        case 5: return "borrow_status_retry_available".localized
+        case 6: return "borrow_status_funded".localized
+        case 7: return "borrow_status_settled".localized
+        case 8: return "borrow_status_cancelled".localized
+        case 9: return "borrow_status_disputed".localized
+        default: return nil
+        }
+    }
+
+    /// `borrow_requests.disbursement_status` — wepay
+    /// `BorrowRequestDisbursementStatusEnum`.
+    static func disbursement(_ status: Int?) -> String? {
+        switch status {
+        case 1: return "cash_status_started".localized
+        case 2: return "cash_status_handed_over".localized
+        case 3: return "cash_status_succeeded".localized
+        case 4: return "cash_status_failed".localized
+        case 5: return "cash_status_cancelled".localized
+        case 6: return "cash_status_disputed".localized
+        default: return nil
+        }
+    }
+
+    /// `obligation_consolidations.status` — wepay
+    /// `ObligationConsolidationStatusEnum`.
+    static func consolidation(_ status: Int?) -> String? {
+        switch status {
+        case 1: return "consolidation_status_pending".localized
+        case 2: return "consolidation_status_accepted".localized
+        case 3: return "consolidation_status_rejected".localized
+        case 4: return "consolidation_status_cancelled".localized
+        case 5: return "consolidation_status_expired".localized
+        default: return nil
+        }
+    }
+
+    /// Each history row type numbers its statuses in its own enum, so the type
+    /// has to pick the mapping — a shared "status 4" means CLOSED on an
+    /// expense, DISPUTED on a cash request and DISBURSEMENT_IN_PROGRESS on a
+    /// borrow request.
+    static func historyItem(_ item: PairHistoryItem) -> String? {
+        switch item.normalizedType {
+        case "expense":
+            return item.status.flatMap(ExpenseStatus.init(rawValue:))?.title
+        case "debt":
+            return item.status.flatMap(DebtStatus.init(rawValue:))?.title
+        case "borrow_request":
+            return borrowRequest(item.status)
+        case "obligation_consolidation":
+            return consolidation(item.status)
+        case "cash_payment_request":
+            // The embedded request decodes the code into the enum the pay flow
+            // already speaks; the row-level `status` is the same number and
+            // only answers when the embedded object is missing.
+            let status = item.cashPaymentRequest?.status
+                ?? item.status.flatMap(CashPaymentRequestStatus.init(rawValue:))
+            return PayFlowComponentSupport.cashRequestStatusLabel(status)
+        default:
+            return nil
+        }
+    }
+}
+
+/// The lender's cash-handover clock.
+///
+/// Verified in the backend, not in the handoff doc: once the lender posts
+/// `.../cash/handover`, `ExpireStaleCashHandoversAction` sweeps any handover
+/// the borrower has not confirmed within
+/// `BORROW_REQUEST_CASH_HANDOVER_TIMEOUT_HOURS` of `handed_over_at` into
+/// DISPUTED — both the disbursement and the borrow request. Only
+/// `ConfirmBorrowRequestCashReceiptAction` ever creates the obligation, so a
+/// timed-out handover records NOTHING, and DISPUTED is terminal (a new
+/// disbursement may only start from APPROVED_AWAITING_DISBURSEMENT or
+/// FAILED_RETRYABLE). Real cash leaves the lender's hands with no in-app
+/// recovery for either side, which is exactly why the timeline has to say so.
+enum PairBorrowHandoverClock {
+    /// Mirrors `config/borrow_requests.php` → `cash_handover_timeout_hours`
+    /// (env `BORROW_REQUEST_CASH_HANDOVER_TIMEOUT_HOURS`, default 24). It is a
+    /// server env var and not a payload field, so this constant is the single
+    /// place to change if the deployment's window changes.
+    static let timeoutHours = 24
+
+    static func deadline(from handedOverAt: Date?) -> Date? {
+        guard let handedOverAt else { return nil }
+        return Calendar.current.date(byAdding: .hour, value: timeoutHours, to: handedOverAt)
+    }
+
+    /// The exact wall-clock deadline, for the rows where the handover moment is
+    /// known. `latest_disbursement` does carry `handed_over_at` on the wire but
+    /// the client model does not decode it yet, so today the only trustworthy
+    /// source is a handover this device performed in this session.
+    ///
+    /// The borrower is the one who has to act, so they are addressed directly;
+    /// the lender is told who they are waiting on.
+    static func deadlineText(handedOverAt: Date?, isBorrower: Bool) -> String? {
+        guard let deadline = deadline(from: handedOverAt) else { return nil }
+        let key = isBorrower ? "borrow_handover_deadline_you" : "borrow_handover_deadline"
+        return String(format: key.localized, AppDateFormat.receipt(deadline))
+    }
+
+    /// Duration-only wording for a handover this device did not witness: the
+    /// window is still a fact worth stating even without its start.
+    static func windowText(isBorrower: Bool) -> String {
+        let key = isBorrower ? "borrow_handover_window_you" : "borrow_handover_window"
+        return String(format: key.localized, timeoutHours)
+    }
+
+    /// Both routes into DISPUTED — the borrower's dispute and the timeout sweep
+    /// — skip obligation creation, so the row can state this unconditionally.
+    static var noDebtRecordedText: String {
+        "borrow_disputed_no_debt".localized
     }
 }
 
@@ -760,15 +908,11 @@ private struct PairHistoryItemCard: View {
         }
     }
 
+    /// `item.statusLabel` is deliberately unused: it is English server prose
+    /// (see `PairTimelineStatusCopy`), and a code this build does not know is
+    /// better left unsaid than rendered as "Unknown".
     private var statusText: String? {
-        if let label = item.statusLabel?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !label.isEmpty {
-            return label
-        }
-        if item.status != nil {
-            return "unknown".localized
-        }
-        return nil
+        PairTimelineStatusCopy.historyItem(item)
     }
 
     private var eventLabel: String? {
@@ -806,6 +950,8 @@ private struct PairHistoryItemCard: View {
 private struct PairBorrowRequestsSection: View {
     let requests: [BorrowRequest]
     let currentUserId: Int?
+    /// Handover moments this device performed, keyed by borrow-request id.
+    var localHandoverTimes: [Int: Date] = [:]
     let performAction: (PairBorrowRequestAction, BorrowRequest) -> Void
     @Environment(\.colorScheme) private var colorScheme
 
@@ -820,6 +966,7 @@ private struct PairBorrowRequestsSection: View {
                 PairBorrowRequestCard(
                     request: request,
                     currentUserId: currentUserId,
+                    handedOverAt: localHandoverTimes[request.id],
                     performAction: performAction
                 )
             }
@@ -830,6 +977,10 @@ private struct PairBorrowRequestsSection: View {
 private struct PairBorrowRequestCard: View {
     let request: BorrowRequest
     let currentUserId: Int?
+    /// When this device handed the cash over, if it was this device that did —
+    /// the only handover timestamp the client has today. Nil elsewhere, which
+    /// downgrades the deadline to the duration-only warning.
+    var handedOverAt: Date? = nil
     let performAction: (PairBorrowRequestAction, BorrowRequest) -> Void
     @Environment(\.colorScheme) private var colorScheme
     @State private var pendingAction: PairBorrowRequestAction?
@@ -903,28 +1054,46 @@ private struct PairBorrowRequestCard: View {
                     // rather than snap so the state change reads as an event.
                     // A long localized status ("Tasdiqlash kutilmoqda") stays on
                     // one shrink-to-fit line instead of wrapping vertically.
-                    Text(statusTitle)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(statusColor)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(statusColor.opacity(0.12))
-                        .clipShape(Capsule())
-                        .animation(AppMotion.standard, value: request.status)
+                    // A status this build cannot name renders no pill at all.
+                    if let statusTitle {
+                        Text(statusTitle)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(statusColor)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(statusColor.opacity(0.12))
+                            .clipShape(Capsule())
+                            .animation(AppMotion.standard, value: request.status)
+                    }
                 }
             }
 
-            if let disbursement = request.latestDisbursement {
+            if let disbursementStatusTitle {
                 // The status word alone carries the meaning; the disbursement
                 // row ID is a database internal that reads as broken.
                 Text(String(
                     format: "cash_attempt_status_plain".localized,
-                    disbursementStatusTitle(disbursement.status)
+                    disbursementStatusTitle
                 ))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(palette.textSecondary)
+            }
+
+            // The handover clock. Between "cash handed over" and the borrower's
+            // confirmation the lender is holding all the risk, and at the end of
+            // the window the server records nothing at all — neither side gets a
+            // second attempt. That is not something a user can infer from a
+            // status word, so it is spelled out on the row.
+            if let handoverNotice {
+                Label(
+                    handoverNotice.text,
+                    systemImage: handoverNotice.isTerminal ? "exclamationmark.triangle.fill" : "clock.fill"
+                )
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(handoverNotice.isTerminal ? AppColors.error : AppColors.warning)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             if !actions.isEmpty {
@@ -990,19 +1159,36 @@ private struct PairBorrowRequestCard: View {
         return String(format: "borrow_participants".localized, borrower, lender)
     }
 
-    private var statusTitle: String {
-        switch request.status {
-        case 1: return "borrow_status_pending".localized
-        case 2: return "borrow_status_rejected".localized
-        case 3: return "borrow_status_awaiting_disbursement".localized
-        case 4: return "borrow_status_disbursement_in_progress".localized
-        case 5: return "borrow_status_retry_available".localized
-        case 6: return "borrow_status_funded".localized
-        case 7: return "borrow_status_settled".localized
-        case 8: return "borrow_status_cancelled".localized
-        case 9: return "borrow_status_disputed".localized
-        default: return "unknown".localized
+    private var statusTitle: String? {
+        PairTimelineStatusCopy.borrowRequest(request.status)
+    }
+
+    private var disbursementStatusTitle: String? {
+        PairTimelineStatusCopy.disbursement(request.latestDisbursement?.status)
+    }
+
+    /// What the handover clock has to say about this request, and whether it is
+    /// still running (a warning) or already over (a statement of loss).
+    private var handoverNotice: (text: String, isTerminal: Bool)? {
+        // 9 = DISPUTED. Both ways in — the borrower's dispute and the server's
+        // timeout sweep — end without an obligation, and neither side can
+        // restart the disbursement from here.
+        if request.status == 9 {
+            return (PairBorrowHandoverClock.noDebtRecordedText, true)
         }
+
+        // 4 = DISBURSEMENT_IN_PROGRESS with a disbursement at 2 =
+        // CASH_HANDED_OVER: the money is gone and the window is open.
+        guard request.status == 4, request.latestDisbursement?.status == 2 else {
+            return nil
+        }
+
+        let isBorrower = canActAsBorrower
+        let text = PairBorrowHandoverClock.deadlineText(
+            handedOverAt: handedOverAt,
+            isBorrower: isBorrower
+        ) ?? PairBorrowHandoverClock.windowText(isBorrower: isBorrower)
+        return (text, false)
     }
 
     private var statusColor: Color {
@@ -1045,27 +1231,19 @@ private struct PairBorrowRequestCard: View {
         }
     }
 
+    // Fail closed. Every one of these endpoints checks the actor server-side
+    // (`Only the lender can mark cash as handed over.` → 403), so an unknown
+    // viewer or an unnamed participant is not permission to act: offering the
+    // button only buys a 403 the UI has to report as a generic failure, on the
+    // one screen where the user most needs to trust what it shows them.
     private var canActAsBorrower: Bool {
-        guard let currentUserId else { return true }
-        return request.borrower?.id == nil || request.borrower?.id == currentUserId
+        guard let currentUserId, let borrowerId = request.borrower?.id else { return false }
+        return borrowerId == currentUserId
     }
 
     private var canActAsLender: Bool {
-        guard let currentUserId else { return true }
-        return request.lender?.id == nil || request.lender?.id == currentUserId
-    }
-
-    private func disbursementStatusTitle(_ status: Int?) -> String {
-        guard let status else { return "" }
-        switch status {
-        case 1: return "cash_status_started".localized
-        case 2: return "cash_status_handed_over".localized
-        case 3: return "cash_status_succeeded".localized
-        case 4: return "cash_status_failed".localized
-        case 5: return "cash_status_cancelled".localized
-        case 6: return "cash_status_disputed".localized
-        default: return "unknown".localized
-        }
+        guard let currentUserId, let lenderId = request.lender?.id else { return false }
+        return lenderId == currentUserId
     }
 }
 

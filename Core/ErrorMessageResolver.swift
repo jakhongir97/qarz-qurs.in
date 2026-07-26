@@ -19,14 +19,40 @@ enum ErrorMessageResolver {
                 // four are the same "something went wrong, try again" state to
                 // the person.
                 return fallbackMessage
-            case .serverError, .unauthorized, .staleSession:
+            case .serverError(let payload):
+                return readableMessage(for: payload)
+            case .unauthorized, .staleSession:
                 break
             }
         }
-        if let apiError = error as? APIError, let description = apiError.errorDescription {
-            return readableServerMessage(description)
+        // Everything else — a foreign NSError, an unmapped session state — is
+        // prose nobody promised is in the user's language, so it resolves to the
+        // one localized generic sentence rather than being echoed.
+        return fallbackMessage
+    }
+
+    /// The typed entry point. Contract §1 rule: **localize off `code`, never off
+    /// `message`** — the server's sentence is English and may be reworded at any
+    /// time, and matching prose also lets a future sentence that merely CONTAINS
+    /// a needle hijack an unrelated mapping.
+    static func readableMessage(for payload: APIErrorPayload) -> String {
+        guard let code = payload.code else { return fallbackMessage }
+        return readableMessage(forServerCode: code)
+    }
+
+    /// Localizes a bare machine code that did not arrive as a thrown error. Batch
+    /// endpoints answer 200 with a per-row `failed[].code` (adding group members
+    /// is the live case), so those rows need the same table.
+    static func readableMessage(forServerCode code: String) -> String {
+        guard let key = localizationKey(forServerCode: code) else {
+            // Anything past the known codes is a code this build has no copy for.
+            // Even with the Accept-Language header we send, a deployment may still
+            // answer in a language the user did not choose, and echoing that foreign
+            // sentence reads worse than one clean localized line — so the generic
+            // fallback wins over raw server text, always.
+            return fallbackMessage
         }
-        return readableServerMessage(error.localizedDescription)
+        return key.localized
     }
 
     /// Transport failures arrive as raw `URLError`s, whose `localizedDescription`
@@ -49,50 +75,335 @@ enum ErrorMessageResolver {
         }
     }
 
-    private static func readableServerMessage(_ message: String) -> String {
-        // Match against the full message: the trailing machine code (e.g.
-        // "… [payment.review_expired]") is what identifies each known case below.
-        let normalized = message.lowercased()
-        // Transport diction ("Request failed with status 500") is developer
-        // text; users get the plain-language fallback instead.
-        if normalized.hasPrefix("request failed with status") {
-            return fallbackMessage
+    /// Every spelling below was harvested from the backend itself (`codeKey:` and
+    /// `'code' =>` sites), not from the integration doc — the doc lags the rename
+    /// history and the previous table matched three OTP codes that no longer exist,
+    /// which is why every throttled sign-in read "check your connection".
+    ///
+    /// Codes that differ only in WHICH internal guard tripped share one sentence:
+    /// the person's next move is identical, and one precise line beats five
+    /// near-duplicates nobody can tell apart. Codes with no user-facing move —
+    /// payload-format and server-configuration faults — are deliberately absent and
+    /// fall through to the generic sentence.
+    private static func localizationKey(forServerCode code: String) -> String? {
+        switch code {
+
+        // MARK: Auth / OTP
+        // Per-IP backstop (AppServiceProvider) and the per-phone hourly cap.
+        case "auth.rate_limited",
+             "auth.otp_resend_limit":
+            return "auth_otp_rate_limited"
+        case "auth.otp_resend_cooldown":
+            return "auth_otp_cooldown"
+        case "auth.otp_attempts_exceeded":
+            return "auth_otp_attempts_exhausted"
+        case "auth.otp_invalid":
+            return "error_code_otp_invalid"
+        case "auth.phone_invalid",
+             "contact.phone_invalid":
+            return "error_code_phone_invalid"
+        case "auth.phone_confirmation_required":
+            return "error_code_phone_confirmation_required"
+        case "auth.user_inactive":
+            return "error_code_user_inactive"
+
+        // MARK: Identity / MyID
+        // 503s: the integration is switched off or unconfigured for this deployment.
+        case "identity.disabled",
+             "identity.myid.not_configured",
+             "identity.fake.forbidden_in_production":
+            return "auth_identity_unavailable"
+        // 502s: MyID itself was unreachable or answered with something unusable.
+        case "identity.myid.request_failed",
+             "identity.myid.connection_failed",
+             "identity.myid.invalid_session_response",
+             "identity.myid.invalid_token_response",
+             "identity.myid.invalid_json_response",
+             "identity.myid.invalid_data_response":
+            return "auth_myid_session_failed"
+        // The previous table matched identity.verification.session_mismatch /
+        // .session_binding_invalid / .not_found; the backend never emitted any of
+        // them. These two are the real spellings for "this session is spent".
+        case "identity.verification.already_completed",
+             "identity.verification.code_already_used":
+            return "auth_myid_verification_expired"
+        case "identity.profile.pinfl_conflict":
+            return "error_code_identity_pinfl_conflict"
+        case "identity.profile.pinfl_already_linked":
+            return "error_code_identity_pinfl_already_linked"
+        case "identity.profile.pinfl_required",
+             "identity.fake.invalid_pinfl":
+            return "error_code_identity_pinfl_required"
+        case "identity.name_locked":
+            return "error_code_identity_name_locked"
+
+        // MARK: Legal
+        case "legal.acceptance_required":
+            return "error_code_legal_acceptance_required"
+        case "legal.document_version_stale",
+             "legal.document_hash_mismatch":
+            return "error_code_legal_terms_outdated"
+
+        // MARK: Membership and permission
+        case "pair.not_member",
+             "pair.access_denied",
+             "group.not_member":
+            return "error_code_no_access"
+        case "debt.participant_not_found",
+             "expense.participant_not_found":
+            return "error_code_not_participant"
+        case "debt.only_creator_allowed",
+             "expense.only_creator_allowed",
+             "expense_bundle.only_creator_can_finalize":
+            return "error_code_only_creator_allowed"
+        case "group.only_owner_allowed":
+            return "error_code_group_owner_only"
+        case "borrow_request.decision.forbidden",
+             "borrow_request.disbursement.forbidden",
+             "borrow_request.disbursement_cancel.forbidden",
+             "borrow_request.cash_handover.forbidden":
+            return "error_code_lender_only"
+        case "borrow_request.cash_receipt.forbidden",
+             "borrow_request.cash_receipt_dispute.forbidden":
+            return "error_code_borrower_only"
+        case "cash_payment.cancel.forbidden":
+            return "error_code_payer_only"
+        case "cash_payment.confirm.forbidden",
+             "cash_payment.dispute.forbidden":
+            return "error_code_receiver_only"
+        case "obligation_consolidation.only_reviewer_can_decide":
+            return "error_code_reviewer_only"
+
+        // MARK: Groups
+        case "group.member_not_found":
+            return "error_code_group_member_not_found"
+        case "group.member_not_active":
+            return "error_code_group_member_not_active"
+        case "group.owner_cannot_leave":
+            return "error_code_group_owner_cannot_leave"
+        case "group.already_archived":
+            return "error_code_group_already_archived"
+        case "group.leave_has_open_obligations":
+            return "error_code_group_leave_open_obligations"
+        case "group.leave_has_pending_financial_approvals":
+            return "error_code_group_leave_pending_approvals"
+        case "group.title_required":
+            return "error_code_group_title_required"
+        // Batch add-members rows, not thrown errors — see readableMessage(forServerCode:).
+        case "group.user_not_found":
+            return "error_code_group_user_not_found"
+        case "group.member_already_exists":
+            return "error_code_group_member_already_exists"
+        case "contact.user_already_registered":
+            return "error_code_contact_already_registered"
+        case "invites.token_invalid":
+            return "error_code_invite_invalid"
+
+        // MARK: Account deletion
+        case "user.delete_has_open_obligations":
+            return "account_delete_unresolved_borrow_activity"
+        case "user.delete_has_pending_financial_approvals":
+            return "error_code_delete_pending_approvals"
+
+        // MARK: Gone / out of scope (404). Every one means "refresh the list".
+        case "resource_not_found",
+             "pair.resource_not_found",
+             "pair.debt_not_found",
+             "pair.expense_not_found",
+             "pair.borrow_request_not_found",
+             "debt.not_in_scope",
+             "debt.not_in_group",
+             "expense.not_in_scope",
+             "expense.not_in_group",
+             "expense_bundle.not_found",
+             "expense_bundle.not_in_group",
+             "obligation.not_in_scope",
+             "obligation.payment_not_in_scope",
+             "obligation_consolidation.not_found",
+             "obligation_consolidation.not_in_pair":
+            return "error_code_resource_gone"
+
+        // MARK: Debt / expense lifecycle
+        case "debt.not_draft",
+             "expense.not_draft":
+            return "error_code_not_draft"
+        case "debt.delete_has_obligations",
+             "expense.delete_has_obligations":
+            return "error_code_delete_has_obligations"
+        case "debt.invalid_state",
+             "pair.debt_already_finalized":
+            return "error_code_already_finalized"
+        case "debt.not_finalized",
+             "expense.not_finalized",
+             "expense.shares_not_finalized",
+             "expense_bundle.expense_not_finalized":
+            return "error_code_not_finalized"
+        case "debt.participant_decision_closed",
+             "debt.participant_decision_locked",
+             "expense.participant_decision_closed",
+             "expense.participant_decision_locked":
+            return "error_code_decision_closed"
+        case "debt.obligations_locked_by_payments",
+             "expense.obligations_locked_by_payments",
+             "expense_bundle.obligations_already_paid",
+             "expense_bundle.expense_obligations_already_paid":
+            return "error_code_obligations_locked_by_payments"
+        case "expense.not_settled":
+            return "error_code_expense_not_settled"
+
+        // MARK: Participants and shares
+        case "debt.participants_required",
+             "expense.participants_required",
+             "group.user_ids_required":
+            return "error_code_participants_required"
+        case "expense.participants_invalid",
+             "expense.paid_by_user_invalid",
+             "expense.paid_by_required_for_custom_split",
+             "pair.expense.custom_participant_not_member",
+             "pair.expense.paid_by_not_member",
+             "pair.debt.invalid_users":
+            return "error_code_participants_invalid"
+        case "debt.participants_duplicate",
+             "pair.expense.custom_participant_duplicate":
+            return "error_code_participants_duplicate"
+        case "debt.creditor_in_participants",
+             "debt.participants_include_creditor",
+             "pair.debt.same_user":
+            return "error_code_creditor_in_participants"
+        case "expense.custom_shares_sum_mismatch",
+             "expense.custom_shares_sum_mismatch_planned":
+            return "error_custom_shares_total"
+        case "expense.custom_shares_incomplete",
+             "expense.custom_share_required",
+             "pair.expense.custom_shares_required",
+             "pair.expense.custom_participants_incomplete":
+            return "error_code_custom_shares_incomplete"
+
+        // MARK: Amounts
+        case "debt.finalized_amount_required",
+             "debt.participant_amount_invalid",
+             "debt.participant_planned_amount_invalid",
+             "debt.per_member_amount_invalid",
+             "pair.debt.invalid_amount",
+             "borrow_request.amount_invalid",
+             "payment.amount_invalid",
+             "obligation.payment_amount_invalid",
+             "obligation_consolidation.amount_invalid",
+             "expense.planned_amount_invalid",
+             "expense.planned_amount_required",
+             "expense.share_amount_invalid",
+             "expense.custom_share_negative",
+             "currency.amount_negative":
+            return "error_invalid_amount"
+        case "amount.exceeds_max":
+            return "error_code_amount_exceeds_max"
+        case "amount.sub_unit_not_allowed":
+            return "error_code_amount_sub_unit_not_allowed"
+
+        // MARK: Bundles
+        case "expense_bundle.not_editable":
+            return "error_code_bundle_not_editable"
+        case "expense_bundle.expense_already_bundled":
+            return "error_code_bundle_expense_already_bundled"
+        case "expense_bundle.expense_missing_payment_data",
+             "expense_bundle.expense_missing_share_amount":
+            return "error_code_bundle_expense_incomplete"
+        case "expense_bundle.no_expenses",
+             "expense_bundle.no_expense_ids":
+            return "error_code_bundle_empty"
+        case "expense_bundle.expenses_not_found":
+            return "error_code_bundle_expenses_not_found"
+        case "expense_bundle.scope_not_supported":
+            return "error_code_bundle_group_only"
+
+        // MARK: Obligations and payments
+        case "obligation.already_settled":
+            return "payment_already_paid_subtitle"
+        case "obligation.not_payable":
+            return "error_code_obligation_not_payable"
+        case "obligation.payment_exceeds_remaining",
+             "obligation.payment_allocation_exceeds_payment":
+            return "error_code_payment_exceeds_remaining"
+        case "payment.nothing_to_pay",
+             "payment.no_open_obligations":
+            return "error_code_nothing_to_pay"
+        case "payment.currency_not_supported",
+             "obligation_consolidation.currency_not_supported":
+            return "error_code_payment_currency_unsupported"
+        case "payment.multi_currency_not_supported":
+            return "error_code_payment_multi_currency"
+        case "payment.amount_too_small_after_conversion":
+            return "error_code_payment_amount_too_small"
+        case "payment.method_required",
+             "payment.method_unsupported":
+            return "error_code_payment_method_unsupported"
+        case "payments.direct.disabled":
+            return "error_code_payments_disabled"
+        case "obligation.idempotency_key_reused",
+             "payment.idempotency_key_invalid":
+            return "error_code_duplicate_request"
+        case "currency.rate_not_available",
+             "currency.rate_invalid":
+            return "error_code_fx_rate_unavailable"
+
+        // MARK: Cash payment requests
+        case "cash_payment.cancel.invalid_state",
+             "cash_payment.confirm.invalid_state",
+             "cash_payment.dispute.invalid_state",
+             "cash_payment.confirm.no_allocations":
+            return "error_code_cash_payment_state"
+
+        // MARK: Borrow requests
+        case "borrow_request.decision.invalid_state",
+             "borrow_request.disbursement.invalid_state",
+             "borrow_request.disbursement.already_active",
+             "borrow_request.disbursement_cancel.invalid_state",
+             "borrow_request.disbursement_cancel.invalid_disbursement",
+             "borrow_request.disbursement_cancel.missing_disbursement",
+             "borrow_request.cash_handover.invalid_state",
+             "borrow_request.cash_handover.invalid_disbursement",
+             "borrow_request.cash_receipt.invalid_state",
+             "borrow_request.cash_receipt.invalid_disbursement",
+             "borrow_request.cash_receipt_dispute.invalid_state",
+             "borrow_request.cash_receipt_dispute.invalid_disbursement":
+            return "error_code_borrow_request_state"
+        case "borrow_request.disbursement_cancel.cash_already_handed_over":
+            return "error_code_borrow_cash_already_handed_over"
+        case "borrow_request.disbursement.online_transfer_unavailable":
+            return "error_code_online_transfer_unavailable"
+
+        // MARK: Obligation acceptance documents
+        case "obligation_acceptance.document_hash_mismatch",
+             "obligation_acceptance.document_hash_missing",
+             "obligation_acceptance.document_hash_required",
+             "obligation_acceptance.document_already_accepted",
+             "obligation_consolidation.document_hash_mismatch",
+             "obligation_consolidation.document_hash_required":
+            return "error_code_acceptance_document_outdated"
+
+        // MARK: Debt consolidation
+        case "obligation_consolidation.disabled":
+            return "error_code_consolidation_disabled"
+        case "obligation_consolidation.not_pending":
+            return "error_code_consolidation_not_pending"
+        case "obligation_consolidation.source_changed",
+             "obligation_consolidation.source_missing",
+             "obligation_consolidation.source_not_eligible",
+             "obligation_consolidation.items_missing":
+            return "error_code_consolidation_source_changed"
+        case "obligation_consolidation.pending_exists":
+            return "error_code_consolidation_pending_exists"
+        case "obligation_consolidation.pending_cash_payment_exists":
+            return "error_code_consolidation_pending_cash"
+        case "obligation_consolidation.no_open_obligations",
+             "obligation_consolidation.obligations_required",
+             "obligation_consolidation.obligations_invalid":
+            return "error_code_consolidation_no_obligations"
+        case "obligation_consolidation.repay_exact_not_supported":
+            return "error_code_consolidation_repay_exact"
+
+        default:
+            return nil
         }
-        if normalized.contains("auth.otp_rate_limited") {
-            return "auth_otp_rate_limited".localized
-        }
-        if normalized.contains("auth.otp_cooldown") {
-            return "auth_otp_cooldown".localized
-        }
-        if normalized.contains("auth.otp_attempts_exhausted") {
-            return "auth_otp_attempts_exhausted".localized
-        }
-        if normalized.contains("auth.otp_delivery_failed") {
-            return "auth_otp_delivery_failed".localized
-        }
-        if normalized.contains("identity.disabled") || normalized.contains("identity.myid.not_configured") {
-            return "auth_identity_unavailable".localized
-        }
-        if normalized.contains("identity.myid.request_failed") {
-            return "auth_myid_session_failed".localized
-        }
-        if normalized.contains("identity.verification.session_binding_invalid") ||
-            normalized.contains("identity.verification.session_mismatch") ||
-            normalized.contains("identity.verification.not_found") {
-            return "auth_myid_verification_expired".localized
-        }
-        if normalized.contains("user.delete_has_unresolved_borrow_activity") {
-            return "account_delete_unresolved_borrow_activity".localized
-        }
-        if normalized.contains("payment.review_") {
-            return "payment_review_again".localized
-        }
-        // Anything past the known codes is unmapped server prose. Even with the
-        // Accept-Language header we now send, a given deployment may still answer in
-        // a language the user did not choose, and echoing that foreign sentence reads
-        // worse than one clean localized line. So unmapped prose resolves to the
-        // localized generic fallback rather than the raw server text. Known codes are
-        // all handled above and are unaffected.
-        return fallbackMessage
     }
 }

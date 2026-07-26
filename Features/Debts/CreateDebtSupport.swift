@@ -112,7 +112,7 @@ struct CreateGroupDebtDraft: Equatable {
         }
     }
 
-    func submission(borrowerId: Int) -> CreateGroupDebtSubmission? {
+    func submission(creditorId: Int) -> CreateGroupDebtSubmission? {
         guard let totalMinor = totalAmountForRequestMinor,
               !normalizedTitle.isEmpty,
               !selectedLenderIds.isEmpty else {
@@ -132,7 +132,7 @@ struct CreateGroupDebtDraft: Equatable {
         return CreateGroupDebtSubmission(
             title: normalizedTitle,
             amount: MoneyCodec.decimalString(fromMinorUnits: totalMinor),
-            borrowerId: borrowerId,
+            creditorId: creditorId,
             lenderIds: selectedLenderIds,
             mode: mode,
             splitType: resolvedSplitType,
@@ -147,7 +147,9 @@ struct CreateGroupDebtDraft: Equatable {
 struct CreateGroupDebtSubmission {
     let title: String
     let amount: String
-    let borrowerId: Int
+    /// The user the participants owe. In this form that is always the creator:
+    /// the group shape has no direction to express anything else.
+    let creditorId: Int
     let lenderIds: [Int]
     let mode: DebtMode
     let splitType: SplitType
@@ -163,6 +165,10 @@ struct CreatePairDebtDraft {
     var currencyCode: String = CurrencyPreferences.defaultSelectionFromDefaults()
     var period: String = ""
     var dueDate: String = ""
+    /// Matches the server's own default for an omitted `direction`, so an
+    /// untouched form can never persist the opposite of what it displays.
+    var direction: DebtDirection = .theyOweMe
+    /// Independent of `direction` — the settlement rule, not who owes whom.
     var mode: DebtMode = .repayExact
 
     var normalizedTitle: String {
@@ -198,6 +204,7 @@ struct CreatePairDebtDraft {
         return CreatePairDebtSubmission(
             title: normalizedTitle,
             amount: MoneyCodec.decimalString(fromMinorUnits: amountMinor),
+            direction: direction,
             mode: mode,
             currencyCode: MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS",
             period: period.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -209,6 +216,7 @@ struct CreatePairDebtDraft {
 struct CreatePairDebtSubmission {
     let title: String
     let amount: String
+    let direction: DebtDirection
     let mode: DebtMode
     let currencyCode: String
     let period: String

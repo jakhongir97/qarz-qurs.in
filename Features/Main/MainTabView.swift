@@ -89,7 +89,12 @@ struct MainTabView: View {
         .onChange(of: appState.pendingChatNavigation?.id) { _ in
             activateChatTabIfNeeded()
         }
-        .onChange(of: appState.capabilities.cashPaymentRecoveryEnabled) { _ in
+        // Was keyed off `capabilities.cashPaymentRecoveryEnabled`, which `/enums`
+        // never sends (verified in GetEnumsAction.php) — a constant cannot change,
+        // so that observer never fired once. What genuinely arrives late is the
+        // identity the count is computed against: `/me` lands after login, and
+        // "requests awaiting *my* confirmation" is unanswerable until it does.
+        .onChange(of: appState.currentUser?.id) { _ in
             appState.refreshPendingCashPaymentRequestCount()
         }
         .onChange(of: router.selection) { tab in

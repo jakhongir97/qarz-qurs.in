@@ -1,4 +1,174 @@
 import Foundation
+import SwiftUI
+
+/// The overdue block every debt and expense payload already carries (backend
+/// `OverdueBucket::fromDueDate`): `due_date`, `days_overdue`, `bucket`, plus an
+/// English `label`. The label is deliberately never rendered — it would hand a
+/// ru/uz reader "31-60 days overdue" in English — so the bucket token is mapped
+/// to app copy here instead.
+///
+/// Tone is a deliberate choice, not an oversight. This is money between friends
+/// and family, so a three-day-old debt must not look like a collections notice:
+/// everything up to three months late stays in the app's ordinary ink, and only
+/// the 90+ band reaches for `AppColors.error`, which the palette reserves for
+/// genuine trouble.
+struct ObligationOverduePresentation: Equatable {
+    enum Severity {
+        case informational
+        case mild
+        case firm
+        case severe
+    }
+
+    let title: String
+    /// The exact day count, when there is one worth stating.
+    let detail: String?
+    let severity: Severity
+
+    var tint: Color {
+        switch severity {
+        case .informational: return AppColors.textSecondary
+        // The palette is monochrome by design (`success`/`warning`/`info` all
+        // resolve to `primary`), so "firmer" means the full-strength ink, not a
+        // new hue. Red arrives once, at the last band.
+        case .mild, .firm: return AppColors.primary
+        case .severe: return AppColors.error
+        }
+    }
+
+    var systemImage: String {
+        switch severity {
+        case .informational: return "calendar"
+        case .mild: return "clock"
+        case .firm: return "exclamationmark.circle"
+        case .severe: return "exclamationmark.triangle"
+        }
+    }
+
+    /// Pill and day count are one statement; VoiceOver must not read the number
+    /// as an orphaned fragment after it.
+    var accessibilityText: String {
+        [title, detail].compactMap { $0 }.joined(separator: ", ")
+    }
+
+    /// `nil` when there is nothing worth a line: a settled item (the status pill
+    /// already reports that), or a bucket this build does not recognise.
+    static func make(from metadata: OverdueMetadata?) -> ObligationOverduePresentation? {
+        guard let bucket = metadata?.bucket?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !bucket.isEmpty else { return nil }
+
+        let days = daysText(metadata?.daysOverdue)
+
+        switch bucket {
+        case "current":
+            return ObligationOverduePresentation(
+                title: "overdue_bucket_current".localized,
+                detail: nil,
+                severity: .informational
+            )
+
+        case "unpaid_no_due_date":
+            return ObligationOverduePresentation(
+                title: "overdue_bucket_no_due_date".localized,
+                detail: nil,
+                severity: .informational
+            )
+
+        case "1_30":
+            return ObligationOverduePresentation(
+                title: "overdue_bucket_1_30".localized,
+                detail: days,
+                severity: .mild
+            )
+
+        case "31_60":
+            return ObligationOverduePresentation(
+                title: "overdue_bucket_31_60".localized,
+                detail: days,
+                severity: .firm
+            )
+
+        case "61_90":
+            return ObligationOverduePresentation(
+                title: "overdue_bucket_61_90".localized,
+                detail: days,
+                severity: .firm
+            )
+
+        case "90_plus":
+            return ObligationOverduePresentation(
+                title: "overdue_bucket_90_plus".localized,
+                detail: days,
+                severity: .severe
+            )
+
+        // The backend emits this for anything already settled, and it also
+        // guards against a future bucket this build predates: saying nothing
+        // beats rendering a raw wire token at the user.
+        case "settled":
+            return nil
+
+        default:
+            return nil
+        }
+    }
+
+    private static func daysText(_ days: Int?) -> String? {
+        guard let days, days > 0 else { return nil }
+        return String(format: pluralKey(forDays: days).localized, days)
+    }
+
+    /// The bundle carries plain `.strings` and no `.stringsdict`, so the day
+    /// count has to pick its own plural form. Russian needs all three; English
+    /// collapses few into many; Uzbek has no count agreement at all.
+    private static func pluralKey(forDays days: Int) -> String {
+        switch LocalizationManager.shared.language {
+        case .russian:
+            let mod10 = days % 10
+            let mod100 = days % 100
+            if mod10 == 1 && mod100 != 11 { return "overdue_days_one" }
+            if (2...4).contains(mod10) && !(12...14).contains(mod100) { return "overdue_days_few" }
+            return "overdue_days_many"
+
+        case .english:
+            return days == 1 ? "overdue_days_one" : "overdue_days_many"
+
+        case .uzbek:
+            return "overdue_days_one"
+        }
+    }
+}
+
+/// One quiet line, shared by the debt and expense detail screens so the same
+/// bucket never reads two different ways on two screens.
+struct ObligationOverdueBanner: View {
+    let presentation: ObligationOverduePresentation
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+            AppStatusPill(
+                presentation.title,
+                systemImage: presentation.systemImage,
+                tint: presentation.tint
+            )
+            // A long localized band ("Просрочено больше трёх месяцев") gets a
+            // second line rather than being crushed inside the capsule.
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
+
+            if let detail = presentation.detail {
+                Text(detail)
+                    .font(.footnote)
+                    .foregroundStyle(AppColors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, AppSpacing.xSmall)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(presentation.accessibilityText)
+    }
+}
 
 enum DebtDetailAction: Equatable {
     case finalize
@@ -102,6 +272,9 @@ struct DebtDetailSnapshot {
     let status: DebtStatus
     let statusText: String
     let amountText: String?
+    /// Absent on group debts, which have no direction to report.
+    let directionText: String?
+    let directionExplanation: String?
     let modeText: String
     let modeExplanation: String
     let splitTypeText: String?
@@ -111,21 +284,29 @@ struct DebtDetailSnapshot {
     let nextStep: DebtDetailNextStep?
     let period: String?
     let dueDate: String?
-    let overdueBucket: String?
+    let overdue: ObligationOverduePresentation?
     let acceptanceDocument: ObligationAcceptanceDocument?
     let suggestedPayAmount: Int?
-    let canCancel: Bool
+    /// DELETE is the only removal the backend offers, and it is a draft delete —
+    /// never a reversal of a live debt. See `resolveCanDeleteDraft`.
+    let canDeleteDraft: Bool
     let informationalMessage: String?
 
     static func make(debt: Debt, currentUserId: Int?) -> DebtDetailSnapshot {
         let suggestedPayAmount = resolveSuggestedPayAmount(debt: debt, currentUserId: currentUserId)
         let currencyCode = resolvedCurrencyCode(for: debt)
+        let direction = resolveDirection(debt: debt, currentUserId: currentUserId)
 
         return DebtDetailSnapshot(
             title: debt.title,
             status: debt.status,
             statusText: debt.status.title,
             amountText: resolveAmountText(for: debt, currencyCode: currencyCode),
+            // Who owes whom is the fact this screen is opened to check, and it
+            // is read from `direction` — never inferred from `creatorId`, which
+            // on an "I owe them" debt names the debtor.
+            directionText: direction.map(CreateDebtDirectionCopy.optionTitle(for:)),
+            directionExplanation: direction.map(CreateDebtDirectionCopy.explanation(for:)),
             modeText: debt.mode.title,
             // The same plain-language line the create form shows, so the mode
             // is not raw jargon on the screen that reports it back.
@@ -150,15 +331,32 @@ struct DebtDetailSnapshot {
             // A stored "2026-08-01" reads as machine output in every language;
             // show the same locale-aware date the rest of the app uses.
             dueDate: DateParser.parse(debt.dueDate).map(AppDateFormat.date) ?? debt.dueDate,
-            overdueBucket: debt.overdue?.bucket,
+            overdue: ObligationOverduePresentation.make(from: debt.overdue),
             acceptanceDocument: debt.acceptanceDocument,
             suggestedPayAmount: suggestedPayAmount,
-            canCancel: resolveCanCancel(debt: debt, currentUserId: currentUserId),
+            canDeleteDraft: resolveCanDeleteDraft(debt: debt, currentUserId: currentUserId),
             informationalMessage: resolveInformationalMessage(
                 status: debt.status,
                 suggestedPayAmount: suggestedPayAmount
             )
         )
+    }
+
+    /// `direction` already arrives viewer-relative, so it is authoritative when
+    /// present. Group debts never carry it, so the direction has to be inferred —
+    /// and there the viewer may be neither party: a group debt is listed to every
+    /// member, not only its participants, so anyone can open one they have nothing
+    /// to do with. Not-the-creditor therefore does NOT mean debtor. Only a viewer
+    /// who is actually on the debtor side gets `.iOweThem`; a bystander gets nil
+    /// and the screen stays silent rather than telling them they owe money.
+    private static func resolveDirection(debt: Debt, currentUserId: Int?) -> DebtDirection? {
+        if let direction = debt.direction { return direction }
+        guard let currentUserId, let creditorId = debt.creditorId, creditorId > 0 else { return nil }
+        if creditorId == currentUserId { return .theyOweMe }
+
+        let isParticipant = debt.participants?.contains { $0.userId == currentUserId } ?? false
+        let owesAnObligation = debt.obligations?.contains { $0.debtorId == currentUserId } ?? false
+        return (isParticipant || owesAnObligation) ? .iOweThem : nil
     }
 
     private static func resolveAmountText(for debt: Debt, currencyCode: String) -> String? {
@@ -232,13 +430,20 @@ struct DebtDetailSnapshot {
         return remaining > 0 ? remaining : nil
     }
 
-    private static func resolveCanCancel(
+    /// There is no cancel or void of a live debt anywhere in the API. The only
+    /// removal route is `DELETE /{scope}/debts/{debt}`, and `DeleteDebtCoreAction`
+    /// rejects everything else: 403 `debt.only_creator_allowed` for anyone but
+    /// the creator, 409 `debt.not_draft` once it is finalized, and 409
+    /// `debt.delete_has_obligations` if obligations already exist. Mirror all
+    /// three here so the control is never offered where the call must fail.
+    private static func resolveCanDeleteDraft(
         debt: Debt,
         currentUserId: Int?
     ) -> Bool {
         guard debt.status == .draft else { return false }
         guard let currentUserId else { return false }
-        return debt.creatorId == currentUserId
+        guard debt.creatorId == currentUserId else { return false }
+        return (debt.obligations ?? []).isEmpty
     }
 
     private static func resolveInformationalMessage(

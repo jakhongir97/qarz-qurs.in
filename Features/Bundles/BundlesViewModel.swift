@@ -97,16 +97,19 @@ class BundlesViewModel: ObservableObject {
         }
     }
 
-    // The bundle-items endpoint rejects ineligible expenses with raw
-    // `expense_bundle.*` keys / English sentences; surface those in the
-    // user's language instead of the server's.
+    // The bundle-items endpoint refuses ineligible expenses with a typed
+    // `APIErrorPayload` carrying a machine `code`; `ExpenseBundleConflict` maps the
+    // two 409s that have distinct remedies, and `ErrorMessageResolver` already has
+    // a localized line for every other `expense_bundle.*` code.
+    //
+    // This used to substring-match the server's English prose, which meant one
+    // rewording — or a deployment answering in the user's own language — collapsed
+    // every conflict into the generic "some expenses can't be attached" line.
     private static func readableAddItemsMessage(for error: Error) -> String {
-        let message = ErrorMessageResolver.readableMessage(for: error)
-        let normalized = message.lowercased()
-        if normalized.contains("expense_bundle.") || normalized.contains("added to a bundle") {
-            return "bundle_add_items_ineligible_error".localized
+        if let conflict = ExpenseBundleConflict(error: error) {
+            return conflict.message
         }
-        return message
+        return ErrorMessageResolver.readableMessage(for: error)
     }
 
     func fetchBundleObligations(bundleId: Int) async {

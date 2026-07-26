@@ -79,6 +79,7 @@ struct GroupDetailView: View {
                         members: viewModel.members,
                         isRefreshing: viewModel.isLoading && viewModel.group != nil,
                         errorMessage: viewModel.errorMessage,
+                        errorPayload: viewModel.errorPayload,
                         groupViewModel: viewModel,
                         onRetry: { Task { await refreshGroupDetails() } }
                     )

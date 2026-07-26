@@ -48,7 +48,11 @@ final class AppCapabilitiesTests: XCTestCase {
         let response = try JSONDecoder().decode(AppEnumsResponse.self, from: data)
 
         XCTAssertTrue(response.resolvedCapabilities.paymentsDirectEnabled)
-        XCTAssertFalse(response.resolvedCapabilities.cashPaymentRecoveryEnabled)
+        // The branch every live response takes. Cash payment recovery is gated
+        // NOWHERE on the server — confirm/cancel/dispute carry no feature
+        // middleware — so an absent flag means "available". Failing it closed here
+        // pinned the Activity badge at zero while the inbox below it listed rows.
+        XCTAssertTrue(response.resolvedCapabilities.cashPaymentRecoveryEnabled)
         XCTAssertFalse(response.resolvedCapabilities.obligationConsolidationEnabled)
         XCTAssertFalse(response.resolvedCapabilities.activityCSVExportEnabled)
     }
@@ -189,32 +193,93 @@ final class AppCapabilitiesTests: XCTestCase {
     }
 
     func testAuthRateLimitCodesResolveToUserFacingCopy() {
-        let error = APIError.serverError("Too many requests [auth.otp_rate_limited]")
-
+        // The live spellings, read off the backend rather than off the doc. The
+        // previous table matched auth.otp_rate_limited / auth.otp_cooldown /
+        // auth.otp_attempts_exhausted — none of which the server has ever emitted —
+        // and the test only passed because it also flattened them into prose.
         XCTAssertEqual(
-            ErrorMessageResolver.readableMessage(for: error),
+            ErrorMessageResolver.readableMessage(
+                for: APIErrorPayload(status: 429, code: "auth.rate_limited")
+            ),
             "auth_otp_rate_limited".localized
+        )
+        XCTAssertEqual(
+            ErrorMessageResolver.readableMessage(
+                for: APIErrorPayload(status: 429, code: "auth.otp_resend_cooldown")
+            ),
+            "auth_otp_cooldown".localized
+        )
+        XCTAssertEqual(
+            ErrorMessageResolver.readableMessage(
+                for: APIErrorPayload(status: 429, code: "auth.otp_attempts_exceeded")
+            ),
+            "auth_otp_attempts_exhausted".localized
         )
     }
 
     func testIdentityAndAccountLifecycleCodesResolveToUserFacingCopy() {
         XCTAssertEqual(
             ErrorMessageResolver.readableMessage(
-                for: APIError.serverError("MyID production is not configured [identity.myid.not_configured]")
+                for: APIErrorPayload(status: 503, code: "identity.myid.not_configured")
             ),
             "auth_identity_unavailable".localized
         )
+        // §2.5's real "this session is spent" answer. The old fixture used
+        // identity.verification.session_mismatch, which is not a backend spelling.
         XCTAssertEqual(
             ErrorMessageResolver.readableMessage(
-                for: APIError.serverError("Identity expired [identity.verification.session_mismatch]")
+                for: APIErrorPayload(status: 409, code: "identity.verification.code_already_used")
             ),
             "auth_myid_verification_expired".localized
         )
         XCTAssertEqual(
             ErrorMessageResolver.readableMessage(
-                for: APIError.serverError("Blocked [user.delete_has_unresolved_borrow_activity]")
+                for: APIErrorPayload(status: 409, code: "user.delete_has_open_obligations")
             ),
             "account_delete_unresolved_borrow_activity".localized
+        )
+    }
+
+    func testResolverNeverLocalizesOffTheEnglishMessage() {
+        // Contract §13.2: localize off `code`, never off `message`. The old
+        // substring matcher let any sentence that merely CONTAINED a mapped code
+        // hijack that code's copy.
+        XCTAssertEqual(
+            ErrorMessageResolver.readableMessage(
+                for: APIErrorPayload(
+                    status: 422,
+                    code: nil,
+                    message: "Payment failed because auth.rate_limited was hit"
+                )
+            ),
+            ErrorMessageResolver.fallbackMessage
+        )
+    }
+
+    func testUnmappedCodeFallsBackToLocalizedGenericSentence() {
+        // Raw English server prose is never echoed to a ru/uz reader.
+        XCTAssertEqual(
+            ErrorMessageResolver.readableMessage(
+                for: APIErrorPayload(
+                    status: 500,
+                    code: "legal.document_config_invalid",
+                    message: "Legal document configuration is incomplete."
+                )
+            ),
+            "unknown_error_message".localized
+        )
+    }
+
+    func testBatchRowCodesLocalizeThroughTheSameTable() {
+        // Adding group members answers 200 with per-row `failed[].code`, so those
+        // rows never become a thrown error and need the same table.
+        XCTAssertEqual(
+            ErrorMessageResolver.readableMessage(forServerCode: "group.member_already_exists"),
+            "error_code_group_member_already_exists".localized
+        )
+        XCTAssertEqual(
+            ErrorMessageResolver.readableMessage(forServerCode: "nonsense.code"),
+            ErrorMessageResolver.fallbackMessage
         )
     }
 
@@ -597,63 +662,109 @@ final class BackendContractAlignmentTests: XCTestCase {
 }
 
 final class PaymentContractTests: XCTestCase {
-    func testExecuteRequestAlwaysEncodesIdempotencyAndReviewProof() throws {
+    func testExecuteRequestEncodesOnlyContractKeys() throws {
         let idempotencyKey = UUID().uuidString
         let request = UnifiedPayExecuteRequest(
             scopeType: .pair,
-            scopeId: 7,
+            scopeId: 12,
             amount: 900,
             mode: .target,
             target: PayTarget(sourceType: .expense, sourceId: 41),
             payCurrencyCode: "UZS",
             sourceCurrencyCode: "USD",
             paymentChannel: .cashOffline,
-            idempotencyKey: idempotencyKey,
-            reviewToken: "signed-review-token"
+            idempotencyKey: idempotencyKey
         )
 
         let object = try XCTUnwrap(
             JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any]
         )
 
+        // Exactly what POST /pay validates (§7.2). A review token is not a concept
+        // the backend has, so sending one only ever added a key the validator drops.
+        XCTAssertEqual(
+            Set(object.keys),
+            [
+                "scope_type",
+                "scope_id",
+                "amount",
+                "mode",
+                "target",
+                "pay_currency_code",
+                "source_currency_code",
+                "payment_method",
+                "idempotency_key"
+            ]
+        )
         XCTAssertEqual(object["idempotency_key"] as? String, idempotencyKey)
-        XCTAssertEqual(object["review_token"] as? String, "signed-review-token")
+        XCTAssertEqual(object["payment_method"] as? String, "cash")
+        XCTAssertNil(object["review_token"])
     }
 
-    func testPreviewFailsClosedWithoutServerReviewProof() {
-        XCTAssertThrowsError(
-            try JSONDecoder().decode(
-                PayPreviewResult.self,
-                from: Data(
-                    #"{"allocations":[],"total_allocated":"9.00","amount_left":"0.00"}"#.utf8
-                )
+    func testPreviewDecodesLiveBodyWithoutReviewToken() throws {
+        // The captured §7.1 body. Hard-decoding a review token turned every 200
+        // into a keyNotFound and every settle attempt into a generic error.
+        let preview = try JSONDecoder().decode(
+            PayPreviewResult.self,
+            from: Data(
+                #"{"allocations":[],"total_allocated":"9.00","amount_left":"0.00","source_currency_code":"USD","pay_currency_code":"UZS","fx_rate":"12850.00"}"#.utf8
             )
         )
+
+        XCTAssertEqual(preview.totalAllocated, 900)
+        XCTAssertEqual(preview.amountLeft, 0)
+        XCTAssertEqual(preview.fxRate, "12850.00")
     }
 
-    func testReviewedSnapshotThreadsServerProofIntoExecution() throws {
+    func testMakeExecuteRequestTakesNoReviewToken() throws {
         let input = payInput(amount: 900)
         var state = PayReviewState()
         let revision = state.beginPreview(for: input)
         let snapshot = try XCTUnwrap(state.accept(payPreview(), for: revision))
         let request = snapshot.input.makeExecuteRequest(
             paymentChannel: .cashOffline,
-            idempotencyKey: UUID().uuidString,
-            reviewToken: snapshot.reviewToken
+            idempotencyKey: UUID().uuidString
         )
         let object = try XCTUnwrap(
             JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any]
         )
 
-        XCTAssertEqual(snapshot.reviewToken, "signed-review-token")
-        XCTAssertEqual(object["review_token"] as? String, snapshot.reviewToken)
+        // The snapshot is purely client-side proof that the payer saw these
+        // figures; nothing on the wire ties an execute back to a preview.
+        XCTAssertEqual(snapshot.input, input)
+        XCTAssertNil(object["review_token"])
+    }
+
+    func testPayRequestAmountRefusesOverCeilingInsteadOfPayingAll() {
+        // `.value(nil)` means "pay every outstanding item". An entry past
+        // Money::MAX_MINOR must be refused, not silently promoted to that.
+        XCTAssertEqual(
+            PayFlowAmountSupport.requestAmount(
+                mode: .all,
+                amountText: "99999999999999999999",
+                target: nil
+            ),
+            .invalid(messageKey: "error_amount_exceeds_max")
+        )
+        XCTAssertEqual(
+            PayFlowAmountSupport.requestAmount(
+                mode: .target,
+                amountText: "99999999999999999999",
+                target: PayTarget(sourceType: .expense, sourceId: 41)
+            ),
+            .invalid(messageKey: "error_amount_exceeds_max")
+        )
+        XCTAssertEqual(
+            PayFlowAmountSupport.requestAmount(mode: .all, amountText: "", target: nil),
+            .value(nil)
+        )
     }
 
     func testPreviewUsesSourceCurrencyForSourceAllocations() throws {
         let preview = try JSONDecoder().decode(
             PayPreviewResult.self,
             from: Data(
-                #"{"allocations":[],"total_allocated":"9.00","amount_left":"0.00","total_allocated_pay_amount":"115650.00","amount_left_pay_amount":"0.00","source_currency_code":"USD","pay_currency_code":"UZS","fx_rate":"12850.00","review_token":"signed-review-token","review_expires_at":"2026-07-21T10:05:00Z"}"#.utf8
+                #"{"allocations":[],"total_allocated":"9.00","amount_left":"0.00","total_allocated_pay_amount":"115650.00","amount_left_pay_amount":"0.00","source_currency_code":"USD","pay_currency_code":"UZS","fx_rate":"12850.00"}"#.utf8
             )
         )
 
@@ -774,7 +885,7 @@ final class PaymentContractTests: XCTestCase {
         try JSONDecoder().decode(
             PayPreviewResult.self,
             from: Data(
-                #"{"allocations":[],"total_allocated":"9.00","amount_left":"0.00","source_currency_code":"USD","pay_currency_code":"UZS","review_token":"signed-review-token","review_expires_at":"2026-07-21T10:05:00Z"}"#.utf8
+                #"{"allocations":[],"total_allocated":"9.00","amount_left":"0.00","source_currency_code":"USD","pay_currency_code":"UZS"}"#.utf8
             )
         )
     }
@@ -837,16 +948,19 @@ final class MoneyPresentationContractTests: XCTestCase {
                 #"{"id":7,"title":"Trip","status":1,"owner_id":10,"current_user_owes_by_currency":{"USD":"9.00"},"current_user_takes_by_currency":{"UZS":"100000.00"}}"#.utf8
             )
         )
+        // `total_paid` now reports money ACTUALLY paid (§0), so it must differ from
+        // `planned_amount` here — equal figures make the old "spend = total_paid"
+        // reading look correct forever.
         let usdExpense = try JSONDecoder().decode(
             Expense.self,
             from: Data(
-                #"{"id":1,"scope_id":7,"creator_id":10,"title":"Hotel","currency_code":"USD","status":2,"split_type":1,"planned_amount":"10.00","total_paid":"10.00"}"#.utf8
+                #"{"id":1,"scope_id":7,"creator_id":10,"title":"Hotel","currency_code":"USD","status":2,"split_type":1,"planned_amount":"10.00","total_paid":"2.00"}"#.utf8
             )
         )
         let uzsExpense = try JSONDecoder().decode(
             Expense.self,
             from: Data(
-                #"{"id":2,"scope_id":7,"creator_id":10,"title":"Taxi","currency_code":"UZS","status":2,"split_type":1,"planned_amount":"50000.00","total_paid":"50000.00"}"#.utf8
+                #"{"id":2,"scope_id":7,"creator_id":10,"title":"Taxi","currency_code":"UZS","status":2,"split_type":1,"planned_amount":"50000.00","total_paid":"0.00"}"#.utf8
             )
         )
         let groupSnapshot = GroupProfileSnapshot.make(
@@ -864,6 +978,478 @@ final class MoneyPresentationContractTests: XCTestCase {
         guard case .caution = groupSnapshot.netTone else {
             return XCTFail("A mixed group position with money owed must use the caution tone")
         }
+    }
+
+    func testExpenseDisplayAmountPrefersPlannedOverPartialPayment() throws {
+        let expense = try JSONDecoder().decode(
+            Expense.self,
+            from: Data(
+                #"{"id":1,"scope_id":7,"creator_id":10,"title":"Dinner","currency_code":"UZS","status":2,"split_type":1,"planned_amount":"500000.00","total_paid":"100000.00"}"#.utf8
+            )
+        )
+
+        // The bill is what the row is about. `total_paid` is progress against it.
+        XCTAssertEqual(MoneyChatPaymentSupport.expenseDisplayAmount(expense), 50_000_000)
+        XCTAssertNotEqual(MoneyChatPaymentSupport.expenseDisplayAmount(expense), 10_000_000)
+    }
+
+    func testExpenseDisplayAmountFallsBackToTotalPaidWhenPlannedIsZero() throws {
+        let expense = try JSONDecoder().decode(
+            Expense.self,
+            from: Data(
+                #"{"id":2,"scope_id":7,"creator_id":10,"title":"Dinner","currency_code":"UZS","status":2,"split_type":1,"total_paid":"100000.00"}"#.utf8
+            )
+        )
+
+        XCTAssertEqual(MoneyChatPaymentSupport.expenseDisplayAmount(expense), 10_000_000)
+    }
+
+    func testGroupTotalSpentUsesPlannedAmountNotLedgerPayments() throws {
+        let group = try JSONDecoder().decode(
+            AppGroup.self,
+            from: Data(#"{"id":7,"title":"Trip","status":1,"owner_id":10}"#.utf8)
+        )
+        let expense = try JSONDecoder().decode(
+            Expense.self,
+            from: Data(
+                #"{"id":1,"scope_id":7,"creator_id":10,"title":"Taxi","currency_code":"UZS","status":2,"split_type":1,"planned_amount":"50000.00","total_paid":"0.00"}"#.utf8
+            )
+        )
+
+        let snapshot = GroupProfileSnapshot.make(
+            group: group,
+            members: [],
+            expenses: [expense],
+            debts: [],
+            bundles: []
+        )
+
+        // Nothing has been paid yet, but the group has certainly spent.
+        XCTAssertEqual(snapshot.totalSpendByCurrency["UZS"], 5_000_000)
+        XCTAssertTrue(snapshot.hasActivity)
+    }
+
+    func testExpenseNetAmountUsesPaidByUserIdBeforeObligationsExist() throws {
+        let expense = try JSONDecoder().decode(
+            Expense.self,
+            from: Data(
+                #"{"id":3,"scope_id":7,"creator_id":10,"paid_by_user_id":20,"title":"Dinner","currency_code":"UZS","status":6,"split_type":1,"planned_amount":"500000.00","total_paid":"0.00"}"#.utf8
+            )
+        )
+
+        // Obligations only exist once every participant accepts, so this branch
+        // renders the whole DRAFT -> APPROVAL_PENDING window. The payer is owed;
+        // the creator merely typed it in and still owes their own share.
+        XCTAssertEqual(
+            MoneyChatPaymentSupport.expenseNetAmount(
+                expense: expense,
+                userId: 20,
+                displayAmount: 50_000_000,
+                shareAmount: 25_000_000
+            ),
+            25_000_000
+        )
+        XCTAssertEqual(
+            MoneyChatPaymentSupport.expenseNetAmount(
+                expense: expense,
+                userId: 10,
+                displayAmount: 50_000_000,
+                shareAmount: 25_000_000
+            ),
+            -25_000_000
+        )
+    }
+
+    func testExpenseNetAmountFallsBackToCreatorWhenPaidByUserIdIsAbsent() throws {
+        let expense = try JSONDecoder().decode(
+            Expense.self,
+            from: Data(
+                #"{"id":4,"scope_id":7,"creator_id":10,"title":"Dinner","currency_code":"UZS","status":6,"split_type":1,"planned_amount":"500000.00","total_paid":"0.00"}"#.utf8
+            )
+        )
+
+        XCTAssertEqual(
+            MoneyChatPaymentSupport.expenseNetAmount(
+                expense: expense,
+                userId: 10,
+                displayAmount: 50_000_000,
+                shareAmount: 25_000_000
+            ),
+            25_000_000
+        )
+    }
+
+    func testCustomSplitRequestEncodesBothShareAmountAndPlannedAmount() throws {
+        // The live create validators name the column `share_amount`; the handoff
+        // documents `planned_amount`. Sending both keeps a rename on either side
+        // from silently dropping the per-person figure of a custom split.
+        guard case .success(let input) = ExpenseCreationSupport.validateInput(
+            scope: .group(7),
+            title: "Dinner",
+            amount: "500.00",
+            splitType: .custom,
+            participants: [10, 20],
+            customSharesByUserId: [10: "300.00", 20: "200.00"],
+            bundleId: nil,
+            currencyCode: "USD"
+        ) else {
+            return XCTFail("A balanced custom split must validate")
+        }
+
+        let request = ExpenseCreationSupport.buildGroupRequest(from: input)
+        let object = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any]
+        )
+        let participants = try XCTUnwrap(object["participants"] as? [[String: Any]])
+
+        XCTAssertEqual(participants.count, 2)
+        for participant in participants {
+            let shareAmount = try XCTUnwrap(participant["share_amount"] as? String)
+            XCTAssertNotNil(participant["user_id"] as? Int)
+            XCTAssertEqual(participant["planned_amount"] as? String, shareAmount)
+        }
+        XCTAssertEqual(
+            Set(participants.compactMap { $0["share_amount"] as? String }),
+            ["300.00", "200.00"]
+        )
+    }
+}
+
+/// Money is the one thing the client may not round, wrap or re-scale. Every case
+/// below is a value the backend either rejects outright (§0 B1/B4) or reads
+/// differently from the way the old client did.
+final class MoneyContractTests: XCTestCase {
+    func testZeroDecimalCurrencySetMatchesBackendEnum() {
+        // §9: UZS, JPY, KRW, VND, ISK. ISK was missing, so an ISK field offered a
+        // decimal separator and the amount came back 422 amount.sub_unit_not_allowed.
+        for code in ["UZS", "ISK", "JPY", "KRW", "VND"] {
+            XCTAssertTrue(MoneyCodec.isZeroDecimal(code), code)
+        }
+        XCTAssertTrue(MoneyCodec.isZeroDecimal(" isk "))
+        XCTAssertTrue(MoneyCodec.isZeroDecimal("uzs"))
+        for code in ["USD", "EUR", "RUB", "KZT"] {
+            XCTAssertFalse(MoneyCodec.isZeroDecimal(code), code)
+        }
+
+        let printed = MoneyCodec.currencyString(fromMinorUnits: 273_333, code: "ISK")
+        XCTAssertFalse(printed.contains("."))
+        XCTAssertFalse(printed.contains(","))
+    }
+
+    func testMinorUnitsRejectsAmountsPastTheBackendCeiling() {
+        XCTAssertEqual(
+            MoneyCodec.minorUnits(fromMajorString: "9999999999.99"),
+            MoneyCodec.maxMinorUnits
+        )
+        XCTAssertEqual(MoneyCodec.maxMinorUnits, 999_999_999_999)
+        XCTAssertNil(MoneyCodec.minorUnits(fromMajorString: "10000000000.00"))
+        XCTAssertNil(MoneyCodec.minorUnits(fromMajorString: "99999999999999999999"))
+        // This one used to go NEGATIVE, and the split preview rendered it back.
+        XCTAssertNil(MoneyCodec.minorUnits(fromMajorString: "999999999999999999999999"))
+        XCTAssertEqual(MoneyCodec.minorUnits(fromMajorString: "-9999999999.99"), -999_999_999_999)
+        XCTAssertNil(MoneyCodec.minorUnits(fromMajorString: "-10000000000.00"))
+    }
+
+    func testMinorUnitsFromMajorDecimalIsBoundedBeforeIntConversion() throws {
+        XCTAssertEqual(
+            MoneyCodec.minorUnits(fromMajorDecimal: try XCTUnwrap(Decimal(string: "9999999999.99"))),
+            999_999_999_999
+        )
+        XCTAssertNil(MoneyCodec.minorUnits(fromMajorDecimal: try XCTUnwrap(Decimal(string: "1e20"))))
+        XCTAssertNil(MoneyCodec.minorUnits(fromMajorDecimal: Decimal.nan))
+
+        // `.intValue` truncates silently, so the bound has to come first: no
+        // positive input may ever surface as a negative figure.
+        for text in ["1", "9999999999.99", "10000000000.00", "99999999999999999999"] {
+            let decimal = try XCTUnwrap(Decimal(string: text))
+            if let minor = MoneyCodec.minorUnits(fromMajorDecimal: decimal) {
+                XCTAssertGreaterThanOrEqual(minor, 0, text)
+            }
+        }
+    }
+
+    func testAmountParseSeparatesMidKeystrokeFromPastTheCeiling() {
+        XCTAssertEqual(MoneyCodec.parse(majorString: "12."), .unparseable)
+        XCTAssertEqual(MoneyCodec.parse(majorString: ""), .unparseable)
+        XCTAssertEqual(MoneyCodec.parse(majorString: "12.34"), .value(1234))
+        XCTAssertEqual(MoneyCodec.parse(majorString: "99999999999999999999"), .exceedsCeiling)
+    }
+
+    func testCurrencyCeilingNarrowsForZeroDecimalCurrencies() {
+        XCTAssertEqual(MoneyCodec.ceilingMinorUnits(for: "USD"), 999_999_999_999)
+        // A zero-decimal currency cannot carry the trailing "99": that would be a
+        // 422 amount.sub_unit_not_allowed, not a legal maximum.
+        XCTAssertEqual(MoneyCodec.ceilingMinorUnits(for: "UZS"), 999_999_999_900)
+        XCTAssertEqual(MoneyCodec.ceilingMinorUnits(for: nil), 999_999_999_900)
+    }
+
+    func testClampSnapsAnOverCeilingEntryInsteadOfKeepingIt() {
+        // Previously the 20-digit text was returned unchanged and survived into
+        // the split preview as a wrapped amount.
+        XCTAssertEqual(
+            MoneyInput.clamp("99999999999999999999", maxMinor: 999_999_999_900),
+            "9999999999"
+        )
+        XCTAssertEqual(MoneyInput.clamp("12.", maxMinor: 5000), "12.")
+        XCTAssertEqual(MoneyInput.clamp("40.00", maxMinor: 5000), "40.00")
+        XCTAssertEqual(MoneyInput.clamp("60.00", maxMinor: 5000), "50")
+    }
+
+    func testNormalizedForDisplayDropsStaleSubUnitWhenCurrencySwitches() {
+        XCTAssertEqual(MoneyInput.normalizedForDisplay("12.34", currencyCode: "USD"), "12.34")
+        // The currency-change re-run is the point: the sanitizer only ever saw
+        // keystrokes, so a USD "12.34" survived a switch to UZS and was submitted.
+        XCTAssertEqual(MoneyInput.normalizedForDisplay("12.34", currencyCode: "UZS"), "12")
+        XCTAssertEqual(MoneyInput.normalizedForDisplay("1 234.56", currencyCode: "UZS"), "1 234")
+    }
+
+    func testNormalizedForDisplayIsIdempotentAndGroups() {
+        let once = MoneyInput.normalizedForDisplay("1234567.8", currencyCode: "USD")
+        XCTAssertEqual(once, "1 234 567.8")
+        // The field runs this on every keystroke, so unchanged text must not drift.
+        XCTAssertEqual(MoneyInput.normalizedForDisplay(once, currencyCode: "USD"), once)
+    }
+
+    func testNormalizedForDisplayAppliesCeilingThenCallerCap() {
+        XCTAssertEqual(
+            MoneyInput.normalizedForDisplay("99999999999999999999", currencyCode: "UZS"),
+            "9 999 999 999"
+        )
+        XCTAssertEqual(
+            MoneyInput.normalizedForDisplay(
+                "99999999999999999999",
+                currencyCode: "UZS",
+                capMinor: 820_000
+            ),
+            "8 200"
+        )
+        // A cap that is not on the currency's own unit must not reintroduce a tiyin.
+        XCTAssertEqual(
+            MoneyInput.normalizedForDisplay("999", currencyCode: "UZS", capMinor: 1234),
+            "12"
+        )
+    }
+
+    func testCustomShareCannotExceedTheBill() {
+        // A pair/group custom share typed above the total is pulled back to the
+        // total rather than only being flagged red after the fact.
+        XCTAssertEqual(
+            MoneyInput.normalizedForDisplay("900", currencyCode: "UZS", capMinor: 50_000),
+            "500"
+        )
+    }
+
+    func testDecodeMinorUnitsPrefersTheDecimalStringContract() throws {
+        XCTAssertEqual(try decodedAmount(#"{"amount":"50000.00"}"#), 5_000_000)
+        XCTAssertEqual(try decodedAmount(#"{"amount":"12.55"}"#), 1255)
+    }
+
+    func testDecodeMinorUnitsReadsABareIntegerAsMajorUnits() throws {
+        // The old code returned the integer as MINOR units — a silent 100x
+        // understatement, and one that disagreed with the Double branch below it.
+        XCTAssertEqual(try decodedAmount(#"{"amount":50000}"#), 5_000_000)
+        XCTAssertEqual(try decodedAmount(#"{"amount":50000.0}"#), 5_000_000)
+        XCTAssertThrowsError(try decodedAmount(#"{"amount":99999999999999999999}"#)) { error in
+            XCTAssertTrue(error is DecodingError, "\(error)")
+        }
+    }
+
+    func testDecodeMinorUnitsIfPresentStillHonoursNullAndMissingKeys() throws {
+        XCTAssertNil(try decodedOptionalAmount(#"{"amount":null}"#))
+        XCTAssertNil(try decodedOptionalAmount("{}"))
+        XCTAssertEqual(try decodedOptionalAmount(#"{"amount":"0.00"}"#), 0)
+    }
+
+    // MARK: - Fixtures
+
+    private struct RequiredAmountFixture: Decodable {
+        let amount: Int
+
+        enum CodingKeys: String, CodingKey {
+            case amount
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            amount = try container.decodeMinorUnits(forKey: .amount)
+        }
+    }
+
+    private struct OptionalAmountFixture: Decodable {
+        let amount: Int?
+
+        enum CodingKeys: String, CodingKey {
+            case amount
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            amount = try container.decodeMinorUnitsIfPresent(forKey: .amount)
+        }
+    }
+
+    private func decodedAmount(_ json: String) throws -> Int {
+        try JSONDecoder().decode(RequiredAmountFixture.self, from: Data(json.utf8)).amount
+    }
+
+    private func decodedOptionalAmount(_ json: String) throws -> Int? {
+        try JSONDecoder().decode(OptionalAmountFixture.self, from: Data(json.utf8)).amount
+    }
+}
+
+/// Contract §13.4: render direction from `direction`, never from `creator_id`.
+/// `direction` is viewer-relative, `creditor_id`/`debtor_id` are absolute, and
+/// direction is independent of `mode` (§5.1).
+final class DebtDirectionContractTests: XCTestCase {
+    func testPairDebtCreateRequestCarriesTheChosenDirection() throws {
+        for (direction, wireValue) in [
+            (DebtDirection.iOweThem, "i_owe_them"),
+            (DebtDirection.theyOweMe, "they_owe_me")
+        ] {
+            guard case .success(let input) = DebtCreationSupport.validatePairInput(
+                title: "Doc sample",
+                amount: "50000",
+                direction: direction,
+                mode: .collectOnly,
+                currencyCode: "UZS"
+            ) else {
+                return XCTFail("A valid pair debt must validate for \(wireValue)")
+            }
+
+            let request = DebtCreationSupport.buildPairRequest(from: input, note: nil)
+            let object = try XCTUnwrap(
+                JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any]
+            )
+
+            // The key must be present in BOTH cases: an omitted direction is what
+            // the server silently defaults to THEY_OWE_ME.
+            XCTAssertEqual(object["direction"] as? String, wireValue)
+        }
+    }
+
+    func testUntouchedPairDraftDefaultsToTheyOweMeIndependentOfMode() {
+        var draft = CreatePairDebtDraft()
+        XCTAssertEqual(draft.direction, .theyOweMe)
+        XCTAssertEqual(draft.mode, .repayExact)
+
+        // One control must never write two unrelated contract fields.
+        draft.direction = .iOweThem
+        XCTAssertEqual(draft.mode, .repayExact)
+
+        var other = CreatePairDebtDraft()
+        other.mode = .collectOnly
+        XCTAssertEqual(other.direction, .theyOweMe)
+    }
+
+    func testGroupDebtCreateRequestSendsCreditorIdNotBorrowerId() throws {
+        for splitType in [SplitType.equal, SplitType.custom] {
+            guard case .success(let input) = DebtCreationSupport.validateGroupInput(
+                title: "Trip",
+                amount: "500.00",
+                creditorId: 44,
+                lenderIds: [20, 30],
+                mode: .repayExact,
+                splitType: splitType,
+                customAmountsByLenderId: splitType == .custom ? [20: "300.00", 30: "200.00"] : [:],
+                currencyCode: "USD"
+            ) else {
+                return XCTFail("A balanced group debt must validate for \(splitType)")
+            }
+
+            let request = DebtCreationSupport.buildGroupRequest(from: input, note: nil)
+            let data = try JSONEncoder().encode(request)
+            let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+
+            XCTAssertEqual(object["creditor_id"] as? Int, 44)
+            XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("borrower_id"))
+        }
+    }
+
+    func testDebtDecodesDirectionAndAbsoluteIdsAndToleratesUnknownDirection() throws {
+        let debt = try decodedDebt(
+            #"{"id":18,"creator_id":44,"borrower_id":44,"creditor_id":44,"debtor_id":45,"direction":"i_owe_them","mode":1,"status":1}"#
+        )
+        XCTAssertEqual(debt.direction, .iOweThem)
+        XCTAssertEqual(debt.creditorId, 44)
+        XCTAssertEqual(debt.debtorId, 45)
+
+        // A direction the server invents later must not take the list down with it.
+        let unknown = try decodedDebt(
+            #"{"id":18,"creator_id":44,"borrower_id":44,"creditor_id":44,"debtor_id":45,"direction":"someday_maybe","mode":1,"status":1}"#
+        )
+        XCTAssertNil(unknown.direction)
+
+        // `borrower_id` never meant a borrower; it equals `creditor_id`.
+        let legacy = try decodedDebt(#"{"id":19,"creator_id":44,"borrower_id":20,"mode":1,"status":1}"#)
+        XCTAssertEqual(legacy.creditorId, 20)
+    }
+
+    func testDebtDetailSnapshotReportsDirectionAndNeverInfersItFromCreator() throws {
+        let pairDebt = try decodedDebt(
+            #"{"id":18,"scope_id":9,"creator_id":44,"creditor_id":45,"debtor_id":44,"direction":"i_owe_them","title":"Doc sample","mode":1,"status":1}"#
+        )
+        // The creator sees "I owe them": the snapshot did not infer from creatorId.
+        XCTAssertEqual(
+            DebtDetailSnapshot.make(debt: pairDebt, currentUserId: 44).directionText,
+            "debt_dir_i_owe".localized
+        )
+
+        let groupDebt = try decodedDebt(
+            #"{"id":20,"scope_id":7,"creator_id":10,"creditor_id":44,"title":"Trip","mode":2,"status":1}"#
+        )
+        XCTAssertEqual(
+            DebtDetailSnapshot.make(debt: groupDebt, currentUserId: 44).directionText,
+            "debt_dir_they_owe".localized
+        )
+
+        let unknownDebt = try decodedDebt(
+            #"{"id":21,"scope_id":7,"creator_id":10,"title":"Trip","mode":2,"status":1}"#
+        )
+        XCTAssertNil(DebtDetailSnapshot.make(debt: unknownDebt, currentUserId: 44).directionText)
+    }
+
+    func testDebtParticipantTagsLeadWithCreditorNotCreator() throws {
+        let iOwe = try decodedDebt(
+            #"{"id":18,"scope_id":9,"creator_id":44,"creditor_id":45,"debtor_id":44,"direction":"i_owe_them","title":"Doc sample","mode":1,"status":1}"#
+        )
+        let iOweTags = MoneyChatParticipantSupport.debtParticipantTags(
+            debt: iOwe,
+            currentUserId: 44,
+            fallbackName: { "User \($0)" },
+            excludeCreatorIfPossible: false
+        )
+        XCTAssertEqual(iOweTags.first?.id, 45)
+        XCTAssertFalse(iOweTags.contains { $0.id == 44 })
+
+        let theyOwe = try decodedDebt(
+            #"{"id":19,"scope_id":9,"creator_id":44,"creditor_id":44,"debtor_id":45,"direction":"they_owe_me","title":"Doc sample","mode":1,"status":1}"#
+        )
+        XCTAssertEqual(
+            MoneyChatParticipantSupport.debtParticipantTags(
+                debt: theyOwe,
+                currentUserId: 44,
+                fallbackName: { "User \($0)" },
+                excludeCreatorIfPossible: false
+            ).first?.id,
+            44
+        )
+
+        // Neither direction nor creditor id: omit the tag rather than name user 0.
+        let unknown = try decodedDebt(
+            #"{"id":20,"scope_id":9,"creator_id":44,"title":"Doc sample","mode":1,"status":1}"#
+        )
+        let unknownTags = MoneyChatParticipantSupport.debtParticipantTags(
+            debt: unknown,
+            currentUserId: 44,
+            fallbackName: { "User \($0)" },
+            excludeCreatorIfPossible: false
+        )
+        XCTAssertTrue(unknownTags.isEmpty)
+        XCTAssertFalse(unknownTags.contains { $0.id == 0 })
+    }
+
+    private func decodedDebt(_ json: String) throws -> Debt {
+        try JSONDecoder().decode(Debt.self, from: Data(json.utf8))
     }
 }
 
@@ -888,7 +1474,7 @@ final class CashPaymentPresentationTests: XCTestCase {
         let request = try JSONDecoder().decode(
             CashPaymentRequest.self,
             from: Data(
-                #"{"id":17,"status":"pending","amount":"9.00","currency_code":"USD"}"#.utf8
+                #"{"id":17,"status":1,"amount":"9.00","currency_code":"USD"}"#.utf8
             )
         )
 
@@ -902,7 +1488,7 @@ final class CashPaymentPresentationTests: XCTestCase {
         let request = try JSONDecoder().decode(
             CashPaymentRequest.self,
             from: Data(
-                #"{"id":18,"status":"pending","amount":"9.00","currency_code":"USD","tender_amount":"108000.00","tender_currency_code":"UZS","reviewed_fx_rate":"12000.000000000000"}"#.utf8
+                #"{"id":18,"status":1,"amount":"9.00","currency_code":"USD","tender_amount":"108000.00","tender_currency_code":"UZS","reviewed_fx_rate":"12000.000000000000"}"#.utf8
             )
         )
 
@@ -959,6 +1545,305 @@ final class CashPaymentPresentationTests: XCTestCase {
             CashPaymentRequestActionSupport.availableActions(for: request, currentUserId: 10).isEmpty
         )
     }
+
+    func testAvailableActionsAreEmptyForEveryTerminalStatus() throws {
+        let pending = try decodedRequest(#"{"id":1,"payer_id":10,"receiver_id":20,"status":1}"#)
+        XCTAssertEqual(
+            CashPaymentRequestActionSupport.availableActions(for: pending, currentUserId: 20),
+            [.confirm, .dispute]
+        )
+        XCTAssertEqual(
+            CashPaymentRequestActionSupport.availableActions(for: pending, currentUserId: 10),
+            [.cancel]
+        )
+
+        // CONFIRMED(2), CANCELLED(3), DISPUTED(4) and EXPIRED(5) are all final on
+        // the server: confirm, cancel and dispute each answer 409 from here, so a
+        // button would only buy the payer an error.
+        for status in [2, 3, 4, 5] {
+            let terminal = try decodedRequest(
+                #"{"id":2,"payer_id":10,"receiver_id":20,"status":\#(status)}"#
+            )
+            XCTAssertEqual(terminal.status?.rawValue, status)
+            XCTAssertTrue(
+                CashPaymentRequestActionSupport.availableActions(for: terminal, currentUserId: 20).isEmpty,
+                "receiver, status \(status)"
+            )
+            XCTAssertTrue(
+                CashPaymentRequestActionSupport.availableActions(for: terminal, currentUserId: 10).isEmpty,
+                "payer, status \(status)"
+            )
+        }
+
+        let statusless = try decodedRequest(#"{"id":3,"payer_id":10,"receiver_id":20}"#)
+        XCTAssertTrue(
+            CashPaymentRequestActionSupport.availableActions(for: statusless, currentUserId: 20).isEmpty
+        )
+        XCTAssertTrue(
+            CashPaymentRequestActionSupport.availableActions(for: pending, currentUserId: 99).isEmpty
+        )
+    }
+
+    func testCashRequestStatusLabelCoversAllFiveCodes() {
+        let labels = CashPaymentRequestStatus.allCodes.map {
+            PayFlowComponentSupport.cashRequestStatusLabel($0)
+        }
+
+        for (status, label) in zip(CashPaymentRequestStatus.allCodes, labels) {
+            let resolved = label ?? ""
+            XCTAssertFalse(resolved.isEmpty, "\(status)")
+            // `status_label` is English prose the contract reserves the right to
+            // reword, so the client owns the wording in all three languages.
+            XCTAssertNotEqual(resolved, "Pending receiver confirmation", "\(status)")
+        }
+        XCTAssertNil(PayFlowComponentSupport.cashRequestStatusLabel(nil))
+    }
+
+    func testExecutionOutcomeNeverClaimsSuccessWithoutACashRequest() throws {
+        // POST /pay never settles anything, so an empty cash_payment_requests is a
+        // 200 that left nothing to confirm and nothing recorded — not a payment.
+        XCTAssertEqual(
+            PayFlowComponentSupport.executionOutcome(
+                for: try decodedExecution(
+                    #"{"success":true,"ledger_status":"pending_receiver_confirmation","cash_payment_requests":[]}"#
+                )
+            ),
+            .inconsistent
+        )
+        XCTAssertEqual(
+            PayFlowComponentSupport.executionOutcome(
+                for: try decodedExecution(
+                    #"{"success":true,"ledger_status":"pending_receiver_confirmation","cash_payment_requests":[{"id":16,"payer_id":51,"receiver_id":50,"status":1}]}"#
+                )
+            ),
+            .awaitingConfirmation
+        )
+        XCTAssertEqual(
+            PayFlowComponentSupport.executionOutcome(
+                for: try decodedExecution(
+                    #"{"success":true,"ledger_status":"recorded","cash_payment_requests":[{"id":16,"payer_id":51,"receiver_id":50,"status":2}]}"#
+                )
+            ),
+            .recorded
+        )
+        XCTAssertEqual(
+            PayFlowComponentSupport.executionOutcome(
+                for: try decodedExecution(
+                    #"{"success":true,"ledger_status":"not_recorded","cash_payment_requests":[{"id":16,"status":3},{"id":17,"status":4},{"id":18,"status":5}]}"#
+                )
+            ),
+            .notRecorded
+        )
+        // Three different labels that agree the ledger took nothing must NOT read as
+        // a split result — only a confirmed leg beside an unconfirmed one does. A
+        // group pay fans out one request per creditor, so this is reachable, and
+        // calling it "recorded" would claim a leg settled that never touched the
+        // ledger.
+        XCTAssertEqual(
+            PayFlowComponentSupport.executionOutcome(
+                for: try decodedExecution(
+                    #"{"success":true,"ledger_status":"recorded","cash_payment_requests":[{"id":16,"status":2},{"id":17,"status":3}]}"#
+                )
+            ),
+            .mixed
+        )
+        XCTAssertEqual(
+            PayFlowComponentSupport.executionOutcome(
+                for: try decodedExecution(
+                    #"{"success":true,"ledger_status":"pending_receiver_confirmation","cash_payment_requests":[{"id":16,"status":2},{"id":17,"status":1}]}"#
+                )
+            ),
+            .mixed
+        )
+        // No row code at all: the response's own ledger word is the fallback.
+        XCTAssertEqual(
+            PayFlowComponentSupport.executionOutcome(
+                for: try decodedExecution(
+                    #"{"success":true,"ledger_status":"recorded","cash_payment_requests":[{"id":16,"payer_id":51,"receiver_id":50}]}"#
+                )
+            ),
+            .recorded
+        )
+    }
+
+    private func decodedRequest(_ json: String) throws -> CashPaymentRequest {
+        try JSONDecoder().decode(CashPaymentRequest.self, from: Data(json.utf8))
+    }
+
+    private func decodedExecution(_ json: String) throws -> PayExecutionResult {
+        try JSONDecoder().decode(PayExecutionResult.self, from: Data(json.utf8))
+    }
+}
+
+private extension CashPaymentRequestStatus {
+    /// §9 `payments.cash_request_status`, in wire order.
+    static let allCodes: [CashPaymentRequestStatus] = [
+        .pending, .confirmed, .cancelled, .disputed, .expired
+    ]
+}
+
+/// §1 "Errors": a failure has to reach the UI whole. `code` and Laravel's
+/// `errors` map coexist on the same 422, and only `status` says what the person
+/// is allowed to do next.
+final class ServerErrorPayloadContractTests: XCTestCase {
+    func testServerErrorPayloadKeepsCodeAlongsideValidationErrors() async throws {
+        let client = APIClient(tokenStore: ErrorPayloadTokenStore(token: "token")) { request in
+            let url = try XCTUnwrap(request.url)
+            let response = try XCTUnwrap(
+                HTTPURLResponse(url: url, statusCode: 422, httpVersion: nil, headerFields: nil)
+            )
+            let data = Data(
+                #"{"message":"Validation error.","code":"debt.participants_required","errors":{"participants":["required"]}}"#.utf8
+            )
+            return (data, response)
+        }
+
+        do {
+            _ = try await client.requestData(.me)
+            XCTFail("Expected a server error")
+        } catch APIError.serverError(let payload) {
+            // The old flattener dropped `code` whenever `errors` was present —
+            // i.e. on exactly the responses that carry field errors.
+            XCTAssertEqual(payload.status, 422)
+            XCTAssertEqual(payload.code, "debt.participants_required")
+            XCTAssertEqual(payload.fieldErrors["participants"], ["required"])
+            XCTAssertEqual(payload.fieldMessages(for: "participants"), ["required"])
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+    }
+
+    func testRecoveryFollowsContractStatusPolicy() {
+        XCTAssertEqual(APIErrorPayload(status: 403).recovery, .notAllowed)
+        XCTAssertFalse(APIErrorPayload(status: 403).recovery.allowsRetry)
+        XCTAssertEqual(APIErrorPayload(status: 404).recovery, .refresh)
+        XCTAssertFalse(APIErrorPayload(status: 404).recovery.allowsRetry)
+        XCTAssertEqual(APIErrorPayload(status: 409).recovery, .refetch)
+        XCTAssertTrue(APIErrorPayload(status: 409).recovery.allowsRetry)
+        XCTAssertEqual(APIErrorPayload(status: 422).recovery, .fieldError)
+        XCTAssertEqual(APIErrorPayload(status: 503).recovery, .retry)
+        XCTAssertTrue(APIErrorPayload(status: 503).recovery.allowsRetry)
+
+        let throttled = APIErrorPayload(status: 429, retryAfter: 45)
+        XCTAssertEqual(throttled.recovery, .countdown(seconds: 45))
+        XCTAssertFalse(throttled.recovery.allowsRetry)
+    }
+
+    func testRetryAfterIsParsedFromBodyThenHeader() async throws {
+        let fromBody = try await payload(
+            statusCode: 429,
+            body: #"{"code":"auth.otp_resend_cooldown","retry_after":59}"#
+        )
+        XCTAssertEqual(fromBody.retryAfter, 59)
+        let expectedAvailability = fromBody.receivedAt.addingTimeInterval(59)
+        let availableAt = try XCTUnwrap(fromBody.retryAvailableAt)
+        XCTAssertEqual(availableAt.timeIntervalSince(expectedAvailability), 0, accuracy: 0.001)
+
+        // A proxy that rewrites the body still leaves the standard header.
+        let fromHeader = try await payload(
+            statusCode: 429,
+            body: #"{"code":"auth.otp_resend_cooldown"}"#,
+            headers: ["Retry-After": "30"]
+        )
+        XCTAssertEqual(fromHeader.retryAfter, 30)
+
+        // Neither: a plain Retry, never a countdown stuck at zero.
+        let neither = try await payload(statusCode: 429, body: #"{"code":"auth.rate_limited"}"#)
+        XCTAssertNil(neither.retryAfter)
+        XCTAssertNil(neither.retryAvailableAt)
+    }
+
+    func testMalformedRetryAfterDoesNotDiscardTheCode() async throws {
+        // A strict synthesized decoder would fail the whole payload over
+        // `retry_after` and lose the one field the client cannot do without.
+        let stringSeconds = try await payload(
+            statusCode: 429,
+            body: #"{"message":"Too many attempts.","code":"auth.otp_attempts_exceeded","retry_after":"59"}"#
+        )
+        XCTAssertEqual(stringSeconds.code, "auth.otp_attempts_exceeded")
+        XCTAssertEqual(stringSeconds.retryAfter, 59)
+
+        let boolSeconds = try await payload(
+            statusCode: 429,
+            body: #"{"message":"Too many attempts.","code":"auth.otp_attempts_exceeded","retry_after":true}"#
+        )
+        XCTAssertEqual(boolSeconds.code, "auth.otp_attempts_exceeded")
+        XCTAssertNil(boolSeconds.retryAfter)
+    }
+
+    func testAPIErrorAdvisesTheServersRetryWindow() {
+        // Replaces the hardcoded 60s guess: the server is the only party that
+        // knows how much of its own window is left.
+        XCTAssertEqual(
+            AuthRetryAdvice.seconds(
+                from: APIError.serverError(
+                    APIErrorPayload(status: 429, code: "auth.otp_resend_cooldown", retryAfter: 59)
+                )
+            ),
+            59
+        )
+        XCTAssertNil(
+            AuthRetryAdvice.seconds(
+                from: APIError.serverError(APIErrorPayload(status: 422, code: "auth.otp_invalid"))
+            )
+        )
+    }
+
+    private func payload(
+        statusCode: Int,
+        body: String,
+        headers: [String: String]? = nil
+    ) async throws -> APIErrorPayload {
+        let client = APIClient(tokenStore: ErrorPayloadTokenStore(token: "token")) { request in
+            let url = try XCTUnwrap(request.url)
+            let response = try XCTUnwrap(
+                HTTPURLResponse(
+                    url: url,
+                    statusCode: statusCode,
+                    httpVersion: nil,
+                    headerFields: headers
+                )
+            )
+            return (Data(body.utf8), response)
+        }
+
+        do {
+            _ = try await client.requestData(.me)
+        } catch APIError.serverError(let payload) {
+            return payload
+        }
+        throw XCTSkip("Expected a server error payload")
+    }
+}
+
+private final class ErrorPayloadTokenStore: SessionTokenStore {
+    private let lock = NSLock()
+    private var token: String?
+
+    var isLoggedIn: Bool { getToken() != nil }
+
+    init(token: String?) {
+        self.token = token
+    }
+
+    func saveToken(_ token: String) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        self.token = token
+        return true
+    }
+
+    func getToken() -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        return token
+    }
+
+    func clearToken() {
+        lock.lock()
+        defer { lock.unlock() }
+        token = nil
+    }
 }
 
 @MainActor
@@ -992,7 +1877,7 @@ final class ExpenseDraftDeletionContractTests: XCTestCase {
 
 @MainActor
 final class MutationCompletionContractTests: XCTestCase {
-    func testPairExpenseCreationCompletesWithoutWaitingForAListRefresh() async throws {
+    func testPairExpenseCreateInsertsCreatedDraftIntoTheList() async throws {
         let recorder = RequestRecorder()
         let client = APIClient(tokenStore: TestSessionTokenStore(token: "token")) { request in
             await recorder.record(request)
@@ -1000,21 +1885,28 @@ final class MutationCompletionContractTests: XCTestCase {
             let response = try XCTUnwrap(
                 HTTPURLResponse(url: url, statusCode: 201, httpVersion: nil, headerFields: nil)
             )
-            return (Data(), response)
+            // The pair endpoint returns the created DRAFT in the same `data`
+            // envelope the group endpoint does; discarding it left the new row
+            // invisible until the next full refetch.
+            let data = Data(
+                #"{"data":{"id":42,"scope_type":2,"scope_id":7,"creator_id":10,"title":"Dinner","currency_code":"UZS","status":1,"split_type":1,"planned_amount":"500000.00","total_paid":"0.00"}}"#.utf8
+            )
+            return (data, response)
         }
         let viewModel = ExpensesViewModel(scope: .pair(7), apiClient: client)
 
         let created = await viewModel.createExpense(
             title: "Dinner",
-            amount: "100",
+            amount: "500000",
             splitType: .equal,
             participants: []
         )
 
         XCTAssertTrue(created)
         XCTAssertFalse(viewModel.isLoading)
+        XCTAssertEqual(viewModel.expenses.first?.id, 42)
         let requests = await recorder.allRequests()
-        XCTAssertEqual(requests.count, 1)
+        XCTAssertEqual(requests.count, 1, "The create must not be followed by a refetch")
         XCTAssertEqual(requests.first?.method, "POST")
         XCTAssertTrue(requests.first?.path.hasSuffix("/pairs/7/expenses") == true)
     }
@@ -1253,5 +2145,562 @@ private actor SuspendedDataLoader {
             return
         }
         continuation.resume(returning: (data, response))
+    }
+}
+
+/// §1: the payload's prose is a diagnostic, never copy. A timeline row's status
+/// is the NUMERIC code — `status_label` is English the server may reword, and the
+/// borrow-request rows carry no label at all.
+final class PairTimelineStatusCopyTests: XCTestCase {
+    func testPairTimelineStatusCopyMapsEveryBorrowRequestCodeAndNilsUnknownOnes() {
+        // wepay `BorrowRequestStatusEnum`: PENDING(1) … DISPUTED(9).
+        let mapped = (1...9).map { PairTimelineStatusCopy.borrowRequest($0) }
+        for (offset, label) in mapped.enumerated() {
+            XCTAssertFalse((label ?? "").isEmpty, "borrow_requests.status \(offset + 1)")
+        }
+        // Nine states that collapse into fewer words are nine states the reader
+        // cannot tell apart on the screen that reports them.
+        XCTAssertEqual(Set(mapped.compactMap { $0 }).count, 9)
+
+        // Outside the enum there is no honest word, so the row omits the status
+        // rather than printing "Unknown" or a bare code.
+        XCTAssertNil(PairTimelineStatusCopy.borrowRequest(0))
+        XCTAssertNil(PairTimelineStatusCopy.borrowRequest(10))
+        XCTAssertNil(PairTimelineStatusCopy.borrowRequest(nil))
+    }
+
+    func testPairTimelineStatusCopyMapsEveryDisbursementCodeAndNilsUnknownOnes() {
+        // wepay `BorrowRequestDisbursementStatusEnum`: STARTED(1) … DISPUTED(6).
+        let mapped = (1...6).map { PairTimelineStatusCopy.disbursement($0) }
+        for (offset, label) in mapped.enumerated() {
+            XCTAssertFalse((label ?? "").isEmpty, "disbursement_status \(offset + 1)")
+        }
+        XCTAssertEqual(Set(mapped.compactMap { $0 }).count, 6)
+
+        XCTAssertNil(PairTimelineStatusCopy.disbursement(nil))
+        XCTAssertNil(PairTimelineStatusCopy.disbursement(0))
+        XCTAssertNil(PairTimelineStatusCopy.disbursement(7))
+    }
+
+    func testPairTimelineStatusNeverEchoesServerStatusLabel() throws {
+        let expense = try Self.historyItem(
+            #"{"type":"expense","id":73,"pair_id":7,"event_at":"2026-07-21T10:00:00Z","title":"Dinner","amount":"500000.00","currency_code":"UZS","status":6,"status_label":"Server reworded this yesterday"}"#
+        )
+
+        XCTAssertEqual(expense.statusLabel, "Server reworded this yesterday")
+        XCTAssertEqual(
+            PairTimelineStatusCopy.historyItem(expense),
+            "expense_approval_pending".localized
+        )
+        XCTAssertNotEqual(PairTimelineStatusCopy.historyItem(expense), expense.statusLabel)
+
+        // Borrow-request rows carry no `status_label` at all — which is exactly
+        // why the timeline used to render them as "Unknown".
+        let borrowRequest = try Self.historyItem(
+            #"{"type":"borrow_request","id":18,"pair_id":7,"event_at":"2026-07-21T10:00:00Z","title":"Loan","amount":"1000000.00","currency_code":"UZS","status":4}"#
+        )
+
+        XCTAssertNil(borrowRequest.statusLabel)
+        XCTAssertEqual(
+            PairTimelineStatusCopy.historyItem(borrowRequest),
+            "borrow_status_disbursement_in_progress".localized
+        )
+        XCTAssertNotEqual(PairTimelineStatusCopy.historyItem(borrowRequest), "unknown".localized)
+    }
+
+    func testPairTimelineStatusDelegatesCashRowsToPayFlowSupport() throws {
+        // A shared "status 4" means CLOSED on an expense and DISPUTED on a cash
+        // request, so the row TYPE has to pick the mapping.
+        let disputed = try Self.historyItem(
+            #"{"type":"cash_payment_request","id":17,"pair_id":7,"event_at":"2026-07-21T10:00:00Z","payer_id":10,"receiver_id":20,"amount":"9.00","currency_code":"USD","status":4}"#
+        )
+
+        XCTAssertNotNil(PairTimelineStatusCopy.historyItem(disputed))
+        XCTAssertEqual(
+            PairTimelineStatusCopy.historyItem(disputed),
+            PayFlowComponentSupport.cashRequestStatusLabel(.disputed)
+        )
+
+        let outOfRange = try Self.historyItem(
+            #"{"type":"cash_payment_request","id":18,"pair_id":7,"event_at":"2026-07-21T10:00:00Z","payer_id":10,"receiver_id":20,"amount":"9.00","currency_code":"USD","status":9}"#
+        )
+
+        XCTAssertNil(outOfRange.cashPaymentRequest?.status)
+        XCTAssertNil(PairTimelineStatusCopy.historyItem(outOfRange))
+    }
+
+    private static func historyItem(_ json: String) throws -> PairHistoryItem {
+        try JSONDecoder().decode(PairHistoryItem.self, from: Data(json.utf8))
+    }
+}
+
+/// `BORROW_REQUEST_CASH_HANDOVER_TIMEOUT_HOURS`: after it elapses
+/// `ExpireStaleCashHandoversAction` sweeps the handover into DISPUTED and NOTHING
+/// is recorded — real cash out of the lender's hands with no in-app recovery.
+final class PairBorrowHandoverClockTests: XCTestCase {
+    func testBorrowHandoverClockDeadlineIsHandoverPlusServerWindow() throws {
+        XCTAssertEqual(PairBorrowHandoverClock.timeoutHours, 24)
+
+        let handedOverAt = try XCTUnwrap(
+            ISO8601DateFormatter().date(from: "2026-07-21T10:00:00Z")
+        )
+        XCTAssertEqual(
+            PairBorrowHandoverClock.deadline(from: handedOverAt),
+            handedOverAt.addingTimeInterval(TimeInterval(24 * 3600))
+        )
+        XCTAssertNotNil(PairBorrowHandoverClock.deadlineText(handedOverAt: handedOverAt, isBorrower: true))
+
+        // No known handover moment: the row has to fall back to `windowText`
+        // rather than invent a wall-clock deadline.
+        XCTAssertNil(PairBorrowHandoverClock.deadline(from: nil))
+        XCTAssertNil(PairBorrowHandoverClock.deadlineText(handedOverAt: nil, isBorrower: true))
+        XCTAssertNil(PairBorrowHandoverClock.deadlineText(handedOverAt: nil, isBorrower: false))
+    }
+
+    func testBorrowHandoverClockCopyDiffersByRoleAndStatesNoDebt() {
+        let borrower = PairBorrowHandoverClock.windowText(isBorrower: true)
+        let lender = PairBorrowHandoverClock.windowText(isBorrower: false)
+
+        // The borrower is the one who has to act; the lender is told who they are
+        // waiting on. One sentence for both would address the wrong person half
+        // the time.
+        XCTAssertNotEqual(borrower, lender)
+        XCTAssertTrue(borrower.contains("24"), borrower)
+        XCTAssertTrue(lender.contains("24"), lender)
+
+        let noDebt = PairBorrowHandoverClock.noDebtRecordedText
+        XCTAssertFalse(noDebt.isEmpty)
+        XCTAssertNotEqual(noDebt, borrower)
+        XCTAssertNotEqual(noDebt, lender)
+    }
+}
+
+/// `OverdueBucket::fromDueDate` ships an English `label` beside every bucket. It
+/// is never rendered — the token is mapped to app copy instead.
+final class ObligationOverduePresentationTests: XCTestCase {
+    func testOverduePresentationMapsEveryBackendBucketAndNeverLeaksTheEnglishLabel() throws {
+        // Bucket token -> (the server's own English label, the tone the band gets).
+        let backendBuckets: [(String, String, ObligationOverduePresentation.Severity)] = [
+            ("current", "Current", .informational),
+            ("unpaid_no_due_date", "Unpaid, no due date", .informational),
+            ("1_30", "1-30 days overdue", .mild),
+            ("31_60", "31-60 days overdue", .firm),
+            ("61_90", "61-90 days overdue", .firm),
+            ("90_plus", "90+ days overdue", .severe)
+        ]
+
+        for (bucket, englishLabel, severity) in backendBuckets {
+            let presentation = try XCTUnwrap(
+                ObligationOverduePresentation.make(
+                    from: OverdueMetadata(bucket: bucket, dueDate: "2026-06-01", daysOverdue: 45)
+                ),
+                bucket
+            )
+
+            XCTAssertFalse(presentation.title.isEmpty, bucket)
+            XCTAssertNotEqual(presentation.title, bucket, "the raw wire token reached the screen")
+            XCTAssertNotEqual(presentation.title, englishLabel, "the server's English label reached the screen")
+            XCTAssertEqual(presentation.severity, severity, bucket)
+        }
+    }
+
+    func testOverduePresentationStaysSilentForSettledAndUnknownBuckets() {
+        // "settled" is the backend's seventh, undocumented value; the status pill
+        // already reports it. The rest is anything this build predates.
+        for bucket in ["settled", "120_plus", "", "   "] {
+            XCTAssertNil(
+                ObligationOverduePresentation.make(
+                    from: OverdueMetadata(bucket: bucket, dueDate: "2026-06-01", daysOverdue: 200)
+                ),
+                bucket
+            )
+        }
+
+        XCTAssertNil(ObligationOverduePresentation.make(from: nil))
+        XCTAssertNil(
+            ObligationOverduePresentation.make(
+                from: OverdueMetadata(bucket: nil, dueDate: "2026-06-01", daysOverdue: 12)
+            )
+        )
+    }
+
+    func testOverdueDayCountUsesRussianPluralForms() throws {
+        let localization = LocalizationManager.shared
+        let original = localization.language
+        defer { localization.language = original }
+
+        // The bundle carries plain `.strings` and no `.stringsdict`, so the count
+        // picks its own form. "5 дня" is the exact wrongness this guards.
+        localization.language = .russian
+        let russian: [(Int, String)] = [
+            (1, "день"), (21, "день"),
+            (2, "дня"), (3, "дня"), (4, "дня"), (22, "дня"),
+            (5, "дней"), (11, "дней"), (12, "дней"), (14, "дней"), (25, "дней"), (100, "дней")
+        ]
+        for (days, noun) in russian {
+            let detail = try XCTUnwrap(Self.detail(daysOverdue: days), "\(days)")
+            XCTAssertTrue(detail.hasPrefix("\(days) "), detail)
+            for candidate in ["день", "дня", "дней"] {
+                XCTAssertEqual(
+                    detail.contains(" \(candidate) "),
+                    candidate == noun,
+                    "\(days) -> \(detail)"
+                )
+            }
+        }
+
+        localization.language = .english
+        XCTAssertEqual(Self.detail(daysOverdue: 1), "1 day past the due date")
+        XCTAssertEqual(Self.detail(daysOverdue: 2), "2 days past the due date")
+
+        // Nothing worth stating: `current` reports 0, and a bucket without a count
+        // must not render a bare "0".
+        XCTAssertNil(Self.detail(daysOverdue: 0))
+        XCTAssertNil(Self.detail(daysOverdue: nil))
+    }
+
+    private static func detail(daysOverdue: Int?) -> String? {
+        ObligationOverduePresentation.make(
+            from: OverdueMetadata(bucket: "1_30", dueDate: "2026-06-01", daysOverdue: daysOverdue)
+        )?.detail
+    }
+}
+
+/// `DELETE /{scope}/debts/{debt}` is the ONLY removal the API offers, and
+/// `DeleteDebtCoreAction` refuses everything but a creator's obligation-free
+/// draft. Offering the control anywhere else buys the user an error.
+final class DebtDraftDeletionAndOverdueTests: XCTestCase {
+    func testDebtDetailSnapshotOffersDraftDeleteOnlyWhereTheBackendAllowsIt() throws {
+        let draft = try Self.debt(status: 1, creatorId: 10)
+        XCTAssertTrue(DebtDetailSnapshot.make(debt: draft, currentUserId: 10).canDeleteDraft)
+
+        // 403 debt.only_creator_allowed.
+        XCTAssertFalse(DebtDetailSnapshot.make(debt: draft, currentUserId: 20).canDeleteDraft)
+        // Signed-out / unresolved viewer: never offer a destructive control.
+        XCTAssertFalse(DebtDetailSnapshot.make(debt: draft, currentUserId: nil).canDeleteDraft)
+
+        // 409 debt.not_draft — ACTIVE(2), SETTLED(3), CANCELLED(4).
+        for status in [2, 3, 4] {
+            let live = try Self.debt(status: status, creatorId: 10)
+            XCTAssertFalse(
+                DebtDetailSnapshot.make(debt: live, currentUserId: 10).canDeleteDraft,
+                "status \(status)"
+            )
+        }
+
+        // 409 debt.delete_has_obligations.
+        let draftWithObligations = try Self.debt(
+            status: 1,
+            creatorId: 10,
+            extraJSON: #","obligations":[{"id":91,"debtor_id":20,"currency_code":"UZS","amount":"125.00","status":1}]"#
+        )
+        XCTAssertFalse(
+            DebtDetailSnapshot.make(debt: draftWithObligations, currentUserId: 10).canDeleteDraft
+        )
+    }
+
+    func testDebtDetailSnapshotSurfacesOverdueFromThePayload() throws {
+        let debt = try Self.debt(
+            status: 2,
+            creatorId: 10,
+            extraJSON: #","overdue":{"due_date":"2026-06-01","days_overdue":45,"bucket":"31_60","label":"31-60 days overdue","formal_notice_available":true,"evidence_package_recommended":false}"#
+        )
+
+        let overdue = try XCTUnwrap(
+            DebtDetailSnapshot.make(debt: debt, currentUserId: 10).overdue
+        )
+        XCTAssertEqual(overdue.severity, .firm)
+        XCTAssertEqual(overdue.title, "overdue_bucket_31_60".localized)
+        XCTAssertNotEqual(overdue.title, "31-60 days overdue")
+    }
+
+    private static func debt(status: Int, creatorId: Int, extraJSON: String = "") throws -> Debt {
+        try JSONDecoder().decode(
+            Debt.self,
+            from: Data(
+                #"{"id":41,"scope_id":7,"creator_id":\#(creatorId),"title":"Loan","currency_code":"UZS","mode":2,"status":\#(status)\#(extraJSON)}"#.utf8
+            )
+        )
+    }
+}
+
+/// `/enums` replaces the two-code bootstrap seed with the backend's 76
+/// `CurrencyCodeEnum` cases MID-SESSION, while half-filled sheets are on screen.
+final class CurrencyCatalogWideningTests: XCTestCase {
+    /// wepay `App\Domain\Shared\Enums\CurrencyCodeEnum`, verbatim and in its own
+    /// declaration order — the point is that the ORDER is the client's to decide.
+    private static let backendCurrencyCodes = [
+        "AED", "AFN", "AMD", "ARS", "AUD", "AZN", "BDT", "BGN", "BHD", "BND",
+        "BRL", "BYN", "CAD", "CHF", "CNY", "CUP", "CZK", "DKK", "DZD", "EGP",
+        "EUR", "GBP", "GEL", "HKD", "HUF", "IDR", "ILS", "INR", "IQD", "IRR",
+        "ISK", "JOD", "JPY", "KGS", "KHR", "KRW", "KWD", "KZT", "LAK", "LBP",
+        "LYD", "MAD", "MDL", "MMK", "MNT", "MXN", "MYR", "NOK", "NZD", "OMR",
+        "PHP", "PKR", "PLN", "QAR", "RON", "RSD", "RUB", "SAR", "SDG", "SEK",
+        "SGD", "SYP", "THB", "TJS", "TMT", "TND", "TRY", "UAH", "USD", "UYU",
+        "UZS", "VES", "VND", "XDR", "YER", "ZAR"
+    ]
+
+    private static var widenedStorage: String {
+        backendCurrencyCodes.joined(separator: ",")
+    }
+
+    func testMidSessionWideningKeepsTheCurrencyAnOpenFormAlreadyHolds() {
+        XCTAssertEqual(Self.backendCurrencyCodes.count, 76)
+
+        // Every code a form can be holding BEFORE the widening came from the seed,
+        // and the widened list is a strict superset of it — so the reconciliation
+        // cannot rewrite what the user picked, and the amount field cannot be
+        // re-sanitized against a currency they never chose.
+        for code in AppPreferenceDefaults.supportedCurrencyCodeSeed {
+            XCTAssertEqual(
+                CurrencySelectionSupport.validatedSelection(
+                    current: code,
+                    preferredRaw: "DEFAULT",
+                    supportedRaw: Self.widenedStorage
+                ),
+                code
+            )
+        }
+    }
+
+    func testWideningDoesNotMoveTheHeadOfTheSupportedList() {
+        let widened = CurrencyPreferences.parseSupportedCodes(Self.widenedStorage)
+
+        XCTAssertEqual(widened.count, 76)
+        // `options.first` seeds every fresh draft. Alphabetical would open a
+        // soʻm-denominated app in dirhams.
+        XCTAssertEqual(widened.first, "UZS")
+        XCTAssertEqual(Array(widened.dropFirst().prefix(1)), ["USD"])
+        XCTAssertEqual(Array(widened.dropFirst(2).prefix(1)), ["AED"])
+    }
+
+    func testUnsupportedSelectionStillFallsBackToPreferredThenHomeCurrency() {
+        // A NARROWING is the only path to the fallback, and there keeping the held
+        // code would guarantee a 422 currency_code on submit.
+        XCTAssertEqual(
+            CurrencySelectionSupport.validatedSelection(
+                current: "EUR",
+                preferredRaw: "USD",
+                supportedRaw: "UZS,USD"
+            ),
+            "USD"
+        )
+        XCTAssertEqual(
+            CurrencySelectionSupport.validatedSelection(
+                current: "EUR",
+                preferredRaw: "DEFAULT",
+                supportedRaw: "UZS,USD"
+            ),
+            "UZS"
+        )
+    }
+
+    func testParseSupportedCodesMemoReturnsFreshResultWhenStorageChanges() {
+        // The one-entry memo keys on the RAW string. A cache that ignored the key
+        // would serve the pre-widening list for the rest of the session.
+        XCTAssertEqual(CurrencyPreferences.parseSupportedCodes("UZS,USD"), ["UZS", "USD"])
+        XCTAssertEqual(CurrencyPreferences.parseSupportedCodes(Self.widenedStorage).count, 76)
+        XCTAssertEqual(CurrencyPreferences.parseSupportedCodes("UZS,USD"), ["UZS", "USD"])
+        XCTAssertEqual(CurrencyPreferences.parseSupportedCodes(Self.widenedStorage).first, "UZS")
+    }
+
+    func testCurrencyPickerPresentationThresholds() {
+        XCTAssertEqual(CurrencyPickerPresentation.resolve(rowCount: 2, allowsSegmented: true), .segmented)
+        // A compact trailing slot has no width for segments.
+        XCTAssertEqual(CurrencyPickerPresentation.resolve(rowCount: 3, allowsSegmented: false), .menu)
+        // Past the pull-down limit a menu is a blind scroll-hunt.
+        XCTAssertEqual(CurrencyPickerPresentation.resolve(rowCount: 9, allowsSegmented: true), .searchSheet)
+        XCTAssertEqual(CurrencyPickerPresentation.resolve(rowCount: 76, allowsSegmented: true), .searchSheet)
+        XCTAssertEqual(CurrencyPickerPresentation.resolve(rowCount: 8, allowsSegmented: true), .menu)
+    }
+
+    func testCurrencySearchMatchesCodeAndLocalizedName() {
+        let codes = ["UZS", "USD", "EUR", "RUB"]
+        let locale = Locale(identifier: "en_US")
+
+        XCTAssertTrue(CurrencyPickerCatalog.filtered(codes, query: "usd", locale: locale).contains("USD"))
+        // Names are what make the sheet usable without knowing ISO codes.
+        XCTAssertTrue(CurrencyPickerCatalog.filtered(codes, query: "euro", locale: locale).contains("EUR"))
+        // An empty query is not a filter: the list stays whole AND in rank order.
+        XCTAssertEqual(CurrencyPickerCatalog.filtered(codes, query: "", locale: locale), codes)
+        XCTAssertEqual(CurrencyPickerCatalog.filtered(codes, query: "   ", locale: locale), codes)
+    }
+
+    func testRecentCurrenciesAreMostRecentFirstCappedAndSupportedOnly() throws {
+        let suiteName = "CurrencyRecentsTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        for code in ["USD", "EUR", "USD", "JPY", "KRW", "GBP"] {
+            CurrencyRecents.record(code, defaults: defaults)
+        }
+
+        XCTAssertEqual(CurrencyRecents.limit, 4)
+        // Most recent first and deduped: re-recording USD moved it back above EUR,
+        // so EUR is the entry the four-slot cap drops — not USD.
+        XCTAssertEqual(
+            CurrencyRecents.codes(
+                supported: ["UZS", "USD", "EUR", "JPY", "KRW", "GBP"],
+                defaults: defaults
+            ),
+            ["GBP", "KRW", "JPY", "USD"]
+        )
+
+        // A code the backend stopped offering must not stay pinned at the top of a
+        // picker that cannot select it.
+        XCTAssertEqual(
+            CurrencyRecents.codes(supported: ["GBP", "JPY", "USD"], defaults: defaults),
+            ["GBP", "JPY", "USD"]
+        )
+    }
+
+    func testProfileAndFormPickersShareOneParserAndOneSeed() {
+        // Profile used to run `Array(Set(...)).sorted()`, i.e. plain alphabetical.
+        XCTAssertEqual(
+            ProfileCurrencySupport.currencyCodes(from: ""),
+            AppPreferenceDefaults.supportedCurrencyCodeSeed
+        )
+        XCTAssertEqual(
+            ProfileCurrencySupport.currencyCodes(from: "usd, uzs ,eur"),
+            CurrencyPreferences.parseSupportedCodes("usd, uzs ,eur")
+        )
+        XCTAssertEqual(ProfileCurrencySupport.currencyCodes(from: "usd, uzs ,eur"), ["UZS", "USD", "EUR"])
+    }
+}
+
+final class BundleCurrencyPresentationTests: XCTestCase {
+    func testBundleDetailLabelsMoneyInTheExpensesCurrencyWhenSummaryOmitsIt() throws {
+        // `ShowExpenseBundleAction` puts the code only inside `totals_by_currency`,
+        // so `summary.currency_code` is nil against the live backend — and the old
+        // `?? "UZS"` labelled every USD bundle in soʻm.
+        let bundle = try Self.bundle(
+            expensesJSON: #"[{"id":1,"bundle_id":4,"scope_type":1,"scope_id":7,"creator_id":10,"title":"Hotel","currency_code":"USD","planned_amount":"120.00","split_type":1,"status":2,"total_paid":"0.00"},{"id":2,"bundle_id":4,"scope_type":1,"scope_id":7,"creator_id":10,"title":"Taxi","currency_code":"USD","planned_amount":"80.00","split_type":1,"status":2,"total_paid":"0.00"}]"#,
+            summaryJSON: #"{"expenses_count":2,"total_planned_amount":"200.00","total_paid":"0.00","totals_by_currency":[{"currency_code":"USD","total_planned_amount":"200.00","total_paid":"0.00"}]}"#
+        )
+        let obligations = try Self.obligations(
+            #"[{"id":91,"from_user_id":20,"to_user_id":10,"currency_code":"USD","amount":"80.00","status":1,"settled_at":null}]"#
+        )
+
+        let snapshot = BundleDetailSnapshot.make(
+            bundle: bundle,
+            obligations: obligations,
+            currentUserId: 20
+        )
+
+        XCTAssertEqual(
+            snapshot.plannedAmountText,
+            MoneyCodec.currencyString(fromMinorUnits: 20_000, code: "USD")
+        )
+        XCTAssertEqual(
+            snapshot.yourShareText,
+            MoneyCodec.currencyString(fromMinorUnits: 8_000, code: "USD")
+        )
+        XCTAssertNotEqual(
+            snapshot.plannedAmountText,
+            MoneyCodec.currencyString(fromMinorUnits: 20_000, code: "UZS")
+        )
+    }
+
+    func testBundleDetailSuppressesCombinedTotalsForMultiCurrencyBundle() throws {
+        // A mixed bundle leaves both totals null on the wire and the decoder folds
+        // null to 0 — so rendering the summary would claim a combined total of zero.
+        let bundle = try Self.bundle(
+            expensesJSON: #"[{"id":1,"bundle_id":4,"scope_type":1,"scope_id":7,"creator_id":10,"title":"Hotel","currency_code":"USD","planned_amount":"120.00","split_type":1,"status":2,"total_paid":"0.00"},{"id":2,"bundle_id":4,"scope_type":1,"scope_id":7,"creator_id":10,"title":"Taxi","currency_code":"UZS","planned_amount":"50000.00","split_type":1,"status":2,"total_paid":"0.00"}]"#,
+            summaryJSON: #"{"expenses_count":2,"total_planned_amount":null,"total_paid":null,"totals_by_currency":[{"currency_code":"USD","total_planned_amount":"120.00","total_paid":"0.00"},{"currency_code":"UZS","total_planned_amount":"50000.00","total_paid":"0.00"}]}"#
+        )
+
+        let snapshot = BundleDetailSnapshot.make(bundle: bundle, obligations: [], currentUserId: 20)
+
+        // The trap in one line: the decoded figure IS zero, and it is not a fact.
+        XCTAssertEqual(bundle.summary?.totalPlannedAmount, 0)
+        XCTAssertEqual(bundle.summary?.totalPaid, 0)
+        XCTAssertNil(snapshot.plannedAmountText)
+        XCTAssertNil(snapshot.paidAmountText)
+    }
+
+    static func bundle(expensesJSON: String, summaryJSON: String) throws -> ExpenseBundle {
+        try JSONDecoder().decode(
+            ExpenseBundle.self,
+            from: Data(
+                #"{"id":4,"group_id":7,"creator_id":10,"title":"Trip","note":null,"status":2,"finalized_at":"2026-07-21T10:00:00Z","settled_at":null,"created_at":"2026-07-20T10:00:00Z","expenses":\#(expensesJSON),"summary":\#(summaryJSON)}"#.utf8
+            )
+        )
+    }
+
+    static func obligations(_ json: String) throws -> [ObligationSnapshot] {
+        try JSONDecoder().decode([ObligationSnapshot].self, from: Data(json.utf8))
+    }
+}
+
+final class PayFlowAmountFormattingTests: XCTestCase {
+    func testPayFlowGroupedPreservesLeadingMinusLikeMoneyInput() {
+        // The copy that used to live here dropped the sign, so "-1 000" became a
+        // positive 1 000 in the create-debt fields while the parser still accepted
+        // the minus everywhere else.
+        XCTAssertEqual(PayFlowAmountFormatting.grouped("-1234567"), "-1 234 567")
+        XCTAssertEqual(MoneyInput.grouped("-1234567"), "-1 234 567")
+        XCTAssertEqual(PayFlowAmountFormatting.grouped("-1234567"), MoneyInput.grouped("-1234567"))
+        XCTAssertEqual(PayFlowAmountFormatting.grouped("1234567.8"), MoneyInput.grouped("1234567.8"))
+        XCTAssertEqual(PayFlowAmountFormatting.grouped(""), MoneyInput.grouped(""))
+    }
+}
+
+/// §1: what the person may do next is keyed off the HTTP status, so a viewmodel
+/// that stores only the resolved sentence has thrown that away.
+@MainActor
+final class ErrorRecoveryPayloadTests: XCTestCase {
+    func testAPIErrorPayloadFromReturnsNilForNonServerFailures() {
+        XCTAssertEqual(
+            APIErrorPayload.from(
+                APIError.serverError(APIErrorPayload(status: 403, code: "pair.not_member"))
+            )?.status,
+            403
+        )
+
+        // No HTTP status ever reached the client, so these keep the default
+        // `.retry` grammar instead of inheriting some other request's status.
+        XCTAssertNil(APIErrorPayload.from(URLError(.timedOut)))
+        XCTAssertNil(APIErrorPayload.from(APIError.decodingError))
+        XCTAssertNil(APIErrorPayload.from(CancellationError()))
+        XCTAssertNil(APIErrorPayload.from(APIError.staleSession))
+        XCTAssertNil(APIErrorPayload.from(APIError.unauthorized))
+    }
+
+    func testRecoveryGrammarWithholdsRetryWhereTheServerWouldOnlyRefuseAgain() {
+        XCTAssertEqual(APIErrorPayload(status: 401).recovery, .reauthenticate)
+        // A live Retry on a 403 or a 404 only earns a second refusal.
+        XCTAssertFalse(APIErrorPayload(status: 403).recovery.allowsRetry)
+        XCTAssertFalse(APIErrorPayload(status: 404).recovery.allowsRetry)
+        XCTAssertTrue(APIErrorPayload(status: 409).recovery.allowsRetry)
+        XCTAssertTrue(APIErrorPayload(status: 422).recovery.allowsRetry)
+        XCTAssertTrue(APIErrorPayload(status: 503).recovery.allowsRetry)
+
+        // 429 counts the server's own window down; only an elapsed one re-arms.
+        XCTAssertEqual(
+            APIErrorPayload(status: 429, retryAfter: 30).recovery,
+            .countdown(seconds: 30)
+        )
+        XCTAssertFalse(APIErrorPayload(status: 429, retryAfter: 30).recovery.allowsRetry)
+        XCTAssertTrue(APIErrorPayload(status: 429, retryAfter: 0).recovery.allowsRetry)
+    }
+
+    func testUsersViewModelCapturesThePayloadBehindItsFixedSentence() async throws {
+        let client = APIClient(tokenStore: TestSessionTokenStore(token: "token")) { request in
+            let url = try XCTUnwrap(request.url)
+            let response = try XCTUnwrap(
+                HTTPURLResponse(url: url, statusCode: 403, httpVersion: nil, headerFields: nil)
+            )
+            return (Data(#"{"message":"Forbidden.","code":"group.not_member"}"#.utf8), response)
+        }
+        let viewModel = UsersViewModel(apiClient: client)
+
+        await viewModel.fetchUsers()
+
+        // The sentence is deliberately fixed, so the payload is the only thing left
+        // that can tell AddMembersView to render no Retry.
+        XCTAssertEqual(viewModel.errorMessage, "error_load_users".localized)
+        XCTAssertEqual(viewModel.errorPayload?.status, 403)
+        XCTAssertEqual(viewModel.errorPayload?.recovery, .notAllowed)
+        XCTAssertFalse(viewModel.errorPayload?.recovery.allowsRetry == true)
     }
 }

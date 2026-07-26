@@ -187,8 +187,14 @@ struct ExpenseDetailView: View {
         return nil
     }
 
+    /// `DeleteExpenseCoreAction` refuses anything but an obligation-free draft
+    /// owned by the caller (403 `expense.only_creator_allowed`, 409
+    /// `expense.not_draft`, 409 `expense.delete_has_obligations`). The last
+    /// guard was missing, so the menu could offer a delete that must 409.
     private func canDeleteDraftExpense(_ expense: Expense) -> Bool {
-        expense.status == .draft && expense.creatorId == currentUserId
+        expense.status == .draft
+            && expense.creatorId == currentUserId
+            && (expense.obligations ?? []).isEmpty
     }
 
     private func deleteDraftExpense() async {
@@ -314,6 +320,12 @@ private struct ExpenseDetailContent: View {
     var body: some View {
         VStack(spacing: AppSpacing.xxLarge) {
             ExpenseDetailHeroCard(expense: expense)
+
+            // Same overdue line, same wording, same severity ladder as the debt
+            // detail screen — the payload carries the block on expenses too.
+            if let overdue = ObligationOverduePresentation.make(from: expense.overdue) {
+                ObligationOverdueBanner(presentation: overdue)
+            }
 
             ExpenseDetailFactsSection(expense: expense)
 

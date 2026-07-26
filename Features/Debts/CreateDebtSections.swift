@@ -28,23 +28,17 @@ struct CreateDebtFormSection: View {
     }
 
     // The single most important fact of a debt — who will owe whom — must be
-    // stated in words before submit, not implied by a picker count. The wording
-    // now follows the chosen direction so the label can never contradict the
-    // obligation that is actually persisted.
+    // stated in words before submit, not implied by a picker count. A group debt
+    // takes `creditor_id` and no direction, and this form always sends the
+    // creator, so the statement is fixed: the selected people owe the creator.
+    // It used to follow `mode`, which promised the opposite half the time.
     private var directionText: String? {
         guard !selectedLenderNames.isEmpty else { return nil }
-        switch draft.mode {
-        case .collectOnly:
-            // COLLECT_ONLY => the selected people owe the creator.
-            return String(format: "debt_direction_lend".localized, lendersSummaryText)
-        case .repayExact:
-            // REPAY_EXACT => the creator owes the selected people.
-            return String(format: "debt_direction_borrow".localized, lendersSummaryText)
-        }
+        return String(format: "debt_direction_lend".localized, lendersSummaryText)
     }
 
     private var directionSymbol: String {
-        CreateDebtDirectionCopy.symbol(for: draft.mode)
+        CreateDebtDirectionCopy.symbol(for: .theyOweMe)
     }
 
     var body: some View {
@@ -96,14 +90,10 @@ struct CreateDebtFormSection: View {
                 onSelectLenders: onSelectLenders
             )
 
-            // The direction ("they owe me" vs "I owe them") is the debt's most
-            // consequential fact, so it is an up-front, always-visible choice —
-            // never buried inside More Options.
-            CreateDebtDirectionPicker(
-                selection: $draft.mode,
-                palette: palette
-            )
-
+            // No direction picker here: a group debt has a single creditor and
+            // many debtors, so the shape simply cannot express "I owe them". The
+            // picker that used to sit here offered a choice the request could
+            // never carry — it only ever rewrote the settlement mode.
             if let directionText {
                 Label(directionText, systemImage: directionSymbol)
                     .font(.footnote.weight(.medium))
@@ -111,8 +101,23 @@ struct CreateDebtFormSection: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
 
+            Text("debt_group_direction_note".localized)
+                .font(.footnote)
+                .foregroundStyle(palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
             DisclosureGroup(isExpanded: $showsOptions) {
                 VStack(spacing: AppSpacing.large) {
+                    // The settlement rule is a genuine secondary choice, so it
+                    // lives here — with its own control, no longer a hidden
+                    // side effect of picking a direction.
+                    CreateDebtModePicker(
+                        title: "label_mode".localized,
+                        selection: $draft.mode,
+                        palette: palette
+                    )
+
                     CreateDebtSplitPicker(
                         title: "split_type".localized,
                         selection: $draft.splitType,
