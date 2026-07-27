@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Qarz-Qurs — Audit & Parallel Roadmap</title>
+<style>
+  :root{
+    color-scheme: light;
+    --plane:#f9f9f7; --surface:#fcfcfb; --surface-2:#ffffff;
+    --ink:#0b0b0b; --ink-2:#52514e; --muted:#898781;
+    --grid:#e1e0d9; --baseline:#c3c2b7; --border:rgba(11,11,11,0.10);
+    --crit:#d03b3b; --serious:#ec835a; --warning:#fab219; --good:#0ca30c; --lowc:#898781;
+    --backend:#2a78d6; --ios:#1baf7a; --both:#4a3aa7;
+    --shadow:0 1px 2px rgba(11,11,11,.05),0 6px 24px rgba(11,11,11,.06);
+  }
+  :root[data-theme="dark"]{
+    color-scheme: dark;
+    --plane:#0d0d0d; --surface:#1a1a19; --surface-2:#201f1e;
+    --ink:#ffffff; --ink-2:#c3c2b7; --muted:#898781;
+    --grid:#2c2c2a; --baseline:#383835; --border:rgba(255,255,255,0.10);
+    --crit:#d03b3b; --serious:#ec835a; --warning:#fab219; --good:#0ca30c; --lowc:#a4a29a;
+    --backend:#3987e5; --ios:#199e70; --both:#9085e9;
+    --shadow:0 1px 2px rgba(0,0,0,.4),0 6px 24px rgba(0,0,0,.5);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{background:var(--plane);color:var(--ink);
+    font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.5;
+    -webkit-font-smoothing:antialiased;padding:0 0 80px}
+  .wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+  a{color:var(--backend)}
+  header.top{border-bottom:1px solid var(--border);background:var(--surface);position:sticky;top:0;z-index:20;
+    backdrop-filter:saturate(1.1) blur(6px)}
+  .top-inner{max-width:1120px;margin:0 auto;padding:14px 24px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+  .brand{font-weight:700;font-size:16px;letter-spacing:.2px}
+  .brand small{display:block;font-weight:500;color:var(--muted);font-size:11.5px;letter-spacing:.3px;margin-top:2px}
+  .top-spacer{flex:1}
+  .toggle{border:1px solid var(--border);background:var(--surface-2);color:var(--ink-2);border-radius:999px;
+    padding:7px 14px;font-size:12.5px;cursor:pointer;font-family:inherit}
+  .toggle:hover{color:var(--ink)}
+  h1{font-size:30px;line-height:1.15;margin:34px 0 10px;letter-spacing:-.4px;font-weight:700}
+  .lede{font-size:17px;color:var(--ink-2);max-width:760px;margin:0 0 8px}
+  .kicker{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:600}
+  section{margin-top:44px}
+  h2{font-size:21px;margin:0 0 4px;letter-spacing:-.2px}
+  h2 .num{color:var(--muted);font-weight:600;margin-right:10px;font-variant-numeric:tabular-nums}
+  .sub{color:var(--ink-2);margin:0 0 18px;max-width:820px}
+  /* verdict */
+  .verdict{background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--crit);
+    border-radius:14px;padding:20px 22px;box-shadow:var(--shadow);margin-top:22px}
+  .verdict p{margin:0 0 10px}
+  .verdict p:last-child{margin:0}
+  .verdict b{color:var(--ink)}
+  /* stat tiles */
+  .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:22px}
+  .tile{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px 18px;box-shadow:var(--shadow)}
+  .tile .v{font-size:34px;font-weight:650;letter-spacing:-1px;line-height:1}
+  .tile .l{color:var(--ink-2);font-size:13px;margin-top:8px}
+  .tile.crit .v{color:var(--crit)} .tile.good .v{color:var(--good)}
+  /* chart */
+  .chartcard{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:22px 24px;box-shadow:var(--shadow)}
+  .barrow{display:grid;grid-template-columns:92px 1fr 40px;align-items:center;gap:14px;margin:13px 0}
+  .barrow .cat{font-size:13.5px;color:var(--ink-2);text-align:right;font-weight:500}
+  .track{height:26px;background:linear-gradient(var(--grid),var(--grid)) left center/100% 1px no-repeat;position:relative}
+  .bar{height:26px;border-radius:0 4px 4px 0;position:relative;transition:width .6s cubic-bezier(.2,.7,.2,1);min-width:3px;cursor:default}
+  .barrow .cnt{font-size:14px;font-variant-numeric:tabular-nums;color:var(--ink);font-weight:600}
+  .axis{grid-column:2;height:1px;background:var(--baseline);margin-top:2px}
+  .axmarks{grid-column:2;display:flex;justify-content:space-between;color:var(--muted);font-size:11px;margin-top:4px;font-variant-numeric:tabular-nums}
+  .legend{display:flex;gap:18px;flex-wrap:wrap;margin-top:6px;color:var(--ink-2);font-size:12.5px}
+  .legend span{display:inline-flex;align-items:center;gap:7px}
+  .dot{width:10px;height:10px;border-radius:3px;display:inline-block}
+  /* filters + findings */
+  .filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 18px}
+  .fgroup{display:flex;gap:6px;flex-wrap:wrap}
+  .chip{border:1px solid var(--border);background:var(--surface);color:var(--ink-2);border-radius:999px;
+    padding:6px 13px;font-size:12.5px;cursor:pointer;font-family:inherit;user-select:none;display:inline-flex;align-items:center;gap:7px}
+  .chip:hover{color:var(--ink)}
+  .chip[aria-pressed="true"]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+  .chip .dot{width:8px;height:8px}
+  .flabel{font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:600;margin-right:2px}
+  .ledger{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:13px;padding:16px 18px;box-shadow:var(--shadow);
+    border-left:3px solid var(--lowc);display:flex;flex-direction:column;gap:9px}
+  .card.sev-Blocker{border-left-color:var(--crit)}
+  .card.sev-High{border-left-color:var(--serious)}
+  .card.sev-Medium{border-left-color:var(--warning)}
+  .card.sev-Low{border-left-color:var(--lowc)}
+  .card .row1{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .badge{font-size:11px;font-weight:700;letter-spacing:.03em;padding:3px 9px;border-radius:999px;color:#fff;white-space:nowrap}
+  .badge.sev-Blocker{background:var(--crit)} .badge.sev-High{background:var(--serious)}
+  .badge.sev-Medium{background:var(--warning);color:#3a2b00} .badge.sev-Low{background:var(--lowc)}
+  .tag{font-size:11px;font-weight:600;padding:3px 8px;border-radius:6px;border:1px solid var(--border);color:var(--ink-2);white-space:nowrap}
+  .tag.area-Backend{color:var(--backend);border-color:color-mix(in srgb,var(--backend) 40%,transparent)}
+  .tag.area-iOS{color:var(--ios);border-color:color-mix(in srgb,var(--ios) 45%,transparent)}
+  .tag.area-Both{color:var(--both);border-color:color-mix(in srgb,var(--both) 45%,transparent)}
+  .fid{margin-left:auto;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;font-weight:600}
+  .card .title{font-weight:600;font-size:14.5px;color:var(--ink);line-height:1.35}
+  .card .ev{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:11.5px;color:var(--muted);
+    background:var(--plane);border:1px solid var(--border);border-radius:7px;padding:7px 9px;line-height:1.5;word-break:break-word}
+  .card .st{font-size:11.5px;color:var(--ink-2)}
+  .st b{color:var(--ink)}
+  .susp{color:var(--warning)}
+  .empty{grid-column:1/-1;text-align:center;color:var(--muted);padding:30px;font-size:14px}
+  /* fixed list */
+  .fixed{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:8px 22px;box-shadow:var(--shadow)}
+  .fixed .fx{display:grid;grid-template-columns:26px 1fr;gap:12px;padding:13px 0;border-bottom:1px solid var(--border);align-items:start}
+  .fixed .fx:last-child{border-bottom:none}
+  .check{color:var(--good);font-weight:800;font-size:16px;line-height:1.4}
+  .fx .fxt b{color:var(--ink)} .fx .fxt{color:var(--ink-2);font-size:13.5px}
+  .fx .fxe{font-family:ui-monospace,Menlo,monospace;font-size:11px;color:var(--muted);margin-top:3px}
+  /* roadmap */
+  .phase{margin-top:20px}
+  .phase h3{font-size:15px;margin:0 0 3px;display:flex;align-items:baseline;gap:10px}
+  .phase h3 .pz{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:700}
+  .phase .pd{color:var(--ink-2);font-size:13px;margin:0 0 12px;max-width:820px}
+  .tracks{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .track-col{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px 16px;box-shadow:var(--shadow)}
+  .track-col.tc-backend{border-top:3px solid var(--backend)}
+  .track-col.tc-ios{border-top:3px solid var(--ios)}
+  .track-col h4{margin:0 0 10px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;display:flex;align-items:center;gap:8px}
+  .track-col.tc-backend h4{color:var(--backend)} .track-col.tc-ios h4{color:var(--ios)}
+  .track-col ul{margin:0;padding-left:0;list-style:none;display:flex;flex-direction:column;gap:9px}
+  .track-col li{font-size:13px;color:var(--ink-2);padding-left:16px;position:relative;line-height:1.45}
+  .track-col li::before{content:"";position:absolute;left:0;top:8px;width:6px;height:6px;border-radius:2px;background:currentColor;opacity:.5}
+  .track-col li b{color:var(--ink);font-weight:600}
+  .contract{background:var(--plane);border:1px dashed var(--border);border-radius:10px;padding:11px 14px;margin:0 0 12px;font-size:12.5px;color:var(--ink-2)}
+  .contract b{color:var(--ink)}
+  .contract code{font-family:ui-monospace,Menlo,monospace;font-size:11.5px;background:var(--surface);padding:1px 5px;border-radius:4px;border:1px solid var(--border)}
+  .qwins{display:flex;flex-wrap:wrap;gap:9px;margin-top:12px}
+  .qwin{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:8px 12px;font-size:12.5px;color:var(--ink-2);box-shadow:var(--shadow)}
+  footer{margin-top:52px;border-top:1px solid var(--border);padding-top:20px;color:var(--muted);font-size:12.5px;line-height:1.7}
+  .tt{position:fixed;pointer-events:none;background:var(--ink);color:var(--surface);padding:6px 10px;border-radius:7px;
+    font-size:12px;opacity:0;transition:opacity .12s;z-index:50;white-space:nowrap;box-shadow:var(--shadow)}
+  @media(max-width:820px){
+    .tiles{grid-template-columns:repeat(2,1fr)} .ledger{grid-template-columns:1fr} .tracks{grid-template-columns:1fr}
+    h1{font-size:25px} .barrow{grid-template-columns:78px 1fr 34px}
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <div class="brand">Qarz-Qurs · Business & Backend Audit
+      <small>2026-07-26 · audited against HEAD 5a453b0 · read-only</small></div>
+    <div class="top-spacer"></div>
+    <button class="toggle" id="themeBtn">◐ Theme</button>
+  </div>
+</header>
+
+<div class="wrap">
+  <p class="kicker" style="margin-top:34px">Comprehensive technical audit → parallel remediation</p>
+  <h1>Excellent engineering, pointed at the wrong shape — and the risk has moved into the ledger core</h1>
+  <p class="lede">The iOS surface has been polished to a genuinely high standard. The unresolved, high-severity risk now lives almost entirely in the <b>backend money engine</b> and the product's <b>data model</b>. Fix those and the identity/offline model; the UI is largely ready.</p>
+
+  <div class="verdict">
+    <p><b>The persona PDF is a stale snapshot.</b> A remediation wave landed after the 2026-07-25 study: <b>8 of its 9 confirmed code defects (D1–D5, D7–D9) are already fixed</b>, along with Accept-Language, colorblind-safe money direction, an in-app text-size control, Russian parity, and Balance List search. Only D6 partially survives.</p>
+    <p><b>What did not get fixed is the expensive part.</b> Two blocker-grade money bugs are live and re-verified by hand: <b>(1)</b> a pair "I owe them" debt is recorded backwards — and the newly-corrected UI now states the opposite of the ledger; <b>(2)</b> the REPAY_EXACT repay leg is silently destroyed on consolidation — confirmed, unrecoverable money loss. And there is <b>no way to cancel or correct a wrong active debt.</b></p>
+  </div>
+
+  <div class="tiles">
+    <div class="tile crit"><div class="v">4</div><div class="l">Blocker-grade findings (2 money · 2 product-model)</div></div>
+    <div class="tile crit"><div class="v">1</div><div class="l">Confirmed unrecoverable money-loss path (consolidation)</div></div>
+    <div class="tile good"><div class="v">8<span style="font-size:20px;color:var(--muted)">/9</span></div><div class="l">Persona iOS defects already fixed pre-audit</div></div>
+    <div class="tile"><div class="v">24</div><div class="l">Open findings verified in the current tree</div></div>
+  </div>
+
+  <section id="sev">
+    <h2><span class="num">01</span>Severity distribution</h2>
+    <p class="sub">24 open findings, ranked. Severity uses a reserved status scale (never color alone — every bar is labeled). Blockers cluster in the money core and the product/identity model.</p>
+    <div class="chartcard">
+      <div id="bars"></div>
+      <div class="barrow"><span></span><div class="axis"></div><span></span></div>
+      <div class="barrow"><span></span><div class="axmarks"><span>0</span><span>3</span><span>6</span><span>9</span><span>12</span></div><span></span></div>
+      <div class="legend" style="margin-top:14px">
+        <span><i class="dot" style="background:var(--crit)"></i>Blocker — ship-blocking / money loss</span>
+        <span><i class="dot" style="background:var(--serious)"></i>High</span>
+        <span><i class="dot" style="background:var(--warning)"></i>Medium</span>
+        <span><i class="dot" style="background:var(--lowc)"></i>Low</span>
+      </div>
+    </div>
+  </section>
+
+  <section id="findings">
+    <h2><span class="num">02</span>Findings ledger</h2>
+    <p class="sub">Every item traced to <code style="font-family:ui-monospace,Menlo,monospace;font-size:12px">file:line</code> and reconciled against the current working tree. Filter by severity or by which side owns the fix.</p>
+    <div class="filters">
+      <span class="flabel">Severity</span>
+      <div class="fgroup" id="sevFilters">
+        <button class="chip" data-sev="Blocker" aria-pressed="true"><i class="dot" style="background:var(--crit)"></i>Blocker</button>
+        <button class="chip" data-sev="High" aria-pressed="true"><i class="dot" style="background:var(--serious)"></i>High</button>
+        <button class="chip" data-sev="Medium" aria-pressed="true"><i class="dot" style="background:var(--warning)"></i>Medium</button>
+        <button class="chip" data-sev="Low" aria-pressed="true"><i class="dot" style="background:var(--lowc)"></i>Low</button>
+      </div>
+      <span class="flabel" style="margin-left:8px">Owner</span>
+      <div class="fgroup" id="areaFilters">
+        <button class="chip" data-area="Backend" aria-pressed="true"><i class="dot" style="background:var(--backend)"></i>Backend</button>
+        <button class="chip" data-area="iOS" aria-pressed="true"><i class="dot" style="background:var(--ios)"></i>iOS</button>
+        <button class="chip" data-area="Both" aria-pressed="true"><i class="dot" style="background:var(--both)"></i>Both</button>
+      </div>
+    </div>
+    <div class="ledger" id="ledger"></div>
+  </section>
+
+  <section id="fixed">
+    <h2><span class="num">03</span>Already fixed since the persona snapshot — do not re-do</h2>
+    <p class="sub">Listed so the parallel effort isn't spent re-solving solved problems.</p>
+    <div class="fixed" id="fixedList"></div>
+  </section>
+
+  <section id="roadmap">
+    <h2><span class="num">04</span>The parallel iOS + backend roadmap</h2>
+    <p class="sub">Structured so both teams work at once. The rule: <b>freeze the shared contract, then diverge.</b> Sequencing across phases is by risk — money-correctness first, product-shape second, hardening third.</p>
+    <div id="phases"></div>
+
+    <h3 style="font-size:15px;margin:26px 0 4px">Quick wins <span style="color:var(--muted);font-weight:500;font-size:13px">· any dev · &lt;1 day each · fully parallel</span></h3>
+    <div class="qwins">
+      <span class="qwin">D6 VoiceOver label (Balance List)</span>
+      <span class="qwin">Rename the "Left" label collision</span>
+      <span class="qwin">soʻm / UZS field labels</span>
+      <span class="qwin">Chats <code>.searchable</code></span>
+      <span class="qwin">Expand the error-code map</span>
+      <span class="qwin">Delete / route dead repay actions</span>
+      <span class="qwin">Align legalization_requested default</span>
+      <span class="qwin">FK indexes + IDOR regression test</span>
+    </div>
+  </section>
+
+  <footer>
+    <b>Method.</b> Six parallel read-only passes over the on-device source (backend: debts/obligations, payments/idempotency, identity/security, data-model/tests; iOS: defects/business-logic, infra/prior-audits), each tracing claims to file:line. The two blocker money bugs were re-verified by hand against CreatePairDebtController, CreatePairDebtAction, CreateObligationFromDebtAction, AllocateObligationPaymentCoreAction and DecidePairObligationConsolidationProposalAction. Prior team audits under DesignReviews/ were reconciled; where this audit and the persona study disagree, the current working tree wins. No code was changed.<br>
+    Companion document: <b>2026-07-26-backend-business-logic-audit.md</b>.
+  </footer>
+</div>
+
+<div class="tt" id="tt"></div>
+<script>
+const SEV_COLORS={Blocker:'var(--crit)',High:'var(--serious)',Medium:'var(--warning)',Low:'var(--lowc)'};
+const findings=[
+ {id:'2.1',sev:'Blocker',area:'Both',type:'Money',status:'Confirmed',title:'REPAY_EXACT pair debt records the inverse direction — the corrected UI now states the opposite of the ledger',ev:'CreatePairDebtController.php:42-43 · CreateObligationFromDebtAction.php:60-63 · CreatePairDebtView.swift:48-62'},
+ {id:'2.2',sev:'Blocker',area:'Backend',type:'Money',status:'Confirmed',title:'Repay leg silently destroyed on consolidation → unrecoverable money loss (team H1)',ev:'AllocateObligationPaymentCoreAction.php:349-357,375 · DecidePairObligationConsolidationProposalAction.php:187,196'},
+ {id:'P·1',sev:'Blocker',area:'Both',type:'Product',status:'Confirmed',title:'No offline / name-only participants — every counterparty must be a registered, verified user',ev:'create_debt_participants_table.php:18 · create_pairs_table.php:18-19'},
+ {id:'P·2',sev:'Blocker',area:'Both',type:'Identity',status:'Confirmed',title:'Mandatory MyID passport + face scan gates all value; no phone-only / guest tier; Uzbek-resident only',ev:'CompleteMyIdAuthController.php:47,68 · CreateMyIdSessionController.php:36 · PhoneNormalizer.php:20-28'},
+ {id:'2.3',sev:'High',area:'Backend',type:'Money',status:'Suspected',title:'Auto-netting can manufacture phantom repay obligations (no cash moved)',ev:'AllocateObligationPaymentCoreAction.php:355 · CreateObligationFromDebtAction.php:238-243'},
+ {id:'2.4',sev:'High',area:'Both',type:'Lifecycle',status:'Confirmed',title:'No cancel / void / write-off for an active debt; no DISPUTED state distinct from Reject',ev:'DeleteDebtCoreAction.php:42,50,100 · DecideDebtParticipantAction.php:41'},
+ {id:'3.1',sev:'High',area:'Backend',type:'Security',status:'Confirmed (no live hole)',title:'Hand-rolled per-action authz; no PairPolicy / scopeBindings — a latent IDOR generator',ev:'routes/api.php:255,176 · ~60 domain actions'},
+ {id:'3.6',sev:'High',area:'Backend',type:'Process',status:'Confirmed',title:'The exact money paths that broke are untested; no financial factories',ev:'tests/Feature/** · only UserFactory exists'},
+ {id:'4.1',sev:'High',area:'iOS',type:'Infra',status:'Confirmed',title:'No offline persistence — every screen is live-network; nothing survives an app kill',ev:'HomeViewModel.swift:74-86 · no CoreData/SwiftData/disk cache'},
+ {id:'P·3',sev:'High',area:'Both',type:'Product',status:'Confirmed',title:'Creditor cannot record "money received"; no reminders; overdue computed but never surfaced',ev:'PreviewPayCoreAction.php:269 · OverdueBucket.php · DebtDetailSupport.swift:153'},
+ {id:'2.5',sev:'Medium',area:'Backend',type:'Money',status:'Confirmed',title:'Two money representations (decimal debts vs minor-int everywhere) joined by a float conversion',ev:'CreateObligationFromDebtAction.php:252-257 vs FinalizeDebtCoreAction.php:90-106'},
+ {id:'2.6',sev:'Medium',area:'Backend',type:'Money',status:'Confirmed',title:'No amount ceiling anywhere → Money::toMinor integer overflow',ev:'Money.php:11-17 · all amount validators'},
+ {id:'2.7',sev:'Medium',area:'Backend',type:'Money',status:'Confirmed',title:'No server-side UZS zero-decimal enforcement — the server trusts the iOS client',ev:'Money.php:11 · pay/debt/expense validators'},
+ {id:'2.8',sev:'Medium',area:'Backend',type:'Money',status:'Confirmed',title:'COLLECT_ONLY vs REPAY_EXACT key the creditor off different columns (group inconsistency)',ev:'CreateObligationFromDebtAction.php:60-63'},
+ {id:'2.9',sev:'Medium',area:'Backend',type:'Maintenance',status:'Confirmed',title:'Substantial repay / contribution money code is dead / unrouted',ev:'CreateRepayObligationsFromDebtAction.php (0 callers) · AddDebtRepayment* · AddContributionAction'},
+ {id:'3.2',sev:'Medium',area:'Both',type:'Privacy',status:'Confirmed',title:'Raw phone numbers uploaded; plaintext invited_phone; "nothing leaves your phone" is misleading',ev:'SyncContactsController.php:17-30 · InviteContactAction.php:27-32'},
+ {id:'3.3',sev:'Medium',area:'Backend',type:'Data model',status:'Confirmed',title:'Missing FK indexes (Postgres); debt cascade-on-delete data-loss trap; accepted_at not denormalized',ev:'debts / debt_participants / group_members migrations'},
+ {id:'4.2',sev:'Medium',area:'iOS',type:'Infra',status:'Confirmed',title:'No transport retry / backoff; untuned 60 s timeout (fails hard on 2G)',ev:'APIClient.swift:34 · URLSession.shared default request'},
+ {id:'4.3',sev:'Medium',area:'iOS',type:'Accessibility',status:'Confirmed',title:'D6 residual — Balance List overview card VoiceOver reads big totals as separate numbers',ev:'BalanceOverviewCard.swift:26-27 (ASCII grouping space)'},
+ {id:'4.4',sev:'Medium',area:'Both',type:'Infra',status:'Confirmed',title:'Error resolver now swallows all unmapped server prose to a generic fallback',ev:'ErrorMessageResolver.swift:90-96'},
+ {id:'4.5',sev:'Medium',area:'iOS',type:'Money',status:'Confirmed',title:'Overpayment cap missing for pay-all / cross-currency; "Left" label means two opposite things',ev:'PayFlowSupport.swift:252,259 · PayFlowSections.swift:469-476'},
+ {id:'3.5',sev:'Low',area:'Backend',type:'Security',status:'Confirmed',title:'30-day token TTL; wildcard CORS default; .env.example ships debug-on; fillable privileged fields',ev:'sanctum.php:50 · config'},
+ {id:'4.6',sev:'Low',area:'iOS',type:'i18n',status:'Confirmed',title:'Uzbek is Latin-only (no Cyrillic); soʻm/UZS label residual; Chats list not searchable',ev:'LocalizationManager.swift:57 · Localizable.strings'},
+ {id:'P·4',sev:'Low',area:'Both',type:'Product',status:'Confirmed',title:'No real money rail (Click/Payme/Uzum) — a positioning decision, not a defect',ev:'—'},
+];
+const fixed=[
+ ['D1/D2/D3 — no direction toggle; a static lying label','Mode-aware direction picker; label branches on mode; debt_direction_lend now referenced','CreatePairDebtView.swift:48-62,110'],
+ ['D4 — UZS tiyin enterable / 100× money bug','MoneyInput.sanitize strips sub-unit digits for zero-decimal currencies','Extensions.swift:300-339'],
+ ['D5/D7 — MyID / OTP status not announced to VoiceOver','AppAccessibility.announce on onChange of both','AuthMyIDDetailsView.swift:173-175 · AuthVerifyOTPView.swift:176-177'],
+ ['D8 — retry button demoted by .combine','.combine scoped to inner VStack; retry stays a focusable control','HomeViewSections.swift:88,108-117'],
+ ['D9 — birth-date field missing hint','Field now has label + hint; hint string exists','AuthMyIDDetailsView.swift:411,415'],
+ ['Accept-Language never sent','Sent on every request, q-weighted to in-app language','APIClient.swift:107,119-131'],
+ ['Money direction has no color; polarity color dead','Colorblind-safe teal/amber pair + sign + label; polarity color consumed','DesignSystem.swift:346-360 · HomeViewSections.swift:592'],
+ ['No in-app text-size control','3-level AppTextScale that raises the Dynamic Type floor','AppPreferences.swift:52-77'],
+ ['Russian ~209 keys short','The gap is entirely #if DEBUG catalog strings; user-facing RU is 100%','DebugUIStateCatalog.swift (DEBUG-only)'],
+ ['Balance List has no search / sort','Now .searchable + sort picker','BalanceListView.swift:186,196'],
+ ['Persona claim: "pair expenses commit instantly"','FALSE on this tree — expenses are created DRAFT and gated on acceptance','CreateExpenseCoreAction.php:175,193-195'],
+];
+const phases=[
+ {z:'Phase 0',t:'Safety net',d:'Backend-only, ~2–3 days. Add financial factories + feature tests pinning the current REPAY_EXACT lifecycle, direction, consolidation and netting behavior. They will fail in the documented ways — that is the regression harness for Phase 1. Never refactor money logic without it.',
+  contract:null,
+  backend:['<b>Factories</b> for Debt / Obligation / Payment / Pair','<b>Failing tests</b> for the two-phase lifecycle, direction, consolidation-of-a-collect-leg, netting'],
+  ios:['—']},
+ {z:'Phase 1',t:'Money correctness',d:'Highest severity. Freeze the direction contract, then both sides build in parallel.',
+  contract:'<b>Contract freeze (WS-1):</b> pair & group debt-create gain an explicit <code>direction</code> (i_owe · they_owe_me) or explicit <code>creditor_id/debtor_id</code>, <b>decoupled from</b> settlement <code>mode</code>.',
+  backend:['<b>WS-1</b> set creditor/debtor from direction; pair 1:1 = a single direct obligation; reserve two-phase REPAY_EXACT for group funds','<b>WS-2</b> one repay-leg source of truth, fired on settlement by <i>any</i> path, by cash only (not netting); add cancel/void + DISPUTED state','<b>WS-3</b> currency exponent map + zero-decimal + amount cap/overflow guard; migrate debts to bigint minor units'],
+  ios:['<b>WS-1</b> send explicit direction (copy already correct); render both legs in Debt Detail','<b>WS-2</b> "Cancel / void debt" and "Dispute as incorrect" in Debt Detail','<b>WS-3</b> mirror the amount cap; enforce overpayment cap in <i>all</i> pay paths; fix "Left" collision; show remainingAfter']},
+ {z:'Phase 2',t:'Make it a real daftar',d:'The product-shape work — highest adoption leverage. WS-4 and WS-5 pair naturally; do them together.',
+  contract:'<b>Contract freeze:</b> a participant is <code>{user_id}</code> <b>or</b> <code>{placeholder_name, phone?}</code> (claim-on-signup merge); a limited-capability token is issued at OTP-verify with a <code>verified</code> flag on <code>/me</code>.',
+  backend:['<b>WS-4</b> token at OTP-verify; capability gate; relax passport/phone for a phone-only tier where money never moves','<b>WS-5</b> nullable user_id + counterparty_name on participants (+ CHECK); claim-merge; unilateral-record path that skips the accept handshake','<b>WS-6</b> creditor-initiated "record received"; emit overdue on all endpoints; reminder scheduler'],
+  ios:['<b>WS-4</b> guest/demo mode; disclose MyID + privacy policy on welcome; escalate to KYC only when needed','<b>WS-5</b> record a debt against a plain name/contact; acceptance becomes an optional trust upgrade','<b>WS-6</b> "Record received" + "collect all" on Receive; surface overdue; opt-in reminders']},
+ {z:'Phase 3',t:'Trust, resilience & hardening',d:'All independent — can start immediately in spare capacity (FK indexes and the IDOR regression test carry zero product risk).',
+  contract:null,
+  backend:['<b>WS-8</b> PairPolicy + scopeBindings + IDOR regression test; hashed contact discovery; FK indexes; restrict-on-delete for debts; token TTL + CORS','<b>WS-9</b> shareable per-record receipts + per-person/period PDF export (names, timestamp, accepted-by/at, MyID name)'],
+  ios:['<b>WS-7</b> read-through offline cache (stale-while-revalidate); retry/backoff; timeout tuning','<b>WS-8</b> hashed contact upload + corrected privacy copy','<b>WS-9</b> render & share receipts / PDF']},
+];
+
+// severity bar chart
+const order=['Blocker','High','Medium','Low'];
+const counts={}; order.forEach(s=>counts[s]=findings.filter(f=>f.sev===s).length);
+const maxc=12;
+const bars=document.getElementById('bars');
+order.forEach(s=>{
+  const row=document.createElement('div');row.className='barrow';
+  const pct=(counts[s]/maxc*100).toFixed(1);
+  row.innerHTML=`<span class="cat">${s}</span><div class="track"><div class="bar" style="width:${pct}%;background:${SEV_COLORS[s]}" data-tip="${counts[s]} ${s} finding${counts[s]!==1?'s':''}"></div></div><span class="cnt">${counts[s]}</span>`;
+  bars.appendChild(row);
+});
+
+// ledger
+const ledger=document.getElementById('ledger');
+function esc(x){return x.replace(/&/g,'&amp;').replace(/</g,'&lt;')}
+function render(){
+  const sevOn=[...document.querySelectorAll('#sevFilters .chip[aria-pressed="true"]')].map(c=>c.dataset.sev);
+  const areaOn=[...document.querySelectorAll('#areaFilters .chip[aria-pressed="true"]')].map(c=>c.dataset.area);
+  ledger.innerHTML='';
+  const vis=findings.filter(f=>sevOn.includes(f.sev)&&areaOn.includes(f.area));
+  if(!vis.length){ledger.innerHTML='<div class="empty">No findings match these filters.</div>';return;}
+  vis.forEach(f=>{
+    const c=document.createElement('div');c.className='card sev-'+f.sev;
+    const susp=f.status.indexOf('Suspected')>-1?`<span class="susp">◆ ${f.status}</span>`:`<b>${f.status}</b>`;
+    c.innerHTML=`<div class="row1"><span class="badge sev-${f.sev}">${f.sev}</span>
+      <span class="tag area-${f.area}">${f.area}</span><span class="tag">${f.type}</span><span class="fid">${f.id}</span></div>
+      <div class="title">${esc(f.title)}</div>
+      <div class="ev">${esc(f.ev)}</div>
+      <div class="st">Status: ${susp}</div>`;
+    ledger.appendChild(c);
+  });
+}
+document.querySelectorAll('.chip[data-sev],.chip[data-area]').forEach(ch=>{
+  ch.addEventListener('click',()=>{ch.setAttribute('aria-pressed',ch.getAttribute('aria-pressed')==='true'?'false':'true');render();});
+});
+render();
+
+// fixed
+const fl=document.getElementById('fixedList');
+fixed.forEach(([a,b,e])=>{
+  const d=document.createElement('div');d.className='fx';
+  d.innerHTML=`<div class="check">✓</div><div class="fxt"><b>${esc(a)}</b> — ${esc(b)}<div class="fxe">${esc(e)}</div></div>`;
+  fl.appendChild(d);
+});
+
+// roadmap
+const ph=document.getElementById('phases');
+phases.forEach(p=>{
+  const d=document.createElement('div');d.className='phase';
+  const contract=p.contract?`<div class="contract">${p.contract}</div>`:'';
+  d.innerHTML=`<h3><span class="pz">${p.z}</span> ${p.t}</h3><p class="pd">${p.d}</p>${contract}
+    <div class="tracks">
+      <div class="track-col tc-backend"><h4><i class="dot" style="background:var(--backend)"></i>Backend track</h4>
+        <ul>${p.backend.map(x=>`<li>${x}</li>`).join('')}</ul></div>
+      <div class="track-col tc-ios"><h4><i class="dot" style="background:var(--ios)"></i>iOS track</h4>
+        <ul>${p.ios.map(x=>`<li>${x}</li>`).join('')}</ul></div>
+    </div>`;
+  ph.appendChild(d);
+});
+
+// theme toggle
+const rootEl=document.documentElement, tbtn=document.getElementById('themeBtn');
+if(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)rootEl.setAttribute('data-theme','dark');
+tbtn.addEventListener('click',()=>rootEl.setAttribute('data-theme',rootEl.getAttribute('data-theme')==='dark'?'light':'dark'));
+
+// tooltip for bars
+const tt=document.getElementById('tt');
+document.querySelectorAll('.bar[data-tip]').forEach(b=>{
+  b.addEventListener('mousemove',e=>{tt.textContent=b.dataset.tip;tt.style.opacity=1;tt.style.left=(e.clientX+14)+'px';tt.style.top=(e.clientY-10)+'px';});
+  b.addEventListener('mouseleave',()=>tt.style.opacity=0);
+});
+</script>
+</body>
+</html>
