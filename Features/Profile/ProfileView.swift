@@ -68,11 +68,19 @@ struct ProfileView: View {
         List {
             Section {
                 ProfileAccountSection(presentation: accountPresentation)
+                    // `.insetGrouped` already lays its own horizontal margin on
+                    // every section, so adding `screenGutter` here inset the hero
+                    // twice — it sat ~40pt from the edge while Contacts and
+                    // Preferences sat at ~20pt, which is what made it read as a
+                    // separate floating focus instead of the first card in one
+                    // stack. Horizontal insets stay 0 so the hero shares the exact
+                    // edges of the sections under it; only the vertical rhythm is
+                    // ours to set.
                     .listRowInsets(EdgeInsets(
                         top: AppSpacing.small,
-                        leading: AppSpacing.screenGutter,
+                        leading: 0,
                         bottom: AppSpacing.medium,
-                        trailing: AppSpacing.screenGutter
+                        trailing: 0
                     ))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)

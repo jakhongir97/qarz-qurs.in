@@ -17,6 +17,18 @@ class ActivityViewModel: ObservableObject {
     @Published private(set) var cashRequestCounterpartyNames: [Int: String] = [:]
     @Published private(set) var cashPaymentRequestActionID: Int?
     @Published var cashPaymentErrorMessage: String?
+    /// Whether a load has already resolved this ledger — including resolving it to
+    /// *empty*, which is the ordinary state for a new account.
+    ///
+    /// The tab's `.task` re-fires on every re-entry, so gating the auto-fetch on
+    /// `obligations.isEmpty` meant an empty account re-fetched every single time
+    /// the user tapped Activity, replaying the loading skeleton and flashing the
+    /// summary chips from "—" to "0" on each visit. "Never loaded" and "loaded,
+    /// and there is nothing" are different facts and need different flags.
+    ///
+    /// A load that *failed* deliberately leaves this false, so re-entering the tab
+    /// still retries rather than freezing the reader on a stale error.
+    @Published private(set) var hasCompletedInitialLoad = false
 
     private let apiClient: APIClient
     private let balancesRepository: MeBalancesRepository
@@ -72,6 +84,13 @@ class ActivityViewModel: ObservableObject {
         resetPagination()
         let collectedErrors = await fetchNextPages(forceRefresh: forceRefresh)
         errorMessage = resolveLoadErrorMessage(from: collectedErrors)
+
+        // Only a load that ran to completion AND succeeded counts as resolved. A
+        // cancelled one (the user left the tab mid-flight) holds incomplete pages,
+        // and a failed one must stay retryable on the next visit.
+        if errorMessage == nil, !Task.isCancelled {
+            hasCompletedInitialLoad = true
+        }
     }
 
     /// Re-reads the pages already on screen without touching `isLoading` or the
@@ -572,6 +591,9 @@ extension ActivityViewModel {
         self.isLoadingMore = isLoadingMore
         self.errorMessage = errorMessage
         self.exportErrorMessage = exportErrorMessage
+        // A seeded snapshot is a resolved state by definition — except the one that
+        // is deliberately posing as still-loading for the loading screenshot.
+        self.hasCompletedInitialLoad = !isLoading
     }
 }
 #endif

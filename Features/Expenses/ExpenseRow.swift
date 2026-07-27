@@ -52,10 +52,9 @@ struct ExpenseRow: View {
                         .foregroundStyle(AppColors.textSecondary)
                 }
             }
-            // The title/note column is the row's identity; let it win the
-            // width contest so a long status pill truncates instead of
-            // squeezing this side into a vertical character stack.
-            .layoutPriority(1)
+            // No layout priority: every text in this column is already held to a
+            // truncating line limit, so it degrades to an ellipsis — which stays
+            // readable — while the amount beside it cannot.
 
             Spacer()
 
@@ -64,9 +63,9 @@ struct ExpenseRow: View {
                     .font(.headline.weight(.bold))
                     .monospacedDigit()
                     .foregroundStyle(.primary)
-                    // The title column holds layoutPriority(1), so this label is
-                    // served width last: hold it to one shrink-to-fit line instead
-                    // of wrapping a long total into a vertical digit stack.
+                    // One shrink-to-fit line; the column's layout priority below
+                    // means scaling is now a last resort rather than the routine
+                    // outcome of a long title winning the width contest.
                     .lineLimit(1)
                     .minimumScaleFactor(0.72)
                     .numericMoney(ExpenseAmountPresentationSupport.primaryAmountText(for: expense))
@@ -91,6 +90,10 @@ struct ExpenseRow: View {
                         .lineLimit(1)
                 }
             }
+            // The money column is served width first. The leading title/note
+            // column used to hold this, which made a long expense title push the
+            // total into its 0.72 scale floor and then clip it.
+            .layoutPriority(1)
         }
         .padding(AppSpacing.medium)
         .contextMenu {

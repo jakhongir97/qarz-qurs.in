@@ -235,6 +235,9 @@ private struct RootView: View {
             value: shouldShowMainTabs
         )
         .preferredColorScheme(appAppearance.colorScheme)
+        // Applied after `preferredColorScheme` so the window resolves against the
+        // appearance the user actually chose, not the device's.
+        .appWindowBackground()
         .appTextScale(textScale)
         .environment(\.locale, Locale(identifier: localizationManager.language.rawValue))
         .tint(AppColors.primary)
@@ -390,17 +393,27 @@ private struct AppLockView: View {
                             .frame(maxWidth: .infinity)
                             .frame(minHeight: 50)
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(AppColors.primary)
+                        // The lock screen's CTA floats over a full-bleed background
+                        // rather than sitting inside a form, which is exactly the
+                        // case `.appPrimaryGlass` exists for: real Liquid Glass on
+                        // iOS 26, the solid primary fill below it. `.borderedProminent`
+                        // also re-tints itself per platform, which is what made this
+                        // one render as a flat white slab in dark mode.
+                        .buttonStyle(.appPrimaryGlass)
                         .disabled(manager.isAuthenticating || isLoggingOut)
                         .accessibilityIdentifier("app_lock_unlock")
                     } else {
                         // This device can evaluate no policy, so "Unlock" could only
                         // fail forever. Offer the way out instead of leaving Logout as
                         // the single escape from a lock the user cannot satisfy.
+                        // Same floating CTA slot as Unlock above — the two are
+                        // mutually exclusive branches, so they must not render as
+                        // two different kinds of button depending on whether the
+                        // device can evaluate a biometric policy.
                         Button("app_lock_turn_off".localized, action: onDisableLock)
                             .font(.headline)
-                            .buttonStyle(.appPrimary())
+                            .frame(maxWidth: .infinity)
+                            .buttonStyle(.appPrimaryGlass)
                             .disabled(isLoggingOut)
                             .accessibilityIdentifier("app_lock_turn_off")
 

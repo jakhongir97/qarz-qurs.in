@@ -439,11 +439,10 @@ private struct DebtDetailParticipantRow: View {
             Text(participant.displayName)
                 .font(.body.weight(.semibold))
                 .foregroundStyle(.primary)
+                // No layout priority: the name is the part with somewhere to go. It
+                // wraps to a second line, and a long single word still truncates
+                // legibly — a shortened name is readable, "$…" is not.
                 .fixedSize(horizontal: false, vertical: true)
-                // The name keeps its width so a long single-word name wraps to a
-                // second line rather than being crushed character-by-character;
-                // the amount shrinks via its own minimumScaleFactor instead.
-                .layoutPriority(1)
 
             Spacer(minLength: AppSpacing.small)
 
@@ -454,6 +453,13 @@ private struct DebtDetailParticipantRow: View {
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.72)
+                    // The money is this row's payload and is sized FIRST; the name
+                    // takes what is left. This priority used to sit on the name, so
+                    // a long counterparty ("JAMSHIDDIN ISMAILOV") consumed the row
+                    // and the amount truncated to "$…" — the one thing in a debt
+                    // row that must never be unreadable. minimumScaleFactor stays
+                    // as the last resort for a genuinely huge figure.
+                    .layoutPriority(1)
             }
         }
         .padding(.vertical, AppSpacing.medium)
@@ -513,9 +519,6 @@ private struct DebtDetailObligationRow: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
             }
-            // The status column wins width first; the amount already shrinks via
-            // its own minimumScaleFactor instead of crushing the text beside it.
-            .layoutPriority(1)
 
             Spacer(minLength: AppSpacing.small)
 
@@ -532,6 +535,13 @@ private struct DebtDetailObligationRow: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.72)
             }
+            // The money column is sized first and the label column beside it gives
+            // up room. It used to be the other way round, on the theory that the
+            // amount could always fall back on minimumScaleFactor — but a 0.72
+            // floor runs out well before a long localized status does, and the
+            // figure truncated instead. Both figures here are already one-line and
+            // scalable, so they degrade gracefully; a clipped number does not.
+            .layoutPriority(1)
             .accessibilityElement(children: .combine)
             .accessibilityLabel(
                 String(

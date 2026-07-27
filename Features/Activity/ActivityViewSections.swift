@@ -504,10 +504,9 @@ private struct ActivityPendingCashRow: View {
                         }
                     }
                 }
-                // The text column holds its width so a long amount shrinks (it
-                // already scales) instead of crushing the headline/scope row
-                // into a vertical character-stack on a narrow card.
-                .layoutPriority(1)
+                // No layout priority: every text in this column is line-limited
+                // already, so it truncates to an ellipsis rather than crushing
+                // into a character-stack. The amount below cannot do either.
 
                 Spacer(minLength: AppSpacing.small)
 
@@ -521,6 +520,8 @@ private struct ActivityPendingCashRow: View {
                         .foregroundStyle(primaryTextColor)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
+                        // Money is sized before the label column beside it.
+                        .layoutPriority(1)
                 }
             }
 
@@ -1016,10 +1017,8 @@ private struct ActivityRowCard: View {
             // amount — not five separate VoiceOver stops per row.
             .accessibilityElement(children: .combine)
             .accessibilityLabel(rowAccessibilityLabel(for: presentation))
-            // The title column keeps its width so the trailing amount scales
-            // (it already does) rather than the title being crushed narrow on
-            // a small phone or at large Dynamic Type.
-            .layoutPriority(1)
+            // No layout priority: every text in this column is line-limited, so
+            // it truncates legibly. The amount beside it clips instead.
 
             Spacer(minLength: AppSpacing.small)
 
@@ -1052,6 +1051,10 @@ private struct ActivityRowCard: View {
                     )
                 }
             }
+            // The money column is served width first; the title column beside it
+            // gives up room and truncates. This used to be reversed, which is how
+            // a long title pushed the figure past its scale floor and clipped it.
+            .layoutPriority(1)
 
             if showsDisclosure {
                 Image(systemName: "chevron.forward")

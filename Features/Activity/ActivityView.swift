@@ -212,7 +212,11 @@ struct ActivityView: View {
 
     private func fetchIfNeeded() async {
         guard shouldAutoFetch else { return }
-        guard viewModel.obligations.isEmpty else { return }
+        // Was `guard viewModel.obligations.isEmpty` — which is also true of an
+        // account that HAS loaded and simply has no activity, so every re-entry to
+        // this tab re-fetched and replayed the skeleton. Ask whether we have
+        // resolved the ledger, not whether it happens to be empty.
+        guard !viewModel.hasCompletedInitialLoad else { return }
         await viewModel.fetchObligations(forceRefresh: false)
     }
 

@@ -245,7 +245,20 @@ struct AppColors {
     // turning a financial product into a rainbow of competing statuses. Dark is
     // the same warm paper dimmed — a warm near-black, never OLED neutral.
     static var background: Color {
-        dynamicColor(light: uiColor(0xF1F0ED), dark: uiColor(0x151311))
+        Color(backgroundUIColor)
+    }
+
+    /// The same value as `background`, kept as a `UIColor` for the one surface that
+    /// SwiftUI cannot reach: the `UIWindow` behind the whole hierarchy.
+    ///
+    /// An interactive pop insets the outgoing screen and rounds its corners, which
+    /// reveals the window at the edges for the length of the gesture. The default
+    /// window colour is `systemBackground` — pure white — against this palette's
+    /// warm #F1F0ED, so the reveal read as a mismatched frame around the screen.
+    static let backgroundUIColor = UIColor { traitCollection in
+        traitCollection.userInterfaceStyle == .dark
+            ? UIColor(red: 0x15 / 255, green: 0x13 / 255, blue: 0x11 / 255, alpha: 1)
+            : UIColor(red: 0xF1 / 255, green: 0xF0 / 255, blue: 0xED / 255, alpha: 1)
     }
 
     static var secondaryBackground: Color {
@@ -1322,6 +1335,45 @@ extension View {
         } else {
             self
         }
+    }
+}
+
+/// Paints the host `UIWindow` so anything the system reveals behind the SwiftUI
+/// hierarchy matches the app instead of defaulting to `systemBackground`.
+///
+/// This is deliberately a zero-size, non-interactive probe rather than a real
+/// background: it exists only to get a handle on `view.window`.
+struct AppWindowBackgroundProbe: UIViewRepresentable {
+    let color: UIColor
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        view.backgroundColor = .clear
+        view.isHidden = true
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        let color = color
+        // The window is not attached yet on the first update pass, so this has to
+        // land after the current layout cycle rather than during it.
+        DispatchQueue.main.async {
+            uiView.window?.backgroundColor = color
+        }
+    }
+}
+
+extension View {
+    /// Matches the window behind the app to the app's own background, so an
+    /// interactive pop or a sheet dismissal never reveals a mismatched frame at
+    /// the screen edges.
+    func appWindowBackground(_ color: UIColor = AppColors.backgroundUIColor) -> some View {
+        background(
+            AppWindowBackgroundProbe(color: color)
+                .frame(width: 0, height: 0)
+                .accessibilityHidden(true)
+        )
     }
 }
 

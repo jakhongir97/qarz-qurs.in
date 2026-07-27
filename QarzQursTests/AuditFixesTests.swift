@@ -618,3 +618,71 @@ private final class BundleErrorTokenStore: SessionTokenStore {
         token = nil
     }
 }
+
+/// The Activity tab's `.task` re-fires on every re-entry. It used to gate its
+/// auto-fetch on `obligations.isEmpty` — which is equally true of an account that
+/// HAS loaded and simply has no activity — so an empty ledger re-fetched on every
+/// single visit, replaying the loading skeleton and flashing the summary chips from
+/// "—" to "0" each time. "Never loaded" and "loaded, and there is nothing" are
+/// different facts; `hasCompletedInitialLoad` is the one the auto-fetch must read.
+@MainActor
+final class ActivityTabReentryTests: XCTestCase {
+    func testAnEmptyLedgerStillCountsAsResolved() async {
+        let viewModel = Self.makeViewModel(statusCode: 200)
+
+        XCTAssertFalse(viewModel.hasCompletedInitialLoad, "nothing has been loaded yet")
+
+        await viewModel.fetchObligations()
+
+        XCTAssertTrue(viewModel.obligations.isEmpty)
+        XCTAssertNil(viewModel.errorMessage)
+        // The regression: empty, yet resolved. ActivityView.fetchIfNeeded() reads
+        // this rather than `obligations.isEmpty`, so re-entering the tab is silent.
+        XCTAssertTrue(viewModel.hasCompletedInitialLoad)
+        // ActivityView derives the summary chips' "unknown" state as
+        // `obligations.isEmpty && (isLoading || hasMorePages)`. With the skeleton no
+        // longer replaying on re-entry, `hasMorePages` is the only thing left that
+        // could pin the chips to "—" forever instead of a settled "0".
+        XCTAssertFalse(viewModel.isLoading)
+        XCTAssertFalse(viewModel.hasMorePages)
+    }
+
+    func testAFailedLoadStaysRetryableOnReEntry() async {
+        let viewModel = Self.makeViewModel(statusCode: 500)
+
+        await viewModel.fetchObligations()
+
+        // A failure must not latch, or the reader is frozen on a stale error until
+        // they think to pull-to-refresh.
+        XCTAssertFalse(viewModel.hasCompletedInitialLoad)
+    }
+
+    private static func makeViewModel(statusCode: Int) -> ActivityViewModel {
+        let client = APIClient(tokenStore: BundleErrorTokenStore(token: "token")) { request in
+            guard let url = request.url,
+                  let response = HTTPURLResponse(
+                      url: url,
+                      statusCode: statusCode,
+                      httpVersion: nil,
+                      headerFields: ["Content-Type": "application/json"]
+                  ) else {
+                throw URLError(.badServerResponse)
+            }
+            guard statusCode == 200 else {
+                return (Data(#"{"message":"boom","code":"server.exploded"}"#.utf8), response)
+            }
+            // Echo back whichever balance side was asked for; an empty page with no
+            // pagination node is the real shape a brand-new account receives.
+            let type = (url.query ?? "").contains("type=receive") ? "receive" : "pay"
+            let body = #"{"data":{"type":"\#(type)","items":[]}}"#
+            return (Data(body.utf8), response)
+        }
+        return ActivityViewModel(
+            apiClient: client,
+            balancesRepository: MeBalancesRepository(
+                apiClient: client,
+                tokenStore: BundleErrorTokenStore(token: "token")
+            )
+        )
+    }
+}

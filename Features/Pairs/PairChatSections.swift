@@ -1135,24 +1135,28 @@ private struct PairBorrowRequestCard: View {
                     .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+                    // These three carry no line limit of their own, so giving the
+                    // amount the width priority (below) without capping them would
+                    // char-stack a long title. Capped, they truncate legibly and
+                    // the figure stays whole.
                     Text(request.title.isEmpty ? ObligationSourceType.borrowRequest.title : request.title)
                         .font(.system(.subheadline, design: .rounded, weight: .bold))
                         .foregroundStyle(.primary)
+                        .lineLimit(2)
 
                     Text(participantLine)
                         .font(.caption.weight(.medium))
                         .foregroundStyle(palette.textSecondary)
+                        .lineLimit(2)
 
                     if let note = request.note?.trimmingCharacters(in: .whitespacesAndNewlines),
                        !note.isEmpty {
                         Text(note)
                             .font(.caption.weight(.medium))
                             .foregroundStyle(palette.textSecondary)
+                            .lineLimit(2)
                     }
                 }
-                // The title/participant column keeps the room so a long status
-                // pill can never squeeze it into a per-character vertical stack.
-                .layoutPriority(1)
 
                 Spacer(minLength: AppSpacing.small)
 
@@ -1182,6 +1186,8 @@ private struct PairBorrowRequestCard: View {
                             .animation(AppMotion.standard, value: request.status)
                     }
                 }
+                // Money first; the title column beside it truncates.
+                .layoutPriority(1)
             }
 
             if let disbursementStatusTitle {
@@ -1406,19 +1412,20 @@ private struct PairConsolidationProposalCard: View {
                     .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+                    // Capped so they truncate rather than char-stack now that the
+                    // total beside them is served width first.
                     Text("title_consolidation_proposal".localized)
                         .font(.system(.subheadline, design: .rounded, weight: .bold))
                         .foregroundStyle(.primary)
+                        .lineLimit(2)
                     Text(String(
                         format: "consolidation_debt_count_replaced".localized,
                         proposal.items?.count ?? 0
                     ))
                         .font(.caption.weight(.medium))
                         .foregroundStyle(palette.textSecondary)
+                        .lineLimit(2)
                 }
-                // The heading column holds its width so the total never crushes
-                // a long localized title into a vertical character stack.
-                .layoutPriority(1)
 
                 Spacer(minLength: AppSpacing.small)
 
@@ -1429,6 +1436,8 @@ private struct PairConsolidationProposalCard: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.72)
                         .numericMoney(amount)
+                        // Money first; the heading column truncates.
+                        .layoutPriority(1)
                 }
             }
 
