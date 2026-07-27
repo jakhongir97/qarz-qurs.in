@@ -27,9 +27,24 @@ struct ActivityView: View {
     private var summaryCounts: ActivitySummaryCounts {
         ActivitySummaryCounts.make(
             from: viewModel.obligations,
-            isComplete: !viewModel.hasMorePages,
+            // A truncated ledger is an incomplete one even though no page remains
+            // to fetch: the server stopped at its own ceiling, so the count is a
+            // floor and has to keep the "+" form.
+            isComplete: !viewModel.hasMorePages && !viewModel.isTruncated,
             isUnknown: viewModel.obligations.isEmpty
                 && (viewModel.isLoading || viewModel.hasMorePages)
+        )
+    }
+
+    /// One line under the ledger when the server cut it off, in the same caption
+    /// treatment as the pending-cash notice. Not an error and not a retry —
+    /// nothing the reader can do fetches the rest — so it must not wear banner
+    /// chrome.
+    private var truncationNotice: String? {
+        guard viewModel.isTruncated else { return nil }
+        return String(
+            format: "activity_truncated_notice".localized,
+            ActivityViewModel.serverRowCapPerDirection
         )
     }
 
@@ -127,6 +142,7 @@ struct ActivityView: View {
                         activeFilter: selectedFilter,
                         hasMorePages: viewModel.hasMorePages,
                         loadedItemCount: viewModel.obligations.count,
+                        truncationNotice: truncationNotice,
                         onRetry: { Task { await refreshActivities() } },
                         onLoadMore: { Task { await viewModel.loadNextPage() } },
                         itemForObligation: { obligation in
@@ -359,6 +375,7 @@ struct ActivityView: View {
                                 request,
                                 fallbackCurrencyCode: request.currencyCode ?? "UZS"
                             ),
+                            spokenAmountText: ActivityCashAmountSpeech.spokenAmountText(for: request),
                             counterpartyName: counterpartyName
                         )
                     }

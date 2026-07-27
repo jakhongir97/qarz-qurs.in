@@ -315,6 +315,17 @@ struct DebtDetailParticipantPresentation: Identifiable {
     let id: Int
     let displayName: String
     let plannedAmountText: String?
+    /// Where this one person stands on the acceptance the debt is waiting for.
+    ///
+    /// "Partially accepted" names nobody: without a per-person status the reader
+    /// is told the debt is blocked and given no way to tell who is blocking it,
+    /// which is the same principle the expense detail screen already states
+    /// ("Knowing the expense is 'partially accepted' is useless without knowing
+    /// whom to chase", ExpenseDetailView).
+    let statusText: String
+    /// Only the refusal earns colour; pending and accepted are ordinary states,
+    /// and the palette reserves `AppColors.error` for genuine trouble.
+    let isRejected: Bool
 
     init(participant: DebtParticipant, currencyCode: String) {
         id = participant.userId
@@ -329,6 +340,21 @@ struct DebtDetailParticipantPresentation: Identifiable {
         plannedAmountText = participant.plannedAmount
             .flatMap(MoneyCodec.minorUnits(fromMajorString:))
             .map { MoneyCodec.currencyString(fromMinorUnits: $0, code: currencyCode) }
+
+        statusText = Self.statusText(for: participant.status)
+        isRejected = participant.status == .rejected
+    }
+
+    /// The server also sends a `status_label`, but it is English prose
+    /// ("Fulfilled") on every locale, so the localized key leads and the wire
+    /// label is never rendered — the same rule the overdue bucket follows.
+    private static func statusText(for status: ParticipantStatus) -> String {
+        switch status {
+        case .pending: return "participant_status_pending".localized
+        case .fulfilled: return "participant_status_fulfilled".localized
+        case .accepted: return "participant_status_accepted".localized
+        case .rejected: return "participant_status_rejected".localized
+        }
     }
 }
 
@@ -340,16 +366,46 @@ struct DebtDetailObligationPresentation: Identifiable {
     let statusText: String
     let remainingText: String
     let totalText: String
+    /// Which way this particular leg runs, stated for the reader rather than as
+    /// an ordinal.
+    ///
+    /// A REPAY_EXACT debt is two obligations running in opposite directions, and
+    /// numbering them "Debt 1" / "Debt 2" made the one place on the screen that
+    /// could answer "who owes whom right now" answer with a position in a list.
+    /// It is deliberately viewer-relative and not a pair of names: `participants`
+    /// carries only the debtor side on both Show endpoints, so the creditor of a
+    /// collect leg cannot be named from the payload and "You → " with a blank is
+    /// worse than no line. The wording is the screen's own direction vocabulary,
+    /// so the row and the headline direction line cannot phrase the same fact two
+    /// ways. `nil` when the viewer is a party to neither leg — a group debt is
+    /// listed to every member, not only its participants, so a bystander must not
+    /// be told they owe anything.
+    let partiesText: String?
 
-    init(obligation: ObligationSnapshot, fallbackCurrencyCode: String) {
+    init(obligation: ObligationSnapshot, fallbackCurrencyCode: String, currentUserId: Int?) {
         let code = MoneyCodec.normalizedCurrencyCode(obligation.currencyCode) ?? fallbackCurrencyCode
         id = obligation.id
         statusText = obligation.status.title
+        partiesText = Self.partiesText(for: obligation, currentUserId: currentUserId)
         remainingText = MoneyCodec.currencyString(
             fromMinorUnits: obligation.remainingAmount ?? obligation.amount,
             code: code
         )
         totalText = MoneyCodec.currencyString(fromMinorUnits: obligation.amount, code: code)
+    }
+
+    /// Consolidated rows key the two parties as `from`/`to` rather than
+    /// `debtor`/`creditor`, exactly as `DebtDetailSnapshot.liveDirection` and
+    /// `resolveSuggestedPayAmount` already read them, so a row and the direction
+    /// line above it cannot disagree about who owes on the same screen.
+    private static func partiesText(for obligation: ObligationSnapshot, currentUserId: Int?) -> String? {
+        guard let currentUserId else { return nil }
+        let debtorId = obligation.debtorId ?? obligation.fromUserId
+        let creditorId = obligation.creditorId ?? obligation.toUserId
+
+        if debtorId == currentUserId { return CreateDebtDirectionCopy.optionTitle(for: .iOweThem) }
+        if creditorId == currentUserId { return CreateDebtDirectionCopy.optionTitle(for: .theyOweMe) }
+        return nil
     }
 }
 
@@ -418,7 +474,11 @@ struct DebtDetailSnapshot {
                 DebtDetailParticipantPresentation(participant: $0, currencyCode: currencyCode)
             },
             obligations: (debt.obligations ?? []).map {
-                DebtDetailObligationPresentation(obligation: $0, fallbackCurrencyCode: currencyCode)
+                DebtDetailObligationPresentation(
+                    obligation: $0,
+                    fallbackCurrencyCode: currencyCode,
+                    currentUserId: currentUserId
+                )
             },
             nextStep: resolveNextStep(
                 debt: debt,

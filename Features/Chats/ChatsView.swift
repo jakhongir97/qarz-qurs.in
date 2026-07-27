@@ -257,19 +257,35 @@ struct ChatsView: View {
         var nextTargets = targets
         var nextForceRefresh = forceRefresh
 
+        // Held for the whole pass, including the throttle wait below, so a
+        // caller arriving mid-wait queues onto this one instead of starting a
+        // second racing pass.
+        isLoadingChats = true
+        defer { isLoadingChats = false }
+
         repeat {
             queuedReloadTargets = []
             queuedForceRefresh = false
 
-            if shouldThrottleReload(forceRefresh: nextForceRefresh) {
-                nextTargets = queuedReloadTargets
-                nextForceRefresh = queuedForceRefresh
+            // The throttle exists to COALESCE a burst of realtime events, not to
+            // discard one. Settling a debt emits several scope events in a row;
+            // dropping the second left the row — and the tab badge — showing the
+            // pre-payment balance until the user left the tab and came back. So a
+            // throttled pass waits out the remainder of the window with the
+            // caller's targets still in hand and then loads them.
+            if let remainingThrottle = remainingReloadThrottle(forceRefresh: nextForceRefresh) {
+                do {
+                    try await Task.sleep(nanoseconds: UInt64(remainingThrottle * 1_000_000_000))
+                } catch {
+                    return
+                }
+                nextTargets.formUnion(queuedReloadTargets)
+                nextForceRefresh = nextForceRefresh || queuedForceRefresh
                 continue
             }
 
             let loadTargets = nextTargets
             let loadForceRefresh = nextForceRefresh
-            isLoadingChats = true
             await withTaskGroup(of: Void.self) { group in
                 if loadTargets.contains(.groups) {
                     group.addTask {
@@ -282,7 +298,6 @@ struct ChatsView: View {
                     }
                 }
             }
-            isLoadingChats = false
             lastChatsLoadFinishedAt = Date()
             publishUnsettledChatCount()
 
@@ -322,13 +337,18 @@ struct ChatsView: View {
         }
     }
 
-    private func shouldThrottleReload(forceRefresh: Bool) -> Bool {
+    /// How long a forced reload still has to wait before it may hit the network,
+    /// or nil when it may run now. Returning the remainder rather than a Bool is
+    /// what lets the caller defer the request instead of dropping it.
+    private func remainingReloadThrottle(forceRefresh: Bool) -> TimeInterval? {
         guard forceRefresh,
               hasLoadedChats,
               let lastChatsLoadFinishedAt else {
-            return false
+            return nil
         }
-        return Date().timeIntervalSince(lastChatsLoadFinishedAt) < automaticReloadThrottle
+        let elapsed = Date().timeIntervalSince(lastChatsLoadFinishedAt)
+        guard elapsed < automaticReloadThrottle else { return nil }
+        return automaticReloadThrottle - elapsed
     }
 
     private func handlePendingNavigation() {

@@ -293,6 +293,17 @@ struct PairHistoryItem: Decodable, Identifiable, Hashable {
     /// timeline reports what the server decided instead of offering a toggle
     /// the server would refuse.
     let legalizationRequested: Bool?
+    /// The agreed date, on the two row types that have one: debt rows
+    /// (`GetPairHistoryAction.php:168`) and expense rows (`:129`). Every other
+    /// row type omits it, so it stays nil there.
+    let dueDate: String?
+    /// The lateness bucket the backend computes from that date
+    /// (`OverdueBucket::payload` — same `bucket`/`due_date`/`days_overdue` shape
+    /// every balance row already carries), on the same two row types
+    /// (`:170`, `:131`). Decoded through the shared `OverdueMetadata` so the
+    /// timeline speaks the same lateness vocabulary as the detail screens; the
+    /// English `label` inside it is never rendered, only the bucket token.
+    let overdue: OverdueMetadata?
     let borrowRequest: BorrowRequest?
     let cashPaymentRequest: CashPaymentRequest?
 
@@ -341,6 +352,8 @@ struct PairHistoryItem: Decodable, Identifiable, Hashable {
         case targetAmountMinor = "target_amount_minor"
         case targetCurrencyCode = "target_currency_code"
         case legalizationRequested = "legalization_requested"
+        case dueDate = "due_date"
+        case overdue
     }
 
     init(from decoder: Decoder) throws {
@@ -381,6 +394,10 @@ struct PairHistoryItem: Decodable, Identifiable, Hashable {
             from: container,
             forKey: .legalizationRequested
         )
+        dueDate = try container.decodeIfPresent(String.self, forKey: .dueDate)
+        // Lenient like every other nested block here: a lateness payload this
+        // build cannot read must cost the row one line, not the whole row.
+        overdue = try? container.decodeIfPresent(OverdueMetadata.self, forKey: .overdue)
         let normalizedType = decodedType
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: "-", with: "_")

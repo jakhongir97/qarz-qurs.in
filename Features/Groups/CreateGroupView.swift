@@ -12,6 +12,11 @@ struct CreateGroupView: View {
     /// into picking members instead of dropping the user back on the list.
     @State private var createdGroupId: Int?
     @State private var showAddMembers = false
+    /// Bound, not just listed: without a `selection:` binding the sheet opens at the
+    /// first detent and only the user's drag can promote it, which left the pushed
+    /// member picker (search field + keyboard + pinned CTA) with room for about one
+    /// result row.
+    @State private var detent: PresentationDetent = .medium
     /// Debug-catalog fixtures seed a failure into the shared view model on
     /// purpose; only production entries clear it on appear.
     private let isDebugSeeded: Bool
@@ -200,11 +205,17 @@ struct CreateGroupView: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
-        // A compact form opens at medium and can grow to large as the
-        // description expands or the member picker is pushed on; the grabber
-        // states that it is a draggable sheet.
-        .presentationDetents([.medium, .large])
+        // A compact two-field form opens at medium; pushing the member picker
+        // promotes the sheet to large through the binding below (see `detent`).
+        // The grabber states that it is still a draggable sheet.
+        .presentationDetents([.medium, .large], selection: $detent)
         .presentationDragIndicator(.visible)
+        .onChange(of: showAddMembers) { isShowingPicker in
+            // Any entry into the picker gets the whole sheet, not only the one
+            // straight after a successful create.
+            guard isShowingPicker else { return }
+            detent = .large
+        }
         .keyboardToolbar()
         .discardChangesDialog(isPresented: $showDiscardDialog) {
             dismiss()

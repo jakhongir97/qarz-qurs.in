@@ -106,7 +106,7 @@ class GroupDetailViewModel: ObservableObject {
             return true
         } catch {
             isLoading = false
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
             errorPayload = APIErrorPayload.from(error)
             return false
         }
@@ -146,7 +146,7 @@ class GroupDetailViewModel: ObservableObject {
             isLoading = false
             // Both fields come from the SAME error: a payload that outlived its
             // sentence would hand the banner some earlier failure's recovery grammar.
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
             errorPayload = APIErrorPayload.from(error)
             return false
         }
@@ -164,7 +164,7 @@ class GroupDetailViewModel: ObservableObject {
             return true
         } catch {
             isLoading = false
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
             errorPayload = APIErrorPayload.from(error)
             return false
         }
@@ -190,7 +190,7 @@ class GroupDetailViewModel: ObservableObject {
                 async let bundlesTask: Void = fetchBundles()
                 _ = await (expensesTask, debtsTask, bundlesTask)
             } catch {
-                errorMessage = ErrorMessageResolver.readableMessage(for: error)
+                errorMessage = ErrorMessageResolver.visibleMessage(for: error)
                 errorPayload = APIErrorPayload.from(error)
             }
         }
@@ -233,7 +233,7 @@ class GroupDetailViewModel: ObservableObject {
             // Both fields are written in the same branch, from the same error:
             // a payload that outlived the sentence it belongs to would hand the
             // banner some earlier failure's recovery grammar.
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
             errorPayload = APIErrorPayload.from(error)
         }
     }

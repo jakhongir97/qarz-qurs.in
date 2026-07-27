@@ -20,6 +20,24 @@ struct AuthMyIDDetailsView: View {
         AuthViewModel.isValidMyIDPassData(passDataText)
     }
 
+    /// An empty document list means two opposite things — the server said there is
+    /// nothing to accept, or the fetch failed — and one error-flavoured line served
+    /// both. `acceptedLegalTerms` separates them: only a successful load carrying
+    /// `acceptance_required == false` with an empty list sets it
+    /// (`AuthViewModel.loadRequiredLegalDocuments`).
+    private enum LegalConsentState {
+        case loading
+        case documents
+        case nothingToAccept
+        case unavailable
+    }
+
+    private var legalConsentState: LegalConsentState {
+        if !viewModel.requiredLegalDocuments.isEmpty { return .documents }
+        if viewModel.isLoading { return .loading }
+        return viewModel.acceptedLegalTerms ? .nothingToAccept : .unavailable
+    }
+
     private var inlineValidationMessage: String? {
         if viewModel.needsPhoneReconfirmation {
             return "auth_reconfirm_phone_reason".localized
@@ -31,7 +49,16 @@ struct AuthMyIDDetailsView: View {
             return "auth_passport_format_error".localized
         }
         if isBirthDateValid && isPassDataValid && !viewModel.acceptedLegalTerms {
-            return "auth_accept_required_terms".localized
+            switch legalConsentState {
+            case .documents:
+                return "auth_accept_required_terms".localized
+            case .unavailable:
+                // Asking someone to accept terms that failed to arrive blames them for
+                // a load they cannot influence; name the real obstacle instead.
+                return "auth_terms_not_loaded".localized
+            case .loading, .nothingToAccept:
+                return nil
+            }
         }
         return nil
     }
@@ -87,37 +114,68 @@ struct AuthMyIDDetailsView: View {
                     }
                 }
 
-                AuthCard(metrics: metrics) {
-                    VStack(alignment: .leading, spacing: AppSpacing.large) {
-                        if viewModel.isLoading && viewModel.requiredLegalDocuments.isEmpty {
-                            HStack(spacing: 10) {
-                                ProgressView()
-                                Text("auth_loading_terms".localized)
-                                    .font(.footnote.weight(.medium))
-                                    .foregroundStyle(OnboardingColors.textSecondary)
-                            }
-                        } else if viewModel.requiredLegalDocuments.isEmpty {
-                            Text("auth_no_legal_documents".localized)
-                                .font(.footnote.weight(.medium))
-                                .foregroundStyle(OnboardingColors.textSecondary)
-                        } else {
-                            ForEach(viewModel.requiredLegalDocuments) { document in
-                                MyIDLegalDocumentSummary(document: document)
-                            }
-                        }
+                // When the server answered that nothing needs accepting, the card would
+                // have shown a "try again later" line above a consent toggle already
+                // switched on — saying nothing is wrong and something is wrong at once.
+                // There is nothing to consent to, so there is nothing to show.
+                if legalConsentState != .nothingToAccept {
+                    AuthCard(metrics: metrics) {
+                        VStack(alignment: .leading, spacing: AppSpacing.large) {
+                            switch legalConsentState {
+                            case .loading:
+                                HStack(spacing: 10) {
+                                    ProgressView()
+                                    Text("auth_loading_terms".localized)
+                                        .font(.footnote.weight(.medium))
+                                        .foregroundStyle(OnboardingColors.textSecondary)
+                                }
+                            case .unavailable:
+                                VStack(alignment: .leading, spacing: AppSpacing.small) {
+                                    Text("auth_no_legal_documents".localized)
+                                        .font(.footnote.weight(.medium))
+                                        .foregroundStyle(OnboardingColors.textSecondary)
+                                        .fixedSize(horizontal: false, vertical: true)
 
-                        Toggle(isOn: $viewModel.acceptedLegalTerms) {
-                            Text(viewModel.requiredLegalDocuments.first?.acceptanceText ?? "legal_accept_fallback".localized)
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(OnboardingColors.textPrimary)
-                                .fixedSize(horizontal: false, vertical: true)
+                                    // The toggle below is inert until the documents
+                                    // land, so this retry is the only way out of a
+                                    // failed fetch.
+                                    Button(action: reloadLegalDocuments) {
+                                        Text("retry".localized)
+                                            .font(.footnote.weight(.semibold))
+                                            .foregroundStyle(AppColors.primary)
+                                            .frame(minHeight: 44, alignment: .leading)
+                                            .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            case .documents:
+                                ForEach(viewModel.requiredLegalDocuments) { document in
+                                    MyIDLegalDocumentSummary(document: document)
+                                }
+                            case .nothingToAccept:
+                                EmptyView()
+                            }
+
+                            Toggle(isOn: $viewModel.acceptedLegalTerms) {
+                                Text(viewModel.requiredLegalDocuments.first?.acceptanceText ?? "legal_accept_fallback".localized)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(OnboardingColors.textPrimary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .onChange(of: viewModel.acceptedLegalTerms) { _ in
+                                // iOS 16 fallback; iOS 17+ gets the same tap via
+                                // `.authSelectionFeedback` below.
+                                if #unavailable(iOS 17) { AppHaptics.selection() }
+                            }
+                            .authSelectionFeedback(viewModel.acceptedLegalTerms)
+                            // A tick made while no document is on screen accepts nothing
+                            // the user has seen, and Continue re-runs the fetch, whose
+                            // success resets the flag — which read as the app un-checking
+                            // the box and then refusing with "Accept the required terms".
+                            // Only a loaded document set is consentable.
+                            .disabled(legalConsentState != .documents)
+                            .opacity(legalConsentState == .documents ? 1 : 0.55)
                         }
-                        .onChange(of: viewModel.acceptedLegalTerms) { _ in
-                            // iOS 16 fallback; iOS 17+ gets the same tap via
-                            // `.authSelectionFeedback` below.
-                            if #unavailable(iOS 17) { AppHaptics.selection() }
-                        }
-                        .authSelectionFeedback(viewModel.acceptedLegalTerms)
                     }
                 }
 
@@ -197,8 +255,17 @@ struct AuthMyIDDetailsView: View {
         viewModel.restartPhoneConfirmation()
     }
 
+    private func reloadLegalDocuments() {
+        Task { await viewModel.loadRequiredLegalDocuments() }
+    }
+
     private func goBack() {
         guard !viewModel.isLoading else { return }
+        // The message on screen belongs to this step (a MyID session failure, a format
+        // refusal); it means nothing under the phone field. Cleared at the user's own
+        // back tap rather than in `go(to:)`, because the deliberate backward jumps —
+        // a spent confirmation token, a details mismatch — set a line on purpose.
+        viewModel.errorMessage = nil
         viewModel.go(to: 1)
     }
 

@@ -543,7 +543,6 @@
 "desc_auto_allocate" = "Покроет все ваши открытые долги, расходы и подборки.";
 "desc_target_payment" = "Пойдёт только на выбранную вами позицию.";
 "button_preview" = "Предпросмотр";
-"button_pay_now" = "Оплатить сейчас";
 "button_pay_all" = "Оплатить всё";
 "select_scope_to_pay_all" = "Какой чат оплатить?";
 "label_amount_optional" = "Сумма (UZS) — необязательно при оплате всего";
@@ -581,7 +580,6 @@
 
 // MARK: - Final Errors
 "error_update_profile" = "Не удалось сохранить профиль. Попробуйте ещё раз.";
-"error_fetch_user" = "Не удалось загрузить ваши данные. Потяните вниз, чтобы обновить.";
 "error_load_users" = "Не удалось загрузить людей. Потяните вниз, чтобы обновить.";
 "loading_users" = "Загрузка пользователей…";
 
@@ -687,8 +685,6 @@
 "label_member_caps" = "УЧАСТНИК %d";
 "label_you_lowercase" = "Вы";
 "detail_finalize_calculate" = "Завершите для расчёта";
-"detail_you_owed" = "Вам должны %@";
-"detail_you_owe" = "Вы должны %@";
 "meta_people_count" = "%@ · участников: %d";
 "meta_items_count" = "Позиций: %d";
 "meta_planned" = "Запланировано %@";
@@ -986,8 +982,8 @@
 "debt_keep" = "Оставить долг";
 "debt_reject_confirm_title" = "Отклонить этот долг?";
 "debt_reject_confirm_message" = "Отклонение нельзя отменить. Долг останется в записях как отклонённый.";
-"obligations" = "Долги";
-"obligation_index" = "Долг %d";
+"obligations" = "Обязательства по оплате";
+"obligation_index" = "Обязательство %d";
 "amount_of_total" = "из %@";
 "amount_remaining_of_total" = "осталось %1$@ из %2$@";
 "loading_activity" = "Загрузка активности…";
@@ -1252,7 +1248,7 @@
 
 /* Profile — only the display name is editable once MyID has verified the legal name */
 "placeholder_display_name" = "Отображаемое имя";
-"edit_display_name_subtitle" = "Это имя видят ваши контакты. Паспортное имя остаётся таким, каким его подтвердил MyID.";
+"edit_display_name_subtitle" = "Это имя отображается в вашем профиле в приложении. Все остальные — список друзей, чаты и списки участников групп — видят ваше паспортное имя из MyID.";
 
 /* Activity — the pending cash inbox is per-session, not just per-device: the
    list is rebuilt in memory, so a relaunch on THIS device also empties it. The
@@ -1263,7 +1259,6 @@
 "activity_export_busy" = "Список ещё загружается. Попробуйте экспортировать через мгновение.";
 "activity_export_no_rows" = "Экспортировать пока нечего.";
 "activity_export_column_id" = "ID";
-"activity_export_column_date" = "Дата";
 "activity_export_column_type" = "Тип";
 "activity_export_column_status" = "Статус";
 "activity_export_column_direction" = "Направление";
@@ -1365,3 +1360,30 @@
 "invite_share_message_no_phone" = "Я веду долги в Qarz-Qurs. Установите приложение, зарегистрируйтесь по номеру телефона и синхронизируйте контакты — тогда мы найдём друг друга в списке друзей.";
 "contacts_sync_partial_count" = "Ваша телефонная книга больше, чем можно проверить за одну синхронизацию, поэтому часть номеров осталась непроверенной: %d.";
 "balance_list_truncated_note" = "Показаны первые %d позиций. Всё, что сверх этого, в список не попало, поэтому поиск охватывает только эти записи.";
+
+/* --- 2026-07-27 MEDIUM-tier UI/UX remediation wave --- */
+"pay_execution_total_differs" = "Вы проверили %1$@; при отправке платежа распределено %2$@.";
+"pay_amount_not_allocated" = "Не зачтено";
+"pay_amount_not_allocated_note" = "Эту часть суммы сейчас не удалось зачесть ни по одному открытому пункту.";
+"pay_fixed_target_unavailable" = "Не удалось загрузить пункт, который вы оплачиваете. Попробуйте ещё раз.";
+"pay_preview_failed_message" = "Не удалось подготовить этот платёж. Попробуйте ещё раз.";
+"pay_execute_failed_message" = "Не удалось записать этот платёж. Ничего не записано — попробуйте ещё раз.";
+"pay_cash_request_action_failed_message" = "Не удалось обновить этот запрос на наличные. Ничего не изменилось — попробуйте ещё раз.";
+"subtitle_search_phone_min_digits" = "Введите полный номер телефона, чтобы найти человека";
+"subtitle_search_directory_hint" = "Ищите по началу имени или по полному номеру телефона.";
+"label_search_showing_count" = "Показаны %1$d из %2$d совпадений — уточните запрос.";
+"add_members_partial_title" = "Некоторых не удалось добавить";
+"a11y_remove_selected_member" = "Убрать %@ из выбранных";
+"archive_group_open_money_warning" = "В группе ещё %@. Архивация не закроет эти деньги.";
+"activity_truncated_notice" = "Загрузились только первые %d записей, поэтому счётчики выше — это минимум.";
+"participant_status_fulfilled" = "Выполнено";
+"expense_more_actions" = "Другие действия";
+"bundle_mixed_currency_total_note" = "Разные валюты — эти суммы не складываются в один итог.";
+"subtitle_push_denied" = "Отключены в настройках iOS — нажмите, чтобы открыть";
+"profile_terms_title" = "Условия и соглашения";
+"profile_terms_subtitle" = "Прочитайте документы, которые вы приняли";
+"profile_terms_unavailable" = "Сейчас документы недоступны. Попробуйте позже.";
+"resend_code_in_minutes" = "Отправить снова примерно через %d мин";
+"auth_enter_code_cta" = "Ввести код";
+"item_count" = "%d позиций";
+"contacts_found_count" = "Найдено: %d";

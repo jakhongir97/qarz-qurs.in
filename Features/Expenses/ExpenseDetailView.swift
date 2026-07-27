@@ -97,6 +97,10 @@ struct ExpenseDetailView: View {
                     } label: {
                         Image(systemName: "ellipsis.circle")
                     }
+                    // An icon-only menu has no accessible name, so VoiceOver read
+                    // the SF Symbol's own English description — on the sole route
+                    // to this screen's destructive action.
+                    .accessibilityLabel("expense_more_actions".localized)
                     .disabled(viewModel.isLoading)
                 }
             }
@@ -297,6 +301,7 @@ private struct ExpenseDetailNotice {
 /// screen a second, silent loading language.
 private struct ExpenseDetailLoadingSkeleton: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isDimmed = false
 
     var body: some View {
@@ -318,8 +323,15 @@ private struct ExpenseDetailLoadingSkeleton: View {
         .appScreenGutter(top: true)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .opacity(isDimmed ? 0.6 : 1)
-        .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: isDimmed)
-        .onAppear { isDimmed = true }
+        // WCAG 2.3.3: a forever-looping shimmer becomes a still, redacted
+        // skeleton under Reduce Motion, matching GroupDetailLoadingSkeleton.
+        // The latch has to be gated too — animating nothing would still snap the
+        // whole screen to 0.6 opacity in one frame.
+        .animation(
+            reduceMotion ? nil : .easeInOut(duration: 0.9).repeatForever(autoreverses: true),
+            value: isDimmed
+        )
+        .onAppear { isDimmed = !reduceMotion }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("loading".localized)
     }

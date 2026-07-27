@@ -7,6 +7,14 @@ class DebtsViewModel: ObservableObject {
     @Published var selectedDebt: Debt?
     @Published var isLoading: Bool = false
     @Published var errorMessage: String?
+    /// The typed failure behind `errorMessage`, always set from the SAME error the
+    /// sentence came from. Contract §1 keys the recovery affordance off the HTTP
+    /// status: a 404 on a debt the counterparty just deleted must not offer a
+    /// Retry that can only 404 again, and a 429 must count its own window down.
+    /// Every assignment to `errorMessage` pairs with one here — a locally-produced
+    /// sentence (a validation refusal, a wrong-scope guard) has no status, so it
+    /// clears the payload and keeps the plain Retry.
+    @Published private(set) var errorPayload: APIErrorPayload?
     @Published private var draftAmountFallbackByDebtId: [Int: Int] = [:]
 
     let scope: ScopeContext
@@ -19,9 +27,18 @@ class DebtsViewModel: ObservableObject {
         self.apiClient = apiClient
     }
 
+    /// Drops the current failure once a screen has taken ownership of it — the
+    /// action alert consumes the sentence, so leaving it here would also draw the
+    /// in-place refresh banner for the same failure.
+    func clearError() {
+        errorMessage = nil
+        errorPayload = nil
+    }
+
     func fetchDebts() async {
         isLoading = true
         errorMessage = nil
+        errorPayload = nil
         do {
             let fetchedDebts = try await fetchAllDebts()
             self.debts = fetchedDebts
@@ -30,7 +47,8 @@ class DebtsViewModel: ObservableObject {
             isLoading = false
         } catch {
             isLoading = false
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
+            errorPayload = APIErrorPayload.from(error)
         }
     }
 
@@ -48,13 +66,20 @@ class DebtsViewModel: ObservableObject {
 
     func fetchDebtDetails(debtId: Int) async {
         isLoading = true
+        // Cleared on entry, as `fetchDebts` already does: without it a refresh
+        // that succeeds still leaves the previous failure standing, and the
+        // sentence a later screen reads can be minutes old and about a different
+        // request entirely.
+        errorMessage = nil
+        errorPayload = nil
         do {
             let response: APIResponse<Debt> = try await apiClient.request(detailEndpoint(debtId: debtId))
             self.selectedDebt = response.data
             isLoading = false
         } catch {
             isLoading = false
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
+            errorPayload = APIErrorPayload.from(error)
         }
     }
 
@@ -73,6 +98,7 @@ class DebtsViewModel: ObservableObject {
     ) async -> Bool {
         guard case .group(let groupId) = scope else {
             errorMessage = "group_debt_only_in_groups".localized
+            errorPayload = nil
             return false
         }
 
@@ -93,6 +119,7 @@ class DebtsViewModel: ObservableObject {
             input = resolvedInput
         case .failure(let error):
             errorMessage = error.message
+            errorPayload = nil
             return false
         }
 
@@ -112,7 +139,8 @@ class DebtsViewModel: ObservableObject {
             return true
         } catch {
             isLoading = false
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
+            errorPayload = APIErrorPayload.from(error)
             return false
         }
     }
@@ -131,6 +159,7 @@ class DebtsViewModel: ObservableObject {
     ) async -> Bool {
         guard case .pair(let pairId) = scope else {
             errorMessage = "pair_debt_only_in_pairs".localized
+            errorPayload = nil
             return false
         }
 
@@ -148,6 +177,7 @@ class DebtsViewModel: ObservableObject {
             input = resolvedInput
         case .failure(let error):
             errorMessage = error.message
+            errorPayload = nil
             return false
         }
 
@@ -167,7 +197,8 @@ class DebtsViewModel: ObservableObject {
             return true
         } catch {
             isLoading = false
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
+            errorPayload = APIErrorPayload.from(error)
             return false
         }
     }
@@ -180,6 +211,7 @@ class DebtsViewModel: ObservableObject {
         guard !isLoading else { return false }
         isLoading = true
         errorMessage = nil
+        errorPayload = nil
         do {
             try await apiClient.requestVoid(finalizeEndpoint(debtId: debtId), method: "POST")
             if refreshAfterSuccess {
@@ -190,7 +222,8 @@ class DebtsViewModel: ObservableObject {
             return true
         } catch {
             isLoading = false
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
+            errorPayload = APIErrorPayload.from(error)
             return false
         }
     }
@@ -199,6 +232,7 @@ class DebtsViewModel: ObservableObject {
         guard !isLoading else { return false }
         isLoading = true
         errorMessage = nil
+        errorPayload = nil
         do {
             let response: APIResponse<DebtParticipantDecisionResult> = try await apiClient.request(
                 participantDecisionEndpoint(debtId: debtId),
@@ -221,7 +255,8 @@ class DebtsViewModel: ObservableObject {
             return true
         } catch {
             isLoading = false
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
+            errorPayload = APIErrorPayload.from(error)
             return false
         }
     }
@@ -229,6 +264,10 @@ class DebtsViewModel: ObservableObject {
     func deleteDraftDebt(debtId: Int) async -> Bool {
         guard !isLoading else { return false }
         isLoading = true
+        // Without this entry clear a refresh failure from minutes ago is read
+        // back verbatim as the reason a delete failed.
+        errorMessage = nil
+        errorPayload = nil
         do {
             try await apiClient.requestVoid(cancelEndpoint(debtId: debtId), method: "DELETE")
             debts.removeAll { $0.id == debtId }
@@ -241,7 +280,8 @@ class DebtsViewModel: ObservableObject {
             return true
         } catch {
             isLoading = false
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
+            errorPayload = APIErrorPayload.from(error)
             Analytics.track(
                 "debt_draft_delete_failed",
                 properties: ["scope_type": scopePayType().rawValue]

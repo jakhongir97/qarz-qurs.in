@@ -443,13 +443,24 @@ private struct DebtDetailParticipantRow: View {
                 .frame(width: AppIconSize.medium, height: AppIconSize.medium)
                 .background(AppColors.primary, in: RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
 
-            Text(participant.displayName)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(.primary)
-                // No layout priority: the name is the part with somewhere to go. It
-                // wraps to a second line, and a long single word still truncates
-                // legibly — a shortened name is readable, "$…" is not.
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+                Text(participant.displayName)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    // No layout priority: the name is the part with somewhere to go. It
+                    // wraps to a second line, and a long single word still truncates
+                    // legibly — a shortened name is readable, "$…" is not.
+                    .fixedSize(horizontal: false, vertical: true)
+
+                // "Partially accepted" on the headline names nobody; without this the
+                // reader is told the debt is blocked and given no way to tell who is
+                // blocking it. Only the refusal earns colour.
+                Text(participant.statusText)
+                    .font(.caption)
+                    .foregroundStyle(participant.isRejected ? AppColors.error : AppColors.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
 
             Spacer(minLength: AppSpacing.small)
 
@@ -515,7 +526,11 @@ private struct DebtDetailObligationRow: View {
                 .background(AppColors.primary, in: RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
 
             VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
-                Text(String(format: "obligation_index".localized, sequence))
+                // "Debt 1" / "Debt 2" answered "who owes whom right now" with a
+                // position in a list. The viewer-relative line wins whenever the
+                // payload can support it; the index stays as the fallback for a
+                // bystander, who must not be told they are a party to either leg.
+                Text(obligation.partiesText ?? String(format: "obligation_index".localized, sequence))
                     .font(.body.weight(.semibold))
                     .lineLimit(1)
                 // A long localized status must truncate rather than wrap into a

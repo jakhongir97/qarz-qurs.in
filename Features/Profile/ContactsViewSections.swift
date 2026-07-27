@@ -163,6 +163,20 @@ struct ContactsFriendsSection: View {
                 )
 
                 contactRows
+            } else if !contacts.isEmpty && filteredContacts.isEmpty {
+                // A search that matches nobody is not "you have no contacts", and
+                // it is not a broken card either. It sits after the load-error
+                // branch on purpose: a real failure must never be replaced by
+                // "No matches". No invite action hangs off it — the invite loop
+                // is a dead end server-side, so pointing a frustrated searcher at
+                // it would only manufacture a second one.
+                AppEmptyState(
+                    systemImage: "magnifyingglass",
+                    title: "balance_no_results_title".localized,
+                    subtitle: "subtitle_try_search".localized
+                )
+                .listRowInsets(EdgeInsets())
+                .listRowSeparator(.hidden)
             } else if contacts.isEmpty {
                 // Centred on its own glyph so the block stops fighting the
                 // sync row's text column, and carrying the one action that
@@ -189,7 +203,10 @@ struct ContactsFriendsSection: View {
         } header: {
             AppSectionHeader(
                 title: "section_friends".localized,
-                count: contacts.isEmpty ? nil : contacts.count,
+                // The badge counts the rows the card is actually showing. Counting
+                // the unfiltered roster is how "Friends 12" came to sit above a
+                // card with nothing in it during a no-match search.
+                count: filteredContacts.isEmpty ? nil : filteredContacts.count,
                 style: .eyebrow
             )
         }
@@ -212,9 +229,14 @@ struct ContactsFriendsSection: View {
             // whole row announces one destination instead of two.
             .accessibilityElement(children: .combine)
             .accessibilityHint("chat_open_hint".localized)
-            // A financial contact list is exactly where a copy-number courtesy
-            // and a quick invite are expected. Long-press exposes both; the
-            // trailing swipe carries the non-destructive invite for one hand.
+            // A financial contact list is exactly where a copy-number courtesy is
+            // expected, so long-press keeps it. The invite that used to sit here —
+            // and in a trailing swipe — is gone: everyone in this list is already a
+            // registered Qarz-Qurs user, which is the one invite the server always
+            // refuses (409 contact.user_already_registered), and the row-scoped
+            // gesture promised to invite *that* person while opening an empty form.
+            // The two honest entry points are the empty state and the Invites
+            // section.
             .contextMenu {
                 Button {
                     UIPasteboard.general.string = contact.formattedPhone
@@ -222,19 +244,6 @@ struct ContactsFriendsSection: View {
                 } label: {
                     Label("label_phone_number".localized, systemImage: "doc.on.doc")
                 }
-                Button {
-                    onInvite()
-                } label: {
-                    Label("action_invite_friend".localized, systemImage: "person.badge.plus")
-                }
-            }
-            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                Button {
-                    onInvite()
-                } label: {
-                    Label("action_invite_friend".localized, systemImage: "person.badge.plus")
-                }
-                .tint(AppColors.primary)
             }
 
             if let actionError, !actionError.isEmpty, actionErrorContactId == contact.id {

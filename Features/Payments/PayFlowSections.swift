@@ -108,6 +108,7 @@ struct PayFlowScreen: View {
                                     filteredTargetOptions: filteredTargetOptions,
                                     currencyOptions: currencyOptions,
                                     isLoadingTargets: viewModel.isLoadingTargets,
+                                    didAttemptTargetLoad: viewModel.didAttemptTargetLoad,
                                     targetLoadError: viewModel.targetLoadError,
                                     debugSeed: debugSeed,
                                     form: $form,
@@ -144,6 +145,7 @@ struct PayFlowScreen: View {
                                 PayFlowExecutionResultCard(
                                     colorScheme: colorScheme,
                                     execution: execution,
+                                    reviewedPreview: viewModel.reviewedSnapshot?.preview,
                                     currentUserId: currentUserId,
                                     counterpartyName: fixedTargetOption?.counterpartyName,
                                     isLoading: viewModel.isLoading,
@@ -193,14 +195,27 @@ struct PayFlowScreen: View {
                         scroll(proxy, to: .stage, anchor: .top)
                     }
                     .onChange(of: viewModel.execution != nil) { hasExecution in
-                        guard hasExecution else { return }
+                        guard hasExecution, let outcome = executionOutcome else { return }
                         scroll(proxy, to: .execution, anchor: .top)
+                        // Success used to be the silent branch: the bar swapped to
+                        // Done and a card was inserted mid-scroll with no focus
+                        // change, so a VoiceOver user heard nothing for the app's
+                        // most consequential action while the failure below was
+                        // spoken. Posted after the insertion settles — an
+                        // announcement made in the same frame as a layout change is
+                        // routinely dropped by UIKit.
+                        let spoken = PayFlowComponentSupport.outcomeTitle(outcome)
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                            AppAccessibility.announce(spoken)
+                        }
                     }
                     .onChange(of: visibleErrorMessage) { message in
                         guard let message, !message.isEmpty else { return }
+                        // Scroll only. AppErrorBanner announces its own message on
+                        // appear and on change (DesignSystem.swift:716-718), so the
+                        // hand-rolled post that used to live here made VoiceOver read
+                        // every pay-flow failure twice.
                         scroll(proxy, to: .error, anchor: .bottom)
-                        // A failure the payer cannot see reads as a dead button.
-                        UIAccessibility.post(notification: .announcement, argument: message)
                     }
                 }
             }
@@ -249,6 +264,9 @@ struct PayFlowScreen: View {
 private struct PayFlowExecutionResultCard: View {
     let colorScheme: ColorScheme
     let execution: PayExecutionResult
+    /// The quote the payer approved, kept only so the receipt can say when the
+    /// executed figure differs from it. `nil` leaves the reconciliation line off.
+    let reviewedPreview: PayPreviewResult?
     let currentUserId: Int?
     let counterpartyName: String?
     let isLoading: Bool
@@ -304,13 +322,38 @@ private struct PayFlowExecutionResultCard: View {
     }
 
     private var outcomeTitle: String {
-        switch outcome {
-        case .awaitingConfirmation: return "pay_cash_confirmation_pending".localized
-        case .recorded: return "pay_recorded".localized
-        case .notRecorded: return "pay_cash_not_recorded".localized
-        case .mixed: return "pay_cash_mixed_title".localized
-        case .inconsistent: return "pay_cash_no_request_title".localized
+        PayFlowComponentSupport.outcomeTitle(outcome)
+    }
+
+    /// The receipt's own reconciliation: what the payer approved versus what the
+    /// server actually allocated when the payment was executed.
+    ///
+    /// Nothing ties an execute to the preview that preceded it — `review_token`
+    /// and `review_expires_at` do not exist — so the obligations can shrink while
+    /// the payer sits on the review screen and `POST /pay` re-runs its own
+    /// allocation. Until now the whole card was sourced from the quote, so that
+    /// divergence was invisible.
+    ///
+    /// Guarded on both responses naming the SAME source currency: every money
+    /// field on both sides is denominated in `source_currency_code`, and comparing
+    /// two figures across different currencies (or against a null code, which is
+    /// what a cross-currency fan-out answers) would state a difference that is not
+    /// one. When they disagree only on the code, the line is simply omitted.
+    private var totalReconciliationText: String? {
+        guard let reviewedPreview,
+              let executedTotal = execution.totalAllocated,
+              executedTotal != reviewedPreview.totalAllocated,
+              let executedCode = MoneyCodec.normalizedCurrencyCode(execution.sourceCurrencyCode),
+              let reviewedCode = MoneyCodec.normalizedCurrencyCode(reviewedPreview.sourceCurrencyCode),
+              executedCode == reviewedCode else {
+            return nil
         }
+
+        return String(
+            format: "pay_execution_total_differs".localized,
+            MoneyCodec.currencyString(fromMinorUnits: reviewedPreview.totalAllocated, code: reviewedCode),
+            MoneyCodec.currencyString(fromMinorUnits: executedTotal, code: executedCode)
+        )
     }
 
     private var outcomeDescription: String {
@@ -354,6 +397,15 @@ private struct PayFlowExecutionResultCard: View {
                 }
 
                 Spacer(minLength: 8)
+            }
+
+            // Above the rows: the payer approved one number and the ledger took
+            // another, and that is the first thing the receipt has to say.
+            if let totalReconciliationText {
+                Text(totalReconciliationText)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(AppColors.warning)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             if !requests.isEmpty {
@@ -531,6 +583,7 @@ private struct PayFlowDetailsStageContent: View {
     let filteredTargetOptions: [PayTargetOption]
     let currencyOptions: [String]
     let isLoadingTargets: Bool
+    let didAttemptTargetLoad: Bool
     let targetLoadError: String?
     let debugSeed: PayFlowDebugSeed?
     @Binding var form: PayFlowFormState
@@ -576,12 +629,33 @@ private struct PayFlowDetailsStageContent: View {
 
             // Quick-pay flows arrive with the target pre-chosen; name who and
             // what is being paid before asking for a number.
-            if fixedTarget != nil, let fixedTargetOption {
-                PayFlowFixedTargetContextCard(
-                    colorScheme: colorScheme,
-                    option: fixedTargetOption,
-                    amountText: amountText
-                )
+            //
+            // The name comes from /me/balances, which quick-pay fetches but never
+            // renders a failure for: `PayFlowTargetCard` owns the only error banner
+            // and it is gated behind target selection, which no quick-pay presenter
+            // can satisfy. So a failed or short-of-this-row fetch used to leave the
+            // payer an amount field and nothing else — no obligation named, no
+            // error, no retry, and the overpayment cap silently gone. All three
+            // outcomes now say what they are.
+            if fixedTarget != nil {
+                if let fixedTargetOption {
+                    PayFlowFixedTargetContextCard(
+                        colorScheme: colorScheme,
+                        option: fixedTargetOption,
+                        amountText: amountText
+                    )
+                } else if isLoadingTargets || !didAttemptTargetLoad {
+                    PayFlowFixedTargetSkeletonCard(colorScheme: colorScheme)
+                } else {
+                    // A fetch that failed keeps the resolver's own sentence; a fetch
+                    // that succeeded without this row needs its own line, because the
+                    // list-mode guidance names a type picker and an Everything mode
+                    // that a fixed-target sheet does not render.
+                    AppErrorBanner(
+                        message: targetLoadError ?? "pay_fixed_target_unavailable".localized,
+                        onRetry: onRetryTargets
+                    )
+                }
             }
 
             PayFlowAmountCard(
@@ -624,6 +698,44 @@ private struct PayFlowDetailsStageContent: View {
     }
 }
 
+/// The shape `PayFlowFixedTargetContextCard` will take, held while /me/balances
+/// is in flight. Without it the card pops in mid-typing and shoves the amount
+/// field down, and its absence is indistinguishable from a failed fetch.
+///
+/// Drawn as bars rather than redacted text: a redacted placeholder needs literal
+/// copy behind it, and hardcoded English under a blur is still English to
+/// VoiceOver and to a screenshot.
+private struct PayFlowFixedTargetSkeletonCard: View {
+    let colorScheme: ColorScheme
+
+    var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        VStack(alignment: .leading, spacing: AppSpacing.medium) {
+            bar(width: 64, height: 10, palette: palette)
+            HStack(alignment: .top, spacing: AppSpacing.medium) {
+                VStack(alignment: .leading, spacing: AppSpacing.small) {
+                    bar(width: 168, height: 16, palette: palette)
+                    bar(width: 112, height: 12, palette: palette)
+                }
+                Spacer(minLength: AppSpacing.small)
+                bar(width: 84, height: 16, palette: palette)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(AppSpacing.large)
+        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("loading_pay".localized)
+    }
+
+    private func bar(width: CGFloat, height: CGFloat, palette: ChatPalette) -> some View {
+        Capsule(style: .continuous)
+            .fill(palette.surfaceAlt)
+            .frame(width: width, height: height)
+    }
+}
+
 private struct PayFlowReviewStageContent: View {
     let colorScheme: ColorScheme
     let preview: PayPreviewResult
@@ -661,7 +773,21 @@ private struct PayFlowReviewStageContent: View {
             }
 
             if !detailRows.isEmpty {
-                PayFlowReviewDetailsCard(colorScheme: colorScheme, rows: detailRows)
+                VStack(alignment: .leading, spacing: AppSpacing.small) {
+                    PayFlowReviewDetailsCard(colorScheme: colorScheme, rows: detailRows)
+
+                    // The "Not applied" row states a number; on its own the payer
+                    // is left to invent a reason for it, and the reason they invent
+                    // is "I still owe this". Say the actual fact once, under the row.
+                    if preview.amountLeft > 0 {
+                        Text("pay_amount_not_allocated_note".localized)
+                            .font(.footnote)
+                            .foregroundStyle(ChatPalette(colorScheme: colorScheme).textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, AppSpacing.small)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             if showsCashHandoverNote {

@@ -19,21 +19,18 @@ enum MoneyChatSurfaceCopy {
         }
     }
 
+    /// One key set for both surfaces. "You owe 500 000 so'm" is the same fact in
+    /// a 1:1 and in a group, and the two key sets that used to say it were
+    /// byte-identical in en and ru — the duplication bought nothing and let the
+    /// Uzbek halves drift into two different, partly ungrammatical sentences for
+    /// the same number. Anything genuinely group-specific belongs in the group
+    /// hero labels, not in a second copy of this sentence.
     var detailTextConfig: MoneyChatDetailTextConfig {
-        switch self {
-        case .pair:
-            return MoneyChatDetailTextConfig(
-                positiveFormatKey: "you_are_owed",
-                negativeFormatKey: "you_owe",
-                settledKey: "settled"
-            )
-        case .group:
-            return MoneyChatDetailTextConfig(
-                positiveFormatKey: "detail_you_owed",
-                negativeFormatKey: "detail_you_owe",
-                settledKey: "label_settled"
-            )
-        }
+        MoneyChatDetailTextConfig(
+            positiveFormatKey: "you_are_owed",
+            negativeFormatKey: "you_owe",
+            settledKey: "settled"
+        )
     }
 
     var expenseMetaFormatKey: String {

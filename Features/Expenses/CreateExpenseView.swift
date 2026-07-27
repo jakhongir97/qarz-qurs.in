@@ -75,13 +75,43 @@ struct CreateExpenseView: View {
         loadedMembers.isEmpty ? members : loadedMembers
     }
 
-    private var perPersonShareText: String? {
+    /// An equal split, computed at the currency's own smallest DISPLAYABLE unit.
+    ///
+    /// Dividing raw minor units is wrong for a zero-decimal currency: UZS shows no
+    /// fractional part, so `MoneyCodec.currencyString` prints a sub-soʻm quantity
+    /// as "0 soʻm" and rounds a mid-soʻm share to the nearest whole one — the
+    /// preview then claimed each of 3 people pays 333 soʻm of 1 000 with a
+    /// "leftover 0" note, and in other shapes rounded the share UP so the parts
+    /// added to more than the bill. Quantising to `step` first keeps the invariant
+    /// the user can check by eye: share × people + leftover == total.
+    private static func evenSplit(
+        totalMinor: Int,
+        participants: Int,
+        currencyCode: String?
+    ) -> (shareMinor: Int, remainderMinor: Int)? {
+        guard participants > 0, totalMinor > 0 else { return nil }
+        let step = MoneyCodec.isZeroDecimal(currencyCode) ? 100 : 1
+        let units = totalMinor / step
+        return ((units / participants) * step, (units % participants) * step)
+    }
+
+    private var equalSplit: (shareMinor: Int, remainderMinor: Int)? {
         guard draft.splitType == .equal,
               let amountMinor = draft.amountMinor, amountMinor > 0 else { return nil }
         let participantCount = draft.selectedMemberIds.count + 1
         guard participantCount > 1 else { return nil }
+        return Self.evenSplit(
+            totalMinor: amountMinor,
+            participants: participantCount,
+            currencyCode: draft.currencyCode
+        )
+    }
+
+    private var perPersonShareText: String? {
+        guard let equalSplit else { return nil }
+        let participantCount = draft.selectedMemberIds.count + 1
         let shareText = MoneyCodec.currencyString(
-            fromMinorUnits: amountMinor / participantCount,
+            fromMinorUnits: equalSplit.shareMinor,
             code: draft.currencyCode
         )
         return String(format: "split_each_pays".localized, participantCount, shareText)
@@ -90,14 +120,9 @@ struct CreateExpenseView: View {
     // An equal split rounds each share down; the stray units left over land on
     // one person. Name the amount so it isn't a silent discrepancy.
     private var splitRemainderText: String? {
-        guard draft.splitType == .equal,
-              let amountMinor = draft.amountMinor, amountMinor > 0 else { return nil }
-        let participantCount = draft.selectedMemberIds.count + 1
-        guard participantCount > 1 else { return nil }
-        let remainder = amountMinor % participantCount
-        guard remainder > 0 else { return nil }
+        guard let equalSplit, equalSplit.remainderMinor > 0 else { return nil }
         let remainderText = MoneyCodec.currencyString(
-            fromMinorUnits: remainder,
+            fromMinorUnits: equalSplit.remainderMinor,
             code: draft.currencyCode
         )
         return String(format: "split_remainder_note".localized, remainderText)
@@ -284,6 +309,12 @@ struct CreateExpenseView: View {
                 }
             }
             .task {
+                // This sheet shares the host chat's view model, so a failed list
+                // refresh from before it opened would otherwise sit pinned above
+                // the Create button from the first frame — an error about
+                // something the user has not done yet. Clear it BEFORE the member
+                // fetch, which may legitimately set one of its own.
+                viewModel.errorMessage = nil
                 await loadMembersIfNeeded()
                 ensureValidCurrency()
                 guard autoFocusTitleField else { return }

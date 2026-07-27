@@ -71,6 +71,12 @@ struct ContactsView: View {
     @State private var invitePhone = ""
     @State private var inviteToken = ""
     @State private var acceptInviteError: String?
+    // The invite sheet owns its failure the same way the accept sheet does. It
+    // used to read `viewModel.errorMessage`, which `fetchContacts()` and
+    // `syncDeviceContacts()` also write to, so a list that failed to load
+    // greeted the user with a red banner inside a sheet whose action had not
+    // been attempted yet.
+    @State private var inviteErrorMessage: String?
     @State private var isAcceptingInvite = false
     @State private var isInvitingContact = false
     // Load/sync failures render inside the Friends card in place of the empty
@@ -90,6 +96,9 @@ struct ContactsView: View {
     @State private var selectedGroupId: Int?
     @State private var showContactAccessPicker = false
     @State private var contactSearchText = ""
+    /// Contacts is reachable from two tabs, so the destination of a tapped row
+    /// depends on where the screen is standing — see `handOffToChatsTab`.
+    @Environment(\.mainTabRouter) private var mainTabRouter
     private let shouldAutoFetch: Bool
     private let debugAutoFocusField: SheetField?
 
@@ -246,7 +255,7 @@ struct ContactsView: View {
             guard !Task.isCancelled else { return }
             withAnimation(AppMotion.standard) { viewModel.syncStatus = nil }
         }
-        .sheet(isPresented: $showInviteSheet) {
+        .sheet(isPresented: $showInviteSheet, onDismiss: resetInviteSheetState) {
             InviteContactSheetView(
                 invitePhone: $invitePhone,
                 inviteLink: viewModel.inviteLink,
@@ -254,7 +263,7 @@ struct ContactsView: View {
                 // device-contacts sync matches on phone numbers; the invite URL
                 // the server mints leads nowhere and is never shared.
                 inviterPhone: appState.currentUser?.phone,
-                errorMessage: viewModel.errorMessage,
+                errorMessage: inviteErrorMessage,
                 isSubmitting: isInvitingContact,
                 autoFocus: debugAutoFocusField == .invitePhone,
                 palette: palette,
@@ -262,10 +271,20 @@ struct ContactsView: View {
                 onClose: { showInviteSheet = false },
                 onSubmit: {
                     isInvitingContact = true
+                    inviteErrorMessage = nil
+                    // The previous number's link may not survive into this
+                    // attempt: if the call fails, a live Share button sitting
+                    // under the error banner would still be offering the first
+                    // friend's invitation.
+                    viewModel.inviteLink = nil
                     if await viewModel.inviteContact(phone: invitePhone) {
                         AppHaptics.success()
                     } else {
                         AppHaptics.error()
+                        // Read after the await: `inviteContact` clears
+                        // `errorMessage` before the request, so this is the
+                        // sentence this invite produced and nothing older.
+                        inviteErrorMessage = viewModel.errorMessage ?? ErrorMessageResolver.fallbackMessage
                     }
                     isInvitingContact = false
                 }
@@ -347,11 +366,38 @@ struct ContactsView: View {
     }
 
     private func presentInviteSheet() {
+        // Nothing from the previous invite may be on screen when the sheet opens
+        // again: the leftover number silently disabled swipe-to-dismiss, and the
+        // leftover link put a live Share button next to a different friend's
+        // number.
+        resetInviteSheetState()
         showInviteSheet = true
+    }
+
+    private func resetInviteSheetState() {
+        invitePhone = ""
+        inviteErrorMessage = nil
+        viewModel.inviteLink = nil
     }
 
     private func presentAcceptInviteSheet() {
         showAcceptInviteSheet = true
+    }
+
+    /// Sends the user to the Chats tab's copy of a conversation instead of pushing
+    /// a second one here, and reports whether it took the navigation.
+    ///
+    /// This screen is reachable from two places. From the Chats tab it is already
+    /// standing on that tab's stack, so pushing the chat on top of it is the native
+    /// continuation of one journey and nothing is duplicated. From Profile (and from
+    /// Home's empty state) it is not: a push there leaves two live instances of the
+    /// same conversation with independent scroll position and refresh state, which is
+    /// precisely what `MainTab` and `AppState.requestNavigation` exist to prevent.
+    @discardableResult
+    private func handOffToChatsTab(_ context: ScopeContext) -> Bool {
+        guard let mainTabRouter, mainTabRouter.selection != .chat else { return false }
+        appState.requestNavigation(to: context)
+        return true
     }
 
     private func openPairChat(for contact: Contact) {
@@ -363,8 +409,10 @@ struct ContactsView: View {
             creatingPairContactId = nil
 
             if let pair {
-                selectedPairId = pair.id
-                showPairChat = true
+                if !handOffToChatsTab(.pair(pair.id)) {
+                    selectedPairId = pair.id
+                    showPairChat = true
+                }
             } else {
                 AppHaptics.error()
                 let failure = pairsViewModel.errorMessage.flatMap { $0.isEmpty ? nil : $0 }
@@ -394,7 +442,7 @@ struct ContactsView: View {
             await viewModel.fetchContacts()
             loadErrorMessage = viewModel.errorMessage
 
-            if let context {
+            if let context, !handOffToChatsTab(context) {
                 switch context {
                 case .pair(let pairId):
                     selectedPairId = pairId

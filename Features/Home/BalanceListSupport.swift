@@ -11,15 +11,20 @@ struct BalanceQuickPayRequest: Identifiable {
     let defaultPayCurrencyCode: String?
     let defaultSourceCurrencyCode: String?
 
-    static func payAll(scope: ScopeContext) -> BalanceQuickPayRequest {
+    /// `currencyCode` is the one code every pay-eligible row in the scope is already
+    /// denominated in — read off those rows, never guessed. A scope that mixes
+    /// currencies passes nil so the sheet's own picker decides and the client keeps
+    /// sending `pay_currency_code: nil`; PayFlowView's `?? "UZS"` fallback is a display
+    /// default and must never be what reaches the wire.
+    static func payAll(scope: ScopeContext, currencyCode: String? = nil) -> BalanceQuickPayRequest {
         BalanceQuickPayRequest(
             scope: scope,
             target: nil,
             allowTargetSelection: false,
             defaultAmount: nil,
             defaultMode: .all,
-            defaultPayCurrencyCode: nil,
-            defaultSourceCurrencyCode: nil
+            defaultPayCurrencyCode: currencyCode,
+            defaultSourceCurrencyCode: currencyCode
         )
     }
 }
@@ -27,6 +32,9 @@ struct BalanceQuickPayRequest: Identifiable {
 struct BalancePayAllScopeOption: Identifiable, Hashable {
     let scope: ScopeContext
     let title: String
+    /// The currency this scope's whole "Pay all" hand-over is in, or nil when the
+    /// scope holds more than one currency (or a row whose currency is unknown).
+    let currencyCode: String?
 
     var id: String {
         "\(scope.scopeType.rawValue)-\(scope.id)"
@@ -105,6 +113,11 @@ enum BalanceListSupport {
 
         var scopes: Set<ScopeContext> = []
         var titlesByScope: [ScopeContext: String] = [:]
+        // Currencies seen per scope, so a single-currency scope can hand its real code
+        // to the pay sheet instead of letting it default to UZS. A row whose currency
+        // will not normalize counts as its own unknown code, which is enough to make
+        // the scope mixed — an unknown denomination must not be spent as a known one.
+        var currenciesByScope: [ScopeContext: Set<String>] = [:]
 
         for item in items {
             guard isPayAllEligible(item),
@@ -117,13 +130,19 @@ enum BalanceListSupport {
             if titlesByScope[scope] == nil {
                 titlesByScope[scope] = normalizedText(item.scopeTitle) ?? scope.scopeType.title
             }
+
+            let code = MoneyCodec.normalizedCurrencyCode(item.displayCurrencyCode) ?? "?"
+            currenciesByScope[scope, default: []].insert(code)
         }
 
         return scopes
             .map { scope in
-                BalancePayAllScopeOption(
+                let codes = currenciesByScope[scope] ?? []
+                let uniformCode = codes.count == 1 ? codes.first : nil
+                return BalancePayAllScopeOption(
                     scope: scope,
-                    title: titlesByScope[scope] ?? scope.scopeType.title
+                    title: titlesByScope[scope] ?? scope.scopeType.title,
+                    currencyCode: uniformCode == "?" ? nil : uniformCode
                 )
             }
             .sorted { lhs, rhs in
@@ -152,14 +171,13 @@ enum BalanceListSupport {
             // The view model already emits newest-first; keep it stable.
             return items
         case .oldest:
-            return items.sorted { lhs, rhs in
-                switch (DateParser.parse(lhs.createdAt), DateParser.parse(rhs.createdAt)) {
-                case let (.some(left), .some(right)): return left < right
-                case (.some, .none): return true
-                case (.none, .some): return false
-                case (.none, .none): return false
-                }
-            }
+            // `/me/balances` sends no `created_at`, so comparing dates here compared
+            // two nils on every pair and left the list exactly as it was — the menu
+            // acknowledged the tap and nothing moved. The backend orders the feed
+            // strictly newest-obligation-first (`orderByDesc('o.id')`) and the filter
+            // above preserves that order, so the reversal of the filtered set IS
+            // oldest-first. No timestamp needed.
+            return Array(items.reversed())
         case .amount:
             return items.sorted { outstandingAmount(for: $0) > outstandingAmount(for: $1) }
         case .name:

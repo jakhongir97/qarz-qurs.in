@@ -59,8 +59,10 @@ struct ChatsConversationRowItem: Identifiable {
     // Trailing cluster: relative last-activity date, right-aligned amount
     // with its direction word, and an unsettled-balance indicator dot.
     var timestampText: String? = nil
-    // The sortable twin of `timestampText`. The formatted string collapses
-    // today/yesterday into words, so ordering has to read the real date.
+    // The sort key behind `timestampText`. The formatted string collapses
+    // today/yesterday into words, so ordering has to read the real date. A row
+    // may carry this without rendering a date (group rows do) — ordering is a
+    // heuristic, whereas a rendered date is a claim.
     var lastActivityAt: Date? = nil
     var amountText: String? = nil
     var directionText: String? = nil
@@ -119,7 +121,16 @@ enum ChatsListSupport {
             typeIcon: isArchived ? "archivebox" : "person.3",
             typeColor: isArchived ? AppColors.textSecondary : AppColors.groupAccent,
             balancePolarity: summary.polarity,
-            timestampText: rowTimestamp(group.createdAt),
+            // No trailing date for a group row. Nothing the app can read tells
+            // it when money last moved in a group: `created_at` is the only
+            // timestamp on the wire, `updated_at` is absent from GET /groups/{id}
+            // and would only move when the group is renamed anyway. Rendering
+            // the creation date in the column where a pair row renders its last
+            // activity asserted a recency the client cannot know — a group that
+            // was busy this morning read as untouched since May. The creation
+            // date stays as the ordering key below, where it is a stable proxy
+            // and never claims to be anything; it is not shown as a fact.
+            timestampText: nil,
             lastActivityAt: MoneyChatFormatSupport.parseDate(group.createdAt),
             amountText: summary.amountText,
             directionText: summary.directionText,

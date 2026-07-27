@@ -5,6 +5,29 @@ private enum PhoneCodeField {
     case code
 }
 
+/// One label for both places a send is locked out: step 1's CTA after a refused
+/// request, and step 2's resend button.
+///
+/// The hourly SMS cap (`max_sends_per_hour = 5`) answers with a `retry_after` of up to
+/// 3600 seconds, and "Resend code in 3593 s" reads as an arbitrary broken number rather
+/// than "about an hour" — and it is the only place the wait is communicated at all. So
+/// seconds are used only where seconds are the natural unit, and anything longer is
+/// stated in whole minutes.
+private enum AuthResendWaitLabel {
+    static func title(remaining: Int, idleTitle: String) -> String {
+        guard remaining > 0 else { return idleTitle }
+
+        if remaining < 60 {
+            return String(format: "resend_code_in".localized, remaining)
+        }
+
+        // Round up: with 61 seconds left, "about 1 min" would run out before the
+        // button does.
+        let minutes = (remaining + 59) / 60
+        return String(format: "resend_code_in_minutes".localized, minutes)
+    }
+}
+
 struct Step1PhoneView: View {
     @ObservedObject var viewModel: AuthViewModel
     // Re-renders the localized copy immediately when the pre-sign-in
@@ -23,6 +46,19 @@ struct Step1PhoneView: View {
     /// editing a digit clears it (see AuthViewModel.setPhoneDigits).
     private var hasLiveConfirmation: Bool {
         viewModel.phoneConfirmed && viewModel.phoneConfirmationToken?.isEmpty == false
+    }
+
+    /// A code is already out for this exact number — `setPhoneDigits` drops the sent
+    /// state the moment a digit changes — so the step forward is free, while "Send
+    /// code" would spend another SMS from the hourly allowance on a code the user
+    /// already has (and, inside the cooldown, would simply be refused).
+    private var hasLiveCode: Bool {
+        viewModel.isPhoneOTPSent && viewModel.canRequestOTP
+    }
+
+    private func sendWaitRemaining(at date: Date) -> Int {
+        guard let availableAt = viewModel.resendAvailableAt else { return 0 }
+        return max(0, Int(availableAt.timeIntervalSince(date).rounded(.up)))
     }
 
     var body: some View {
@@ -90,13 +126,44 @@ struct Step1PhoneView: View {
                 AuthErrorText(viewModel.errorMessage)
             }
         } bottom: { metrics in
-            AuthPrimaryButton(
-                title: hasLiveConfirmation ? "continue".localized : "send_code".localized,
-                isLoading: viewModel.isLoading,
-                isEnabled: hasLiveConfirmation ? true : viewModel.canRequestOTP,
-                metrics: metrics,
-                action: hasLiveConfirmation ? continueWithConfirmedPhone : requestOTP
-            )
+            if hasLiveConfirmation {
+                AuthPrimaryButton(
+                    title: "continue".localized,
+                    isLoading: viewModel.isLoading,
+                    isEnabled: true,
+                    metrics: metrics,
+                    action: continueWithConfirmedPhone
+                )
+            } else if hasLiveCode {
+                AuthPrimaryButton(
+                    title: "auth_enter_code_cta".localized,
+                    isLoading: viewModel.isLoading,
+                    isEnabled: !viewModel.isLoading,
+                    metrics: metrics,
+                    action: continueToCodeStep
+                )
+            } else {
+                // A refused send is the one answer that states the real wait
+                // (`auth.otp_resend_cooldown` / `otp_resend_limit` carry `retry_after`,
+                // stored into `resendAvailableAt`). Step 2 already shows it; step 1 is
+                // where the refusal actually happens, so leaving the CTA enabled here
+                // only invited the identical 429 for up to an hour.
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    let remaining = sendWaitRemaining(at: context.date)
+
+                    AuthPrimaryButton(
+                        title: AuthResendWaitLabel.title(
+                            remaining: remaining,
+                            idleTitle: "send_code".localized
+                        ),
+                        isLoading: viewModel.isLoading,
+                        isEnabled: viewModel.canRequestOTP && remaining == 0,
+                        metrics: metrics,
+                        action: requestOTP
+                    )
+                    .monospacedDigit()
+                }
+            }
         }
         .onAppear(perform: focusPhoneIfReady)
         .onAppear(perform: syncPhoneText)
@@ -117,6 +184,10 @@ struct Step1PhoneView: View {
 
     private func continueWithConfirmedPhone() {
         viewModel.go(to: 3)
+    }
+
+    private func continueToCodeStep() {
+        viewModel.go(to: 2)
     }
 
     private func updatePhoneText(_ rawValue: String) {
@@ -384,9 +455,10 @@ struct Step2PhoneCodeView: View {
                         }
 
                         AuthSecondaryButton(
-                            title: remaining > 0
-                                ? String(format: "resend_code_in".localized, remaining)
-                                : "resend_code".localized,
+                            title: AuthResendWaitLabel.title(
+                                remaining: remaining,
+                                idleTitle: "resend_code".localized
+                            ),
                             metrics: metrics,
                             action: resendCode
                         )
@@ -477,14 +549,22 @@ struct Step2PhoneCodeView: View {
 
         guard viewModel.currentStep == 2,
               code.count == 6,
-              // After 5 wrong codes the challenge is dead and even a correct code is
-              // refused (§2.2), so the view model drops the sent state. Auto-submitting
-              // into that would spend the user's next correct guess on nothing.
-              viewModel.isPhoneOTPSent,
-              !viewModel.isLoading,
               autoSubmittedCode != code else {
             return
         }
+
+        // After 5 wrong codes the challenge is dead and even a correct code is refused
+        // (§2.2), so the view model drops the sent state. Auto-submitting into that
+        // would spend the user's next correct guess on nothing — but the step has no
+        // Verify button either, so six digits would otherwise produce no spinner, no
+        // error and no movement at all. Say why instead of going quiet.
+        guard viewModel.isPhoneOTPSent else {
+            autoSubmittedCode = code
+            viewModel.errorMessage = "auth_otp_attempts_exhausted".localized
+            return
+        }
+
+        guard !viewModel.isLoading else { return }
 
         autoSubmittedCode = code
         Task {
@@ -499,6 +579,11 @@ struct Step2PhoneCodeView: View {
 
     private func goBackToPhone() {
         guard !viewModel.isLoading else { return }
+        // A message about the code has no meaning under the phone field. Cleared here
+        // rather than in `go(to:)`, because several deliberate paths (a spent
+        // confirmation token, a details mismatch) set a line and then navigate
+        // backwards on purpose — this button is the one case that carries nothing.
+        viewModel.errorMessage = nil
         viewModel.goBack()
     }
 

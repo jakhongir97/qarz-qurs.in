@@ -159,12 +159,26 @@ struct GroupDetailChatView: View {
             )
         } bottomBar: {
             if isArchived {
-                // Read-only state must be stated, not discovered through
-                // failing actions.
-                Label("archived_read_only".localized, systemImage: "archivebox")
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(ChatPalette(colorScheme: colorScheme).textSecondary)
-                    .frame(maxWidth: .infinity, minHeight: 44)
+                VStack(spacing: AppSpacing.small) {
+                    // Read-only state must be stated, not discovered through
+                    // failing actions.
+                    Label("archived_read_only".localized, systemImage: "archivebox")
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(ChatPalette(colorScheme: colorScheme).textSecondary)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+
+                    // Archiving freezes the group, not the money: paying an existing
+                    // obligation is authorized with `Gate::authorize('view', $group)`
+                    // (PreviewPayAction.php:119-123) and `GroupPolicy::view` tests
+                    // ACTIVE membership only, with no group-status check — so this tap
+                    // is accepted server-side. It appears only when the user actually
+                    // has something payable here, so a settled archived group does not
+                    // sprout a button that would 409.
+                    if !payViewModel.targetOptions.isEmpty {
+                        Button("menu_pay".localized) { showPaySheet = true }
+                            .buttonStyle(.appPrimary())
+                    }
+                }
             } else {
                 GroupDetailChatActionBar(
                     onCreateExpense: { showCreateExpenseSheet = true },
@@ -261,7 +275,18 @@ struct GroupDetailChatView: View {
 
     private func destructiveDialogMessage(for action: GroupDestructiveAction) -> String {
         switch action {
-        case .archive: return "archive_group_confirm_message".localized
+        case .archive:
+            let message = "archive_group_confirm_message".localized
+            // Archiving is irreversible from the app and settles nothing: the open
+            // obligations stay live and payable afterwards. The count is the one fact
+            // that would change the owner's decision, so it is stated before the tap
+            // rather than discovered after it. Same figure the context card above the
+            // thread already shows, so the two cannot disagree.
+            guard groupOpenItemCount > 0 else { return message }
+            return message + "\n\n" + String(
+                format: "archive_group_open_money_warning".localized,
+                String(format: "open_items_count".localized, groupOpenItemCount)
+            )
         case .leave: return "leave_group_confirm_message".localized
         }
     }

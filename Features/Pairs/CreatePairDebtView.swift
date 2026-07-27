@@ -229,9 +229,6 @@ struct CreatePairDebtView: View {
         .onChange(of: preferredPayCurrencyCode) { _ in
             ensureValidCurrency()
         }
-        .onChange(of: draft.currencyCode) { newValue in
-            preferredPayCurrencyCode = MoneyCodec.normalizedCurrencyCode(newValue) ?? "DEFAULT"
-        }
         // A stale validation error must stop accusing a form the user has
         // already corrected.
         .onChange(of: draft.title) { _ in clearStaleError() }
@@ -334,6 +331,15 @@ struct CreatePairDebtView: View {
             AppHaptics.error()
             return
         }
+
+        // The currency is only a lasting preference once it has actually been used
+        // to create something; mid-edit exploration must not rewrite the app-wide
+        // default. This used to be written from an onChange, so tapping USD to see
+        // what a figure looked like and then cancelling left every future debt,
+        // expense and pay sheet denominated in dollars — and the sibling expense
+        // sheet, one tap away in the same menu, already behaved the other way.
+        preferredPayCurrencyCode = MoneyCodec.normalizedCurrencyCode(submission.currencyCode)
+            ?? submission.currencyCode
 
         AppHaptics.success()
         // createPairDebt inserts the freshly created debt at the front of the list.
@@ -493,11 +499,11 @@ struct CreatePairDebtView: View {
                     )
                     if normalized != newValue { text.wrappedValue = normalized }
                 }
-                // This sheet has no currency picker today, so this pass is
-                // defensive parity with the expense sheet rather than reachable
-                // behaviour; `normalizedForDisplay` is idempotent, so re-running
-                // it costs nothing and the two forms cannot drift if a picker
-                // ever lands here.
+                // Reachable: the currency picker lives under More options, so a
+                // "12.34" typed under USD must not survive a switch to UZS,
+                // which cannot carry tiyin (422 amount.sub_unit_not_allowed).
+                // `normalizedForDisplay` is idempotent, so re-running it on an
+                // already-clean value costs nothing.
                 .onChange(of: draft.currencyCode) { newCode in
                     guard showCurrency else { return }
                     let current = text.wrappedValue

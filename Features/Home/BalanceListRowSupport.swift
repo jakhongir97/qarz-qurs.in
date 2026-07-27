@@ -3,7 +3,6 @@ import Foundation
 import SwiftUI
 
 enum BalanceListRowCardState: Equatable {
-    case draft
     case open
     case settled
     case closed
@@ -85,7 +84,7 @@ enum BalanceListRowSupport {
         let amountText = MoneyCodec.currencyString(fromMinorUnits: amountMinor, code: currencyCode)
         let cardState = cardState(for: item)
         let accentRole = accentRole(for: item, type: type, cardState: cardState)
-        let statusLabel = statusLabel(for: item, cardState: cardState)
+        let statusLabel = statusLabel(for: item)
         let participantTags = participantTags(for: item)
         let paymentProgress = paymentProgress(for: item, currencyCode: currencyCode)
         let canPayNow = canPayNow(
@@ -169,11 +168,13 @@ enum BalanceListRowSupport {
         type == .receive ? "balance_incoming".localized : "balance_outgoing".localized
     }
 
+    /// State comes from the machine field or not at all. This used to substring-sniff
+    /// the counterparty's own free text for "draft"/"qoralama"/"черновик", so an
+    /// expense split titled "Draft beer" was painted as an unfinished draft and lost
+    /// its Record-payment button. `/me/balances` is restricted server-side to OPEN
+    /// obligations (ListCurrentUserBalanceItemsAction.php:83) and sends no `status`,
+    /// so `.open` is the correct — and in practice the only — state a row can carry.
     private static func cardState(for item: MeBalanceItem) -> BalanceListRowCardState {
-        if isDraftLike(item) {
-            return .draft
-        }
-
         guard let status = item.status else { return .open }
         switch status {
         case .open:
@@ -191,8 +192,6 @@ enum BalanceListRowSupport {
         cardState: BalanceListRowCardState
     ) -> BalanceListRowAccentRole {
         switch cardState {
-        case .draft:
-            return .warning
         case .open:
             return sourceTypeAccentRole(for: item.quickPayResolvedSourceType, type: type)
         case .settled:
@@ -222,20 +221,12 @@ enum BalanceListRowSupport {
         }
     }
 
-    private static func statusLabel(
-        for item: MeBalanceItem,
-        cardState: BalanceListRowCardState
-    ) -> String? {
-        switch cardState {
-        case .draft:
-            return "expense_draft".localized
-        case .open:
-            return item.status?.title ?? "obligation_status_open".localized
-        case .settled:
-            return item.status?.title ?? "settled".localized
-        case .closed:
-            return item.status?.title ?? "obligation_status_closed".localized
-        }
+    /// Only the server may name a status. `/me/balances` sends no `status` field, so
+    /// the pill used to fall through to a hardcoded "Unpaid" on every single row —
+    /// including a row printing "Paid 300 000 soʻm of 500 000 soʻm" one line below it.
+    /// With nothing in the payload to support the word, the row wears no pill.
+    private static func statusLabel(for item: MeBalanceItem) -> String? {
+        item.status?.title
     }
 
     /// The agreed date, in the reader's locale.
@@ -278,7 +269,7 @@ enum BalanceListRowSupport {
         for item: MeBalanceItem,
         cardState: BalanceListRowCardState
     ) -> ObligationOverduePresentation? {
-        guard cardState == .open || cardState == .draft else { return nil }
+        guard cardState == .open else { return nil }
         guard let presentation = ObligationOverduePresentation.make(from: item.overdue),
               presentation.severity != .informational else { return nil }
         return presentation
@@ -325,6 +316,11 @@ enum BalanceListRowSupport {
     ) -> BalanceListRowProgress? {
         guard let total = item.totalAmount, total > 0 else { return nil }
         let paid = max(min(item.paidAmount ?? 0, total), 0)
+        // A row nobody has paid anything against has no progress to report: "Paid 0
+        // soʻm of 500 000 soʻm" under an empty bar is the amount already printed on
+        // the row, restated as a fraction of itself, on every untouched item in the
+        // list. The line appears once real money has moved.
+        guard paid > 0 else { return nil }
         let paidStr = MoneyCodec.currencyString(fromMinorUnits: paid, code: currencyCode)
         let totalStr = MoneyCodec.currencyString(fromMinorUnits: total, code: currencyCode)
         return BalanceListRowProgress(
@@ -346,8 +342,7 @@ enum BalanceListRowSupport {
         amountMinor > 0 &&
         hasRequiredPayTargetData(item) &&
         cardState != .settled &&
-        cardState != .closed &&
-        cardState != .draft
+        cardState != .closed
     }
 
     private static func footer(
@@ -372,25 +367,6 @@ enum BalanceListRowSupport {
         item.scopeId != nil &&
         item.quickPayResolvedSourceType != nil &&
         item.sourceId != nil
-    }
-
-    private static func isDraftLike(_ item: MeBalanceItem) -> Bool {
-        containsDraftKeyword(in: item.title) ||
-        containsDraftKeyword(in: item.sourceTitle) ||
-        containsDraftKeyword(in: item.status?.title)
-    }
-
-    private static func containsDraftKeyword(in text: String?) -> Bool {
-        guard let normalized = nonEmpty(text)?
-            .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
-            .lowercased() else {
-            return false
-        }
-        // Russian ships as a first-class locale: without "черновик" a backend-titled
-        // draft reads to a Russian user as an open, payable obligation.
-        return normalized.contains("draft")
-            || normalized.contains("qoralama")
-            || normalized.contains("черновик")
     }
 
     private static func nonEmpty(_ value: String?) -> String? {

@@ -1,7 +1,9 @@
 import SwiftUI
+import UserNotifications
 
 struct ProfileView: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage(AppPreferenceKey.appAppearance) private var appAppearanceRaw = AppPreferenceDefaults.appAppearance
     @AppStorage(AppPreferenceKey.preferredPayCurrencyCode)
     private var preferredPayCurrencyCode = AppPreferenceDefaults.preferredPayCurrencyCodeFallback
@@ -101,7 +103,10 @@ struct ProfileView: View {
                     currencyOptions: currencyOptions,
                     preferredPayCurrencyCode: $preferredPayCurrencyCode
                 )
-                ProfilePreferencesSection(pushPreferenceEnabled: pushPreferenceBinding)
+                ProfilePreferencesSection(
+                    pushPreferenceEnabled: pushPreferenceBinding,
+                    authorizationStatus: pushNotificationManager.authorizationStatus
+                )
             }
             .listRowBackground(AppColors.surface)
 
@@ -154,6 +159,13 @@ struct ProfileView: View {
         }
         .task {
             applyStoredPreferences()
+        }
+        // The one place the notification row can go stale is iOS Settings, and the
+        // trip back from there is a scene reactivation, not a fresh `.task`. Without
+        // this the row keeps claiming push is on for a user who just revoked it.
+        .onChange(of: scenePhase) { phase in
+            guard phase == .active else { return }
+            pushNotificationManager.refreshAuthorizationStatus()
         }
     }
 

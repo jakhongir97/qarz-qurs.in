@@ -24,8 +24,17 @@ struct MoneyChatBubbleColors {
         AppColors.textSecondary
     }
 
+    // The byline ("who recorded this, and when") is the attribution on a
+    // financial record, so it has to stay readable rather than merely quiet.
+    // Diluting textSecondary by a further 18% composited to ≈#7C7B78 on the
+    // white bubble — ≈4.2:1, under the 4.5:1 AA floor for 11pt text, and ≈3.9:1
+    // on a settled card's surfaceAlt fill. It also flattened the token's
+    // Increase-Contrast variant, so the accessibility setting stopped helping.
+    // Undiluted it measures ≈6.5:1 on surface and ≈6.0:1 on surfaceAlt; the
+    // hierarchy on that row is already carried by .caption against the
+    // .subheadline title and .title2 amount above it.
     var contentTertiary: Color {
-        AppColors.textSecondary.opacity(0.82)
+        AppColors.textSecondary
     }
 
     var amount: Color {

@@ -389,14 +389,20 @@ private struct ChatsLoadingSkeletonRow: View {
                 .fill(AppColors.surfaceInset)
                 .frame(width: avatarSize, height: avatarSize)
 
+            // Shapes, not stand-in copy. The two lines used to be hardcoded
+            // English sentences leaning on .redacted to hide them; a bar cannot
+            // leak a language, and it matches how every other skeleton in the
+            // app (ActivityLoadingSkeleton and friends) is built.
             VStack(alignment: .leading, spacing: 6) {
-                Text("Conversation title")
-                    .font(.title3.weight(.semibold))
-                    .lineLimit(1)
+                RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                    .fill(AppColors.surfaceInset)
+                    .frame(maxWidth: 200)
+                    .frame(height: 18)
 
-                Text("Balance summary line")
-                    .font(.subheadline)
-                    .lineLimit(1)
+                RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                    .fill(AppColors.surfaceInset)
+                    .frame(maxWidth: 140)
+                    .frame(height: 15)
             }
 
             Spacer(minLength: AppSpacing.small)

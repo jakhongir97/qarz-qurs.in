@@ -757,7 +757,6 @@
 "desc_auto_allocate" = "Covers all your open debts, expenses, and bundles.";
 "desc_target_payment" = "Goes only to the item you choose.";
 "button_preview" = "Preview";
-"button_pay_now" = "Pay Now";
 "button_pay_all" = "Pay All";
 "select_scope_to_pay_all" = "Which chat do you want to settle?";
 "label_amount_optional" = "Amount (UZS) — optional when paying all";
@@ -795,7 +794,6 @@
 
 // MARK: - Final Errors
 "error_update_profile" = "Couldn’t save your profile. Please try again.";
-"error_fetch_user" = "Couldn’t load your details. Pull down to refresh.";
 "error_load_users" = "Couldn’t load people. Pull down to refresh.";
 "loading_users" = "Loading users…";
 
@@ -901,8 +899,6 @@
 "label_member_caps" = "MEMBER %d";
 "label_you_lowercase" = "You";
 "detail_finalize_calculate" = "Finalize to calculate";
-"detail_you_owed" = "You are owed %@";
-"detail_you_owe" = "You owe %@";
 "meta_people_count" = "%@ · %d people";
 "meta_items_count" = "%d items";
 "meta_planned" = "Planned %@";
@@ -1202,8 +1198,8 @@
 "debt_keep" = "Keep debt";
 "debt_reject_confirm_title" = "Reject this debt?";
 "debt_reject_confirm_message" = "Rejecting cannot be undone. The debt stays on record as rejected.";
-"obligations" = "Debts";
-"obligation_index" = "Debt %d";
+"obligations" = "Payment obligations";
+"obligation_index" = "Obligation %d";
 "amount_of_total" = "of %@";
 "amount_remaining_of_total" = "%1$@ remaining of %2$@";
 "loading_activity" = "Loading activity…";
@@ -1468,7 +1464,7 @@
 
 /* Profile — only the display name is editable once MyID has verified the legal name */
 "placeholder_display_name" = "Display name";
-"edit_display_name_subtitle" = "This is the name your contacts see. Your passport name stays as MyID verified it.";
+"edit_display_name_subtitle" = "This is the name shown on your own profile in the app. Everyone else — your friends list, your chats and group member lists — sees your passport name from MyID.";
 
 /* Activity — the pending cash inbox is per-session, not just per-device: the
    list is rebuilt in memory, so a relaunch on THIS device also empties it. The
@@ -1479,7 +1475,6 @@
 "activity_export_busy" = "The list is still loading. Try exporting again in a moment.";
 "activity_export_no_rows" = "There is nothing to export yet.";
 "activity_export_column_id" = "ID";
-"activity_export_column_date" = "Date";
 "activity_export_column_type" = "Type";
 "activity_export_column_status" = "Status";
 "activity_export_column_direction" = "Direction";
@@ -1579,3 +1574,30 @@
 "invite_share_message_no_phone" = "I’m using Qarz-Qurs to keep track of who owes whom. Install it, sign up with your phone number and sync your contacts — then we’ll find each other in the friends list.";
 "contacts_sync_partial_count" = "Your phonebook is larger than one sync can check, so some numbers were left out: %d.";
 "balance_list_truncated_note" = "Showing the first %d items. Anything beyond that isn't in this list, so search only covers what you see here.";
+
+/* --- 2026-07-27 MEDIUM-tier UI/UX remediation wave --- */
+"pay_execution_total_differs" = "You reviewed %1$@; %2$@ was allocated when this payment was sent.";
+"pay_amount_not_allocated" = "Not applied";
+"pay_amount_not_allocated_note" = "This part of your amount could not be applied to any open item right now.";
+"pay_fixed_target_unavailable" = "We couldn't load the item you're paying. Try again.";
+"pay_preview_failed_message" = "We couldn't prepare this payment. Please try again.";
+"pay_execute_failed_message" = "We couldn't record this payment. Nothing has been recorded — please try again.";
+"pay_cash_request_action_failed_message" = "We couldn't update this cash request. Nothing has changed — please try again.";
+"subtitle_search_phone_min_digits" = "Enter the full phone number to find someone";
+"subtitle_search_directory_hint" = "Search by the start of a name, or by full phone number.";
+"label_search_showing_count" = "Showing %1$d of %2$d matches — keep typing to narrow it down.";
+"add_members_partial_title" = "Some people couldn’t be added";
+"a11y_remove_selected_member" = "Remove %@ from the selection";
+"archive_group_open_money_warning" = "This group still has %@. Archiving doesn’t settle that money.";
+"activity_truncated_notice" = "Only the first %d entries could be loaded, so the counts above are a minimum.";
+"participant_status_fulfilled" = "Fulfilled";
+"expense_more_actions" = "More actions";
+"bundle_mixed_currency_total_note" = "Different currencies — these amounts aren't added into one total.";
+"subtitle_push_denied" = "Turned off in iOS Settings — tap to open";
+"profile_terms_title" = "Terms and agreements";
+"profile_terms_subtitle" = "Read the documents you accepted";
+"profile_terms_unavailable" = "No documents are available right now. Try again later.";
+"resend_code_in_minutes" = "Resend code in about %d min";
+"auth_enter_code_cta" = "Enter code";
+"item_count" = "%d items";
+"contacts_found_count" = "%d found";

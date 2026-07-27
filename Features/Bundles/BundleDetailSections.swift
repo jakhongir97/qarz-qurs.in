@@ -210,6 +210,16 @@ private struct BundleDetailHeaderCard: View {
                 }
             }
 
+            // A cross-currency bundle has no single total, and refusing in silence
+            // left the hero's money slot blank — which reads as a broken screen
+            // rather than as a deliberate refusal to add unlike currencies.
+            if let note = snapshot.plannedAmountUnavailableNote {
+                Text(note)
+                    .font(.subheadline)
+                    .foregroundStyle(AppColors.onPrimary.opacity(0.72))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             Divider()
                 .overlay(AppColors.onPrimary.opacity(0.24))
 

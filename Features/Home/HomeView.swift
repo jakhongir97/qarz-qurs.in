@@ -32,10 +32,15 @@ struct HomeView: View {
     private var totalBalanceText: String {
         // The polarity pill ("You owe" / "You are owed") carries the sign;
         // a signed amount beneath it reads as a double negative.
-        MoneyCodec.currencyString(
+        let text = MoneyCodec.currencyString(
             fromMinorUnits: abs(viewModel.stats.totalBalanceDisplayMinorUnits),
             code: viewModel.stats.totalBalanceCurrencyCode
         )
+        // Same "≈" convention the secondary line already follows: when the portfolio
+        // holds more than one currency the headline is a CBU conversion, so it drifts
+        // with the rate while the debts behind it never changed. Unqualified, that
+        // reads as the app losing track of the money.
+        return viewModel.stats.totalBalanceIsConverted ? "≈ \(text)" : text
     }
 
     private var totalBalanceSecondaryText: String? {

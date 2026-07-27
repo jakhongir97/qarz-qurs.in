@@ -3,6 +3,10 @@ import Foundation
 struct ProfileAccountPresentation: Equatable {
     let displayName: String
     let phoneText: String
+    /// Whether `phoneText` is a number at all. When the account carries none it is
+    /// the localized "No phone" placeholder, which the hero's copy action must not
+    /// put on the clipboard.
+    let hasPhone: Bool
     /// Account metadata worth a pill on the hero. An ordinary active member has
     /// nothing to report, so the hero stays name + phone; only a role or a
     /// status that actually differs earns the badge.
@@ -18,7 +22,15 @@ struct ProfileAccountPresentation: Equatable {
         let displayedName = resolvedName.isEmpty ? "user_default_name".localized : resolvedName
 
         displayName = displayedName
-        phoneText = user?.phone ?? "no_phone".localized
+        // `/me` returns the normalized wire number ("998901234567"), which printed
+        // under the hero name as an unbroken 12-digit run while every contact row
+        // one screen away showed the same shape grouped. One formatter, one
+        // reading. It returns its input unchanged when it cannot normalize, so a
+        // number in any other shape is passed through rather than mangled.
+        let rawPhone = user?.phone?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedPhone = (rawPhone?.isEmpty == false) ? rawPhone : nil
+        hasPhone = resolvedPhone != nil
+        phoneText = resolvedPhone.map(ContactPhoneNormalization.formattedForDisplay) ?? "no_phone".localized
         metadataText = Self.metadataText(role: user?.role, status: user?.status)
         // The hero keeps its brand-inverse tile, but the initials rule itself
         // lives in one place: AppAvatar.

@@ -39,58 +39,60 @@ struct GroupDetailChatToolbarMenu: View {
             }
             .accessibilityLabel("label_group_info".localized)
 
-            // Archived groups are read-only server-side; offering mutating
-            // actions here would just fail after the tap, and with nothing
-            // left to offer the menu itself goes away.
-            if !isArchived {
-                Menu {
-                    // Adding members is authorized with the OWNER-ONLY `archive`
-                    // ability (wepay dev: AddGroupMemberController.php:25 →
-                    // GroupPolicy::archive). The 403 it raises is Laravel's own and
-                    // carries no `code`, so ErrorMessageResolver has nothing to
-                    // localize and the refusal surfaces as "check your connection".
-                    // A non-owner is never shown the entry point.
-                    if isOwner {
-                        Section {
-                            NavigationLink(
-                                destination: AddMembersView(groupId: groupId, groupViewModel: groupViewModel)
-                            ) {
-                                Label("menu_add_members".localized, systemImage: "person.badge.plus")
-                            }
-                        }
-                    }
-
-                    // Actions that change who can reach this group sit in
-                    // their own block, so leaving is never the neighbour of
-                    // an everyday "Add members" tap.
+            // The menu itself stays mounted whatever the group's status: only the
+            // entries that WRITE to the group's ledger are archived-gated. Leaving
+            // is not one of them — `LeaveGroupAction` checks membership, the row's
+            // own status and the owner rule and never looks at `group.status`
+            // (GroupPolicy::leave has no status check either), so hiding Leave with
+            // the rest of the menu stranded every member in an archived group with
+            // no way out of a thread they can no longer act in.
+            Menu {
+                // Adding members is authorized with the OWNER-ONLY `archive`
+                // ability (wepay dev: AddGroupMemberController.php:25 →
+                // GroupPolicy::archive). The 403 it raises is Laravel's own and
+                // carries no `code`, so ErrorMessageResolver has nothing to
+                // localize and the refusal surfaces as "check your connection".
+                // A non-owner is never shown the entry point.
+                if isOwner && !isArchived {
                     Section {
-                        // The backend restricts archiving to the owner;
-                        // showing the action to everyone just manufactures
-                        // failing taps.
-                        if isOwner {
-                            Button(action: onArchiveGroup) {
-                                Label("menu_archive_group".localized, systemImage: "archivebox")
-                            }
-                        }
-
-                        if isOwner && hasOtherActiveMembers {
-                            // The server refuses an owner's leave while other
-                            // active members exist — explain the rule instead
-                            // of no-op'ing.
-                            Button(action: onOwnerLeaveBlocked) {
-                                Label("menu_leave_group".localized, systemImage: "rectangle.portrait.and.arrow.right")
-                            }
-                        } else {
-                            Button(role: .destructive, action: onLeaveGroup) {
-                                Label("menu_leave_group".localized, systemImage: "rectangle.portrait.and.arrow.right")
-                            }
+                        NavigationLink(
+                            destination: AddMembersView(groupId: groupId, groupViewModel: groupViewModel)
+                        ) {
+                            Label("menu_add_members".localized, systemImage: "person.badge.plus")
                         }
                     }
-                } label: {
-                    toolbarGlyph("ellipsis")
                 }
-                .accessibilityLabel("menu_group_options".localized)
+
+                // Actions that change who can reach this group sit in
+                // their own block, so leaving is never the neighbour of
+                // an everyday "Add members" tap.
+                Section {
+                    // The backend restricts archiving to the owner and to ACTIVE
+                    // groups; showing the action to everyone, or on a group that is
+                    // already archived, just manufactures failing taps.
+                    if isOwner && !isArchived {
+                        Button(action: onArchiveGroup) {
+                            Label("menu_archive_group".localized, systemImage: "archivebox")
+                        }
+                    }
+
+                    if isOwner && hasOtherActiveMembers {
+                        // The server refuses an owner's leave while other
+                        // active members exist — explain the rule instead
+                        // of no-op'ing.
+                        Button(action: onOwnerLeaveBlocked) {
+                            Label("menu_leave_group".localized, systemImage: "rectangle.portrait.and.arrow.right")
+                        }
+                    } else {
+                        Button(role: .destructive, action: onLeaveGroup) {
+                            Label("menu_leave_group".localized, systemImage: "rectangle.portrait.and.arrow.right")
+                        }
+                    }
+                }
+            } label: {
+                toolbarGlyph("ellipsis")
             }
+            .accessibilityLabel("menu_group_options".localized)
         }
     }
 

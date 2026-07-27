@@ -288,7 +288,8 @@ class PairDetailViewModel: ObservableObject {
         let response: PairHistoryResponse = try await apiClient.request(
             .pairHistory(pairId: pairId, cursor: nil, limit: historyPageSize)
         )
-        let nextHistoryItems = response.data
+        let merge = Self.refreshedHistoryItems(page: response.data, preserving: historyItems)
+        let nextHistoryItems = merge.items
         let nextBorrowRequests = await borrowRequestsSnapshot(
             for: nextHistoryItems,
             preserving: borrowRequests
@@ -305,7 +306,13 @@ class PairDetailViewModel: ObservableObject {
             _ = await refreshDueSummarySnapshot()
         }
         historyItems = nextHistoryItems
-        historyPagination = response.pagination
+        // Page one's cursor points at page two. When older pages were preserved
+        // they are already loaded, so taking that cursor would make the next
+        // scroll-up re-walk ground the reader has already covered; the deeper
+        // cursor we already hold is still the right place to continue from.
+        if !merge.preservedOlderPages {
+            historyPagination = response.pagination
+        }
         expenses = []
         debts = []
         borrowRequests = nextBorrowRequests
@@ -339,8 +346,44 @@ class PairDetailViewModel: ObservableObject {
             historyPagination = response.pagination
             borrowRequests = mergeBorrowRequests(borrowRequests, with: incomingBorrowRequests)
         } catch {
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
         }
+    }
+
+    /// A refresh must not destroy the reader's place in the thread.
+    ///
+    /// `MoneyChatLifecycleModifier` calls `scheduleRefresh()` from `.onAppear`,
+    /// which SwiftUI re-fires when the view reappears after a `navigationDestination`
+    /// pop — and app foregrounding, every realtime event, every borrow/cash
+    /// action and every sheet dismissal route here too. Replacing the array with
+    /// page one therefore threw away the three pages the reader had scrolled
+    /// through on the single most common interaction in the chat.
+    ///
+    /// Preserved rows are scoped to those strictly OLDER than the refreshed
+    /// page's oldest row rather than "everything page one does not mention":
+    /// inside its own window the server has just spoken, so a row it deleted
+    /// disappears instead of living forever in the local array. Both halves
+    /// arrive newest-first and cannot overlap, so the result stays in
+    /// chronological order without a re-sort. A row whose `event_at` cannot be
+    /// parsed has no place in that ordering and is not carried over.
+    static func refreshedHistoryItems(
+        page: [PairHistoryItem],
+        preserving existing: [PairHistoryItem]
+    ) -> (items: [PairHistoryItem], preservedOlderPages: Bool) {
+        guard !page.isEmpty,
+              let pageOldest = page.compactMap({ DateParser.parse($0.eventAt) }).min() else {
+            return (page, false)
+        }
+
+        let pageIds = Set(page.map(\.logicalId))
+        let olderRows = existing.filter { item in
+            guard !pageIds.contains(item.logicalId),
+                  let eventAt = DateParser.parse(item.eventAt) else { return false }
+            return eventAt <= pageOldest
+        }
+
+        guard !olderRows.isEmpty else { return (page, false) }
+        return (page + olderRows, true)
     }
 
     static func mergingHistoryItems(
@@ -503,7 +546,7 @@ class PairDetailViewModel: ObservableObject {
             return true
         } catch {
             isLoading = false
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
             return false
         }
     }
@@ -583,7 +626,7 @@ class PairDetailViewModel: ObservableObject {
             return true
         } catch {
             isLoading = false
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
             return false
         }
     }
@@ -596,7 +639,7 @@ class PairDetailViewModel: ObservableObject {
             upsertConsolidationProposal(response.data)
             return response.data
         } catch {
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
             return nil
         }
     }
@@ -619,7 +662,7 @@ class PairDetailViewModel: ObservableObject {
             return true
         } catch {
             isLoading = false
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
             return false
         }
     }
@@ -651,7 +694,7 @@ class PairDetailViewModel: ObservableObject {
             return response.data
         } catch {
             isLoading = false
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
             return nil
         }
     }

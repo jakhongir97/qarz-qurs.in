@@ -291,11 +291,23 @@ private struct PairBorrowRequestSheet: View {
                 }
             }
             .onAppear {
+                // errorMessage is shared with the chat-scoped view model — a
+                // failed history load, a 403 on a borrow decision or a cash
+                // confirm that just failed all write it — so an empty form must
+                // not open accusing the user of something they have not done
+                // yet. Same rule, same reason, as CreatePairDebtView.
+                viewModel.errorMessage = nil
                 if !currencyOptions.contains(currencyCode) {
                     currencyCode = currencyOptions.first ?? "UZS"
                 }
             }
         }
+        // ...and a stale validation error must stop accusing a field the user
+        // has already corrected, or the sheet just trades an on-open banner for
+        // a post-submit one.
+        .onChange(of: title) { _ in clearStaleError() }
+        .onChange(of: amount) { _ in clearStaleError() }
+        .onChange(of: note) { _ in clearStaleError() }
         // The quick-ask case opens at medium and expands when the note field
         // needs the room; the grabber comes with the shared sheet chrome.
         .appSheetChrome(detents: [.medium, .large])
@@ -431,6 +443,11 @@ private struct PairBorrowRequestSheet: View {
         }
     }
 
+    private func clearStaleError() {
+        guard viewModel.errorMessage != nil else { return }
+        viewModel.errorMessage = nil
+    }
+
     private func handleDismiss() {
         guard !viewModel.isLoading else { return }
         if hasUnsavedChanges {
@@ -554,6 +571,9 @@ private struct PairConsolidationSheet: View {
             .navigationTitle("menu_consolidate_plain".localized)
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {
+                // Shared chat-scoped errorMessage again: this sheet's banner
+                // must report this sheet's failures, not the chat's last one.
+                viewModel.errorMessage = nil
                 if !currencyOptions.contains(currencyCode) {
                     currencyCode = currencyOptions.first ?? "UZS"
                 }

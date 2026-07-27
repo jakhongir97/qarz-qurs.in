@@ -36,12 +36,30 @@ struct DebtDetailView: View {
                     .tint(.primary)
             } else if let snapshot {
                 ScrollView {
-                    DebtDetailContent(
-                        snapshot: snapshot,
-                        isLoading: viewModel.isLoading,
-                        onNextStep: handleNextStep,
-                        onDeleteDraft: { showDeleteConfirmation = true }
-                    )
+                    VStack(spacing: 0) {
+                        // A refresh that failed over existing content has to say
+                        // so in place. The spinner retracting on unchanged
+                        // figures otherwise reads as a confirmation of numbers
+                        // that may be days old, on the one screen whose whole job
+                        // is reporting money state. It sits inside the scroll
+                        // rather than in a top safe-area inset so it cannot
+                        // compete with the pinned action bar for vertical budget.
+                        if let refreshError = viewModel.errorMessage {
+                            AppErrorBanner(
+                                message: refreshError,
+                                onRetry: { Task { await loadDebtDetails() } },
+                                serverError: viewModel.errorPayload
+                            )
+                            .appScreenGutter(top: true)
+                        }
+
+                        DebtDetailContent(
+                            snapshot: snapshot,
+                            isLoading: viewModel.isLoading,
+                            onNextStep: handleNextStep,
+                            onDeleteDraft: { showDeleteConfirmation = true }
+                        )
+                    }
                 }
                 // A read/detail screen should only bounce when it actually
                 // overflows — the app's standard scroll dress.
@@ -69,11 +87,14 @@ struct DebtDetailView: View {
             } else {
                 // A failed load is not the same as a missing debt; say which,
                 // and always offer a way to try again in place.
+                // The typed payload rides along so the affordance obeys the
+                // contract's status policy: a debt the counterparty just deleted
+                // comes back 404, and a Retry there can only 404 again.
                 AppErrorBanner(
-                    message: viewModel.errorMessage ?? "debt_not_found".localized
-                ) {
-                    Task { await loadDebtDetails() }
-                }
+                    message: viewModel.errorMessage ?? "debt_not_found".localized,
+                    onRetry: { Task { await loadDebtDetails() } },
+                    serverError: viewModel.errorPayload
+                )
                 .appScreenGutter()
             }
         }
@@ -152,6 +173,10 @@ struct DebtDetailView: View {
                 AppHaptics.error()
                 actionFailureMessage = viewModel.errorMessage
                     ?? ErrorMessageResolver.fallbackMessage
+                // The alert now owns this sentence. Leaving it on the view model
+                // would draw the in-place refresh banner for the same failure,
+                // so the screen would report one tap twice in two grammars.
+                viewModel.clearError()
             }
         }
     }
@@ -201,6 +226,7 @@ struct DebtDetailView: View {
             AppHaptics.error()
             actionFailureMessage = viewModel.errorMessage
                 ?? ErrorMessageResolver.fallbackMessage
+            viewModel.clearError()
         }
     }
 }

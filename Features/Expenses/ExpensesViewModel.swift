@@ -36,7 +36,11 @@ class ExpensesViewModel: ObservableObject {
             isLoading = false
         } catch {
             isLoading = false
-            errorMessage = error.localizedDescription
+            // `localizedDescription` is developer diction localized to the DEVICE,
+            // not to the app — a bare CancellationError prints its raw domain and a
+            // URLError prints Foundation's English sentence inside a uz/ru UI. The
+            // resolver is the one sanctioned way to turn an error into user copy.
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
         }
     }
 
@@ -65,7 +69,7 @@ class ExpensesViewModel: ObservableObject {
             isLoading = false
         } catch {
             isLoading = false
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
         }
     }
 
@@ -92,7 +96,7 @@ class ExpensesViewModel: ObservableObject {
             return true
         } catch {
             isLoading = false
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
             return false
         }
     }
@@ -126,7 +130,7 @@ class ExpensesViewModel: ObservableObject {
             // A refused accept/reject now also buzzes an error haptic, so the
             // sentence that explains it must be the resolved, localized one —
             // `localizedDescription` here is device-language Foundation prose.
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
             return false
         }
     }
@@ -142,7 +146,7 @@ class ExpensesViewModel: ObservableObject {
             return true
         } catch {
             isLoading = false
-            errorMessage = error.localizedDescription
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
             return false
         }
     }
@@ -167,7 +171,7 @@ class ExpensesViewModel: ObservableObject {
             return true
         } catch {
             isLoading = false
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
             Analytics.track(
                 "expense_draft_delete_failed",
                 properties: ["scope_type": scope.scopeType == .group ? "group" : "pair"]
@@ -252,7 +256,7 @@ class ExpensesViewModel: ObservableObject {
             return true
         } catch {
             isLoading = false
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
             return false
         }
     }
@@ -320,7 +324,7 @@ class ExpensesViewModel: ObservableObject {
         do {
             return try await fetchPairUsers(pairId: pairId)
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
             return []
         }
     }

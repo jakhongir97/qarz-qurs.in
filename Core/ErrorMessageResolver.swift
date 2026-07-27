@@ -46,7 +46,53 @@ enum ErrorMessageResolver {
         // group 403s and every 422 carry no `code` at all, so on those paths the
         // connectivity sentence was not a rare fallback, it was the normal
         // outcome. `status` is the one fact all of them do carry, so it answers.
-        return statusKey(forStatus: payload.status).localized
+        let key = statusKey(forStatus: payload.status)
+        // Laravel's `errors` map is the second machine fact on a refusal. Its
+        // VALUES are English server prose and must never be shown (§1), but its
+        // PRESENCE says something true in any language: the request was refused
+        // over what the person typed, not over the network or their account. On
+        // the statuses that have no context-free sentence of their own the generic
+        // line is all that is left, and "check what you entered" is strictly more
+        // useful than "something went wrong" whenever a field map came back.
+        // Statuses that already own a precise sentence (403, 422, 429, 5xx) keep it.
+        if key == "unknown_error_message", !payload.fieldErrors.isEmpty {
+            return "error_status_invalid".localized
+        }
+        return key.localized
+    }
+
+    /// Was this failure the caller's own cancellation rather than a real one?
+    ///
+    /// A cancelled request is not something the person caused or can fix — switching
+    /// tabs, backing out of a chat mid-load and pulling to refresh twice all produce
+    /// one — so a screen that paints the generic sentence for it invents a phantom
+    /// failure and tells the user to check a connection that is working. The same
+    /// event arrives in three shapes: `URLSession` reports `URLError.cancelled`,
+    /// `APIClient.joinInFlightGET` resumes a detached caller with a bare
+    /// `CancellationError`, and a bridged error surfaces as `NSURLErrorDomain` /
+    /// `NSURLErrorCancelled`. All three mean the same thing, so the test lives here
+    /// once instead of being re-derived per view model.
+    static func isCancellation(_ error: Error) -> Bool {
+        if error is CancellationError { return true }
+        if let urlError = error as? URLError, urlError.code == .cancelled { return true }
+        let nsError = error as NSError
+        return nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled
+    }
+
+    /// The sentence to SHOW, or nil when this failure is not worth showing at all.
+    ///
+    /// This is the default-safe entry point for any screen that stores an optional
+    /// `errorMessage`: it answers exactly like `readableMessage(for:)` except that a
+    /// cancellation resolves to nil, which CLEARS the banner rather than raising a
+    /// phantom one. `readableMessage(for:)` stays the explicit opt-out for the rare
+    /// caller that must say something even for a cancelled request.
+    ///
+    /// Assign the result AFTER resetting the loading flags. Returning early from the
+    /// top of a catch block — before `isLoading = false` — strands the spinner
+    /// forever on exactly the routine navigation this is meant to make invisible.
+    static func visibleMessage(for error: Error) -> String? {
+        guard !isCancellation(error) else { return nil }
+        return readableMessage(for: error)
     }
 
     /// The honest sentence for a refusal whose `code` this build cannot name.

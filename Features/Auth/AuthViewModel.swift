@@ -78,7 +78,12 @@ class AuthViewModel: ObservableObject {
                 go(to: resumeStep)
             }
         case .signedOut:
-            showsVerificationRestartNotice = Self.wasVerificationInProgress()
+            // A token rejected mid-onboarding tears the session down and swaps the whole
+            // tree back to the start with nothing said. `completeMyID` has already
+            // cleared the relaunch marker by the time step 5 or 6 can 401, so the step
+            // this view model was standing on is the only remaining evidence that this
+            // was a reset rather than a first launch.
+            showsVerificationRestartNotice = Self.wasVerificationInProgress() || currentStep > 1
             Self.setVerificationInProgress(false)
             navDirection = .back
             currentStep = 1
@@ -124,7 +129,14 @@ class AuthViewModel: ObservableObject {
     }
 
     func setOTPCode(from rawValue: String) {
-        errorMessage = nil
+        // While a challenge is live, typing means "I am fixing it", so the previous
+        // refusal goes. Once the challenge is dead (§2.2 lockout drops `isPhoneOTPSent`)
+        // the message is not about the digits at all — it is the only explanation the
+        // step has, and wiping it on the first keystroke left a screen that answers
+        // nothing and has no submit button to fail visibly instead.
+        if isPhoneOTPSent {
+            errorMessage = nil
+        }
         otpCode = String(rawValue.filter(\.isNumber).prefix(6))
     }
 
@@ -455,7 +467,7 @@ class AuthViewModel: ObservableObject {
             if let advisedWait = AuthRetryAdvice.seconds(from: error) {
                 resendAvailableAt = Date().addingTimeInterval(advisedWait)
             }
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
             Analytics.track("auth_otp_request_failed")
         }
     }
@@ -527,7 +539,7 @@ class AuthViewModel: ObservableObject {
                 )
                 errorMessage = "auth_otp_attempts_exhausted".localized
             } else {
-                errorMessage = ErrorMessageResolver.readableMessage(for: error)
+                errorMessage = ErrorMessageResolver.visibleMessage(for: error)
             }
             AppHaptics.error()
             Analytics.track(
@@ -550,7 +562,7 @@ class AuthViewModel: ObservableObject {
             isLoading = false
         } catch {
             isLoading = false
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
         }
     }
 
@@ -663,7 +675,7 @@ class AuthViewModel: ObservableObject {
                 phoneConfirmed = false
                 errorMessage = "auth_confirm_phone_before_myid".localized
             } else {
-                errorMessage = ErrorMessageResolver.readableMessage(for: error)
+                errorMessage = ErrorMessageResolver.visibleMessage(for: error)
             }
             Analytics.track("auth_myid_session_failed")
         }
@@ -778,7 +790,7 @@ class AuthViewModel: ObservableObject {
                 : "auth_myid_verification_expired".localized
             go(to: needsPhoneReconfirmation ? 1 : 3)
         } else {
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
         }
 
         Analytics.track(
@@ -826,6 +838,11 @@ class AuthViewModel: ObservableObject {
     /// The only move left after a terminal §2.5 answer: this number (or this passport)
     /// is spoken for, so the run starts over on a different one.
     func restartWithDifferentPhone() {
+        // Carry the reason across the reset. Without it step 1 comes back completely
+        // blank — `showsVerificationRestartNotice` is false on this path — and the
+        // obvious next move is to retype the number that was just refused. The
+        // assignment has to come last because `setPhoneDigits` nils `errorMessage`.
+        let terminalReasonKey = myIDTerminalFailure?.messageKey
         myIDTerminalFailure = nil
         errorMessage = nil
         clearCurrentMyIDSession()
@@ -834,6 +851,7 @@ class AuthViewModel: ObservableObject {
         isPhoneOTPSent = false
         resendAvailableAt = nil
         go(to: 1)
+        errorMessage = terminalReasonKey?.localized
     }
 
     private func refreshedAuthenticatedUser(fallback user: User) async -> User {
@@ -978,7 +996,7 @@ class AuthViewModel: ObservableObject {
             isLoading = false
             // Keep the specific "profile did not save" line, but let a server that
             // explained itself (a locked name, a validation rule) be heard.
-            let readableMessage = ErrorMessageResolver.readableMessage(for: error)
+            let readableMessage = ErrorMessageResolver.visibleMessage(for: error)
             errorMessage = readableMessage == ErrorMessageResolver.fallbackMessage
                 ? "error_update_profile".localized
                 : readableMessage
@@ -1008,7 +1026,14 @@ class AuthViewModel: ObservableObject {
             }
         } catch {
             isLoading = false
-            errorMessage = "error_fetch_user".localized
+            // A 401, a 403 or any mapped machine code used to print "Pull down to
+            // refresh" on a scaffold that has no refresh control at all. Mirror
+            // `updateProfile`: let a server that explained itself be heard, and fall
+            // back to copy this step can actually act on.
+            let readableMessage = ErrorMessageResolver.visibleMessage(for: error)
+            errorMessage = readableMessage == ErrorMessageResolver.fallbackMessage
+                ? "failed_complete_signin".localized
+                : readableMessage
 #if DEBUG
             print("Skip profile error: \(error)")
 #endif
@@ -1046,7 +1071,13 @@ class AuthViewModel: ObservableObject {
             Analytics.track("auth_completed", properties: ["contacts_synced": didSyncContacts ? "true" : "false"])
         } catch {
             isLoading = false
-            errorMessage = "failed_complete_signin".localized
+            // Same misattribution as the step before: a rejected token is not a
+            // connection problem, and the resolver already has localized copy for the
+            // codes this call can answer with.
+            let readableMessage = ErrorMessageResolver.visibleMessage(for: error)
+            errorMessage = readableMessage == ErrorMessageResolver.fallbackMessage
+                ? "failed_complete_signin".localized
+                : readableMessage
 #if DEBUG
             print("Complete auth error: \(error)")
 #endif

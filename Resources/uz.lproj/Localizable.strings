@@ -355,8 +355,8 @@
 "pay_this_debt" = "Ushbu qarzni toʻlash";
 "finalize_to_calculate" = "Hisoblash uchun yakunlang";
 "expense_meta_format" = "%@ · %d kishi";
-"you_are_owed" = "Sizga %@ qarz";
-"you_owe" = "Siz %@ qarzsiz";
+"you_are_owed" = "Sizga %@ qaytarilishi kerak";
+"you_owe" = "Sizning %@ qarzingiz bor";
 "open_items_count" = "%d ta ochiq element";
 "chat_all_settled" = "Hammasi hisoblashgan";
 "direct_profile_balance_subtitle" = "Ushbu odam bilan balans";
@@ -548,7 +548,6 @@
 "desc_auto_allocate" = "Barcha ochiq qarzlar, xarajatlar va toʻplamlaringizni qoplaydi.";
 "desc_target_payment" = "Faqat siz tanlagan elementga oʻtadi.";
 "button_preview" = "Koʻrib chiqish";
-"button_pay_now" = "Hozir toʻlash";
 "button_pay_all" = "Hammasini toʻlash";
 "select_scope_to_pay_all" = "Qaysi chatni toʻlaysiz?";
 "label_amount_optional" = "Summa (UZS) — hammasini toʻlashda ixtiyoriy";
@@ -586,7 +585,6 @@
 
 // MARK: - Final Errors
 "error_update_profile" = "Profilingizni saqlab boʻlmadi. Qayta urinib koʻring.";
-"error_fetch_user" = "Maʼlumotlaringizni yuklab boʻlmadi. Yangilash uchun pastga torting.";
 "error_load_users" = "Odamlarni yuklab boʻlmadi. Yangilash uchun pastga torting.";
 "loading_users" = "Foydalanuvchilar yuklanmoqda…";
 
@@ -692,8 +690,6 @@
 "label_member_caps" = "AʼZO %d";
 "label_you_lowercase" = "Siz";
 "detail_finalize_calculate" = "Hisoblash uchun yakunlang";
-"detail_you_owed" = "Sizga %@ qarzi bor";
-"detail_you_owe" = "Siz %@ qarzingiz bor";
 "meta_people_count" = "%@ · %d kishi";
 "meta_items_count" = "%d element";
 "meta_planned" = "Rejalashtirilgan %@";
@@ -701,9 +697,9 @@
 "meta_finalize_expenses_first" = "Avval barcha toʻplam xarajatlarini yakunlang";
 "time_today" = "Bugun";
 "time_yesterday" = "Kecha";
-"label_group_owes_you" = "Guruh sizga qarz";
-"label_you_owe_group" = "Siz ushbu guruhda qarz";
-"label_group_settled" = "Guruh hisoblashtirilgan";
+"label_group_owes_you" = "Guruh sizga qarzdor";
+"label_you_owe_group" = "Siz ushbu guruhga qarzdorsiz";
+"label_group_settled" = "Guruhda hammasi hisoblashildi";
 "subtitle_no_pending" = "Hozirda kutilayotgan harakatlar yoʻq";
 "title_finalize_expense" = "Xarajatni yakunlash";
 "title_finalize_debt" = "Qarzni yakunlash";
@@ -1202,8 +1198,8 @@
 "debt_keep" = "Qarzni saqlash";
 "debt_reject_confirm_title" = "Bu qarz rad etilsinmi?";
 "debt_reject_confirm_message" = "Rad etishni bekor qilib boʻlmaydi. Qarz rad etilgan holatda yozuvda qoladi.";
-"obligations" = "Qarzlar";
-"obligation_index" = "%d-qarz";
+"obligations" = "Toʻlov majburiyatlari";
+"obligation_index" = "%d-majburiyat";
 "amount_of_total" = "%@ dan";
 "amount_remaining_of_total" = "%2$@ dan %1$@ qoldi";
 "loading_activity" = "Faoliyat yuklanmoqda…";
@@ -1468,7 +1464,7 @@
 
 /* Profile — only the display name is editable once MyID has verified the legal name */
 "placeholder_display_name" = "Koʻrinadigan ism";
-"edit_display_name_subtitle" = "Bu ismni kontaktlaringiz koʻradi. Pasportdagi ism MyID tasdiqlaganicha qoladi.";
+"edit_display_name_subtitle" = "Bu ism ilovadagi oʻz profilingizda koʻrinadi. Boshqalar — doʻstlar roʻyxati, chatlar va guruh aʼzolari roʻyxati — MyID’dagi pasport ismingizni koʻradi.";
 
 /* Activity — the pending cash inbox is per-session, not just per-device: the
    list is rebuilt in memory, so a relaunch on THIS device also empties it. The
@@ -1479,7 +1475,6 @@
 "activity_export_busy" = "Roʻyxat hali yuklanmoqda. Bir lahzadan soʻng yana eksport qilib koʻring.";
 "activity_export_no_rows" = "Hozircha eksport qiladigan narsa yoʻq.";
 "activity_export_column_id" = "ID";
-"activity_export_column_date" = "Sana";
 "activity_export_column_type" = "Turi";
 "activity_export_column_status" = "Holati";
 "activity_export_column_direction" = "Yoʻnalishi";
@@ -1581,3 +1576,30 @@
 "invite_share_message_no_phone" = "Men qarzlarni Qarz-Qursda yuritaman. Ilovani oʻrnating, telefon raqamingiz bilan roʻyxatdan oʻting va kontaktlarni sinxronlang — shunda bir-birimizni doʻstlar roʻyxatida topamiz.";
 "contacts_sync_partial_count" = "Telefon kitobingiz bitta sinxronlashda tekshirib boʻladigan hajmdan katta, shuning uchun bir qism raqamlar tekshirilmadi: %d.";
 "balance_list_truncated_note" = "Dastlabki %d ta yozuv koʻrsatilmoqda. Undan ortigʻi roʻyxatga tushmagan, shuning uchun qidiruv faqat shu yozuvlarni qamrab oladi.";
+
+/* --- 2026-07-27 MEDIUM-tier UI/UX remediation wave --- */
+"pay_execution_total_differs" = "Siz %1$@ ni koʻrib chiqdingiz; toʻlov yuborilganda %2$@ taqsimlandi.";
+"pay_amount_not_allocated" = "Hisobga olinmadi";
+"pay_amount_not_allocated_note" = "Summangizning bu qismini hozir hech qaysi ochiq band boʻyicha hisobga olib boʻlmadi.";
+"pay_fixed_target_unavailable" = "Siz toʻlayotgan bandni yuklab boʻlmadi. Yana urinib koʻring.";
+"pay_preview_failed_message" = "Bu toʻlovni tayyorlab boʻlmadi. Yana urinib koʻring.";
+"pay_execute_failed_message" = "Bu toʻlov yozib olinmadi. Hech narsa yozilmadi — yana urinib koʻring.";
+"pay_cash_request_action_failed_message" = "Bu naqd pul soʻrovini yangilab boʻlmadi. Hech narsa oʻzgarmadi — yana urinib koʻring.";
+"subtitle_search_phone_min_digits" = "Odamni topish uchun toʻliq telefon raqamini kiriting";
+"subtitle_search_directory_hint" = "Ism boshi yoki toʻliq telefon raqami boʻyicha qidiring.";
+"label_search_showing_count" = "%2$d ta moslikdan %1$d tasi koʻrsatilgan — qidiruvni aniqlashtiring.";
+"add_members_partial_title" = "Baʼzi odamlarni qoʻshib boʻlmadi";
+"a11y_remove_selected_member" = "%@ ni tanlanganlardan olib tashlash";
+"archive_group_open_money_warning" = "Guruhda hali %@ bor. Arxivlash bu pulni yopmaydi.";
+"activity_truncated_notice" = "Faqat dastlabki %d ta yozuv yuklandi, shuning uchun yuqoridagi sonlar eng kam miqdorni bildiradi.";
+"participant_status_fulfilled" = "Bajarilgan";
+"expense_more_actions" = "Boshqa amallar";
+"bundle_mixed_currency_total_note" = "Valyutalar har xil — bu summalar bitta umumiy songa qoʻshilmaydi.";
+"subtitle_push_denied" = "iOS sozlamalarida oʻchirilgan — ochish uchun bosing";
+"profile_terms_title" = "Shartlar va kelishuvlar";
+"profile_terms_subtitle" = "Siz qabul qilgan hujjatlarni oʻqing";
+"profile_terms_unavailable" = "Hozircha hujjatlar mavjud emas. Keyinroq urinib koʻring.";
+"resend_code_in_minutes" = "Qayta yuborish: taxminan %d daqiqa";
+"auth_enter_code_cta" = "Kodni kiritish";
+"item_count" = "%d ta yozuv";
+"contacts_found_count" = "%d ta topildi";

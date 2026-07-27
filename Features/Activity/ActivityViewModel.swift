@@ -29,6 +29,17 @@ class ActivityViewModel: ObservableObject {
     /// A load that *failed* deliberately leaves this false, so re-entering the tab
     /// still retries rather than freezing the reader on a stale error.
     @Published private(set) var hasCompletedInitialLoad = false
+    /// Whether the server cut the ledger off rather than running out of rows.
+    ///
+    /// `ListCurrentUserBalanceItemsAction` applies `limit($limit)` with
+    /// `$limit = max(1, min($filters['limit'] ?? 100, 200))` and then reports
+    /// `items_count` as the count AFTER the cut, so a full page looks exactly like
+    /// a complete one: `loadedCount < totalCount` is `200 < 200`, `hasMore` goes
+    /// false on the first page, and the summary chips print a confident total that
+    /// is really a floor. A page that comes back at the ceiling is evidence of
+    /// truncation, not of completeness, so it is recorded here and the chips keep
+    /// their "+" form.
+    @Published private(set) var isTruncated = false
 
     private let apiClient: APIClient
     private let balancesRepository: MeBalancesRepository
@@ -38,6 +49,14 @@ class ActivityViewModel: ObservableObject {
     /// is the whole world.
     private weak var inboxStore: CashPaymentRequestInboxStore?
     private let pageSize = 20
+    /// The most rows one `/me/balances` call can return per direction.
+    ///
+    /// Deliberately not `pageSize`, and deliberately not a literal: the endpoint
+    /// ignores `page`/`per_page` and reads only `limit`, which the client sends as
+    /// `meBalancesMaxLimit`, and the server clamps to that same 200. Reading the
+    /// ceiling off the request that produced the page is what keeps this from
+    /// desyncing the day either side moves it.
+    static var serverRowCapPerDirection: Int { APIEndpoints.meBalancesMaxLimit }
     // The export drains the ledger before writing, so it needs its own ceiling:
     // 100 sweeps is ~4,000 rows across both directions, past any personal ledger.
     private let exportMaxPageSweeps = 100
@@ -203,7 +222,7 @@ class ActivityViewModel: ObservableObject {
             case .success(let data):
                 applyPage(data, for: type, requestedPage: page)
             case .failure(let error):
-                collectedErrors[type] = ErrorMessageResolver.readableMessage(for: error)
+                collectedErrors[type] = ErrorMessageResolver.visibleMessage(for: error)
             }
         }
 
@@ -255,6 +274,14 @@ class ActivityViewModel: ObservableObject {
         if requestedPage > 1, appendedCount == 0 {
             hasMore = false
         }
+        // A page that came back exactly at the server's ceiling was cut, not
+        // exhausted. Paging past it is pointless — the endpoint ignores `page`, so
+        // the next call returns the same rows — but the count on screen must stop
+        // claiming to be the whole ledger.
+        if incomingItems.count >= Self.serverRowCapPerDirection {
+            hasMore = false
+            isTruncated = true
+        }
 
         hasMoreByType[type] = hasMore
         nextPageByType[type] = requestedPage + 1
@@ -263,6 +290,10 @@ class ActivityViewModel: ObservableObject {
     private func resetPagination() {
         payItems = []
         receiveItems = []
+        // Cleared with the pages it describes: a refresh that comes back under the
+        // ceiling must not leave the truncation footnote and the "+" chips
+        // standing over a ledger that is now complete.
+        isTruncated = false
         // `itemByObligationID` is rebuilt wholesale at the end of the fetch;
         // clearing it up front only strips Pay Now buttons and counterparty
         // lines off rows that are still on screen mid-refresh.
@@ -473,7 +504,7 @@ class ActivityViewModel: ObservableObject {
             AppHaptics.success()
             return true
         } catch {
-            cashPaymentErrorMessage = ErrorMessageResolver.readableMessage(for: error)
+            cashPaymentErrorMessage = ErrorMessageResolver.visibleMessage(for: error)
             Analytics.track("cash_payment_request_update_failed")
             AppHaptics.error()
             return false
@@ -520,7 +551,7 @@ class ActivityViewModel: ObservableObject {
             Analytics.track("activity_exported", properties: ["export_format": "csv"])
             return destinationURL
         } catch {
-            exportErrorMessage = ErrorMessageResolver.readableMessage(for: error)
+            exportErrorMessage = ErrorMessageResolver.visibleMessage(for: error)
             Analytics.track("activity_export_failed", properties: ["export_format": "csv"])
             return nil
         }

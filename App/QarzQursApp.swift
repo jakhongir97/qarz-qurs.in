@@ -519,17 +519,20 @@ private struct LegalReacceptanceView: View {
                     ZStack {
                         if appState.isAcceptingLegalDocuments {
                             ProgressView()
+                                .tint(AppColors.onPrimary)
                         } else {
                             Text("legal_accept_continue".localized)
                                 .font(.headline)
                         }
                     }
-                    .foregroundStyle(AppColors.onPrimary)
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: 50)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(AppColors.primary)
+                // The app's one CTA, not the system's: `.borderedProminent` re-tints
+                // itself per platform and has no disabled treatment of its own, so
+                // this gate rendered at a different height and shape from every other
+                // primary button and painted near-white text over whatever the
+                // framework chose while unticked. `isLoading` keeps the active fill
+                // during the in-flight moment, when the button is disabled but not dead.
+                .buttonStyle(.appPrimary(isLoading: appState.isAcceptingLegalDocuments))
                 .disabled(!hasAccepted || appState.isAcceptingLegalDocuments)
                 .accessibilityLabel("legal_accept_continue".localized)
                 .padding(AppSpacing.xLarge)

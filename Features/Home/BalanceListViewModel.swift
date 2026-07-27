@@ -92,7 +92,7 @@ final class BalanceListViewModel: ObservableObject {
                 return
             }
 
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
             errorPayload = APIErrorPayload.from(error)
         }
     }

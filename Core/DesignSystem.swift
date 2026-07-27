@@ -460,6 +460,17 @@ struct AppAvatar: View {
                 Text(Self.initials(from: name))
                     .font(size >= AppIconSize.large ? .title3.weight(.bold) : .subheadline.weight(.bold))
                     .foregroundStyle(.primary)
+                    // The initials are drawn with a Dynamic Type style on top of a
+                    // well the caller sizes in raw points, and an `.overlay` is not
+                    // clipped by the shape beneath it — so above the default text
+                    // size two capitals grew wider than the disc and spilled over
+                    // the name in the row beside them. Constrain them to the
+                    // circle's inscribed width (≈0.71 × diameter, rounded up a
+                    // touch so the default size is unaffected) and let them shrink
+                    // into it rather than escape it.
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.4)
+                    .frame(maxWidth: size * 0.72)
             )
             .accessibilityHidden(true)
     }
@@ -697,6 +708,15 @@ struct AppErrorBanner: View {
             fill: AppColors.errorSoft,
             border: AppColors.error.opacity(colorScheme == .dark ? 0.42 : 0.26)
         )
+        // A banner that appears mid-scroll changes no focus, so without this a
+        // failed Save is completely silent: the button reads as dead and gets
+        // tapped again. Announcing from the one error surface covers every screen
+        // that uses it at once. `AppAccessibility.announce` no-ops when VoiceOver
+        // is off, so this costs nothing for everyone else.
+        .onAppear { AppAccessibility.announce(message) }
+        .onChange(of: message) { newMessage in
+            AppAccessibility.announce(newMessage)
+        }
     }
 
     private func retryButton(_ action: @escaping () -> Void) -> some View {

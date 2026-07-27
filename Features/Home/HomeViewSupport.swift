@@ -77,7 +77,14 @@ enum HomeObligationDestinationSupport {
         case .pair(let pairId):
             PairChatView(pairId: pairId)
         case .group(let groupId):
-            GroupDetailView(groupId: groupId, initialTitle: title)
+            // Both scopes land in the money thread the tapped row implies. The group
+            // *profile* (GroupDetailView) has no transactions, no Pay action and
+            // exactly one outbound link — Add Members — so routing a balance row there
+            // ended the journey one screen short of the money. The group chat's own
+            // toolbar carries a labelled link back to the profile, so it stays one tap
+            // away. `title` is unused on this branch only because GroupDetailChatView
+            // cannot yet be seeded with a name; it resolves its own from the snapshot.
+            GroupDetailChatView(groupId: groupId)
         }
     }
 }

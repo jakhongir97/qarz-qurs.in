@@ -295,10 +295,11 @@ struct PairChatTimelineContent: View {
                 }
 
                 // Pending decisions live at the newest end of the thread, where
-                // the user actually lands.
-                if !borrowRequests.isEmpty {
+                // the user actually lands. Only pending ones: see
+                // `pinnedBorrowRequests`.
+                if !pinnedBorrowRequests.isEmpty {
                     PairBorrowRequestsSection(
-                        requests: borrowRequests,
+                        requests: pinnedBorrowRequests,
                         currentUserId: currentUserId,
                         localHandoverTimes: localHandoverTimes,
                         performAction: performBorrowAction
@@ -324,11 +325,47 @@ struct PairChatTimelineContent: View {
         }
     }
 
+    /// The borrow requests that are lifted out of the timeline and pinned to the
+    /// bottom.
+    ///
+    /// Only LIVE decisions belong there. Pinning every request meant a loan
+    /// rejected in March sat below today's messages under a heading that reads
+    /// as "things awaiting you", and paginating older history made new dead
+    /// cards appear at the BOTTOM — the opposite of every chat convention. A
+    /// terminal request stays in the timeline at its own date instead.
+    ///
+    /// The legacy fallback branch is the exception, and has to be: when the
+    /// history endpoint fails there are no borrow rows in the timeline at all,
+    /// so this section is the only place a request can appear and must keep
+    /// showing the finished ones.
+    ///
+    /// `shouldRenderHistoryItem` reads this same array, so the pinned section
+    /// and the timeline cannot disagree about which rows have been lifted.
+    private var pinnedBorrowRequests: [BorrowRequest] {
+        guard !historyItems.isEmpty else { return borrowRequests }
+        return borrowRequests.filter { !PairBorrowRequestStatusRules.isTerminal($0.status) }
+    }
+
     private func shouldRenderHistoryItem(_ item: PairHistoryItem) -> Bool {
         guard item.normalizedType == "borrow_request" else {
             return true
         }
-        return !borrowRequests.contains { $0.id == item.id }
+        return !pinnedBorrowRequests.contains { $0.id == item.id }
+    }
+}
+
+/// The borrow-request statuses that are over: 2 REJECTED, 6 FUNDED, 7 SETTLED,
+/// 8 CANCELLED, 9 DISPUTED (wepay `BorrowRequestStatusEnum`).
+///
+/// One list, read both by the card's action menu and by the timeline's pinning
+/// rule, because those two must never disagree about whether a request is still
+/// live — a card offering Accept on a request the timeline has already filed
+/// away as finished is the worst of both.
+enum PairBorrowRequestStatusRules {
+    static let terminalStatuses: Set<Int> = [2, 6, 7, 8, 9]
+
+    static func isTerminal(_ status: Int) -> Bool {
+        terminalStatuses.contains(status)
     }
 }
 
@@ -603,6 +640,10 @@ private struct PairHistoryItemCard: View {
     let onOpen: () -> Void
     @Environment(\.colorScheme) private var colorScheme
     @State private var pendingCashAction: CashPaymentRequestUserAction?
+    /// The cash action this row put in flight, so the pill that was tapped is
+    /// the one that spins. `isUpdatingCashRequest` is the chat-wide flag and
+    /// cannot say which button caused it.
+    @State private var performingCashAction: CashPaymentRequestUserAction?
     // The initials scale with the byline they sit beside; a frozen circle
     // clips two characters at the first Dynamic Type step.
     @ScaledMetric(relativeTo: .body) private var avatarDiameter: CGFloat = 28
@@ -618,17 +659,20 @@ private struct PairHistoryItemCard: View {
             Group {
                 if item.canOpenDetail {
                     Button(action: onOpen) {
-                        // One destination, one announcement: type, title,
-                        // direction, status, amount and byline are facets of
-                        // the same row, not six stops in the rotor.
                         content
-                            .accessibilityElement(children: .combine)
                     }
                     .buttonStyle(.plain)
                 } else {
                     content
                 }
             }
+            // The grouping used to live inside the `Button` label, so it reached
+            // only the three openable types. Cash-handover and borrow rows fell
+            // to the raw branch and read as six or seven separate stops — on the
+            // rows that carry Confirm/Dispute and Accept/Reject. The facts are
+            // combined inside `content` for both branches now; this container
+            // keeps the action capsules beside them individually focusable.
+            .accessibilityElement(children: .contain)
             .frame(maxWidth: cardMaxWidth, alignment: .leading)
             // The non-blocking shortcuts that had nowhere to live: open the
             // detail and copy the sum. The system lifts the card as preview.
@@ -654,74 +698,116 @@ private struct PairHistoryItemCard: View {
         } message: {
             Text(pendingCashAction?.confirmationMessage ?? "")
         }
+        // The request is over — succeeded, failed, or the row was replaced by a
+        // refresh — so the spinner stops with it.
+        .onChange(of: isUpdatingCashRequest) { isUpdating in
+            if !isUpdating { performingCashAction = nil }
+        }
     }
 
     private var content: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
         return HStack(alignment: .top, spacing: AppSpacing.small) {
-            // The tinted tile now carries the type on its own, so the row can
-            // drop the uppercase caption and let the title lead. The glyph
-            // takes the type word as its VoiceOver label (it folds into the
-            // combined announcement) and pulses when the status advances.
+            // The tile carries the type on its own, so the row can drop the
+            // uppercase caption and let the title lead — but it can only do that
+            // if it reads as a container. The pale disc it replaced sat at about
+            // 1.04:1 against the card it lived on, while Home, Activity and the
+            // balance list all draw this same "obligation type" affordance as a
+            // filled squircle. Sized off the avatar metric beside it because a
+            // frozen 28pt box under a scaling symbol clips the glyph at the
+            // first accessibility text size — and the glyph is the only thing
+            // that distinguishes an expense from a debt in a monochrome palette.
             Image(systemName: iconName)
                 .font(.subheadline.weight(.bold))
-                .foregroundStyle(toneColor)
-                .frame(width: 28, height: 28)
-                .background(palette.surfaceAlt)
-                .clipShape(Circle())
+                .foregroundStyle(AppColors.onPrimary)
+                .frame(width: avatarDiameter, height: avatarDiameter)
+                .background(
+                    AppColors.primary,
+                    in: RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                )
                 .pairSettleBounce(item.status)
-                .accessibilityLabel(typeTitle)
+                // The type word opens the row's combined announcement instead,
+                // so the tile is not a second stop repeating it.
+                .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: AppSpacing.small) {
-                Text(item.title.isEmpty ? fallbackTitle : item.title)
-                    .font(.system(.subheadline, design: .rounded, weight: .bold))
-                    .foregroundStyle(.primary)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                // In a debt chat, who owes whom is the single most important
-                // fact on every card; state it in words where the data exists.
-                if let directionText {
-                    Text(directionText)
-                        .font(.caption.weight(.semibold))
+                // The facts of the row are one announcement — type, title,
+                // direction, status, lateness, amount and byline are facets of
+                // the same thing, not seven stops in the rotor. Spelled out
+                // rather than left to `.combine` so the trailing money column
+                // and the byline below the buttons are folded in at the right
+                // place, and so the cash capsules stay outside it as their own
+                // focusable controls.
+                VStack(alignment: .leading, spacing: AppSpacing.small) {
+                    Text(item.title.isEmpty ? fallbackTitle : item.title)
+                        .font(.system(.subheadline, design: .rounded, weight: .bold))
                         .foregroundStyle(.primary)
-                }
-
-                if let statusText {
-                    Text(statusText)
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(palette.textSecondary)
-                }
-
-                // The user was forced to type an amount to create this row, and
-                // the row came back with none: say where the number went rather
-                // than leaving the money column blank. See
-                // `showsPendingAmountPlaceholder`.
-                if showsPendingAmountPlaceholder {
-                    Text("pair_amount_pending_acceptance".localized)
-                        .font(.caption2)
-                        .foregroundStyle(palette.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
-                }
 
-                // Legal-evidence mode is a deployment decision, not a user
-                // choice: with `obligations.legalization.pair_required` on, the
-                // pair create endpoints force `legalization_requested` to true
-                // whatever the client sends (CreatePairDebtController.php:90,
-                // CreatePairExpenseController.php:81), and the creator — who in
-                // the default THEY_OWE_ME direction never sees an acceptance
-                // screen — was told nothing at all. Nothing else can tell them:
-                // the flag lives in server config only (config/obligations.php
-                // :23-26) and is absent from /me and /enums, so the flag on the
-                // row the server wrote back is the client's only evidence.
-                // It stays a statement and never becomes a control, because the
-                // same flag validates the request field as
-                // `['sometimes','accepted']` — posting `false` earns a 422.
-                if item.legalizationRequested == true {
-                    Label("pair_legalization_notice".localized, systemImage: "checkmark.seal")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(palette.textSecondary)
+                    // In a debt chat, who owes whom is the single most important
+                    // fact on every card; state it in words where the data exists.
+                    if let directionText {
+                        Text(directionText)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.primary)
+                    }
+
+                    if let statusText {
+                        Text(statusText)
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(palette.textSecondary)
+                    }
+
+                    // How late the row is, then the date it was due — the same
+                    // pair the balance list draws, through the same component,
+                    // so a bucket never reads two ways on two screens. This is
+                    // the thread where people actually chase money and it said
+                    // nothing at all about lateness. See `overduePresentation`
+                    // for why a settled row is silent here.
+                    if let overduePresentation {
+                        ObligationOverdueBanner(presentation: overduePresentation)
+                    }
+
+                    if let dueDateLabel {
+                        Text(dueDateLabel)
+                            .font(.caption2)
+                            .foregroundStyle(palette.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    // The user was forced to type an amount to create this row, and
+                    // the row came back with none: say where the number went rather
+                    // than leaving the money column blank. See
+                    // `showsPendingAmountPlaceholder`.
+                    if showsPendingAmountPlaceholder {
+                        Text("pair_amount_pending_acceptance".localized)
+                            .font(.caption2)
+                            .foregroundStyle(palette.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    // Legal-evidence mode is a deployment decision, not a user
+                    // choice: with `obligations.legalization.pair_required` on, the
+                    // pair create endpoints force `legalization_requested` to true
+                    // whatever the client sends (CreatePairDebtController.php:90,
+                    // CreatePairExpenseController.php:81), and the creator — who in
+                    // the default THEY_OWE_ME direction never sees an acceptance
+                    // screen — was told nothing at all. Nothing else can tell them:
+                    // the flag lives in server config only (config/obligations.php
+                    // :23-26) and is absent from /me and /enums, so the flag on the
+                    // row the server wrote back is the client's only evidence.
+                    // It stays a statement and never becomes a control, because the
+                    // same flag validates the request field as
+                    // `['sometimes','accepted']` — posting `false` earns a 422.
+                    if item.legalizationRequested == true {
+                        Label("pair_legalization_notice".localized, systemImage: "checkmark.seal")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(palette.textSecondary)
+                    }
                 }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(rowAccessibilityLabel)
 
                 if item.cashPaymentRequest != nil, !cashActions.isEmpty {
                     // Confirming cash is the app's trust-critical action; it
@@ -739,10 +825,13 @@ private struct PairHistoryItemCard: View {
                 }
 
                 // Byline last, the way a chat message is read: who, then when.
+                // It closes the combined announcement above rather than trailing
+                // the action capsules as a stray fragment.
                 if let bylineText {
                     Text(bylineText)
                         .font(.caption)
                         .foregroundStyle(palette.textSecondary)
+                        .accessibilityHidden(true)
                 }
             }
 
@@ -763,6 +852,10 @@ private struct PairHistoryItemCard: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                         .numericMoney(amount)
+                        // Folded into the row's combined announcement, where it
+                        // sits next to the person it concerns instead of being
+                        // read as a naked number with no owner.
+                        .accessibilityHidden(true)
                 } else if showsPendingAmountPlaceholder {
                     // An em-dash, never a synthesized 0: the amount is unknown
                     // to this row, not zero. The words are in the caption above,
@@ -790,12 +883,26 @@ private struct PairHistoryItemCard: View {
     @ViewBuilder
     private func cashActionButtons(expand: Bool) -> some View {
         ForEach(cashActions) { action in
+            // A disabled pill that renders exactly like an enabled one turns a
+            // blocked tap into a bug report: the user confirms a sum of cash,
+            // nothing visibly changes, and they tap again. The pressed pill
+            // spins and the pills it blocks dim, the same treatment the Activity
+            // inbox already gives this pair.
+            let isPerforming = performingCashAction == action
             Button {
                 pendingCashAction = action
             } label: {
-                Text(action.title)
-                    .font(.subheadline.bold())
-                    .foregroundStyle(action == .confirm ? AppColors.onPrimary : AppColors.textPrimary)
+                HStack(spacing: AppSpacing.xSmall) {
+                    if isPerforming {
+                        ProgressView()
+                            .controlSize(.small)
+                            .tint(action == .confirm ? AppColors.onPrimary : AppColors.textPrimary)
+                    }
+
+                    Text(action.title)
+                        .font(.subheadline.bold())
+                        .foregroundStyle(action == .confirm ? AppColors.onPrimary : AppColors.textPrimary)
+                }
                     .frame(maxWidth: expand ? .infinity : nil)
                     .frame(minHeight: 44)
                     .padding(.horizontal, AppSpacing.large)
@@ -804,6 +911,8 @@ private struct PairHistoryItemCard: View {
             }
             .buttonStyle(.plain)
             .disabled(isUpdatingCashRequest)
+            .opacity(isUpdatingCashRequest && !isPerforming ? 0.4 : 1)
+            .animation(AppMotion.standard, value: isUpdatingCashRequest)
         }
     }
 
@@ -1066,19 +1175,86 @@ private struct PairHistoryItemCard: View {
         }
     }
 
-    private var toneColor: Color {
+    /// Whether this row is still an open obligation, for the two types that
+    /// carry a due date.
+    ///
+    /// Deliberately the same vocabulary `PairChatView.isOpenHistoryItem` uses
+    /// for the hero's open-item count — draft|finalized for an expense,
+    /// draft|active for a debt — so the row cannot claim to be late while the
+    /// count beside it says the thread is settled. Widening one means widening
+    /// the other.
+    private var isOpenLedgerRow: Bool {
         switch item.normalizedType {
         case "expense":
-            return AppColors.primary
+            guard let status = item.status.flatMap(ExpenseStatus.init(rawValue:)) else { return false }
+            return status == .draft || status == .finalized
         case "debt":
-            return AppColors.warning
-        case "borrow_request", "cash_payment_request":
-            return AppColors.success
-        case "obligation_consolidation":
-            return AppColors.primary
+            guard let status = item.status.flatMap(DebtStatus.init(rawValue:)) else { return false }
+            return status == .draft || status == .active
         default:
-            return .secondary
+            return false
         }
+    }
+
+    /// Lateness worth stating, or nil.
+    ///
+    /// Two narrowings, both borrowed from `BalanceListRowSupport`, which renders
+    /// this same bucket on the same obligations:
+    ///
+    /// - A settled or terminal row says nothing. `OverdueBucket` only emits the
+    ///   self-suppressing `settled` bucket when it is told the row is settled,
+    ///   and the pair history hands it the date alone — so without this guard a
+    ///   paid-off expense would start wearing an overdue chip.
+    /// - Informational buckets ("Not overdue", "No due date") are dropped: they
+    ///   would stamp wallpaper on every row and bury the one item that is three
+    ///   months late. The due-date line below already says what an on-time row
+    ///   has to say.
+    private var overduePresentation: ObligationOverduePresentation? {
+        guard isOpenLedgerRow else { return nil }
+        guard let presentation = ObligationOverduePresentation.make(from: item.overdue),
+              presentation.severity != .informational else { return nil }
+        return presentation
+    }
+
+    /// The agreed date, formatted exactly as the debt detail and balance-list
+    /// rows format it. An unparseable string is dropped rather than shown raw.
+    private var dueDateLabel: String? {
+        guard isOpenLedgerRow else { return nil }
+        guard let date = DateParser.parse(item.dueDate ?? item.overdue?.dueDate) else { return nil }
+        return String(format: "due_date_value".localized, AppDateFormat.date(date))
+    }
+
+    /// The whole row as one sentence, in reading order.
+    ///
+    /// Assembled by hand instead of by `.combine` so the trailing money column
+    /// and the byline — which sit outside the descriptive column in the layout —
+    /// land beside the facts they belong to, and so the Confirm/Dispute capsules
+    /// stay out of it and remain their own controls.
+    private var rowAccessibilityLabel: String {
+        var parts: [String] = [
+            typeTitle,
+            item.title.isEmpty ? fallbackTitle : item.title
+        ]
+
+        if let directionText { parts.append(directionText) }
+        if let statusText { parts.append(statusText) }
+        if let overduePresentation { parts.append(overduePresentation.accessibilityText) }
+        if let dueDateLabel { parts.append(dueDateLabel) }
+
+        if let copyableAmount {
+            parts.append(copyableAmount)
+        } else if showsPendingAmountPlaceholder {
+            // The em-dash in the money column is not speakable; the sentence it
+            // stands for is.
+            parts.append("pair_amount_pending_acceptance".localized)
+        }
+
+        if item.legalizationRequested == true {
+            parts.append("pair_legalization_notice".localized)
+        }
+        if let bylineText { parts.append(bylineText) }
+
+        return parts.joined(separator: ", ")
     }
 
     /// `item.statusLabel` is deliberately unused: it is English server prose
@@ -1116,6 +1292,7 @@ private struct PairHistoryItemCard: View {
     private func performConfirmedCashAction(_ action: CashPaymentRequestUserAction) {
         guard let request = item.cashPaymentRequest else { return }
         pendingCashAction = nil
+        performingCashAction = action
         onCashRequestAction(action, request)
     }
 }
@@ -1157,6 +1334,11 @@ private struct PairBorrowRequestCard: View {
     let performAction: (PairBorrowRequestAction, BorrowRequest) -> Void
     @Environment(\.colorScheme) private var colorScheme
     @State private var pendingAction: PairBorrowRequestAction?
+    /// Same scaling rule as the timeline card's tile: a frozen box under a
+    /// symbol that scales with Dynamic Type crops the glyph at the first
+    /// accessibility step. Capped because this card has no avatar to match and a
+    /// tile taking three lines of height at AX5 would own the row.
+    @ScaledMetric(relativeTo: .body) private var glyphDiameter: CGFloat = 28
 
     var body: some View {
         card
@@ -1186,10 +1368,12 @@ private struct PairBorrowRequestCard: View {
             HStack(alignment: .top, spacing: AppSpacing.small) {
                 Image(systemName: "hand.raised.fill")
                     .font(.subheadline.weight(.bold))
-                    .foregroundStyle(AppColors.primary)
-                    .frame(width: 28, height: 28)
-                    .background(palette.surfaceAlt)
-                    .clipShape(Circle())
+                    .foregroundStyle(AppColors.onPrimary)
+                    .frame(width: min(glyphDiameter, 44), height: min(glyphDiameter, 44))
+                    .background(
+                        AppColors.primary,
+                        in: RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                    )
                     .pairSettleBounce(request.status)
                     .accessibilityHidden(true)
 
@@ -1403,7 +1587,7 @@ private struct PairBorrowRequestCard: View {
             return canActAsLender ? [.accept, .reject] : []
         }
 
-        guard ![2, 6, 7, 8, 9].contains(request.status) else {
+        guard !PairBorrowRequestStatusRules.isTerminal(request.status) else {
             return []
         }
 
@@ -1448,6 +1632,8 @@ private struct PairConsolidationProposalCard: View {
     let onReject: () -> Void
     @Environment(\.colorScheme) private var colorScheme
     @State private var hasAcceptedTerms = false
+    /// See `PairBorrowRequestCard.glyphDiameter` — same tile, same rule.
+    @ScaledMetric(relativeTo: .body) private var glyphDiameter: CGFloat = 28
 
     /// The legal sentence the server wants ticked, when there is one.
     private var checkboxLabel: String? {
@@ -1464,10 +1650,12 @@ private struct PairConsolidationProposalCard: View {
             HStack(spacing: AppSpacing.small) {
                 Image(systemName: "square.stack.3d.down.right.fill")
                     .font(.subheadline.weight(.bold))
-                    .foregroundStyle(AppColors.primary)
-                    .frame(width: 28, height: 28)
-                    .background(palette.surfaceAlt)
-                    .clipShape(Circle())
+                    .foregroundStyle(AppColors.onPrimary)
+                    .frame(width: min(glyphDiameter, 44), height: min(glyphDiameter, 44))
+                    .background(
+                        AppColors.primary,
+                        in: RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                    )
                     .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: AppSpacing.xSmall) {

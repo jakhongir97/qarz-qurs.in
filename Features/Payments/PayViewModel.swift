@@ -26,6 +26,13 @@ class PayViewModel: ObservableObject {
     @Published var targetOptions: [PayTargetOption] = []
     @Published var isLoadingTargets = false
     @Published var targetLoadError: String?
+    /// Whether a `/me/balances` fetch has ever finished on this sheet.
+    ///
+    /// `isLoadingTargets` alone cannot answer "did this fail?": it is still false
+    /// on the very first body pass, because `onAppear` starts the fetch only after
+    /// that pass. A fixed-target sheet that treats "no option and not loading" as a
+    /// failure would therefore flash an error banner for one frame on every open.
+    @Published private(set) var didAttemptTargetLoad = false
 
     let scope: ScopeContext
     private let apiClient: APIClient
@@ -58,8 +65,21 @@ class PayViewModel: ObservableObject {
     /// Records a failure as BOTH the localized sentence the reader sees and the
     /// machine code the flow reasons about. Keeping only the sentence is what forced
     /// the old prose matching; keeping only the code would leave nothing to display.
-    private func recordFailure(_ error: Error) {
-        errorMessage = ErrorMessageResolver.readableMessage(for: error)
+    ///
+    /// `fallbackKey` is this screen's own line for a refusal the resolver can only
+    /// answer generically. The resolver still leads — a mapped `code` names the real
+    /// reason, and its HTTP-status sentences (403/422/429/5xx) are truer than
+    /// anything this screen could add — so the screen's copy is substituted only
+    /// where the resolver would otherwise say `unknown_error_message`. That is the
+    /// uncoded 400/404/409 population, and on a pay screen "something went wrong"
+    /// leaves the payer with no idea whether their money was recorded.
+    private func recordFailure(_ error: Error, fallbackKey: String? = nil) {
+        let resolved = ErrorMessageResolver.visibleMessage(for: error)
+        if let fallbackKey, resolved == ErrorMessageResolver.fallbackMessage {
+            errorMessage = fallbackKey.localized
+        } else {
+            errorMessage = resolved
+        }
         if case .serverError(let payload)? = error as? APIError {
             errorCode = payload.code
         } else {
@@ -78,10 +98,12 @@ class PayViewModel: ObservableObject {
             let response: APIResponse<MeBalancesData> = try await apiClient.request(.meBalances(type: .pay))
             targetOptions = PayTargetOptionsSupport.build(from: response.data.items, scope: scope)
             isLoadingTargets = false
+            didAttemptTargetLoad = true
             Analytics.track("pay_targets_loaded", properties: ["count": "\(targetOptions.count)"])
         } catch {
             isLoadingTargets = false
-            targetLoadError = ErrorMessageResolver.readableMessage(for: error)
+            didAttemptTargetLoad = true
+            targetLoadError = ErrorMessageResolver.visibleMessage(for: error)
             Analytics.track("pay_targets_load_failed")
         }
     }
@@ -132,7 +154,7 @@ class PayViewModel: ObservableObject {
         } catch {
             isLoading = false
             guard reviewState.isCurrent(requestRevision) else { return false }
-            recordFailure(error)
+            recordFailure(error, fallbackKey: "pay_preview_failed_message")
             Analytics.track(
                 "pay_preview_failed",
                 properties: PayAnalyticsSupport.previewFailureProperties(input: input)
@@ -196,7 +218,7 @@ class PayViewModel: ObservableObject {
             return true
         } catch {
             isLoading = false
-            recordFailure(error)
+            recordFailure(error, fallbackKey: "pay_execute_failed_message")
             Analytics.track(
                 "pay_execute_failed",
                 properties: PayAnalyticsSupport.executionProperties(
@@ -235,7 +257,7 @@ class PayViewModel: ObservableObject {
             return true
         } catch {
             isLoading = false
-            recordFailure(error)
+            recordFailure(error, fallbackKey: "pay_cash_request_action_failed_message")
             Analytics.track("cash_payment_request_update_failed")
             return false
         }

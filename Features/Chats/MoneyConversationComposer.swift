@@ -66,6 +66,7 @@ struct MoneyChatTransactionActions: View {
     let actions: [MoneyChatTransactionAction]
     @Environment(\.moneyChatThreadIsEmpty) private var threadIsEmpty
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var payAction: MoneyChatTransactionAction? {
         actions.first { $0.id == "pay" }
@@ -159,17 +160,32 @@ struct MoneyChatTransactionActions: View {
         systemImage: String,
         isProminent: Bool
     ) -> some View {
-        Label(title, systemImage: systemImage)
-            .font(.headline.weight(.semibold))
-            // A long localized label ("Qo'shish", a wordy Pay title) or a large
-            // Dynamic Type size must shrink to one line, not wrap into a vertical
-            // character-stack that the fixed 56pt pill then clips.
-            .lineLimit(1)
-            .minimumScaleFactor(0.75)
-            .foregroundStyle(isProminent ? AppColors.onPrimary : Color.primary)
-            .frame(maxWidth: .infinity)
-            .frame(height: 56)
-            .modifier(MoneyChatActionPillBackground(isProminent: isProminent, colorScheme: colorScheme))
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                // At accessibility sizes the SF Symbol alone is taller than the
+                // pill ever was, and two glyph-led pills side by side leave the
+                // words no room on a narrow phone. The verb is the affordance
+                // here, so the glyph steps aside rather than the label.
+                Text(title)
+            } else {
+                Label(title, systemImage: systemImage)
+            }
+        }
+        .font(.headline.weight(.semibold))
+        // A long localized label ("Qo'shish", a wordy Pay title) must shrink to
+        // one line rather than wrap into a vertical character-stack.
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)
+        .foregroundStyle(isProminent ? AppColors.onPrimary : Color.primary)
+        .frame(maxWidth: .infinity)
+        // A FLOOR, not a fixed height — the same shape AppPrimaryButtonStyle
+        // uses. At 56pt fixed, content that outgrew the box was cut by the
+        // pill's clipShape below iOS 26 and spilled over the thread on 26, so
+        // the app's two core verbs were the least legible thing on screen for
+        // the reader who asked for bigger text.
+        .padding(.vertical, AppSpacing.small)
+        .frame(minHeight: 56)
+        .modifier(MoneyChatActionPillBackground(isProminent: isProminent, colorScheme: colorScheme))
     }
 }
 

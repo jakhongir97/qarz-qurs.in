@@ -179,7 +179,7 @@ class PairsViewModel: ObservableObject {
         } catch {
             guard tokenStore.isCurrentSession(requestSession) else { return }
             isLoading = false
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
             errorPayload = APIErrorPayload.from(error)
         }
     }
@@ -218,7 +218,7 @@ class PairsViewModel: ObservableObject {
         } catch {
             guard tokenStore.isCurrentSession(requestSession) else { return nil }
             isLoading = false
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
             errorPayload = APIErrorPayload.from(error)
             return nil
         }

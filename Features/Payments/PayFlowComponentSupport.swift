@@ -204,6 +204,21 @@ enum PayFlowComponentSupport {
         }
     }
 
+    /// The one-line verdict for an execute outcome. It lives here rather than
+    /// inside the result card because two call sites need the same sentence: the
+    /// card renders it, and the screen speaks it to VoiceOver the moment the card
+    /// appears. A card-private copy is how the failure came to be announced while
+    /// the four success outcomes were not announced at all.
+    static func outcomeTitle(_ outcome: PayExecutionOutcome) -> String {
+        switch outcome {
+        case .awaitingConfirmation: return "pay_cash_confirmation_pending".localized
+        case .recorded: return "pay_recorded".localized
+        case .notRecorded: return "pay_cash_not_recorded".localized
+        case .mixed: return "pay_cash_mixed_title".localized
+        case .inconsistent: return "pay_cash_no_request_title".localized
+        }
+    }
+
     /// §7.3: the handover happened but the ledger could only take part of it,
     /// because the obligation shrank while the request sat pending. Silence here
     /// would leave the receiver believing a debt was cleared that is still open.
@@ -232,9 +247,16 @@ enum PayFlowComponentSupport {
                 title: "label_allocated".localized,
                 value: MoneyCodec.currencyString(fromMinorUnits: preview.totalAllocated, code: displayCurrencyCode)
             ),
+            // NOT `label_left`. `amount_left` is the part of the money the payer
+            // tendered that could not be allocated to anything — it is not the
+            // remaining balance, which is what `label_left` ("Left") means
+            // everywhere else in this flow (PayFlowFixedTargetContextCard). Borrowing
+            // that word here told the payer "you still owe this much", the exact
+            // opposite of the fact, and could sit one card under "Nothing left to
+            // pay for this item".
             PayFlowLabelValueRow(
                 id: "left",
-                title: "label_left".localized,
+                title: "pay_amount_not_allocated".localized,
                 value: MoneyCodec.currencyString(fromMinorUnits: preview.amountLeft, code: displayCurrencyCode)
             )
         ]

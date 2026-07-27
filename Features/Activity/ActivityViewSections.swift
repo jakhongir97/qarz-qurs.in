@@ -273,12 +273,23 @@ struct ActivitySettledCashCard: View {
             border: palette.border
         )
         .accessibilityElement(children: .combine)
+        // Combining would otherwise read the visible headline, whose ASCII-space
+        // grouping VoiceOver splits into two numbers — on the card that reports a
+        // completed cash handover, of all places.
+        .accessibilityLabel(
+            "\(headline(amountText: confirmation.spokenAmountText ?? confirmation.amountText)), "
+                + "activity_cash_settled_desc".localized
+        )
         .onAppear { didSettle = true }
     }
 
     private var headline: String {
+        headline(amountText: confirmation.amountText)
+    }
+
+    private func headline(amountText: String?) -> String {
         let title = "label_settled".localized
-        switch (confirmation.amountText, confirmation.counterpartyName) {
+        switch (amountText, confirmation.counterpartyName) {
         case let (amount?, name?):
             return "\(title) · \(amount) · \(name)"
         case let (amount?, nil):
@@ -298,6 +309,9 @@ struct ActivityContentSection: View {
     var activeFilter: ActivityFilter = .all
     var hasMorePages: Bool = false
     var loadedItemCount: Int = 0
+    /// Set when the server capped the ledger rather than running out of rows, so
+    /// the list can say so instead of ending as if it were the whole thing.
+    var truncationNotice: String? = nil
     var onRetry: (() -> Void)? = nil
     var onLoadMore: (() -> Void)? = nil
     let itemForObligation: (Obligation) -> MeBalanceItem?
@@ -344,14 +358,25 @@ struct ActivityContentSection: View {
         } else if filteredSections.isEmpty, showsEmptyState {
             ActivityEmptyState()
         } else {
-            ActivityListSection(
-                filteredSections: filteredSections,
-                isLoadingMore: isLoadingMore,
-                itemForObligation: itemForObligation,
-                makePayRequest: makePayRequest,
-                onSelectPayRequest: onSelectPayRequest,
-                onItemVisible: onItemVisible
-            )
+            VStack(alignment: .leading, spacing: AppSpacing.medium) {
+                ActivityListSection(
+                    filteredSections: filteredSections,
+                    isLoadingMore: isLoadingMore,
+                    itemForObligation: itemForObligation,
+                    makePayRequest: makePayRequest,
+                    onSelectPayRequest: onSelectPayRequest,
+                    onItemVisible: onItemVisible
+                )
+
+                if let truncationNotice, !truncationNotice.isEmpty {
+                    Text(truncationNotice)
+                        .font(.footnote)
+                        .foregroundStyle(AppColors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, AppSpacing.xSmall)
+                }
+            }
         }
     }
 }
@@ -518,6 +543,11 @@ private struct ActivityPendingCashRow: View {
                         .foregroundStyle(primaryTextColor)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
+                        // The visible figure keeps its ASCII-space grouping;
+                        // VoiceOver reads that as two separate numbers, which on
+                        // the sum someone is being asked to swear to is ambiguity,
+                        // not awkwardness. Spoken form only.
+                        .accessibilityLabel(spokenAmountText ?? amountText)
                         // Money is sized before the label column beside it.
                         .layoutPriority(1)
                 }
@@ -618,6 +648,13 @@ private struct ActivityPendingCashRow: View {
             request,
             fallbackCurrencyCode: request.currencyCode ?? "UZS"
         )
+    }
+
+    /// Same figure, grouped with the locale's own separator so VoiceOver speaks it
+    /// as one number. Nil exactly when `amountText` is, so the visible and spoken
+    /// forms can never disagree about whether there is an amount at all.
+    private var spokenAmountText: String? {
+        ActivityCashAmountSpeech.spokenAmountText(for: request)
     }
 
     private var scopeText: String? {
@@ -883,24 +920,29 @@ private struct ActivityListSection: View {
 }
 
 private struct ActivityEmptyState: View {
-    @State private var showsChats = false
+    /// Nil outside the tab shell (previews, the DEBUG catalog), where the button
+    /// degrades to a no-op instead of crashing.
+    @Environment(\.mainTabRouter) private var mainTabRouter
 
     var body: some View {
         // Activity is only ever born in a chat. Explaining the emptiness
         // without offering the way out leaves the reader in a cul-de-sac, so
         // the shared empty state carries its one call to action.
+        //
+        // It hands the user to the Chats *tab* rather than pushing `ChatsView()`
+        // onto this stack. A push would leave two live Chats lists with their own
+        // scroll position, refresh state and unread badges, under a back button
+        // that contradicts the highlighted tab — the hazard `MainTabRouter` was
+        // introduced to prevent, and which Home already avoids the same way.
         AppEmptyState(
             systemImage: "clock.arrow.circlepath",
             title: "no_activity".localized,
             subtitle: "no_activity_desc".localized,
             actionTitle: "activity_empty_go_to_chats".localized,
-            action: { showsChats = true }
+            action: { mainTabRouter?.select(.chat) }
         )
         .frame(maxWidth: .infinity)
         .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
-        .navigationDestination(isPresented: $showsChats) {
-            ChatsView()
-        }
     }
 }
 
@@ -953,6 +995,13 @@ private struct ActivityRowCard: View {
         formatter.groupingSeparator = " "
         return formatter
     }()
+    /// The same fallback for spoken labels, minus the pinned ASCII space — the
+    /// locale's own separator is what keeps VoiceOver reading one number.
+    private static let spokenFallbackAmountFormatter: NumberFormatter = {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        return formatter
+    }()
 
     var body: some View {
         let presentation = ActivityItemPresentationSupport.make(
@@ -997,6 +1046,35 @@ private struct ActivityRowCard: View {
                         .lineLimit(2)
                 }
 
+                // The screen whose filter chips exist to answer "which of these
+                // should I settle first?" has to say which of them is three months
+                // late. Both halves are the shared ones the debt, expense and
+                // pay-picker screens use, so the same obligation does not read as
+                // more or less urgent depending on which tab it is seen from. One
+                // line, not two: this column already stacks five, and the row
+                // would run away at accessibility text sizes.
+                if presentation.overdue != nil || presentation.dueDateLabel != nil {
+                    HStack(alignment: .firstTextBaseline, spacing: AppSpacing.xSmall) {
+                        if let overdue = presentation.overdue {
+                            AppStatusPill(
+                                overdue.title,
+                                systemImage: overdue.systemImage,
+                                tint: overdue.tint
+                            )
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                        }
+
+                        if let dueDateLabel = presentation.dueDateLabel {
+                            Text(dueDateLabel)
+                                .font(.footnote)
+                                .foregroundStyle(AppColors.textSecondary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                        }
+                    }
+                }
+
                 // The section header groups by day (Today / Yesterday / 9 Mar);
                 // that is not proof. Each row carries the exact moment it was
                 // recorded — time + zone, and the year once the item is not from
@@ -1031,7 +1109,12 @@ private struct ActivityRowCard: View {
 
                 if let onPayNow {
                     Button(action: onPayNow) {
-                        Text("button_pay_now".localized)
+                        // Was "Pay Now". Every payment in this app is a cash
+                        // handover the counterparty still has to confirm, so
+                        // "Pay Now" promised something the button cannot do — and
+                        // Home and the balance list already say "Record payment"
+                        // for the very same obligation.
+                        Text("button_record_payment".localized)
                             .font(.caption.bold())
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
@@ -1041,10 +1124,11 @@ private struct ActivityRowCard: View {
                             .background(AppColors.primary, in: Capsule())
                     }
                     .buttonStyle(.plain)
-                    // "Pay Now" alone names neither the debt nor the sum it
-                    // moves — the one button here that spends money.
+                    // The verb alone names neither the debt nor the sum it moves —
+                    // the one button here that spends money. Spoken form of the
+                    // amount, not the ASCII-spaced visible one.
                     .accessibilityLabel(
-                        "\("button_pay_now".localized), \(presentation.title), \(formatAmountString(obligation.amount))"
+                        "\("button_record_payment".localized), \(presentation.title), \(spokenAmountString(obligation.amount))"
                     )
                 }
             }
@@ -1068,7 +1152,7 @@ private struct ActivityRowCard: View {
         // row's own tap, so it isn't duplicated here.
         .appMoneyContextMenu(
             onPay: onPayNow,
-            payTitle: onPayNow == nil ? nil : "button_pay_now".localized,
+            payTitle: onPayNow == nil ? nil : "button_record_payment".localized,
             copyAmount: formatAmountString(obligation.amount),
             shareText: "\(presentation.title) · \(formatAmountString(obligation.amount))"
         )
@@ -1090,8 +1174,12 @@ private struct ActivityRowCard: View {
             presentation.subtitle,
             presentation.detail,
             presentation.progress,
+            // Pill and day count are one statement; the shared type joins them so
+            // the number is never heard as an orphaned fragment.
+            presentation.overdue?.accessibilityText,
+            presentation.dueDateLabel,
             receiptTimestamp,
-            formatAmountString(obligation.amount)
+            spokenAmountString(obligation.amount)
         ]
         return parts
             .compactMap { $0 }
@@ -1100,16 +1188,30 @@ private struct ActivityRowCard: View {
     }
 
     private func formatAmountString(_ amount: String) -> String {
+        formatAmountString(amount, spoken: false)
+    }
+
+    /// The same figure as `formatAmountString`, grouped with the locale's own
+    /// separator. The visible form pins an ASCII space for one numeric style
+    /// across the app, and VoiceOver reads "50 000" with a plain space as two
+    /// separate numbers — which on a button that moves money is not awkwardness,
+    /// it is ambiguity about the sum being authorized. `accessibilityLabel`s only.
+    private func spokenAmountString(_ amount: String) -> String {
+        formatAmountString(amount, spoken: true)
+    }
+
+    private func formatAmountString(_ amount: String, spoken: Bool) -> String {
+        let currencyCode = obligation.currencyCode ?? "UZS"
         if let minorUnits = MoneyCodec.minorUnits(fromMajorString: amount) {
-            return MoneyCodec.currencyString(
-                fromMinorUnits: minorUnits,
-                code: obligation.currencyCode ?? "UZS"
-            )
+            return spoken
+                ? MoneyCodec.voiceOverAmountString(fromMinorUnits: minorUnits, code: currencyCode)
+                : MoneyCodec.currencyString(fromMinorUnits: minorUnits, code: currencyCode)
         }
 
         let value = Double(amount) ?? 0
-        let text = Self.fallbackAmountFormatter.string(from: NSNumber(value: value)) ?? amount
-        return "\(text) \(obligation.currencyCode ?? "UZS")"
+        let formatter = spoken ? Self.spokenFallbackAmountFormatter : Self.fallbackAmountFormatter
+        let text = formatter.string(from: NSNumber(value: value)) ?? amount
+        return "\(text) \(currencyCode)"
     }
 }
 

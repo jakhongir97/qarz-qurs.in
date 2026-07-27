@@ -64,6 +64,15 @@ struct BundleDetailSnapshot {
     /// being paid; sending the wrong one overrides that with a guess.
     let payCurrencyCode: String?
     let plannedAmountText: String?
+    /// Why the hero prints no total, in the one case where withholding it is a
+    /// deliberate decision rather than missing data.
+    ///
+    /// A cross-currency bundle has no single total — minor units are only addable
+    /// within one currency — but refusing in silence left the hero's money slot
+    /// blank, which reads as a broken screen instead of as a refusal. Nil whenever
+    /// `plannedAmountText` is printable, and nil when the summary is simply absent
+    /// (nothing to explain there beyond "not loaded").
+    let plannedAmountUnavailableNote: String?
     let paidAmountText: String?
     let statusSteps: [MoneyFlowStep]
     let suggestedPayAmount: Int?
@@ -103,7 +112,8 @@ struct BundleDetailSnapshot {
         // filled), and the decoder folds null to 0 — so a mixed bundle would claim a
         // combined total of zero. One figure is only honest for one currency.
         let expenseCurrencyCodes: Set<String> = Set((bundle.expenses ?? []).compactMap { $0.currencyCode })
-        let combinableSummary: BundleSummary? = expenseCurrencyCodes.count <= 1 ? bundle.summary : nil
+        let isMixedCurrency = expenseCurrencyCodes.count > 1
+        let combinableSummary: BundleSummary? = isMixedCurrency ? nil : bundle.summary
 
         return BundleDetailSnapshot(
             title: bundle.title,
@@ -120,6 +130,9 @@ struct BundleDetailSnapshot {
                     code: currencyCode
                 )
             },
+            plannedAmountUnavailableNote: isMixedCurrency
+                ? "bundle_mixed_currency_total_note".localized
+                : nil,
             paidAmountText: resolvedPaidAmountText(obligations: obligations, fallbackCurrencyCode: currencyCode),
             statusSteps: statusSteps(for: bundle.status),
             suggestedPayAmount: suggestedPayAmount,

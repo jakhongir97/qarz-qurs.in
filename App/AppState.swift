@@ -98,9 +98,21 @@ class AppState: ObservableObject {
     @Published private(set) var pendingChatNavigation: PendingChatNavigation?
     @Published private(set) var activePushRoutingContext: ScopeContext?
     @Published private(set) var capabilities = AppCapabilities.unavailable
-    /// Two-sided cash settlements waiting on someone's confirmation. Hoisted here so the
-    /// tab bar can badge Activity and Home can surface an inbox row — otherwise the
-    /// receiver never learns money is waiting on them unless they open Activity.
+    /// Cash settlements waiting on **this** user's confirmation. Hoisted here so the tab
+    /// bar can badge Activity and Home can surface an inbox row — otherwise the receiver
+    /// never learns money is waiting on them unless they open Activity.
+    ///
+    /// Read this before wiring anything else to it: on dev @93c693a it is structurally
+    /// always 0. The only moment the client is ever handed a `CashPaymentRequest` is the
+    /// `POST /pay` response, where this user is by definition the *payer*, and there is
+    /// no route that lists the requests awaiting a receiver. So the receiver's device is
+    /// never told the handover exists, and the filter below can never match.
+    ///
+    /// Widening the filter to include the payer's own outgoing rows would make the number
+    /// move, but it would be the wrong number: it would badge the tab bar and light up
+    /// Home's pending-cash banner the instant *you* finish paying cash, nagging you about
+    /// your own payment. The count stays receiver-only and stays honest; the fix is a
+    /// listing route, not a looser predicate.
     @Published private(set) var pendingCashPaymentRequestCount: Int = 0
     /// Cash requests handed to this device by a `POST /pay` response. There is no read
     /// endpoint, so this device's own copy is the only record a handover ever had — losing
@@ -277,7 +289,7 @@ class AppState: ObservableObject {
             return true
         } catch {
             guard isCurrentSession(revision: requestRevision, identity: requestSession) else { return false }
-            legalAcceptanceError = ErrorMessageResolver.readableMessage(for: error)
+            legalAcceptanceError = ErrorMessageResolver.visibleMessage(for: error)
             Analytics.track("legal_reacceptance_failed")
             return false
         }
@@ -340,13 +352,24 @@ class AppState: ObservableObject {
         let requestSession = tokenStore.captureSessionIdentity()
         accountDeletionErrorMessage = nil
         do {
-            await pushManager.handleSessionWillEnd()
-            guard isCurrentSession(revision: requestRevision, identity: requestSession) else { return false }
-            pushManager.syncCurrentUserId(nil)
             try await apiClient.requestVoid(.deleteAccount, method: "DELETE")
-            guard isCurrentSession(revision: requestRevision, identity: requestSession) else { return false }
+            // Everything below tears down an account the server has already deleted,
+            // which is why it now runs *after* the DELETE. It used to run before:
+            // a refusal — open debts being the realistic one — left the user signed
+            // in and carrying on, but with their APNs token already unregistered
+            // from the backend and remote notifications already turned off, so no
+            // debt request, payment confirmation or cash-handover alert reached them
+            // again until the next cold launch, and nothing on screen said so.
+            await pushManager.handleSessionWillEnd()
+            // A session that changed underneath us has already been cleared by the
+            // path that changed it; clearing it again would clobber a newer one. The
+            // deletion itself succeeded, so this is not a failure to report — saying
+            // `false` here with no message is what made a confirmed destructive
+            // action end in complete silence.
+            guard isCurrentSession(revision: requestRevision, identity: requestSession) else { return true }
+            pushManager.syncCurrentUserId(nil)
             await stopRealtime()
-            guard isCurrentSession(revision: requestRevision, identity: requestSession) else { return false }
+            guard isCurrentSession(revision: requestRevision, identity: requestSession) else { return true }
             clearLocalSessionState()
             return true
         } catch {
@@ -355,7 +378,7 @@ class AppState: ObservableObject {
 #endif
             // The user just confirmed a destructive action; failing silently
             // reads as success. Surface why it was refused (e.g. open debts).
-            accountDeletionErrorMessage = ErrorMessageResolver.readableMessage(for: error)
+            accountDeletionErrorMessage = ErrorMessageResolver.visibleMessage(for: error)
             return false
         }
     }

@@ -191,9 +191,6 @@ struct CreatePairExpenseView: View {
                             .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
                         }
 
-                        if let error = viewModel.errorMessage, !error.isEmpty {
-                            AppErrorBanner(message: error)
-                        }
                     }
                     .padding(.horizontal, AppSpacing.screenGutter)
                     .padding(.top, AppSpacing.medium)
@@ -205,6 +202,15 @@ struct CreatePairExpenseView: View {
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: AppSpacing.xSmall) {
+                    // A submit failure explains the button that just stopped
+                    // spinning, so it rides with the button instead of sitting
+                    // below the fold at the end of a long form — with More
+                    // options open and a custom-shares card expanded, the
+                    // explanation for the dead button was off screen.
+                    if let error = viewModel.errorMessage, !error.isEmpty {
+                        AppErrorBanner(message: error)
+                    }
+
                     // A disabled CTA must explain itself; a silently gray button
                     // reads as a broken form.
                     if let disabledReason, !viewModel.isLoading {
@@ -253,10 +259,11 @@ struct CreatePairExpenseView: View {
         .onChange(of: preferredPayCurrencyCode) { _ in
             ensureValidCurrency()
         }
-        .onChange(of: draft.currencyCode) { newValue in
-            preferredPayCurrencyCode = MoneyCodec.normalizedCurrencyCode(newValue) ?? "DEFAULT"
-        }
         .onAppear {
+            // errorMessage is shared with the chat-scoped view model, so a
+            // failed list fetch must not greet a brand-new form — all the more
+            // now that the banner rides pinned above the Create button.
+            viewModel.errorMessage = nil
             ensureValidCurrency()
         }
         .discardChangesDialog(isPresented: $showDiscardDialog) {
@@ -284,10 +291,22 @@ struct CreatePairExpenseView: View {
                     period: submission.period,
                     dueDate: submission.dueDate
                 ) {
+                    // The currency is only a lasting preference once it has
+                    // actually been used to create something; mid-edit
+                    // exploration must not rewrite the app-wide default. It used
+                    // to be written from an onChange, so tapping USD to see what
+                    // a figure looked like and then cancelling left every future
+                    // debt, expense and pay sheet denominated in dollars.
+                    preferredPayCurrencyCode = submission.currencyCode
                     // A confirmed create is the outcome that matters; it earns
                     // the same success tap the sibling debt sheet already gives.
                     AppHaptics.success()
                     dismiss()
+                } else {
+                    // The same tap that succeeds produces a success tap, so a
+                    // failed tap producing nothing reads as "it didn't register"
+                    // and the user re-taps into the same failure.
+                    AppHaptics.error()
                 }
             }
         } label: {

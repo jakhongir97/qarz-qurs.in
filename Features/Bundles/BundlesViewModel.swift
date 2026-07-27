@@ -35,7 +35,7 @@ class BundlesViewModel: ObservableObject {
             isLoading = false
         } catch {
             isLoading = false
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
         }
     }
 
@@ -50,7 +50,7 @@ class BundlesViewModel: ObservableObject {
             return response.data
         } catch {
             isLoading = false
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
             return nil
         }
     }
@@ -64,7 +64,7 @@ class BundlesViewModel: ObservableObject {
             isLoading = false
         } catch {
             isLoading = false
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
         }
     }
 
@@ -81,7 +81,7 @@ class BundlesViewModel: ObservableObject {
             return true
         } catch {
             isLoading = false
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
             return false
         }
     }
@@ -145,7 +145,7 @@ class BundlesViewModel: ObservableObject {
             // server data, and dropping them would take away the payer's Pay step
             // over a transient refresh failure. The banner states that the set may
             // be out of date; that is a weaker claim than showing nothing.
-            obligationsError = ErrorMessageResolver.readableMessage(for: error)
+            obligationsError = ErrorMessageResolver.visibleMessage(for: error)
         }
     }
 }

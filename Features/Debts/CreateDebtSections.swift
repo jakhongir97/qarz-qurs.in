@@ -121,17 +121,23 @@ struct CreateDebtFormSection: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
+            // The settlement rule is not a secondary choice: it decides whether
+            // the money ever has to come back. COLLECT_ONLY closes when the
+            // amount is handed over, while REPAY_EXACT opens a reverse
+            // obligation and holds the debtor to returning the exact sum. A
+            // to'yona contribution recorded on the default therefore became a
+            // binding return obligation that nobody was ever shown, because the
+            // picker sat inside a collapsed More Options. It now reads directly
+            // after the direction note, in order of consequence, and it carries
+            // its own plain-language caption.
+            CreateDebtModePicker(
+                title: "label_mode".localized,
+                selection: $draft.mode,
+                palette: palette
+            )
+
             DisclosureGroup(isExpanded: $showsOptions) {
                 VStack(spacing: AppSpacing.large) {
-                    // The settlement rule is a genuine secondary choice, so it
-                    // lives here — with its own control, no longer a hidden
-                    // side effect of picking a direction.
-                    CreateDebtModePicker(
-                        title: "label_mode".localized,
-                        selection: $draft.mode,
-                        palette: palette
-                    )
-
                     CreateDebtSplitPicker(
                         title: "split_type".localized,
                         selection: $draft.splitType,

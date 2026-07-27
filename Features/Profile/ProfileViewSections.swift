@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import LocalAuthentication
+import UserNotifications
 
 struct ProfileAccountSection: View {
     let presentation: ProfileAccountPresentation
@@ -87,11 +88,15 @@ struct ProfileAccountSection: View {
         // reuses the phoneText already resolved for the surface. Tapping the
         // hero still pushes the name editor.
         .contextMenu {
-            Button {
-                UIPasteboard.general.string = presentation.phoneText
-                AppHaptics.selection()
-            } label: {
-                Label("label_phone_number".localized, systemImage: "doc.on.doc")
+            // Only when there is a number to copy — otherwise the action put the
+            // literal words "No phone" on the clipboard.
+            if presentation.hasPhone {
+                Button {
+                    UIPasteboard.general.string = presentation.phoneText
+                    AppHaptics.selection()
+                } label: {
+                    Label("label_phone_number".localized, systemImage: "doc.on.doc")
+                }
             }
         }
     }
@@ -215,14 +220,31 @@ struct ProfilePaymentCurrencySection: View {
 
             Spacer(minLength: AppSpacing.small)
 
-            Picker("label_default_pay_currency".localized, selection: preferredPayCurrencyCode) {
-                Text("option_backend_default_currency".localized).tag("DEFAULT")
-                ForEach(currencyOptions, id: \.self) { code in
-                    Text(code).tag(code)
-                }
-            }
+            // The one currency control, same call shape as the pay flow's copy of
+            // this very preference. It stays a pull-down while the list is short
+            // and becomes a searchable sheet once `/enums` widens it to the
+            // backend's 76 codes — the point at which a hand-rolled menu turns
+            // into a blind scroll past AED/AFN/AMD. "Default" is a routing tag,
+            // not a currency, so it is passed as a leading option and survives
+            // that switch.
+            CurrencyPickerControl(
+                selection: preferredPayCurrencyCode,
+                options: currencyOptions,
+                title: "label_default_pay_currency".localized,
+                leadingOptions: [
+                    CurrencyPickerLeadingOption(
+                        tag: "DEFAULT",
+                        title: "option_backend_default_currency".localized
+                    )
+                ],
+                allowsSegmented: false
+            )
+            // Kept from the row this replaces: inside a List row a `.menu` Picker
+            // renders its own leading label, which would print the title twice
+            // next to `SettingsLabelRow`. The modifier travels through the
+            // environment to the control's internal Picker and leaves the
+            // searchable-sheet trigger untouched.
             .labelsHidden()
-            .pickerStyle(.menu)
             .tint(AppColors.primary)
             .settingsSelectionFeedback(preferredPayCurrencyCode.wrappedValue)
         }
@@ -231,16 +253,55 @@ struct ProfilePaymentCurrencySection: View {
 
 struct ProfilePreferencesSection: View {
     let pushPreferenceEnabled: Binding<Bool>
+    /// The system's answer, which outranks the stored preference. Without it the
+    /// row read "Push Notifications — Important updates" with the switch ON for a
+    /// user who had declined the prompt and could not receive a single alert.
+    /// `.provisional` and `.ephemeral` are authorized as far as delivery goes —
+    /// `enablePushFlow` registers on both — so only `.denied` is treated as off.
+    var authorizationStatus: UNAuthorizationStatus = .authorized
+    @Environment(\.openURL) private var openURL
+
+    private var isDeniedBySystem: Bool {
+        authorizationStatus == .denied
+    }
 
     var body: some View {
-        Toggle(isOn: pushPreferenceEnabled) {
-            SettingsLabelRow(
-                icon: "bell.badge.fill",
-                title: "pref_push".localized,
-                subtitle: "subtitle_push".localized
-            )
+        if isDeniedBySystem {
+            // Flipping a preference that cannot take effect is not an action, so
+            // the row stops pretending to be a switch and becomes the one thing
+            // that can actually fix this — the same shape `ProfileSecuritySection`
+            // uses when the device cannot offer the app lock.
+            Button {
+                guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+                openURL(url)
+            } label: {
+                HStack(spacing: AppSpacing.medium) {
+                    SettingsLabelRow(
+                        icon: "bell.slash.fill",
+                        title: "pref_push".localized,
+                        subtitle: "subtitle_push_denied".localized
+                    )
+
+                    Spacer(minLength: AppSpacing.small)
+
+                    Image(systemName: "arrow.up.right.square")
+                        .font(.subheadline.bold())
+                        .foregroundStyle(AppColors.textSecondary)
+                        .accessibilityHidden(true)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        } else {
+            Toggle(isOn: pushPreferenceEnabled) {
+                SettingsLabelRow(
+                    icon: "bell.badge.fill",
+                    title: "pref_push".localized,
+                    subtitle: "subtitle_push".localized
+                )
+            }
+            .settingsSelectionFeedback(pushPreferenceEnabled.wrappedValue)
         }
-        .settingsSelectionFeedback(pushPreferenceEnabled.wrappedValue)
     }
 }
 
@@ -323,6 +384,19 @@ struct ProfileSecuritySection: View {
 
 struct ProfileLegalSection: View {
     var body: some View {
+        // The terms are accepted behind a full-screen blocking gate and were then
+        // unreachable for the rest of the account's life: `requiresLegalAcceptance`
+        // is the only thing that ever rendered them, and it is false the moment the
+        // user accepts. This row re-fetches the same `/legal/required` payload the
+        // onboarding step reads, so what was agreed to can be read again.
+        NavigationLink(destination: ProfileLegalDocumentsView()) {
+            SettingsLabelRow(
+                icon: "doc.text.fill",
+                title: "profile_terms_title".localized,
+                subtitle: "profile_terms_subtitle".localized
+            )
+        }
+
         Link(destination: ProfileLegalSupport.privacyPolicyURL) {
             HStack(spacing: AppSpacing.medium) {
                 SettingsLabelRow(
@@ -345,6 +419,123 @@ struct ProfileLegalSection: View {
         }
         .buttonStyle(.plain)
         .accessibilityHint("privacy_policy_link_hint".localized)
+    }
+}
+
+/// Read-only re-reading of the legal documents the account had to accept.
+///
+/// It asks `GET /legal/required?context=auth` — the same call the onboarding step
+/// makes — rather than reading `AppState.requiredLegalDocuments`, which by
+/// definition holds only what is still OUTSTANDING and is therefore empty for
+/// every user who has already accepted.
+struct ProfileLegalDocumentsView: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var documents: [LegalDocument] = []
+    @State private var isLoading = false
+    @State private var errorMessage: String?
+    @State private var hasLoaded = false
+
+    var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        List {
+            if isLoading && documents.isEmpty {
+                ContactsLoadingRow(title: "auth_loading_terms".localized)
+            } else if let errorMessage, !errorMessage.isEmpty {
+                AppErrorBanner(message: errorMessage, onRetry: { Task { await load(force: true) } })
+                    .padding(.vertical, 4)
+            } else if documents.isEmpty {
+                AppEmptyState(
+                    systemImage: "doc.text",
+                    title: "profile_terms_title".localized,
+                    subtitle: "profile_terms_unavailable".localized
+                )
+                .listRowInsets(EdgeInsets())
+                .listRowSeparator(.hidden)
+            } else {
+                ForEach(documents) { document in
+                    ProfileLegalDocumentCard(document: document)
+                        .listRowInsets(EdgeInsets(
+                            top: AppSpacing.small,
+                            leading: 0,
+                            bottom: AppSpacing.small,
+                            trailing: 0
+                        ))
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(palette.background)
+        .listRowBackground(palette.surface)
+        .listSectionSeparatorTint(palette.border)
+        .listRowSeparatorTint(palette.border)
+        .navigationTitle("profile_terms_title".localized)
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
+            await load(force: false)
+        }
+        .refreshable {
+            await load(force: true)
+        }
+    }
+
+    private func load(force: Bool) async {
+        guard force || !hasLoaded else { return }
+        hasLoaded = true
+        isLoading = true
+        errorMessage = nil
+        do {
+            let response: APIResponse<LegalRequiredPayload> = try await APIClient.shared
+                .request(.legalRequired(context: "auth"))
+            documents = response.data.requiredDocuments
+        } catch {
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
+        }
+        isLoading = false
+    }
+}
+
+/// The same anatomy the acceptance gate uses — title, bullet summary, and the full
+/// text behind a disclosure — minus everything about accepting it.
+private struct ProfileLegalDocumentCard: View {
+    let document: LegalDocument
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(document.title)
+                .font(.headline)
+                .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if let summary = document.summary, !summary.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(summary, id: \.self) { item in
+                        Text("• \(item)")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+
+            if let body = document.body?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !body.isEmpty {
+                DisclosureGroup("legal_full_text".localized) {
+                    Text(body)
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                        .padding(.top, 8)
+                }
+                .font(.subheadline)
+            }
+        }
+        .padding(AppSpacing.large)
+        .appSurface(shadow: .none)
     }
 }
 
@@ -406,6 +597,9 @@ struct ProfileVersionSection: View {
         Text(versionString)
             .font(.footnote)
             .foregroundStyle(AppColors.textSecondary)
+            // A support conversation starts with an accurate build number, so the
+            // one place the app prints it has to be copyable.
+            .textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .center)
             .padding(.bottom, AppSpacing.small)
     }

@@ -12,8 +12,13 @@ import SwiftUI
 /// enforces.
 @MainActor
 final class AddMembersSearchViewModel: ObservableObject {
-    /// Mirrors `UsersListController::MIN_SEARCH_LENGTH`.
+    /// Mirrors `UsersListController::MIN_SEARCH_LENGTH`, the floor for a NAME term.
     static let minimumQueryLength = 3
+    /// Mirrors `UsersListController::MIN_PHONE_DIGITS`. A numeric term shorter than
+    /// this is answered with `whereRaw('1 = 0')` — an empty 200 that is
+    /// indistinguishable from "nobody has that number", which is how a fragment of a
+    /// friend's real phone number used to come back as "No users found".
+    static let minimumPhoneDigits = 7
     /// Mirrors `UsersListController::DEFAULT_PER_PAGE` (`MAX_PER_PAGE` is 50).
     private static let perPage = 20
     /// One request per pause in typing. Long enough that a typed name is one call,
@@ -21,6 +26,11 @@ final class AddMembersSearchViewModel: ObservableObject {
     private static let debounceNanoseconds: UInt64 = 300_000_000
 
     @Published private(set) var users: [User] = []
+    /// `UserListResponse.total` — the controller documents it as the number of
+    /// MATCHES, not the directory size. The page is capped at 20, so without this the
+    /// screen would present the first 20 of an unknown number of people as if that
+    /// were the whole answer.
+    @Published private(set) var totalMatches = 0
     @Published private(set) var isLoading = false
     @Published private(set) var errorMessage: String?
     /// The typed failure behind `errorMessage`. The sentence is a fixed one, so this
@@ -42,16 +52,47 @@ final class AddMembersSearchViewModel: ObservableObject {
         rawQuery.trimmingCharacters(in: .whitespacesAndNewlines).count >= minimumQueryLength
     }
 
+    /// The punctuation a typed phone number carries. Stripped before the digits test
+    /// so the classification here matches the controller's own: it strips `\D` and
+    /// compares, so "90-12" must be a number on both sides or the two disagree.
+    private static let phoneSeparators: Set<Character> = [" ", "+", "-", "(", ")"]
+
+    /// True when the term is a phone number rather than a name — i.e. once the
+    /// separators are removed nothing but digits is left.
+    static func isNumericQuery(_ rawQuery: String) -> Bool {
+        let stripped = rawQuery
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .filter { !phoneSeparators.contains($0) }
+        guard !stripped.isEmpty else { return false }
+        return stripped.allSatisfy { $0.isASCII && $0.isNumber }
+    }
+
+    static func digitCount(_ rawQuery: String) -> Int {
+        rawQuery.filter { $0.isASCII && $0.isNumber }.count
+    }
+
+    /// Both of the server's floors in one place: 3 characters for a name, 7 digits
+    /// for a number. A term under either one is never sent, because the answer would
+    /// be an empty 200 that the screen can only render as "no such person".
+    static func isSearchable(_ rawQuery: String) -> Bool {
+        let query = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        if isNumericQuery(query) {
+            return digitCount(query) >= minimumPhoneDigits
+        }
+        return query.count >= minimumQueryLength
+    }
+
     func search(_ rawQuery: String) {
         let query = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         searchTask?.cancel()
 
-        guard query.count >= Self.minimumQueryLength else {
+        guard Self.isSearchable(query) else {
             // Below the server's floor there is nothing to ask for, and the stale
             // results of a longer query must not stay on screen pretending to answer
             // the shorter one.
             lastRequestedQuery = ""
             users = []
+            totalMatches = 0
             isLoading = false
             errorMessage = nil
             errorPayload = nil
@@ -84,10 +125,12 @@ final class AddMembersSearchViewModel: ObservableObject {
             )
             guard !Task.isCancelled, query == lastRequestedQuery else { return }
             users = response.data
+            totalMatches = response.total
             isLoading = false
         } catch {
             guard !Task.isCancelled, query == lastRequestedQuery else { return }
             users = []
+            totalMatches = 0
             errorMessage = "error_load_users".localized
             errorPayload = APIErrorPayload.from(error)
             isLoading = false
@@ -108,6 +151,10 @@ struct AddMembersView: View {
     /// acknowledging returns to the group".
     struct AddMembersOutcome: Identifiable {
         let id = UUID()
+        /// A partial batch is not a failed one: heading "3 added, 2 refused" with
+        /// "That didn't go through" contradicts the group the user is about to be
+        /// returned to, which really did gain three members.
+        let title: String
         let message: String
         let finishesFlow: Bool
     }
@@ -119,6 +166,10 @@ struct AddMembersView: View {
 
     @State private var searchText = ""
     @State private var selectedUserIds: Set<Int> = []
+    /// The people behind `selectedUserIds`, kept because `searchViewModel.users` holds
+    /// only the LATEST query's results: a person ticked under an earlier name would
+    /// otherwise have no row on screen (unremovable) and no name in the failure alert.
+    @State private var selectedUsers: [Int: User] = [:]
 
     @MainActor
     init(groupId: Int, groupViewModel: GroupDetailViewModel) {
@@ -155,7 +206,25 @@ struct AddMembersView: View {
     /// The trimmed query is below the server's floor, so no request was made and
     /// "no users found" would be a claim about a search that never happened.
     private var isQueryTooShort: Bool {
-        !AddMembersSearchViewModel.meetsMinimumLength(searchText)
+        !AddMembersSearchViewModel.isSearchable(searchText)
+    }
+
+    /// A number under the phone floor needs its own sentence: telling somebody who is
+    /// typing digits to "type at least 3 characters" is advice they have already
+    /// followed, and the empty result they used to get read as "your friend is not on
+    /// the app".
+    private var isPhoneQueryTooShort: Bool {
+        AddMembersSearchViewModel.isNumericQuery(searchText)
+            && AddMembersSearchViewModel.digitCount(searchText) < AddMembersSearchViewModel.minimumPhoneDigits
+    }
+
+    /// The people ticked so far, including those found under an earlier query, minus
+    /// anyone the group already has a row for — the same subtraction the CTA count and
+    /// the submitted batch make, so the chips can never disagree with the button.
+    private var selectedChipUsers: [User] {
+        addableSelectedUserIds
+            .compactMap { selectedUsers[$0] }
+            .sorted { $0.id < $1.id }
     }
 
     /// Whatever the last search returned. There is no client-side filter left: the
@@ -248,18 +317,22 @@ struct AddMembersView: View {
                     .padding(12)
                     .chatCardStyle(cornerRadius: AppRadius.small)
 
+                    selectionChips
+
                     if isQueryTooShort {
                         // First branch on purpose: nothing was requested, so neither
                         // a spinner nor "no users found" would be true. The screen
                         // states the rule the server enforces
-                        // (UsersListController::MIN_SEARCH_LENGTH = 3) rather than
+                        // (MIN_SEARCH_LENGTH = 3, MIN_PHONE_DIGITS = 7) rather than
                         // letting the person discover it from an empty list.
                         AppEmptyState(
                             systemImage: "magnifyingglass",
-                            title: String(
-                                format: "subtitle_search_min_characters".localized,
-                                AddMembersSearchViewModel.minimumQueryLength
-                            )
+                            title: isPhoneQueryTooShort
+                                ? "subtitle_search_phone_min_digits".localized
+                                : String(
+                                    format: "subtitle_search_min_characters".localized,
+                                    AddMembersSearchViewModel.minimumQueryLength
+                                )
                         )
                         .chatCardStyle(cornerRadius: AppRadius.small)
                     } else if searchViewModel.isLoading {
@@ -285,7 +358,13 @@ struct AddMembersView: View {
                         AppEmptyState(
                             systemImage: "person.2.slash",
                             title: "label_no_users_found".localized,
-                            subtitle: "subtitle_try_search".localized
+                            // Not the shared "try another keyword" line: this search is
+                            // the SERVER's, and its two rules (name matched by prefix
+                            // only, phone matched in full) are the difference between a
+                            // real miss and a query that could never have matched.
+                            // BalanceListView and Contacts filter locally and keep the
+                            // generic sentence.
+                            subtitle: "subtitle_search_directory_hint".localized
                         )
                         .chatCardStyle(cornerRadius: AppRadius.small)
                     } else {
@@ -325,8 +404,13 @@ struct AddMembersView: View {
                                 Button {
                                     if isSelected {
                                         selectedUserIds.remove(user.id)
+                                        selectedUsers[user.id] = nil
                                     } else {
                                         selectedUserIds.insert(user.id)
+                                        // The person travels with the id: the next
+                                        // query replaces `results`, and the chip and
+                                        // the failure line still have to name them.
+                                        selectedUsers[user.id] = user
                                     }
                                     // Selecting a person here feeds a money
                                     // split; a light tick confirms the toggle
@@ -351,6 +435,31 @@ struct AddMembersView: View {
                                         leadingInset: AppRowSeparator.textColumnInset(glyphSize: AppIconSize.medium)
                                     )
                                 }
+                            }
+
+                            // The request is one page of 20 and there is no way to
+                            // reach page 2 from here, so when the server reports more
+                            // matches than are on screen the list has to say it is a
+                            // slice. Gated on strictly-greater, so it never reads
+                            // "20 of 20".
+                            if searchViewModel.totalMatches > results.count {
+                                AppRowSeparator(
+                                    leadingInset: AppRowSeparator.textColumnInset(glyphSize: AppIconSize.medium)
+                                )
+
+                                Text(
+                                    String(
+                                        format: "label_search_showing_count".localized,
+                                        results.count,
+                                        searchViewModel.totalMatches
+                                    )
+                                )
+                                .font(.caption)
+                                .foregroundStyle(palette.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, AppSpacing.medium)
+                                .padding(.vertical, AppSpacing.small)
                             }
                         }
                         .padding(.vertical, AppSpacing.xSmall)
@@ -390,12 +499,14 @@ struct AddMembersView: View {
                         // dismissing on the success half would be the only signal
                         // they were ever mentioned.
                         addOutcome = AddMembersOutcome(
+                            title: "add_members_partial_title".localized,
                             message: failureMessage(for: failures),
                             finishesFlow: true
                         )
                     } else {
                         AppHaptics.error()
                         addOutcome = AddMembersOutcome(
+                            title: "action_failed_title".localized,
                             message: failures.isEmpty
                                 ? (groupViewModel.errorMessage ?? ErrorMessageResolver.fallbackMessage)
                                 : failureMessage(for: failures),
@@ -440,7 +551,9 @@ struct AddMembersView: View {
             }
         }
         .alert(
-            "action_failed_title".localized,
+            // The outcome carries its own heading: a batch in which somebody DID join
+            // is not announced as a failure.
+            addOutcome?.title ?? "action_failed_title".localized,
             isPresented: Binding(
                 get: { addOutcome != nil },
                 set: { if !$0 { addOutcome = nil } }
@@ -476,6 +589,63 @@ struct AddMembersView: View {
         }
     }
 
+    /// Every pending pick, including the ones found under an earlier query.
+    ///
+    /// Without this the CTA could read "Add 3 members" beside a single visible row and
+    /// a mis-tap could only be undone by remembering and retyping the person's name.
+    /// The chips are built from `addableSelectedUserIds`, the same set the button
+    /// counts and the batch submits, so what is visible and what is claimed cannot
+    /// disagree.
+    @ViewBuilder
+    private var selectionChips: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        if !selectedChipUsers.isEmpty {
+            ScrollView(.horizontal) {
+                HStack(spacing: AppSpacing.small) {
+                    ForEach(selectedChipUsers) { user in
+                        let name = user.resolvedDisplayName.isEmpty
+                            ? "user_default_name".localized
+                            : user.resolvedDisplayName
+
+                        Button {
+                            selectedUserIds.remove(user.id)
+                            selectedUsers[user.id] = nil
+                            AppHaptics.selection()
+                        } label: {
+                            HStack(spacing: 6) {
+                                Text(name)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.caption)
+                                    .foregroundStyle(palette.textSecondary)
+                            }
+                            .padding(.horizontal, AppSpacing.small)
+                            .padding(.vertical, 8)
+                            .background(palette.surfaceAlt, in: Capsule())
+                            .overlay(
+                                Capsule()
+                                    .stroke(palette.border, lineWidth: AppHairline.width(for: colorScheme))
+                            )
+                            // The capsule is shorter than 44pt by design; the tap
+                            // target around it is not.
+                            .appMinimumHitTarget(44)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(String(format: "a11y_remove_selected_member".localized, name))
+                    }
+                }
+                // Room for the stroked capsules, which would otherwise be clipped by
+                // the scroll view's own bounds.
+                .padding(2)
+            }
+            .scrollIndicators(.hidden)
+        }
+    }
+
     /// Turns the batch's `failed[]` rows into one readable block.
     ///
     /// Every reason is localized off the row's machine `code` through
@@ -485,7 +655,17 @@ struct AddMembersView: View {
     /// name is unactionable in a batch of five. Identical lines collapse.
     private func failureMessage(for failures: [FailedMember]) -> String {
         var namesById: [Int: String] = [:]
-        for user in results {
+        // The people actually ticked, first: `results` holds only the latest query, and
+        // the `members` pass below can only name someone who already has a member row
+        // (which resolves `group.member_already_exists` but nothing else). Codes like
+        // user-not-found on a person picked three searches ago were the nameless ones.
+        for user in selectedUsers.values {
+            let name = user.resolvedDisplayName
+            if !name.isEmpty {
+                namesById[user.id] = name
+            }
+        }
+        for user in results where namesById[user.id] == nil {
             // The same name the row the user actually ticked was labelled with; echoing
             // the legal name back in the failure alert would name a person they never
             // saw on this screen.

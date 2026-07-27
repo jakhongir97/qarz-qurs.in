@@ -198,6 +198,25 @@ class HomeViewModel: ObservableObject {
             return MoneyChatBalanceSupport.byCurrencySummaryText(netByCurrency: merged)
         }
 
+        /// True when the headline figure is a conversion rather than money the user
+        /// actually holds.
+        ///
+        /// Every `global_totals_by_view_currency` entry is the WHOLE portfolio expressed
+        /// in that view currency, converted server-side at the day's CBU rate. So the
+        /// entry is exact only when the portfolio is already denominated in that one
+        /// currency; the moment any other currency is held, the figure moves with the
+        /// rate while the debts behind it never changed. The hero has to say so — an
+        /// unqualified headline that drifts day to day reads as the app losing track of
+        /// the money.
+        var totalBalanceIsConverted: Bool {
+            isConvertedFigure(currencyCode: totalBalanceCurrencyCode)
+        }
+
+        func isConvertedFigure(currencyCode: String) -> Bool {
+            let held = Set(payByCurrency.keys).union(receiveByCurrency.keys)
+            return !held.subtracting([currencyCode]).isEmpty
+        }
+
         var overallByViewSummaryText: String? {
             let primaryCode = totalBalanceCurrencyCode
             let extras = overallByViewCurrency
@@ -209,7 +228,12 @@ class HomeViewModel: ObservableObject {
             let parts = extras
                 .sorted { lhs, rhs in CurrencyDisplaySupport.codeSort(lhs.key, rhs.key) }
                 .map { code, amount in
-                    "≈ \(MoneyCodec.currencyString(fromMinorUnits: amount, code: code))"
+                    let text = MoneyCodec.currencyString(fromMinorUnits: amount, code: code)
+                    // The "≈" belongs on converted figures only. A secondary line that
+                    // names the user's single held currency IS the exact, settleable
+                    // amount, and marking that one as approximate while the headline
+                    // conversion stood bare put the qualifier on exactly the wrong line.
+                    return isConvertedFigure(currencyCode: code) ? "≈ \(text)" : text
                 }
             return parts.joined(separator: " • ")
         }

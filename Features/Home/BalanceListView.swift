@@ -244,7 +244,7 @@ struct BalanceListView: View {
         ) {
             ForEach(payAllScopeOptions) { option in
                 Button(option.title) {
-                    openPayAll(for: option.scope)
+                    openPayAll(for: option)
                 }
             }
             Button("cancel".localized, role: .cancel) {}
@@ -305,16 +305,22 @@ struct BalanceListView: View {
         let options = payAllScopeOptions
         guard !options.isEmpty else { return }
 
-        if options.count == 1, let onlyScope = options.first?.scope {
-            openPayAll(for: onlyScope)
+        if options.count == 1, let onlyOption = options.first {
+            openPayAll(for: onlyOption)
             return
         }
 
         showPayAllScopePicker = true
     }
 
-    private func openPayAll(for scope: ScopeContext) {
-        quickPayRequest = BalanceQuickPayRequest.payAll(scope: scope)
+    /// The option already knows the scope's single currency (nil when the scope mixes
+    /// several), so the sheet opens denominated in the money it is actually settling
+    /// instead of falling back to the deployment default.
+    private func openPayAll(for option: BalancePayAllScopeOption) {
+        quickPayRequest = BalanceQuickPayRequest.payAll(
+            scope: option.scope,
+            currencyCode: option.currencyCode
+        )
     }
 
     private func quickPay(from item: MeBalanceItem) {

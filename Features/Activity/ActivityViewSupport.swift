@@ -1,4 +1,5 @@
-import Foundation
+import SwiftUI
+// `ObligationOverduePresentation` carries a `Color`; the row presentation stores one.
 
 struct ActivityViewDebugSeed {
     struct QuickPaySeed {
@@ -152,7 +153,26 @@ enum ActivitySectionTitleSupport {
 struct ActivitySettledCashConfirmation: Identifiable, Equatable {
     let id: Int
     let amountText: String?
+    /// The same sum in the form VoiceOver reads as one number — see
+    /// `ActivityCashAmountSpeech`. Nil exactly when `amountText` is.
+    var spokenAmountText: String? = nil
     let counterpartyName: String?
+}
+
+/// The spoken form of a cash request's amount.
+///
+/// `PayFlowComponentSupport.cashRequestAmountText` builds the *visible* string,
+/// which pins ASCII-space grouping so one numeric style runs through the whole
+/// app. VoiceOver reads "50 000" with a plain space as two separate numbers, so
+/// every `accessibilityLabel` carrying a cash amount has to be built from the
+/// locale-grouped form instead. This mirrors that helper's currency resolution
+/// exactly, so the two can never name different money.
+enum ActivityCashAmountSpeech {
+    static func spokenAmountText(for request: CashPaymentRequest) -> String? {
+        guard let amount = request.amount else { return nil }
+        let currencyCode = MoneyCodec.normalizedCurrencyCode(request.currencyCode) ?? "UZS"
+        return MoneyCodec.voiceOverAmountString(fromMinorUnits: amount, code: currencyCode)
+    }
 }
 
 struct ActivityItemPresentation {
@@ -160,6 +180,14 @@ struct ActivityItemPresentation {
     let subtitle: String
     let detail: String?
     let progress: String?
+    /// "Due: 12 Aug 2026", or nil when the item carries no agreed date. Same
+    /// formatting as the balance list and the debt screen, so one obligation does
+    /// not state its deadline two ways on two surfaces.
+    var dueDateLabel: String?
+    /// How late this item is, in the same words and the same pill the debt,
+    /// expense and pay-picker screens use. Nil unless there is real lateness to
+    /// report — see `overduePresentation(for:)`.
+    var overdue: ObligationOverduePresentation?
 }
 
 enum ActivityItemPresentationSupport {
@@ -180,8 +208,38 @@ enum ActivityItemPresentationSupport {
             title: title,
             subtitle: subtitle,
             detail: detailText(for: item),
-            progress: progressText(for: item, fallbackCurrencyCode: obligation.currencyCode)
+            progress: progressText(for: item, fallbackCurrencyCode: obligation.currencyCode),
+            dueDateLabel: dueDateLabel(for: item),
+            overdue: overduePresentation(for: item, obligation: obligation)
         )
+    }
+
+    /// The raw `due_date` is never rendered: "2026-08-12" reads as machine output
+    /// in all three languages. An unparseable string is dropped rather than shown
+    /// raw — see `BalanceListRowSupport.dueDateLabel(for:)`, which this matches
+    /// deliberately so the same row does not date itself two ways.
+    private static func dueDateLabel(for item: MeBalanceItem?) -> String? {
+        guard let date = DateParser.parse(item?.dueDate) else { return nil }
+        return String(format: "due_date_value".localized, AppDateFormat.date(date))
+    }
+
+    /// Lateness worth acting on, or nil.
+    ///
+    /// Both narrowings are the balance list's, for the same reasons: an
+    /// informational bucket ("Not overdue", "No due date agreed") stamped on every
+    /// row buries the one item that is three months late, and the due-date line
+    /// beside it already says everything an on-time item has to say; and a row
+    /// whose status has moved past open must not wear a lateness pill it has
+    /// already paid off, because this endpoint computes the bucket from the date
+    /// alone and never learns that the obligation settled.
+    private static func overduePresentation(
+        for item: MeBalanceItem?,
+        obligation: Obligation
+    ) -> ObligationOverduePresentation? {
+        guard obligation.status == .open else { return nil }
+        guard let presentation = ObligationOverduePresentation.make(from: item?.overdue),
+              presentation.severity != .informational else { return nil }
+        return presentation
     }
 
     private static func detailText(for item: MeBalanceItem?) -> String? {
@@ -383,7 +441,14 @@ enum ActivityCSVExportSupport {
             rows.append(
                 row([
                     "\(obligation.id)",
-                    obligation.createdAt,
+                    // Was `obligation.createdAt`, under a column headed "Date".
+                    // `/me/balances` sends no `created_at`, so that field is the
+                    // projection's empty sentinel for every row — an entire column
+                    // of nothing under a header that promises a fact. `due_date` is
+                    // the one date these items genuinely carry, so the slot states
+                    // it instead. Wire form on purpose, like the amounts below: a
+                    // spreadsheet sorts an ISO date and cannot sort "12 Aug 2026".
+                    item?.dueDate ?? "",
                     obligation.sourceType.title,
                     obligation.status.title,
                     directionText(for: item),
@@ -412,7 +477,10 @@ enum ActivityCSVExportSupport {
     private static var headerFields: [String] {
         [
             "activity_export_column_id".localized,
-            "activity_export_column_date".localized,
+            // Header and field move together: naming this column "Date" while it
+            // carries the due date would shift the reader's whole understanding of
+            // the file by one column.
+            "label_due_date".localized,
             "activity_export_column_type".localized,
             "activity_export_column_status".localized,
             "activity_export_column_direction".localized,
