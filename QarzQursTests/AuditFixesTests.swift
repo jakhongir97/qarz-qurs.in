@@ -564,7 +564,10 @@ final class BundleAddItemsErrorRoutingTests: XCTestCase {
         let unmapped = await Self.addItemsErrorMessage(
             body: #"{"message":"This expense cannot be added to a bundle right now.","code":"expense_bundle.some_state_this_build_predates"}"#
         )
-        XCTAssertEqual(unmapped, ErrorMessageResolver.fallbackMessage)
+        // The stub answers 409, so the unmapped code now resolves through the
+        // status tier rather than the generic "check your connection" sentence.
+        // The rule under test is unchanged: prose never picks the copy.
+        XCTAssertEqual(unmapped, "error_code_already_finalized".localized)
         XCTAssertNotEqual(unmapped, "bundle_add_items_ineligible_error".localized)
     }
 
@@ -683,6 +686,57 @@ final class ActivityTabReentryTests: XCTestCase {
                 apiClient: client,
                 tokenStore: BundleErrorTokenStore(token: "token")
             )
+        )
+    }
+}
+
+/// `/me/balances` sends no `created_at` — its items are obligation_id/type/title/
+/// amount/currency_code/due_date/overdue/scope/source/counterparty/amounts and
+/// nothing else. The projection used to substitute the moment of the fetch, so Home
+/// date-stamped every row "Today" (including a three-month-old debt) and Activity's
+/// day headers agreed with it. It then SORTED on that constant, which compares equal
+/// for every pair, so "Recent activity" carried no recency at all.
+final class ObligationProjectionDateTests: XCTestCase {
+    func testProjectionNeverInventsATimestamp() throws {
+        let result = ObligationProjectionSupport.makeObligations(
+            payItems: [try Self.item(obligationId: 10)],
+            receiveItems: [try Self.item(obligationId: 20)]
+        )
+
+        XCTAssertEqual(result.obligations.count, 2)
+        for obligation in result.obligations {
+            XCTAssertNil(
+                DateParser.shortDateLabel(from: obligation.createdAt),
+                "a row the server gave no timestamp must not resolve to a date label"
+            )
+        }
+    }
+
+    func testRecentActivityInterleavesBothDirectionsByServerRecency() throws {
+        // The server returns each direction newest-first, so the merged feed must
+        // interleave. Sorting on the PROJECTED id cannot do this: asObligation adds
+        // 500_000_000 to every receive row, so that key blocks all receivables above
+        // all payables — the same defect as sorting on a constant, just inverted.
+        let result = ObligationProjectionSupport.makeObligations(
+            payItems: [try Self.item(obligationId: 8), try Self.item(obligationId: 2)],
+            receiveItems: [try Self.item(obligationId: 9), try Self.item(obligationId: 5)]
+        )
+
+        let payables = Set([8, 2].map { $0 })
+        let order = result.obligations.map { obligation -> String in
+            // Receive rows carry the +500_000_000 offset; recover the server id.
+            let serverId = obligation.id > 500_000_000 ? obligation.id - 500_000_000 : obligation.id
+            return payables.contains(serverId) ? "pay" : "receive"
+        }
+
+        XCTAssertEqual(order, ["receive", "pay", "receive", "pay"],
+                       "ids 9,8,5,2 must interleave by recency, not group by direction")
+    }
+
+    private static func item(obligationId: Int) throws -> MeBalanceItem {
+        try JSONDecoder().decode(
+            MeBalanceItem.self,
+            from: Data(#"{"obligation_id": \#(obligationId), "amount": 1000, "currency_code": "UZS"}"#.utf8)
         )
     }
 }

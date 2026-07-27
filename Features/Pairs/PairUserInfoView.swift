@@ -65,6 +65,14 @@ struct PairUserInfoView: View {
     }
 
     private var displayNetMinor: Int {
+        // Whenever the pair has obligations in exactly one currency the honest
+        // net is that currency's own bucket, not the converted sum: rounding in
+        // `CurrencyConverter::convertMinor` can leave a couple of som behind on
+        // a pair that is exactly settled in USD, which would read as an unpaid
+        // balance the user cannot clear.
+        if involvedCurrencyCodes.count == 1 {
+            return netByCurrency[involvedCurrencyCodes[0]] ?? 0
+        }
         if netByCurrency.count == 1, let single = netByCurrency.values.first {
             return single
         }
@@ -121,12 +129,29 @@ struct PairUserInfoView: View {
         return displayNetMinor == 0 ? "settled".localized : formattedCurrency(abs(displayNetMinor))
     }
 
+    /// The currency `current_user_owes_sum` / `current_user_takes_sum` are
+    /// denominated in. `ShowPairAction.php:41-55,72` runs every obligation
+    /// through `CurrencyConverter::convertMinor(…, config('currency.default_code'))`
+    /// before summing, and emits that code beside them as
+    /// `balances_currency_code` — so the sums are never in the obligation's own
+    /// currency unless the two happen to coincide.
+    private var convertedSumCurrencyCode: String {
+        pair?.balancesCurrencyCode ?? displayCurrencyCode ?? "UZS"
+    }
+
+    /// Two different sources of money live on this screen and they must never
+    /// be labelled with each other's code: the `*_by_currency` buckets are raw
+    /// obligation minor units in their own currency, while the `*_sum` fields
+    /// are those buckets already FX-converted into `balances_currency_code`.
+    /// This used to label the converted sums with `involvedCurrencyCodes[0]`,
+    /// which printed a UZS-converted figure behind a "$" on every USD pair —
+    /// the rows disagreed with the hero above them by the exchange rate.
     private func formattedCurrency(_ amount: Int) -> String {
         MoneyCodec.currencyString(
             fromMinorUnits: amount,
             code: involvedCurrencyCodes.count == 1
                 ? involvedCurrencyCodes[0]
-                : (displayCurrencyCode ?? "UZS")
+                : convertedSumCurrencyCode
         )
     }
 
@@ -173,22 +198,46 @@ struct PairUserInfoView: View {
                                 }
                                 currencyMetricsSection(code)
                             }
+                        } else if let code = involvedCurrencyCodes.first {
+                            // A single-currency pair reads from the very same
+                            // per-currency buckets the hero above uses. These
+                            // rows used to render `current_user_*_sum` — the
+                            // FX-converted totals — under this code's symbol,
+                            // so a $100 loan showed a hero of "$100.00" over a
+                            // row of "$1,260,000.00": the UZS conversion wearing
+                            // a dollar sign. The header is dropped because the
+                            // code is not in question when there is only one.
+                            currencyMetricsSection(code, showsCode: false)
                         } else {
+                            // No obligation buckets at all (an older payload, or
+                            // a pair whose every bucket is zero): the converted
+                            // sums are the only figures available, so they are
+                            // labelled with the currency they are actually
+                            // denominated in.
                             PairInfoMetricRow(
                                 title: "label_you_owe".localized,
-                                value: formattedCurrency(owesMinor),
+                                value: MoneyCodec.currencyString(
+                                    fromMinorUnits: owesMinor,
+                                    code: convertedSumCurrencyCode
+                                ),
                                 color: AppColors.textPrimary,
                                 suffix: owesMinor == 0 ? nil : "suffix_pay".localized
                             )
                             PairInfoMetricRow(
                                 title: "label_you_get".localized,
-                                value: formattedCurrency(getsMinor),
+                                value: MoneyCodec.currencyString(
+                                    fromMinorUnits: getsMinor,
+                                    code: convertedSumCurrencyCode
+                                ),
                                 color: AppColors.textPrimary,
                                 suffix: getsMinor == 0 ? nil : "suffix_receive".localized
                             )
                             PairInfoMetricRow(
                                 title: "label_balance".localized,
-                                value: formattedCurrency(abs(netMinor)),
+                                value: MoneyCodec.currencyString(
+                                    fromMinorUnits: abs(netMinor),
+                                    code: convertedSumCurrencyCode
+                                ),
                                 color: AppColors.textPrimary,
                                 suffix: netMinor == 0
                                     ? nil
@@ -211,16 +260,18 @@ struct PairUserInfoView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func currencyMetricsSection(_ code: String) -> some View {
+    private func currencyMetricsSection(_ code: String, showsCode: Bool = true) -> some View {
         let owes = max(pair?.currentUserOwesByCurrency?[code] ?? 0, 0)
         let gets = max(pair?.currentUserTakesByCurrency?[code] ?? 0, 0)
         let net = gets - owes
 
         return VStack(alignment: .leading, spacing: AppSpacing.small) {
-            Text(code)
-                .font(.caption.weight(.bold))
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            if showsCode {
+                Text(code)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
 
             PairInfoMetricRow(
                 title: "label_you_owe".localized,

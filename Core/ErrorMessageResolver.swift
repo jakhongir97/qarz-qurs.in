@@ -36,8 +36,44 @@ enum ErrorMessageResolver {
     /// time, and matching prose also lets a future sentence that merely CONTAINS
     /// a needle hijack an unrelated mapping.
     static func readableMessage(for payload: APIErrorPayload) -> String {
-        guard let code = payload.code else { return fallbackMessage }
-        return readableMessage(forServerCode: code)
+        if let code = payload.code, let key = localizationKey(forServerCode: code) {
+            return key.localized
+        }
+        // No `code`, or one this build has no copy for. This used to answer the
+        // generic sentence — which told the user to check their connection for
+        // what is almost always a permission, validation or server-state refusal.
+        // Their connection is fine. Whole classes of real responses land here:
+        // group 403s and every 422 carry no `code` at all, so on those paths the
+        // connectivity sentence was not a rare fallback, it was the normal
+        // outcome. `status` is the one fact all of them do carry, so it answers.
+        return statusKey(forStatus: payload.status).localized
+    }
+
+    /// The honest sentence for a refusal whose `code` this build cannot name.
+    ///
+    /// Deliberately coarse: it says only what the status actually proves, and
+    /// never more. Where an existing code-level string already says exactly that,
+    /// it is reused rather than duplicated.
+    private static func statusKey(forStatus status: Int) -> String {
+        switch status {
+        case 403:
+            return "error_status_forbidden"
+        case 404:
+            return "error_code_resource_gone"
+        case 409:
+            return "error_code_already_finalized"
+        case 422:
+            return "error_status_invalid"
+        case 429:
+            return "error_status_too_many"
+        case 500...599:
+            return "error_status_server"
+        default:
+            // 400, 402, 418, an unrecognised 2xx-that-threw: nothing specific is
+            // provable, so the generic sentence — which no longer blames the
+            // network — is the truthful answer.
+            return "unknown_error_message"
+        }
     }
 
     /// Localizes a bare machine code that did not arrive as a thrown error. Batch

@@ -712,12 +712,18 @@ private struct HomeRecentActivityRow: View {
                         "\(balanceAccessibilityTitle), \(amountVoiceOverText)"
                     )
 
-                Text(formatDate(obligation.createdAt))
-                    .font(.caption)
-                    .foregroundStyle(AppColors.textSecondary)
-                    // One digit width so the trailing amount+date column stays aligned,
-                    // matching how the Activity ledger rows typeset the same pairing.
-                    .monospacedDigit()
+                // `/me/balances` sends no `created_at`, so this used to print the
+                // fetch time — "Today" under a three-month-old debt — and, once the
+                // projection stopped fabricating it, a bare "-" under every amount.
+                // A row simply has no date to show, so it shows none.
+                if let dateLabel = DateParser.shortDateLabel(from: obligation.createdAt) {
+                    Text(dateLabel)
+                        .font(.caption)
+                        .foregroundStyle(AppColors.textSecondary)
+                        // One digit width so the trailing amount+date column stays aligned,
+                        // matching how the Activity ledger rows typeset the same pairing.
+                        .monospacedDigit()
+                }
 
                 if let onPayNow {
                     Button(action: onPayNow) {

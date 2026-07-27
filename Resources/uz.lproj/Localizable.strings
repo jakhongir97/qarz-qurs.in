@@ -1035,7 +1035,7 @@
 "debt_direction_lend" = "%@ sizga qarzdor boʻladi";
 "obligation_direction" = "%1$@ %2$@ ga qarzdor";
 "obligation_you" = "Siz";
-"unknown_error_message" = "Nimadir xato ketdi. Aloqani tekshirib, qayta urinib koʻring.";
+"unknown_error_message" = "Nimadir xato ketdi. Qayta urinib koʻring.";
 "activity_load_failed" = "Faoliyatni yuklab boʻlmadi.";
 "chats_load_failed" = "Chatlarni yuklab boʻlmadi.";
 "resend_code_in" = "Qayta yuborish: %d soniya";
@@ -1132,6 +1132,10 @@
 "error_offline" = "Internet aloqasi yoʻq. Tarmoqni tekshirib, qayta urinib koʻring.";
 "error_timed_out" = "Soʻrov juda uzoq davom etdi. Aloqani tekshirib, qayta urinib koʻring.";
 "error_server_unreachable" = "Hozir serverga ulanib boʻlmadi. Birozdan soʻng qayta urinib koʻring.";
+"error_status_forbidden" = "Buni bajarishga ruxsatingiz yoʻq.";
+"error_status_invalid" = "Amal bajarilmadi. Maʼlumotlarni tekshirib, qayta urinib koʻring.";
+"error_status_too_many" = "Soʻrovlar juda koʻp. Biroz kutib, qayta urinib koʻring.";
+"error_status_server" = "Serverda xatolik yuz berdi. Birozdan soʻng qayta urinib koʻring.";
 "launch_skip" = "Kirish animatsiyasini oʻtkazib yuborish";
 "push_noun_expense" = "xarajat";
 "push_noun_debt" = "qarz";

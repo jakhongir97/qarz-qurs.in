@@ -244,30 +244,55 @@ final class AppCapabilitiesTests: XCTestCase {
         // Contract §13.2: localize off `code`, never off `message`. The old
         // substring matcher let any sentence that merely CONTAINED a mapped code
         // hijack that code's copy.
-        XCTAssertEqual(
-            ErrorMessageResolver.readableMessage(
-                for: APIErrorPayload(
-                    status: 422,
-                    code: nil,
-                    message: "Payment failed because auth.rate_limited was hit"
-                )
-            ),
-            ErrorMessageResolver.fallbackMessage
+        let resolved = ErrorMessageResolver.readableMessage(
+            for: APIErrorPayload(
+                status: 422,
+                code: nil,
+                message: "Payment failed because auth.rate_limited was hit"
+            )
+        )
+        XCTAssertNotEqual(resolved, "auth_otp_rate_limited".localized, "prose must never pick the copy")
+        // A code-less 422 is the ORDINARY shape of a validation refusal from this
+        // backend, not a rare fallback. It used to resolve to the generic sentence,
+        // which told the user to check their connection about their own input.
+        XCTAssertEqual(resolved, "error_status_invalid".localized)
+    }
+
+    func testUnmappedCodeFallsBackToTheStatusSentenceNotTheNetworkOne() {
+        // Raw English server prose is never echoed to a ru/uz reader — but the
+        // replacement must still be true. A 500 is the server's fault, and saying
+        // so beats blaming the reader's connection.
+        let resolved = ErrorMessageResolver.readableMessage(
+            for: APIErrorPayload(
+                status: 500,
+                code: "legal.document_config_invalid",
+                message: "Legal document configuration is incomplete."
+            )
+        )
+        XCTAssertEqual(resolved, "error_status_server".localized)
+        XCTAssertFalse(
+            resolved.contains("legal"),
+            "the server's English sentence must not reach the user"
         )
     }
 
-    func testUnmappedCodeFallsBackToLocalizedGenericSentence() {
-        // Raw English server prose is never echoed to a ru/uz reader.
-        XCTAssertEqual(
-            ErrorMessageResolver.readableMessage(
-                for: APIErrorPayload(
-                    status: 500,
-                    code: "legal.document_config_invalid",
-                    message: "Legal document configuration is incomplete."
-                )
-            ),
-            "unknown_error_message".localized
-        )
+    func testNoStatusTierSentenceBlamesTheUsersConnection() {
+        // The whole point of the status tier: none of these may send someone to
+        // check their Wi-Fi about a permission, validation or server-state refusal.
+        // Only the genuine transport errors (error_offline / error_timed_out /
+        // error_server_unreachable) are allowed to talk about the network.
+        let statuses = [400, 403, 404, 409, 422, 429, 500, 503]
+        for status in statuses {
+            let resolved = ErrorMessageResolver.readableMessage(
+                for: APIErrorPayload(status: status, code: nil, message: "boom")
+            )
+            XCTAssertFalse(resolved.isEmpty, "status \(status) resolved to nothing")
+            XCTAssertNotEqual(
+                resolved,
+                "error_offline".localized,
+                "status \(status) must not be reported as being offline"
+            )
+        }
     }
 
     func testBatchRowCodesLocalizeThroughTheSameTable() {

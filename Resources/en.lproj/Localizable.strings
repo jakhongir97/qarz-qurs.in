@@ -1035,7 +1035,7 @@
 "debt_direction_lend" = "%@ will owe you";
 "obligation_direction" = "%1$@ owes %2$@";
 "obligation_you" = "You";
-"unknown_error_message" = "Something went wrong. Check your connection and try again.";
+"unknown_error_message" = "Something went wrong. Please try again.";
 "activity_load_failed" = "Your activity couldn’t be loaded.";
 "chats_load_failed" = "Your chats couldn’t be loaded.";
 "resend_code_in" = "Resend code in %d s";
@@ -1132,6 +1132,10 @@
 "error_offline" = "No internet connection. Check your network and try again.";
 "error_timed_out" = "The request took too long. Check your connection and try again.";
 "error_server_unreachable" = "Can’t reach the server right now. Please try again in a moment.";
+"error_status_forbidden" = "You don’t have permission to do that.";
+"error_status_invalid" = "That didn’t go through. Check the details and try again.";
+"error_status_too_many" = "Too many requests. Please wait a moment and try again.";
+"error_status_server" = "The server had a problem. Please try again shortly.";
 "launch_skip" = "Skip intro";
 "push_noun_expense" = "expense";
 "push_noun_debt" = "debt";
