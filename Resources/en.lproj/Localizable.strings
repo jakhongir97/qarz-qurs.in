@@ -1321,6 +1321,8 @@
 "pair_menu_unarchive" = "Unarchive chat";
 "pair_direction_you_repay_person" = "You'll pay %@ back";
 "pair_direction_person_repays_you" = "%@ will pay you back";
+"pair_direction_repay_exact_you_pay_first" = "You pay %@ first, then they return it";
+"pair_direction_repay_exact_they_pay_first" = "%@ pays you first, then you return it";
 "receipt_parties_format" = "Participants: %@";
 "receipt_status_format" = "Status: %@";
 "section_accessibility" = "Accessibility";

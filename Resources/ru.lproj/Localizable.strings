@@ -1105,6 +1105,8 @@
 "pair_menu_unarchive" = "Вернуть из архива";
 "pair_direction_you_repay_person" = "Вы вернёте %@";
 "pair_direction_person_repays_you" = "%@ вернёт вам";
+"pair_direction_repay_exact_you_pay_first" = "Сначала вы платите %@, затем он(-а) возвращает";
+"pair_direction_repay_exact_they_pay_first" = "Сначала %@ платит вам, затем вы возвращаете";
 "receipt_parties_format" = "Участники: %@";
 "receipt_status_format" = "Статус: %@";
 "section_accessibility" = "Специальные возможности";

@@ -864,17 +864,6 @@ private struct PairHistoryItemCard: View {
     private var viewerDirection: PairHistoryDirection? {
         guard let currentUserId else { return nil }
 
-        // A REPAY_EXACT debt runs in BOTH directions across its life: participants
-        // pay the recipient (the collect phase, which is the only thing `direction`
-        // describes), and then the recipient must return the exact amounts.
-        // `DebtDirectionEnum`'s own docblock says so, and
-        // `AllocateObligationPaymentCoreAction` creates the reverse claim once the
-        // collect leg settles. Rendering either leg as a flat "who owes whom" is
-        // therefore true for half the debt's life and backwards for the other half,
-        // so this row states nothing rather than something that silently reverses.
-        // `mode` is only sent on debt rows, so other row types are unaffected.
-        if item.mode == .repayExact { return nil }
-
         // Mirrors `DebtDirectionEnum` (wepay app/Domain/Debts/Enums):
         // THEY_OWE_ME = the reader is the creditor, I_OWE_THEM = the debtor.
         switch item.direction {
@@ -934,6 +923,27 @@ private struct PairHistoryItemCard: View {
             return viewerDirection == .youOwe
                 ? "consolidation_direction_you_owe".localized
                 : "consolidation_direction_owed_to_you".localized
+        }
+
+        // A REPAY_EXACT debt runs in BOTH directions across its life: participants
+        // pay the recipient (the collect phase, which is all `direction` describes),
+        // and then the recipient must return the exact amounts —
+        // `DebtDirectionEnum`'s own docblock says so, and
+        // `AllocateObligationPaymentCoreAction` creates the reverse claim once the
+        // collect leg settles. A flat "X owes you" is therefore true for half the
+        // debt's life and backwards for the other half.
+        //
+        // This row used to answer that by saying NOTHING on those debts. But
+        // REPAY_EXACT is the default mode and the picker that changes it is hidden,
+        // so "those debts" is very nearly all of them: the single most important
+        // fact in a debt chat was blank on the app's primary surface. Naming both
+        // legs and their order is true for the whole life of the debt, which is
+        // what silence was trying and failing to be.
+        if item.mode == .repayExact {
+            let key = viewerDirection == .youOwe
+                ? "pair_direction_repay_exact_you_pay_first"
+                : "pair_direction_repay_exact_they_pay_first"
+            return String(format: key.localized, counterpartyDisplayName)
         }
 
         let key = viewerDirection == .youOwe

@@ -1321,6 +1321,8 @@
 "pair_menu_unarchive" = "Arxivdan chiqarish";
 "pair_direction_you_repay_person" = "Siz %@ ga qaytarasiz";
 "pair_direction_person_repays_you" = "%@ sizga qaytaradi";
+"pair_direction_repay_exact_you_pay_first" = "Avval siz %@ ga toʻlaysiz, keyin u qaytaradi";
+"pair_direction_repay_exact_they_pay_first" = "Avval %@ sizga toʻlaydi, keyin siz qaytarasiz";
 "receipt_parties_format" = "Ishtirokchilar: %@";
 "receipt_status_format" = "Holati: %@";
 "section_accessibility" = "Maxsus imkoniyatlar";
