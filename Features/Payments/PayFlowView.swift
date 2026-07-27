@@ -22,10 +22,14 @@ struct PayFlowView: View {
     @State private var form: PayFlowFormState
 
     private var isNothingToPayState: Bool {
-        PayFlowFeedbackSupport.isNothingToPay(
-            preview: viewModel.preview,
-            errorMessage: viewModel.errorMessage
-        )
+        PayFlowFeedbackSupport.isNothingToPay(preview: viewModel.preview)
+    }
+
+    /// The server refused with "nothing open to pay". Distinct from the state above:
+    /// this one keeps its banner, because a failed preview never reaches the review
+    /// stage where the calm card lives, and silence is not an answer.
+    private var isNothingToPayRefusal: Bool {
+        PayFlowFeedbackSupport.isNothingToPayRefusal(errorCode: viewModel.errorCode)
     }
 
     private var visibleErrorMessage: String? {
@@ -40,6 +44,13 @@ struct PayFlowView: View {
     /// is grey instead of after a tap that appears to do nothing.
     private var reviewIncompleteReason: String? {
         guard form.stage == .details else { return nil }
+        // A server that has just said "there is nothing open to pay" is also a
+        // reason the button cannot continue — and the most useful one to show.
+        // Without this the CTA re-armed at full strength under the banner, so the
+        // payer's only feedback for tapping it again was another failed round trip.
+        if isNothingToPayRefusal {
+            return "error_code_nothing_to_pay".localized
+        }
         return PayFlowComponentSupport.detailsIncompleteReason(
             mode: form.mode,
             amountText: form.amountText,

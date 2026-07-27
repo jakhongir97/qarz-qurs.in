@@ -16,6 +16,13 @@ class PayViewModel: ObservableObject {
     @Published var execution: PayExecutionResult?
     @Published var isLoading = false
     @Published var errorMessage: String?
+    /// The machine `code` behind `errorMessage`, kept because the sentence beside it
+    /// is already localized and so cannot be reasoned about. The pay flow needs to
+    /// recognise one specific refusal ("nothing open to pay") and used to do it by
+    /// substring-matching English inside that sentence — which worked in English and
+    /// silently never matched in Russian or Uzbek, giving one backend state two
+    /// completely different screens.
+    @Published private(set) var errorCode: String?
     @Published var targetOptions: [PayTargetOption] = []
     @Published var isLoadingTargets = false
     @Published var targetLoadError: String?
@@ -41,10 +48,23 @@ class PayViewModel: ObservableObject {
         reviewState.invalidate()
         execution = nil
         errorMessage = nil
+        errorCode = nil
     }
 
     func canExecuteReviewed(input: PayOperationInput) -> Bool {
         reviewState.executableSnapshot(matching: input) != nil
+    }
+
+    /// Records a failure as BOTH the localized sentence the reader sees and the
+    /// machine code the flow reasons about. Keeping only the sentence is what forced
+    /// the old prose matching; keeping only the code would leave nothing to display.
+    private func recordFailure(_ error: Error) {
+        errorMessage = ErrorMessageResolver.readableMessage(for: error)
+        if case .serverError(let payload)? = error as? APIError {
+            errorCode = payload.code
+        } else {
+            errorCode = nil
+        }
     }
 
     func fetchTargetOptions(forceRefresh: Bool = false) async {
@@ -90,6 +110,7 @@ class PayViewModel: ObservableObject {
         let requestRevision = reviewState.beginPreview(for: input)
         isLoading = true
         errorMessage = nil
+        errorCode = nil
         do {
             let response: APIResponse<PayPreviewResult> = try await apiClient.request(
                 .unifiedPayPreview,
@@ -111,7 +132,7 @@ class PayViewModel: ObservableObject {
         } catch {
             isLoading = false
             guard reviewState.isCurrent(requestRevision) else { return false }
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            recordFailure(error)
             Analytics.track(
                 "pay_preview_failed",
                 properties: PayAnalyticsSupport.previewFailureProperties(input: input)
@@ -133,6 +154,7 @@ class PayViewModel: ObservableObject {
         let reviewedInput = reviewedSnapshot.input
         isLoading = true
         errorMessage = nil
+        errorCode = nil
         let requestFingerprint = ExecuteRequestFingerprint(input: reviewedInput, paymentChannel: paymentChannel)
         let idempotencyKey = executeIdempotencyStore.resolve(for: requestFingerprint)
         do {
@@ -174,7 +196,7 @@ class PayViewModel: ObservableObject {
             return true
         } catch {
             isLoading = false
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            recordFailure(error)
             Analytics.track(
                 "pay_execute_failed",
                 properties: PayAnalyticsSupport.executionProperties(
@@ -203,6 +225,7 @@ class PayViewModel: ObservableObject {
         guard !isLoading else { return false }
         isLoading = true
         errorMessage = nil
+        errorCode = nil
 
         do {
             let response: CashPaymentRequestResponse = try await apiClient.request(endpoint, method: "POST")
@@ -212,7 +235,7 @@ class PayViewModel: ObservableObject {
             return true
         } catch {
             isLoading = false
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            recordFailure(error)
             Analytics.track("cash_payment_request_update_failed")
             return false
         }

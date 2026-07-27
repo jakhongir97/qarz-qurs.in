@@ -131,25 +131,37 @@ enum PayFlowFeedbackSupport {
         return preview.allocations.contains { $0.allocateAmount > 0 }
     }
 
-    static func isNothingToPay(preview: PayPreviewResult?, errorMessage: String?) -> Bool {
+    /// The calm "already settled" state: a preview that **succeeded** and allocated
+    /// nothing. Only this suppresses the error banner, because there is no error to
+    /// suppress — the review stage renders `PayFlowNothingToPayCard` instead.
+    ///
+    /// This used to also cover a preview that FAILED with `payment.nothing_to_pay`,
+    /// detected by substring-matching English inside `errorMessage`. But by the time
+    /// the message reaches here it has already been localized, so the match fired in
+    /// English and never in Russian or Uzbek: the same backend state produced a
+    /// silent, dead button for one reader and a red banner for another. And in
+    /// English it was the worse of the two — a failed preview never reaches the
+    /// review stage, so the card could not render either and the screen did nothing
+    /// at all while the payer tapped again and again.
+    static func isNothingToPay(preview: PayPreviewResult?) -> Bool {
         if hasExecutableAllocations(preview: preview) {
             return false
         }
+        return preview.map { $0.totalAllocated <= 0 } ?? false
+    }
 
-        if let preview, preview.totalAllocated <= 0 {
-            return true
-        }
-
-        guard let error = errorMessage?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased() else {
+    /// Whether the server refused because nothing is open to pay.
+    ///
+    /// Keyed off the machine `code` — the two spellings the backend actually throws
+    /// (`payment.nothing_to_pay` from PreviewGroupPayAction, `payment.no_open_obligations`
+    /// from ExecutePayCoreAction) — never off the sentence. This does NOT suppress the
+    /// banner: on this path the localized refusal is the only thing the payer can be
+    /// told, so it must be shown.
+    static func isNothingToPayRefusal(errorCode: String?) -> Bool {
+        guard let code = errorCode?.trimmingCharacters(in: .whitespacesAndNewlines) else {
             return false
         }
-
-        return error.contains("nothing to pay")
-            || error.contains("nothing left to pay")
-            || error.contains("nothing_to_pay")
-            || error.contains("payment.nothing_to_pay")
+        return code == "payment.nothing_to_pay" || code == "payment.no_open_obligations"
     }
 
     static func visibleErrorMessage(errorMessage: String?, isNothingToPayState: Bool) -> String? {

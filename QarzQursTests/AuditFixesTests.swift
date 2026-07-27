@@ -740,3 +740,31 @@ final class ObligationProjectionDateTests: XCTestCase {
         )
     }
 }
+
+/// The pay flow used to decide "there is nothing left to pay" by substring-matching
+/// English inside `errorMessage` — which is already localized by the time it gets
+/// there. The match fired in English and never in Russian or Uzbek, so one backend
+/// state produced two entirely different screens; and the English one was the worse,
+/// because suppressing the banner on a FAILED preview left the details stage silent.
+final class PayFlowNothingToPayTests: XCTestCase {
+    func testRefusalIsRecognisedByCodeNeverByProse() {
+        XCTAssertTrue(PayFlowFeedbackSupport.isNothingToPayRefusal(errorCode: "payment.nothing_to_pay"))
+        XCTAssertTrue(PayFlowFeedbackSupport.isNothingToPayRefusal(errorCode: "payment.no_open_obligations"))
+
+        // The localized sentence is what `errorMessage` holds for this very refusal.
+        // Feeding it in must decide nothing — that is the whole regression.
+        XCTAssertFalse(
+            PayFlowFeedbackSupport.isNothingToPayRefusal(errorCode: "error_code_nothing_to_pay".localized)
+        )
+        XCTAssertFalse(PayFlowFeedbackSupport.isNothingToPayRefusal(errorCode: nil))
+        XCTAssertFalse(PayFlowFeedbackSupport.isNothingToPayRefusal(errorCode: "payment.amount_invalid"))
+    }
+
+    func testAFailedPreviewIsNotTheCalmSettledState() {
+        // A failed preview carries no PayPreviewResult. It must not read as the calm
+        // "already settled" state: that state suppresses the error banner, and only
+        // the review stage can render the explanatory card — so on a failure the two
+        // together showed the payer nothing at all.
+        XCTAssertFalse(PayFlowFeedbackSupport.isNothingToPay(preview: nil))
+    }
+}
