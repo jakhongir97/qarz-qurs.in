@@ -51,17 +51,21 @@ enum ErrorMessageResolver {
 
     /// The honest sentence for a refusal whose `code` this build cannot name.
     ///
-    /// Deliberately coarse: it says only what the status actually proves, and
-    /// never more. Where an existing code-level string already says exactly that,
-    /// it is reused rather than duplicated.
+    /// Every sentence here must be true on **any** screen, because this is reached
+    /// from all of them. That rules out reusing the code-level strings even when
+    /// they look like a match: `error_code_resource_gone` ("This item is no longer
+    /// available. Refresh to see the latest.") and `error_code_already_finalized`
+    /// both presume the reader is looking at a list or a confirmation. Mapping
+    /// 404/409 onto them put "This item is no longer available" under the phone
+    /// field on the sign-in screen, where there is no item and nothing to refresh —
+    /// worse than the generic line it replaced, not better.
+    ///
+    /// So only statuses with a context-free sentence get one. Everything else falls
+    /// through to the generic sentence, which at least never asserts something false.
     private static func statusKey(forStatus status: Int) -> String {
         switch status {
         case 403:
             return "error_status_forbidden"
-        case 404:
-            return "error_code_resource_gone"
-        case 409:
-            return "error_code_already_finalized"
         case 422:
             return "error_status_invalid"
         case 429:
@@ -69,9 +73,13 @@ enum ErrorMessageResolver {
         case 500...599:
             return "error_status_server"
         default:
-            // 400, 402, 418, an unrecognised 2xx-that-threw: nothing specific is
+            // 400, 404, 409, 402, an unrecognised status: nothing context-free is
             // provable, so the generic sentence — which no longer blames the
-            // network — is the truthful answer.
+            // network either — is the truthful answer.
+            //
+            // 404 in particular is NOT always "the thing you were looking at is
+            // gone": a route the deployment does not serve returns 404 too, and
+            // that is a build/backend mismatch the reader can do nothing about.
             return "unknown_error_message"
         }
     }

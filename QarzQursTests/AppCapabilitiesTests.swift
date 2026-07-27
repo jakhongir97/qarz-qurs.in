@@ -276,6 +276,28 @@ final class AppCapabilitiesTests: XCTestCase {
         )
     }
 
+    func testA404NeverClaimsAnItemWentAwayOnAScreenWithNoItem() {
+        // A 404 is not only "the row you were looking at is gone" — a route the
+        // deployment does not serve answers 404 too. Mapping it onto the list-copy
+        // put "This item is no longer available. Refresh to see the latest." under
+        // the phone field on the sign-in screen, where there is no item and no
+        // refresh. Status copy must be true on every screen or it must not exist.
+        let resolved = ErrorMessageResolver.readableMessage(
+            for: APIErrorPayload(status: 404, code: nil, message: "Not Found")
+        )
+        XCTAssertNotEqual(resolved, "error_code_resource_gone".localized)
+        XCTAssertEqual(resolved, ErrorMessageResolver.fallbackMessage)
+
+        // A 404 that DOES name a code still gets that code's copy — the mapping
+        // is by code, and only the code-less fallback is context-free.
+        XCTAssertEqual(
+            ErrorMessageResolver.readableMessage(
+                for: APIErrorPayload(status: 404, code: "pair.debt_not_found", message: "x")
+            ),
+            "error_code_resource_gone".localized
+        )
+    }
+
     func testNoStatusTierSentenceBlamesTheUsersConnection() {
         // The whole point of the status tier: none of these may send someone to
         // check their Wi-Fi about a permission, validation or server-state refusal.

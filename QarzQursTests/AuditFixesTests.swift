@@ -564,10 +564,10 @@ final class BundleAddItemsErrorRoutingTests: XCTestCase {
         let unmapped = await Self.addItemsErrorMessage(
             body: #"{"message":"This expense cannot be added to a bundle right now.","code":"expense_bundle.some_state_this_build_predates"}"#
         )
-        // The stub answers 409, so the unmapped code now resolves through the
-        // status tier rather than the generic "check your connection" sentence.
-        // The rule under test is unchanged: prose never picks the copy.
-        XCTAssertEqual(unmapped, "error_code_already_finalized".localized)
+        // 409 has no context-free sentence, so an unmapped code there resolves to
+        // the generic line. The rule under test is unchanged: prose never picks
+        // the copy.
+        XCTAssertEqual(unmapped, ErrorMessageResolver.fallbackMessage)
         XCTAssertNotEqual(unmapped, "bundle_add_items_ineligible_error".localized)
     }
 
