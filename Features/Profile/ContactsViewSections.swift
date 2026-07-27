@@ -349,6 +349,12 @@ struct ContactsInvitesSection: View {
             }
         } header: {
             AppSectionHeader(title: "section_invites".localized, style: .eyebrow)
+        } footer: {
+            // The dead end belongs here, before the code is typed. The app used
+            // to admit that invite codes redeem nothing only AFTER the user had
+            // entered one, while still selling the sending half as a working
+            // feature two rows above.
+            Text("invite_link_not_redeemable_yet".localized)
         }
         .textCase(nil)
     }
@@ -368,7 +374,18 @@ struct ContactsStatusSection: View {
 
 struct InviteContactSheetView: View {
     @Binding var invitePhone: String
+    /// Present once `POST /contacts/invite` answered 200 — and used ONLY as that
+    /// flag. The URL it carries resolves to nothing: `InviteContactAction`
+    /// generates `Str::random(32)`, returns the URL and throws the token away,
+    /// no `contact_invites` table exists, and the accept endpoint links nobody
+    /// (which this app already admits on the receiving side). Handing that URL to
+    /// a friend spends the user's social capital on a dead link, so the sheet
+    /// shares an install message instead of the address.
     let inviteLink: String?
+    /// The inviter's own number, because the phone-number match performed by a
+    /// device-contacts sync — not the link — is what actually puts two people in
+    /// each other's Friends list.
+    var inviterPhone: String? = nil
     var errorMessage: String? = nil
     var isSubmitting: Bool = false
     let autoFocus: Bool
@@ -413,6 +430,19 @@ struct InviteContactSheetView: View {
     /// "invite failed" from the server.
     private var isPhoneComplete: Bool {
         ContactPhoneNormalization.normalize(invitePhone) != nil
+    }
+
+    /// What the user actually sends: how to join, plus the number to sync
+    /// against. A number the app cannot normalize is left out entirely rather
+    /// than pasted half-formed into a message going to someone else.
+    private var shareMessage: String {
+        guard let inviterPhone, ContactPhoneNormalization.normalize(inviterPhone) != nil else {
+            return "invite_share_message_no_phone".localized
+        }
+        return String(
+            format: "invite_share_message".localized,
+            ContactPhoneNormalization.formattedForDisplay(inviterPhone)
+        )
     }
 
     var body: some View {
@@ -460,17 +490,19 @@ struct InviteContactSheetView: View {
                     }
                 }
 
-                if let inviteLink {
+                // The URL itself is deliberately never shown or shared — see
+                // `inviteLink` above. Its presence only means the invite call
+                // succeeded, i.e. the number is not registered yet, which is
+                // exactly the person an install invitation is for.
+                if inviteLink != nil {
                     Section {
-                        ShareLink(item: inviteLink) {
+                        ShareLink(item: shareMessage) {
                             Label("button_share_link".localized, systemImage: "square.and.arrow.up")
                         }
-
-                        Text(inviteLink)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
                     } header: {
                         AppSectionHeader(title: "section_invite_link".localized, style: .eyebrow)
+                    } footer: {
+                        Text("invite_link_not_redeemable_yet".localized)
                     }
                     .textCase(nil)
                 }

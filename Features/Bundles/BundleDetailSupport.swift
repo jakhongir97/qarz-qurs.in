@@ -74,17 +74,24 @@ struct BundleDetailSnapshot {
     let nextStep: BundleDetailNextStep?
     let statusFootnote: String?
 
+    /// - Parameter obligationsUnavailable: true when the obligations fetch
+    ///   FAILED, as opposed to succeeding with no rows. The two look identical
+    ///   from `obligations.isEmpty` and mean opposite things to a payer: an empty
+    ///   set says "you owe nothing here", an unknown one says "we could not find
+    ///   out". Only the first may produce the "nothing left to do" footnote.
     static func make(
         bundle: ExpenseBundle,
         obligations: [ObligationSnapshot],
-        currentUserId: Int?
+        currentUserId: Int?,
+        obligationsUnavailable: Bool = false
     ) -> BundleDetailSnapshot {
         let suggestedPay = resolveSuggestedPay(obligations: obligations, currentUserId: currentUserId)
         let suggestedPayAmount = suggestedPay?.amount
         let nextState = resolveNextState(
             bundle: bundle,
             currentUserId: currentUserId,
-            suggestedPayAmount: suggestedPayAmount
+            suggestedPayAmount: suggestedPayAmount,
+            obligationsUnavailable: obligationsUnavailable
         )
 
         let statusPresentation = statusPresentation(for: bundle.status)
@@ -327,7 +334,8 @@ struct BundleDetailSnapshot {
     private static func resolveNextState(
         bundle: ExpenseBundle,
         currentUserId: Int?,
-        suggestedPayAmount: Int?
+        suggestedPayAmount: Int?,
+        obligationsUnavailable: Bool
     ) -> (nextStep: BundleDetailNextStep?, statusFootnote: String?) {
         switch bundle.status {
         case .draft:
@@ -362,6 +370,12 @@ struct BundleDetailSnapshot {
 
         case .finalized:
             guard suggestedPayAmount != nil else {
+                // "Bundle is finalized. Keep tracking payments in chat." asserts
+                // that nothing is owed. That is only knowable when the obligation
+                // set was actually read: with the fetch failed, an absent Pay step
+                // is ignorance, not settlement, and the screen must not tell a
+                // payer their work is done. The error banner speaks instead.
+                guard !obligationsUnavailable else { return (nil, nil) }
                 return (nil, "bundle_finalized".localized)
             }
             return (

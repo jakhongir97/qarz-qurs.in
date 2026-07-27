@@ -277,8 +277,16 @@ struct VerifyOTPView: View {
                     return
                 }
                 didLeaveMyIDEarly = false
+                // The bridge builds its own already-localized sentence for every
+                // MyID failure it can name (code missing, sheet could not open,
+                // screen not ready, launch rejected, ...). ErrorMessageResolver
+                // only understands URLError and APIError and deliberately refuses
+                // to trust a foreign error's errorDescription, so handing it a
+                // MyIDSDKBridgeError threw all seven sentences away and told the
+                // user to check a connection that is fine. Prefer the bridge's
+                // own copy and keep the resolver for genuinely foreign errors.
                 viewModel.setMyIDSDKError(
-                    ErrorMessageResolver.readableMessage(for: error),
+                    bridgeError?.message ?? ErrorMessageResolver.readableMessage(for: error),
                     code: bridgeError?.code,
                     reason: bridgeError?.reason ?? "unknown_bridge_error"
                 )

@@ -7,6 +7,16 @@ class BundlesViewModel: ObservableObject {
     @Published var bundleObligations: [ObligationSnapshot] = []
     @Published var isLoading: Bool = false
     @Published var errorMessage: String?
+    /// Why the bundle's obligations could not be loaded, kept apart from
+    /// `errorMessage`.
+    ///
+    /// The two failures are not interchangeable: a failed *bundle* fetch means
+    /// the screen has nothing to draw and `BundleDetailUnavailableState` owns the
+    /// diagnosis, while a failed *obligations* fetch leaves a perfectly good
+    /// bundle on screen whose money rows are simply unknown. Sharing one field
+    /// meant the obligations call cleared (and then overwrote) the bundle
+    /// diagnosis the unavailable state was about to show.
+    @Published var obligationsError: String?
 
     let groupId: Int
     private let apiClient: APIClient
@@ -112,16 +122,30 @@ class BundlesViewModel: ObservableObject {
         return ErrorMessageResolver.readableMessage(for: error)
     }
 
+    /// Loads the bundle's obligations, reporting failure through
+    /// `obligationsError` only.
+    ///
+    /// It deliberately does not touch `errorMessage`: this call always runs
+    /// *after* `fetchBundleDetails`, so clearing the shared field here wiped the
+    /// bundle-fetch diagnosis, and writing to it here put an obligations failure
+    /// in front of a screen whose bundle loaded fine. Leaving the obligation set
+    /// unknown is also not the same fact as an empty one — the caller must not
+    /// tell the payer there is nothing to pay — so callers thread
+    /// `obligationsError != nil` into `BundleDetailSnapshot.make`.
     func fetchBundleObligations(bundleId: Int) async {
         isLoading = true
-        errorMessage = nil
+        obligationsError = nil
         do {
             let response: APIResponse<[ObligationSnapshot]> = try await apiClient.request(.bundleObligations(groupId: groupId, bundleId: bundleId))
             self.bundleObligations = response.data
             isLoading = false
         } catch {
             isLoading = false
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
+            // Rows already loaded are kept rather than cleared: they are real
+            // server data, and dropping them would take away the payer's Pay step
+            // over a transient refresh failure. The banner states that the set may
+            // be out of date; that is a weaker claim than showing nothing.
+            obligationsError = ErrorMessageResolver.readableMessage(for: error)
         }
     }
 }
@@ -133,13 +157,15 @@ extension BundlesViewModel {
         selectedBundle: ExpenseBundle? = nil,
         bundleObligations: [ObligationSnapshot] = [],
         isLoading: Bool = false,
-        errorMessage: String? = nil
+        errorMessage: String? = nil,
+        obligationsError: String? = nil
     ) {
         self.bundles = bundles
         self.selectedBundle = selectedBundle
         self.bundleObligations = bundleObligations
         self.isLoading = isLoading
         self.errorMessage = errorMessage
+        self.obligationsError = obligationsError
     }
 }
 #endif

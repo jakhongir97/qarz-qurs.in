@@ -180,17 +180,55 @@ struct GroupDetailChatTimelineContent: View {
     let targetedPayRequestForDebt: (Debt) -> MoneyChatTargetedPayRequest
     let refreshOnSuccess: () async -> Void
     var loadErrorMessage: String? = nil
+    /// The typed failure behind `loadErrorMessage`. Without it the banner would offer
+    /// an unconditional Retry, which the contract's recovery grammar forbids for a 403
+    /// (the answer will not change) and defers for a 429 (the server named a window).
+    var loadErrorPayload: APIErrorPayload? = nil
     var onRetry: (() -> Void)? = nil
+    /// The signed-in user's own cash handovers in this group that nobody has confirmed
+    /// yet. A `CashPaymentRequest` carries only `scope_type`/`scope_id`, so this is a
+    /// scope-level statement and deliberately not a per-bubble one.
+    var pendingCashHandovers: [CashPaymentRequest] = []
+    /// Used only when a handover row omits its own `currency_code`; never a default
+    /// that could put a figure in the wrong currency.
+    var fallbackCurrencyCode: String? = nil
+
+    var body: some View {
+        VStack(spacing: AppSpacing.large) {
+            // A failure has to be visible even when the timeline already has content:
+            // on a debt ledger, silently keeping yesterday's bubbles on screen presents
+            // stale balances — and stale Pay buttons — as current. The banner sits above
+            // the thread as a staleness notice; the thread below it stays readable.
+            if let loadErrorMessage, !loadErrorMessage.isEmpty, !chatItems.isEmpty {
+                AppErrorBanner(
+                    message: loadErrorMessage,
+                    onRetry: onRetry,
+                    serverError: loadErrorPayload
+                )
+            }
+
+            if !pendingCashHandovers.isEmpty {
+                GroupDetailCashHandoverStatusCard(
+                    requests: pendingCashHandovers,
+                    fallbackCurrencyCode: fallbackCurrencyCode
+                )
+            }
+
+            timeline
+        }
+    }
 
     @ViewBuilder
-    var body: some View {
+    private var timeline: some View {
         if chatItems.isEmpty {
             if let loadErrorMessage {
                 // A failed load must not read as an empty group.
                 MoneyChatEmptyState(
                     title: "chats_load_failed".localized,
                     subtitle: loadErrorMessage,
-                    actionTitle: onRetry == nil ? nil : "retry".localized,
+                    actionTitle: onRetry == nil || loadErrorPayload?.recovery.allowsRetry == false
+                        ? nil
+                        : "retry".localized,
                     action: onRetry
                 )
             } else {
@@ -247,5 +285,91 @@ struct GroupDetailChatTimelineContent: View {
                 }
             }
         }
+    }
+}
+
+/// Every group payment is a CASH handover, and until this session there was no trace of
+/// one anywhere on the group screen: the payer requested it, the thread kept showing the
+/// debt as owed, and the money sat in limbo with nothing on screen to name it.
+///
+/// The statement is deliberately made at scope level, not per bubble. A
+/// `CashPaymentRequest` carries only `scope_type`/`scope_id` (there are no per-obligation
+/// ids on the row), so the client genuinely cannot say WHICH debt or expense a pending
+/// request reserves — claiming one would be a guess about money.
+struct GroupDetailCashHandoverStatusCard: View {
+    let requests: [CashPaymentRequest]
+    var fallbackCurrencyCode: String? = nil
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        VStack(alignment: .leading, spacing: AppSpacing.small) {
+            Label {
+                Text("pay_cash_confirmation_pending".localized)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+            } icon: {
+                Image(systemName: "clock.badge.exclamationmark")
+                    .font(.subheadline)
+                    .foregroundStyle(palette.textSecondary)
+            }
+
+            ForEach(requests) { request in
+                HStack(alignment: .firstTextBaseline, spacing: AppSpacing.small) {
+                    // The figure is the point of the row, so it leads — but only when
+                    // the row itself names both the amount and a currency. A handover
+                    // whose currency is unknown is stated without a number rather than
+                    // being printed in a currency nobody chose.
+                    if let amountText = amountText(for: request) {
+                        Text(amountText)
+                            .font(.subheadline.weight(.bold))
+                            .monospacedDigit()
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .layoutPriority(1)
+                    }
+
+                    Spacer(minLength: 0)
+
+                    // Only ever the server's own `requested_at`; a handover with no
+                    // timestamp shows none rather than a synthesized "now".
+                    if let dateLabel = DateParser.shortDateLabel(from: request.requestedAt ?? request.createdAt) {
+                        Text(dateLabel)
+                            .font(.caption)
+                            .foregroundStyle(palette.textSecondary)
+                            .lineLimit(1)
+                    }
+                }
+            }
+
+            Text("pay_cash_confirmation_desc".localized)
+                .font(.footnote)
+                .foregroundStyle(palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            // The 24 hours is this device's own retention rule, not a server deadline:
+            // `cash_payment_requests.expires_at` is never populated and there is no list
+            // route, so the app can only vouch for what it saw itself and drops the row
+            // after the assumed handover window rather than claiming "pending" forever.
+            Text("group_cash_handover_pending_hint".localized)
+                .font(.footnote)
+                .foregroundStyle(palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(AppSpacing.medium)
+        .appSurface(cornerRadius: AppRadius.small, shadow: .none)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func amountText(for request: CashPaymentRequest) -> String? {
+        guard let amount = request.amount else { return nil }
+        guard let code = MoneyCodec.normalizedCurrencyCode(request.currencyCode)
+            ?? MoneyCodec.normalizedCurrencyCode(fallbackCurrencyCode) else {
+            return nil
+        }
+        return MoneyCodec.currencyString(fromMinorUnits: amount, code: code)
     }
 }

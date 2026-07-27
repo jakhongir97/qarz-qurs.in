@@ -254,8 +254,8 @@
 "placeholder_loan" = "Sayohat uchun qarz";
 "mode" = "Rejim";
 "per_member_amount" = "Aʼzo boshiga summa";
-"lenders" = "Kreditorlar";
-"select_lenders" = "Kreditorlarni tanlang";
+"lenders" = "Kim qarzdor boʻladi";
+"select_lenders" = "Odamlarni tanlang";
 "lenders_selected_count" = "%d tanlandi";
 "custom_amounts" = "Maxsus summalar";
 "total_amount" = "Umumiy summa";
@@ -264,7 +264,7 @@
 "user_id_format" = "Foydalanuvchi #%d";
 "no_members_available_title" = "Aʼzolar mavjud emas";
 "add_members_first" = "Avval guruhga aʼzo qoʻshing.";
-"select_lenders_title" = "Kreditorlarni tanlash";
+"select_lenders_title" = "Odamlarni tanlash";
 "done" = "Tayyor";
 "pay_debt" = "Qarzni toʻlash";
 "amount_placeholder" = "Summa";
@@ -278,9 +278,9 @@
 "record_repayment" = "Toʻlovni qayd etish";
 "record_repayment_desc" = "Toʻlovni qayd eting. Jarayon ushbu mavzuda yangilanadi.";
 "no_open_obligations_debt" = "Hozirda ushbu qarz boʻyicha toʻlanmagan narsa yoʻq.";
-"title_amount_lender_required" = "Sarlavha, summa va kreditorlar talab qilinadi";
+"title_amount_lender_required" = "Sarlavha, summa va kamida bitta odam talab qilinadi";
 "group_debt_only_in_groups" = "Guruh qarzini faqat guruhlarda yaratish mumkin";
-"borrower_cannot_be_participant" = "Qarz oluvchi ishtirokchi boʻla olmaydi";
+"borrower_cannot_be_participant" = "Siz oʻz qarzingizda ishtirokchi boʻla olmaysiz";
 "amount_too_small_equal" = "Summa teng boʻlishish uchun juda kichik";
 "equal_split_divide_evenly" = "Teng boʻlishish uchun umumiy summa kreditorlar oʻrtasida teng taqsimlanishi kerak";
 "enter_custom_amounts" = "Maxsus ishtirokchi summalarini kiriting";
@@ -295,8 +295,8 @@
 "total" = "Barchasi";
 "open" = "Ochiq";
 "settled" = "Toʻlangan";
-"no_activity" = "Hozircha faoliyat yoʻq";
-"no_activity_desc" = "Qarz-Qursʼdan foydalanganingiz sari soʻnggi toʻlovlar va qarzlar shu yerda koʻrinadi.";
+"no_activity" = "Ochiq qarzlar yoʻq";
+"no_activity_desc" = "Bu roʻyxatda hali qaytarilmagan summalar koʻrsatiladi. Yopilgan qarzlar roʻyxatdan chiqib ketadi.";
 "activity_detail_you_owe" = "Siz %@ ga qarzdorsiz";
 "activity_detail_owes_you" = "%@ sizga qarzdor";
 "activity_detail_with" = "%@ bilan";
@@ -525,15 +525,15 @@
 "section_invites" = "Takliflar";
 "subtitle_invites" = "Chatga yangi doʻstlarni olib keling";
 "action_invite_friend" = "Doʻstni taklif qilish";
-"subtitle_invite_friend" = "Telefon raqami orqali taklif havolasini yarating";
+"subtitle_invite_friend" = "Telefon raqami boʻyicha ilovani oʻrnatish taklifini yuboring";
 "action_accept_token" = "Taklif kodini kiritish";
 "subtitle_accept_token" = "Doʻstingiz yuborgan kod bilan qoʻshiling";
 "label_phone_number" = "Telefon raqami";
 "placeholder_phone" = "Telefon";
-"section_invite_link" = "Taklif havolasi";
-"button_share_link" = "Havolani ulashish";
+"section_invite_link" = "Taklif xabari";
+"button_share_link" = "Taklifni ulashish";
 "title_invite_friend" = "Doʻstni taklif qilish";
-"button_get_link" = "Havolani olish";
+"button_get_link" = "Taklifni tayyorlash";
 "section_invite_token" = "Taklif kodi";
 "placeholder_token" = "Taklif kodi";
 "title_accept_invite" = "Taklifni qabul qilish";
@@ -1095,9 +1095,7 @@
 "activity_partial_load_failed" = "Faoliyatning bir qismi yangilanmadi. Roʻyxat toʻliq boʻlmasligi mumkin.";
 "activity_load_more" = "Yana yuklash";
 "activity_filter_gap_open" = "Ochiq yozuvlar hali yuklanmadi. Ular eskiroq yozuvlar orasida boʻlishi mumkin.";
-"activity_filter_gap_settled" = "Yopilgan yozuvlar hali yuklanmadi. Ular eskiroq yozuvlar orasida boʻlishi mumkin.";
 "activity_filter_empty_open" = "Hozircha ochiq yozuvlar yoʻq.";
-"activity_filter_empty_settled" = "Hozircha yopilgan yozuvlar yoʻq.";
 "activity_cash_from_named" = "%@dan naqd pul";
 "activity_cash_to_named" = "%@ga naqd pul";
 "cash_request_confirm_message_detail" = "%2$@dan naqd %1$@ olganingizni tasdiqlaysizmi? Toʻlov qayd etiladi va balanslar yangilanadi.";
@@ -1115,7 +1113,7 @@
 "debt_send_now_question" = "Hozir tasdiqlashga yuborilsinmi?";
 "debt_draft_kept_note" = "Qarz qoralama sifatida saqlanib qoldi — uni chatdan tasdiqlashga yuborishingiz mumkin.";
 "debt_must_accept_named" = "Qarz kuchga kirishi uchun %@ uni qabul qilishi kerak.";
-"debt_must_accept_generic" = "Qarz kuchga kirishi uchun tanlangan kreditorlar uni qabul qilishi kerak.";
+"debt_must_accept_generic" = "Qarz kuchga kirishi uchun tanlangan odamlar uni qabul qilishi kerak.";
 "expense_row_draft_hint" = "Qoralama — ishtirokchilarga yuborilmagan";
 "expense_not_found" = "Xarajat topilmadi";
 "split_allocated_of_total" = "Jami %2$@ dan %1$@ taqsimlandi";
@@ -1197,7 +1195,7 @@
 "chats_empty_desc" = "Kontakt bilan shaxsiy chat boshlang yoki umumiy xarajatlarni boʻlish uchun guruh yarating.";
 "title_you_are_owed" = "Sizga qarzdor";
 "chat_item_details_hint" = "Tafsilotlar va amallarni ochadi.";
-"form_reason_select_lenders" = "Davom etish uchun kamida bitta qarz beruvchini tanlang";
+"form_reason_select_lenders" = "Davom etish uchun kamida bitta odamni tanlang";
 "amount_range" = "%1$@ – %2$@";
 "names_plus_more" = "%1$@ +%2$d";
 "edit" = "Oʻzgartirish";
@@ -1563,3 +1561,23 @@
    (CreateDebtRequest.php:66-74), so unequal shares can only travel as CUSTOM.
    "Maxsus boʻlish" is this app's name for that split (split_custom). */
 "equal_split_recorded_as_custom" = "Ulushlar bir birlikka farq qiladi, shuning uchun bu «Maxsus boʻlish» sifatida qayd etiladi.";
+
+/* --- 2026-07-27 HIGH-tier UI/UX remediation wave --- */
+"group_cash_handover_pending_hint" = "Qabul qiluvchidan buni ilovada tasdiqlashini soʻrang. Bu eslatma faqat shu qurilmada va faqat 24 soat saqlanadi.";
+"member_picker_legal_name" = "Pasport ismi: %@";
+"debt_dir_repay_exact_stage_note" = "Bu summa yigʻilgach, oʻsha miqdor teskari yoʻnalishda qaytariladi.";
+"debt_progress_returned" = "Qaytarildi";
+"debt_progress_return_stage_note" = "Birinchi qism toʻliq yigʻildi. Bu raqamlar qaytarilayotgan summani koʻrsatadi.";
+"expense_moved_to_bundle_notice" = "Bu xarajat boʻyicha toʻlovlar uning toʻplamida yigʻiladi.";
+"expense_reject_confirm_title" = "Bu xarajat rad etilsinmi?";
+"expense_reject_confirm_message" = "Rad etishni bekor qilib boʻlmaydi. Xarajat rad etilgan holatda yozuvda qoladi.";
+"pair_amount_pending_acceptance" = "Summa qabul qilingandan keyin belgilanadi";
+"label_note" = "Izoh";
+"obligation_acceptance_statement" = "Ushbu majburiyat bilan — summasi, muddati, tomonlari va tafsilotlari bilan — tanishib chiqqanimni tasdiqlayman va uni shu shartlar asosida qaytarish masʼuliyatini oʻz zimmamga olaman.";
+"obligation_legal_note_evidence" = "Bu majburiyat huquqiy dalil rejimi yoqilgan holda qayd etilgan. Agar u toʻlanmay qolsa, Qarz-Qurs kreditorga soʻrov boʻyicha dalillar toʻplamini berishi mumkin. Qarz-Qurs sudga daʼvolarni avtomatik ravishda yubormaydi.";
+"obligation_legal_note_standard" = "Bu ilova ichidagi oddiy qabul qilish yozuvi. U huquqiy dalillar toʻplami uchun belgilanmagan.";
+"invite_link_not_redeemable_yet" = "Taklif kodlarini ilovada hozircha ishlatib boʻlmaydi. Taklif faqat Qarz-Qursni hali oʻrnatmagan odamga foyda beradi: undan ilovani oʻrnatib, kontaktlarini sinxronlashini soʻrang — shunda bir-biringizning doʻstlar roʻyxatingizda paydo boʻlasiz.";
+"invite_share_message" = "Men qarzlarni Qarz-Qursda yuritaman. Ilovani oʻrnating, telefon raqamingiz bilan roʻyxatdan oʻting va kontaktlarni sinxronlang — mening raqamim %@, shunda bir-birimizni doʻstlar roʻyxatida topamiz.";
+"invite_share_message_no_phone" = "Men qarzlarni Qarz-Qursda yuritaman. Ilovani oʻrnating, telefon raqamingiz bilan roʻyxatdan oʻting va kontaktlarni sinxronlang — shunda bir-birimizni doʻstlar roʻyxatida topamiz.";
+"contacts_sync_partial_count" = "Telefon kitobingiz bitta sinxronlashda tekshirib boʻladigan hajmdan katta, shuning uchun bir qism raqamlar tekshirilmadi: %d.";
+"balance_list_truncated_note" = "Dastlabki %d ta yozuv koʻrsatilmoqda. Undan ortigʻi roʻyxatga tushmagan, shuning uchun qidiruv faqat shu yozuvlarni qamrab oladi.";

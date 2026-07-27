@@ -1,7 +1,26 @@
 import Foundation
 
 enum ContactPhoneNormalization {
-    static let maximumSyncPhoneCount = 500
+    /// A payload ceiling, not an API contract. `SyncContactsController` validates
+    /// only `phones => array` and `phones.* => string|max:20`; there is no server
+    /// limit and no pagination. The ceiling that used to sit here (500) was a
+    /// client invention that silently cut a normal Uzbek phonebook in half, and it
+    /// cannot be worked around by chunking: `SyncContactsAction` deletes every
+    /// `ContactLink` whose match is absent from the posted batch, so a second
+    /// request would erase the first request's friends. The whole book therefore
+    /// goes in one request, and this number exists purely so a pathological
+    /// address book cannot build an unbounded body (5000 numbers ≈ 80 KB of JSON).
+    /// Anything dropped by it is reported to the user — see `ContactsSyncStatus.partial`.
+    static let maximumSyncPhoneCount = 5000
+
+    /// The numbers to post, plus how many unique numbers the ceiling above left
+    /// out. The count matters because a truncated sync is otherwise
+    /// indistinguishable from a complete one: the confirmation is computed from
+    /// the returned list size, so a cut book still reported "up to date".
+    struct SyncPhoneBook: Equatable {
+        let phones: [String]
+        let droppedCount: Int
+    }
 
     static func normalize(_ rawPhone: String) -> String? {
         guard !rawPhone.isEmpty else { return nil }
@@ -79,18 +98,28 @@ enum ContactPhoneNormalization {
     }
 
     static func uniqueNormalizedPhones<S: Sequence>(from rawPhones: S) -> [String] where S.Element == String {
+        syncPhoneBook(from: rawPhones).phones
+    }
+
+    static func syncPhoneBook<S: Sequence>(from rawPhones: S) -> SyncPhoneBook where S.Element == String {
         var normalizedPhones: [String] = []
+        var droppedCount = 0
         var seen = Set<String>()
 
         for rawPhone in rawPhones {
             guard let normalized = normalize(rawPhone) else { continue }
-            if seen.insert(normalized).inserted {
+            guard seen.insert(normalized).inserted else { continue }
+
+            // Past the ceiling we keep walking rather than breaking, because the
+            // user is owed the size of what was left out; only the dedupe set
+            // grows, so the extra work is a hash insert per number.
+            if normalizedPhones.count < maximumSyncPhoneCount {
                 normalizedPhones.append(normalized)
-                // ponytail: The API accepts one 500-number snapshot; raise both limits together if needed.
-                if normalizedPhones.count == maximumSyncPhoneCount { break }
+            } else {
+                droppedCount += 1
             }
         }
 
-        return normalizedPhones
+        return SyncPhoneBook(phones: normalizedPhones, droppedCount: droppedCount)
     }
 }

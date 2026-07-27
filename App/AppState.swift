@@ -102,9 +102,14 @@ class AppState: ObservableObject {
     /// tab bar can badge Activity and Home can surface an inbox row — otherwise the
     /// receiver never learns money is waiting on them unless they open Activity.
     @Published private(set) var pendingCashPaymentRequestCount: Int = 0
-    /// Cash requests handed to this device by a `POST /pay` response. Session-scoped by
-    /// nature: with no read endpoint there is nothing to rehydrate them from on launch.
-    private var adoptedCashPaymentRequests: [CashPaymentRequest] = []
+    /// Cash requests handed to this device by a `POST /pay` response. There is no read
+    /// endpoint, so this device's own copy is the only record a handover ever had — losing
+    /// it on relaunch left the payer unable to see or cancel money they had already handed
+    /// over. It is persisted per user id, and every restored row is pruned against the 24h
+    /// handover window so a stale blob can never claim "still pending" forever.
+    private var adoptedCashPaymentRequests: [CashPaymentRequest] = [] {
+        didSet { persistAdoptedCashPaymentRequests() }
+    }
     /// Count of conversations with unsettled balances, reported by the Chats feature
     /// (see ChatsListSupport.unsettledChatCount) so the Chats tab can carry a badge.
     @Published private(set) var unsettledChatCount: Int = 0
@@ -117,6 +122,7 @@ class AppState: ObservableObject {
 
     private static let onboardingCompleteKey = "onboarding_completed"
     private static let onboardingStepKey = "auth_onboarding_step"
+    private static let adoptedCashPaymentRequestsKeyPrefix = "adopted_cash_payment_requests_v1_"
     private let contactsSyncSkippedKey = "contacts_sync_skipped"
     private let contactsSyncRemindAtKey = "contacts_sync_remind_at"
     private let meRefreshThrottleSeconds: TimeInterval = 6
@@ -160,6 +166,10 @@ class AppState: ObservableObject {
                 }
             }
             .store(in: &cancellables)
+
+        if let userId = initialSessionState.currentUser?.id {
+            restoreAdoptedCashPaymentRequests(for: userId)
+        }
 
         if initialSessionState.isLoggedIn {
             fetchMe(force: true)
@@ -426,20 +436,104 @@ class AppState: ObservableObject {
     /// Receiver-only: the payer's own outgoing requests are not an action item for them.
     private var locallyKnownPendingCashPaymentRequests: [CashPaymentRequest] {
         guard let userId = currentUser?.id else { return [] }
-        return adoptedCashPaymentRequests.filter {
-            $0.receiverId == userId && $0.status == .pending
+        return livePendingCashPaymentRequests.filter { $0.receiverId == userId }
+    }
+
+    /// Pruned on every read, not only on adopt and restore. A long-lived session that
+    /// is never relaunched would otherwise keep asserting "awaiting confirmation" past
+    /// the window — the exact latch the pruning exists to prevent.
+    private var livePendingCashPaymentRequests: [CashPaymentRequest] {
+        Self.prunedCashPaymentRequests(adoptedCashPaymentRequests, now: Date())
+    }
+
+    /// Handovers *this* user asked for and that nobody has confirmed yet. The count above
+    /// deliberately excludes them (they are not the payer's action item), but the payer
+    /// still has to be able to see that money is sitting in limbo, so the screens that
+    /// show the obligation read this instead of re-offering a payment the server refuses.
+    var pendingOutgoingCashPaymentRequests: [CashPaymentRequest] {
+        guard let userId = currentUser?.id else { return [] }
+        return livePendingCashPaymentRequests.filter { $0.payerId == userId }
+    }
+
+    /// The payer's unconfirmed handovers inside one scope. A `CashPaymentRequest` carries
+    /// only `scope_type`/`scope_id` — there are no per-obligation ids on the row — so this
+    /// is the finest grain a screen can honestly filter to.
+    func pendingOutgoingCashPaymentRequests(in scope: ScopeContext) -> [CashPaymentRequest] {
+        let (scopeType, scopeId): (PayScopeType, Int) = {
+            switch scope {
+            case .group(let id): return (.group, id)
+            case .pair(let id): return (.pair, id)
+            }
+        }()
+        return pendingOutgoingCashPaymentRequests.filter {
+            $0.scopeType == scopeType && $0.scopeId == scopeId
         }
     }
 
     func adoptCashPaymentRequests(_ requests: [CashPaymentRequest]) {
         guard !requests.isEmpty else { return }
+        var merged = adoptedCashPaymentRequests
         for request in requests {
-            if let index = adoptedCashPaymentRequests.firstIndex(where: { $0.id == request.id }) {
-                adoptedCashPaymentRequests[index] = request
+            if let index = merged.firstIndex(where: { $0.id == request.id }) {
+                merged[index] = request
             } else {
-                adoptedCashPaymentRequests.append(request)
+                merged.append(request)
             }
         }
+        adoptedCashPaymentRequests = Self.prunedCashPaymentRequests(merged, now: Date())
+        refreshPendingCashPaymentRequestCount()
+    }
+
+    /// Drops anything a persisted blob must never keep asserting: rows that already reached
+    /// a terminal status, and pending rows past the handover window. With no read route the
+    /// client can never learn a request was confirmed or cancelled elsewhere, so an
+    /// unexpiring cache would turn one-off limbo into a permanent false "pending" claim.
+    nonisolated static func prunedCashPaymentRequests(
+        _ requests: [CashPaymentRequest],
+        now: Date,
+        window: TimeInterval = 24 * 60 * 60
+    ) -> [CashPaymentRequest] {
+        requests.filter { request in
+            guard request.status == .pending else { return false }
+            if let expiresAt = DateParser.parse(request.expiresAt) {
+                return now < expiresAt
+            }
+            guard let requestedAt = DateParser.parse(request.requestedAt ?? request.createdAt) else {
+                // Undated rows cannot be aged out, so they are kept for this session only
+                // and never written to disk (see `persistAdoptedCashPaymentRequests`).
+                return true
+            }
+            return now.timeIntervalSince(requestedAt) < window
+        }
+    }
+
+    private func cashPaymentRequestsKey(for userId: Int) -> String {
+        "\(Self.adoptedCashPaymentRequestsKeyPrefix)\(userId)"
+    }
+
+    private func persistAdoptedCashPaymentRequests() {
+        guard let userId = currentUser?.id else { return }
+        let key = cashPaymentRequestsKey(for: userId)
+        // Only rows carrying a timestamp are written: a row that cannot be aged out must
+        // not outlive the session that saw it.
+        let storable = adoptedCashPaymentRequests.filter {
+            DateParser.parse($0.expiresAt) != nil
+                || DateParser.parse($0.requestedAt ?? $0.createdAt) != nil
+        }
+        guard !storable.isEmpty else {
+            defaults.removeObject(forKey: key)
+            return
+        }
+        guard let data = try? JSONEncoder().encode(storable) else { return }
+        defaults.set(data, forKey: key)
+    }
+
+    private func restoreAdoptedCashPaymentRequests(for userId: Int) {
+        guard let data = defaults.data(forKey: cashPaymentRequestsKey(for: userId)),
+              let decoded = try? JSONDecoder().decode([CashPaymentRequest].self, from: data) else {
+            return
+        }
+        adoptedCashPaymentRequests = Self.prunedCashPaymentRequests(decoded, now: Date())
         refreshPendingCashPaymentRequestCount()
     }
 
@@ -491,14 +585,22 @@ class AppState: ObservableObject {
     }
 
     private func applySessionState(_ newState: AppSessionState) {
+        let previousUserId = currentUser?.id
         sessionState = newState
         isLoggedIn = newState.isLoggedIn
         isOnboardingComplete = newState.isOnboardingComplete
         currentUser = newState.currentUser
+        if let userId = newState.currentUser?.id, userId != previousUserId {
+            restoreAdoptedCashPaymentRequests(for: userId)
+        }
     }
 
     private func clearLocalSessionState() {
         sessionRevision &+= 1
+        // Before the user id goes away, so the blob is not orphaned under it.
+        if let userId = currentUser?.id {
+            defaults.removeObject(forKey: cashPaymentRequestsKey(for: userId))
+        }
         tokenStore.clearToken()
         resetSessionScopedCaches()
         applySessionState(.signedOut)

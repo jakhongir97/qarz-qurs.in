@@ -9,6 +9,13 @@ enum BalanceType: String, Codable, Hashable, CaseIterable {
 struct APIEndpoints {
     private static let productionBaseURL = "https://qarz-qurs.uz/api"
 
+    /// The hard ceiling `/me/balances` enforces on its own `limit`
+    /// (`min((int) ($filters['limit'] ?? 100), 200)`). Screens need this value
+    /// because it is also the point at which the list silently stops: a response
+    /// holding exactly this many rows may or may not be the whole ledger, and the
+    /// endpoint offers nothing that says which.
+    static let meBalancesMaxLimit = 200
+
     static var allowsInsecureNetworking: Bool {
 #if DEBUG
         true
@@ -122,12 +129,18 @@ struct APIEndpoints {
         case enums
         case logout
         case me
+        /// `/me/balances` is a single-shot list, not a paginated one. Its controller
+        /// reads only `limit` (`max(1, min((int) ($filters['limit'] ?? 100), 200))`)
+        /// and ignores `page`/`per_page` entirely, so the client used to send two
+        /// query parameters that did nothing and quietly received the server's
+        /// default of 100 rows. `limit` is therefore the only knob, and omitting it
+        /// is never what a caller means — see `queryItems`, which substitutes the
+        /// contract maximum rather than letting rows disappear.
         case meBalances(
             type: BalanceType,
             sourceType: ObligationSourceType? = nil,
             sourceId: Int? = nil,
-            page: Int? = nil,
-            perPage: Int? = nil
+            limit: Int? = nil
         )
         // `meCashPaymentRequests` (GET /me/cash-payment-requests) used to sit here and
         // is deliberately gone: dev @93c693a's `routes/api.php` declares only the three
@@ -225,7 +238,17 @@ struct APIEndpoints {
         case confirmCashPaymentRequest(id: Int)
         case cancelCashPaymentRequest(id: Int)
         case disputeCashPaymentRequest(id: Int)
-        
+
+        /// Transitional source-compatibility shim for the call sites that still hand
+        /// `/me/balances` a page cursor (`Features/Activity/ActivityViewModel.swift`).
+        /// The route has no pages, so `page`/`perPage` are dropped here rather than
+        /// put back on the wire: requesting "page 2" returned the identical first page
+        /// and only looked harmless because the caller's de-duplicating append found
+        /// nothing new. Delete this once those callers ask for `limit` directly.
+        static func meBalances(type: BalanceType, page: Int, perPage: Int) -> Path {
+            .meBalances(type: type, limit: APIEndpoints.meBalancesMaxLimit)
+        }
+
         var string: String {
             switch self {
             case .requestOTP: return "/auth/request-otp"
@@ -325,7 +348,7 @@ struct APIEndpoints {
             case .legalRequired(let context):
                 let normalized = context.trimmingCharacters(in: .whitespacesAndNewlines)
                 return [URLQueryItem(name: "context", value: normalized.isEmpty ? "auth" : normalized)]
-            case .meBalances(let type, let sourceType, let sourceId, let page, let perPage):
+            case .meBalances(let type, let sourceType, let sourceId, let limit):
                 var items = [URLQueryItem(name: "type", value: type.rawValue)]
                 if let sourceType {
                     items.append(URLQueryItem(name: "source_type", value: "\(sourceType.rawValue)"))
@@ -333,12 +356,12 @@ struct APIEndpoints {
                 if let sourceId {
                     items.append(URLQueryItem(name: "source_id", value: "\(sourceId)"))
                 }
-                if let page, page > 0 {
-                    items.append(URLQueryItem(name: "page", value: "\(page)"))
-                }
-                if let perPage, perPage > 0 {
-                    items.append(URLQueryItem(name: "per_page", value: "\(perPage)"))
-                }
+                // A caller that omits `limit` gets the server's default of 100 and no
+                // way to learn rows were dropped (the response's `items_count` is the
+                // size of that capped page, not a total). Since the route has no second
+                // page, the only honest client default is the contract maximum.
+                let resolvedLimit = min(max(limit ?? APIEndpoints.meBalancesMaxLimit, 1), APIEndpoints.meBalancesMaxLimit)
+                items.append(URLQueryItem(name: "limit", value: "\(resolvedLimit)"))
                 return items
             case .users(let search, let page, let perPage):
                 // `search` goes on the wire verbatim apart from the trim the

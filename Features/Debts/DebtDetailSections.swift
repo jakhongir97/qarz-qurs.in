@@ -128,7 +128,10 @@ private struct DebtAcceptanceDocumentCard: View {
         VStack(alignment: .leading, spacing: AppSpacing.large) {
             AppSectionHeader(title: "obligation_terms".localized)
 
-            if let acceptanceText = document.acceptanceText {
+            // The document's prose arrives from the server in English only, so this
+            // card reads the localized equivalents instead — see the display*
+            // properties on ObligationAcceptanceDocument.
+            if let acceptanceText = document.displayAcceptanceText {
                 Text(acceptanceText)
                     .font(.body)
                     .foregroundStyle(AppColors.textSecondary)
@@ -146,7 +149,7 @@ private struct DebtAcceptanceDocumentCard: View {
                 }
             }
 
-            if let legalNote = document.legalNote {
+            if let legalNote = document.displayLegalNote {
                 Text(legalNote)
                     .font(.footnote)
                     .foregroundStyle(AppColors.textSecondary)
@@ -158,7 +161,7 @@ private struct DebtAcceptanceDocumentCard: View {
                     if isLoading {
                         ProgressView()
                     }
-                    Text(document.checkboxLabel ?? "button_accept_terms".localized)
+                    Text(document.displayCheckboxLabel)
                         .font(.headline.weight(.semibold))
                 }
             }
@@ -236,22 +239,26 @@ private struct DebtDetailSummaryCard: View {
                 Divider().overlay(AppColors.onPrimary.opacity(0.24))
                 ProgressView(value: progress.progress).tint(AppColors.onPrimary)
 
+                // The titles come off the snapshot, not off a literal: once the
+                // figures switch to the REPAY_EXACT return leg, "Paid 0" beside the
+                // full amount reads as a payment that vanished, so the leg says so.
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: AppSpacing.large) {
-                        DebtHeroStat(title: "label_paid".localized, value: progress.paidText)
-                        DebtHeroStat(
-                            title: "remaining".localized.trimmingCharacters(in: CharacterSet(charactersIn: ":")),
-                            value: progress.remainingText
-                        )
+                        DebtHeroStat(title: progress.paidLabel, value: progress.paidText)
+                        DebtHeroStat(title: progress.remainingLabel, value: progress.remainingText)
                     }
 
                     VStack(alignment: .leading, spacing: AppSpacing.medium) {
-                        DebtHeroStat(title: "label_paid".localized, value: progress.paidText)
-                        DebtHeroStat(
-                            title: "remaining".localized.trimmingCharacters(in: CharacterSet(charactersIn: ":")),
-                            value: progress.remainingText
-                        )
+                        DebtHeroStat(title: progress.paidLabel, value: progress.paidText)
+                        DebtHeroStat(title: progress.remainingLabel, value: progress.remainingText)
                     }
+                }
+
+                if let stageNote = progress.stageNote {
+                    Text(stageNote)
+                        .font(.footnote)
+                        .foregroundStyle(AppColors.onPrimary.opacity(0.82))
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }

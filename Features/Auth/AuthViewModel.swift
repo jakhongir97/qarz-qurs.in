@@ -218,7 +218,13 @@ class AuthViewModel: ObservableObject {
 
     func setMyIDSDKError(_ message: String, code: Int? = nil, reason: String = "unknown") {
         let diagnosticProperties = myIDSDKDiagnosticProperties(reason: reason, code: code)
-        if code == 2 || message.lowercased().contains("pasport") {
+        // Route the details mismatch off the SDK's machine code only. The old
+        // `message.contains("pasport")` arm matched prose that is already
+        // localized before it reaches here, so it could only ever fire for one
+        // of the three shipped languages — and never at all while the message
+        // was being replaced by the resolver's generic line. `code` is carried
+        // through from the SDK exception, so it is the reliable branch.
+        if code == 2 {
             clearCurrentMyIDSession()
             errorMessage = "auth_myid_details_mismatch".localized
             go(to: 3)

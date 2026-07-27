@@ -30,7 +30,11 @@ struct BundleDetailView: View {
         return BundleDetailSnapshot.make(
             bundle: bundle,
             obligations: viewModel.bundleObligations,
-            currentUserId: appState.currentUser?.id
+            currentUserId: appState.currentUser?.id,
+            // A failed obligations fetch is not an empty obligation set: the
+            // snapshot must not conclude "nothing left to pay" from rows it never
+            // managed to read.
+            obligationsUnavailable: viewModel.obligationsError != nil
         )
     }
 
@@ -81,6 +85,10 @@ struct BundleDetailView: View {
                         snapshot: snapshot,
                         obligations: viewModel.bundleObligations,
                         isLoading: viewModel.isLoading,
+                        obligationsErrorMessage: viewModel.obligationsError,
+                        onRetryObligations: {
+                            Task { await viewModel.fetchBundleObligations(bundleId: bundleId) }
+                        },
                         memberNames: memberNames,
                         currentUserId: appState.currentUser?.id,
                         onNextStep: handleNextStep

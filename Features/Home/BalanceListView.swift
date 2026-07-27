@@ -133,6 +133,13 @@ struct BalanceListView: View {
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, AppSpacing.large)
                             .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+
+                            // "No matches" is only true of the rows the client HAS. On a
+                            // truncated page it would be a false statement about the
+                            // reader's own ledger, so the cap is stated alongside it.
+                            if viewModel.isTruncatedAtRequestLimit {
+                                BalanceListTruncationNote(limit: viewModel.requestedItemLimit)
+                            }
                         } else {
                             LazyVStack(spacing: 0) {
                                 ForEach(Array(displayedItems.enumerated()), id: \.element.id) { index, item in
@@ -173,6 +180,12 @@ struct BalanceListView: View {
                             }
                             .padding(.horizontal, AppSpacing.large)
                             .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+
+                            // Otherwise the rows just stop, and the reader has no way to
+                            // tell a complete ledger from a capped one.
+                            if viewModel.isTruncatedAtRequestLimit {
+                                BalanceListTruncationNote(limit: viewModel.requestedItemLimit)
+                            }
                         }
                     }
                 }

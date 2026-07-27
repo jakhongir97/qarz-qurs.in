@@ -9,6 +9,11 @@ struct ActivityView: View {
     @State private var settledCashConfirmation: ActivitySettledCashConfirmation?
     @EnvironmentObject private var appState: AppState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    /// The deployment target is iOS 16, whose `onChange(of:perform:)` hands over
+    /// only the new value, so the previous phase is tracked here to keep the
+    /// "came back from somewhere else" guard explicit rather than implied.
+    @State private var lastScenePhase: ScenePhase = .active
     private let shouldAutoFetch: Bool
     private let debugCurrentUserId: Int?
 
@@ -184,6 +189,13 @@ struct ActivityView: View {
         .onReceive(NotificationCenter.default.publisher(for: .cashPaymentRequestsCreated)) { notification in
             adoptCreatedCashPaymentRequests(notification)
         }
+        // Anything a counterparty does reaches this device as a push, and both
+        // push handlers post `.realtimeScopeUpdated` whether or not Reverb is
+        // connected. Without this the ledger behind a notification never moved.
+        .onReceive(NotificationCenter.default.publisher(for: .realtimeScopeUpdated)) { _ in
+            Task { await reconcileLedgerInPlace() }
+        }
+        .onChange(of: scenePhase, perform: handleScenePhaseChange)
         .sheet(item: $exportItem) { item in
             ActivityShareSheet(items: [item.fileURL])
         }
@@ -216,8 +228,38 @@ struct ActivityView: View {
         // account that HAS loaded and simply has no activity, so every re-entry to
         // this tab re-fetched and replayed the skeleton. Ask whether we have
         // resolved the ledger, not whether it happens to be empty.
-        guard !viewModel.hasCompletedInitialLoad else { return }
-        await viewModel.fetchObligations(forceRefresh: false)
+        guard viewModel.hasCompletedInitialLoad else {
+            await viewModel.fetchObligations(forceRefresh: false)
+            return
+        }
+        // An already-resolved ledger is not a fresh one. The user can pay one of
+        // these very debts from Chats or from a debt screen, and nothing tells
+        // this tab: the pay path broadcasts only `.cashPaymentRequestsCreated`
+        // (and only when the response carried cash requests), and the backend
+        // never pushes a user their own action, so no notification arrives for
+        // the payer. Re-entering the tab therefore has to re-read what is loaded
+        // — in place, so nothing collapses to a skeleton and nothing jumps.
+        await reconcileLedgerInPlace()
+    }
+
+    /// The one non-destructive refresh used by every "this may have gone stale"
+    /// trigger. Deliberately does nothing before the first successful load: a
+    /// reconcile has no pages to re-read then, and the initial fetch owns that.
+    private func reconcileLedgerInPlace() async {
+        guard shouldAutoFetch, viewModel.hasCompletedInitialLoad else { return }
+        await viewModel.reconcileAfterQuickPay()
+        await refreshPendingCashPaymentRequests()
+    }
+
+    private func handleScenePhaseChange(_ phase: ScenePhase) {
+        let previousPhase = lastScenePhase
+        lastScenePhase = phase
+        // Only a genuine return to the foreground is worth a re-read. A phase
+        // that was already `.active` cannot have "come back", so the transient
+        // flips SwiftUI reports around alerts and Control Centre do not each
+        // cost the reader a round of page fetches.
+        guard phase == .active, previousPhase != .active else { return }
+        Task { await reconcileLedgerInPlace() }
     }
 
     private func refreshActivities() async {

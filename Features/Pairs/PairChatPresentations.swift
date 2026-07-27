@@ -767,7 +767,7 @@ struct PairConsolidationTermsView: View {
             }
 
             if let document = proposal.acceptanceDocument {
-                if let acceptanceText = document.acceptanceText {
+                if let acceptanceText = document.displayAcceptanceText {
                     Text(acceptanceText)
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(.primary)
@@ -775,13 +775,14 @@ struct PairConsolidationTermsView: View {
                 // A "checkmark.square" glyph on a static line reads as a
                 // control the user must tick; here the sentence is only being
                 // quoted, so it stays plain text.
-                if showsAcceptanceCheckbox, let checkboxLabel = document.checkboxLabel {
+                if showsAcceptanceCheckbox {
+                    let checkboxLabel = document.displayCheckboxLabel
                     Text(checkboxLabel)
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if let legalNote = document.legalNote {
+                if let legalNote = document.displayLegalNote {
                     Text(legalNote)
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)

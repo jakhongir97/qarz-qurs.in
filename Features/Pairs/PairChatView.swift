@@ -641,12 +641,59 @@ struct PairChatView: View {
 
     private var openItemCount: Int {
         if !viewModel.historyItems.isEmpty {
-            return viewModel.historyItems.count
+            return viewModel.historyItems.filter(Self.isOpenHistoryItem).count
         }
 
         return MoneyChatContextMetricsSupport.openItemCount(
             openExpenses: MoneyChatContextMetricsSupport.openExpenseCount(viewModel.expenses),
             openDebts: MoneyChatContextMetricsSupport.openDebtCount(viewModel.debts)
         )
+    }
+
+    /// Whether a timeline row is still an OPEN obligation.
+    ///
+    /// `/pairs/{id}/history` concatenates every expense, debt, borrow request,
+    /// consolidation and cash request in the pair with no open/closed filter
+    /// anywhere (GetPairHistoryAction.php:94-103), so counting the rows counted
+    /// rejected asks, cancelled debts, settled expenses and confirmed handovers
+    /// as open items — and grew the hero's figure by a page on every scroll back
+    /// (50 → 100 → 150) while the balance beside it read "settled".
+    ///
+    /// The expense and debt vocabulary is deliberately IDENTICAL to the legacy
+    /// branch above: `MoneyChatContextMetricsSupport.openExpenseCount` counts
+    /// draft|finalized and `openDebtCount` counts draft|active, so
+    /// PARTIALLY_ACCEPTED (5) and APPROVAL_PENDING (6) are not counted here
+    /// either. They are arguably open obligations, but the two branches have to
+    /// agree — otherwise the same pair reports a different number the moment the
+    /// history endpoint fails and the client falls back to the entity lists.
+    /// Widening that definition means widening it in
+    /// Features/Chats/MoneyChatContextSupport.swift and here in one change.
+    private static func isOpenHistoryItem(_ item: PairHistoryItem) -> Bool {
+        switch item.normalizedType {
+        case "expense":
+            guard let status = item.status.flatMap(ExpenseStatus.init(rawValue:)) else { return false }
+            return status == .draft || status == .finalized
+        case "debt":
+            guard let status = item.status.flatMap(DebtStatus.init(rawValue:)) else { return false }
+            return status == .draft || status == .active
+        case "borrow_request":
+            // The same split `PairBorrowRequestCard.availableActions` uses:
+            // 2/6/7/8/9 are terminal and 1/3/4/5 are the states that still offer
+            // the lender or borrower something to do. Listed positively rather
+            // than as "not terminal" so a status this build has never seen is not
+            // silently counted as an unpaid obligation.
+            guard let status = item.borrowRequest?.status ?? item.status else { return false }
+            return [1, 3, 4, 5].contains(status)
+        case "cash_payment_request":
+            // Pending is the only state where money is still expected to move;
+            // confirmed/cancelled/disputed/expired are all done with.
+            return item.cashPaymentRequest?.status == .pending
+        default:
+            // A consolidation row is the record of a merge that already
+            // happened — the obligation it produced is counted as its own debt
+            // row — and a type this build does not know is not evidence of
+            // anything the user owes.
+            return false
+        }
     }
 }

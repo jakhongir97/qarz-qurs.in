@@ -254,8 +254,8 @@
 "placeholder_loan" = "Loan for trip";
 "mode" = "Mode";
 "per_member_amount" = "Per member amount";
-"lenders" = "Lenders";
-"select_lenders" = "Select lenders";
+"lenders" = "Who will owe";
+"select_lenders" = "Select people";
 "lenders_selected_count" = "%d selected";
 "custom_amounts" = "Custom Amounts";
 "total_amount" = "Total amount";
@@ -264,7 +264,7 @@
 "user_id_format" = "User #%d";
 "no_members_available_title" = "No members available";
 "add_members_first" = "Add members to the group first.";
-"select_lenders_title" = "Select Lenders";
+"select_lenders_title" = "Select People";
 "done" = "Done";
 "pay_debt" = "Pay Debt";
 "amount_placeholder" = "Amount";
@@ -278,9 +278,9 @@
 "record_repayment" = "Record Repayment";
 "record_repayment_desc" = "Record repayments as they happen. Progress updates in this thread.";
 "no_open_obligations_debt" = "Nothing unpaid for you on this debt right now.";
-"title_amount_lender_required" = "Title, Amount, and at least one lender are required";
+"title_amount_lender_required" = "Title, Amount, and at least one person are required";
 "group_debt_only_in_groups" = "Group debt creation is only available in groups";
-"borrower_cannot_be_participant" = "Borrower cannot be a participant";
+"borrower_cannot_be_participant" = "You can't be a participant in your own debt";
 "amount_too_small_equal" = "Amount is too small for equal split";
 "equal_split_divide_evenly" = "For equal split, total amount must divide evenly across lenders";
 "enter_custom_amounts" = "Enter custom participant amounts";
@@ -295,8 +295,8 @@
 "total" = "All";
 "open" = "Open";
 "settled" = "Settled";
-"no_activity" = "No activity yet";
-"no_activity_desc" = "Recent payments and debts will appear here as you use Qarz-Qurs.";
+"no_activity" = "Nothing outstanding";
+"no_activity_desc" = "This lists what is still owed. Debts you settle leave the list.";
 "activity_detail_you_owe" = "You owe %@";
 "activity_detail_owes_you" = "%@ owes you";
 "activity_detail_with" = "With %@";
@@ -734,15 +734,15 @@
 "section_invites" = "Invites";
 "subtitle_invites" = "Bring new friends into chat";
 "action_invite_friend" = "Invite a Friend";
-"subtitle_invite_friend" = "Generate an invite link by phone number";
+"subtitle_invite_friend" = "Send an install invitation by phone number";
 "action_accept_token" = "Enter Invite Code";
 "subtitle_accept_token" = "Join with a code a friend shared";
 "label_phone_number" = "Phone Number";
 "placeholder_phone" = "Phone";
-"section_invite_link" = "Invite Link";
-"button_share_link" = "Share Link";
+"section_invite_link" = "Invite message";
+"button_share_link" = "Share Invitation";
 "title_invite_friend" = "Invite Friend";
-"button_get_link" = "Get Link";
+"button_get_link" = "Prepare Invitation";
 "section_invite_token" = "Invite code";
 "placeholder_token" = "Invite code";
 "title_accept_invite" = "Accept Invite";
@@ -1095,9 +1095,7 @@
 "activity_partial_load_failed" = "Couldn’t refresh part of your activity. The list may be incomplete.";
 "activity_load_more" = "Load more";
 "activity_filter_gap_open" = "No open items loaded yet. Older activity may contain some.";
-"activity_filter_gap_settled" = "No settled items loaded yet. Older activity may contain some.";
 "activity_filter_empty_open" = "No open items right now.";
-"activity_filter_empty_settled" = "No settled items yet.";
 "activity_cash_from_named" = "Cash from %@";
 "activity_cash_to_named" = "Cash to %@";
 "cash_request_confirm_message_detail" = "Confirm %1$@ received in cash from %2$@? This records the payment and updates the balances.";
@@ -1115,7 +1113,7 @@
 "debt_send_now_question" = "Send it for approval now?";
 "debt_draft_kept_note" = "The debt was kept as a draft — you can send it for approval from the chat.";
 "debt_must_accept_named" = "%@ must accept before this debt becomes active.";
-"debt_must_accept_generic" = "The lenders you select must accept before this debt becomes active.";
+"debt_must_accept_generic" = "The people you select must accept before this debt becomes active.";
 "expense_row_draft_hint" = "Draft — not sent to participants";
 "expense_not_found" = "Expense not found";
 "split_allocated_of_total" = "Allocated %1$@ of %2$@";
@@ -1197,7 +1195,7 @@
 "chats_empty_desc" = "Start a direct chat with a contact, or create a group to split shared costs.";
 "title_you_are_owed" = "You are owed";
 "chat_item_details_hint" = "Shows details and actions.";
-"form_reason_select_lenders" = "Select at least one lender to continue";
+"form_reason_select_lenders" = "Select at least one person to continue";
 "amount_range" = "%1$@ – %2$@";
 "names_plus_more" = "%1$@ +%2$d";
 "edit" = "Edit";
@@ -1561,3 +1559,23 @@
    single per_member_amount and prohibits participants.*.planned_amount
    (CreateDebtRequest.php:66-74), so unequal shares can only travel as CUSTOM. */
 "equal_split_recorded_as_custom" = "Shares differ by one unit, so this is recorded as a custom split.";
+
+/* --- 2026-07-27 HIGH-tier UI/UX remediation wave --- */
+"group_cash_handover_pending_hint" = "Ask them to confirm it in the app. This reminder is kept on this device only, for 24 hours.";
+"member_picker_legal_name" = "Passport name: %@";
+"debt_dir_repay_exact_stage_note" = "Once this is collected, the same amount comes back the other way.";
+"debt_progress_returned" = "Returned";
+"debt_progress_return_stage_note" = "The first leg is fully collected. These figures track the amount coming back.";
+"expense_moved_to_bundle_notice" = "Payments for this expense are collected on its bundle.";
+"expense_reject_confirm_title" = "Reject this expense?";
+"expense_reject_confirm_message" = "Rejecting cannot be undone. The expense stays on record as rejected.";
+"pair_amount_pending_acceptance" = "Amount is set once accepted";
+"label_note" = "Note";
+"obligation_acceptance_statement" = "I confirm that I have reviewed this obligation — the amount, the due date, the parties and the details — and I accept responsibility to repay it on these terms.";
+"obligation_legal_note_evidence" = "This obligation was recorded with legal evidence mode on. If it stays unpaid, Qarz-Qurs can give the creditor an evidence package on request. Qarz-Qurs does not file claims in court automatically.";
+"obligation_legal_note_standard" = "This is a normal in-app acceptance record. It is not marked for a legal evidence package.";
+"invite_link_not_redeemable_yet" = "Invite codes can’t be redeemed in the app yet. An invitation only helps someone who hasn’t installed Qarz-Qurs — ask them to install it and sync their contacts, and you’ll appear in each other’s friends list.";
+"invite_share_message" = "I’m using Qarz-Qurs to keep track of who owes whom. Install it, sign up with your phone number and sync your contacts — my number is %@, so we’ll find each other in the friends list.";
+"invite_share_message_no_phone" = "I’m using Qarz-Qurs to keep track of who owes whom. Install it, sign up with your phone number and sync your contacts — then we’ll find each other in the friends list.";
+"contacts_sync_partial_count" = "Your phonebook is larger than one sync can check, so some numbers were left out: %d.";
+"balance_list_truncated_note" = "Showing the first %d items. Anything beyond that isn't in this list, so search only covers what you see here.";

@@ -125,6 +125,57 @@ final class CashPaymentRecoveryDecodingTests: XCTestCase {
         )
     }
 
+    /// The local persistence in `AppState` encodes these rows and decodes them back on
+    /// the next launch. The synthesized encoder wrote `amount` as a bare minor-unit
+    /// integer, which `decodeMinorUnits` reads as MAJOR units per Contract §1 — so a
+    /// 9.00 handover came back as 900.00, and every relaunch multiplied it again.
+    func testMoneySurvivesAnEncodeDecodeRoundTrip() throws {
+        let original = try decodedRequest(
+            #"{"id":42,"scope_type":1,"scope_id":77,"payer_id":10,"receiver_id":20,"amount":"9.00","requested_amount":"12.50","shortfall_amount":"3.50","currency_code":"USD","status":1,"requested_at":"2026-07-27T10:00:00Z"}"#
+        )
+        XCTAssertEqual(original.amount, 900)
+
+        let restored = try JSONDecoder().decode(
+            CashPaymentRequest.self,
+            from: JSONEncoder().encode(original)
+        )
+
+        XCTAssertEqual(restored.amount, original.amount)
+        XCTAssertEqual(restored.requestedAmount, original.requestedAmount)
+        XCTAssertEqual(restored.shortfallAmount, original.shortfallAmount)
+        XCTAssertEqual(restored.currencyCode, original.currencyCode)
+        XCTAssertEqual(restored.status, original.status)
+        XCTAssertEqual(restored.scopeType, original.scopeType)
+        XCTAssertEqual(restored.scopeId, original.scopeId)
+        XCTAssertEqual(restored.requestedAt, original.requestedAt)
+    }
+
+    /// With no read route the client can never learn a handover was confirmed or
+    /// cancelled elsewhere, so a persisted blob that never ages out would claim
+    /// "awaiting confirmation" forever.
+    func testPruningDropsTerminalAndExpiredRequests() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let fresh = try decodedRequest(
+            #"{"id":1,"status":1,"amount":"5.00","currency_code":"UZS","requested_at":"2026-07-27T10:00:00Z"}"#
+        )
+        let stale = try decodedRequest(
+            #"{"id":2,"status":1,"amount":"5.00","currency_code":"UZS","requested_at":"2020-01-01T10:00:00Z"}"#
+        )
+        let confirmed = try decodedRequest(
+            #"{"id":3,"status":2,"amount":"5.00","currency_code":"UZS","requested_at":"2026-07-27T10:00:00Z"}"#
+        )
+
+        let kept = AppState.prunedCashPaymentRequests(
+            [fresh, stale, confirmed],
+            now: try XCTUnwrap(DateParser.parse("2026-07-27T12:00:00Z"))
+        )
+        XCTAssertEqual(kept.map(\.id), [1])
+
+        // A pending row whose own requested_at is far in the past is dropped whatever
+        // "now" happens to be, so the window cannot be defeated by a stale clock.
+        XCTAssertTrue(AppState.prunedCashPaymentRequests([stale], now: now).isEmpty)
+    }
+
     private func decodedRequest(_ json: String) throws -> CashPaymentRequest {
         try JSONDecoder().decode(CashPaymentRequest.self, from: Data(json.utf8))
     }

@@ -693,6 +693,17 @@ private struct PairHistoryItemCard: View {
                         .foregroundStyle(palette.textSecondary)
                 }
 
+                // The user was forced to type an amount to create this row, and
+                // the row came back with none: say where the number went rather
+                // than leaving the money column blank. See
+                // `showsPendingAmountPlaceholder`.
+                if showsPendingAmountPlaceholder {
+                    Text("pair_amount_pending_acceptance".localized)
+                        .font(.caption2)
+                        .foregroundStyle(palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
                 // Legal-evidence mode is a deployment decision, not a user
                 // choice: with `obligations.legalization.pair_required` on, the
                 // pair create endpoints force `legalization_requested` to true
@@ -752,6 +763,14 @@ private struct PairHistoryItemCard: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                         .numericMoney(amount)
+                } else if showsPendingAmountPlaceholder {
+                    // An em-dash, never a synthesized 0: the amount is unknown
+                    // to this row, not zero. The words are in the caption above,
+                    // so the dash itself stays out of the combined announcement.
+                    Text("—")
+                        .font(.system(.footnote, design: .rounded, weight: .bold))
+                        .foregroundStyle(palette.textSecondary)
+                        .accessibilityHidden(true)
                 }
 
                 if item.canOpenDetail {
@@ -952,6 +971,29 @@ private struct PairHistoryItemCard: View {
         return String(format: key.localized, counterpartyDisplayName)
     }
 
+    /// A pair debt carries no money until the counterparty accepts it:
+    /// `CreateDebtCoreAction.php:66` writes `finalized_amount => null` and
+    /// `GetPairHistoryAction.php:157` forwards that null, so `displayAmount` is
+    /// nil for DRAFT, APPROVAL_PENDING and PARTIALLY_ACCEPTED alike. The trailing
+    /// money column simply rendered nothing there — on the very row the create
+    /// sheet refused to submit until an amount was typed, which reads as a broken
+    /// card rather than a pending one.
+    ///
+    /// Keyed off the missing amount rather than off `status == DRAFT`, because
+    /// all three of those statuses arrive amount-less and a status list here
+    /// would drift from the server's. Only debt rows qualify: every other type
+    /// that legitimately has no amount (a type this build does not know) has
+    /// nothing to promise the reader.
+    private var showsPendingAmountPlaceholder: Bool {
+        guard item.normalizedType == "debt", item.displayAmount == nil else { return false }
+        // `finalized_amount` stays null on a rejected or cancelled debt too, so
+        // keying off the missing amount alone would promise a number that is never
+        // coming — directly under a status word that says the opposite. Only the
+        // statuses from which acceptance is still reachable get the placeholder.
+        guard let status = item.status.flatMap(DebtStatus.init(rawValue:)) else { return false }
+        return [.draft, .active, .partiallyAccepted, .approvalPending].contains(status)
+    }
+
     /// The signed, currency-formatted sum for the copy-amount shortcut; nil on
     /// the type-less rows that carry no amount.
     private var copyableAmount: String? {
@@ -992,7 +1034,14 @@ private struct PairHistoryItemCard: View {
         case "cash_payment_request":
             return "type_cash_payment".localized
         default:
-            return item.type.replacingOccurrences(of: "_", with: " ").capitalized
+            // A row type this build does not know used to be title-cased into
+            // pseudo-English ("Obligation Consolidation Item #4821") and shown
+            // to a Uzbek reader between properly translated rows. `.capitalized`
+            // is locale-unaware and a wire token is English by construction, so
+            // there is nothing here a translator ever saw. Fall back to the
+            // generic, already-translated word instead, the same restraint
+            // DebtDetailSupport applies to unknown overdue buckets.
+            return "activity_title".localized
         }
     }
 

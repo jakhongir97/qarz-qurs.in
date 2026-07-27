@@ -51,6 +51,20 @@ class GroupDetailViewModel: ObservableObject {
     deinit {
         realtimeObserver = nil
     }
+
+    /// Drops a failure the user has already been shown and acknowledged.
+    ///
+    /// `errorMessage` is one slot shared by the load and by the mutating actions
+    /// (add members, leave, archive). The group chat now keeps the load failure on
+    /// screen even when the timeline already has bubbles — otherwise a stale ledger
+    /// reads as a current one — so an action failure that was already answered in its
+    /// own alert has to be cleared, or it lingers as a pinned banner over money it
+    /// says nothing about. Both fields go together: a payload outliving its sentence
+    /// would hand the next banner some earlier failure's recovery grammar.
+    func clearError() {
+        errorMessage = nil
+        errorPayload = nil
+    }
     
     /// Returns whether anybody actually joined. The batch endpoint answers 200 with
     /// `{ added: [...], failed: [{ user_id, message, code }] }`

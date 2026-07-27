@@ -44,26 +44,29 @@ struct ActivityViewDebugSeed {
     }
 }
 
+/// There is deliberately no `.settled` case. This feed is projected from
+/// `/me/balances`, which returns only OPEN, not-fully-paid obligations and emits
+/// no `status` key at all, so every projected row resolves to `.open`. A Settled
+/// chip could therefore never match a row, never show a non-zero numeral and
+/// never lead anywhere but a dead empty state. Do not re-add it unless the feed
+/// starts carrying settled rows.
 enum ActivityFilter: String, CaseIterable, Identifiable {
     case all
     case open
-    case settled
 
     var id: String { rawValue }
 
-    /// "Total" named a sum where the control offers a filter. These are three
-    /// equal options — All / Open / Settled — and the numeral above them is the
-    /// only thing allowed to make a claim about size.
+    /// "Total" named a sum where the control offers a filter. These are two
+    /// equal options — All / Open — and the numeral above them is the only
+    /// thing allowed to make a claim about size.
     var title: String {
         switch self {
         case .all:
             return "total".localized
         case .open:
             // Share the status key so the filter chip and the rows it selects
-            // read the same word ("Unpaid"), the way .settled already does.
+            // read the same word ("Unpaid").
             return "obligation_status_open".localized
-        case .settled:
-            return "settled".localized
         }
     }
 
@@ -73,8 +76,6 @@ enum ActivityFilter: String, CaseIterable, Identifiable {
             return true
         case .open:
             return obligation.status == .open
-        case .settled:
-            return obligation.status == .settled || obligation.status == .closed
         }
     }
 }
@@ -82,7 +83,6 @@ enum ActivityFilter: String, CaseIterable, Identifiable {
 struct ActivitySummaryCounts {
     var total = 0
     var open = 0
-    var settled = 0
     /// Counts are computed over the pages already fetched. Until the last page
     /// is in, they are a floor, not a total — the chips say so rather than
     /// printing a number that grows as the reader scrolls.
@@ -107,7 +107,6 @@ struct ActivitySummaryCounts {
             }
         }
 
-        counts.settled = max(counts.total - counts.open, 0)
         return counts
     }
 
@@ -122,8 +121,6 @@ struct ActivitySummaryCounts {
             value = total
         case .open:
             value = open
-        case .settled:
-            value = settled
         }
 
         return isComplete ? "\(value)" : "\(value)+"

@@ -478,6 +478,32 @@ struct CreatePairDebtView: View {
                         ? String(format: "a11y_pay_amount_field".localized, draft.currencyCode)
                         : title
                 )
+                // The .decimalPad hands a ru/uz keyboard a comma, and the debt
+                // endpoint's `amount` regex takes neither a comma nor a grouping
+                // space — a typed "1000,5" reached the server as "1000.50" and
+                // came back as a code-less 422 (`amount.sub_unit_not_allowed`)
+                // that reads as a connection failure. Every keystroke goes
+                // through the one shared pass, which also groups for display and
+                // holds the ceiling, exactly as the sibling expense sheet does.
+                .onChange(of: text.wrappedValue) { newValue in
+                    guard showCurrency else { return }
+                    let normalized = MoneyInput.normalizedForDisplay(
+                        newValue,
+                        currencyCode: draft.currencyCode
+                    )
+                    if normalized != newValue { text.wrappedValue = normalized }
+                }
+                // This sheet has no currency picker today, so this pass is
+                // defensive parity with the expense sheet rather than reachable
+                // behaviour; `normalizedForDisplay` is idempotent, so re-running
+                // it costs nothing and the two forms cannot drift if a picker
+                // ever lands here.
+                .onChange(of: draft.currencyCode) { newCode in
+                    guard showCurrency else { return }
+                    let current = text.wrappedValue
+                    let normalized = MoneyInput.normalizedForDisplay(current, currencyCode: newCode)
+                    if normalized != current { text.wrappedValue = normalized }
+                }
 
             if let field {
                 // Title advances to the amount on Return; the amount closes the

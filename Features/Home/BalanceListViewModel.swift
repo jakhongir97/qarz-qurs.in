@@ -6,22 +6,38 @@ final class BalanceListViewModel: ObservableObject {
     @Published var items: [MeBalanceItem] = []
     @Published var totals: MeBalanceTotals = .init(pay: 0, receive: 0)
     @Published var isLoading = false
-    @Published var isLoadingMore = false
+    /// Never becomes true any more: `/me/balances` returns one capped page and has no
+    /// second one to load. Kept only so `BalanceListView`'s incremental-load spinner
+    /// still compiles until that call site is removed.
+    @Published private(set) var isLoadingMore = false
     @Published var errorMessage: String?
     /// The typed failure behind `errorMessage`. The sentence alone cannot say what
     /// the person may do next — contract §1 keys that off the HTTP status, so a 403
     /// must render no Retry and a 429 must count the server's own window down.
     @Published private(set) var errorPayload: APIErrorPayload?
-    /// Backend total for the whole list, not the loaded page. The summary badge
-    /// must not read "20 items" for 57 and then grow while the user scrolls.
+    /// `items_count` as the backend reports it. This is NOT a grand total: the
+    /// endpoint computes it as `count($items)` over the rows it just capped, so it
+    /// equals the size of the single page we received. It is published because the
+    /// summary badge should quote the server's own number rather than re-count the
+    /// array, but nothing may present it as "of N".
     @Published private(set) var totalItemCount: Int?
+
+    /// True when the response came back holding the whole `limit` we asked for. At
+    /// that point the list may or may not be complete and the endpoint says nothing
+    /// either way — so the screen must state that it is showing the first N rather
+    /// than let the list end silently, and must not answer a search with "no matches"
+    /// as though it had looked at everything.
+    var isTruncatedAtRequestLimit: Bool {
+        items.count >= requestedItemLimit
+    }
+
+    /// The `limit` this screen sends — the contract maximum, since there is no
+    /// second page to fall back on.
+    let requestedItemLimit = APIEndpoints.meBalancesMaxLimit
 
     private let type: BalanceType
     private let apiClient: APIClient
     private let balancesRepository: MeBalancesRepository
-    private let pageSize = 20
-    private var nextPage = 1
-    private var hasMorePages = true
 
     init(
         type: BalanceType,
@@ -56,34 +72,20 @@ final class BalanceListViewModel: ObservableObject {
     }
 
     func load(forceRefresh: Bool = false) async {
-        // Also bail while a loadMore is in flight: resetPagination() must not run concurrently
-        // with an outstanding page append, or the resumed loadMore drops a page of balance rows.
-        if isLoading || isLoadingMore { return }
+        if isLoading { return }
         isLoading = true
         errorMessage = nil
         errorPayload = nil
         defer { isLoading = false }
 
         do {
-            // Only the cursor resets up front. Clearing `items` here collapsed the
+            // `items` is deliberately not cleared up front: doing so collapsed the
             // whole list into the loading card on every pull-to-refresh — the user
             // watched their financial data vanish and reappear.
-            if forceRefresh || items.isEmpty {
-                resetPagination()
-            }
-
-            let data = try await fetchPage(page: 1, forceRefresh: forceRefresh)
+            let data = try await fetchBalances(forceRefresh: forceRefresh)
             totals = data.totals
             items = sortedItems(data.items)
             totalItemCount = data.itemsCount ?? data.pagination?.total
-            hasMorePages = PaginationSupport.resolveHasMoreForBalances(
-                pagination: data.pagination,
-                totalCount: data.itemsCount,
-                fetchedCount: data.items.count,
-                loadedCount: items.count,
-                pageSize: pageSize
-            )
-            nextPage = 2
         } catch {
             if isTransientCancellation(error) {
                 // Pull-to-refresh and view lifecycle can cancel in-flight tasks; don't surface as an error.
@@ -95,71 +97,24 @@ final class BalanceListViewModel: ObservableObject {
         }
     }
 
-    func loadMoreIfNeeded(currentItemID: String, lastVisibleItemID: String?) async {
-        guard let lastVisibleItemID, currentItemID == lastVisibleItemID else { return }
-        await loadMore()
-    }
+    /// Retired: `/me/balances` serves one capped page and accepts no cursor, so the
+    /// "next page" this used to request was byte-for-byte the page already on screen.
+    /// It only ever looked harmless because the de-duplicating append found nothing
+    /// new and then switched itself off. The screen states its cap instead — see
+    /// `isTruncatedAtRequestLimit`.
+    func loadMoreIfNeeded(currentItemID: String, lastVisibleItemID: String?) async {}
 
-    private func loadMore() async {
-        guard !isLoading, !isLoadingMore, hasMorePages else { return }
-        isLoadingMore = true
-        defer { isLoadingMore = false }
-
-        do {
-            let page = nextPage
-            let data = try await fetchPage(page: page, forceRefresh: false)
-            totals = data.totals
-            totalItemCount = data.itemsCount ?? data.pagination?.total ?? totalItemCount
-
-            var merged = items
-            let appendedCount = PaginationSupport.appendUnique(data.items, to: &merged)
-            items = sortedItems(merged)
-            let resolvedAppendedCount = appendedCount
-
-            var resolvedHasMore = PaginationSupport.resolveHasMoreForBalances(
-                pagination: data.pagination,
-                totalCount: data.itemsCount,
-                fetchedCount: data.items.count,
-                loadedCount: items.count,
-                pageSize: pageSize
-            )
-            if page > 1, resolvedAppendedCount == 0 {
-                resolvedHasMore = false
-            }
-            hasMorePages = resolvedHasMore
-            nextPage = page + 1
-        } catch {
-            if isTransientCancellation(error) { return }
-            errorMessage = ErrorMessageResolver.readableMessage(for: error)
-            errorPayload = APIErrorPayload.from(error)
-        }
-    }
-
-    private func resetPagination() {
-        nextPage = 1
-        hasMorePages = true
-    }
-
-    private func fetchPage(page: Int, forceRefresh: Bool) async throws -> MeBalancesData {
-        if page == 1 {
-            let result = await balancesRepository.fetch(
-                type: type,
-                forceRefresh: forceRefresh,
-                page: 1,
-                perPage: pageSize
-            )
-            switch result {
-            case .success(let data):
-                return data
-            case .failure(let error):
-                throw error
-            }
-        }
-
-        let response: APIResponse<MeBalancesData> = try await apiClient.request(
-            .meBalances(type: type, page: page, perPage: pageSize)
+    private func fetchBalances(forceRefresh: Bool) async throws -> MeBalancesData {
+        let result = await balancesRepository.fetch(
+            type: type,
+            forceRefresh: forceRefresh
         )
-        return response.data
+        switch result {
+        case .success(let data):
+            return data
+        case .failure(let error):
+            throw error
+        }
     }
 
     private func sortedItems(_ source: [MeBalanceItem]) -> [MeBalanceItem] {

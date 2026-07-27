@@ -356,6 +356,35 @@ struct CashPaymentRequest: Codable, Identifiable, Hashable {
         disputedAt = try container.decodeIfPresent(String.self, forKey: .disputedAt)
         expiresAt = try container.decodeIfPresent(String.self, forKey: .expiresAt)
     }
+
+    /// Hand-written so the money fields survive a round trip. The synthesized encoder
+    /// writes `amount` as a bare `Int` of MINOR units, but `decodeMinorUnits` reads a
+    /// bare integer as MAJOR units (Contract §1: money is always a major-unit decimal
+    /// string on the wire) — so encode-then-decode multiplied every amount by 100. That
+    /// is only reachable through the local persistence in `AppState`, which is exactly
+    /// where a silent 100x on a pending cash handover would be worst.
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encodeIfPresent(status?.rawValue, forKey: .status)
+        try container.encodeIfPresent(payerId, forKey: .payerId)
+        try container.encodeIfPresent(receiverId, forKey: .receiverId)
+        try container.encodeMinorUnitsIfPresent(amount, forKey: .amount)
+        try container.encodeMinorUnitsIfPresent(requestedAmount, forKey: .requestedAmount)
+        try container.encodeMinorUnitsIfPresent(shortfallAmount, forKey: .shortfallAmount)
+        try container.encodeIfPresent(currencyCode, forKey: .currencyCode)
+        try container.encodeIfPresent(confirmedPaymentId, forKey: .confirmedPaymentId)
+        try container.encodeIfPresent(failureReason, forKey: .failureReason)
+        try container.encodeIfPresent(scopeType, forKey: .scopeType)
+        try container.encodeIfPresent(scopeId, forKey: .scopeId)
+        try container.encodeIfPresent(requestedAt, forKey: .requestedAt)
+        try container.encodeIfPresent(createdAt, forKey: .createdAt)
+        try container.encodeIfPresent(updatedAt, forKey: .updatedAt)
+        try container.encodeIfPresent(confirmedAt, forKey: .confirmedAt)
+        try container.encodeIfPresent(cancelledAt, forKey: .cancelledAt)
+        try container.encodeIfPresent(disputedAt, forKey: .disputedAt)
+        try container.encodeIfPresent(expiresAt, forKey: .expiresAt)
+    }
 }
 
 struct CashPaymentRequestResponse: Decodable {

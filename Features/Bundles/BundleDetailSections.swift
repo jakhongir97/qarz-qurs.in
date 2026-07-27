@@ -6,6 +6,12 @@ struct BundleDetailContent: View {
     let snapshot: BundleDetailSnapshot
     let obligations: [ObligationSnapshot]
     let isLoading: Bool
+    /// Why the obligations could not be loaded — nil when they loaded (even to
+    /// an empty set). It is deliberately NOT the screen-wide `errorMessage`:
+    /// the bundle itself is on screen, so this failure gets an inline banner
+    /// where its section would have been rather than replacing the whole view.
+    let obligationsErrorMessage: String?
+    let onRetryObligations: () -> Void
     var memberNames: [Int: String] = [:]
     var currentUserId: Int? = nil
     let onNextStep: (BundleDetailAction) -> Void
@@ -32,6 +38,17 @@ struct BundleDetailContent: View {
                     obligations: obligations,
                     memberNames: memberNames,
                     currentUserId: currentUserId
+                )
+            }
+
+            // A silent obligations failure used to leave a finalized bundle
+            // looking complete: no rows, no Pay step, no "Your share", and a
+            // footnote saying the work was done. The banner names the failure and
+            // offers the retry; the snapshot separately withholds that footnote.
+            if let obligationsErrorMessage {
+                AppErrorBanner(
+                    message: obligationsErrorMessage,
+                    onRetry: onRetryObligations
                 )
             }
 

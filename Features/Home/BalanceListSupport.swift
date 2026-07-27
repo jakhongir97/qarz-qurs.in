@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 struct BalanceQuickPayRequest: Identifiable {
     let id = UUID()
@@ -32,9 +33,11 @@ struct BalancePayAllScopeOption: Identifiable, Hashable {
     }
 }
 
-/// Client-side ordering for the balance list. The `/me/balances` endpoint returns the
-/// whole set in one shot (backend caps at 200, no text search or sort params), so a
-/// debtor list of 50+ is fully loaded and can be reordered and filtered on-device.
+/// Client-side ordering for the balance list. The `/me/balances` endpoint has no page
+/// cursor and no text-search or sort parameters, so the client asks for the contract
+/// maximum in one shot and reorders and filters on-device. Note the cap is real: past
+/// `APIEndpoints.meBalancesMaxLimit` rows the set below is incomplete, which is why
+/// `BalanceListTruncationNote` exists.
 enum BalanceSortOption: String, CaseIterable, Identifiable {
     /// Newest first — the order the view model already produces.
     case recent
@@ -235,8 +238,24 @@ enum BalanceListSupport {
         type == .receive ? totals.receive : totals.pay
     }
 
+    /// Home's bento tile and hero read `global_balances_by_currency` — the uncapped
+    /// figure from the totals table — while this card used to read the type-scoped
+    /// `balances_by_currency`, which the backend sums over the same 100/200 rows it
+    /// just capped. Two screens one tap apart therefore quoted different amounts for
+    /// the same money. This is purely a source swap: each row already carries its own
+    /// `pay`/`receive` in its own currency and is read for this screen's direction
+    /// only — minor units are never added across currencies.
     private static func summaryByCurrency(type: BalanceType, totals: MeBalanceTotals) -> [String: Int] {
-        type == .receive ? totals.receiveByCurrency : totals.payByCurrency
+        var fromGlobalRows: [String: Int] = [:]
+        for row in totals.globalBalancesByCurrency {
+            guard let code = row.currencyCode else { continue }
+            fromGlobalRows[code] = type == .receive ? row.receive : row.pay
+        }
+        if fromGlobalRows.values.contains(where: { $0 > 0 }) {
+            return fromGlobalRows
+        }
+
+        return type == .receive ? totals.receiveByCurrency : totals.payByCurrency
     }
 
     private static func summaryByCurrencyFromItems(_ items: [MeBalanceItem]) -> [String: Int] {
@@ -275,5 +294,24 @@ enum BalanceListSupport {
 
     private static func outstandingAmount(for item: MeBalanceItem) -> Int {
         max(item.remainingAmount ?? item.amount ?? item.totalAmount ?? 0, 0)
+    }
+}
+
+/// Says out loud what `/me/balances` never will: the list stops at its cap. Without
+/// it the rows simply end, and a search for the 210th debtor in a to'yona ledger
+/// answers "No matches" — a false statement about the reader's own data. The copy
+/// deliberately claims only "the first N": the response's `items_count` is the size
+/// of the capped page, so the client has no honest way to say "N of M".
+struct BalanceListTruncationNote: View {
+    let limit: Int
+
+    var body: some View {
+        Text(String(format: "balance_list_truncated_note".localized, limit))
+            .font(.footnote)
+            .foregroundStyle(AppColors.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, AppSpacing.large)
+            .padding(.vertical, AppSpacing.medium)
     }
 }

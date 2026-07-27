@@ -202,6 +202,88 @@ struct HomePendingCashConfirmationsRow: View {
     }
 }
 
+/// The payer's own side of a cash handover.
+///
+/// The "Needs your action" inbox above it is receiver-gated, and the only thing that
+/// ever puts a cash request on a device is the `POST /pay` response — which happens on
+/// the PAYER's device. With no route that lists requests, the receiver's inbox is
+/// structurally always empty, so Home used to have no account whatsoever of a handover:
+/// the payer marked cash as given, their "Pay" figure did not move, and the screen said
+/// nothing about why.
+///
+/// This section is deliberately NOT an action item — nothing here is waiting on the
+/// reader — so it carries an eyebrow header, no button and no chevron. It exists only so
+/// Home's silence stops reading as "that payment went through".
+struct HomeOutgoingCashHandoversSection: View {
+    let count: Int
+    /// One formatted line per currency. Empty when any pending request is missing its
+    /// amount or its currency code: a partial sum would understate what is in limbo,
+    /// and there is no defensible way to render the rest as a number.
+    let amountLines: [String]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.medium) {
+            AppSectionHeader(
+                title: "pay_cash_confirmation_pending".localized,
+                count: count,
+                style: .eyebrow
+            )
+
+            HStack(alignment: .top, spacing: AppSpacing.medium) {
+                Image(systemName: "hourglass")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppColors.textSecondary)
+                    .frame(width: AppIconSize.small, height: AppIconSize.small)
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+                    ForEach(amountLines, id: \.self) { line in
+                        Text(line)
+                            .font(.subheadline.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(.primary)
+                    }
+
+                    Text("pay_cash_confirmation_desc".localized)
+                        .font(.footnote)
+                        .foregroundStyle(AppColors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .multilineTextAlignment(.leading)
+                }
+
+                Spacer(minLength: 0)
+            }
+            .padding(AppSpacing.medium)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .appSurface(cornerRadius: AppRadius.medium, shadow: .subtle)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Formats the payer's in-flight handovers for `HomeOutgoingCashHandoversSection`.
+enum HomeOutgoingCashHandoverSupport {
+    /// Sums the pending outgoing requests per currency. Minor units are only ever added
+    /// inside one currency, and the whole result is dropped if a single request cannot
+    /// say how much or in what — an understated figure next to "waiting for
+    /// confirmation" would be worse than no figure at all.
+    static func amountLines(for requests: [CashPaymentRequest]) -> [String] {
+        var totals: [String: Int] = [:]
+
+        for request in requests {
+            guard let amount = request.amount,
+                  let code = MoneyCodec.normalizedCurrencyCode(request.currencyCode) else {
+                return []
+            }
+            totals[code, default: 0] += amount
+        }
+
+        return totals
+            .sorted { lhs, rhs in CurrencyDisplaySupport.codeSort(lhs.key, rhs.key) }
+            .map { MoneyCodec.currencyString(fromMinorUnits: $0.value, code: $0.key) }
+    }
+}
+
 struct HomeBalanceBentoSection: View {
     let receiveSummaryText: String
     let paySummaryText: String
@@ -373,6 +455,16 @@ struct HomeRecentActivitiesSection: View {
                 )
                 .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
             } else {
+                // Rows and error are NOT mutually exclusive. Pay and receive are two
+                // independent requests: when one fails and the other succeeds the list
+                // below is half a ledger, and rendering it bare asserted that the
+                // missing half was empty. The banner therefore sits as a sibling ABOVE
+                // the rows — folding it into the `else if` chain above would render it
+                // twice in the empty-plus-error case.
+                if let errorMessage {
+                    AppErrorBanner(message: errorMessage, onRetry: onRetry, serverError: errorPayload)
+                }
+
                 LazyVStack(spacing: 0) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                         activityRow(for: item)

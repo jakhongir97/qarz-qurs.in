@@ -183,11 +183,14 @@ struct ContactsView: View {
             // slot is reserved for transient status toasts only.
             if let syncStatus = viewModel.syncStatus {
                 ContactsStatusSection(
-                    icon: "checkmark.circle.fill",
+                    // A sync that could not carry the whole phonebook is not a
+                    // success, so it may not wear the success checkmark — that
+                    // pairing is how a truncated sync came to read as a complete one.
+                    icon: syncStatus.isComplete ? "checkmark.circle.fill" : "exclamationmark.circle.fill",
                     // Resolved here, not at fetch time, so switching the app
                     // language leaves no English sentence under Russian chrome.
                     text: syncStatus.message,
-                    tint: AppColors.success
+                    tint: syncStatus.isComplete ? AppColors.success : AppColors.warning
                 )
             }
 
@@ -235,7 +238,10 @@ struct ContactsView: View {
             withAnimation(AppMotion.standard) { statusBanner = nil }
         }
         .task(id: viewModel.syncStatus) {
-            guard viewModel.syncStatus != nil else { return }
+            // Only confirmations are transient. A partial sync names numbers the
+            // app never checked; timing that out would put the user back where
+            // the silent truncation left them.
+            guard let syncStatus = viewModel.syncStatus, syncStatus.isComplete else { return }
             try? await Task.sleep(nanoseconds: 4_000_000_000)
             guard !Task.isCancelled else { return }
             withAnimation(AppMotion.standard) { viewModel.syncStatus = nil }
@@ -244,6 +250,10 @@ struct ContactsView: View {
             InviteContactSheetView(
                 invitePhone: $invitePhone,
                 inviteLink: viewModel.inviteLink,
+                // The shared message names the inviter's number because a
+                // device-contacts sync matches on phone numbers; the invite URL
+                // the server mints leads nowhere and is never shared.
+                inviterPhone: appState.currentUser?.phone,
                 errorMessage: viewModel.errorMessage,
                 isSubmitting: isInvitingContact,
                 autoFocus: debugAutoFocusField == .invitePhone,
@@ -261,7 +271,7 @@ struct ContactsView: View {
                 }
             )
             // A single-field form presents small; .large stays available for
-            // the invite-link/ShareLink expansion once it resolves.
+            // the share-invitation block that appears once the invite resolves.
             .appSheetChrome(detents: [.medium, .large])
             // A typed number is never thrown away by an accidental swipe.
             .interactiveDismissDisabled(isInvitingContact || !invitePhone.isEmpty)

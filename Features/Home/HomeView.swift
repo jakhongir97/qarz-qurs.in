@@ -72,6 +72,23 @@ struct HomeView: View {
         viewModel.hasLoadedStats ? nil : viewModel.statsErrorMessage
     }
 
+    // When the hero has nothing at all to show it already owns the failure. Repeating
+    // the identical sentence one section down reads as two separate problems, so the
+    // Recent Activity banner stands down for that case only — it still fires on the
+    // partial failure the hero cannot describe (one direction loaded, one did not).
+    private var activityErrorMessage: String? {
+        heroInlineErrorMessage == nil ? viewModel.activityErrorMessage : nil
+    }
+
+    private var activityErrorPayload: APIErrorPayload? {
+        heroInlineErrorMessage == nil ? viewModel.activityErrorPayload : nil
+    }
+
+    /// Handovers this user has marked as paid in cash and nobody has confirmed yet.
+    private var pendingOutgoingCashHandovers: [CashPaymentRequest] {
+        appState.pendingOutgoingCashPaymentRequests
+    }
+
     private var frequentContactItems: [HomeContactSummary] {
         Array(pairsViewModel.pairs.prefix(10)).map { pair in
             HomeContactSummary(
@@ -161,6 +178,21 @@ struct HomeView: View {
                         totalBalanceVoiceOverText: totalBalanceVoiceOverText
                     )
 
+                    // Sits between the hero and the bento tiles because that is exactly
+                    // where the question arises: the amounts above still include money
+                    // this user has already handed over in cash, and until the other
+                    // person confirms it the ledger cannot move. Below the totals it
+                    // explains them; above them it would look like an action item.
+                    if !pendingOutgoingCashHandovers.isEmpty {
+                        HomeOutgoingCashHandoversSection(
+                            count: pendingOutgoingCashHandovers.count,
+                            amountLines: HomeOutgoingCashHandoverSupport.amountLines(
+                                for: pendingOutgoingCashHandovers
+                            )
+                        )
+                        .transition(.opacity)
+                    }
+
                     HomeBalanceBentoSection(
                         receiveSummaryText: viewModel.stats.receiveSummaryText,
                         paySummaryText: viewModel.stats.paySummaryText
@@ -179,8 +211,8 @@ struct HomeView: View {
                     HomeRecentActivitiesSection(
                         items: recentActivityEntries,
                         isLoading: viewModel.isLoadingActivity,
-                        errorMessage: viewModel.activityErrorMessage,
-                        errorPayload: viewModel.activityErrorPayload,
+                        errorMessage: activityErrorMessage,
+                        errorPayload: activityErrorPayload,
                         onPayNow: presentQuickPay,
                         onRetry: retryActivityLoad,
                         onCreateDebt: presentNewDebtPicker
@@ -194,6 +226,10 @@ struct HomeView: View {
                 .animation(
                     reduceMotion ? nil : AppMotion.standard,
                     value: appState.pendingCashPaymentRequestCount
+                )
+                .animation(
+                    reduceMotion ? nil : AppMotion.standard,
+                    value: pendingOutgoingCashHandovers.count
                 )
             }
             .scrollIndicators(.hidden)

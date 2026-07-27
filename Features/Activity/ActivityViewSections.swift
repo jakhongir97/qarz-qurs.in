@@ -323,7 +323,6 @@ struct ActivityContentSection: View {
             // may. Without a visible last row nothing drives pagination, so
             // keep fetching from here instead of claiming "no activity yet".
             ActivityFilteredGapCard(
-                activeFilter: activeFilter,
                 isLoadingMore: isLoadingMore,
                 onLoadMore: onLoadMore
             )
@@ -335,11 +334,10 @@ struct ActivityContentSection: View {
             // the generic "no activity yet" would contradict the All chip. Same
             // designed empty-state grammar as the all-empty branch — one system,
             // not a bare sentence beside a tinted-circle card.
+            // Open is the only non-.all filter, so this branch has one voice.
             AppEmptyState(
-                systemImage: activeFilter == .open ? "tray" : "checkmark.seal",
-                title: activeFilter == .open
-                    ? "activity_filter_empty_open".localized
-                    : "activity_filter_empty_settled".localized
+                systemImage: "tray",
+                title: "activity_filter_empty_open".localized
             )
             .frame(maxWidth: .infinity)
             .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
@@ -907,7 +905,6 @@ private struct ActivityEmptyState: View {
 }
 
 private struct ActivityFilteredGapCard: View {
-    let activeFilter: ActivityFilter
     let isLoadingMore: Bool
     let onLoadMore: (() -> Void)?
 
@@ -939,9 +936,9 @@ private struct ActivityFilteredGapCard: View {
     }
 
     private var title: String {
-        activeFilter == .open
-            ? "activity_filter_gap_open".localized
-            : "activity_filter_gap_settled".localized
+        // This card only ever renders for a non-.all filter, and Open is the
+        // only one, so there is nothing to branch on.
+        "activity_filter_gap_open".localized
     }
 }
 

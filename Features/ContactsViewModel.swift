@@ -74,6 +74,10 @@ enum ContactInviteAcceptance: Equatable {
 enum ContactsSyncStatus: Equatable {
     case found(Int)
     case upToDate
+    /// The phonebook was larger than one payload may carry, so this many unique
+    /// numbers were never checked. Saying "your contacts are up to date" over a
+    /// truncated sync is the bug this case exists to prevent.
+    case partial(Int)
 
     var message: String {
         switch self {
@@ -83,6 +87,22 @@ enum ContactsSyncStatus: Equatable {
             return String(format: "contacts_found_count".localized, count)
         case .upToDate:
             return "sync_status_up_to_date".localized
+        case .partial(let droppedCount):
+            // The count trails the sentence after a colon precisely so no
+            // language has to agree a noun with it — this needs no plural rule
+            // of its own in Localizable.stringsdict.
+            return String(format: "contacts_sync_partial_count".localized, droppedCount)
+        }
+    }
+
+    /// Whether the sync covered the whole phonebook. A partial result is not a
+    /// success and must not be drawn with the success checkmark.
+    var isComplete: Bool {
+        switch self {
+        case .found, .upToDate:
+            return true
+        case .partial:
+            return false
         }
     }
 }
@@ -104,7 +124,7 @@ class ContactsViewModel: ObservableObject {
     /// language the screen is currently drawn in.
     var syncStatusMessage: String? { syncStatus?.message }
     private let apiClient: APIClient
-    private let phoneCollector: () async throws -> [String]
+    private let phoneCollector: () async throws -> ContactPhoneNormalization.SyncPhoneBook
 
     var hasLimitedContactAccess: Bool {
         guard #available(iOS 18.0, *) else { return false }
@@ -113,7 +133,7 @@ class ContactsViewModel: ObservableObject {
 
     init(
         apiClient: APIClient = .shared,
-        phoneCollector: @escaping () async throws -> [String] = {
+        phoneCollector: @escaping () async throws -> ContactPhoneNormalization.SyncPhoneBook = {
             try await ContactSyncService.collectNormalizedPhoneNumbers()
         }
     ) {
@@ -145,8 +165,12 @@ class ContactsViewModel: ObservableObject {
         let previousCount = contacts.count
 
         do {
-            let phones = try await phoneCollector()
-            let body = SyncContactsRequest(phones: phones)
+            // One request, whole book. `SyncContactsAction` replaces the link set
+            // on every call (it deletes every ContactLink whose match is missing
+            // from the posted batch), so splitting the phonebook across several
+            // POSTs would leave the user with only the last batch's friends.
+            let phoneBook = try await phoneCollector()
+            let body = SyncContactsRequest(phones: phoneBook.phones)
             try await apiClient.requestVoid(.syncContacts, method: "POST", body: body)
 
             let response: ContactListResponse = try await apiClient.request(.contacts)
@@ -156,7 +180,14 @@ class ContactsViewModel: ObservableObject {
             // bookkeeping. It is stored as data; the sentence is built at
             // render time so a mid-session language switch is not stranded.
             let newContactsCount = max(response.data.count - previousCount, 0)
-            syncStatus = newContactsCount > 0 ? .found(newContactsCount) : .upToDate
+            if phoneBook.droppedCount > 0 {
+                // Numbers that were never sent cannot be reported as checked, so
+                // this outranks both "found N" and "up to date" — the friends the
+                // user is missing are exactly the ones inside the dropped slice.
+                syncStatus = .partial(phoneBook.droppedCount)
+            } else {
+                syncStatus = newContactsCount > 0 ? .found(newContactsCount) : .upToDate
+            }
 
             isLoading = false
             isSyncingContacts = false
@@ -297,7 +328,7 @@ private enum ContactSyncService {
         }
     }
 
-    static func collectNormalizedPhoneNumbers() async throws -> [String] {
+    static func collectNormalizedPhoneNumbers() async throws -> ContactPhoneNormalization.SyncPhoneBook {
         let store = CNContactStore()
         let authorization = CNContactStore.authorizationStatus(for: .contacts)
 
@@ -325,13 +356,13 @@ private enum ContactSyncService {
             }
         }
 
-        let normalizedPhones = ContactPhoneNormalization.uniqueNormalizedPhones(from: rawPhones)
+        let phoneBook = ContactPhoneNormalization.syncPhoneBook(from: rawPhones)
 
-        guard !normalizedPhones.isEmpty else {
+        guard !phoneBook.phones.isEmpty else {
             throw SyncError.noPhoneNumbers
         }
 
-        return normalizedPhones
+        return phoneBook
     }
 
     private static func requestAccess(store: CNContactStore) async throws -> Bool {

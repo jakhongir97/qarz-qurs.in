@@ -508,6 +508,8 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
     let legalNote: String?
     let body: String?
     let bodyFormat: String?
+    let documentType: String?
+    let legalizationRequested: Bool?
 
     enum CodingKeys: String, CodingKey {
         case summary, amount, body
@@ -518,6 +520,8 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
         case checkboxLabel = "checkbox_label"
         case legalNote = "legal_note"
         case bodyFormat = "body_format"
+        case documentType = "document_type"
+        case legalizationRequested = "legalization_requested"
     }
 
     init(from decoder: Decoder) throws {
@@ -532,6 +536,8 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
         legalNote = try container.decodeIfPresent(String.self, forKey: .legalNote)
         body = try container.decodeIfPresent(String.self, forKey: .body)
         bodyFormat = try container.decodeIfPresent(String.self, forKey: .bodyFormat)
+        documentType = try container.decodeIfPresent(String.self, forKey: .documentType)
+        legalizationRequested = try container.decodeIfPresent(Bool.self, forKey: .legalizationRequested)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -546,6 +552,47 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
         try container.encodeIfPresent(legalNote, forKey: .legalNote)
         try container.encodeIfPresent(body, forKey: .body)
         try container.encodeIfPresent(bodyFormat, forKey: .bodyFormat)
+        try container.encodeIfPresent(documentType, forKey: .documentType)
+        try container.encodeIfPresent(legalizationRequested, forKey: .legalizationRequested)
+    }
+
+    // MARK: - Localized consent copy
+    //
+    // The server builds this document's prose in English only —
+    // BuildObligationAcceptanceDocumentAction::basePayload hardcodes the acceptance
+    // sentence, the checkbox label and both legal-note variants — so preferring the
+    // wire string over the app's own catalogue shipped English consent copy to ru/uz
+    // users on the one screen where they are asked to accept an obligation. The
+    // localized text below is what the user reads; the binding record stays
+    // `contentHash`, which is still computed and echoed back untouched.
+
+    /// The consolidation proposal reuses this shape with entirely different prose
+    /// ("replace the listed obligations with one"), so the substitution below is
+    /// deliberately limited to the obligation-acceptance document.
+    private var isObligationAcceptance: Bool {
+        documentType == nil || documentType == "obligation_acceptance"
+    }
+
+    var displayAcceptanceText: String? {
+        guard isObligationAcceptance else { return acceptanceText }
+        return "obligation_acceptance_statement".localized
+    }
+
+    var displayLegalNote: String? {
+        // Without `legalization_requested` we cannot tell the two server variants
+        // apart, and claiming the wrong one on a consent card would misstate what
+        // the user is agreeing to — so fall back to the server's own sentence.
+        guard isObligationAcceptance, let legalizationRequested else { return legalNote }
+        return legalizationRequested
+            ? "obligation_legal_note_evidence".localized
+            : "obligation_legal_note_standard".localized
+    }
+
+    var displayCheckboxLabel: String {
+        guard isObligationAcceptance else {
+            return checkboxLabel ?? "button_accept_terms".localized
+        }
+        return "button_accept_terms".localized
     }
 
     private static func decodeSummary(
@@ -564,13 +611,70 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
         }
 
         let lines = object.allKeys
-            .sorted { $0.stringValue < $1.stringValue }
+            .sorted(by: summaryKeyPrecedes)
             .compactMap { key -> String? in
                 guard let value = decodeSummaryScalar(from: object, forKey: key) else { return nil }
-                let label = key.stringValue.replacingOccurrences(of: "_", with: " ").capitalized
-                return "\(label): \(value)"
+                return summaryLine(forKey: key.stringValue, value: value)
             }
         return lines.isEmpty ? nil : lines
+    }
+
+    /// JSON object key order is not guaranteed, so the lines have to be ordered by
+    /// us. The known keys read in document order (what it is, when, who); anything
+    /// this build does not know follows, alphabetically, so the output stays stable.
+    private static let summaryKeyOrder = [
+        "title",
+        "period",
+        "due_date",
+        "creditor_name",
+        "debtor_name",
+        "source_items_count",
+        "note",
+    ]
+
+    private static func summaryKeyPrecedes(
+        _ lhs: AcceptanceSummaryCodingKey,
+        _ rhs: AcceptanceSummaryCodingKey
+    ) -> Bool {
+        let left = summaryKeyOrder.firstIndex(of: lhs.stringValue) ?? summaryKeyOrder.count
+        let right = summaryKeyOrder.firstIndex(of: rhs.stringValue) ?? summaryKeyOrder.count
+        if left != right { return left < right }
+        return lhs.stringValue < rhs.stringValue
+    }
+
+    /// The summary arrives as wire tokens (`creditor_name`), and title-casing them
+    /// rendered pseudo-English labels at every user regardless of language. Known
+    /// keys take the app's own localized label; anything unrecognized falls back to
+    /// the BARE value rather than being dropped, because `title` and `note` are
+    /// user-entered free text carrying the actual meaning of the obligation — a
+    /// blank consent document is worse than an unlabelled line.
+    private static func summaryLine(forKey key: String, value: String) -> String {
+        switch key {
+        case "title":
+            return labelledSummaryLine("label_title", value)
+        case "note":
+            return labelledSummaryLine("label_note", value)
+        case "period":
+            return labelledSummaryLine("label_period", value)
+        case "due_date":
+            return labelledSummaryLine("label_due_date", value)
+        case "creditor_name":
+            return labelledSummaryLine("label_creditor", value)
+        case "debtor_name":
+            return labelledSummaryLine("label_debtor", value)
+        case "source_items_count":
+            // The consolidation preview sends a count, not a phrase, and the count
+            // reads as a sentence in all three languages ("Позиций: 2") — a label
+            // followed by a bare digit would read as a second title.
+            guard let count = Int(value) else { return value }
+            return String(format: "meta_items_count".localized, count)
+        default:
+            return value
+        }
+    }
+
+    private static func labelledSummaryLine(_ labelKey: String, _ value: String) -> String {
+        "\(labelKey.localized): \(value)"
     }
 
     private static func decodeSummaryScalar(

@@ -295,9 +295,25 @@ struct AddMembersView: View {
                         LazyVStack(spacing: 0) {
                             ForEach(Array(results.enumerated()), id: \.element.id) { index, user in
                                 let isAlreadyMember = existingMemberIds.contains(user.id)
-                                let displayName = user.fullName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                // The live /users search matches `display_name`, so the
+                                // row has to print it too: matching on the chosen name
+                                // and rendering the MyID legal name made the result look
+                                // like a stranger the searcher never typed.
+                                let displayName = user.resolvedDisplayName.isEmpty
                                     ? "user_default_name".localized
-                                    : user.fullName
+                                    : user.resolvedDisplayName
+                                // …and the legal name still has to be reachable here,
+                                // because this picker is currently the ONLY surface that
+                                // shows chosen names: GET /groups/{id}/members maps
+                                // `full_name` off the legal-name accessor and never sends
+                                // `display_name`, so the person added as "Yulduz" will
+                                // appear under their passport name in the member list and
+                                // in every bubble. Both names on one row let the searcher
+                                // reconcile the two instead of doubting the match.
+                                let legalName = user.fullName.trimmingCharacters(in: .whitespacesAndNewlines)
+                                let secondaryName = legalName.isEmpty || legalName == displayName
+                                    ? nil
+                                    : String(format: "member_picker_legal_name".localized, legalName)
 
                                 let isSelected = selectedUserIds.contains(user.id)
 
@@ -321,7 +337,8 @@ struct AddMembersView: View {
                                         name: displayName,
                                         handle: user.phone ?? "label_no_phone".localized,
                                         isSelected: isSelected,
-                                        isAlreadyMember: isAlreadyMember
+                                        isAlreadyMember: isAlreadyMember,
+                                        secondaryName: secondaryName
                                     )
                                 }
                                 .buttonStyle(.plain)
@@ -431,6 +448,11 @@ struct AddMembersView: View {
             presenting: addOutcome
         ) { outcome in
             Button("ok".localized, role: .cancel) {
+                // This alert is the whole report on the batch. The shared error slot on
+                // the group view model is cleared with it so the chat screen behind the
+                // picker does not go on showing an add-members failure as a banner over
+                // the money timeline.
+                groupViewModel.clearError()
                 // Acknowledging a partial batch leaves the picker, since the people
                 // who did join are already in the group behind it.
                 if outcome.finishesFlow {
@@ -464,7 +486,10 @@ struct AddMembersView: View {
     private func failureMessage(for failures: [FailedMember]) -> String {
         var namesById: [Int: String] = [:]
         for user in results {
-            let name = user.fullName.trimmingCharacters(in: .whitespacesAndNewlines)
+            // The same name the row the user actually ticked was labelled with; echoing
+            // the legal name back in the failure alert would name a person they never
+            // saw on this screen.
+            let name = user.resolvedDisplayName
             if !name.isEmpty {
                 namesById[user.id] = name
             }
@@ -501,6 +526,10 @@ struct MemberSelectRow: View {
     let handle: String
     let isSelected: Bool
     let isAlreadyMember: Bool
+    /// A second identity line, used where one person legitimately has two names the
+    /// reader has to reconcile (chosen name matched by search vs. the MyID legal name).
+    /// Nil everywhere else, so the row keeps its two-line anatomy by default.
+    var secondaryName: String? = nil
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -517,6 +546,12 @@ struct MemberSelectRow: View {
                     .font(.headline.weight(.semibold))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
+                if let secondaryName, !secondaryName.isEmpty {
+                    Text(secondaryName)
+                        .font(.caption)
+                        .foregroundStyle(palette.textSecondary)
+                        .lineLimit(1)
+                }
                 Text(handle)
                     .font(.subheadline)
                     .foregroundStyle(palette.textSecondary)

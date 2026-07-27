@@ -106,6 +106,9 @@ final class PushNotificationManager: NSObject, ObservableObject {
             object: route.scopeUpdatedEvent
         )
 
+        // This is the only path that re-writes push copy, and it runs only while the app is
+        // foregrounded. A backgrounded or locked device renders aps.alert as the server sent it,
+        // so nothing here can localize a lock-screen banner.
         if let presentation = PushNotificationPresentationResolver.makePresentation(
             fromUserInfo: userInfo,
             route: route
@@ -508,6 +511,30 @@ private enum PushNotificationPresentationResolver {
     ) -> PushNotificationPresentation? {
         let reader = PushNotificationPayloadReader(userInfo: userInfo)
 
+        // The app's own push catalog is translated into all three shipped languages, while the
+        // server's `body`/`message` is a single sentence in whatever language the backend wrote
+        // it in. So whenever the payload carries enough structured material for us to build the
+        // sentence ourselves — synthesizedBody returns nil when it does not — our synthesis wins
+        // and the title is synthesized alongside it, otherwise the banner would pair a localized
+        // body with a foreign-language server title.
+        //
+        // With today's production payload this branch does NOT fire: BuildScopePushMessageAction
+        // sends prose plus `actor_id`/`type` and no actor_name, entity title, scope title or
+        // amount, so synthesis bails and the server sentence below is what users actually see.
+        // Making these pushes localized needs the backend to put actor_name/title/amount inside
+        // `data` (or a Notification Service Extension rewriting aps.alert on arrival); it cannot
+        // be done from this file. Do not re-derive that — this ordering is the client half only.
+        if let body = synthesizedBody(reader: reader, route: route) {
+            return PushNotificationPresentation(
+                title: synthesizedTitle(reader: reader, route: route),
+                body: body
+            )
+        }
+
+        // Fallback: no structured material, so pass the server sentence through. The filler test
+        // is a last-resort filter here rather than the gate that chooses between catalog and
+        // server — it only stops us echoing the backend's placeholder prose ("some activity") at
+        // the user. It recognises the filler in English only, which is all the backend emits.
         if let explicitBody = reader.firstString([
             "notification_body",
             "push_body",
@@ -522,14 +549,7 @@ private enum PushNotificationPresentationResolver {
             )
         }
 
-        guard let body = synthesizedBody(reader: reader, route: route) else {
-            return nil
-        }
-
-        return PushNotificationPresentation(
-            title: synthesizedTitle(reader: reader, route: route),
-            body: body
-        )
+        return nil
     }
 
     private static func synthesizedTitle(

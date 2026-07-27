@@ -4,10 +4,12 @@ import SwiftUI
 actor MeBalancesRepository {
     static let shared = MeBalancesRepository()
 
+    /// Only the direction varies. `/me/balances` has no pages, so every caller now
+    /// issues the identical request for a given `type`; keying the cache on a page
+    /// cursor as well only split one response into several entries and made Home and
+    /// the Receive/Pay list fetch the same rows twice.
     private struct RequestKey: Hashable {
         let type: BalanceType
-        let page: Int
-        let perPage: Int?
     }
 
     private struct CacheEntry {
@@ -32,6 +34,9 @@ actor MeBalancesRepository {
         self.cacheTTL = cacheTTL
     }
 
+    /// `page`/`perPage` are accepted and deliberately ignored: the route reads neither
+    /// (see `APIEndpoints.Path.meBalances`). They stay on the signature only until the
+    /// remaining callers stop passing them.
     func fetch(
         type: BalanceType,
         forceRefresh: Bool,
@@ -49,9 +54,7 @@ actor MeBalancesRepository {
             cachedToken = currentToken
         }
 
-        let normalizedPage = max(page, 1)
-        let normalizedPerPage = (perPage ?? 0) > 0 ? perPage : nil
-        let key = RequestKey(type: type, page: normalizedPage, perPage: normalizedPerPage)
+        let key = RequestKey(type: type)
         let now = Date()
 
         if !forceRefresh,
@@ -74,7 +77,7 @@ actor MeBalancesRepository {
         let task = Task<Result<MeBalancesData, Error>, Never> {
             do {
                 let response: APIResponse<MeBalancesData> = try await self.apiClient.request(
-                    .meBalances(type: type, page: normalizedPage, perPage: normalizedPerPage)
+                    .meBalances(type: type, limit: APIEndpoints.meBalancesMaxLimit)
                 )
                 return .success(response.data)
             } catch {
@@ -120,7 +123,9 @@ class HomeViewModel: ObservableObject {
     /// Set when the very first stats load fails with nothing to show; surfaced inside the hero.
     @Published private(set) var statsErrorMessage: String?
     /// Backend-reported total open item counts (items_count of /me/balances), NOT the
-    /// truncated recent-obligations projection. Nil means the backend did not report one.
+    /// truncated recent-obligations projection. Nil means the backend did not report
+    /// one *or* that this direction's request failed on the last load — either way the
+    /// hero must fall back to its unnumbered label rather than reuse a stale figure.
     @Published private(set) var payItemsTotalCount: Int?
     @Published private(set) var receiveItemsTotalCount: Int?
     private let balancesRepository: MeBalancesRepository
@@ -288,12 +293,12 @@ class HomeViewModel: ObservableObject {
 
         updateStatsFromGlobalBalanceTotals(payData: payBalancesData, receiveData: receiveBalancesData)
 
-        if let payBalancesData {
-            payItemsTotalCount = payBalancesData.itemsCount ?? payBalancesData.pagination?.total
-        }
-        if let receiveBalancesData {
-            receiveItemsTotalCount = receiveBalancesData.itemsCount ?? receiveBalancesData.pagination?.total
-        }
+        // Assigned unconditionally, including to nil. These used to be written only
+        // inside `if let`, so a direction that failed kept the count from its last
+        // success and the hero went on announcing "8 to receive" over a list that had
+        // just lost every receive row. A counter must never outlive its data.
+        payItemsTotalCount = payBalancesData.flatMap { $0.itemsCount ?? $0.pagination?.total }
+        receiveItemsTotalCount = receiveBalancesData.flatMap { $0.itemsCount ?? $0.pagination?.total }
 
         if payBalancesData != nil || receiveBalancesData != nil {
             hasLoadedStats = true
@@ -308,8 +313,14 @@ class HomeViewModel: ObservableObject {
         )
         balanceItemByObligationID = merged.itemLookup
         obligations = Array(merged.obligations.prefix(max(limit, 0)))
-        activityErrorMessage = obligations.isEmpty ? collectedErrors.first?.message : nil
-        activityErrorPayload = obligations.isEmpty ? collectedErrors.first?.payload : nil
+        // Published whenever ANY direction failed, not only when the merge came out
+        // empty. Pay and receive are fetched independently: if receive fails and pay
+        // succeeds, the list is non-empty and used to be presented as a complete
+        // ledger, which reads as "nobody owes you anything". Both fields are reset at
+        // the top of every fetch, so a successful retry clears the banner on its own —
+        // the partial state is never latched anywhere that outlives the next load.
+        activityErrorMessage = collectedErrors.first?.message
+        activityErrorPayload = collectedErrors.first?.payload
         isLoadingActivity = false
     }
 

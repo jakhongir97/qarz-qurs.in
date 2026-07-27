@@ -114,6 +114,13 @@ struct AuthWelcomeView: View {
                     // passport + a MyID face scan) before the user invests in
                     // the phone step, and surface the privacy policy DURING
                     // onboarding rather than only post-auth in Profile.
+                    //
+                    // This block is a SIBLING of the primary-filled card above,
+                    // so it sits on AppColors.background, not on the accent
+                    // fill. It must use on-page ink: onPrimary here was the
+                    // inverse ink for the card and rendered at ~1.05:1 in light
+                    // mode and at exactly 1:1 in dark mode (onPrimary dark and
+                    // background dark are both #151311), i.e. invisible.
                     VStack(alignment: .leading, spacing: AppSpacing.small) {
                         HStack(alignment: .firstTextBaseline, spacing: AppSpacing.xSmall) {
                             Image(systemName: "person.text.rectangle")
@@ -123,7 +130,7 @@ struct AuthWelcomeView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         .font(.footnote.weight(.medium))
-                        .foregroundStyle(AppColors.onPrimary.opacity(0.92))
+                        .foregroundStyle(AppColors.textSecondary)
 
                         Link(destination: Self.privacyPolicyURL) {
                             HStack(spacing: AppSpacing.xSmall) {
@@ -132,7 +139,7 @@ struct AuthWelcomeView: View {
                                     .font(.caption2.weight(.bold))
                             }
                             .font(.footnote.weight(.semibold))
-                            .foregroundStyle(AppColors.onPrimary)
+                            .foregroundStyle(AppColors.primary)
                             .frame(minHeight: 44)
                             .contentShape(Rectangle())
                         }

@@ -10,6 +10,7 @@ struct ExpenseDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showPaymentSheet = false
     @State private var showDeleteConfirmation = false
+    @State private var showRejectConfirmation = false
 
     init(scope: ScopeContext, expense: Expense) {
         self.init(scope: scope, expenseId: expense.id, seedExpense: expense)
@@ -40,6 +41,7 @@ struct ExpenseDetailView: View {
                 ScrollView {
                     ExpenseDetailContent(
                         expense: currentExpense,
+                        scope: scope,
                         currentUserId: currentUserId,
                         nextStep: expenseNextStep(for: currentExpense.status),
                         isLoading: viewModel.isLoading,
@@ -57,14 +59,7 @@ struct ExpenseDetailView: View {
                                 }
                             }
                         },
-                        onReject: {
-                            Task {
-                                _ = await viewModel.decideExpenseParticipant(
-                                    expenseId: currentExpense.id,
-                                    request: .reject()
-                                )
-                            }
-                        }
+                        onReject: { showRejectConfirmation = true }
                     )
                 }
                 .appBoundedScroll()
@@ -133,6 +128,22 @@ struct ExpenseDetailView: View {
             }
             Button("cancel".localized, role: .cancel) {}
         }
+        // Rejecting is irreversible for this participant — the server answers
+        // `expense.participant_decision_closed` on any second attempt — so it
+        // gets at least the friction the far milder draft deletion already has,
+        // exactly as DebtDetailView gates the identical decision.
+        .confirmationDialog(
+            "expense_reject_confirm_title".localized,
+            isPresented: $showRejectConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("button_reject".localized, role: .destructive) {
+                Task { await rejectExpense() }
+            }
+            Button("cancel".localized, role: .cancel) {}
+        } message: {
+            Text("expense_reject_confirm_message".localized)
+        }
         .task {
             await viewModel.fetchExpenseDetails(expenseId: expenseId)
         }
@@ -187,15 +198,33 @@ struct ExpenseDetailView: View {
                 systemImage: "clock.fill"
             )
         }
-        if expense.status == .finalized && suggestedPayAmount == nil {
-            return ExpenseDetailNotice(
-                message: "no_open_obligations".localized,
-                systemImage: "checkmark.circle.fill"
-            )
-        }
         if expense.status == .closed {
             return ExpenseDetailNotice(
                 message: "expense_closed_message".localized,
+                systemImage: "checkmark.circle.fill"
+            )
+        }
+        // Attaching an expense to a bundle deletes its per-expense obligations —
+        // payments land on the bundle's own EXPENSE_BUNDLE obligations instead
+        // (Features/Bundles/BundleDetailSupport.swift:200-208) — so
+        // ShowExpenseCoreAction returns `obligations: []` for every bundled
+        // expense. Falling through to the "nothing unpaid" line with a finished
+        // checkmark would tell a payer their share is settled when the money has
+        // merely moved to the bundle, so this case is claimed first and wears a
+        // bundle glyph rather than a checkmark.
+        if expense.bundleId != nil {
+            return ExpenseDetailNotice(
+                message: "expense_moved_to_bundle_notice".localized,
+                systemImage: "square.stack.3d.up.fill"
+            )
+        }
+        // "Nothing unpaid for you" is a statement about money, and the seed this
+        // screen can be pushed with carries no `obligations` key at all — an
+        // absent list is not an empty one. Only assert it once a detail payload
+        // has actually been decoded; the seeded content itself still renders.
+        if expense.status == .finalized && suggestedPayAmount == nil && viewModel.hasLoadedExpenseDetails {
+            return ExpenseDetailNotice(
+                message: "no_open_obligations".localized,
                 systemImage: "checkmark.circle.fill"
             )
         }
@@ -210,6 +239,19 @@ struct ExpenseDetailView: View {
         expense.status == .draft
             && expense.creatorId == currentUserId
             && (expense.obligations ?? []).isEmpty
+    }
+
+    /// A refused rejection was previously silent while its acceptance twin taps
+    /// on success, so the failure gets the matching error tap; the message
+    /// itself still lands in the inline error banner.
+    private func rejectExpense() async {
+        guard let currentExpense else { return }
+        if await viewModel.decideExpenseParticipant(
+            expenseId: currentExpense.id,
+            request: .reject()
+        ) == false {
+            AppHaptics.error()
+        }
     }
 
     private func deleteDraftExpense() async {
@@ -332,6 +374,7 @@ private struct ExpenseDetailUnavailableState: View {
 
 private struct ExpenseDetailContent: View {
     let expense: Expense
+    let scope: ScopeContext
     let currentUserId: Int?
     let nextStep: ExpenseDetailNextStep?
     let isLoading: Bool
@@ -350,7 +393,7 @@ private struct ExpenseDetailContent: View {
                 ObligationOverdueBanner(presentation: overdue)
             }
 
-            ExpenseDetailFactsSection(expense: expense)
+            ExpenseDetailFactsSection(expense: expense, scope: scope)
 
             if let participants = expense.participants, !participants.isEmpty {
                 ExpenseDetailParticipantsSection(participants: participants, currencyCode: expense.currencyCode)
@@ -530,6 +573,7 @@ private struct ExpenseHeroStat: View {
 
 private struct ExpenseDetailFactsSection: View {
     let expense: Expense
+    let scope: ScopeContext
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
@@ -538,6 +582,19 @@ private struct ExpenseDetailFactsSection: View {
 
             VStack(spacing: 0) {
                 DetailFactRow(title: "split_type".localized, value: expense.splitType.title)
+
+                // Where the obligations for this expense actually live. Only a
+                // group can own a bundle, and BundleDetailView needs the group
+                // id — a pair-scoped expense can carry no bundle, so the row is
+                // gated on the scope rather than on `bundleId` alone.
+                if let bundleId = expense.bundleId, case .group(let groupId) = scope {
+                    Divider()
+                    DetailFactNavigationRow(
+                        title: "type_bundle".localized,
+                        value: String(format: "format_bundle_id".localized, bundleId),
+                        destination: BundleDetailView(groupId: groupId, bundleId: bundleId)
+                    )
+                }
 
                 if let period = cleaned(expense.period) {
                     Divider()
@@ -622,6 +679,29 @@ private struct DetailFactRow: View {
             .font(.body.weight(.semibold))
             .foregroundStyle(.primary)
             .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// The same label/value pair as `DetailFactRow`, but the whole row is the tap
+/// target. `DetailFactRow` is a plain text pair with no gesture of its own, so a
+/// fact that points somewhere needs this variant — and the chevron is what tells
+/// the reader the row leads anywhere at all.
+private struct DetailFactNavigationRow<Destination: View>: View {
+    let title: String
+    let value: String
+    let destination: Destination
+
+    var body: some View {
+        NavigationLink(destination: destination) {
+            HStack(alignment: .firstTextBaseline, spacing: AppSpacing.medium) {
+                DetailFactRow(title: title, value: value)
+
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(AppColors.textSecondary)
+            }
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -849,7 +929,7 @@ private struct ExpenseAcceptanceDocumentCard: View {
         VStack(alignment: .leading, spacing: AppSpacing.large) {
             AppSectionHeader(title: "obligation_terms".localized)
 
-            if let acceptanceText = document.acceptanceText {
+            if let acceptanceText = document.displayAcceptanceText {
                 Text(acceptanceText)
                     .font(.body)
                     .foregroundStyle(AppColors.textSecondary)
@@ -872,7 +952,7 @@ private struct ExpenseAcceptanceDocumentCard: View {
             // here meant a group expense — which defaults to legal-evidence mode,
             // config/obligations.php:25 — recorded an acceptance against text the
             // person was never shown.
-            if let legalNote = document.legalNote {
+            if let legalNote = document.displayLegalNote {
                 Text(legalNote)
                     .font(.footnote)
                     .foregroundStyle(AppColors.textSecondary)

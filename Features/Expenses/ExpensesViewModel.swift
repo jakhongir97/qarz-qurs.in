@@ -8,6 +8,13 @@ class ExpensesViewModel: ObservableObject {
     @Published var isLoading: Bool = false
     @Published var errorMessage: String?
     @Published private(set) var participantOverridesByExpenseId: [Int: [Int]] = [:]
+    /// True once a detail payload for this screen has actually been decoded.
+    /// A pushed detail screen can be SEEDED with a list row that carries no
+    /// `obligations` key at all, so "the expense has no open obligations" is a
+    /// money fact the client cannot state until the detail call has come back.
+    /// Failures deliberately leave this false — an errored fetch knows no more
+    /// than the seed did.
+    @Published private(set) var hasLoadedExpenseDetails: Bool = false
 
     let scope: ScopeContext
     private let apiClient: APIClient
@@ -54,6 +61,7 @@ class ExpensesViewModel: ObservableObject {
         do {
             let response: ExpensePayloadResponse = try await apiClient.request(detailEndpoint(expenseId: expenseId))
             self.selectedExpense = response.data
+            hasLoadedExpenseDetails = true
             isLoading = false
         } catch {
             isLoading = false
@@ -108,13 +116,17 @@ class ExpensesViewModel: ObservableObject {
             )
             let refreshedExpenses = try await fetchAllExpenses()
             selectedExpense = detailResponse.data
+            hasLoadedExpenseDetails = true
             expenses = refreshedExpenses
             pruneParticipantOverrides()
             isLoading = false
             return true
         } catch {
             isLoading = false
-            errorMessage = error.localizedDescription
+            // A refused accept/reject now also buzzes an error haptic, so the
+            // sentence that explains it must be the resolved, localized one —
+            // `localizedDescription` here is device-language Foundation prose.
+            errorMessage = ErrorMessageResolver.readableMessage(for: error)
             return false
         }
     }
@@ -330,6 +342,9 @@ extension ExpensesViewModel {
     ) {
         self.expenses = expenses
         self.selectedExpense = selectedExpense
+        // A seeded detail stands in for a completed detail fetch, otherwise the
+        // catalog's expense-detail states would render as if nothing had loaded.
+        self.hasLoadedExpenseDetails = selectedExpense != nil
         self.isLoading = isLoading
         self.errorMessage = errorMessage
     }

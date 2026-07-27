@@ -184,10 +184,25 @@ struct DebtDetailNextStep: Equatable {
 }
 
 struct DebtDetailProgressSnapshot {
+    /// Which leg of the debt these figures describe.
+    ///
+    /// A REPAY_EXACT debt is two obligations, not one: once the collect leg
+    /// settles, `AllocateObligationPaymentCoreAction` opens a reverse
+    /// obligation (creditor = participant, debtor = the original recipient),
+    /// and both legs come back under the same `source_id` in `debt.obligations`.
+    /// Summing them reported a debt of twice its own size, half paid.
+    enum Stage {
+        /// The original claim: obligations whose creditor is the debt's creditor.
+        case collecting
+        /// The reverse claim REPAY_EXACT opens after the collect leg settles.
+        case returning
+    }
+
     let paidMinorUnits: Int
     let totalMinorUnits: Int
     let progress: Double
     let currencyCode: String
+    let stage: Stage
 
     var paidText: String {
         MoneyCodec.currencyString(fromMinorUnits: paidMinorUnits, code: currencyCode)
@@ -204,21 +219,94 @@ struct DebtDetailProgressSnapshot {
         )
     }
 
+    /// The card must not keep saying "Paid" once the figures switched legs: on a
+    /// freshly-settled REPAY_EXACT debt the return leg legitimately reads zero,
+    /// and an unchanged "Paid 0" beside a full amount reads as a payment that
+    /// vanished.
+    var paidLabel: String {
+        switch stage {
+        case .collecting: return "label_paid".localized
+        case .returning: return "debt_progress_returned".localized
+        }
+    }
+
+    var remainingLabel: String {
+        "remaining_label".localized
+    }
+
+    /// One sentence explaining why the numbers reset, shown only in the stage
+    /// where they do.
+    var stageNote: String? {
+        switch stage {
+        case .collecting: return nil
+        case .returning: return "debt_progress_return_stage_note".localized
+        }
+    }
+
     static func make(
         from obligations: [ObligationSnapshot]?,
-        currencyCode: String
+        currencyCode: String,
+        debtCreditorId: Int?
     ) -> DebtDetailProgressSnapshot? {
         guard let obligations, !obligations.isEmpty else { return nil }
 
-        let total = obligations.reduce(0) { $0 + $1.amount }
-        let paid = obligations.reduce(0) { $0 + ($1.amountPaid ?? 0) }
+        // Defensive hygiene rather than a live defect: a debt carries one
+        // `currency_code` and every obligation inherits it (the reverse leg is
+        // written with the settled leg's code), so a mixed set is not reachable
+        // today. Minor units are still only addable within one currency, so a
+        // stray row is dropped rather than folded into the sum.
+        let sameCurrency = obligations.filter { row in
+            guard let code = MoneyCodec.normalizedCurrencyCode(row.currencyCode) else { return true }
+            return code == currencyCode
+        }
+        guard !sameCurrency.isEmpty else { return nil }
+
+        // Partitioning needs an absolute creditor on the debt AND on every row.
+        // Without both, the legs cannot be told apart, and silently dropping the
+        // rows we cannot classify would hide money — so fall back to the whole
+        // set, which is exactly the single-leg case anyway.
+        guard let debtCreditorId,
+              !sameCurrency.contains(where: { $0.creditorId == nil }) else {
+            return snapshot(over: sameCurrency, stage: .collecting, currencyCode: currencyCode)
+        }
+
+        let collectLegs = sameCurrency.filter { $0.creditorId == debtCreditorId }
+        let repayLegs = sameCurrency.filter { $0.creditorId != debtCreditorId }
+        guard !collectLegs.isEmpty else {
+            return snapshot(over: sameCurrency, stage: .collecting, currencyCode: currencyCode)
+        }
+
+        // The bar stays on the collect legs while any of them is still open —
+        // on a multi-participant group debt one participant can already be
+        // repaying while another has not paid at all, and switching the
+        // denominator then would hide the half that still matters. Only once
+        // every collect leg is terminal do the figures move to the return leg,
+        // and `stage` makes the card say so.
+        let collectStillOpen = collectLegs.contains { $0.status == .open }
+        if collectStillOpen || repayLegs.isEmpty {
+            return snapshot(over: collectLegs, stage: .collecting, currencyCode: currencyCode)
+        }
+
+        return snapshot(over: repayLegs, stage: .returning, currencyCode: currencyCode)
+    }
+
+    private static func snapshot(
+        over legs: [ObligationSnapshot],
+        stage: Stage,
+        currencyCode: String
+    ) -> DebtDetailProgressSnapshot? {
+        guard !legs.isEmpty else { return nil }
+
+        let total = legs.reduce(0) { $0 + $1.amount }
+        let paid = legs.reduce(0) { $0 + ($1.amountPaid ?? 0) }
         let progress = total > 0 ? min(Double(paid) / Double(total), 1.0) : 0
 
         return DebtDetailProgressSnapshot(
             paidMinorUnits: paid,
             totalMinorUnits: total,
             progress: progress,
-            currencyCode: currencyCode
+            currencyCode: currencyCode,
+            stage: stage
         )
     }
 }
@@ -313,7 +401,9 @@ struct DebtDetailSnapshot {
             // is read from `direction` — never inferred from `creatorId`, which
             // on an "I owe them" debt names the debtor.
             directionText: direction.map(CreateDebtDirectionCopy.optionTitle(for:)),
-            directionExplanation: direction.map(CreateDebtDirectionCopy.explanation(for:)),
+            directionExplanation: direction.map {
+                directionExplanation(for: $0, mode: debt.mode)
+            },
             modeText: debt.mode.title,
             // The same plain-language line the create form shows, so the mode
             // is not raw jargon on the screen that reports it back.
@@ -321,7 +411,8 @@ struct DebtDetailSnapshot {
             splitTypeText: debt.splitType?.title,
             progress: DebtDetailProgressSnapshot.make(
                 from: debt.obligations,
-                currencyCode: currencyCode
+                currencyCode: currencyCode,
+                debtCreditorId: debt.creditorId
             ),
             participants: (debt.participants ?? []).map {
                 DebtDetailParticipantPresentation(participant: $0, currencyCode: currencyCode)
@@ -376,14 +467,51 @@ struct DebtDetailSnapshot {
         }
     }
 
-    /// `direction` already arrives viewer-relative, so it is authoritative when
-    /// present. Group debts never carry it, so the direction has to be inferred —
-    /// and there the viewer may be neither party: a group debt is listed to every
-    /// member, not only its participants, so anyone can open one they have nothing
-    /// to do with. Not-the-creditor therefore does NOT mean debtor. Only a viewer
-    /// who is actually on the debtor side gets `.iOweThem`; a bystander gets nil
-    /// and the screen stays silent rather than telling them they owe money.
+    /// What the live obligations say, when they say anything at all.
+    private enum LiveDirectionReading {
+        case known(DebtDirection)
+        /// The viewer is the debtor on one open leg and the creditor on another,
+        /// against different counterparties — a multi-participant group
+        /// REPAY_EXACT mid-life. Either sentence would be half true and hide the
+        /// other half, so the screen says nothing rather than picking one.
+        case ambiguous
+        /// Nothing to read: no obligations on the payload, none still open, or
+        /// none the viewer is a party to.
+        case unavailable
+    }
+
+    /// Who owes whom, read from the live obligations first and only then from
+    /// the frozen wire value.
+    ///
+    /// The server computes `direction` as `forViewer($viewerId, $debt->recipient_id)`
+    /// and `recipient_id` never changes, so on a REPAY_EXACT debt it keeps
+    /// describing the collect phase forever. Once that leg settles,
+    /// `AllocateObligationPaymentCoreAction::maybeCreateRepayObligationForSettledDebtCollection`
+    /// opens the reverse obligation and the frozen value — and the `creditorId`
+    /// inference below it, which is what group debts actually fall through to —
+    /// become the exact opposite of the truth, on the same screen whose CTA is
+    /// "Record Repayment". The obligations carry absolute `creditor_id`/`debtor_id`,
+    /// so they are the honest source whenever the payload includes them.
+    ///
+    /// `direction` still wins when there are no obligations to read: it already
+    /// arrives viewer-relative and is authoritative for list-sourced and
+    /// pre-finalize rows. Group debts never carry it, so the direction has to be
+    /// inferred — and there the viewer may be neither party: a group debt is
+    /// listed to every member, not only its participants, so anyone can open one
+    /// they have nothing to do with. Not-the-creditor therefore does NOT mean
+    /// debtor. Only a viewer who is actually on the debtor side gets `.iOweThem`;
+    /// a bystander gets nil and the screen stays silent rather than telling them
+    /// they owe money.
     private static func resolveDirection(debt: Debt, currentUserId: Int?) -> DebtDirection? {
+        switch liveDirection(debt: debt, currentUserId: currentUserId) {
+        case .known(let direction):
+            return direction
+        case .ambiguous:
+            return nil
+        case .unavailable:
+            break
+        }
+
         if let direction = debt.direction { return direction }
         guard let currentUserId, let creditorId = debt.creditorId, creditorId > 0 else { return nil }
         if creditorId == currentUserId { return .theyOweMe }
@@ -391,6 +519,48 @@ struct DebtDetailSnapshot {
         let isParticipant = debt.participants?.contains { $0.userId == currentUserId } ?? false
         let owesAnObligation = debt.obligations?.contains { $0.debtorId == currentUserId } ?? false
         return (isParticipant || owesAnObligation) ? .iOweThem : nil
+    }
+
+    private static func liveDirection(debt: Debt, currentUserId: Int?) -> LiveDirectionReading {
+        guard let currentUserId, let obligations = debt.obligations else { return .unavailable }
+
+        let openLegs = obligations.filter { $0.status == .open }
+        guard !openLegs.isEmpty else { return .unavailable }
+
+        // Consolidated rows key the two parties as `from`/`to` rather than
+        // `debtor`/`creditor`; `resolveSuggestedPayAmount` already treats
+        // `fromUserId` as the payer, and the two must not disagree about who
+        // owes on the same screen.
+        let owingLegs = openLegs.filter { $0.debtorId == currentUserId || ($0.debtorId == nil && $0.fromUserId == currentUserId) }
+        let owedLegs = openLegs.filter { $0.creditorId == currentUserId || ($0.creditorId == nil && $0.toUserId == currentUserId) }
+
+        if !owingLegs.isEmpty && !owedLegs.isEmpty {
+            // Two open legs with a single counterparty still have one honest
+            // answer: the leg the viewer has to act on. With more than one
+            // counterparty the legs are unrelated halves of a group debt and no
+            // single sentence is true of both.
+            let counterparties = Set(
+                (owingLegs.compactMap { $0.creditorId ?? $0.toUserId }
+                    + owedLegs.compactMap { $0.debtorId ?? $0.fromUserId })
+                    .filter { $0 != currentUserId }
+            )
+            return counterparties.count > 1 ? .ambiguous : .known(.iOweThem)
+        }
+
+        if !owingLegs.isEmpty { return .known(.iOweThem) }
+        if !owedLegs.isEmpty { return .known(.theyOweMe) }
+        return .unavailable
+    }
+
+    /// The plain-language caption under the direction line.
+    ///
+    /// REPAY_EXACT reverses: the caption is only ever true of the current stage,
+    /// so the stage sentence is appended to it rather than replacing it. It is
+    /// deliberately not appended on COLLECT_ONLY, where nothing comes back.
+    private static func directionExplanation(for direction: DebtDirection, mode: DebtMode) -> String {
+        let base = CreateDebtDirectionCopy.explanation(for: direction)
+        guard mode == .repayExact else { return base }
+        return base + " " + "debt_dir_repay_exact_stage_note".localized
     }
 
     /// The headline figure, or `nil` when nothing on the wire carries one.

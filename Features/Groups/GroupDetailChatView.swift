@@ -152,7 +152,10 @@ struct GroupDetailChatView: View {
                 targetedPayRequestForDebt: makeTargetedPayRequest(for:),
                 refreshOnSuccess: refreshGroupDetailsNow,
                 loadErrorMessage: viewModel.errorMessage,
-                onRetry: { Task { await refreshGroupDetailsNow() } }
+                loadErrorPayload: viewModel.errorPayload,
+                onRetry: { Task { await refreshGroupDetailsNow() } },
+                pendingCashHandovers: pendingCashHandovers,
+                fallbackCurrencyCode: viewModel.group?.balancesCurrencyCode
             )
         } bottomBar: {
             if isArchived {
@@ -230,7 +233,11 @@ struct GroupDetailChatView: View {
                 set: { if !$0 { actionFailureMessage = nil } }
             )
         ) {
-            Button("ok".localized, role: .cancel) {}
+            Button("ok".localized, role: .cancel) {
+                // The alert has said it; the view model's single error slot must not
+                // keep repeating it as the timeline's staleness banner.
+                viewModel.clearError()
+            }
         } message: {
             Text(actionFailureMessage ?? "")
         }
@@ -282,6 +289,14 @@ struct GroupDetailChatView: View {
             actionFailureMessage = viewModel.errorMessage
                 ?? ErrorMessageResolver.fallbackMessage
         }
+    }
+
+    /// Cash handovers this user opened in this group that nobody has confirmed yet.
+    /// The group timeline is built only from expenses/debts/bundles, so without this a
+    /// requested handover has no representation on the screen that shows the money it
+    /// was meant to settle.
+    private var pendingCashHandovers: [CashPaymentRequest] {
+        appState.pendingOutgoingCashPaymentRequests(in: scopeContext)
     }
 
     private var chatItems: [MoneyChatTimelineItem] {
