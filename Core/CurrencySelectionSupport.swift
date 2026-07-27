@@ -291,7 +291,7 @@ private struct CurrencyPickerTriggerLabel: View {
                 .accessibilityHidden(true)
         }
         .padding(.horizontal, isCompact ? 0 : AppSpacing.medium)
-        .frame(minHeight: isCompact ? 36 : 48)
+        .frame(minHeight: isCompact ? AppIconSize.medium : AppIconSize.control)
         .background(isCompact ? Color.clear : palette.surfaceAlt)
         .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
         .overlay {
@@ -300,7 +300,15 @@ private struct CurrencyPickerTriggerLabel: View {
                     .stroke(palette.border, lineWidth: AppHairline.width(for: palette.colorScheme))
             }
         }
-        .contentShape(Rectangle())
+        // The compact trigger used to be 36pt tall with no horizontal padding, so
+        // it was a footnote-sized "UZS" wide as well as short — under the 44pt
+        // minimum on both axes. In the pay sheet the pay-currency and
+        // source-currency rows sit one divider apart and set different things
+        // (what the payer types in vs. what the obligation is denominated in), so
+        // a low press changed the wrong one. Height alone would not have fixed it;
+        // `appMinimumHitTarget` also widens the tappable box — and it carries the
+        // `contentShape(Rectangle())` this view used to apply on its own.
+        .appMinimumHitTarget(AppIconSize.medium)
     }
 }
 

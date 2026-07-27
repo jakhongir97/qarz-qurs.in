@@ -21,13 +21,27 @@ enum ErrorMessageResolver {
                 return fallbackMessage
             case .serverError(let payload):
                 return readableMessage(for: payload)
-            case .unauthorized, .staleSession:
-                break
+            case .unauthorized:
+                // The token is gone and the app is on its way to the auth flow.
+                // This used to fall through to the generic sentence, so an
+                // expired session read as a network fault — "check your
+                // connection" — on the one screen transition where re-verifying
+                // the phone is the whole answer. `APIError.errorDescription`
+                // already resolves this case correctly (APIClient.swift:847);
+                // the two must not disagree about the same error.
+                return "session_expired".localized
+            case .staleSession:
+                // The token changed under an in-flight request — a fast
+                // logout/login, or one of the session fences in the snapshot
+                // repositories. Nothing is wrong with the account or the
+                // network, so the only honest instruction is to repeat the
+                // action; same sentence `errorDescription` gives it.
+                return "error_try_again".localized
             }
         }
-        // Everything else — a foreign NSError, an unmapped session state — is
-        // prose nobody promised is in the user's language, so it resolves to the
-        // one localized generic sentence rather than being echoed.
+        // Everything else — a foreign NSError, an unrecognised failure — is prose
+        // nobody promised is in the user's language, so it resolves to the one
+        // localized generic sentence rather than being echoed.
         return fallbackMessage
     }
 

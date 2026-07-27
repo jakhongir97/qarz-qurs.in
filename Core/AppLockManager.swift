@@ -95,8 +95,18 @@ final class AppLockManager: ObservableObject {
         }
 
         if isFaceIDEnabled {
+            // The lock engages immediately — deferring it to the next background
+            // transition would leave the switch reading ON over an unprotected
+            // foreground — but the system biometric prompt does NOT fire on this
+            // path. `requiresManualRetry` is what `triggerUnlockIfNeeded` reads to
+            // decide whether to prompt automatically, so setting it here means the
+            // user who just flipped the switch inside Settings is shown the lock
+            // screen with its Unlock button rather than ambushed by a Face ID sheet
+            // they did not ask for — and a reflexive Cancel no longer latches an
+            // error on a screen they reached by touching a preference. Nothing is
+            // skipped: unlocking still requires a full policy evaluation.
             isLocked = true
-            requiresManualRetry = false
+            requiresManualRetry = true
             errorMessage = nil
         } else {
             clearLockState()

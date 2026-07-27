@@ -244,7 +244,12 @@ struct GroupDetailChatTimelineContent: View {
             }
         } else {
             LazyVStack(spacing: 14) {
-                ForEach(Array(chatItems.enumerated()), id: \.offset) { _, item in
+                // Keyed on the item's own id, not its position: `MoneyChatTimelineItem`
+                // already carries one that is unique across kinds, and under array
+                // offsets a cancelled item mid-thread makes SwiftUI treat every card
+                // below it as "same row, new content" — so the bubble's own
+                // insert/remove transition would fire on the wrong card.
+                ForEach(chatItems) { item in
                     switch item {
                     case .expense(let expense):
                         MoneyChatInteractiveBubble(

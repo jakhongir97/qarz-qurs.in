@@ -91,7 +91,13 @@ struct AuthMyIDDetailsView: View {
                             icon: "calendar",
                             title: "auth_date_of_birth".localized,
                             text: $birthDateText,
-                            prompt: "DD.MM.YYYY",
+                            // The field auto-formats to day.month.year (see
+                            // `formattedBirthDateInput`), so the prompt is a
+                            // read-only mnemonic for that order and is never
+                            // parsed — which is why it can be spelled in the
+                            // reader's own language while the parser keeps
+                            // taking plain digits.
+                            prompt: "auth_birth_date_placeholder".localized,
                             isComplete: isBirthDateValid,
                             inputKind: .birthDate,
                             focusedField: $focusedField,

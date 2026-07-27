@@ -231,12 +231,15 @@ enum ExpenseCreationSupport {
         return result
     }
 
-    private static func pairBuildError(_ description: String) -> NSError {
-        NSError(
-            domain: "ExpensesViewModel",
-            code: 400,
-            userInfo: [NSLocalizedDescriptionKey: description]
-        )
+    /// A locally authored, already-localized refusal — the four pair custom-split
+    /// guards above. It must NOT travel as a plain `NSError`: `ErrorMessageResolver`
+    /// deliberately replaces anything it cannot type-match with the one generic
+    /// sentence (so foreign server prose can never leak), which silently swapped
+    /// every one of these precise messages for "something went wrong". Callers
+    /// surface `DomainMessageError.message` verbatim, exactly as they already do
+    /// for the validation failures `validateInput` returns.
+    private static func pairBuildError(_ description: String) -> DomainMessageError {
+        DomainMessageError(message: description)
     }
 
     private static func trimmedOptional(_ value: String?) -> String? {

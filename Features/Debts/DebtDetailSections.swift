@@ -51,6 +51,12 @@ struct DebtDetailContent: View {
                 Button(role: .destructive, action: onDeleteDraft) {
                     Text("debt_delete_draft".localized)
                         .font(.headline.weight(.semibold))
+                        // `.buttonStyle(.plain)` opts out of SwiftUI's role
+                        // tinting, so `role: .destructive` alone leaves this
+                        // reading as an ordinary text button. The ink is set
+                        // explicitly — the layout below is what `.plain` is here
+                        // for, not the colour.
+                        .foregroundStyle(AppColors.error)
                         .frame(maxWidth: .infinity)
                         .frame(minHeight: AppIconSize.control)
                 }
@@ -69,6 +75,51 @@ struct DebtDetailContent: View {
         }
         .appScreenGutter(top: true)
         .padding(.bottom, AppSpacing.xxLarge)
+    }
+}
+
+/// Loading placeholder shaped like the content it precedes (near-black hero
+/// block plus row capsules), sharing the skeleton vocabulary of
+/// `ExpenseDetailLoadingSkeleton`, `BundleDetailLoadingSkeleton` and
+/// `GroupDetailLoadingSkeleton`. Debt detail kept the lone spinner those were
+/// written to replace: it announced only the system "In progress", never said
+/// what was loading, and jumped the whole page when content arrived. The hero
+/// block is taller than the bundle twin's because this hero also carries the
+/// progress bar and its two stats.
+struct DebtDetailLoadingSkeleton: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isDimmed = false
+
+    var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        VStack(spacing: AppSpacing.xxLarge) {
+            RoundedRectangle(cornerRadius: AppRadius.xLarge, style: .continuous)
+                .fill(AppColors.primary.opacity(0.88))
+                .frame(height: 260)
+
+            VStack(spacing: AppSpacing.medium) {
+                ForEach(0..<3, id: \.self) { _ in
+                    RoundedRectangle(cornerRadius: AppRadius.large, style: .continuous)
+                        .fill(palette.surfaceAlt)
+                        .frame(height: 64)
+                }
+            }
+        }
+        .appScreenGutter(top: true)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .opacity(isDimmed ? 0.6 : 1)
+        // WCAG 2.3.3: a forever-looping shimmer becomes a still, redacted
+        // skeleton under Reduce Motion. The latch has to be gated too —
+        // animating nothing would still snap the screen to 0.6 in one frame.
+        .animation(
+            reduceMotion ? nil : .easeInOut(duration: 0.9).repeatForever(autoreverses: true),
+            value: isDimmed
+        )
+        .onAppear { isDimmed = !reduceMotion }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("loading".localized)
     }
 }
 
@@ -171,6 +222,9 @@ private struct DebtAcceptanceDocumentCard: View {
             Button(role: .destructive, action: onReject) {
                 Text("button_reject".localized)
                     .font(.headline.weight(.semibold))
+                    // Same reason as the draft delete above: `.plain` cancels the
+                    // destructive role's tint, and rejecting cannot be undone.
+                    .foregroundStyle(AppColors.error)
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: AppIconSize.control)
             }
@@ -206,11 +260,15 @@ private struct DebtDetailSummaryCard: View {
 
                 Spacer(minLength: AppSpacing.small)
 
+                // The banknote tile is decoration, not a control: unhidden it
+                // becomes a dead stop in the rotor that speaks an English SF
+                // Symbol description between the status pill and the title.
                 Image(systemName: "banknote.fill")
                     .font(.headline)
                     .foregroundStyle(AppColors.primary)
                     .frame(width: AppIconSize.control, height: AppIconSize.control)
                     .background(AppColors.onPrimary, in: RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
+                    .accessibilityHidden(true)
             }
 
             Text(snapshot.title)

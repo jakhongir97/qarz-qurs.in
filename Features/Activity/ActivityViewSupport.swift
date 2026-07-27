@@ -265,6 +265,17 @@ enum ActivityItemPresentationSupport {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
+    /// "12 000 soʻm paid of 50 000 soʻm", or nil when nothing has been paid yet.
+    ///
+    /// The suppression used to read `paidAmount > 0 || item.status != .open`, which
+    /// never suppressed anything: `/me/balances` emits no `status` key on its items
+    /// (wepay app/Domain/Users/Actions/ListCurrentUserBalanceItemsAction.php:196-223),
+    /// so `item.status` is always nil and `nil != .open` is always true — every
+    /// untouched row carried a "0 soʻm paid of 50 000 soʻm" line restating what the
+    /// amount already says. Dropping the status clause is not a behavioural
+    /// regression for finished items either: the same query filters on
+    /// `o.status = OPEN`, so this feed only ever returns open obligations and there
+    /// is no settled row whose progress the clause could have been protecting.
     private static func progressText(
         for item: MeBalanceItem?,
         fallbackCurrencyCode: String?
@@ -273,7 +284,7 @@ enum ActivityItemPresentationSupport {
               let paidAmount = item.paidAmount,
               let totalAmount = item.totalAmount,
               totalAmount > 0,
-              paidAmount > 0 || item.status != .open else {
+              paidAmount > 0 else {
             return nil
         }
 

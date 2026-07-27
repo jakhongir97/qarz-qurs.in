@@ -146,9 +146,16 @@ struct CreatePairExpenseView: View {
                                             .foregroundStyle(palette.textSecondary)
                                     }
                                 } else if participantIds.isEmpty {
-                                    Text("error_load_participants".localized)
-                                        .font(.subheadline)
-                                        .foregroundStyle(AppColors.error)
+                                    // The sentence ends in "please try again", so it
+                                    // has to carry a way to try: the only other
+                                    // re-fetch trigger is toggling the split control
+                                    // back to Equal and returning, which nothing on
+                                    // screen suggests, and Create stays disabled
+                                    // until the two participants resolve.
+                                    AppErrorBanner(
+                                        message: "error_load_participants".localized,
+                                        onRetry: { Task { await loadPairParticipants() } }
+                                    )
                                 } else {
                                     ForEach(Array(participantIds.enumerated()), id: \.element) { index, userId in
                                         if index > 0 {
@@ -241,17 +248,11 @@ struct CreatePairExpenseView: View {
         .keyboardToolbar()
         .task {
             guard draft.splitType == .custom || pairUsers.isEmpty else { return }
-            isLoadingParticipants = true
-            pairUsers = await viewModel.fetchPairParticipants()
-            isLoadingParticipants = false
+            await loadPairParticipants()
         }
         .onChange(of: draft.splitType) { newValue in
             guard newValue == .custom, pairUsers.isEmpty else { return }
-            Task {
-                isLoadingParticipants = true
-                pairUsers = await viewModel.fetchPairParticipants()
-                isLoadingParticipants = false
-            }
+            Task { await loadPairParticipants() }
         }
         .onChange(of: supportedCurrencyCodesStorage) { _ in
             ensureValidCurrency()
@@ -337,22 +338,44 @@ struct CreatePairExpenseView: View {
         if draft.amountMinor == nil {
             return "form_reason_enter_amount".localized
         }
+        if draft.splitType == .custom, participantIds.isEmpty {
+            // `customSharesMatchAmount` is false on an empty participant set, so
+            // without this branch a failed pair fetch is reported as "the shares
+            // don't add up" — a rule the user cannot satisfy because the people
+            // they would allocate to never loaded.
+            return "error_load_participants".localized
+        }
         if draft.splitType == .custom, !customSharesMatchAmount {
             return "custom_shares_total_mismatch".localized
         }
         return nil
     }
 
+    private func loadPairParticipants() async {
+        isLoadingParticipants = true
+        pairUsers = await viewModel.fetchPairParticipants()
+        isLoadingParticipants = false
+    }
+
     // Equal split (the default) must show what each person will owe before
     // the user commits; a pair always splits between exactly two people.
+    //
+    // The halving happens in `minorStep` units, not in raw minor units, for the
+    // same reason the group form quantises (CreateExpenseView.swift:87-96): UZS
+    // prints no fractional part, so 7 soʻm / 2 rendered as "≈ 4 soʻm" — two
+    // people paying 8 on a 7 soʻm bill — because the sub-soʻm half was rounded
+    // UP on the way to the screen. Flooring to a payable unit first keeps the
+    // preview at or below the real share.
     private var equalShareText: String? {
         guard draft.splitType == .equal,
-              let amountMinor = draft.amountMinor else {
+              let amountMinor = draft.amountMinor, amountMinor > 0 else {
             return nil
         }
+        let code = MoneyCodec.normalizedCurrencyCode(draft.currencyCode) ?? "UZS"
+        let step = MoneyCodec.minorStep(for: code)
         let share = MoneyCodec.currencyString(
-            fromMinorUnits: amountMinor / 2,
-            code: MoneyCodec.normalizedCurrencyCode(draft.currencyCode) ?? "UZS"
+            fromMinorUnits: ((amountMinor / step) / 2) * step,
+            code: code
         )
         return String(format: "split_each_pays".localized, 2, share)
     }

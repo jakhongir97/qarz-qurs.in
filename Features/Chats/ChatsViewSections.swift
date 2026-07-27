@@ -79,15 +79,7 @@ struct ChatsConversationSection: View {
                         // A long-press lifts the row and copies its balance without
                         // opening the thread — the common glance-and-copy action,
                         // plus the client-local mute/archive verbs for pair chats.
-                        .contextMenu {
-                            Button {
-                                UIPasteboard.general.string = item.amountText ?? item.subtitle
-                            } label: {
-                                Label("copy_amount".localized, systemImage: "doc.on.doc")
-                            }
-
-                            conversationLocalStateActions(for: item)
-                        }
+                        .modifier(ChatsRowContextMenu(item: item))
 
                         if index < items.count - 1 {
                             // Derived from the row's own metrics so the rule
@@ -108,14 +100,57 @@ struct ChatsConversationSection: View {
         }
     }
 
-    // Mute/archive without opening the thread. These are the pair chat's own
-    // client-local verbs (same store, same grammar as the thread overflow), so
-    // the directory offers the shortcut too. Groups archive server-side from
-    // their detail screen and have no local mute, so their rows get nothing here.
     @ViewBuilder
-    private func conversationLocalStateActions(for item: ChatsConversationRowItem) -> some View {
-        if case .pair(let pairId) = item.destination {
-            Divider()
+    private func destinationView(for destination: ChatsConversationDestination) -> some View {
+        switch destination {
+        case .pair(let pairId):
+            PairChatView(pairId: pairId)
+        case .group(let groupId):
+            GroupDetailChatView(groupId: groupId)
+        }
+    }
+}
+
+/// The row's long-press verbs: copy the balance, plus the pair chat's own
+/// client-local mute/archive (same store and grammar as the thread overflow;
+/// groups archive server-side from their detail screen and have no local mute).
+///
+/// Applied as a modifier rather than inline so a row with no verbs at all keeps
+/// its plain long press — an empty `.contextMenu` still lifts the row and then
+/// presents nothing.
+private struct ChatsRowContextMenu: ViewModifier {
+    let item: ChatsConversationRowItem
+
+    private var pairId: Int? {
+        if case .pair(let pairId) = item.destination { return pairId }
+        return nil
+    }
+
+    func body(content: Content) -> some View {
+        if item.amountText != nil || pairId != nil {
+            content.contextMenu { menuItems }
+        } else {
+            content
+        }
+    }
+
+    @ViewBuilder
+    private var menuItems: some View {
+        // Offered only when the row has an amount. The action promises a number,
+        // and the old fallback to `subtitle` copied a status word — or, on a row
+        // with no balance data at all, the onboarding blurb.
+        if let amountText = item.amountText {
+            Button {
+                UIPasteboard.general.string = amountText
+            } label: {
+                Label("copy_amount".localized, systemImage: "doc.on.doc")
+            }
+        }
+
+        if let pairId {
+            if item.amountText != nil {
+                Divider()
+            }
 
             Button {
                 AppHaptics.selection()
@@ -136,16 +171,6 @@ struct ChatsConversationSection: View {
             } label: {
                 Label("pair_menu_archive".localized, systemImage: "archivebox.fill")
             }
-        }
-    }
-
-    @ViewBuilder
-    private func destinationView(for destination: ChatsConversationDestination) -> some View {
-        switch destination {
-        case .pair(let pairId):
-            PairChatView(pairId: pairId)
-        case .group(let groupId):
-            GroupDetailChatView(groupId: groupId)
         }
     }
 }

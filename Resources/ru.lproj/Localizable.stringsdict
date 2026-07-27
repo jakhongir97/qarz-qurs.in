@@ -53,13 +53,13 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>d</string>
 			<key>one</key>
-			<string>Найден %d контакт в Qarz Qurs</string>
+			<string>Найден %d контакт в Qarz-Qurs</string>
 			<key>few</key>
-			<string>Найдено %d контакта в Qarz Qurs</string>
+			<string>Найдено %d контакта в Qarz-Qurs</string>
 			<key>many</key>
-			<string>Найдено %d контактов в Qarz Qurs</string>
+			<string>Найдено %d контактов в Qarz-Qurs</string>
 			<key>other</key>
-			<string>Найдено %d контакта в Qarz Qurs</string>
+			<string>Найдено %d контакта в Qarz-Qurs</string>
 		</dict>
 	</dict>
 	<key>expenses_count</key>

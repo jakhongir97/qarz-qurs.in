@@ -51,10 +51,8 @@ struct ChatsConversationRowItem: Identifiable {
     // derives them from `title` so every circle in the app matches.
     let title: String
     let subtitle: String
-    let subtitleColor: Color
     let typeLabel: String
     let typeIcon: String
-    let typeColor: Color
     let balancePolarity: ChatsBalancePolarity
     // Trailing cluster: relative last-activity date, right-aligned amount
     // with its direction word, and an unsettled-balance indicator dot.
@@ -90,10 +88,8 @@ enum ChatsListSupport {
             destination: .pair(pair.id),
             title: displayName,
             subtitle: rowSubtitle(for: summary),
-            subtitleColor: summary.color,
             typeLabel: "type_pair".localized,
             typeIcon: "person",
-            typeColor: AppColors.pairAccent,
             balancePolarity: summary.polarity,
             timestampText: rowTimestamp(lastActivity),
             lastActivityAt: MoneyChatFormatSupport.parseDate(lastActivity),
@@ -109,17 +105,19 @@ enum ChatsListSupport {
         cachedBalance: (owes: Int, gets: Int)?
     ) -> ChatsConversationRowItem {
         let summary = groupSummary(for: group, cachedBalance: cachedBalance)
-        // Archived groups must be distinguishable at a glance in the list.
+        // Archived groups must be distinguishable at a glance in the list. Only
+        // the label and the glyph carry that: the row renders its type badge in a
+        // fixed fill, so the tint this used to compute was written and never read.
+        // GET /groups filters to active memberships on active groups anyway, so
+        // this branch is defensive rather than a state seen in practice.
         let isArchived = group.status == .archived
         return ChatsConversationRowItem(
             id: "group-\(group.id)",
             destination: .group(group.id),
             title: group.title,
             subtitle: rowSubtitle(for: summary),
-            subtitleColor: summary.color,
             typeLabel: (isArchived ? "status_archived" : "type_group").localized,
             typeIcon: isArchived ? "archivebox" : "person.3",
-            typeColor: isArchived ? AppColors.textSecondary : AppColors.groupAccent,
             balancePolarity: summary.polarity,
             // No trailing date for a group row. Nothing the app can read tells
             // it when money last moved in a group: `created_at` is the only
@@ -175,6 +173,13 @@ enum ChatsListSupport {
         )
     }
 
+    /// Conversations carrying a non-zero balance in EITHER direction — money the
+    /// user owes and money the user is owed both count. It is a glance count of
+    /// open books, the same thing the row's unsettled dot marks, and not a count
+    /// of things waiting on the user: for the daftar user most of these are
+    /// receivables they can take no action on, so it is not clearable by design.
+    /// Anything that needs an actionable figure wants
+    /// `pendingCashPaymentRequestCount` instead.
     static func unsettledChatCount(
         pairs: [Pair],
         groups: [AppGroup],

@@ -126,15 +126,13 @@ struct ProfileAppearanceRow: View {
     let appAppearanceBinding: Binding<AppAppearance>
 
     var body: some View {
-        HStack(spacing: AppSpacing.medium) {
+        SettingsControlRow {
             SettingsLabelRow(
                 icon: appAppearance.iconName,
                 title: "appearance_title".localized,
                 subtitle: appAppearance.subtitle
             )
-
-            Spacer(minLength: AppSpacing.small)
-
+        } control: {
             Picker("appearance_title".localized, selection: appAppearanceBinding) {
                 ForEach(AppAppearance.allCases) { appearance in
                     Label(appearance.title, systemImage: appearance.iconName).tag(appearance)
@@ -157,15 +155,13 @@ struct ProfileTextScaleRow: View {
     let textScaleBinding: Binding<AppTextScale>
 
     var body: some View {
-        HStack(spacing: AppSpacing.medium) {
+        SettingsControlRow {
             SettingsLabelRow(
                 icon: "textformat.size",
                 title: "text_scale_title".localized,
                 subtitle: textScale.subtitle
             )
-
-            Spacer(minLength: AppSpacing.small)
-
+        } control: {
             Picker("text_scale_title".localized, selection: textScaleBinding) {
                 ForEach(AppTextScale.allCases) { scale in
                     Text(scale.title).tag(scale)
@@ -184,15 +180,13 @@ struct ProfileLanguageRow: View {
     let languageBinding: Binding<LocalizationManager.Language>
 
     var body: some View {
-        HStack(spacing: AppSpacing.medium) {
+        SettingsControlRow {
             SettingsLabelRow(
                 icon: "globe",
                 title: "language_title".localized,
                 subtitle: nil
             )
-
-            Spacer(minLength: AppSpacing.small)
-
+        } control: {
             Picker("language_title".localized, selection: languageBinding) {
                 ForEach(LocalizationManager.Language.allCases, id: \.self) { language in
                     Text(language.displayName).tag(language)
@@ -211,15 +205,13 @@ struct ProfilePaymentCurrencySection: View {
     let preferredPayCurrencyCode: Binding<String>
 
     var body: some View {
-        HStack(spacing: AppSpacing.medium) {
+        SettingsControlRow {
             SettingsLabelRow(
                 icon: "banknote",
                 title: "label_default_pay_currency".localized,
                 subtitle: "subtitle_payment_currency_backend".localized
             )
-
-            Spacer(minLength: AppSpacing.small)
-
+        } control: {
             // The one currency control, same call shape as the pay flow's copy of
             // this very preference. It stays a pull-down while the list is short
             // and becomes a searchable sheet once `/enums` widens it to the
@@ -615,6 +607,47 @@ enum ProfileRowMetrics {
         glyphSize: ProfileRowMetrics.glyphSize,
         gap: AppSpacing.medium
     )
+}
+
+/// A settings row's label column beside its trailing control — stacked instead of
+/// side by side once the reader is at an accessibility text size.
+///
+/// The picker rows hide the `Picker`'s own label and supply this hand-built label
+/// column, which is exactly the arrangement SwiftUI's `Form` would otherwise
+/// reflow for them. Losing that adaptation lands hardest on the people the app's
+/// own "Largest text, easiest to read" setting exists for: it raises the floor to
+/// `.accessibility1`, and at that size a two-line ru label ("Оформление") and its
+/// value ("Как в настройках устройства") fight over one line.
+private struct SettingsControlRow<Label: View, Control: View>: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    private let label: Label
+    private let control: Control
+
+    init(
+        @ViewBuilder label: () -> Label,
+        @ViewBuilder control: () -> Control
+    ) {
+        self.label = label()
+        self.control = control()
+    }
+
+    var body: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: AppSpacing.small) {
+                label
+                control
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        } else {
+            HStack(spacing: AppSpacing.medium) {
+                label
+
+                Spacer(minLength: AppSpacing.small)
+
+                control
+            }
+        }
+    }
 }
 
 private struct SettingsLabelRow: View {

@@ -44,6 +44,7 @@ struct PairChatView: View {
     @State private var isTimelineNearBottom = true
     @State private var bottomScrollSignal = 0
     @State private var actionErrorMessage: String?
+    @State private var showArchiveConfirmation = false
     /// When this device marked a borrow request's cash as handed over, keyed by
     /// request id. `latest_disbursement.handed_over_at` is now decoded and takes
     /// precedence (`PairBorrowRequestCard.resolvedHandoverMoment`), so this is a
@@ -141,6 +142,9 @@ struct PairChatView: View {
                 debtPresentation: debtPresentation(for:),
                 targetedPayRequestForExpense: makeTargetedPayRequest(for:),
                 targetedPayRequestForDebt: makeTargetedPayRequest(for:),
+                targetedPayRequestForHistoryItem: makeTargetedPayRequest(forHistoryItem:),
+                payTitleForHistoryItem: payTitle(forHistoryItem:),
+                currentUserName: appState.currentUser?.fullName,
                 performBorrowAction: performBorrowAction(_:for:),
                 localHandoverTimes: localHandoverTimes,
                 performConsolidationDecision: performConsolidationDecision(_:for:),
@@ -215,6 +219,16 @@ struct PairChatView: View {
             Button("ok".localized, role: .cancel) {}
         } message: {
             Text(actionErrorMessage ?? "")
+        }
+        .confirmationDialog(
+            "pair_archive_confirm_title".localized,
+            isPresented: $showArchiveConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("pair_menu_archive".localized) { confirmArchive() }
+            Button("cancel".localized, role: .cancel) {}
+        } message: {
+            Text("pair_archive_confirm_message".localized)
         }
     }
 
@@ -411,6 +425,62 @@ struct PairChatView: View {
         MoneyChatPaymentSupport.targetedPayRequest(for: debt, defaultAmount: payableAmount(for: debt))
     }
 
+    /// Paying one obligation straight from its timeline row.
+    ///
+    /// `/pairs/{id}/history` is a projection — `refreshPairHistorySnapshot`
+    /// clears `expenses`/`debts` when it succeeds — so a row cannot be mapped
+    /// back to an entity to ask whether it is payable. `/me/balances` can answer
+    /// directly: `payViewModel.targetOptions` holds exactly the obligations the
+    /// server still expects money on from this user, keyed by the same
+    /// (source type, source id) pair the row carries. A settled, rejected,
+    /// cancelled or draft row, and any row where the reader is the creditor,
+    /// simply is not in that list and gets no Pay verb — which is the gate that
+    /// keeps the shortcut from offering a tap that could only earn a 422.
+    ///
+    /// The amount and its currency both come from the same balance row, so the
+    /// prefill can never pair one obligation's sum with another's code.
+    private func makeTargetedPayRequest(forHistoryItem item: PairHistoryItem) -> MoneyChatTargetedPayRequest? {
+        guard let sourceType = paySourceType(forHistoryItem: item) else { return nil }
+        guard let option = payViewModel.targetOptions.first(where: {
+            $0.sourceType == sourceType && $0.sourceId == item.id
+        }), option.remainingAmount > 0 else {
+            return nil
+        }
+
+        return MoneyChatPaymentSupport.targetedPayRequest(
+            sourceType: sourceType,
+            sourceId: item.id,
+            defaultAmount: option.remainingAmount,
+            currencyCode: option.currencyCode
+        )
+    }
+
+    private func payTitle(forHistoryItem item: PairHistoryItem) -> String? {
+        guard let sourceType = paySourceType(forHistoryItem: item) else { return nil }
+        switch sourceType {
+        case .debt:
+            return "pay_this_debt".localized
+        case .expense:
+            return "pay_this_expense".localized
+        case .expenseBundle, .borrowRequest, .consolidation:
+            return nil
+        }
+    }
+
+    /// Only the two row types PayFlow can target from a pair thread. A borrow
+    /// request settles through its own disbursement flow and a consolidation row
+    /// is the record of a merge, not an obligation to pay.
+    private func paySourceType(forHistoryItem item: PairHistoryItem) -> ObligationSourceType? {
+        switch item.normalizedType {
+        case "debt":
+            return .debt
+        case "expense":
+            return .expense
+        default:
+            return nil
+        }
+    }
+
     private func performBorrowAction(_ action: PairBorrowRequestAction, for request: BorrowRequest) {
         Task {
             let success: Bool
@@ -565,15 +635,25 @@ struct PairChatView: View {
     /// Archiving retires the chat from the active list but keeps the ledger, so
     /// we drop back to that list to make the change visible; un-archiving from
     /// here just clears the flag and stays put.
+    ///
+    /// Archiving asks first, because it is the one action here that hides its own
+    /// undo: the Unarchive item lives in this thread's overflow menu, and the row
+    /// that reaches this thread is what archiving removes from Chats. The prompt
+    /// therefore names the way back (Contacts, which lists the pair whether or
+    /// not it is archived) instead of leaving the user to discover it.
     private func toggleArchive() {
-        let willArchive = !localState.isArchived(pairId)
-        localState.setArchived(willArchive, for: pairId)
-        if willArchive {
-            AppHaptics.success()
-            dismiss()
-        } else {
+        guard !localState.isArchived(pairId) else {
+            localState.setArchived(false, for: pairId)
             AppHaptics.selection()
+            return
         }
+        showArchiveConfirmation = true
+    }
+
+    private func confirmArchive() {
+        localState.setArchived(true, for: pairId)
+        AppHaptics.success()
+        dismiss()
     }
 
     private func scheduleRefresh() {

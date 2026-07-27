@@ -67,7 +67,10 @@ struct GroupDetailChatView: View {
     }
 
     private var groupTitle: String {
-        viewModel.group?.title ?? "label_group".localized
+        // A push route, or any entry that cannot hand a title down, still opens on
+        // the real name whenever the app has seen this group before — the user tapped
+        // "Studio Board", not "Group". Same cache the sibling profile screen reads.
+        viewModel.group?.title ?? GroupTitleCache.title(for: groupId) ?? "label_group".localized
     }
 
     private var isArchived: Bool {

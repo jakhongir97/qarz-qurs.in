@@ -32,8 +32,7 @@ struct DebtDetailView: View {
             ChatBackground()
 
             if isInitialLoading {
-                ProgressView()
-                    .tint(.primary)
+                DebtDetailLoadingSkeleton()
             } else if let snapshot {
                 ScrollView {
                     VStack(spacing: 0) {

@@ -330,6 +330,11 @@ private struct BalancePersonPill: View {
 
     @Environment(\.colorScheme) private var colorScheme
 
+    // The initials use a scaling text style, so the well has to scale with them;
+    // a frozen 20pt disc pushed two characters onto the name beside it at the
+    // first Dynamic Type step. Same treatment as the chat participant chip.
+    @ScaledMetric(relativeTo: .caption2) private var diameter: CGFloat = 20
+
     private var palette: ChatPalette {
         ChatPalette(colorScheme: colorScheme)
     }
@@ -339,10 +344,16 @@ private struct BalancePersonPill: View {
             Text(tag.initials)
                 .font(.caption2.bold())
                 .foregroundStyle(.primary)
-                .frame(width: 20, height: 20)
+                .minimumScaleFactor(0.7)
+                .lineLimit(1)
+                .frame(width: diameter, height: diameter)
                 .background(
+                    // Not `surfaceAlt`: that is the capsule's own fill, so the disc
+                    // was drawn in the colour it sits on and the avatar simply was
+                    // not there. `avatarFill` exists for exactly this — a real step
+                    // off both `surface` and `surfaceHighlight` in either scheme.
                     Circle()
-                        .fill(palette.surfaceAlt)
+                        .fill(AppColors.avatarFill)
                 )
 
             Text(tag.name)
@@ -358,7 +369,7 @@ private struct BalancePersonPill: View {
         )
         .overlay(
             Capsule()
-                .stroke(palette.border, lineWidth: 0.9)
+                .stroke(palette.border, lineWidth: AppHairline.width(for: colorScheme))
         )
     }
 }

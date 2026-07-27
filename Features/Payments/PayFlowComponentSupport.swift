@@ -314,61 +314,6 @@ enum PayFlowComponentSupport {
         )
     }
 
-    static func reviewSummaryRows(
-        modeTitle: String,
-        targetTitle: String?,
-        payCurrencyCode: String?,
-        sourceCurrencyCode: String?
-    ) -> [PayFlowLabelValueRow] {
-        var rows = [
-            PayFlowLabelValueRow(
-                id: "mode",
-                title: "label_mode".localized,
-                value: modeTitle
-            )
-        ]
-
-        if let targetTitle = nonEmpty(targetTitle) {
-            rows.append(
-                PayFlowLabelValueRow(
-                    id: "target",
-                    title: "label_target".localized,
-                    value: targetTitle
-                )
-            )
-        }
-
-        rows.append(
-            PayFlowLabelValueRow(
-                id: "payment_channel",
-                title: "payment_channel".localized,
-                value: "pay_channel_cash_offline".localized
-            )
-        )
-
-        if let payCurrencyCode = normalizedNonEmpty(payCurrencyCode) {
-            rows.append(
-                PayFlowLabelValueRow(
-                    id: "pay_currency",
-                    title: "label_pay_currency".localized,
-                    value: payCurrencyCode
-                )
-            )
-        }
-
-        if let sourceCurrencyCode = normalizedNonEmpty(sourceCurrencyCode) {
-            rows.append(
-                PayFlowLabelValueRow(
-                    id: "source_currency",
-                    title: "label_source_currency".localized,
-                    value: sourceCurrencyCode
-                )
-            )
-        }
-
-        return rows
-    }
-
     /// `incompleteReason` is the form's own answer to "why can't I continue?".
     /// Holding the button live and failing on tap trades a visible answer for
     /// an error the payer has to scroll to, so the details stage greys out and

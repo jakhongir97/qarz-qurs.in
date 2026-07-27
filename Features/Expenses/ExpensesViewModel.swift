@@ -137,6 +137,7 @@ class ExpensesViewModel: ObservableObject {
 
     func closeExpense(expenseId: Int) async -> Bool {
         isLoading = true
+        errorMessage = nil
 
         do {
             try await apiClient.requestVoid(closeEndpoint(expenseId: expenseId), method: "POST")
@@ -256,7 +257,12 @@ class ExpensesViewModel: ObservableObject {
             return true
         } catch {
             isLoading = false
-            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
+            // A `DomainMessageError` here is this app's own already-localized
+            // sentence (the pair custom-split guards in ExpenseCreationSupport),
+            // so it is shown verbatim — the resolver would replace it with the
+            // generic line, because by design it only trusts errors it can type.
+            errorMessage = (error as? DomainMessageError)?.message
+                ?? ErrorMessageResolver.visibleMessage(for: error)
             return false
         }
     }

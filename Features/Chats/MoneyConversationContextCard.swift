@@ -73,10 +73,14 @@ struct MoneyChatContextCard: View {
                 .accessibilityLabel("\(title), \(value)")
 
             if !subtitle.isEmpty {
+                // No line cap: on a multi-currency thread this is the only place
+                // the per-currency split is stated, and a two-line box cut the
+                // third currency off mid-word — worse at large Dynamic Type,
+                // where even two currencies overflow.
                 Text(subtitle)
                     .font(.body)
                     .foregroundStyle(AppColors.onPrimary.opacity(0.72))
-                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

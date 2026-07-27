@@ -188,6 +188,15 @@ struct PairChatTimelineContent: View {
     let debtPresentation: (Debt) -> MoneyChatItemPresentation
     let targetedPayRequestForExpense: (Expense) -> MoneyChatTargetedPayRequest
     let targetedPayRequestForDebt: (Debt) -> MoneyChatTargetedPayRequest
+    /// What paying a single history row would open, or nil when the row is not
+    /// payable by this reader. The host answers from `/me/balances`, which is
+    /// the only source that knows what is still owed on it.
+    var targetedPayRequestForHistoryItem: (PairHistoryItem) -> MoneyChatTargetedPayRequest? = { _ in nil }
+    /// The Pay verb's wording for that row ("Pay this debt" / "Pay this
+    /// expense"), nil in step with the request above.
+    var payTitleForHistoryItem: (PairHistoryItem) -> String? = { _ in nil }
+    /// The reader's own name, for shared receipts.
+    var currentUserName: String? = nil
     let performBorrowAction: (PairBorrowRequestAction, BorrowRequest) -> Void
     /// Cash handovers this device performed this session, keyed by request id.
     /// The payload has no handover timestamp the client decodes, so this is the
@@ -209,7 +218,11 @@ struct PairChatTimelineContent: View {
             if let loadErrorMessage {
                 // A failed load must not read as an empty history.
                 MoneyChatEmptyState(
-                    title: "chats_load_failed".localized,
+                    // Thread-scoped, not list-scoped: `chats_load_failed` is the
+                    // Chats list's sentence ("Your chats couldn't be loaded") and
+                    // inside one person's conversation it reports an account-wide
+                    // outage that did not happen — one request failed.
+                    title: "chat_thread_load_failed".localized,
                     subtitle: loadErrorMessage,
                     actionTitle: onRetry == nil ? nil : "retry".localized,
                     action: onRetry
@@ -249,7 +262,10 @@ struct PairChatTimelineContent: View {
                                 counterpartyName: counterpartyName,
                                 isUpdatingCashRequest: isUpdatingCashRequest,
                                 onCashRequestAction: performCashRequestAction,
-                                onOpen: { onOpenHistoryItem(item) }
+                                onOpen: { onOpenHistoryItem(item) },
+                                payRequest: targetedPayRequestForHistoryItem(item),
+                                payTitle: payTitleForHistoryItem(item),
+                                currentUserName: currentUserName
                             )
                         }
                     }
@@ -638,6 +654,15 @@ private struct PairHistoryItemCard: View {
     let isUpdatingCashRequest: Bool
     let onCashRequestAction: (CashPaymentRequestUserAction, CashPaymentRequest) -> Void
     let onOpen: () -> Void
+    /// What paying this one row would open, or nil when the row is not something
+    /// this reader can pay right now. The host resolves it from `/me/balances`,
+    /// so a settled, rejected, draft or creditor-side row never offers the verb.
+    var payRequest: MoneyChatTargetedPayRequest? = nil
+    var payTitle: String? = nil
+    /// The sharer's own name, so a shared receipt names two real people instead
+    /// of leaking the thread's "you" sentinel into proof.
+    var currentUserName: String? = nil
+    @Environment(\.moneyChatInlinePay) private var inlinePay
     @Environment(\.colorScheme) private var colorScheme
     @State private var pendingCashAction: CashPaymentRequestUserAction?
     /// The cash action this row put in flight, so the pill that was tapped is
@@ -674,11 +699,25 @@ private struct PairHistoryItemCard: View {
             // keeps the action capsules beside them individually focusable.
             .accessibilityElement(children: .contain)
             .frame(maxWidth: cardMaxWidth, alignment: .leading)
-            // The non-blocking shortcuts that had nowhere to live: open the
-            // detail and copy the sum. The system lifts the card as preview.
+            // The non-blocking shortcuts that had nowhere to live: pay this one
+            // obligation, open the detail, copy the sum, share the receipt. The
+            // system lifts the card as preview.
+            //
+            // Pay and Share are here because in a healthy pair they existed
+            // nowhere else: the interactive bubble that carries them renders
+            // only in the fallback branch below, which runs when
+            // `/pairs/{id}/history` fails. So the settle verb and the
+            // proof-grade receipt were reachable only while the server was
+            // broken. The capsule Pay button the bubble also has is deliberately
+            // NOT copied here — the cash rows already own the card's button
+            // slot, and a second competing settle CTA is a design change, not a
+            // bug fix.
             .appMoneyContextMenu(
+                onPay: inlinePayAction,
+                payTitle: payTitle,
                 onDetails: item.canOpenDetail ? onOpen : nil,
-                copyAmount: copyableAmount
+                copyAmount: copyableAmount,
+                shareText: shareReceiptText
             )
         }
         .frame(maxWidth: .infinity, alignment: sender.isOutgoing ? .trailing : .leading)
@@ -953,12 +992,22 @@ private struct PairHistoryItemCard: View {
         MoneyChatFormatSupport.cleanedName(counterpartyName) ?? "user_default_name".localized
     }
 
-    /// A person-authored card reads "Aziza • Today"; a shared ledger row keeps
-    /// the bare timestamp it always had.
+    /// The moment of the row's latest event, with no name attached to it.
+    ///
+    /// It used to read "Aziza • Today 14:32", joining the row's CREATOR to
+    /// `event_at` — which `GetPairHistoryAction.php` defines as
+    /// `updated_at ?? created_at`. Pay part of a debt Aziza recorded in April
+    /// and the row claimed Aziza did something today; the thing that happened
+    /// today was your payment. Creator and last-touch are two different facts
+    /// and must not be glued into one sentence. `created_at` is on the wire for
+    /// expense, debt and consolidation rows but is not decoded, and swapping the
+    /// stamp alone would be worse: `event_at` is also the ordering and
+    /// pagination key (`PairHistoryItem.stableId`), so a row created in April
+    /// and touched today would sit at the newest end of the thread dated April.
+    /// Authorship stays where it is already unambiguous — the card is pinned to
+    /// its author's edge and the partner's avatar sits beside it.
     private var bylineText: String? {
-        let parts = [sender.name, eventLabel].compactMap { $0 }
-        guard !parts.isEmpty else { return nil }
-        return parts.joined(separator: " • ")
+        eventLabel
     }
 
     /// Attributed cards are pinned to their author's edge, so they have to stop
@@ -1103,6 +1152,71 @@ private struct PairHistoryItemCard: View {
         return [.draft, .active, .partiallyAccepted, .approvalPending].contains(status)
     }
 
+    /// The long-press Pay verb, or nil when either the thread published no way
+    /// to raise PayFlow or this row is not payable.
+    private var inlinePayAction: (() -> Void)? {
+        guard let inlinePay, let payRequest, payTitle != nil else { return nil }
+        return { inlinePay(payRequest) }
+    }
+
+    /// This row expressed as the shared presentation type, purely so Share can
+    /// reuse `MoneyChatFormatSupport.shareReceipt` instead of growing a second
+    /// receipt grammar here. Only the fields the receipt reads are meaningful;
+    /// the rest describe a card this value never draws.
+    ///
+    /// Nil without an amount: a receipt whose sum is an em-dash is not evidence
+    /// of anything.
+    private var receiptPresentation: MoneyChatItemPresentation? {
+        guard let amount = item.displayAmount else { return nil }
+
+        // The other party, so a row this reader authored still names both sides.
+        // A partner-authored row repeats the name in `sender`, and the receipt
+        // de-duplicates. `item.id` is only a local identity for a value that is
+        // never rendered as a list.
+        let counterpartyTag = MoneyChatFormatSupport.cleanedName(counterpartyName).map {
+            [MoneyChatParticipantTag(id: item.id, name: $0, isCurrentUser: false)]
+        }
+
+        return MoneyChatItemPresentation(
+            id: item.logicalId,
+            type: typeTitle,
+            title: item.title.isEmpty ? fallbackTitle : item.title,
+            amount: MoneyCodec.currencyString(
+                fromMinorUnits: amount,
+                code: item.displayCurrencyCode ?? "UZS"
+            ),
+            status: statusText,
+            canFinalize: false,
+            finalizeTitle: nil,
+            finalizedStatusText: nil,
+            canPay: false,
+            payTitle: nil,
+            detail: nil,
+            meta: nil,
+            sender: sender.name,
+            senderLabel: nil,
+            avatarText: nil,
+            participantTags: counterpartyTag ?? [],
+            timestamp: eventLabel,
+            isOutgoing: sender.isOutgoing,
+            badge: nil,
+            cardType: nil,
+            cardStatus: nil,
+            // `event_at` is the only instant this projection carries; on a
+            // settled row it IS the settle moment, which is what a receipt is
+            // evidence of. `created_at` is on the wire but not decoded here.
+            createdAtDate: MoneyChatFormatSupport.parseDate(item.eventAt)
+        )
+    }
+
+    private var shareReceiptText: String? {
+        guard let receiptPresentation else { return nil }
+        return MoneyChatFormatSupport.shareReceipt(
+            for: receiptPresentation,
+            currentUserName: currentUserName
+        )
+    }
+
     /// The signed, currency-formatted sum for the copy-amount shortcut; nil on
     /// the type-less rows that carry no amount.
     private var copyableAmount: String? {
@@ -1154,8 +1268,39 @@ private struct PairHistoryItemCard: View {
         }
     }
 
+    /// The headline for a row the server sent no `title` for.
+    ///
+    /// Cash handovers are the only type that reaches this in normal operation —
+    /// `CashPaymentRequestFormatter::format` emits no `title` at all — and they
+    /// are also the app's trust-critical row, the one carrying Confirm/Dispute.
+    /// Headlining it with the row's primary key ("Naqd toʻlov #4821") reads as
+    /// unfinished software at exactly the moment the user is asked to swear that
+    /// money changed hands, and two handovers to the same person were then
+    /// distinguishable only by a number that means nothing to them. Name the
+    /// counterparty instead, the way Activity's equivalent row already does
+    /// (`ActivityPendingCashRow.headlineText`). `#id` stays only on the
+    /// unknown-type branch, where there is genuinely nothing else to say.
     private var fallbackTitle: String {
-        "\(typeTitle) #\(item.id)"
+        if item.normalizedType == "cash_payment_request" {
+            return cashHandoverTitle
+        }
+        return "\(typeTitle) #\(item.id)"
+    }
+
+    /// "Cash from Aziza" / "Cash to Aziza" — the type word stays inside the
+    /// sentence, so the caption below never has to repeat it. Falls back to the
+    /// bare type when the payload does not say which side the reader is on.
+    private var cashHandoverTitle: String {
+        guard let cash = item.cashPaymentRequest, let currentUserId else {
+            return typeTitle
+        }
+        if cash.receiverId == currentUserId {
+            return String(format: "activity_cash_from_named".localized, counterpartyDisplayName)
+        }
+        if cash.payerId == currentUserId {
+            return String(format: "activity_cash_to_named".localized, counterpartyDisplayName)
+        }
+        return typeTitle
     }
 
     private var iconName: String {
@@ -1236,6 +1381,11 @@ private struct PairHistoryItemCard: View {
             item.title.isEmpty ? fallbackTitle : item.title
         ]
 
+        // Who recorded the row. Sighted readers get this from the card's edge
+        // and the partner's avatar, both of which are decorative for VoiceOver,
+        // so it is spoken here — next to the title rather than beside the
+        // timestamp, which describes the latest event and not this person's act.
+        if let senderName = sender.name { parts.append(senderName) }
         if let directionText { parts.append(directionText) }
         if let statusText { parts.append(statusText) }
         if let overduePresentation { parts.append(overduePresentation.accessibilityText) }

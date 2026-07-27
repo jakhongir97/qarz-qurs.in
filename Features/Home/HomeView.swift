@@ -8,6 +8,7 @@ struct HomeView: View {
 
     @EnvironmentObject private var appState: AppState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     let onHomeVisibilityChanged: (Bool) -> Void
 
     @StateObject private var viewModel: HomeViewModel
@@ -15,6 +16,7 @@ struct HomeView: View {
     @State private var quickPayRequest: HomeQuickPayRequest?
     @State private var showDebugQuickPaySheet = false
     @State private var hasLoadedHomeContent = false
+    @State private var lastScenePhase: ScenePhase = .active
     @State private var showContacts = false
     @State private var showNewDebtPicker = false
     // The picker and the form are two sheets: the second is armed on the first
@@ -291,6 +293,13 @@ struct HomeView: View {
         .onDisappear {
             onHomeVisibilityChanged(false)
         }
+        // Anything a counterparty does reaches this device as a push, and both push
+        // handlers post `.realtimeScopeUpdated` whether or not Reverb is connected.
+        // Without this the ledger behind a notification never moved.
+        .onReceive(NotificationCenter.default.publisher(for: .realtimeScopeUpdated)) { _ in
+            Task { await reconcileHomeInPlace(forceRefresh: true) }
+        }
+        .onChange(of: scenePhase, perform: handleScenePhaseChange)
         .onChange(of: appState.currentUser) { currentUser in
             viewModel.updateStats(currentUser: currentUser)
         }
@@ -383,11 +392,46 @@ struct HomeView: View {
         appState.fetchMe(force: false)
         appState.refreshPendingCashPaymentRequestCount()
 
-        guard !hasLoadedHomeContent else { return }
+        guard !hasLoadedHomeContent else {
+            // Home is the landing screen and its subject changes from every other
+            // tab: a debt recorded in Chats, a cash payment confirmed in Activity, a
+            // settlement on a debt screen. None of those tell Home, and the backend
+            // never pushes a user their own action, so a one-shot load left the
+            // flagship screen the least current one in the app. `MeBalancesRepository`
+            // holds a 12-second TTL and de-duplicates in-flight calls, so a tab flip
+            // costs nothing; within that window the re-entry simply re-reads the
+            // cache, so this makes Home current, not live.
+            Task { await reconcileHomeInPlace(forceRefresh: false) }
+            return
+        }
         hasLoadedHomeContent = true
         Task {
             await loadHomeContent(forceRefresh: false)
         }
+    }
+
+    private func handleScenePhaseChange(_ phase: ScenePhase) {
+        let previousPhase = lastScenePhase
+        lastScenePhase = phase
+        // Only a genuine return to the foreground is worth a re-read. A phase that
+        // was already `.active` cannot have "come back", so the transient flips
+        // SwiftUI reports around sheets and Control Centre do not each cost a round
+        // of fetches.
+        guard phase == .active, previousPhase != .active else { return }
+        Task { await reconcileHomeInPlace(forceRefresh: true) }
+    }
+
+    /// The one non-destructive re-read behind every "this may have gone stale"
+    /// trigger. Nothing here can collapse the page: each section keeps its loaded
+    /// rows while a refresh runs (only an empty section may show its skeleton), the
+    /// hero keeps `hasLoadedStats`, and no section is unmounted, so the scroll
+    /// position survives. Does nothing before the first load — the initial fetch in
+    /// `handleAppear` owns that.
+    @MainActor
+    private func reconcileHomeInPlace(forceRefresh: Bool) async {
+        guard shouldAutoLoadData, hasLoadedHomeContent else { return }
+        appState.refreshPendingCashPaymentRequestCount()
+        await loadHomeContent(forceRefresh: forceRefresh)
     }
 
     @MainActor

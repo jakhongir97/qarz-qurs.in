@@ -657,7 +657,23 @@ struct SheetPrimaryActionButton: View {
         .disabled(isDisabled || isSubmitting)
         .accessibilityLabel(title)
         .padding(AppSpacing.large)
-        .background(.bar)
+        // The app's pinned-bar dress, the same one the pay flow, the auth flow,
+        // Create Group and Add Members wear: the warm opaque page fill with a
+        // hairline rule across the top. `.bar` is a cool system material, so the
+        // two invite sheets were the only modals in the app whose bottom chrome
+        // read grey against a 0xF1F0ED page and had no boundary at all under the
+        // scrolling form.
+        .background(
+            AppColors.background
+                .overlay(alignment: .top) {
+                    Rectangle()
+                        .fill(AppColors.border.opacity(0.9))
+                        .frame(height: 1)
+                }
+                // Extend the opaque fill through the home-indicator strip so the
+                // form behind the pinned bar can't peek out beneath it.
+                .ignoresSafeArea(.container, edges: .bottom)
+        )
     }
 }
 

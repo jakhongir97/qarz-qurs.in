@@ -166,30 +166,15 @@ struct ContactsView: View {
                 )
             }
 
-            ContactsFriendsSection(
-                contacts: viewModel.contacts,
-                isLoadingContacts: viewModel.isLoading,
-                isSyncing: viewModel.isSyncingContacts,
-                creatingPairContactId: creatingPairContactId,
-                onSync: triggerSyncContacts,
-                onSelectContact: { contact in
-                    openPairChat(for: contact)
-                },
-                loadError: loadErrorMessage,
-                onRetry: retryLoadContacts,
-                actionError: pairErrorMessage,
-                actionErrorContactId: pairErrorContactId,
-                onInvite: presentInviteSheet,
-                searchText: contactSearchText
-            )
-
-            ContactsInvitesSection(
-                onInvite: presentInviteSheet,
-                onAcceptInvite: presentAcceptInviteSheet
-            )
-
-            // Load failures render inside the Friends card above; the bottom
-            // slot is reserved for transient status toasts only.
+            // Both status slots sit directly above the card that carries the Sync
+            // row, because that is the control they answer. Appended at the bottom
+            // of the List — under the whole Friends roster and the Invites section
+            // — a four-second confirmation was off-screen for anyone with more than
+            // a screenful of friends, so a sync that worked looked like a sync that
+            // did nothing and the user tapped it again.
+            //
+            // Load failures render inside the Friends card below; these two slots
+            // carry transient status only.
             if let syncStatus = viewModel.syncStatus {
                 ContactsStatusSection(
                     // A sync that could not carry the whole phonebook is not a
@@ -212,6 +197,28 @@ struct ContactsView: View {
                     tint: statusBanner.tone.tint
                 )
             }
+
+            ContactsFriendsSection(
+                contacts: viewModel.contacts,
+                isLoadingContacts: viewModel.isLoading,
+                isSyncing: viewModel.isSyncingContacts,
+                creatingPairContactId: creatingPairContactId,
+                onSync: triggerSyncContacts,
+                onSelectContact: { contact in
+                    openPairChat(for: contact)
+                },
+                loadError: loadErrorMessage,
+                onRetry: retryLoadContacts,
+                actionError: pairErrorMessage,
+                actionErrorContactId: pairErrorContactId,
+                onInvite: presentInviteSheet,
+                searchText: contactSearchText
+            )
+
+            ContactsInvitesSection(
+                onInvite: presentInviteSheet,
+                onAcceptInvite: presentAcceptInviteSheet
+            )
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)

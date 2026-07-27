@@ -34,7 +34,13 @@ struct CreateDebtFormSection: View {
     // It used to follow `mode`, which promised the opposite half the time.
     private var directionText: String? {
         guard !selectedLenderNames.isEmpty else { return nil }
-        return String(format: "debt_direction_lend".localized, lendersSummaryText)
+        // `debt_direction_lend` was authored for the pair form, where the
+        // substitution is exactly one person, and Russian agrees the verb with
+        // its subject: "Aziza будет вам должен(-на)" is right for one name and
+        // wrong for a list. The app ships no .stringsdict, so one string cannot
+        // serve both arities and the plural gets its own key.
+        let key = selectedLenderNames.count > 1 ? "debt_direction_lend_many" : "debt_direction_lend"
+        return String(format: key.localized, lendersSummaryText)
     }
 
     private var directionSymbol: String {

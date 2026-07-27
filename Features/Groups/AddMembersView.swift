@@ -19,6 +19,17 @@ final class AddMembersSearchViewModel: ObservableObject {
     /// indistinguishable from "nobody has that number", which is how a fragment of a
     /// friend's real phone number used to come back as "No users found".
     static let minimumPhoneDigits = 7
+    /// The other end of the same rule: `'search' => [… 'max:64']` (wepay dev,
+    /// app/Http/Controllers/Api/User/UsersListController.php:29). A longer term is a
+    /// bare Laravel validation 422 with no `code`, so the banner can only say
+    /// "couldn't load people" — with the offending text still in the field and a Retry
+    /// that re-sends it forever. The field stops at the ceiling instead, exactly as the
+    /// group-name field stops at the backend's 120.
+    ///
+    /// Counted in unicode scalars, not Swift `Character`s: Laravel's `max` on a string
+    /// is `mb_strlen`, and "👨‍👩‍👧" is one Character but eight scalars, so a
+    /// `prefix(64)` on characters would still be refused.
+    static let maximumQueryScalars = 64
     /// Mirrors `UsersListController::DEFAULT_PER_PAGE` (`MAX_PER_PAGE` is 50).
     private static let perPage = 20
     /// One request per pause in typing. Long enough that a typed name is one call,
@@ -50,6 +61,16 @@ final class AddMembersSearchViewModel: ObservableObject {
 
     static func meetsMinimumLength(_ rawQuery: String) -> Bool {
         rawQuery.trimmingCharacters(in: .whitespacesAndNewlines).count >= minimumQueryLength
+    }
+
+    /// Whole characters are dropped, never scalars, so a flag or a ZWJ sequence cannot
+    /// truncate into a fragment.
+    static func clampedQuery(_ rawQuery: String) -> String {
+        var clamped = rawQuery
+        while clamped.unicodeScalars.count > maximumQueryScalars, !clamped.isEmpty {
+            clamped.removeLast()
+        }
+        return clamped
     }
 
     /// The punctuation a typed phone number carries. Stripped before the digits test
@@ -199,6 +220,35 @@ struct AddMembersView: View {
         Set(groupViewModel.members.map(\.userId))
     }
 
+    /// The same status-blind set, carrying each person's status so the row can name it.
+    ///
+    /// The set decides who the server will refuse; the STATUS decides what the row is
+    /// allowed to say about them. "In group" over someone who left is simply untrue,
+    /// and it disagrees with the group profile one screen away, which counts only
+    /// active and invited people. Where a person somehow owns two rows, the present
+    /// one wins, so an active member is never labelled as departed.
+    private var existingMemberStatusByUserId: [Int: MemberStatus] {
+        Dictionary(
+            groupViewModel.members.map { ($0.userId, $0.status) },
+            uniquingKeysWith: { lhs, rhs in
+                (lhs == .active || lhs == .invited) ? lhs : rhs
+            }
+        )
+    }
+
+    /// The pill on a row the server will refuse, in the same words the group profile's
+    /// member list uses for the same person.
+    private static func membershipLabel(for status: MemberStatus) -> String {
+        switch status {
+        case .active, .invited:
+            return "label_included".localized
+        case .left:
+            return "status_left".localized
+        case .removed:
+            return "status_removed".localized
+        }
+    }
+
     private var addableSelectedUserIds: Set<Int> {
         selectedUserIds.subtracting(existingMemberIds)
     }
@@ -286,7 +336,10 @@ struct AddMembersView: View {
 
                         // Counts everyone the backend will refuse as a duplicate,
                         // which — see `existingMemberIds` — includes people who
-                        // have left.
+                        // have left. The sentence is therefore status-neutral: it
+                        // must keep matching the set the server refuses, and the
+                        // disabled rows below it, rather than claiming a membership
+                        // number the group profile would contradict.
                         Text(String(format: "label_already_in_group".localized, existingMemberIds.count))
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(palette.textSecondary)
@@ -368,12 +421,17 @@ struct AddMembersView: View {
                         )
                         .chatCardStyle(cornerRadius: AppRadius.small)
                     } else {
+                        // Resolved once for the whole list rather than per row, so
+                        // rendering a page of results stays one pass over `members`.
+                        let memberStatuses = existingMemberStatusByUserId
+
                         // One card, one divider inset: the picker reads as a
                         // single list, like the expense participant picker,
                         // instead of a stack of per-person cards.
                         LazyVStack(spacing: 0) {
                             ForEach(Array(results.enumerated()), id: \.element.id) { index, user in
-                                let isAlreadyMember = existingMemberIds.contains(user.id)
+                                let memberStatus = memberStatuses[user.id]
+                                let isAlreadyMember = memberStatus != nil
                                 // The live /users search matches `display_name`, so the
                                 // row has to print it too: matching on the chosen name
                                 // and rendering the MyID legal name made the result look
@@ -422,7 +480,8 @@ struct AddMembersView: View {
                                         handle: user.phone ?? "label_no_phone".localized,
                                         isSelected: isSelected,
                                         isAlreadyMember: isAlreadyMember,
-                                        secondaryName: secondaryName
+                                        secondaryName: secondaryName,
+                                        membershipLabel: memberStatus.map(Self.membershipLabel(for:))
                                     )
                                 }
                                 .buttonStyle(.plain)
@@ -576,6 +635,15 @@ struct AddMembersView: View {
             Text(outcome.message)
         }
         .onChange(of: searchText) { newValue in
+            // The ceiling is enforced before the request, not after the 422: writing
+            // the clamped text back re-enters this handler, and the search below then
+            // runs on a query the server can actually answer. Paste comes through here
+            // too, which is the only way this limit is ever reached.
+            let clamped = AddMembersSearchViewModel.clampedQuery(newValue)
+            guard clamped == newValue else {
+                searchText = clamped
+                return
+            }
             // The whole directory is no longer fetchable, so the query — not the
             // screen appearing — is what triggers a request. The debounce and the
             // 3-character floor live in the search model.
@@ -710,14 +778,23 @@ struct MemberSelectRow: View {
     /// reader has to reconcile (chosen name matched by search vs. the MyID legal name).
     /// Nil everywhere else, so the row keeps its two-line anatomy by default.
     var secondaryName: String? = nil
+    /// What the `isAlreadyMember` pill says. Nil keeps the default "In group"; the
+    /// group picker passes the person's real membership status, because someone who
+    /// LEFT is still refused by the server and still lands on this branch, and
+    /// labelling them "In group" contradicts the group's own member list.
+    var membershipLabel: String? = nil
     @Environment(\.colorScheme) private var colorScheme
+    /// The mark has to grow with the row it sits beside, exactly as `AppSelectionGlyph`
+    /// does for the app's other pickers: the checkmark inside is `.caption`, so at AX
+    /// sizes it grew straight past a frozen 22pt disc.
+    @ScaledMetric(relativeTo: .body) private var selectionMarkSize: CGFloat = 22
 
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        // Same anatomy as the expense participant picker — 44pt avatar, 22pt
-        // indicator, Dynamic Type — so picking people looks the same wherever
-        // the app asks for it.
+        // Same anatomy as the expense participant picker — 44pt avatar, a
+        // text-scaled indicator, Dynamic Type — so picking people looks the same
+        // wherever the app asks for it.
         HStack(spacing: AppSpacing.medium) {
             AppAvatar(name: name)
 
@@ -744,7 +821,7 @@ struct MemberSelectRow: View {
             Spacer(minLength: AppSpacing.small)
 
             if isAlreadyMember {
-                Text("label_included".localized)
+                Text(membershipLabel ?? "label_included".localized)
                     .font(.caption.weight(.bold))
                     .foregroundStyle(palette.textSecondary)
                     // The status pill stays on one line inside its capsule.
@@ -760,12 +837,12 @@ struct MemberSelectRow: View {
                     // minimum; the hairline border token all but vanishes.
                     Circle()
                         .stroke(Color.primary.opacity(0.45), lineWidth: 2)
-                        .frame(width: 22, height: 22)
+                        .frame(width: selectionMarkSize, height: selectionMarkSize)
 
                     if isSelected {
                         Circle()
                             .fill(AppColors.primary)
-                            .frame(width: 22, height: 22)
+                            .frame(width: selectionMarkSize, height: selectionMarkSize)
 
                         Image(systemName: "checkmark")
                             .font(.caption.weight(.bold))

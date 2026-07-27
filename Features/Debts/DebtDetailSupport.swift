@@ -327,12 +327,22 @@ struct DebtDetailParticipantPresentation: Identifiable {
     /// and the palette reserves `AppColors.error` for genuine trouble.
     let isRejected: Bool
 
-    init(participant: DebtParticipant, currencyCode: String) {
+    init(participant: DebtParticipant, currencyCode: String, currentUserId: Int?) {
         id = participant.userId
-        displayName =
-            participant.fullName?.isEmpty == false
-            ? participant.fullName ?? ""
-            : "member".localized
+        // On an "I owe them" pair debt the sole participant IS the reader, so the
+        // legal name off the wire listed the user back at themselves as if they
+        // were a second, unknown party to their own debt. Everywhere else the app
+        // says "you" (ExpenseDetailView, PairChatView, CreateExpenseView), and
+        // this screen was the one that talked about the reader in the third
+        // person.
+        if let currentUserId, participant.userId == currentUserId {
+            displayName = "you".localized
+        } else {
+            displayName =
+                participant.fullName?.isEmpty == false
+                ? participant.fullName ?? ""
+                : "member".localized
+        }
 
         // A planned amount that will not parse is unknown, not zero: the old
         // `?? 0` printed "0 soʻm" beside a real lender's name, which reads as a
@@ -448,6 +458,14 @@ struct DebtDetailSnapshot {
             suggestedPayAmount: suggestedPayAmount
         )
 
+        // Built once: the direction caption's stage sentence must agree with the
+        // stage the progress card is already showing.
+        let progressSnapshot = DebtDetailProgressSnapshot.make(
+            from: debt.obligations,
+            currencyCode: currencyCode,
+            debtCreditorId: debt.creditorId
+        )
+
         return DebtDetailSnapshot(
             title: debt.title,
             status: debt.status,
@@ -458,20 +476,20 @@ struct DebtDetailSnapshot {
             // on an "I owe them" debt names the debtor.
             directionText: direction.map(CreateDebtDirectionCopy.optionTitle(for:)),
             directionExplanation: direction.map {
-                directionExplanation(for: $0, mode: debt.mode)
+                directionExplanation(for: $0, mode: debt.mode, stage: progressSnapshot?.stage)
             },
             modeText: debt.mode.title,
             // The same plain-language line the create form shows, so the mode
             // is not raw jargon on the screen that reports it back.
             modeExplanation: CreateDebtModeCopy.explanation(for: debt.mode),
             splitTypeText: debt.splitType?.title,
-            progress: DebtDetailProgressSnapshot.make(
-                from: debt.obligations,
-                currencyCode: currencyCode,
-                debtCreditorId: debt.creditorId
-            ),
+            progress: progressSnapshot,
             participants: (debt.participants ?? []).map {
-                DebtDetailParticipantPresentation(participant: $0, currencyCode: currencyCode)
+                DebtDetailParticipantPresentation(
+                    participant: $0,
+                    currencyCode: currencyCode,
+                    currentUserId: currentUserId
+                )
             },
             obligations: (debt.obligations ?? []).map {
                 DebtDetailObligationPresentation(
@@ -617,9 +635,18 @@ struct DebtDetailSnapshot {
     /// REPAY_EXACT reverses: the caption is only ever true of the current stage,
     /// so the stage sentence is appended to it rather than replacing it. It is
     /// deliberately not appended on COLLECT_ONLY, where nothing comes back.
-    private static func directionExplanation(for direction: DebtDirection, mode: DebtMode) -> String {
+    private static func directionExplanation(
+        for direction: DebtDirection,
+        mode: DebtMode,
+        stage: DebtDetailProgressSnapshot.Stage?
+    ) -> String {
         let base = CreateDebtDirectionCopy.explanation(for: direction)
         guard mode == .repayExact else { return base }
+        // "Once this is collected, the same amount comes back the other way" is a
+        // promise about a leg that has already opened once the card above reads
+        // "Returned" — two claims about the same debt, one of them stale. The
+        // sentence is only true while the collect leg is still running.
+        guard stage != .returning else { return base }
         return base + " " + "debt_dir_repay_exact_stage_note".localized
     }
 

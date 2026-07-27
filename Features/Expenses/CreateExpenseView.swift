@@ -92,7 +92,15 @@ struct CreateExpenseView: View {
         guard participants > 0, totalMinor > 0 else { return nil }
         let step = MoneyCodec.isZeroDecimal(currencyCode) ? 100 : 1
         let units = totalMinor / step
-        return ((units / participants) * step, (units % participants) * step)
+        // The SHARE is quantised, because that is the figure the row will render.
+        // The REMAINDER is not: the server splits raw minor units
+        // (FinalizeExpenseCoreAction `intdiv($plannedTotal, $count)`) and hands the
+        // leftover out one minor unit at a time, so quantising it too announced a
+        // 1 soʻm leftover where the server actually distributes 1 tiyin — an amount
+        // no participant is ever asked for. Below one display unit it is invisible
+        // on every row and must not be named at all.
+        let trueRemainder = totalMinor % participants
+        return ((units / participants) * step, trueRemainder < step ? 0 : trueRemainder)
     }
 
     private var equalSplit: (shareMinor: Int, remainderMinor: Int)? {

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct BalanceListView: View {
     let type: BalanceType
+    @EnvironmentObject private var appState: AppState
     @StateObject private var viewModel: BalanceListViewModel
     @State private var quickPayRequest: BalanceQuickPayRequest?
     @State private var showPayAllScopePicker = false
@@ -35,9 +36,18 @@ struct BalanceListView: View {
     }
 
     // Foundation picks the plural form from Localizable.stringsdict, so Russian gets
-    // one/few/many instead of the two-branch ternary this used to hard-code.
+    // one/few/many instead of the two-branch ternary this used to hard-code. The
+    // locale has to be the in-app one: the app selects its language itself
+    // (LocalizationManager loads the ru/uz .lproj directly) while `String(format:)`
+    // picks the plural CATEGORY from the process locale, so a Russian speaker on an
+    // English or Uzbek device got the `other` form for everything — "5 позиции",
+    // "21 позиции" — until the next launch.
     private func itemCountText(_ count: Int) -> String {
-        String(format: "item_count".localized, count)
+        String(
+            format: "item_count".localized,
+            locale: LocalizationManager.shared.locale,
+            count
+        )
     }
 
     private var headerSubtitle: String {
@@ -77,6 +87,53 @@ struct BalanceListView: View {
         !payAllScopeOptions.isEmpty
     }
 
+    /// Cash this user has already physically handed over inside one of the scopes on
+    /// this screen, and that nobody has confirmed yet.
+    ///
+    /// `/me/balances` cannot see a pending reservation — it reports `remaining_amount`
+    /// gross — so every figure above still contains money that has left the payer's
+    /// hands, and the screen whose whole job is "how much do I owe" said nothing about
+    /// it. `CashPaymentRequest` carries only `scope_type`/`scope_id`; there are no
+    /// per-obligation ids on the row and the allocation breakdown is server-side only.
+    /// So this can be stated at scope granularity and no finer, which is why it is a
+    /// note under the totals and never an adjustment to a row's or the pay sheet's
+    /// figure: subtracting a scope total from one obligation would understate every
+    /// other obligation in that scope.
+    private var pendingCashHandoversInView: [CashPaymentRequest] {
+        // Only the Pay direction: an outgoing handover can never change what someone
+        // else owes this user.
+        guard type == .pay else { return [] }
+
+        let scopes = Set(viewModel.items.compactMap(HomeObligationDestinationSupport.scope(for:)))
+        guard !scopes.isEmpty else { return [] }
+
+        return appState.pendingOutgoingCashPaymentRequests.filter { request in
+            guard let scopeType = request.scopeType, let scopeId = request.scopeId else {
+                return false
+            }
+            switch scopeType {
+            case .group:
+                return scopes.contains(.group(scopeId))
+            case .pair:
+                return scopes.contains(.pair(scopeId))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var pendingCashHandoverNotice: some View {
+        let handovers = pendingCashHandoversInView
+        if !handovers.isEmpty {
+            // Same component, same words and the same per-currency sum Home already
+            // shows for these requests, so a handover does not read two ways on two
+            // screens.
+            HomeOutgoingCashHandoversSection(
+                count: handovers.count,
+                amountLines: HomeOutgoingCashHandoverSupport.amountLines(for: handovers)
+            )
+        }
+    }
+
     var body: some View {
         ZStack {
             ChatBackground()
@@ -94,6 +151,12 @@ struct BalanceListView: View {
                         isPlaceholder: viewModel.items.isEmpty
                             && (viewModel.isLoading || viewModel.errorMessage != nil)
                     )
+
+                    // Directly under the totals it qualifies: the figure above still
+                    // counts cash this user handed over and is waiting to have
+                    // confirmed. Above the totals it would read as an action item,
+                    // and nothing here is waiting on this reader.
+                    pendingCashHandoverNotice
 
                     if viewModel.isLoading && viewModel.items.isEmpty {
                         BalanceLoadingCard(title: type == .receive ? "loading_receive".localized : "loading_pay".localized)

@@ -116,7 +116,14 @@ struct Step1PhoneView: View {
                                 text: $phoneText,
                                 isFocused: $isPhoneFocused,
                                 placeholder: "00 000 00 00",
-                                accessibilityLabel: "phone_number".localized
+                                accessibilityLabel: "phone_number".localized,
+                                // The +998 above is decoration to VoiceOver, so the
+                                // only place the country context can be heard is the
+                                // field itself. It goes in the hint rather than the
+                                // label: a label is re-read on every focus and on
+                                // every digit typed, and "+998" repeated after each
+                                // keystroke is noisier than the gap it closes.
+                                accessibilityHint: "auth_phone_input_hint".localized
                             )
                             .frame(minHeight: 44)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -220,6 +227,7 @@ private struct PhoneNumberTextField: UIViewRepresentable {
     @Binding var isFocused: Bool
     let placeholder: String
     let accessibilityLabel: String
+    let accessibilityHint: String
 
     func makeUIView(context: Context) -> UITextField {
         let field = UITextField()
@@ -235,6 +243,7 @@ private struct PhoneNumberTextField: UIViewRepresentable {
             attributes: [.foregroundColor: UIColor(OnboardingColors.textSecondary)]
         )
         field.accessibilityLabel = accessibilityLabel
+        field.accessibilityHint = accessibilityHint
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         field.addTarget(
             context.coordinator,
@@ -247,6 +256,17 @@ private struct PhoneNumberTextField: UIViewRepresentable {
 
     func updateUIView(_ uiView: UITextField, context: Context) {
         context.coordinator.parent = self
+
+        // Both strings are resolved by the caller, and the pre-sign-in language menu
+        // sits on this same screen — so a switch re-runs `body` with new copy but
+        // reuses this UITextField. Without re-applying them here the field would keep
+        // announcing itself in the language the app launched in.
+        if uiView.accessibilityLabel != accessibilityLabel {
+            uiView.accessibilityLabel = accessibilityLabel
+        }
+        if uiView.accessibilityHint != accessibilityHint {
+            uiView.accessibilityHint = accessibilityHint
+        }
 
         if uiView.text != text {
             uiView.text = text
@@ -416,6 +436,23 @@ struct Step2PhoneCodeView: View {
                 }
 
                 AuthErrorText(viewModel.errorMessage)
+
+                if viewModel.showsOTPAttemptLimitWarning {
+                    // Deliberately NOT announced: the wrong-code sentence above already
+                    // posts an announcement on the same event, and a second one would
+                    // simply cut the first off. This is a standing rule rather than a
+                    // new fact, so it is left to be read in place.
+                    HStack(alignment: .firstTextBaseline, spacing: AppSpacing.small) {
+                        Image(systemName: "info.circle.fill")
+                            .accessibilityHidden(true)
+
+                        Text("auth_otp_attempts_warning".localized)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(AuthFlowPalette.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
 
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     let remaining = resendSecondsRemaining(at: context.date)

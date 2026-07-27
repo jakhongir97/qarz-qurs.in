@@ -22,10 +22,17 @@ struct MoneyFlowTimeline: View {
                 Text(currentStep.title)
                     .font(.headline.weight(.semibold))
                     .foregroundStyle(.primary)
+                    // Read as the bar's name instead of as its own element, so
+                    // the step is not announced twice.
+                    .accessibilityHidden(true)
             }
 
+            // The bar carried a value with no name: VoiceOver said "2 slash 3"
+            // and nothing about what was being counted. The current step is that
+            // name, and it is already the visible heading of this card.
             ProgressView(value: progress)
                 .tint(AppColors.primary)
+                .accessibilityLabel(currentStep?.title ?? "")
                 .accessibilityValue("\(completedCount) / \(steps.count)")
         }
         .padding(AppSpacing.large)

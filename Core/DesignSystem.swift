@@ -110,11 +110,14 @@ struct AppShadowMetrics {
     let y: CGFloat
 }
 
+/// The elevation ramp the app actually uses. A fourth `.modal` step existed here
+/// with no call site — sheets get their elevation from the system presentation,
+/// not from a shadow we paint — and an unused token in a design system reads as a
+/// sanctioned option, so the next author picks a fifth density from four.
 enum AppSurfaceShadow {
     case none
     case subtle
     case raised
-    case modal
 
     func metrics(for colorScheme: ColorScheme) -> AppShadowMetrics {
         switch self {
@@ -133,13 +136,6 @@ enum AppSurfaceShadow {
                 radius: colorScheme == .dark ? 22 : 26,
                 x: 0,
                 y: 10
-            )
-        case .modal:
-            return AppShadowMetrics(
-                opacity: colorScheme == .dark ? 0.22 : 0.11,
-                radius: colorScheme == .dark ? 30 : 36,
-                x: 0,
-                y: 16
             )
         }
     }
@@ -853,22 +849,12 @@ extension ButtonStyle where Self == AppPrimaryButtonStyle {
     }
 }
 
-/// Press feedback for a CTA that paints its own fill (the 56pt chat composer
-/// actions). `.buttonStyle(.plain)` leaves only the system's faint dim, so an
-/// identical-looking near-black button answered differently depending on the
-/// screen it sat on. This carries the app's one press response and nothing else.
-struct AppPressButtonStyle: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .appPressFeedback(isPressed: configuration.isPressed, reduceMotion: reduceMotion)
-    }
-}
-
-extension ButtonStyle where Self == AppPressButtonStyle {
-    static var appPress: AppPressButtonStyle { .init() }
-}
+// `AppPressButtonStyle` / `.appPress` — a ButtonStyle whose whole body was the
+// `appPressFeedback` modifier below — was declared here and never used by any
+// screen, the DEBUG state catalog or the tests: the buttons that want this
+// response reach for `appPressFeedback` directly from inside their own style
+// (AppPrimaryButtonStyle, AppPrimaryGlassButtonStyle, ContactsViewSections).
+// The wrapper is gone; the modifier it wrapped is live and stays.
 
 extension View {
     /// The one press response: a 0.985 settle plus a small dim, animated with
@@ -913,13 +899,9 @@ struct ChatPalette {
         AppColors.border
     }
 
-    var chipFill: Color {
-        AppColors.primarySoft
-    }
-
-    var chipStroke: Color {
-        border
-    }
+    // `chipFill` / `chipStroke` were read by exactly one thing, the unused
+    // `ChatChipModifier`, and went with it. A palette accessor with no consumer
+    // is a suggestion to hand-roll a chip that does not match any shipping one.
 
     var composerFill: Color {
         surface
@@ -996,45 +978,12 @@ struct ChatCardModifier: ViewModifier {
     }
 }
 
-struct ChatChipModifier: ViewModifier {
-    @Environment(\.colorScheme) private var colorScheme
-
-    func body(content: Content) -> some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-        return content
-            .padding(.horizontal, 11)
-            .padding(.vertical, 6)
-            .background(palette.chipFill)
-            .clipShape(Capsule())
-            .overlay(
-                Capsule()
-                    .stroke(palette.chipStroke, lineWidth: AppHairline.width(for: colorScheme))
-            )
-    }
-}
-
-struct LiquidCardModifier: ViewModifier {
-    let accent: Color
-    let cornerRadius: CGFloat
-    @Environment(\.colorScheme) private var colorScheme
-
-    func body(content: Content) -> some View {
-        let palette = ChatPalette(colorScheme: colorScheme)
-        let shadowMetrics = AppSurfaceShadow.raised.metrics(for: colorScheme)
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-
-        content
-            .background(shape.fill(palette.surface))
-            .overlay(shape.stroke(palette.border, lineWidth: AppHairline.width(for: colorScheme)))
-            .clipShape(shape)
-            .shadow(
-                color: Color.black.opacity(shadowMetrics.opacity),
-                radius: shadowMetrics.radius,
-                x: shadowMetrics.x,
-                y: shadowMetrics.y
-            )
-    }
-}
+// `ChatChipModifier` / `.chatChipStyle()` and `LiquidCardModifier` /
+// `.liquidCardStyle()` used to live here with no call site anywhere in the app,
+// the DEBUG state catalog or the tests. Both duplicated a surface the app does
+// use — `chatCardStyle` for the card, `AppStatusPill` and the feature-local
+// capsules for the chip — so they were removed rather than left advertising a
+// third way to draw the same two things.
 
 struct AuthFlowCardModifier: ViewModifier {
     let cornerRadius: CGFloat
@@ -1095,16 +1044,8 @@ extension View {
         background(AuthFlowBackground())
     }
 
-    func liquidCardStyle(accent: Color = .accentColor, cornerRadius: CGFloat = AppRadius.medium) -> some View {
-        modifier(LiquidCardModifier(accent: accent, cornerRadius: cornerRadius))
-    }
-
     func chatCardStyle(cornerRadius: CGFloat = AppRadius.medium) -> some View {
         modifier(ChatCardModifier(cornerRadius: cornerRadius))
-    }
-
-    func chatChipStyle() -> some View {
-        modifier(ChatChipModifier())
     }
 
     func chatBackground() -> some View {

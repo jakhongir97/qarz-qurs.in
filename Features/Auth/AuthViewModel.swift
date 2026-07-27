@@ -32,6 +32,11 @@ class AuthViewModel: ObservableObject {
     /// repeats a call whose answer cannot change.
     @Published private(set) var myIDTerminalFailure: MyIDTerminalFailure?
     
+    /// How many times the current challenge has refused a code the user typed. The
+    /// server sends no remaining-attempts counter, so this is never rendered as a
+    /// number — it only decides when the rule is worth stating.
+    @Published private(set) var refusedOTPAttempts: Int = 0
+
     @Published var currentStep: Int = 1
     @Published private(set) var navDirection: AuthNavDirection = .forward
     /// True on relaunch when the app was killed mid-verification. Nothing about
@@ -106,6 +111,7 @@ class AuthViewModel: ObservableObject {
             fullName = ""
             errorMessage = nil
             myIDTerminalFailure = nil
+            refusedOTPAttempts = 0
         case .authenticated:
             break
         }
@@ -151,6 +157,8 @@ class AuthViewModel: ObservableObject {
                 otpCode = ""
             }
             isPhoneOTPSent = false
+            // The refusals belonged to the challenge this edit just abandoned.
+            refusedOTPAttempts = 0
         }
         phone = normalized
     }
@@ -263,6 +271,18 @@ class AuthViewModel: ObservableObject {
 
     var canVerifyOTP: Bool {
         isPhoneOTPSent && phone.count == 9 && otpCode.count == 6
+    }
+
+    /// §2.2: after a fixed number of wrong codes the backend burns the challenge and
+    /// then refuses even the correct code. Until it fired, nothing on the step implied
+    /// the retries were counted — `error_code_otp_invalid` ("Check it and try again")
+    /// reads as unlimited — so the first the user heard of the limit was the
+    /// post-mortem. The warning states the rule while a code that still works is on
+    /// screen, and it names no number: the limit belongs to the server, which sends no
+    /// counter, so a hardcoded "5" here would go stale without anyone noticing. One
+    /// refusal is a typo; a second is the point where the rule becomes worth saying.
+    var showsOTPAttemptLimitWarning: Bool {
+        isPhoneOTPSent && refusedOTPAttempts >= 2
     }
 
     var formattedPhone: String {
@@ -447,6 +467,9 @@ class AuthViewModel: ObservableObject {
             phoneConfirmationToken = nil
             phoneConfirmationExpiresAt = response.data.expiresAt
             otpCode = ""
+            // A fresh code is a fresh allowance; the previous challenge's refusals
+            // must not carry the warning over onto it.
+            refusedOTPAttempts = 0
             isLoading = false
             // Users double-tap resend when SMS is slow; a visible cooldown
             // sets the expectation the backend already enforces.
@@ -499,6 +522,9 @@ class AuthViewModel: ObservableObject {
             guard response.data.phoneConfirmed else {
                 isLoading = false
                 otpCode = ""
+                // A 200 that does not confirm still spent an attempt on the
+                // challenge, so it counts the same as an outright refusal.
+                refusedOTPAttempts += 1
                 errorMessage = "auth_phone_confirmation_failed".localized
                 AppHaptics.error()
                 return
@@ -508,6 +534,7 @@ class AuthViewModel: ObservableObject {
             phoneConfirmationToken = response.data.phoneConfirmationToken
             phoneConfirmationExpiresAt = response.data.expiresAt
             isLoading = false
+            refusedOTPAttempts = 0
             // The step auto-submits on the sixth digit and only buzzed on
             // failure; confirm the accepted code with a matching success tap.
             AppHaptics.success()
@@ -537,8 +564,17 @@ class AuthViewModel: ObservableObject {
                 resendAvailableAt = Date().addingTimeInterval(
                     AuthRetryAdvice.seconds(from: error) ?? Self.assumedResendCooldownSeconds
                 )
+                // The challenge is gone, so the "this code will stop working" warning
+                // has nothing left to warn about — the exhausted line replaces it.
+                refusedOTPAttempts = 0
                 errorMessage = "auth_otp_attempts_exhausted".localized
             } else {
+                // Only a code the server actually rejected counts. A dropped
+                // connection or a 500 spends no attempt, and treating it as one would
+                // warn about a limit the user is nowhere near.
+                if Self.serverErrorCode(from: error) == Self.invalidOTPCode {
+                    refusedOTPAttempts += 1
+                }
                 errorMessage = ErrorMessageResolver.visibleMessage(for: error)
             }
             AppHaptics.error()
@@ -812,6 +848,12 @@ class AuthViewModel: ObservableObject {
     /// `ErrorMessageResolver` already localizes it (`auth_myid_verification_expired`);
     /// what was missing was the *behaviour*, which is what this constant restores.
     private static let verificationAlreadyCompletedCode = "identity.verification.already_completed"
+
+    /// `auth.otp_invalid` — the one refusal that means "those digits were wrong", as
+    /// opposed to a cooldown, a rate limit or a transport failure. `AuthServerErrorCode`
+    /// has no case for it because nothing had to *act* on it before; the raw code is
+    /// read here rather than adding a case the rest of the flow would ignore.
+    private static let invalidOTPCode = "auth.otp_invalid"
 
     /// The server's machine code, straight off the typed payload — for codes this build
     /// has to act on before `AuthServerErrorCode` grows a case for them. Never parses a

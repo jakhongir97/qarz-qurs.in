@@ -137,15 +137,13 @@ struct BundleDetailView: View {
             )
         }
         .sheet(isPresented: $showAddItems, onDismiss: reloadBundleDataAfterSheet) {
-            // In dark mode the sheet fill and the dimmed backdrop are the same
-            // near-black; the grabber restores the layer boundary the shadow
-            // cannot draw there.
             // Opens large for the full expense list but can be dragged down to
-            // medium; the grabber restores the dark-mode layer boundary the
-            // shadow cannot draw.
+            // medium. The shared chrome carries the grabber — which restores the
+            // dark-mode layer boundary the shadow cannot draw — plus the app's
+            // corner radius and scroll-first content interaction, so this sheet
+            // and the pay sheet presented from the same screen match.
             addItemsSheet()
-                .presentationDetents([.large, .medium])
-                .presentationDragIndicator(.visible)
+                .appSheetChrome(detents: [.large, .medium])
         }
         .task {
             await loadBundleDataIfNeeded()

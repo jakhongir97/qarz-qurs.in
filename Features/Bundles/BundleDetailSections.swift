@@ -349,9 +349,15 @@ private struct BundleDetailObligationRow: View {
 
     var body: some View {
         HStack {
-            Image(systemName: "arrow.up.right")
+            // The leading glyph is the row's state, not its decoration: an open
+            // obligation still points money outwards, a settled one is done. The
+            // checkmark is the same mark the header pill reserves for a settled
+            // bundle, so row and header agree on what it means. The filled
+            // primary chip stays in both states so the leading rhythm holds.
+            Image(systemName: obligation.status == .open ? "arrow.up.right" : "checkmark")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(AppColors.onPrimary)
+                .bundleSymbolReplaceTransition()
                 .frame(width: AppIconSize.medium, height: AppIconSize.medium)
                 .background(AppColors.primary, in: RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
 

@@ -551,7 +551,17 @@ class ActivityViewModel: ObservableObject {
             Analytics.track("activity_exported", properties: ["export_format": "csv"])
             return destinationURL
         } catch {
-            exportErrorMessage = ErrorMessageResolver.visibleMessage(for: error)
+            // The only thing that throws here is the local file write, so this is a
+            // `CocoaError` — never a URLError and never a cancellation. That rules
+            // out `visibleMessage(for:)`, whose whole job is to answer nil for a
+            // cancelled request: nil here would leave the tap doing nothing at all,
+            // no alert and no share sheet, for a failure the person needs told
+            // about. `readableMessage(for:)` is the explicit always-say-something
+            // entry point and resolves this to the generic sentence, which no
+            // longer blames the network. The paging failure above keeps
+            // `visibleMessage` because that one really is a request and really can
+            // be cancelled.
+            exportErrorMessage = ErrorMessageResolver.readableMessage(for: error)
             Analytics.track("activity_export_failed", properties: ["export_format": "csv"])
             return nil
         }

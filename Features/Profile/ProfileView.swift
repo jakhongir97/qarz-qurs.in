@@ -109,6 +109,11 @@ struct ProfileView: View {
                 )
             }
             .listRowBackground(AppColors.surface)
+            // Localized strings arrive fully cased (Core/DesignSystem.swift:161) —
+            // `.insetGrouped` shouting them back as "НАСТРОЙКИ" mangles ru/uz and
+            // disagrees with the Contacts screen one tap away, which cancels the
+            // same default on every section it has.
+            .textCase(nil)
 
             // The in-app text-size floor lives in its own clearly-named section:
             // the market skews older and many readers never touch the system
@@ -120,16 +125,19 @@ struct ProfileView: View {
                 )
             }
             .listRowBackground(AppColors.surface)
+            .textCase(nil)
 
             Section("section_security".localized) {
                 ProfileSecuritySection(faceID: $faceID)
             }
             .listRowBackground(AppColors.surface)
+            .textCase(nil)
 
             Section("section_legal_privacy".localized) {
                 ProfileLegalSection()
             }
             .listRowBackground(AppColors.surface)
+            .textCase(nil)
 
             Section {
                 ProfileLogoutRow(logout: logout)
@@ -147,6 +155,10 @@ struct ProfileView: View {
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .background(ChatBackground())
+        // Same warm hairlines the Contacts screen this pushes uses; without them
+        // the two settings screens draw their separators in different greys.
+        .listSectionSeparatorTint(AppColors.border)
+        .listRowSeparatorTint(AppColors.border)
         .navigationTitle("profile_title".localized)
         .navigationBarTitleDisplayMode(.large)
         .alert(

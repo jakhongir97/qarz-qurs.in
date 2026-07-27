@@ -41,7 +41,7 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>d</string>
 			<key>other</key>
-			<string>Qarz Qursda %d ta kontakt topildi</string>
+			<string>Qarz-Qursda %d ta kontakt topildi</string>
 		</dict>
 	</dict>
 	<key>expenses_count</key>

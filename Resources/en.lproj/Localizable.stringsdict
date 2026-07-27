@@ -45,9 +45,9 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>d</string>
 			<key>one</key>
-			<string>Found %d contact on Qarz Qurs</string>
+			<string>Found %d contact on Qarz-Qurs</string>
 			<key>other</key>
-			<string>Found %d contacts on Qarz Qurs</string>
+			<string>Found %d contacts on Qarz-Qurs</string>
 		</dict>
 	</dict>
 	<key>expenses_count</key>

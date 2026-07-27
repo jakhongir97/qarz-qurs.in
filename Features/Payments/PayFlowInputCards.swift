@@ -234,6 +234,18 @@ struct PayFlowAmountCard: View {
         .onChange(of: currencyCode) { newCode in
             applyMoneyRules(to: amountText, currencyCode: newCode)
         }
+        // The cap itself arrives late. Quick-pay seeds the field from the
+        // caller's snapshot, but the outstanding balance it is measured against
+        // comes from /me/balances, which lands after this card is already on
+        // screen — so `overpaymentCapMinor` goes nil → figure without the text
+        // or the currency moving, and the pre-filled amount was never run past
+        // it. The payer reached review with more than is owed and the server
+        // refused it (obligation.payment_exceeds_remaining), which is the exact
+        // failure the cap exists to prevent. Same reason the currencyCode
+        // observer exists: this pass's inputs can move without the text moving.
+        .onChange(of: overpaymentCapMinor) { _ in
+            applyMoneyRules(to: amountText, currencyCode: currencyCode)
+        }
         .onAppear {
             applyMoneyRules(to: amountText, currencyCode: currencyCode)
         }
@@ -543,6 +555,12 @@ private struct PayFlowTargetContent: View {
                 }
             }
             .redacted(reason: .placeholder)
+            // A label on a plain stack does not replace the children — it is
+            // inherited by them — so without collapsing the stack first
+            // VoiceOver walked the three placeholder rows instead of saying
+            // "Loading pay items…" once. Same pair every other combined element
+            // in this flow uses (PayFlowChannelHint, PayFlowFixedTargetContextCard).
+            .accessibilityElement(children: .ignore)
             .accessibilityLabel("loading_pay".localized)
         } else if filteredTargetOptions.isEmpty {
             // Guidance, not a verdict: name the way forward instead of leaving
@@ -572,24 +590,24 @@ private struct PayFlowTargetContent: View {
     }
 
     /// A row shaped like PayFlowTargetOptionButton (title + subtitle + amount),
-    /// rendered as placeholder text under `.redacted` for the loading state.
+    /// for the loading state.
+    ///
+    /// Bars, not stand-in copy. The three lines were hardcoded English
+    /// ("Placeholder title" / "Placeholder subtitle" / "00 000") leaning on
+    /// `.redacted` to hide them; a bar cannot leak a language into a ru/uz
+    /// payer's screenshot, and it is how every other skeleton in the app is
+    /// built (ActivityLoadingSkeleton, ChatsLoadingSkeletonRow,
+    /// PayFlowFixedTargetSkeletonCard).
     private var targetOptionSkeletonRow: some View {
         HStack(alignment: .center, spacing: AppSpacing.medium) {
             VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
-                Text("Placeholder title")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(.primary)
-                Text("Placeholder subtitle")
-                    .font(.subheadline)
-                    .foregroundStyle(palette.textSecondary)
+                skeletonBar(width: 168, height: 17)
+                skeletonBar(width: 112, height: 14)
             }
 
             Spacer(minLength: AppSpacing.small)
 
-            Text("00 000")
-                .font(.subheadline.weight(.semibold))
-                .monospacedDigit()
-                .foregroundStyle(.primary)
+            skeletonBar(width: 72, height: 15)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(AppSpacing.medium)
@@ -602,6 +620,16 @@ private struct PayFlowTargetContent: View {
                 .stroke(palette.border, lineWidth: AppHairline.width(for: colorScheme))
         )
         .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
+    }
+
+    /// `AppColors.avatarFill` rather than the `surfaceAlt` the other skeletons
+    /// use: this row's own background *is* `surfaceAlt`, and a bar in the same
+    /// colour as the card under it is an invisible skeleton. `avatarFill` is the
+    /// token documented to keep a real step against both surfaces.
+    private func skeletonBar(width: CGFloat, height: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+            .fill(AppColors.avatarFill)
+            .frame(width: width, height: height)
     }
 }
 

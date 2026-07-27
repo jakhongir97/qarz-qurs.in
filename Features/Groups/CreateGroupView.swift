@@ -226,10 +226,16 @@ struct CreateGroupView: View {
             if !isDebugSeeded {
                 viewModel.errorMessage = nil
             }
+        }
+        // Presentation-safe autofocus: yield once so the field is in the hierarchy
+        // and the sheet has settled, replacing a fixed 0.25s delay that raised the
+        // keyboard a beat AFTER the sheet had finished animating — and that could
+        // fire before the field existed at all on a busy launch. Same beat as the
+        // other create sheets (CreateBundleView, CreatePairDebtView).
+        .task {
             guard autoFocusTitleField else { return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                focusedField = .title
-            }
+            await Task.yield()
+            focusedField = .title
         }
     }
 

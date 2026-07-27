@@ -1,12 +1,10 @@
 import SwiftUI
-import UIKit
 
+/// Presentation only. The long-press grammar (lift + Copy amount) belongs to the
+/// list host, which wraps the row in `appMoneyContextMenu` — the row must not
+/// declare a second menu over the same pixels.
 struct ExpenseRow: View {
     let expense: Expense
-    /// Optional row affordance wired by the list host (e.g. bundle detail); the
-    /// copy action below is self-contained and always available.
-    var onOpen: (() -> Void)? = nil
-    var onDelete: (() -> Void)? = nil
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -96,28 +94,5 @@ struct ExpenseRow: View {
             .layoutPriority(1)
         }
         .padding(AppSpacing.medium)
-        .contextMenu {
-            if let onOpen {
-                Button {
-                    onOpen()
-                } label: {
-                    Label("expense_details".localized, systemImage: "info.circle")
-                }
-            }
-
-            Button {
-                UIPasteboard.general.string = ExpenseAmountPresentationSupport.primaryAmountText(for: expense)
-            } label: {
-                Label("copy_amount".localized, systemImage: "doc.on.doc")
-            }
-
-            if expense.status == .draft, let onDelete {
-                Button(role: .destructive) {
-                    onDelete()
-                } label: {
-                    Label("expense_delete_draft".localized, systemImage: "trash")
-                }
-            }
-        }
     }
 }
