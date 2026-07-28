@@ -252,7 +252,7 @@ private struct RootView: View {
                 isLoggedIn: appState.requiresAuthenticatedSession,
                 isFaceIDEnabled: isFaceIDEnabled
             )
-            triggerUnlockIfNeeded()
+            authenticatePendingRequestIfPossible()
         }
         .onChange(of: scenePhase) { phase in
             appLockManager.handleScenePhaseChange(
@@ -261,37 +261,40 @@ private struct RootView: View {
                 isFaceIDEnabled: isFaceIDEnabled
             )
             if phase == .active {
-                triggerUnlockIfNeeded()
+                authenticatePendingRequestIfPossible()
             }
+        }
+        // `scenePhase` can lag UIKit while returning from the app switcher. This
+        // notification closes that gap, while onAppear still covers a notification
+        // that fired before the view subscribed during cold launch.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            authenticatePendingRequestIfPossible()
         }
         .onChange(of: appState.requiresAuthenticatedSession) { isLoggedIn in
             appLockManager.handleSessionChange(
                 isLoggedIn: isLoggedIn,
                 isFaceIDEnabled: isFaceIDEnabled
             )
-            triggerUnlockIfNeeded()
+            authenticatePendingRequestIfPossible()
         }
         .onChange(of: isFaceIDEnabled) { enabled in
             appLockManager.handleFaceIDPreferenceChange(
                 isFaceIDEnabled: enabled,
                 isLoggedIn: appState.requiresAuthenticatedSession
             )
-            triggerUnlockIfNeeded()
+            authenticatePendingRequestIfPossible()
         }
     }
 
-    /// Runs alongside the launch overlay rather than after it: the biometric prompt is
-    /// the slowest part of a protected cold start, so making it wait on a brand
-    /// animation added the two costs together.
-    private func triggerUnlockIfNeeded() {
-        guard scenePhase == .active else { return }
-        guard appState.requiresAuthenticatedSession else { return }
-        guard isFaceIDEnabled else { return }
-        guard appLockManager.isLocked else { return }
-        guard !appLockManager.requiresManualRetry else { return }
-
-        Task {
-            await appLockManager.authenticateIfNeeded()
+    /// Runs alongside the launch overlay rather than after it so cold-start
+    /// authentication and the brand animation don't add their delays together.
+    private func authenticatePendingRequestIfPossible() {
+        Task { @MainActor in
+            // Recheck only when the task actually runs. The app may background
+            // between a lifecycle callback and this scheduled main-actor turn.
+            guard appState.requiresAuthenticatedSession else { return }
+            guard isFaceIDEnabled else { return }
+            await appLockManager.authenticateIfRequested()
         }
     }
 
@@ -304,14 +307,8 @@ private struct RootView: View {
     }
 
     private func retryUnlock() {
-        guard scenePhase == .active else { return }
-        guard appState.requiresAuthenticatedSession else { return }
-        guard isFaceIDEnabled else { return }
-        guard appLockManager.isLocked else { return }
-
-        Task {
-            await appLockManager.authenticateIfNeeded()
-        }
+        appLockManager.requestManualAuthentication()
+        authenticatePendingRequestIfPossible()
     }
 
 }
@@ -393,13 +390,9 @@ private struct AppLockView: View {
                             .frame(maxWidth: .infinity)
                             .frame(minHeight: 50)
                         }
-                        // The lock screen's CTA floats over a full-bleed background
-                        // rather than sitting inside a form, which is exactly the
-                        // case `.appPrimaryGlass` exists for: real Liquid Glass on
-                        // iOS 26, the solid primary fill below it. `.borderedProminent`
-                        // also re-tints itself per platform, which is what made this
-                        // one render as a flat white slab in dark mode.
-                        .buttonStyle(.appPrimaryGlass)
+                        // The lock screen CTA uses the system control style so the
+                        // glass owns hit testing as well as appearance on iOS 26.
+                        .appPrimaryGlassButton()
                         .disabled(manager.isAuthenticating || isLoggingOut)
                         .accessibilityIdentifier("app_lock_unlock")
                     } else {
@@ -413,7 +406,7 @@ private struct AppLockView: View {
                         Button("app_lock_turn_off".localized, action: onDisableLock)
                             .font(.headline)
                             .frame(maxWidth: .infinity)
-                            .buttonStyle(.appPrimaryGlass)
+                            .appPrimaryGlassButton()
                             .disabled(isLoggingOut)
                             .accessibilityIdentifier("app_lock_turn_off")
 

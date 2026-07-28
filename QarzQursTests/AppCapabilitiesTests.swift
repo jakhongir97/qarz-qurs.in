@@ -2076,6 +2076,49 @@ final class AppLockSecurityTests: XCTestCase {
         manager.handleSessionChange(isLoggedIn: false, isFaceIDEnabled: true)
         XCTAssertFalse(manager.isLocked)
     }
+
+    func testInactiveInterruptionDoesNotLockButBackgroundQueuesAuthentication() {
+        let manager = AppLockManager()
+
+        manager.prepareAtLaunch(isLoggedIn: false, isFaceIDEnabled: true)
+        manager.handleSessionChange(isLoggedIn: true, isFaceIDEnabled: true)
+
+        manager.handleScenePhaseChange(.inactive, isLoggedIn: true, isFaceIDEnabled: true)
+        XCTAssertFalse(manager.isLocked)
+        XCTAssertFalse(manager.hasPendingAuthentication)
+
+        manager.handleScenePhaseChange(.background, isLoggedIn: true, isFaceIDEnabled: true)
+        XCTAssertTrue(manager.isLocked)
+        XCTAssertTrue(manager.hasPendingAuthentication)
+    }
+
+    func testManualUnlockTapIsQueuedUntilTheAppCanPresentAuthentication() {
+        let manager = AppLockManager()
+
+        manager.prepareAtLaunch(isLoggedIn: false, isFaceIDEnabled: true)
+        manager.handleSessionChange(isLoggedIn: true, isFaceIDEnabled: true)
+        manager.handleFaceIDPreferenceChange(isFaceIDEnabled: true, isLoggedIn: true)
+
+        XCTAssertTrue(manager.isLocked)
+        XCTAssertFalse(manager.hasPendingAuthentication)
+
+        manager.requestManualAuthentication()
+
+        XCTAssertTrue(manager.hasPendingAuthentication)
+    }
+
+    func testAuthenticationAttemptWhileInactiveKeepsTheRequestQueued() async {
+        let manager = AppLockManager()
+
+        manager.prepareAtLaunch(isLoggedIn: true, isFaceIDEnabled: true)
+        XCTAssertTrue(manager.hasPendingAuthentication)
+
+        await manager.authenticateIfRequested(isApplicationActive: { false })
+
+        XCTAssertTrue(manager.isLocked)
+        XCTAssertFalse(manager.isAuthenticating)
+        XCTAssertTrue(manager.hasPendingAuthentication)
+    }
 }
 
 final class MyIDPersistenceSecurityTests: XCTestCase {

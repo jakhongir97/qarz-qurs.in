@@ -853,7 +853,7 @@ extension ButtonStyle where Self == AppPrimaryButtonStyle {
 // `appPressFeedback` modifier below — was declared here and never used by any
 // screen, the DEBUG state catalog or the tests: the buttons that want this
 // response reach for `appPressFeedback` directly from inside their own style
-// (AppPrimaryButtonStyle, AppPrimaryGlassButtonStyle, ContactsViewSections).
+// (AppPrimaryButtonStyle, ContactsViewSections).
 // The wrapper is gone; the modifier it wrapped is live and stays.
 
 extension View {
@@ -1338,31 +1338,23 @@ extension View {
     }
 }
 
-/// A glass CTA variant for buttons that float over content on iOS 26; below 26 it
-/// is the standard primary fill. For pinned/floating overlay actions — inline form
-/// buttons keep `AppPrimaryButtonStyle`.
-struct AppPrimaryGlassButtonStyle: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func makeBody(configuration: Configuration) -> some View {
-        let shape = Capsule()
-        let base = configuration.label
-            .font(.headline.weight(.semibold))
-            .foregroundStyle(AppColors.onPrimary)
-            .padding(.horizontal, AppSpacing.large)
-            .frame(minHeight: 50)
-
-        Group {
-            if #available(iOS 26.0, *) {
-                base.glassEffect(.regular.tint(AppColors.primary).interactive(), in: shape)
-            } else {
-                base.background(AppColors.primary, in: shape).contentShape(shape)
-            }
+extension View {
+    /// A native prominent CTA for floating actions. Applying an interactive glass
+    /// effect to a custom label can consume the button action on iOS 26 even though
+    /// the glass still animates; the system button style owns both hit testing and
+    /// appearance correctly.
+    @ViewBuilder
+    func appPrimaryGlassButton() -> some View {
+        if #available(iOS 26.0, *) {
+            self
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.capsule)
+                .tint(AppColors.primary)
+        } else {
+            self
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+                .tint(AppColors.primary)
         }
-        .appPressFeedback(isPressed: configuration.isPressed, reduceMotion: reduceMotion)
     }
-}
-
-extension ButtonStyle where Self == AppPrimaryGlassButtonStyle {
-    static var appPrimaryGlass: AppPrimaryGlassButtonStyle { .init() }
 }
