@@ -12,6 +12,7 @@
 - Price: Free (owner must confirm)
 - Privacy URL: `https://qarz-qurs.uz/privacy`
 - Support URL: `https://qarz-qurs.uz/support`
+- TestFlight public link: `https://testflight.apple.com/join/jYyeGrYA`
 
 The existing App Store record and bundle ID use `qrus`. Keep that identity for this
 release; correcting it would require a new App Store app.
@@ -252,6 +253,8 @@ Legal must reconcile the public notice with these categories.
 - [ ] Accessibility claims are selected only after VoiceOver, Dynamic Type,
   Reduce Motion, contrast, and MyID hardware checks.
 - [x] Build `45` finished Apple processing and is selected for version `1.0.0`.
+- [x] Build `45` is testing in the internal `Friends` and external `People`
+  groups with automatic tester notifications enabled.
 - [ ] Build `45` passes a TestFlight real-device smoke test.
 
 `ITSAppUsesNonExemptEncryption` is `NO`; the app uses Apple/HTTPS encryption and
