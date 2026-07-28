@@ -2,7 +2,6 @@
 import Foundation
 import SwiftUI
 import Contacts
-import ContactsUI
 
 struct Contact: Codable, Identifiable {
     let id: Int
@@ -139,6 +138,32 @@ enum ContactsSyncStatus: Equatable {
     }
 }
 
+enum ContactSyncFailure: LocalizedError, Equatable {
+    case accessDenied
+    case noPhoneNumbers
+    case limitedAccessHasNoValidPhones
+
+    var errorDescription: String? {
+        switch self {
+        case .accessDenied:
+            return "error_contacts_access".localized
+        case .noPhoneNumbers:
+            return "error_no_phones".localized
+        case .limitedAccessHasNoValidPhones:
+            return "error_contacts_limited_no_phones".localized
+        }
+    }
+
+    var shouldOfferSettings: Bool {
+        switch self {
+        case .accessDenied, .limitedAccessHasNoValidPhones:
+            return true
+        case .noPhoneNumbers:
+            return false
+        }
+    }
+}
+
 @MainActor
 class ContactsViewModel: ObservableObject {
     @Published var contacts: [Contact] = []
@@ -151,17 +176,13 @@ class ContactsViewModel: ObservableObject {
     @Published var errorMessage: String?
     @Published var syncStatus: ContactsSyncStatus?
     @Published var inviteLink: String?
+    @Published private(set) var shouldOfferContactSettings = false
 
     /// Resolved on read, not on fetch, so the sentence always speaks the
     /// language the screen is currently drawn in.
     var syncStatusMessage: String? { syncStatus?.message }
     private let apiClient: APIClient
     private let phoneCollector: () async throws -> ContactPhoneNormalization.SyncPhoneBook
-
-    var hasLimitedContactAccess: Bool {
-        guard #available(iOS 18.0, *) else { return false }
-        return CNContactStore.authorizationStatus(for: .contacts) == .limited
-    }
 
     init(
         apiClient: APIClient = .shared,
@@ -176,6 +197,7 @@ class ContactsViewModel: ObservableObject {
     func fetchContacts() async {
         isLoading = true
         errorMessage = nil
+        shouldOfferContactSettings = false
         
         do {
             let response: ContactListResponse = try await apiClient.request(.contacts)
@@ -194,6 +216,7 @@ class ContactsViewModel: ObservableObject {
         isSyncingContacts = true
         errorMessage = nil
         syncStatus = nil
+        shouldOfferContactSettings = false
         let previousCount = contacts.count
 
         do {
@@ -225,6 +248,7 @@ class ContactsViewModel: ObservableObject {
             isSyncingContacts = false
             return true
         } catch {
+            shouldOfferContactSettings = (error as? ContactSyncFailure)?.shouldOfferSettings ?? false
             errorMessage = readableMessage(for: error)
             isLoading = false
             isSyncingContacts = false
@@ -303,7 +327,7 @@ class ContactsViewModel: ObservableObject {
     }
 
     private func readableMessage(for error: Error) -> String {
-        if let contactError = error as? ContactSyncService.SyncError {
+        if let contactError = error as? ContactSyncFailure {
             return contactError.errorDescription ?? "error_contacts_read_failed".localized
         }
         // Everything else is server or transport diction. The resolver is the one
@@ -311,19 +335,10 @@ class ContactsViewModel: ObservableObject {
         // the app's own language, so this screen must not answer it on its own.
         return ErrorMessageResolver.readableMessage(for: error)
     }
-}
 
-extension View {
-    @ViewBuilder
-    func limitedContactAccessPicker(
-        isPresented: Binding<Bool>,
-        onDismiss: @escaping () -> Void
-    ) -> some View {
-        if #available(iOS 18.0, *) {
-            contactAccessPicker(isPresented: isPresented) { _ in onDismiss() }
-        } else {
-            self
-        }
+    func clearContactSyncRecovery() {
+        errorMessage = nil
+        shouldOfferContactSettings = false
     }
 }
 
@@ -346,20 +361,6 @@ extension ContactsViewModel {
 #endif
 
 private enum ContactSyncService {
-    enum SyncError: LocalizedError {
-        case accessDenied
-        case noPhoneNumbers
-
-        var errorDescription: String? {
-            switch self {
-            case .accessDenied:
-                return "error_contacts_access".localized
-            case .noPhoneNumbers:
-                return "error_no_phones".localized
-            }
-        }
-    }
-
     static func collectNormalizedPhoneNumbers() async throws -> ContactPhoneNormalization.SyncPhoneBook {
         let store = CNContactStore()
         let authorization = CNContactStore.authorizationStatus(for: .contacts)
@@ -371,11 +372,11 @@ private enum ContactSyncService {
             break
         case .notDetermined:
             let granted = try await requestAccess(store: store)
-            guard granted else { throw SyncError.accessDenied }
+            guard granted else { throw ContactSyncFailure.accessDenied }
         case .denied, .restricted:
-            throw SyncError.accessDenied
+            throw ContactSyncFailure.accessDenied
         @unknown default:
-            throw SyncError.accessDenied
+            throw ContactSyncFailure.accessDenied
         }
 
         let keys: [CNKeyDescriptor] = [CNContactPhoneNumbersKey as CNKeyDescriptor]
@@ -391,7 +392,11 @@ private enum ContactSyncService {
         let phoneBook = ContactPhoneNormalization.syncPhoneBook(from: rawPhones)
 
         guard !phoneBook.phones.isEmpty else {
-            throw SyncError.noPhoneNumbers
+            if #available(iOS 18.0, *),
+               CNContactStore.authorizationStatus(for: .contacts) == .limited {
+                throw ContactSyncFailure.limitedAccessHasNoValidPhones
+            }
+            throw ContactSyncFailure.noPhoneNumbers
         }
 
         return phoneBook

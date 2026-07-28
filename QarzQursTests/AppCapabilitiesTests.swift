@@ -121,6 +121,32 @@ final class AppCapabilitiesTests: XCTestCase {
         )
     }
 
+    func testLimitedContactSyncAvoidsBlankSystemPickerAndOffersSettingsRecovery() throws {
+        let projectRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let syncSources = [
+            "Features/ContactsViewModel.swift",
+            "Features/Profile/ContactsView.swift",
+            "Features/Auth/Step4ContactsSyncView.swift"
+        ]
+
+        for relativePath in syncSources {
+            let source = try String(
+                contentsOf: projectRoot.appendingPathComponent(relativePath),
+                encoding: .utf8
+            )
+            XCTAssertFalse(
+                source.contains("contactAccessPicker("),
+                "\(relativePath) must not present the blank iOS 26 limited-contacts picker."
+            )
+        }
+
+        XCTAssertTrue(ContactSyncFailure.accessDenied.shouldOfferSettings)
+        XCTAssertTrue(ContactSyncFailure.limitedAccessHasNoValidPhones.shouldOfferSettings)
+        XCTAssertFalse(ContactSyncFailure.noPhoneNumbers.shouldOfferSettings)
+    }
+
     func testMyIDBirthDateDisplaysLocallyAndConfirmsAsStrictISO() throws {
         let referenceDate = try XCTUnwrap(
             ISO8601DateFormatter().date(from: "2026-07-22T12:00:00Z")

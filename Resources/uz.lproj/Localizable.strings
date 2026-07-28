@@ -470,6 +470,7 @@
 // MARK: - Contacts ViewModel
 "error_contacts_access" = "Kontaktlarga ruxsat rad etildi. Kontaktlarni sinxronlash uchun sozlamalardan ruxsat bering.";
 "error_no_phones" = "Kontaktlaringizda haqiqiy telefon raqamlari topilmadi.";
+"error_contacts_limited_no_phones" = "Qarz-Qurs bilan ulashilgan kontaktlarda yaroqli Oʻzbekiston telefon raqami yoʻq. Koʻproq kontakt tanlang yoki iOS sozlamalarida toʻliq ruxsat bering.";
 "error_invite_failed" = "Taklifni yuborib boʻlmadi. Qayta urinib koʻring.";
 
 // MARK: - Final Errors

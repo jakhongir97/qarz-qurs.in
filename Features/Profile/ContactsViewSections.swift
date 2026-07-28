@@ -88,6 +88,8 @@ struct ContactsFriendsSection: View {
     let onSelectContact: (Contact) -> Void
     var loadError: String? = nil
     var onRetry: () -> Void = {}
+    var showsOpenSettings = false
+    var onOpenSettings: () -> Void = {}
     /// An action failure belongs under the row that caused it, not in a
     /// page-level banner two sections below the card.
     var actionError: String? = nil
@@ -156,10 +158,9 @@ struct ContactsFriendsSection: View {
                 // "loading failed". Contacts that did load stay visible below.
                 ContactsLoadErrorRow(
                     message: loadError,
-                    // The permissions failure is the one recoverable outside
-                    // the app; it carries this exact localized message.
-                    showsOpenSettings: loadError == "error_contacts_access".localized,
-                    onRetry: onRetry
+                    showsOpenSettings: showsOpenSettings,
+                    onRetry: onRetry,
+                    onOpenSettings: onOpenSettings
                 )
 
                 contactRows
@@ -286,6 +287,7 @@ struct ContactsLoadErrorRow: View {
     let message: String
     let showsOpenSettings: Bool
     let onRetry: () -> Void
+    let onOpenSettings: () -> Void
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -296,6 +298,7 @@ struct ContactsLoadErrorRow: View {
 
             if showsOpenSettings {
                 Button {
+                    onOpenSettings()
                     if let url = URL(string: UIApplication.openSettingsURLString) {
                         openURL(url)
                     }

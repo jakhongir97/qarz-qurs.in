@@ -94,7 +94,6 @@ struct ContactsView: View {
     @State private var selectedPairId: Int?
     @State private var showGroupChat = false
     @State private var selectedGroupId: Int?
-    @State private var showContactAccessPicker = false
     @State private var contactSearchText = ""
     /// Contacts is reachable from two tabs, so the destination of a tapped row
     /// depends on where the screen is standing — see `handOffToChatsTab`.
@@ -208,7 +207,11 @@ struct ContactsView: View {
                     openPairChat(for: contact)
                 },
                 loadError: loadErrorMessage,
-                onRetry: retryLoadContacts,
+                onRetry: viewModel.shouldOfferContactSettings
+                    ? triggerSyncContacts
+                    : retryLoadContacts,
+                showsOpenSettings: viewModel.shouldOfferContactSettings,
+                onOpenSettings: clearContactSyncRecovery,
                 actionError: pairErrorMessage,
                 actionErrorContactId: pairErrorContactId,
                 onInvite: presentInviteSheet,
@@ -335,9 +338,6 @@ struct ContactsView: View {
                 EmptyView()
             }
         }
-        .limitedContactAccessPicker(isPresented: $showContactAccessPicker) {
-            Task { await syncContacts() }
-        }
     }
 
     private func fetchContactsIfNeeded() async {
@@ -361,11 +361,12 @@ struct ContactsView: View {
     }
 
     private func triggerSyncContacts() {
-        guard !viewModel.hasLimitedContactAccess else {
-            showContactAccessPicker = true
-            return
-        }
         Task { await syncContacts() }
+    }
+
+    private func clearContactSyncRecovery() {
+        loadErrorMessage = nil
+        viewModel.clearContactSyncRecovery()
     }
 
     private func snoozeContactsReminder() {

@@ -9,7 +9,6 @@ struct Step4ContactsSyncView: View {
     @State private var loadedExistingContacts = false
     @State private var didSyncContacts = false
     @State private var isSyncingDeviceContacts = false
-    @State private var showContactAccessPicker = false
     @State private var showsSyncSuccess = false
     private let shouldLoadExistingContacts: Bool
 
@@ -99,7 +98,7 @@ struct Step4ContactsSyncView: View {
                         message: contactsError,
                         // Never two Open Settings controls at once: the primary
                         // CTA takes the job whenever it is free to.
-                        showsOpenSettings: isContactsPermissionDenied && !primaryOpensSettings,
+                        showsOpenSettings: shouldOpenContactsSettings && !primaryOpensSettings,
                         onOpenSettings: openSystemSettings
                     )
                 }
@@ -138,9 +137,6 @@ struct Step4ContactsSyncView: View {
                 }
             }
         }
-        .limitedContactAccessPicker(isPresented: $showContactAccessPicker) {
-            performContactSync()
-        }
     }
 
     private var hasSyncedContacts: Bool {
@@ -157,12 +153,12 @@ struct Step4ContactsSyncView: View {
 
     /// A denied permission cannot be fixed by tapping Sync again, so the copy
     /// that says "allow it in Settings" needs a control that goes there.
-    private var isContactsPermissionDenied: Bool {
-        contactsViewModel.errorMessage == "error_contacts_access".localized
+    private var shouldOpenContactsSettings: Bool {
+        contactsViewModel.shouldOfferContactSettings
     }
 
     private var primaryOpensSettings: Bool {
-        isContactsPermissionDenied && !hasSyncedContacts
+        shouldOpenContactsSettings && !hasSyncedContacts
     }
 
     private var primaryButtonTitle: String {
@@ -214,6 +210,7 @@ struct Step4ContactsSyncView: View {
 
     private func openSystemSettings() {
         guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        contactsViewModel.clearContactSyncRecovery()
         openURL(url)
     }
 
@@ -226,10 +223,6 @@ struct Step4ContactsSyncView: View {
 
     private func syncContacts() {
         guard !isBusy else { return }
-        guard !contactsViewModel.hasLimitedContactAccess else {
-            showContactAccessPicker = true
-            return
-        }
         performContactSync()
     }
 

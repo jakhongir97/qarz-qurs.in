@@ -679,6 +679,7 @@
 // MARK: - Contacts ViewModel
 "error_contacts_access" = "Contacts access is denied. Allow it in iOS Settings to sync contacts.";
 "error_no_phones" = "No valid phone numbers were found in your contacts.";
+"error_contacts_limited_no_phones" = "None of the contacts shared with Qarz-Qurs has a valid Uzbek phone number. Choose more contacts or allow full access in iOS Settings.";
 "error_invite_failed" = "Couldn’t send that invite. Please try again.";
 
 // MARK: - Final Errors
