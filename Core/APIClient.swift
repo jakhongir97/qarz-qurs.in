@@ -2,6 +2,7 @@ import Foundation
 
 extension Notification.Name {
     static let apiSessionExpired = Notification.Name("APIClient.sessionExpired")
+    static let apiIdentityVerificationRequired = Notification.Name("APIClient.identityVerificationRequired")
 }
 
 /// APIClient is a singleton class responsible for making HTTP network requests to the API.
@@ -223,7 +224,13 @@ class APIClient: ObservableObject {
             throw APIError.unauthorized
         }
         guard (200...299).contains(httpResponse.statusCode) else {
-            throw APIError.serverError(serverErrorPayload(response: httpResponse, data: data))
+            let payload = serverErrorPayload(response: httpResponse, data: data)
+            if payload.code == "identity.verification_required",
+               preparedRequest.session.isAuthenticated,
+               tokenStore.isCurrentSession(preparedRequest.session) {
+                NotificationCenter.default.post(name: .apiIdentityVerificationRequired, object: nil)
+            }
+            throw APIError.serverError(payload)
         }
         guard tokenStore.isCurrentSession(preparedRequest.session) else {
             throw APIError.staleSession

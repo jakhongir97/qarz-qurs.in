@@ -397,6 +397,10 @@
 "delete_account_confirm_title" = "Hisob oʻchirilsinmi?";
 "delete_account_confirm_message" = "Profilingiz, chatlaringiz va qarz tarixingiz butunlay oʻchiriladi. Ulashgan yozuvlaringiz doʻstlaringizda koʻrinib qolishi mumkin. Buni bekor qilib boʻlmaydi.";
 "profile_title" = "Profil";
+"profile_identity_title" = "Shaxsni tasdiqlash";
+"profile_identity_verified" = "MyID orqali tasdiqlangan";
+"profile_identity_checking" = "Shaxs tasdigʻi tekshirilmoqda…";
+"profile_identity_review" = "Shaxs tasdigʻi maʼlumotlarini tekshirish kerak";
 "appearance_title" = "Koʻrinish";
 "appearance_system" = "Qurilma";
 "appearance_light" = "Yorugʻ";
@@ -577,6 +581,8 @@
 // MARK: - Missing Runtime Keys
 "button_select_members" = "Aʼzolarni tanlang";
 "contact_default_name" = "Kontakt";
+"contact_identity_unverified" = "Shaxs tasdiqlanmagan";
+"contact_identity_unverified_hint" = "Pul suhbatini boshlashdan oldin bu kontakt MyID orqali shaxsini tasdiqlashi kerak.";
 "custom_share_sum_mismatch" = "Maxsus ulushlar jami summa bilan mos kelishi kerak.";
 "debt_inactive" = "Ushbu qarz faol emas.";
 "member" = "Aʼzo";
@@ -1096,7 +1102,7 @@
 "split_remainder_note" = "Ortib qolgan %@ bir kishining ulushiga qoʻshiladi.";
 "expense_paid_by" = "Kim toʻladi";
 "pay_amount_capped_remaining" = "Qolgan qarz summasigacha kamaytirildi.";
-"auth_welcome_requirements" = "Hisob yaratish uchun Oʻzbekiston pasporti va shaxsingizni tasdiqlash uchun MyID orqali tezkor yuz skani talab qilinadi.";
+"auth_welcome_requirements" = "Kirishda MyID ixtiyoriy. Qarz yoki xarajatni yozish va toʻlashdan oldin bir marta tasdiqlang yoki keyinroq Profil orqali tasdiqlang.";
 "auth_birth_date_input_hint" = "Kun, keyin oy, keyin yilni kiriting: ikki raqam, ikki raqam, toʻrt raqam.";
 "pair_menu_more" = "Yana";
 "pair_menu_mute" = "Bildirishnomalarni oʻchirish";
@@ -1151,22 +1157,27 @@
 "error_retry_in_seconds" = "Qayta urinish: %d soniya";
 
 /* MARK: Server error codes (ErrorMessageResolver) — auth & identity */
+"error_code_request_failed" = "Soʻrovni bajarib boʻlmadi. Qayta urinib koʻring.";
 "error_code_otp_invalid" = "Kod notoʻgʻri. Uni tekshirib, qayta urinib koʻring.";
+"error_code_otp_delivery_failed" = "Tasdiqlash kodini yuborib boʻlmadi. Qayta urinib koʻring.";
 "error_code_phone_invalid" = "Toʻgʻri telefon raqamini kiriting.";
 "error_code_phone_confirmation_required" = "Davom etishdan oldin telefon raqamingizni tasdiqlang.";
 "error_code_user_inactive" = "Hisob faol emas. Kirishni tiklash uchun qoʻllab-quvvatlash xizmatiga murojaat qiling.";
+"error_code_identity_verification_required" = "Davom etish uchun MyID orqali shaxsingizni tasdiqlang.";
 "error_code_identity_pinfl_conflict" = "Bu hisob boshqa tasdiqlangan shaxsga bogʻlangan. Qoʻllab-quvvatlash xizmatiga murojaat qiling.";
 "error_code_identity_pinfl_already_linked" = "Bu pasport maʼlumotlari boshqa hisobga bogʻlangan.";
 "error_code_identity_pinfl_required" = "MyID pasport maʼlumotlarini qaytarmadi. Tekshiruvni qaytadan boshlang.";
 "error_code_identity_name_locked" = "Tasdiqlangan rasmiy ismni bu yerda oʻzgartirib boʻlmaydi.";
 "error_code_legal_acceptance_required" = "Davom etish uchun majburiy shartlarni qabul qiling.";
 "error_code_legal_terms_outdated" = "Shartlar yangilandi. Ularni qayta yuklab, yangi versiyasini qabul qiling.";
+"error_code_legal_unavailable" = "Kerakli huquqiy hujjatlar vaqtincha mavjud emas. Keyinroq urinib koʻring.";
 
 /* Server error codes — access and role (403) */
 "error_code_no_access" = "Bu chatga endi kirish huquqingiz yoʻq.";
 "error_code_not_participant" = "Siz bu yozuvning ishtirokchisi emassiz.";
 "error_code_only_creator_allowed" = "Buni faqat yozuvni yaratgan shaxs qila oladi.";
 "error_code_group_owner_only" = "Buni faqat guruh egasi qila oladi.";
+"error_code_group_owner_required" = "Guruh egasi boʻlishi shart.";
 "error_code_lender_only" = "Buni faqat qarz beruvchi qila oladi.";
 "error_code_borrower_only" = "Buni faqat qarz oluvchi qila oladi.";
 "error_code_payer_only" = "Buni faqat toʻlovchi qila oladi.";
@@ -1186,6 +1197,7 @@
 "error_code_contact_already_registered" = "Bu shaxsning hisobi allaqachon bor. Uni kontaktlardan qoʻshing.";
 "error_code_invite_invalid" = "Bu taklif havolasi endi ishlamaydi.";
 "error_code_delete_pending_approvals" = "Hisobni oʻchirishdan oldin kutilayotgan tasdiqlarga javob bering.";
+"error_code_delete_owned_groups" = "Hisobni oʻchirishdan oldin egalik qilayotgan guruhlaringizni topshiring yoki yoping.";
 
 /* Server error codes — record lifecycle (404 / 409) */
 "error_code_resource_gone" = "Bu yozuv endi mavjud emas. Eng soʻnggi maʼlumotni koʻrish uchun yangilang.";
@@ -1194,6 +1206,7 @@
 "error_code_already_finalized" = "Bu allaqachon tasdiqlangan. Joriy holatni koʻrish uchun yangilang.";
 "error_code_not_finalized" = "Avval buni tasdiqlash kerak.";
 "error_code_decision_closed" = "Bu javobni endi oʻzgartirib boʻlmaydi.";
+"error_code_decision_invalid" = "Bu qaror yaroqsiz. Maʼlumotlarni yangilab, qayta urinib koʻring.";
 "error_code_obligations_locked_by_payments" = "Bu yerda toʻlovlar mavjud, shuning uchun uni endi oʻzgartirib boʻlmaydi.";
 "error_code_expense_not_settled" = "Faqat toʻliq hisob-kitob qilingan xarajatlarni yopish mumkin.";
 
@@ -1203,6 +1216,8 @@
 "error_code_participants_duplicate" = "Bir shaxs ikki marta koʻrsatilgan.";
 "error_code_creditor_in_participants" = "Qarz beruvchi ayni vaqtda qarzdor ham boʻla olmaydi.";
 "error_code_custom_shares_incomplete" = "Har bir ishtirokchi uchun ulush kiriting.";
+"error_code_split_type_invalid" = "Summani boʻlishning toʻgʻri usulini tanlang.";
+"error_code_scope_invalid" = "Bu yozuvdan ushbu guruh yoki juftlikda foydalanib boʻlmaydi.";
 "error_code_amount_exceeds_max" = "Bu summa juda katta.";
 "error_code_amount_sub_unit_not_allowed" = "Bu valyutada kasr qism ishlatilmaydi. Butun summani kiriting.";
 

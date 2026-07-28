@@ -224,11 +224,15 @@ struct ContactsFriendsSection: View {
                     isLoading: creatingPairContactId == contact.id
                 )
             }
-            .disabled(creatingPairContactId != nil)
+            .disabled(creatingPairContactId != nil || !contact.isVerified)
             // The row is the single target and the bubble is decoration, so the
             // whole row announces one destination instead of two.
             .accessibilityElement(children: .combine)
-            .accessibilityHint("chat_open_hint".localized)
+            .accessibilityHint(
+                contact.isVerified
+                    ? "chat_open_hint".localized
+                    : "contact_identity_unverified_hint".localized
+            )
             // A financial contact list is exactly where a copy-number courtesy is
             // expected, so long-press keeps it. The invite that used to sit here —
             // and in a trailing swipe — is gone: everyone in this list is already a
@@ -723,6 +727,16 @@ struct ContactSettingsRow: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+
+                if !contact.isVerified {
+                    Text("contact_identity_unverified".localized)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(AppColors.warning)
+                        .lineLimit(1)
+                        .padding(.horizontal, AppSpacing.small)
+                        .padding(.vertical, 2)
+                        .background(AppColors.warning.opacity(0.12), in: Capsule())
+                }
             }
             // The name/phone column keeps its width so the fixed trailing glyph
             // never crushes it to a single character wide.
@@ -732,6 +746,12 @@ struct ContactSettingsRow: View {
 
             if isLoading {
                 ProgressView()
+            } else if !contact.isVerified {
+                Image(systemName: "person.crop.circle.badge.exclamationmark")
+                    .font(.body)
+                    .foregroundStyle(AppColors.warning)
+                    .frame(width: AppIconSize.medium, height: AppIconSize.medium)
+                    .accessibilityHidden(true)
             } else {
                 // One chat symbol app-wide: the same bubble pair the Chats tab
                 // and the money-conversation composer are branded with. The row

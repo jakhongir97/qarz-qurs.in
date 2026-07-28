@@ -85,6 +85,19 @@ enum AppSessionState: Equatable {
 }
 
 @MainActor
+struct IdentityVerificationRequest: Identifiable {
+    let id = UUID()
+    let onVerified: @MainActor () -> Void
+}
+
+enum IdentityProfileState: Equatable {
+    case checking
+    case required
+    case review
+    case verified
+}
+
+@MainActor
 class AppState: ObservableObject {
     @Published private(set) var sessionState: AppSessionState
     @Published private(set) var isLoggedIn: Bool = false
@@ -97,7 +110,11 @@ class AppState: ObservableObject {
     @Published private(set) var accountDeletionErrorMessage: String?
     @Published private(set) var pendingChatNavigation: PendingChatNavigation?
     @Published private(set) var activePushRoutingContext: ScopeContext?
+    @Published var identityVerificationRequest: IdentityVerificationRequest?
+    @Published private(set) var hasTrustedMyIDCompletion = false
+    @Published private(set) var isIdentityVerificationForcedByServer = false
     @Published private(set) var capabilities = AppCapabilities.unavailable
+    @Published private(set) var serverEnums: AppEnumsResponse?
     /// Cash settlements waiting on **this** user's confirmation. Hoisted here so the tab
     /// bar can badge Activity and Home can surface an inbox row — otherwise the receiver
     /// never learns money is waiting on them unless they open Activity.
@@ -139,10 +156,14 @@ class AppState: ObservableObject {
     private let contactsSyncRemindAtKey = "contacts_sync_remind_at"
     private let meRefreshThrottleSeconds: TimeInterval = 6
     private var isFetchingMe = false
+    private var shouldRefetchMeAfterCurrentRequest = false
     private var lastMeRefreshAt: Date?
     private var activatedPushUserId: Int?
+    private var activatedPushToken: String?
     private var realtimeStartedUserId: Int?
     private var realtimeStartedToken: String?
+    private var actionAfterIdentityVerification: (@MainActor () -> Void)?
+    private var actionAwaitingIdentityResolution: (@MainActor () -> Void)?
     private var sessionRevision: UInt = 0
     private var cancellables = Set<AnyCancellable>()
     
@@ -178,6 +199,13 @@ class AppState: ObservableObject {
                 }
             }
             .store(in: &cancellables)
+        NotificationCenter.default.publisher(for: .apiIdentityVerificationRequired)
+            .sink { [weak self] _ in
+                Task { @MainActor in
+                    self?.handleServerIdentityVerificationRequired()
+                }
+            }
+            .store(in: &cancellables)
 
         if let userId = initialSessionState.currentUser?.id {
             restoreAdoptedCashPaymentRequests(for: userId)
@@ -200,12 +228,53 @@ class AppState: ObservableObject {
         sessionState.requiresAuthenticatedSession
     }
 
+    var identityAccessState: IdentityAccessState {
+        guard sessionState.isLoggedIn else { return .unknown }
+        if isIdentityVerificationForcedByServer {
+            return .required
+        }
+        if hasTrustedMyIDCompletion {
+            return .verified
+        }
+        return currentUser?.identityAccessState ?? .unknown
+    }
+
+    var isIdentityVerified: Bool {
+        identityAccessState == .verified
+    }
+
+    var requiresIdentityVerification: Bool {
+        identityAccessState == .required
+    }
+
+    /// Profile is intentionally stricter than route access. A status-only user
+    /// snapshot cannot earn the badge; either rich `/me` proof or this token's
+    /// successful MyID-completion response is required.
+    var identityProfileState: IdentityProfileState {
+        if isIdentityVerificationForcedByServer {
+            return .required
+        }
+        if hasTrustedMyIDCompletion {
+            return .verified
+        }
+        switch identityAccessState {
+        case .unknown:
+            return .checking
+        case .required:
+            return .required
+        case .verified:
+            return currentUser?.hasStrongMyIDProof == true ? .verified : .review
+        }
+    }
+
     var requiredLegalDocuments: [LegalDocument] {
         currentUser?.legal?.requiredDocuments ?? []
     }
 
     var requiresLegalAcceptance: Bool {
-        currentUser?.legal?.acceptanceRequired == true && !requiredLegalDocuments.isEmpty
+        sessionState.isOnboardingComplete
+            && currentUser?.legal?.acceptanceRequired == true
+            && !requiredLegalDocuments.isEmpty
     }
 
     @discardableResult
@@ -213,6 +282,9 @@ class AppState: ObservableObject {
         guard tokenStore.saveToken(token) else { return false }
         sessionRevision &+= 1
         capabilities = .unavailable
+        serverEnums = nil
+        hasTrustedMyIDCompletion = false
+        isIdentityVerificationForcedByServer = false
         isAcceptingLegalDocuments = false
         legalAcceptanceError = nil
         activateSessionServices(for: user, token: token)
@@ -232,6 +304,9 @@ class AppState: ObservableObject {
         guard tokenStore.saveToken(token) else { return false }
         sessionRevision &+= 1
         capabilities = .unavailable
+        serverEnums = nil
+        hasTrustedMyIDCompletion = false
+        isIdentityVerificationForcedByServer = false
         isAcceptingLegalDocuments = false
         legalAcceptanceError = nil
         activateSessionServices(for: user, token: token)
@@ -249,7 +324,7 @@ class AppState: ObservableObject {
     }
 
     func markOnboardingStep(_ step: Int) {
-        let normalizedStep = max(step, 1)
+        let normalizedStep = Self.normalizedOnboardingResumeStep(step)
         defaults.set(normalizedStep, forKey: Self.onboardingStepKey)
 
         if case .onboarding = sessionState {
@@ -261,6 +336,95 @@ class AppState: ObservableObject {
 
     func updateSessionUser(_ user: User) {
         applySessionState(sessionState.updatingUser(user))
+    }
+
+    /// Runs a protected action now for a verified account, or once after MyID succeeds.
+    /// Only one user-initiated action can be pending because only one verification sheet
+    /// can be on screen; repeated server fallbacks must not replace that original intent.
+    func performAfterIdentityVerification(
+        _ action: @escaping @MainActor () -> Void
+    ) {
+        guard sessionState.isLoggedIn else { return }
+        switch identityAccessState {
+        case .verified:
+            action()
+        case .required:
+            presentIdentityVerificationRequest(action)
+        case .unknown:
+            guard identityVerificationRequest == nil,
+                  actionAwaitingIdentityResolution == nil else { return }
+            actionAwaitingIdentityResolution = action
+            // A cold authenticated launch has a token before it has `/me`.
+            // Resolve that server state before deciding whether MyID is needed.
+            fetchMe(force: true)
+        }
+    }
+
+    func requestIdentityVerification() {
+        performAfterIdentityVerification {}
+    }
+
+    func handleServerIdentityVerificationRequired() {
+        guard sessionState.isLoggedIn else { return }
+        // A 403 from a current authenticated request outranks cached completion
+        // trust and any stale verified `/me` snapshot.
+        hasTrustedMyIDCompletion = false
+        isIdentityVerificationForcedByServer = true
+        let pendingAction = actionAwaitingIdentityResolution
+        actionAwaitingIdentityResolution = nil
+        presentIdentityVerificationRequest(pendingAction ?? {})
+        fetchMe(force: true)
+    }
+
+    func finishIdentityVerification() {
+        actionAfterIdentityVerification = identityVerificationRequest?.onVerified
+        identityVerificationRequest = nil
+        Analytics.track("identity_verification_completed")
+    }
+
+    /// A successful completion response is authoritative even though its compact
+    /// `user` object omits the PINFL/provider fields returned by `/me`. Trust that
+    /// result for this token-backed session so a transient `/me` failure cannot ask
+    /// the user to repeat MyID. A server-side 403 is what invalidates this trust;
+    /// a lagging `/me` response must not undo a completion that just succeeded.
+    func recordSuccessfulMyIDCompletion() {
+        isIdentityVerificationForcedByServer = false
+        hasTrustedMyIDCompletion = true
+    }
+
+    func cancelIdentityVerification() {
+        guard identityVerificationRequest != nil || actionAwaitingIdentityResolution != nil else { return }
+        identityVerificationRequest = nil
+        actionAfterIdentityVerification = nil
+        actionAwaitingIdentityResolution = nil
+        Analytics.track("identity_verification_cancelled")
+    }
+
+    func identityVerificationSheetDidDismiss() {
+        let action = actionAfterIdentityVerification
+        actionAfterIdentityVerification = nil
+        action?()
+    }
+
+    private func presentIdentityVerificationRequest(
+        _ action: @escaping @MainActor () -> Void
+    ) {
+        guard identityVerificationRequest == nil else { return }
+        identityVerificationRequest = IdentityVerificationRequest(onVerified: action)
+        Analytics.track("identity_verification_requested")
+    }
+
+    private func resolveActionAwaitingIdentityState() {
+        guard let action = actionAwaitingIdentityResolution else { return }
+        actionAwaitingIdentityResolution = nil
+        switch identityAccessState {
+        case .verified:
+            action()
+        case .required:
+            presentIdentityVerificationRequest(action)
+        case .unknown:
+            break
+        }
     }
 
     func acceptRequiredLegalDocuments() async -> Bool {
@@ -423,6 +587,15 @@ class AppState: ObservableObject {
         Task {
             await fetchMeNow(force: force)
         }
+    }
+
+    /// Refreshes the token-backed user while keeping the current session kind.
+    /// Onboarding uses this after OTP/MyID so `/me`, not a trimmed auth response,
+    /// decides whether identity is already verified and whether a display name exists.
+    @discardableResult
+    func refreshCurrentUser() async -> User? {
+        await fetchMeNow(force: true)
+        return currentUser
     }
 
     func refreshCapabilities() {
@@ -631,13 +804,21 @@ class AppState: ObservableObject {
         clearOnboardingProgress()
         clearContactsSyncReminder()
         isFetchingMe = false
+        shouldRefetchMeAfterCurrentRequest = false
         lastMeRefreshAt = nil
         activatedPushUserId = nil
+        activatedPushToken = nil
         realtimeStartedUserId = nil
         realtimeStartedToken = nil
         pendingChatNavigation = nil
         activePushRoutingContext = nil
+        identityVerificationRequest = nil
+        actionAfterIdentityVerification = nil
+        actionAwaitingIdentityResolution = nil
+        hasTrustedMyIDCompletion = false
+        isIdentityVerificationForcedByServer = false
         capabilities = .unavailable
+        serverEnums = nil
         pendingCashPaymentRequestCount = 0
         // Another person's pending requests must never survive into a new session.
         adoptedCashPaymentRequests = []
@@ -659,11 +840,18 @@ class AppState: ObservableObject {
         pushManager.syncCurrentUserId(user.id)
         startRealtime(for: user, token: explicitToken)
 
-        guard activatedPushUserId != user.id else {
+        let resolvedToken = (explicitToken ?? tokenStore.getToken())?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let token = resolvedToken, !token.isEmpty else {
+            return
+        }
+
+        guard activatedPushUserId != user.id || activatedPushToken != token else {
             return
         }
 
         activatedPushUserId = user.id
+        activatedPushToken = token
         pushManager.handleSessionActivated()
     }
 
@@ -706,6 +894,9 @@ class AppState: ObservableObject {
 
     private func fetchMeNow(force: Bool) async {
         if isFetchingMe {
+            if force {
+                shouldRefetchMeAfterCurrentRequest = true
+            }
             return
         }
 
@@ -718,13 +909,29 @@ class AppState: ObservableObject {
         let requestRevision = sessionRevision
         let requestSession = tokenStore.captureSessionIdentity()
         isFetchingMe = true
-        defer { isFetchingMe = false }
+        defer {
+            isFetchingMe = false
+            if shouldRefetchMeAfterCurrentRequest, sessionState.isLoggedIn {
+                shouldRefetchMeAfterCurrentRequest = false
+                fetchMe(force: true)
+            }
+        }
 
         do {
             let user: User = try await apiClient.request(.me)
             guard isCurrentSession(revision: requestRevision, identity: requestSession) else { return }
             updateSessionUser(user)
+            if user.identityAccessState != .unknown {
+                isIdentityVerificationForcedByServer = false
+            }
+            // Keep a successful completion trusted until `/me` confirms the same
+            // verified status. A lagging unverified read must not make the user
+            // repeat MyID; an actual protected-route 403 invalidates it instead.
+            if user.identityAccessState == .verified {
+                hasTrustedMyIDCompletion = false
+            }
             lastMeRefreshAt = Date()
+            resolveActionAwaitingIdentityState()
 
             guard sessionState.isLoggedIn else {
                 return
@@ -739,6 +946,7 @@ class AppState: ObservableObject {
                 return
             }
             guard isCurrentSession(revision: requestRevision, identity: requestSession) else { return }
+            actionAwaitingIdentityResolution = nil
 #if DEBUG
             print("Failed to fetch user: \(error)")
 #endif
@@ -751,12 +959,14 @@ class AppState: ObservableObject {
         let requestSession = tokenStore.captureSessionIdentity()
         guard sessionState.isLoggedIn else {
             capabilities = .unavailable
+            serverEnums = nil
             return
         }
 
         do {
             let response: AppEnumsResponse = try await apiClient.request(.enums)
             guard isCurrentSession(revision: requestRevision, identity: requestSession) else { return }
+            serverEnums = response
             capabilities = response.resolvedCapabilities
             // Contract rule 1: `/enums` is the source of truth for the currency list.
             // Every picker is an @AppStorage over this key, so persisting it here is the
@@ -773,6 +983,7 @@ class AppState: ObservableObject {
         } catch {
             guard isCurrentSession(revision: requestRevision, identity: requestSession) else { return }
             capabilities = .unavailable
+            serverEnums = nil
 #if DEBUG
             print("Failed to fetch app capabilities: \(error)")
 #endif
@@ -805,8 +1016,17 @@ class AppState: ObservableObject {
         )
     }
 
-    private static func normalizedOnboardingResumeStep(_ step: Int) -> Int {
-        (5...6).contains(step) ? step : 5
+    nonisolated static func normalizedOnboardingResumeStep(_ step: Int) -> Int {
+        switch step {
+        case 4:
+            // A MyID SDK session cannot survive process death; restart at its
+            // details screen instead of presenting an unusable camera step.
+            return 3
+        case 3, 5, 6:
+            return step
+        default:
+            return 3
+        }
     }
 }
 

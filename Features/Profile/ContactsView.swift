@@ -408,6 +408,19 @@ struct ContactsView: View {
     }
 
     private func openPairChat(for contact: Contact) {
+        guard contact.isVerified else {
+            AppHaptics.error()
+            pairErrorMessage = "contact_identity_unverified_hint".localized
+            pairErrorContactId = contact.id
+            return
+        }
+
+        appState.performAfterIdentityVerification {
+            createPairChat(for: contact)
+        }
+    }
+
+    private func createPairChat(for contact: Contact) {
         Task {
             creatingPairContactId = contact.id
             pairErrorMessage = nil

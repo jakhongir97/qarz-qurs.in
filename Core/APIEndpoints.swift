@@ -175,6 +175,7 @@ struct APIEndpoints {
         case listExpenses(groupId: Int, page: Int? = nil, perPage: Int? = nil)
         case createExpense(groupId: Int)
         case expense(groupId: Int, expenseId: Int)
+        case groupExpensePayments(groupId: Int, expenseId: Int)
         case finalizeExpense(groupId: Int, expenseId: Int)
         case expenseParticipantDecision(groupId: Int, expenseId: Int)
         case closeExpense(groupId: Int, expenseId: Int)
@@ -190,18 +191,11 @@ struct APIEndpoints {
         case finalizeBundle(groupId: Int, bundleId: Int)
         case bundleItems(groupId: Int, bundleId: Int)
         case bundleObligations(groupId: Int, bundleId: Int)
-        // `groupPayPreview`/`groupPayExecute` (POST /groups/{group}/pay{,/preview}) and
-        // their pair twins used to sit here and in the pair block below. They had zero
-        // call sites and could not have worked if they had gained one: the scoped
-        // controllers validate `amount` as ['required',...] unconditionally
-        // (wepay dev@7d7e9f7 PreviewGroupPayController.php:33,
-        // PreviewPairPayController.php:33), whereas the unified route this app really
-        // uses — `.unifiedPayPreview`/`.unifiedPayExecute`, POST /pay{,/preview} —
-        // makes it 'nullable' + 'required_if:mode,target' (PreviewPayController.php:55).
-        // Every request the app builds sends mode:"all" with no amount, so the scoped
-        // routes would have 422'd. The scoped routes also skip the
-        // EnsurePaymentFeatureEnabledAction gate the unified one runs
-        // (PreviewPayController.php:25), so they are not a drop-in fallback either.
+        // The scoped pay routes require `amount` even for mode=all. Keep the current
+        // amount-less flow on the unified cases below; these cases retain full route
+        // parity for callers that do have an explicit amount.
+        case groupPayPreview(groupId: Int)
+        case groupPayExecute(groupId: Int)
         case pairs(page: Int? = nil, perPage: Int? = nil)
         case pair(id: Int)
         case pairWith(userId: Int)
@@ -210,6 +204,7 @@ struct APIEndpoints {
         case listPairExpenses(pairId: Int, page: Int? = nil, perPage: Int? = nil)
         case createPairExpense(pairId: Int)
         case pairExpense(pairId: Int, expenseId: Int)
+        case pairExpensePayments(pairId: Int, expenseId: Int)
         case finalizePairExpense(pairId: Int, expenseId: Int)
         case pairExpenseParticipantDecision(pairId: Int, expenseId: Int)
         case closePairExpense(pairId: Int, expenseId: Int)
@@ -232,7 +227,8 @@ struct APIEndpoints {
         case pairConsolidations(pairId: Int)
         case pairConsolidation(pairId: Int, proposalId: Int)
         case pairConsolidationDecision(pairId: Int, proposalId: Int)
-        // `pairPayPreview`/`pairPayExecute` removed here — see the note above `pairs`.
+        case pairPayPreview(pairId: Int)
+        case pairPayExecute(pairId: Int)
         case unifiedPayPreview
         case unifiedPayExecute
         case confirmCashPaymentRequest(id: Int)
@@ -247,6 +243,102 @@ struct APIEndpoints {
         /// nothing new. Delete this once those callers ask for `limit` directly.
         static func meBalances(type: BalanceType, page: Int, perPage: Int) -> Path {
             .meBalances(type: type, limit: APIEndpoints.meBalancesMaxLimit)
+        }
+
+        /// Mirrors the backend's `verified.identity` middleware boundary.
+        ///
+        /// Keep this switch exhaustive: a new route must make an explicit security
+        /// choice instead of silently becoming available to an unverified session.
+        var requiresVerifiedIdentity: Bool {
+            switch self {
+            case .requestOTP,
+                 .verifyOTP,
+                 .legalRequired,
+                 .legalAcceptances,
+                 .myIDSession,
+                 .myIDComplete,
+                 .enums,
+                 .logout,
+                 .me,
+                 .meBalances,
+                 .updateName,
+                 .deleteAccount,
+                 .contacts,
+                 .syncContacts,
+                 .inviteContact,
+                 .registerDevice,
+                 .unregisterDevice,
+                 .acceptInvite:
+                return false
+
+            case .users,
+                 .groups,
+                 .group,
+                 .groupMembers,
+                 .addGroupMembers,
+                 .leaveGroup,
+                 .archiveGroup,
+                 .listExpenses,
+                 .createExpense,
+                 .expense,
+                 .groupExpensePayments,
+                 .finalizeExpense,
+                 .expenseParticipantDecision,
+                 .closeExpense,
+                 .listDebts,
+                 .createDebt,
+                 .debtDetails,
+                 .finalizeDebt,
+                 .debtParticipantDecision,
+                 .cancelDebt,
+                 .listBundles,
+                 .createBundle,
+                 .bundle,
+                 .finalizeBundle,
+                 .bundleItems,
+                 .bundleObligations,
+                 .groupPayPreview,
+                 .groupPayExecute,
+                 .pairs,
+                 .pair,
+                 .pairWith,
+                 .pairDue,
+                 .pairHistory,
+                 .listPairExpenses,
+                 .createPairExpense,
+                 .pairExpense,
+                 .pairExpensePayments,
+                 .finalizePairExpense,
+                 .pairExpenseParticipantDecision,
+                 .closePairExpense,
+                 .listPairDebts,
+                 .createPairDebt,
+                 .pairDebt,
+                 .finalizePairDebt,
+                 .pairDebtParticipantDecision,
+                 .cancelPairDebt,
+                 .listBorrowRequests,
+                 .createBorrowRequest,
+                 .borrowRequest,
+                 .borrowRequestDecision,
+                 .borrowRequestDisbursements,
+                 .cancelBorrowRequestDisbursement,
+                 .borrowRequestCashHandover,
+                 .borrowRequestCashReceipt,
+                 .borrowRequestCashDispute,
+                 .pairConsolidationPreview,
+                 .pairConsolidations,
+                 .pairConsolidation,
+                 .pairConsolidationDecision,
+                 .pairPayPreview,
+                 .pairPayExecute,
+                 .unifiedPayPreview,
+                 .unifiedPayExecute,
+                 .confirmCashPaymentRequest,
+                 .cancelCashPaymentRequest,
+                 .disputeCashPaymentRequest:
+                return true
+            }
         }
 
         var string: String {
@@ -279,6 +371,7 @@ struct APIEndpoints {
             case .listExpenses(let groupId, _, _): return "/groups/\(groupId)/expenses"
             case .createExpense(let groupId): return "/groups/\(groupId)/expenses"
             case .expense(let groupId, let expenseId): return "/groups/\(groupId)/expenses/\(expenseId)"
+            case .groupExpensePayments(let groupId, let expenseId): return "/groups/\(groupId)/expenses/\(expenseId)/payments"
             case .finalizeExpense(let groupId, let expenseId): return "/groups/\(groupId)/expenses/\(expenseId)/finalize"
             case .expenseParticipantDecision(let groupId, let expenseId): return "/groups/\(groupId)/expenses/\(expenseId)/participant-decision"
             case .closeExpense(let groupId, let expenseId): return "/groups/\(groupId)/expenses/\(expenseId)/close"
@@ -294,6 +387,8 @@ struct APIEndpoints {
             case .finalizeBundle(let groupId, let bundleId): return "/groups/\(groupId)/expense-bundles/\(bundleId)/finalize"
             case .bundleItems(let groupId, let bundleId): return "/groups/\(groupId)/expense-bundles/\(bundleId)/items"
             case .bundleObligations(let groupId, let bundleId): return "/groups/\(groupId)/expense-bundles/\(bundleId)/obligations"
+            case .groupPayPreview(let groupId): return "/groups/\(groupId)/pay/preview"
+            case .groupPayExecute(let groupId): return "/groups/\(groupId)/pay"
             case .pairs(_, _): return "/pairs"
             case .pair(let id): return "/pairs/\(id)"
             case .pairWith(let userId): return "/pairs/with/\(userId)"
@@ -302,6 +397,7 @@ struct APIEndpoints {
             case .listPairExpenses(let pairId, _, _): return "/pairs/\(pairId)/expenses"
             case .createPairExpense(let pairId): return "/pairs/\(pairId)/expenses"
             case .pairExpense(let pairId, let expenseId): return "/pairs/\(pairId)/expenses/\(expenseId)"
+            case .pairExpensePayments(let pairId, let expenseId): return "/pairs/\(pairId)/expenses/\(expenseId)/payments"
             case .finalizePairExpense(let pairId, let expenseId): return "/pairs/\(pairId)/expenses/\(expenseId)/finalize"
             case .pairExpenseParticipantDecision(let pairId, let expenseId): return "/pairs/\(pairId)/expenses/\(expenseId)/participant-decision"
             case .closePairExpense(let pairId, let expenseId): return "/pairs/\(pairId)/expenses/\(expenseId)/close"
@@ -324,6 +420,8 @@ struct APIEndpoints {
             case .pairConsolidations(let pairId): return "/pairs/\(pairId)/obligation-consolidations"
             case .pairConsolidation(let pairId, let proposalId): return "/pairs/\(pairId)/obligation-consolidations/\(proposalId)"
             case .pairConsolidationDecision(let pairId, let proposalId): return "/pairs/\(pairId)/obligation-consolidations/\(proposalId)/decision"
+            case .pairPayPreview(let pairId): return "/pairs/\(pairId)/pay/preview"
+            case .pairPayExecute(let pairId): return "/pairs/\(pairId)/pay"
             case .unifiedPayPreview: return "/pay/preview"
             case .unifiedPayExecute: return "/pay"
             case .confirmCashPaymentRequest(let id): return "/cash-payment-requests/\(id)/confirm"

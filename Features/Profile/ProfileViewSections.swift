@@ -5,71 +5,132 @@ import UserNotifications
 
 struct ProfileAccountSection: View {
     let presentation: ProfileAccountPresentation
+    let identityState: IdentityProfileState
+    let requestIdentityVerification: () -> Void
     // Inside a List a NavigationLink row paints the system disclosure chevron on
     // top of the inverse hero, beside the pencil that already says "edit". The
     // push is driven by state so the card keeps exactly one edit affordance.
     @State private var isEditingName = false
 
     var body: some View {
-        Button {
-            isEditingName = true
-        } label: {
-            VStack(alignment: .leading, spacing: AppSpacing.large) {
-                HStack(alignment: .top) {
-                    RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous)
-                        .fill(AppColors.onPrimary)
-                        .frame(width: 76, height: 76)
-                        .overlay {
-                            Text(presentation.initials)
-                                .font(.title2.bold())
-                                .foregroundStyle(AppColors.primary)
-                        }
-                        .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: AppSpacing.large) {
+            Button {
+                isEditingName = true
+            } label: {
+                VStack(alignment: .leading, spacing: AppSpacing.large) {
+                    HStack(alignment: .top) {
+                        RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous)
+                            .fill(AppColors.onPrimary)
+                            .frame(width: 76, height: 76)
+                            .overlay {
+                                Text(presentation.initials)
+                                    .font(.title2.bold())
+                                    .foregroundStyle(AppColors.primary)
+                            }
+                            .accessibilityHidden(true)
 
-                    Spacer(minLength: AppSpacing.large)
+                        Spacer(minLength: AppSpacing.large)
 
-                    Image(systemName: "pencil")
-                        .font(.body.bold())
-                        .foregroundStyle(AppColors.primary)
-                        .frame(width: 44, height: 44)
-                        .background(AppColors.onPrimary)
-                        .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
-                        .accessibilityHidden(true)
+                        Image(systemName: "pencil")
+                            .font(.body.bold())
+                            .foregroundStyle(AppColors.primary)
+                            .frame(width: 44, height: 44)
+                            .background(AppColors.onPrimary)
+                            .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
+                            .accessibilityHidden(true)
+                    }
+
+                    VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+                        Text(presentation.displayName)
+                            .font(.title.bold())
+                            .foregroundStyle(AppColors.onPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        Text(presentation.phoneText)
+                            .font(.body)
+                            .foregroundStyle(AppColors.onPrimary.opacity(0.68))
+                    }
+
+                    // The one inverse hero surface carries name and phone; the pill
+                    // appears only when the account has something the user needs
+                    // to know (elevated role, non-active status).
+                    if let metadataText = presentation.metadataText {
+                        Text(metadataText)
+                            .font(.caption.bold())
+                            .foregroundStyle(AppColors.primary)
+                            // A "role • status" pill in uz/ru can run long; keep it a
+                            // single tidy capsule that shrinks to fit rather than
+                            // wrapping into a lumpy multi-line badge.
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .padding(.horizontal, AppSpacing.medium)
+                            .padding(.vertical, AppSpacing.small)
+                            .background(AppColors.onPrimary, in: Capsule())
+                    }
                 }
-
-                VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
-                    Text(presentation.displayName)
-                        .font(.title.bold())
-                        .foregroundStyle(AppColors.onPrimary)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    Text(presentation.phoneText)
-                        .font(.body)
-                        .foregroundStyle(AppColors.onPrimary.opacity(0.68))
-                }
-
-                // The one inverse hero surface carries name and phone; the pill
-                // appears only when the account has something the user needs
-                // to know (elevated role, non-active status).
-                if let metadataText = presentation.metadataText {
-                    Text(metadataText)
-                        .font(.caption.bold())
-                        .foregroundStyle(AppColors.primary)
-                        // A "role • status" pill in uz/ru can run long; keep it a
-                        // single tidy capsule that shrinks to fit rather than
-                        // wrapping into a lumpy multi-line badge.
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .padding(.horizontal, AppSpacing.medium)
-                        .padding(.vertical, AppSpacing.small)
-                        .background(AppColors.onPrimary, in: Capsule())
-                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(AppSpacing.xLarge)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityHint("action_edit_name".localized)
+
+            Divider()
+                .overlay(AppColors.onPrimary.opacity(0.2))
+
+            switch identityState {
+            case .verified:
+                Label("profile_identity_verified".localized, systemImage: "checkmark.shield.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppColors.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, AppSpacing.medium)
+                    .padding(.vertical, AppSpacing.small)
+                    .background(AppColors.onPrimary, in: Capsule())
+                    .accessibilityAddTraits(.isStaticText)
+            case .required:
+                Button(action: requestIdentityVerification) {
+                    HStack(spacing: AppSpacing.medium) {
+                        Label("profile_identity_title".localized, systemImage: "shield")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(AppColors.onPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        Spacer(minLength: AppSpacing.small)
+
+                        Text("verify".localized)
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(AppColors.primary)
+                            .lineLimit(1)
+                            .padding(.horizontal, AppSpacing.medium)
+                            .padding(.vertical, AppSpacing.small)
+                            .background(AppColors.onPrimary, in: Capsule())
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("auth_verify_with_myid".localized)
+                .accessibilityHint("auth_myid_secure_explanation".localized)
+            case .checking:
+                HStack(spacing: AppSpacing.small) {
+                    ProgressView()
+                        .tint(AppColors.onPrimary)
+                    Text("profile_identity_checking".localized)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(AppColors.onPrimary)
+                }
+                .accessibilityElement(children: .combine)
+            case .review:
+                Label("profile_identity_review".localized, systemImage: "exclamationmark.shield.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppColors.onPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isStaticText)
+            }
         }
-        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(AppSpacing.xLarge)
         // Every hero in the app — Home, Balance, Debt, Expense, Bundle — is an
         // xLarge-radius inverse card. The flagship surface must not change
         // shape when the user moves from Home to Profile.
@@ -82,11 +143,9 @@ struct ProfileAccountSection: View {
         .navigationDestination(isPresented: $isEditingName) {
             EditNameView()
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityHint("action_edit_name".localized)
         // Long-press-to-copy on the account hero is a small native courtesy and
         // reuses the phoneText already resolved for the surface. Tapping the
-        // hero still pushes the name editor.
+        // account details still pushes the name editor.
         .contextMenu {
             // Only when there is a number to copy — otherwise the action put the
             // literal words "No phone" on the clipboard.

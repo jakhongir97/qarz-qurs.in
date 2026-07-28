@@ -7,6 +7,10 @@ private enum MyIDDetailsField: Hashable {
 
 struct AuthMyIDDetailsView: View {
     @ObservedObject var viewModel: AuthViewModel
+    var step = 1
+    var totalSteps = 2
+    var onSkip: (() -> Void)? = nil
+    var onCancel: (() -> Void)? = nil
     @FocusState private var focusedField: MyIDDetailsField?
     @State private var birthDateText = ""
     @State private var birthDateDigits = ""
@@ -39,9 +43,6 @@ struct AuthMyIDDetailsView: View {
     }
 
     private var inlineValidationMessage: String? {
-        if viewModel.needsPhoneReconfirmation {
-            return "auth_reconfirm_phone_reason".localized
-        }
         if birthDateDigits.count == 8 && !isBirthDateValid {
             return "auth_birth_date_format_error".localized
         }
@@ -65,8 +66,8 @@ struct AuthMyIDDetailsView: View {
 
     var body: some View {
         AuthScaffold(
-            step: 3,
-            totalSteps: 6,
+            step: step,
+            totalSteps: totalSteps,
             showBackButton: true,
             showLogo: true,
             showsBottomSurface: true,
@@ -199,20 +200,25 @@ struct AuthMyIDDetailsView: View {
                 await viewModel.loadRequiredLegalDocuments()
             }
         } bottom: { metrics in
-            // Once a MyID session has been created the phone confirmation token is spent
-            // (§2.4), so "Continue" here would post a dead token. The step says so and
-            // offers the only move that works instead of a permanently disabled CTA.
-            AuthPrimaryButton(
-                title: viewModel.needsPhoneReconfirmation
-                    ? "auth_reconfirm_phone_cta".localized
-                    : "continue".localized,
-                isLoading: viewModel.isLoading,
-                isEnabled: viewModel.needsPhoneReconfirmation
-                    ? !viewModel.isLoading
-                    : viewModel.canStartMyIDSession,
-                metrics: metrics,
-                action: viewModel.needsPhoneReconfirmation ? reconfirmPhone : startMyID
-            )
+            VStack(spacing: AppSpacing.small) {
+                AuthPrimaryButton(
+                    title: "continue".localized,
+                    isLoading: viewModel.isLoading,
+                    isEnabled: viewModel.canStartMyIDSession,
+                    metrics: metrics,
+                    action: startMyID
+                )
+
+                if onSkip != nil {
+                    AuthSecondaryButton(
+                        title: "skip_for_now".localized,
+                        metrics: metrics,
+                        action: skipMyID
+                    )
+                    .disabled(viewModel.isLoading)
+                    .opacity(viewModel.isLoading ? 0.55 : 1)
+                }
+            }
         }
         .onAppear {
             syncInputFields()
@@ -255,24 +261,27 @@ struct AuthMyIDDetailsView: View {
         Task { await viewModel.startMyIDSession() }
     }
 
-    private func reconfirmPhone() {
-        focusedField = nil
-        dismissKeyboard()
-        viewModel.restartPhoneConfirmation()
-    }
-
     private func reloadLegalDocuments() {
         Task { await viewModel.loadRequiredLegalDocuments() }
     }
 
     private func goBack() {
         guard !viewModel.isLoading else { return }
-        // The message on screen belongs to this step (a MyID session failure, a format
-        // refusal); it means nothing under the phone field. Cleared at the user's own
-        // back tap rather than in `go(to:)`, because the deliberate backward jumps —
-        // a spent confirmation token, a details mismatch — set a line on purpose.
         viewModel.errorMessage = nil
-        viewModel.go(to: 1)
+        if let onCancel {
+            onCancel()
+        } else {
+            // OTP has already been exchanged for the bearer, so returning to the
+            // code screen would leave a spent challenge with no usable action.
+            viewModel.go(to: 1)
+        }
+    }
+
+    private func skipMyID() {
+        guard !viewModel.isLoading else { return }
+        focusedField = nil
+        dismissKeyboard()
+        onSkip?()
     }
 
     private func syncInputFields() {

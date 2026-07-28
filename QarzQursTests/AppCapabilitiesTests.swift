@@ -265,8 +265,8 @@ final class AppCapabilitiesTests: XCTestCase {
         let resolved = ErrorMessageResolver.readableMessage(
             for: APIErrorPayload(
                 status: 500,
-                code: "legal.document_config_invalid",
-                message: "Legal document configuration is incomplete."
+                code: "future.unmapped_server_code",
+                message: "Future server diagnostic."
             )
         )
         XCTAssertEqual(resolved, "error_status_server".localized)
@@ -474,6 +474,391 @@ final class AppCapabilitiesTests: XCTestCase {
 
         await fulfillment(of: [expired], timeout: 1)
         XCTAssertNil(tokenStore.getToken())
+    }
+
+    func testIdentityRequiredResponsePublishesVerificationRequestForMutationsAndReads() async throws {
+        let tokenStore = TestSessionTokenStore(token: "phone-session")
+        let responseData = Data(
+            #"{"message":"Verify identity first.","code":"identity.verification_required"}"#.utf8
+        )
+        let client = APIClient(tokenStore: tokenStore) { request in
+            let response = try XCTUnwrap(
+                HTTPURLResponse(
+                    url: try XCTUnwrap(request.url),
+                    statusCode: 403,
+                    httpVersion: nil,
+                    headerFields: nil
+                )
+            )
+            return (responseData, response)
+        }
+
+        let mutationPrompt = expectation(forNotification: .apiIdentityVerificationRequired, object: nil)
+        do {
+            try await client.requestVoid(.createExpense(groupId: 1))
+            XCTFail("Expected the protected mutation to be refused")
+        } catch APIError.serverError(let payload) {
+            XCTAssertEqual(payload.code, "identity.verification_required")
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+        await fulfillment(of: [mutationPrompt], timeout: 1)
+
+        let readPrompt = expectation(forNotification: .apiIdentityVerificationRequired, object: nil)
+        do {
+            _ = try await client.requestData(.groups())
+            XCTFail("Expected the protected read to be refused")
+        } catch APIError.serverError {
+            // Expected.
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+        await fulfillment(of: [readPrompt], timeout: 1)
+    }
+
+    @MainActor
+    func testProtectedActionResumesOnceAfterKnownVerificationCompletionAndSheetDismisses() throws {
+        let suiteName = "IdentityVerificationGateTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let appState = AppState(
+            tokenStore: TestSessionTokenStore(token: nil),
+            defaults: defaults
+        )
+        let unverified = User(
+            id: 1,
+            phone: "998901234567",
+            firstName: nil,
+            lastName: nil,
+            role: nil,
+            status: nil,
+            identification: UserIdentificationSnapshot(
+                status: 1,
+                provider: nil,
+                pinfl: nil,
+                dateOfBirth: nil,
+                gender: nil,
+                identifiedAt: nil,
+                requiresIdentification: true
+            )
+        )
+        var executionCount = 0
+
+        appState.debugSeedAuthenticatedSession(user: unverified)
+        appState.performAfterIdentityVerification {
+            executionCount += 1
+        }
+
+        XCTAssertNotNil(appState.identityVerificationRequest)
+        XCTAssertEqual(executionCount, 0)
+
+        appState.recordSuccessfulMyIDCompletion()
+        XCTAssertFalse(
+            appState.requiresIdentityVerification,
+            "A successful completion must prevent another prompt while /me refreshes."
+        )
+        appState.finishIdentityVerification()
+
+        XCTAssertNil(appState.identityVerificationRequest)
+        XCTAssertEqual(executionCount, 0, "The next sheet must wait for MyID to dismiss.")
+
+        appState.identityVerificationSheetDidDismiss()
+        appState.identityVerificationSheetDidDismiss()
+
+        XCTAssertEqual(executionCount, 1)
+    }
+
+    @MainActor
+    func testUnknownIdentityRefreshesMeBeforePresentingVerification() async throws {
+        let suiteName = "IdentityUnknownResolutionTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let tokenStore = TestSessionTokenStore(token: nil)
+        let meLoader = SuspendedDataLoader()
+        let client = APIClient(tokenStore: tokenStore) { request in
+            if request.url?.path.hasSuffix("/me") == true {
+                return try await meLoader.load(request)
+            }
+            let response = try XCTUnwrap(
+                HTTPURLResponse(
+                    url: try XCTUnwrap(request.url),
+                    statusCode: 200,
+                    httpVersion: nil,
+                    headerFields: nil
+                )
+            )
+            return (Data("{}".utf8), response)
+        }
+        let appState = AppState(
+            apiClient: client,
+            tokenStore: tokenStore,
+            pushManager: TestPushNotificationController(),
+            realtimeService: TestRealtimeController(),
+            defaults: defaults
+        )
+        XCTAssertTrue(tokenStore.saveToken("phone-session"))
+        appState.debugSeedAuthenticatedSession(
+            user: User(
+                id: 1,
+                phone: "998901234567",
+                firstName: nil,
+                lastName: nil,
+                role: nil,
+                status: nil
+            )
+        )
+        var executionCount = 0
+
+        appState.performAfterIdentityVerification {
+            executionCount += 1
+        }
+
+        XCTAssertEqual(appState.identityAccessState, .unknown)
+        XCTAssertNil(appState.identityVerificationRequest)
+        await meLoader.waitUntilStarted()
+        XCTAssertNil(appState.identityVerificationRequest)
+        await meLoader.resume(
+            statusCode: 200,
+            data: Data(
+                #"{"id":1,"identification":{"status":1,"requires_identification":true}}"#.utf8
+            )
+        )
+
+        for _ in 0..<200 where appState.identityVerificationRequest == nil {
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+
+        XCTAssertEqual(appState.identityAccessState, .required)
+        XCTAssertNotNil(appState.identityVerificationRequest)
+        XCTAssertEqual(executionCount, 0)
+    }
+
+    @MainActor
+    func testServerIdentityRefusalInvalidatesTrustedCompletionAndForcesGate() async throws {
+        let suiteName = "IdentityServerRefusalTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let tokenStore = TestSessionTokenStore(token: nil)
+        let client = APIClient(tokenStore: tokenStore) { request in
+            let response = try XCTUnwrap(
+                HTTPURLResponse(
+                    url: try XCTUnwrap(request.url),
+                    statusCode: 500,
+                    httpVersion: nil,
+                    headerFields: nil
+                )
+            )
+            return (Data(), response)
+        }
+        let appState = AppState(
+            apiClient: client,
+            tokenStore: tokenStore,
+            pushManager: TestPushNotificationController(),
+            realtimeService: TestRealtimeController(),
+            defaults: defaults
+        )
+        XCTAssertTrue(tokenStore.saveToken("verified-session"))
+        appState.debugSeedAuthenticatedSession(
+            user: User(
+                id: 1,
+                phone: "998901234567",
+                firstName: "Verified",
+                lastName: "User",
+                role: nil,
+                status: nil,
+                identification: UserIdentificationSnapshot(
+                    status: 2,
+                    provider: "myid",
+                    pinfl: "30101800000000",
+                    dateOfBirth: nil,
+                    gender: nil,
+                    identifiedAt: "2026-07-28T10:00:00Z",
+                    requiresIdentification: false
+                )
+            )
+        )
+        appState.recordSuccessfulMyIDCompletion()
+
+        NotificationCenter.default.post(name: .apiIdentityVerificationRequired, object: nil)
+        for _ in 0..<20 where appState.identityVerificationRequest == nil {
+            await Task.yield()
+        }
+
+        XCTAssertFalse(appState.hasTrustedMyIDCompletion)
+        XCTAssertTrue(appState.isIdentityVerificationForcedByServer)
+        XCTAssertEqual(appState.identityAccessState, .required)
+        XCTAssertNotNil(appState.identityVerificationRequest)
+    }
+
+    @MainActor
+    func testPushActivationRetriesWhenSameUsersTokenRotates() throws {
+        let suiteName = "PushTokenRotationTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let tokenStore = TestSessionTokenStore(token: nil)
+        let push = TestPushNotificationController()
+        let client = APIClient(tokenStore: tokenStore) { request in
+            let response = try XCTUnwrap(
+                HTTPURLResponse(
+                    url: try XCTUnwrap(request.url),
+                    statusCode: 500,
+                    httpVersion: nil,
+                    headerFields: nil
+                )
+            )
+            return (Data(), response)
+        }
+        let appState = AppState(
+            apiClient: client,
+            tokenStore: tokenStore,
+            pushManager: push,
+            realtimeService: TestRealtimeController(),
+            defaults: defaults
+        )
+        let user = User(
+            id: 9,
+            phone: "998901234567",
+            firstName: nil,
+            lastName: nil,
+            role: nil,
+            status: nil
+        )
+
+        XCTAssertTrue(appState.login(token: "token-one", user: user))
+        XCTAssertEqual(push.activationCount, 1)
+        XCTAssertTrue(appState.login(token: "token-two", user: user))
+        XCTAssertEqual(push.activationCount, 2)
+        XCTAssertTrue(appState.login(token: "token-two", user: user))
+        XCTAssertEqual(push.activationCount, 2)
+    }
+
+    @MainActor
+    func testAppStateRetainsFullServerEnumsResponse() async throws {
+        let suiteName = "ServerEnumsRetentionTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let tokenStore = TestSessionTokenStore(token: nil)
+        let enumsLoaded = expectation(description: "enums loaded")
+        let client = APIClient(tokenStore: tokenStore) { request in
+            let statusCode: Int
+            let data: Data
+            if request.url?.path.hasSuffix("/enums") == true {
+                statusCode = 200
+                data = Data(
+                    #"{"users":{"status":[{"key":"active","value":1}]},"payments":{"features":{"direct_enabled":true}}}"#.utf8
+                )
+                enumsLoaded.fulfill()
+            } else {
+                statusCode = 500
+                data = Data()
+            }
+            let response = try XCTUnwrap(
+                HTTPURLResponse(
+                    url: try XCTUnwrap(request.url),
+                    statusCode: statusCode,
+                    httpVersion: nil,
+                    headerFields: nil
+                )
+            )
+            return (data, response)
+        }
+        let appState = AppState(
+            apiClient: client,
+            tokenStore: tokenStore,
+            pushManager: TestPushNotificationController(),
+            realtimeService: TestRealtimeController(),
+            defaults: defaults
+        )
+        let user = User(
+            id: 9,
+            phone: "998901234567",
+            firstName: nil,
+            lastName: nil,
+            role: nil,
+            status: nil
+        )
+
+        XCTAssertTrue(appState.login(token: "token", user: user))
+        await fulfillment(of: [enumsLoaded], timeout: 1)
+        for _ in 0..<200 where appState.serverEnums == nil {
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+
+        XCTAssertNotNil(appState.serverEnums?.users?["status"])
+        XCTAssertTrue(appState.capabilities.paymentsDirectEnabled)
+    }
+
+    @MainActor
+    func testDeferredMyIDTokenRotationPreservesFullSameUserProfile() async throws {
+        let suiteName = "DeferredMyIDProfileTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let tokenStore = TestSessionTokenStore(token: nil)
+        let client = APIClient(tokenStore: tokenStore) { request in
+            let statusCode: Int
+            let data: Data
+            if request.url?.path.hasSuffix("/complete") == true {
+                statusCode = 200
+                data = Data(
+                    #"{"token":"rotated-token","user":{"id":9,"identification_status":2,"requires_identification":false}}"#.utf8
+                )
+            } else if request.url?.path.hasSuffix("/enums") == true {
+                statusCode = 200
+                data = Data("{}".utf8)
+            } else {
+                statusCode = 500
+                data = Data()
+            }
+            let response = try XCTUnwrap(
+                HTTPURLResponse(
+                    url: try XCTUnwrap(request.url),
+                    statusCode: statusCode,
+                    httpVersion: nil,
+                    headerFields: nil
+                )
+            )
+            return (data, response)
+        }
+        let appState = AppState(
+            apiClient: client,
+            tokenStore: tokenStore,
+            pushManager: TestPushNotificationController(),
+            realtimeService: TestRealtimeController(),
+            defaults: defaults
+        )
+        XCTAssertTrue(tokenStore.saveToken("phone-token"))
+        appState.debugSeedAuthenticatedSession(
+            user: User(
+                id: 9,
+                phone: "998901234567",
+                firstName: "Legal",
+                lastName: "Name",
+                displayName: "Saved display name",
+                role: "user",
+                status: nil,
+                identification: UserIdentificationSnapshot(
+                    status: 1,
+                    provider: nil,
+                    pinfl: nil,
+                    dateOfBirth: nil,
+                    gender: nil,
+                    identifiedAt: nil,
+                    requiresIdentification: true
+                ),
+                currentPay: 12_300
+            )
+        )
+        let viewModel = AuthViewModel(apiClient: client, tokenStore: tokenStore)
+        viewModel.myIDCode = "one-time-code"
+        viewModel.myIDVerificationId = "verification-id"
+
+        let succeeded = await viewModel.completeMyID(appState: appState)
+
+        XCTAssertTrue(succeeded)
+        XCTAssertEqual(tokenStore.getToken(), "rotated-token")
+        XCTAssertEqual(appState.currentUser?.displayName, "Saved display name")
+        XCTAssertEqual(appState.currentUser?.currentPay, 12_300)
+        XCTAssertEqual(appState.identityAccessState, .verified)
     }
 
     func testLateUnauthorizedResponseCannotClearANewerSession() async {
@@ -2134,6 +2519,20 @@ final class MyIDPersistenceSecurityTests: XCTestCase {
     }
 }
 
+final class AuthOnboardingResumeTests: XCTestCase {
+    func testResumeKeepsSkippableMyIDAndLaterOnboardingSteps() {
+        XCTAssertEqual(AppState.normalizedOnboardingResumeStep(3), 3)
+        XCTAssertEqual(
+            AppState.normalizedOnboardingResumeStep(4),
+            3,
+            "A vendor SDK session cannot be resumed after process death."
+        )
+        XCTAssertEqual(AppState.normalizedOnboardingResumeStep(5), 5)
+        XCTAssertEqual(AppState.normalizedOnboardingResumeStep(6), 6)
+        XCTAssertEqual(AppState.normalizedOnboardingResumeStep(0), 3)
+    }
+}
+
 private final class TestSessionTokenStore: SessionTokenStore {
     private var token: String?
     private let lock = NSLock()
@@ -2170,6 +2569,32 @@ private final class TestSessionTokenStore: SessionTokenStore {
         token = nil
         return true
     }
+}
+
+private final class TestPushNotificationController: PushNotificationControlling {
+    private(set) var activationCount = 0
+    private(set) var currentUserId: Int?
+
+    func handleSessionActivated() {
+        activationCount += 1
+    }
+
+    func handleSessionWillEnd() async {}
+
+    func syncCurrentUserId(_ userId: Int?) {
+        currentUserId = userId
+    }
+
+    @MainActor
+    func setOpenedNotificationHandler(_ handler: @escaping (PushNotificationRoute) -> Void) {}
+}
+
+private final class TestRealtimeController: RealtimeControlling {
+    @MainActor
+    func start(userId: Int, token: String) {}
+
+    @MainActor
+    func stop() {}
 }
 
 private actor RequestRecorder {
@@ -3017,5 +3442,409 @@ final class MoneyChatWireContractTests: XCTestCase {
             todayLocalizationKey: "today",
             yesterdayLocalizationKey: "yesterday"
         )
+    }
+}
+
+final class BackendFieldParityTests: XCTestCase {
+    func testAllCanonicalBackendOnlyRoutesHavePathsAndRequireVerification() {
+        let routes: [(APIEndpoints.Path, String)] = [
+            (
+                .groupExpensePayments(groupId: 7, expenseId: 11),
+                "/groups/7/expenses/11/payments"
+            ),
+            (
+                .pairExpensePayments(pairId: 8, expenseId: 12),
+                "/pairs/8/expenses/12/payments"
+            ),
+            (.groupPayPreview(groupId: 7), "/groups/7/pay/preview"),
+            (.groupPayExecute(groupId: 7), "/groups/7/pay"),
+            (.pairPayPreview(pairId: 8), "/pairs/8/pay/preview"),
+            (.pairPayExecute(pairId: 8), "/pairs/8/pay"),
+        ]
+
+        for (endpoint, expectedPath) in routes {
+            XCTAssertEqual(endpoint.string, expectedPath)
+            XCTAssertTrue(endpoint.requiresVerifiedIdentity)
+        }
+    }
+
+    func testEnumsResponseRetainsEveryCurrentBackendEnumNode() throws {
+        let response = try JSONDecoder().decode(
+            AppEnumsResponse.self,
+            from: Data(
+                #"""
+                {
+                  "borrow_requests": {
+                    "status": [{"key":"PENDING","value":1}],
+                    "disbursement_method": [{"key":"CASH","value":1}],
+                    "disbursement_status": [{"key":"STARTED","value":1}]
+                  },
+                  "debts": {
+                    "mode": [{"key":"COLLECT_ONLY","value":1}],
+                    "status": [{"key":"DRAFT","value":1}],
+                    "participant_status": [{"key":"PENDING","value":1}]
+                  },
+                  "expenses": {
+                    "status": [{"key":"DRAFT","value":1}],
+                    "participant_status": [{"key":"PENDING","value":1}]
+                  },
+                  "expense_bundles": {
+                    "status": [{"key":"DRAFT","value":1}]
+                  },
+                  "shared": {
+                    "currency_code": [{"key":"UZS","value":"UZS"}],
+                    "split_type": [{"key":"EQUAL","value":1}],
+                    "obligations": {
+                      "source_type": [{"key":"DEBT","value":1}],
+                      "status": [{"key":"OPEN","value":1}]
+                    },
+                    "obligation_consolidations": {
+                      "status": [{"key":"PENDING","value":1}]
+                    }
+                  },
+                  "groups": {
+                    "status": [{"key":"ACTIVE","value":1}],
+                    "member_role": [{"key":"OWNER","value":1}],
+                    "member_status": [{"key":"ACTIVE","value":2}]
+                  },
+                  "users": {
+                    "status": [{"key":"ACTIVE","value":1}],
+                    "identification_status": [{"key":"UNVERIFIED","value":1}]
+                  },
+                  "payments": {
+                    "mode": [{"key":"ALL","value":"all"}],
+                    "method": [{"key":"CASH","value":"cash"}],
+                    "cash_request_status": [{"key":"PENDING","value":1}]
+                  },
+                  "scope_type": [{"key":"GROUP","value":1}]
+                }
+                """#.utf8
+            )
+        )
+
+        XCTAssertNotNil(response.borrowRequests?["status"])
+        XCTAssertNotNil(response.borrowRequests?["disbursement_method"])
+        XCTAssertNotNil(response.borrowRequests?["disbursement_status"])
+        XCTAssertNotNil(response.debts?["mode"])
+        XCTAssertNotNil(response.debts?["status"])
+        XCTAssertNotNil(response.debts?["participant_status"])
+        XCTAssertNotNil(response.expenses?["status"])
+        XCTAssertNotNil(response.expenses?["participant_status"])
+        XCTAssertNotNil(response.expenseBundles?["status"])
+        XCTAssertNotNil(response.shared?["currency_code"])
+        XCTAssertNotNil(response.shared?["split_type"])
+
+        guard case .object(let obligations)? = response.shared?["obligations"],
+              case .object(let consolidations)? = response.shared?["obligation_consolidations"] else {
+            return XCTFail("Nested shared enum families were not retained.")
+        }
+        XCTAssertNotNil(obligations["source_type"])
+        XCTAssertNotNil(obligations["status"])
+        XCTAssertNotNil(consolidations["status"])
+
+        XCTAssertNotNil(response.groups?["status"])
+        XCTAssertNotNil(response.groups?["member_role"])
+        XCTAssertNotNil(response.groups?["member_status"])
+        XCTAssertNotNil(response.users?["status"])
+        XCTAssertNotNil(response.users?["identification_status"])
+        XCTAssertNotNil(response.payments?["mode"])
+        XCTAssertNotNil(response.payments?["method"])
+        XCTAssertNotNil(response.payments?["cash_request_status"])
+        XCTAssertNotNil(response.scopeType)
+    }
+
+    func testPairDueAndOverdueMetadataDecodeCompletePayloads() throws {
+        let due = try JSONDecoder().decode(
+            PairDueSummary.self,
+            from: Data(
+                #"""
+                {
+                  "pair_id": 9,
+                  "actor_id": 44,
+                  "other_user_id": 45,
+                  "currency_code": "UZS",
+                  "total_due": "50000.00",
+                  "total_due_by_currency": {"UZS":"50000.00","USD":"12.55"}
+                }
+                """#.utf8
+            )
+        )
+        XCTAssertEqual(due.currencyCode, "UZS")
+        XCTAssertEqual(due.totalDue, 5_000_000)
+        XCTAssertEqual(due.totalDueByCurrency, ["UZS": 5_000_000, "USD": 1_255])
+
+        let overdue = try JSONDecoder().decode(
+            OverdueMetadata.self,
+            from: Data(
+                #"""
+                {
+                  "due_date":"2026-05-01",
+                  "days_overdue":61,
+                  "bucket":"61_90",
+                  "label":"61-90 days overdue",
+                  "formal_notice_available":true,
+                  "evidence_package_recommended":false
+                }
+                """#.utf8
+            )
+        )
+        XCTAssertEqual(overdue.label, "61-90 days overdue")
+        XCTAssertEqual(overdue.formalNoticeAvailable, true)
+        XCTAssertEqual(overdue.evidencePackageRecommended, false)
+    }
+
+    func testAcceptanceDocumentsRetainObligationAndConsolidationFields() throws {
+        let obligation = try JSONDecoder().decode(
+            ObligationAcceptanceDocument.self,
+            from: Data(
+                #"""
+                {
+                  "document_type":"obligation_acceptance",
+                  "version":"2026-05-02",
+                  "title":"Debt obligation acceptance",
+                  "source_type":1,
+                  "source_type_label":"Debt",
+                  "source_id":18,
+                  "scope_type":2,
+                  "scope_id":9,
+                  "participant_user_id":45,
+                  "creditor_id":44,
+                  "debtor_id":45,
+                  "amount":"50000.00",
+                  "amount_minor":5000000,
+                  "currency_code":"UZS",
+                  "due_date":"2026-09-01",
+                  "legalization_requested":true,
+                  "legal_evidence_eligible":true,
+                  "overdue":{
+                    "due_date":"2026-09-01",
+                    "days_overdue":0,
+                    "bucket":"current",
+                    "label":"Current",
+                    "formal_notice_available":false,
+                    "evidence_package_recommended":false
+                  },
+                  "summary":{"title":"Sample","creditor_name":"A","debtor_name":"B"},
+                  "acceptance_text":"Accept",
+                  "checkbox_label":"Reviewed",
+                  "legal_note":"Legal",
+                  "expense":{"creator_id":44,"paid_by_user_id":44,"planned_amount":"50000.00","split_type":2},
+                  "debt":{"creator_id":44,"recipient_id":44,"mode":1,"split_type":2},
+                  "content_hash":"hash-obligation"
+                }
+                """#.utf8
+            )
+        )
+        XCTAssertEqual(obligation.version, "2026-05-02")
+        XCTAssertEqual(obligation.sourceType, 1)
+        XCTAssertEqual(obligation.scopeType, 2)
+        XCTAssertEqual(obligation.participantUserId, 45)
+        XCTAssertEqual(obligation.creditorId, 44)
+        XCTAssertEqual(obligation.debtorId, 45)
+        XCTAssertEqual(obligation.amountMinor, 5_000_000)
+        XCTAssertEqual(obligation.overdue?.formalNoticeAvailable, false)
+        XCTAssertEqual(obligation.legalEvidenceEligible, true)
+        XCTAssertEqual(obligation.expense?.paidByUserId, 44)
+        XCTAssertEqual(obligation.expense?.plannedAmount, "50000.00")
+        XCTAssertEqual(obligation.debt?.recipientId, 44)
+
+        let consolidation = try JSONDecoder().decode(
+            ObligationAcceptanceDocument.self,
+            from: Data(
+                #"""
+                {
+                  "document_type":"obligation_consolidation_proposal",
+                  "version":"2026-05-02",
+                  "title":"Pair obligation consolidation proposal",
+                  "pair_id":9,
+                  "requester_id":45,
+                  "reviewer_id":44,
+                  "debtor_id":45,
+                  "creditor_id":44,
+                  "summary":{"title":"Combined","source_items_count":1},
+                  "target_currency_code":"UZS",
+                  "target_amount":"50000.00",
+                  "target_amount_minor":5000000,
+                  "source_totals":[
+                    {"currency_code":"USD","amount":"40.00","amount_minor":4000}
+                  ],
+                  "source_items":[{
+                    "obligation_id":26,
+                    "source_type":1,
+                    "source_type_label":"Debt",
+                    "source_id":20,
+                    "title":"Loan",
+                    "period":"July",
+                    "due_date":"2026-09-01",
+                    "original_amount":"50.00",
+                    "original_amount_minor":5000,
+                    "remaining_amount":"40.00",
+                    "remaining_amount_minor":4000,
+                    "original_currency_code":"USD",
+                    "target_currency_code":"UZS",
+                    "converted_amount":"50000.00",
+                    "converted_amount_minor":5000000,
+                    "fx_rate":"1250.0000"
+                  }],
+                  "acceptance_text":"Accept",
+                  "checkbox_label":"Reviewed",
+                  "legal_note":"Legal",
+                  "content_hash":"hash-consolidation"
+                }
+                """#.utf8
+            )
+        )
+        XCTAssertEqual(consolidation.pairId, 9)
+        XCTAssertEqual(consolidation.requesterId, 45)
+        XCTAssertEqual(consolidation.reviewerId, 44)
+        XCTAssertEqual(consolidation.targetCurrencyCode, "UZS")
+        XCTAssertEqual(consolidation.targetAmountMinor, 5_000_000)
+        XCTAssertEqual(consolidation.sourceTotals?.first?.amountMinor, 4_000)
+        XCTAssertEqual(consolidation.sourceItems?.first?.sourceTypeLabel, "Debt")
+        XCTAssertEqual(consolidation.sourceItems?.first?.convertedAmountMinor, 5_000_000)
+    }
+
+    func testPayResponsesRetainPreviewExecutionAndCashRequestFields() throws {
+        let allocation = #"""
+        {
+          "obligation_id":26,
+          "source_type":1,
+          "source_id":20,
+          "creditor_id":48,
+          "currency_code":"UZS",
+          "remaining_before":"50000.00",
+          "allocate_amount":"50000.00",
+          "remaining_after":"0.00"
+        }
+        """#
+        let preview = try JSONDecoder().decode(
+            PayPreviewResult.self,
+            from: Data(
+                """
+                {
+                  "allocations":[\(allocation)],
+                  "total_allocated":"50000.00",
+                  "amount_left":"0.00",
+                  "requested_amount":"50000.00",
+                  "requested_pay_amount":"50000.00",
+                  "total_allocated_pay_amount":"50000.00",
+                  "amount_left_pay_amount":"0.00",
+                  "source_currency_code":"UZS",
+                  "source_currency_code_filter":"UZS",
+                  "pay_currency_code":"UZS",
+                  "fx_rate":null
+                }
+                """.utf8
+            )
+        )
+        XCTAssertEqual(preview.requestedAmount, 5_000_000)
+        XCTAssertEqual(preview.sourceCurrencyCodeFilter, "UZS")
+        XCTAssertEqual(preview.allocations.first?.currencyCode, "UZS")
+
+        let execution = try JSONDecoder().decode(
+            PayExecutionResult.self,
+            from: Data(
+                """
+                {
+                  "success":true,
+                  "status":"pending_receiver_confirmation",
+                  "message":"Pending",
+                  "payment_method":"cash",
+                  "settlement_type":"manual_cash",
+                  "ledger_status":"pending_receiver_confirmation",
+                  "money_movement_status":"not_initiated_by_qarz_qurs",
+                  "qarz_qurs_initiated_money_movement":false,
+                  "idempotent_replay":true,
+                  "requested_amount":"50000.00",
+                  "total_allocated":"50000.00",
+                  "amount_left":"0.00",
+                  "requested_pay_amount":"50000.00",
+                  "total_allocated_pay_amount":"50000.00",
+                  "amount_left_pay_amount":"0.00",
+                  "source_currency_code":"UZS",
+                  "source_currency_code_filter":"UZS",
+                  "pay_currency_code":"UZS",
+                  "fx_rate":null,
+                  "allocations":[\(allocation)],
+                  "executed":[],
+                  "cash_payment_requests":[{
+                    "id":16,
+                    "scope_type":2,
+                    "scope_id":12,
+                    "payer_id":51,
+                    "receiver_id":50,
+                    "amount":"50000.00",
+                    "requested_amount":"50000.00",
+                    "shortfall_amount":"0.00",
+                    "currency_code":"UZS",
+                    "status":1,
+                    "status_label":"Pending receiver confirmation",
+                    "idempotency_key":"550e8400-e29b-41d4-a716-446655440000",
+                    "allocations":[{
+                      "obligation_id":27,
+                      "source_type":1,
+                      "source_id":21,
+                      "creditor_id":50,
+                      "debtor_id":51,
+                      "amount":"50000.00",
+                      "currency_code":"UZS"
+                    }]
+                  }]
+                }
+                """.utf8
+            )
+        )
+        XCTAssertEqual(execution.paymentMethod, "cash")
+        XCTAssertEqual(execution.settlementType, "manual_cash")
+        XCTAssertEqual(execution.moneyMovementStatus, "not_initiated_by_qarz_qurs")
+        XCTAssertEqual(execution.qarzQursInitiatedMoneyMovement, false)
+        XCTAssertEqual(execution.idempotentReplay, true)
+        XCTAssertEqual(execution.sourceCurrencyCodeFilter, "UZS")
+        XCTAssertEqual(execution.cashPaymentRequests?.first?.statusLabel, "Pending receiver confirmation")
+        XCTAssertEqual(
+            execution.cashPaymentRequests?.first?.idempotencyKey,
+            "550e8400-e29b-41d4-a716-446655440000"
+        )
+        XCTAssertEqual(execution.cashPaymentRequests?.first?.allocations?.first?.debtorId, 51)
+        XCTAssertEqual(execution.cashPaymentRequests?.first?.allocations?.first?.amount, 5_000_000)
+
+        let replaced = execution.replacingCashPaymentRequests(execution.cashPaymentRequests ?? [])
+        XCTAssertEqual(replaced.paymentMethod, execution.paymentMethod)
+        XCTAssertEqual(replaced.settlementType, execution.settlementType)
+        XCTAssertEqual(replaced.idempotentReplay, execution.idempotentReplay)
+    }
+
+    func testNewResponseFieldsRemainAdditiveWhenAbsent() throws {
+        let due = try JSONDecoder().decode(
+            PairDueSummary.self,
+            from: Data(#"{"pair_id":1,"actor_id":2,"other_user_id":3,"total_due":"0.00"}"#.utf8)
+        )
+        XCTAssertNil(due.currencyCode)
+        XCTAssertTrue(due.totalDueByCurrency.isEmpty)
+
+        let document = try JSONDecoder().decode(
+            ObligationAcceptanceDocument.self,
+            from: Data(#"{"content_hash":"hash"}"#.utf8)
+        )
+        XCTAssertNil(document.version)
+        XCTAssertNil(document.sourceItems)
+
+        let preview = try JSONDecoder().decode(
+            PayPreviewResult.self,
+            from: Data(#"{"allocations":[],"total_allocated":"0.00","amount_left":"0.00"}"#.utf8)
+        )
+        XCTAssertNil(preview.requestedAmount)
+        XCTAssertNil(preview.sourceCurrencyCodeFilter)
+
+        let execution = try JSONDecoder().decode(PayExecutionResult.self, from: Data("{}".utf8))
+        XCTAssertNil(execution.paymentMethod)
+        XCTAssertNil(execution.idempotentReplay)
+
+        let cashRequest = try JSONDecoder().decode(
+            CashPaymentRequest.self,
+            from: Data(#"{"id":1}"#.utf8)
+        )
+        XCTAssertNil(cashRequest.idempotencyKey)
+        XCTAssertNil(cashRequest.allocations)
     }
 }

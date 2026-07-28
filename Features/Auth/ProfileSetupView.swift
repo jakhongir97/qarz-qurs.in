@@ -67,14 +67,16 @@ struct ProfileSetupView: View {
                         .lineLimit(1)
                         .frame(minHeight: 44)
 
-                        // Onboarding runs straight out of MyID verification, so
-                        // this is exactly where "then what happened to my
-                        // passport name?" gets asked. Answer it in place, with
-                        // the sentence the edit screen already uses.
-                        Text("edit_display_name_subtitle".localized)
-                            .font(.footnote)
-                            .foregroundStyle(OnboardingColors.textTertiary)
-                            .fixedSize(horizontal: false, vertical: true)
+                        // Only mention the separate passport name when MyID actually
+                        // supplied one. A user who skipped verification has no legal
+                        // MyID name yet, so claiming otherwise makes the optional path
+                        // look as if it silently verified them.
+                        if appState.identityProfileState == .verified {
+                            Text("edit_display_name_subtitle".localized)
+                                .font(.footnote)
+                                .foregroundStyle(OnboardingColors.textTertiary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                 }
                 AuthErrorText(viewModel.errorMessage)

@@ -300,6 +300,7 @@ struct AppCapabilities: Decodable, Equatable {
 }
 
 struct AppEnumsResponse: Decodable {
+    let borrowRequests: [String: APIEnumValue]?
     let shared: [String: APIEnumValue]?
     let debts: [String: APIEnumValue]?
     let expenses: [String: APIEnumValue]?
@@ -312,6 +313,7 @@ struct AppEnumsResponse: Decodable {
 
     enum CodingKeys: String, CodingKey {
         case shared, debts, expenses, groups, payments, users, features
+        case borrowRequests = "borrow_requests"
         case scopeType = "scope_type"
         case expenseBundles = "expense_bundles"
     }

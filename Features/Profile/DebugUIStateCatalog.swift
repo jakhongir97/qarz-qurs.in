@@ -4108,9 +4108,6 @@ private enum DebugUIStateFixtures {
     static func authMyIDDetailsViewModel() -> AuthViewModel {
         let viewModel = AuthViewModel()
         viewModel.currentStep = 3
-        viewModel.setPhoneDigits(from: "901234567")
-        viewModel.phoneConfirmed = true
-        viewModel.phoneConfirmationToken = "debug-phone-confirmation-token-not-valid"
         viewModel.setMyIDBirthDate(from: "1994-05-17")
         viewModel.setMyIDPassData(from: "AD1234567")
         viewModel.requiredLegalDocuments = [sampleLegalDocument()]

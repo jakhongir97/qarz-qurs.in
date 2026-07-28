@@ -27,11 +27,21 @@ struct RequestOTPView: View {
                     Step2PhoneCodeView(viewModel: viewModel)
                         .transition(.authSlide(viewModel.navDirection, reduceMotion: reduceMotion))
                 } else if viewModel.currentStep == 3 {
-                    AuthMyIDDetailsView(viewModel: viewModel)
-                        .transition(.authSlide(viewModel.navDirection, reduceMotion: reduceMotion))
+                    AuthMyIDDetailsView(
+                        viewModel: viewModel,
+                        step: 3,
+                        totalSteps: 6,
+                        onSkip: { viewModel.skipMyIDForNow(appState: appState) }
+                    )
+                    .transition(.authSlide(viewModel.navDirection, reduceMotion: reduceMotion))
                 } else if viewModel.currentStep == 4 {
-                    VerifyOTPView(viewModel: viewModel)
-                        .transition(.authSlide(viewModel.navDirection, reduceMotion: reduceMotion))
+                    VerifyOTPView(
+                        viewModel: viewModel,
+                        step: 4,
+                        totalSteps: 6,
+                        onSkip: { viewModel.skipMyIDForNow(appState: appState) }
+                    )
+                    .transition(.authSlide(viewModel.navDirection, reduceMotion: reduceMotion))
                 } else if viewModel.currentStep == 5 {
                     ProfileSetupView(viewModel: viewModel)
                         .transition(.authSlide(viewModel.navDirection, reduceMotion: reduceMotion))
@@ -56,6 +66,54 @@ struct RequestOTPView: View {
                 if case .signedOut = state {
                     viewModel.bootstrap(appState: appState)
                 }
+            }
+        }
+    }
+}
+
+/// MyID is intentionally separate from sign-in: an authenticated user enters
+/// this two-step flow from Profile or when a protected money action needs it.
+struct IdentityVerificationFlowView: View {
+    @StateObject private var viewModel = AuthViewModel()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    let onVerified: () -> Void
+    let onCancel: () -> Void
+
+    init(
+        onVerified: @escaping () -> Void = {},
+        onCancel: @escaping () -> Void = {}
+    ) {
+        self.onVerified = onVerified
+        self.onCancel = onCancel
+    }
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                if viewModel.currentStep == 4 {
+                    VerifyOTPView(
+                        viewModel: viewModel,
+                        onVerified: onVerified,
+                        onCancel: onCancel
+                    )
+                    .transition(.authSlide(viewModel.navDirection, reduceMotion: reduceMotion))
+                } else {
+                    AuthMyIDDetailsView(
+                        viewModel: viewModel,
+                        onCancel: onCancel
+                    )
+                    .transition(.authSlide(viewModel.navDirection, reduceMotion: reduceMotion))
+                }
+            }
+            .animation(
+                reduceMotion ? AppMotion.quick : AppMotion.emphasized,
+                value: viewModel.currentStep
+            )
+            .toolbar(.hidden, for: .navigationBar)
+            .onAppear {
+                guard viewModel.currentStep != 3, viewModel.currentStep != 4 else { return }
+                viewModel.go(to: 3)
             }
         }
     }
@@ -110,10 +168,9 @@ struct AuthWelcomeView: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Qarz Qurs. \("auth_welcome_value".localized)")
 
-                    // Honesty up front: name the hard requirements (an Uzbek
-                    // passport + a MyID face scan) before the user invests in
-                    // the phone step, and surface the privacy policy DURING
-                    // onboarding rather than only post-auth in Profile.
+                    // Set the expectation up front: MyID is optional for
+                    // sign-in and requested once when money features need it.
+                    // The privacy policy remains reachable before sign-in.
                     //
                     // This block is a SIBLING of the primary-filled card above,
                     // so it sits on AppColors.background, not on the accent

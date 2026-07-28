@@ -8,13 +8,45 @@ struct Contact: Codable, Identifiable {
     let id: Int
     let firstName: String?
     let lastName: String?
+    let displayName: String?
     let phone: String
+    /// Missing is deliberately false: an older or malformed response must not
+    /// make a financial counterparty look eligible.
+    let isVerified: Bool
     
     enum CodingKeys: String, CodingKey {
         case id
         case firstName = "first_name"
         case lastName = "last_name"
+        case displayName = "display_name"
         case phone
+        case isVerified = "is_verified"
+    }
+
+    init(
+        id: Int,
+        firstName: String?,
+        lastName: String?,
+        displayName: String? = nil,
+        phone: String,
+        isVerified: Bool = false
+    ) {
+        self.id = id
+        self.firstName = firstName
+        self.lastName = lastName
+        self.displayName = displayName
+        self.phone = phone
+        self.isVerified = isVerified
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(Int.self, forKey: .id)
+        firstName = try container.decodeIfPresent(String.self, forKey: .firstName)
+        lastName = try container.decodeIfPresent(String.self, forKey: .lastName)
+        displayName = try container.decodeIfPresent(String.self, forKey: .displayName)
+        phone = try container.decode(String.self, forKey: .phone)
+        isVerified = try container.decodeIfPresent(Bool.self, forKey: .isVerified) ?? false
     }
 
     var formattedPhone: String {

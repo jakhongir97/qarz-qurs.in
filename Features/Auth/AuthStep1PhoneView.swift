@@ -41,13 +41,6 @@ struct Step1PhoneView: View {
         !isLaunchAnimationActive && !RuntimeEnvironment.isRunningTests
     }
 
-    /// Stepping back from the identity screen must not cost another SMS: the
-    /// confirmation token is still live while the number is unchanged, and
-    /// editing a digit clears it (see AuthViewModel.setPhoneDigits).
-    private var hasLiveConfirmation: Bool {
-        viewModel.phoneConfirmed && viewModel.phoneConfirmationToken?.isEmpty == false
-    }
-
     /// A code is already out for this exact number — `setPhoneDigits` drops the sent
     /// state the moment a digit changes — so the step forward is free, while "Send
     /// code" would spend another SMS from the hourly allowance on a code the user
@@ -133,15 +126,7 @@ struct Step1PhoneView: View {
                 AuthErrorText(viewModel.errorMessage)
             }
         } bottom: { metrics in
-            if hasLiveConfirmation {
-                AuthPrimaryButton(
-                    title: "continue".localized,
-                    isLoading: viewModel.isLoading,
-                    isEnabled: true,
-                    metrics: metrics,
-                    action: continueWithConfirmedPhone
-                )
-            } else if hasLiveCode {
+            if hasLiveCode {
                 AuthPrimaryButton(
                     title: "auth_enter_code_cta".localized,
                     isLoading: viewModel.isLoading,
@@ -187,10 +172,6 @@ struct Step1PhoneView: View {
 
     private func requestOTP() {
         Task { await viewModel.requestOTP() }
-    }
-
-    private func continueWithConfirmedPhone() {
-        viewModel.go(to: 3)
     }
 
     private func continueToCodeStep() {
@@ -352,6 +333,7 @@ private struct PhoneNumberTextField: UIViewRepresentable {
 
 struct Step2PhoneCodeView: View {
     @ObservedObject var viewModel: AuthViewModel
+    @EnvironmentObject private var appState: AppState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focusedField: PhoneCodeField?
     @State private var autoSubmittedCode: String?
@@ -605,7 +587,7 @@ struct Step2PhoneCodeView: View {
 
         autoSubmittedCode = code
         Task {
-            await viewModel.verifyOTP()
+            await viewModel.verifyOTP(appState: appState)
             guard viewModel.currentStep == 2 else { return }
 
             if viewModel.errorMessage != nil {

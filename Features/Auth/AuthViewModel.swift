@@ -12,10 +12,8 @@ class AuthViewModel: ObservableObject {
     @Published var phone: String = ""
     @Published var otpCode: String = ""
     @Published var isPhoneOTPSent: Bool = false
-    @Published var phoneConfirmationToken: String?
     @Published var phoneConfirmationExpiresAt: String?
     @Published var resendAvailableAt: Date?
-    @Published var phoneConfirmed: Bool = false
     @Published var myIDCode: String = ""
     @Published var myIDSessionId: String?
     @Published var myIDVerificationId: String?
@@ -96,9 +94,7 @@ class AuthViewModel: ObservableObject {
             phone = ""
             otpCode = ""
             isPhoneOTPSent = false
-            phoneConfirmationToken = nil
             phoneConfirmationExpiresAt = nil
-            phoneConfirmed = false
             myIDCode = ""
             myIDSessionId = nil
             myIDVerificationId = nil
@@ -150,9 +146,7 @@ class AuthViewModel: ObservableObject {
         errorMessage = nil
         let normalized = Self.normalizedPhoneDigits(from: rawValue)
         if normalized != phone {
-            phoneConfirmationToken = nil
             phoneConfirmationExpiresAt = nil
-            phoneConfirmed = false
             if isPhoneOTPSent {
                 otpCode = ""
             }
@@ -254,15 +248,8 @@ class AuthViewModel: ObservableObject {
         Analytics.track("auth_myid_sdk_failed", properties: diagnosticProperties)
     }
 
-    /// The confirmation token is spent by the first `POST /auth/myid/session` (§2.4),
-    /// so a second attempt can only start from a fresh SMS. Steps that would otherwise
-    /// replay the dead token ask for the phone step instead of failing generically.
-    var needsPhoneReconfirmation: Bool {
-        !phoneConfirmed || MyIDSDKSessionPolicy.normalized(phoneConfirmationToken) == nil
-    }
-
     var canStartMyIDSession: Bool {
-        !needsPhoneReconfirmation && acceptedLegalTerms && isMyIDBirthDateValid && isMyIDPassDataValid
+        acceptedLegalTerms && isMyIDBirthDateValid && isMyIDPassDataValid
     }
 
     var canRequestOTP: Bool {
@@ -463,8 +450,6 @@ class AuthViewModel: ObservableObject {
                 body: OTPRequest(phone: fullPhoneNumber)
             )
             isPhoneOTPSent = true
-            phoneConfirmed = false
-            phoneConfirmationToken = nil
             phoneConfirmationExpiresAt = response.data.expiresAt
             otpCode = ""
             // A fresh code is a fresh allowance; the previous challenge's refusals
@@ -474,7 +459,7 @@ class AuthViewModel: ObservableObject {
             // Users double-tap resend when SMS is slow; a visible cooldown
             // sets the expectation the backend already enforces.
             resendAvailableAt = Date().addingTimeInterval(Self.assumedResendCooldownSeconds)
-            // Steps 1-4 cannot be resumed after a relaunch; remember that an
+            // The phone challenge cannot be resumed after a relaunch; remember that an
             // attempt was under way so the restart can be explained.
             Self.setVerificationInProgress(true)
             Analytics.track("auth_otp_requested")
@@ -495,7 +480,7 @@ class AuthViewModel: ObservableObject {
         }
     }
 
-    func verifyOTP() async {
+    func verifyOTP(appState: AppState) async {
         guard !isLoading else { return }
         let originatingStep = currentStep
 
@@ -514,33 +499,56 @@ class AuthViewModel: ObservableObject {
         errorMessage = nil
 
         do {
-            let response: APIResponse<OTPVerificationPayload> = try await apiClient.request(
+            let response: OTPVerificationPayload = try await apiClient.request(
                 .verifyOTP,
                 method: "POST",
                 body: OTPVerificationRequest(phone: fullPhoneNumber, code: code)
             )
-            guard response.data.phoneConfirmed else {
+            // OTP now creates the bearer session. Keep an unverified or uncertain
+            // account inside the original onboarding so MyID can be offered (and
+            // skipped) before name and contacts setup.
+            guard appState.beginOnboardingSession(
+                token: response.token,
+                user: response.user,
+                resumeStep: 3
+            ) else {
                 isLoading = false
-                otpCode = ""
-                // A 200 that does not confirm still spent an attempt on the
-                // challenge, so it counts the same as an outright refusal.
-                refusedOTPAttempts += 1
-                errorMessage = "auth_phone_confirmation_failed".localized
-                AppHaptics.error()
+                errorMessage = "auth_secure_storage_failed".localized
                 return
             }
-            phone = String(response.data.phone.filter(\.isNumber).suffix(9))
-            phoneConfirmed = response.data.phoneConfirmed
-            phoneConfirmationToken = response.data.phoneConfirmationToken
-            phoneConfirmationExpiresAt = response.data.expiresAt
+            let refreshedUser = await appState.refreshCurrentUser() ?? response.user
+            guard appState.sessionState.isLoggedIn else {
+                isLoading = false
+                errorMessage = "auth_token_missing_verify_again".localized
+                return
+            }
+
+            if refreshedUser.identityAccessState == .verified {
+                guard appState.login(token: response.token, user: refreshedUser) else {
+                    isLoading = false
+                    errorMessage = "auth_secure_storage_failed".localized
+                    return
+                }
+            } else {
+                appState.updateSessionUser(refreshedUser)
+                appState.markOnboardingStep(3)
+            }
+            if let verifiedPhone = response.user.phone {
+                phone = String(verifiedPhone.filter(\.isNumber).suffix(9))
+            }
             isLoading = false
+            isPhoneOTPSent = false
+            phoneConfirmationExpiresAt = nil
             refusedOTPAttempts = 0
+            Self.setVerificationInProgress(false)
             // The step auto-submits on the sixth digit and only buzzed on
             // failure; confirm the accepted code with a matching success tap.
             AppHaptics.success()
             Analytics.track("auth_otp_verified")
 
-            if originatingStep == 2, currentStep == originatingStep {
+            if refreshedUser.identityAccessState != .verified,
+               originatingStep == 2,
+               currentStep == originatingStep {
                 go(to: 3)
             }
         } catch {
@@ -558,8 +566,6 @@ class AuthViewModel: ObservableObject {
                 // successful send, so resend — the one action that still works — would
                 // otherwise sit behind a stale or missing timer.
                 isPhoneOTPSent = false
-                phoneConfirmed = false
-                phoneConfirmationToken = nil
                 phoneConfirmationExpiresAt = nil
                 resendAvailableAt = Date().addingTimeInterval(
                     AuthRetryAdvice.seconds(from: error) ?? Self.assumedResendCooldownSeconds
@@ -615,19 +621,6 @@ class AuthViewModel: ObservableObject {
             return
         }
 
-        guard phoneConfirmed,
-              let fullPhoneNumber,
-              // Deliberately NOT shadowing `phoneConfirmationToken`: the token is
-              // single-use, so the code below has to null the stored property the
-              // moment the session consumes it, and a same-name binding would
-              // silently retarget those writes at this local copy.
-              let confirmedPhoneToken = phoneConfirmationToken?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !confirmedPhoneToken.isEmpty else {
-            errorMessage = "auth_confirm_phone_before_myid".localized
-            go(to: 1)
-            return
-        }
-
         guard let confirmedBirthDate = Self.confirmedMyIDBirthDate(from: myIDBirthDate) else {
             errorMessage = "auth_birth_date_format_error".localized
             return
@@ -654,8 +647,6 @@ class AuthViewModel: ObservableObject {
         do {
             let request = MyIDSessionRequest(
                 acceptedLegalDocuments: acceptedDocuments,
-                phoneNumber: fullPhoneNumber,
-                phoneConfirmationToken: confirmedPhoneToken,
                 birthDate: confirmedBirthDate,
                 deviceId: currentDeviceId(),
                 appVersion: currentAppVersion(),
@@ -668,15 +659,6 @@ class AuthViewModel: ObservableObject {
                 method: "POST",
                 body: request
             )
-            // §2.4: this call consumed the phone confirmation token. Holding on to it
-            // means every later retry — an SDK failure, a rejected session payload, a
-            // second run at this step — re-sends a token the backend has already
-            // buried, which comes back as a generic `auth.phone_confirmation_required`
-            // with no way forward. Forget it here, while the reason is still local, so
-            // `needsPhoneReconfirmation` routes retries back to a fresh SMS.
-            phoneConfirmationToken = nil
-            phoneConfirmationExpiresAt = nil
-            phoneConfirmed = false
             myIDCorrelationId = response.data.correlationId
             myIDVerificationId = response.data.verificationId
             myIDSessionId = response.data.sdk.sessionId
@@ -701,32 +683,27 @@ class AuthViewModel: ObservableObject {
             }
         } catch {
             isLoading = false
-            if AuthServerErrorCode(error: error) == .phoneConfirmationRequired {
-                // The token is already spent — a retry after a session that landed
-                // server-side but never reached us, or a challenge that expired. Drop it
-                // rather than posting it a third time for the same refusal, and name the
-                // step that can hand out a new one.
-                phoneConfirmationToken = nil
-                phoneConfirmationExpiresAt = nil
-                phoneConfirmed = false
-                errorMessage = "auth_confirm_phone_before_myid".localized
-            } else {
-                errorMessage = ErrorMessageResolver.visibleMessage(for: error)
-            }
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
             Analytics.track("auth_myid_session_failed")
         }
     }
 
-    func completeMyID(appState: AppState) async {
-        guard !isLoading else { return }
+    func completeMyID(appState: AppState) async -> Bool {
+        guard !isLoading else { return false }
         let originatingStep = currentStep
+        let isOnboarding: Bool
+        if case .onboarding = appState.sessionState {
+            isOnboarding = true
+        } else {
+            isOnboarding = false
+        }
 
         let code = myIDCode.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !code.isEmpty else { return }
+        guard !code.isEmpty else { return false }
         guard let verificationId = myIDVerificationId?.trimmingCharacters(in: .whitespacesAndNewlines),
               !verificationId.isEmpty else {
             errorMessage = "auth_myid_session_missing".localized
-            return
+            return false
         }
 
         isLoading = true
@@ -739,56 +716,86 @@ class AuthViewModel: ObservableObject {
                 body: MyIDCompleteRequest(code: code)
             )
 
-            guard tokenStore.saveToken(response.token) else {
-                isLoading = false
-                errorMessage = "auth_secure_storage_failed".localized
-                return
-            }
-            let user = await refreshedAuthenticatedUser(fallback: response.user)
-            // MyID always fills the legal first/last name, so gating the profile step on
-            // those skipped it for every verified user — i.e. always. §4.5: that step is
-            // about `display_name`, so `display_name` is what decides whether it still
-            // has a job to do.
-            let hasName = user.displayName?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
-            let resumeStep = hasName ? 6 : 5
-            await MainActor.run {
-                let didBeginSession = appState.beginOnboardingSession(
+            if isOnboarding {
+                guard appState.beginOnboardingSession(
                     token: response.token,
-                    user: user,
-                    resumeStep: resumeStep
-                )
-                if !didBeginSession {
+                    user: response.user,
+                    resumeStep: 5
+                ) else {
+                    isLoading = false
                     errorMessage = "auth_secure_storage_failed".localized
+                    return false
                 }
+
+                appState.recordSuccessfulMyIDCompletion()
+                let refreshedUser = await appState.refreshCurrentUser() ?? response.user
+                guard appState.sessionState.isLoggedIn else {
+                    isLoading = false
+                    errorMessage = "auth_token_missing_verify_again".localized
+                    return false
+                }
+                let hasDisplayName = refreshedUser.displayName?
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                    .isEmpty == false
+                let resumeStep = hasDisplayName ? 6 : 5
+                appState.updateSessionUser(refreshedUser)
+                appState.markOnboardingStep(resumeStep)
+                if hasDisplayName {
+                    fullName = refreshedUser.resolvedDisplayName
+                }
+
+                isLoading = false
+                clearSensitiveMyIDState()
+                Self.setVerificationInProgress(false)
+                Analytics.track(
+                    "auth_myid_completed",
+                    properties: ["has_name": hasDisplayName ? "true" : "false"]
+                )
+                if originatingStep == 4, currentStep == originatingStep {
+                    go(to: resumeStep)
+                }
+                return true
             }
 
-            guard errorMessage == nil else {
+            // Deferred MyID rotates the token but answers with a compact user.
+            // Keep the full same-user `/me` snapshot (name, legal and balances)
+            // until the refresh below replaces it.
+            let sessionUser = appState.currentUser.flatMap { currentUser in
+                currentUser.id == response.user.id ? currentUser : nil
+            } ?? response.user
+            guard appState.login(token: response.token, user: sessionUser) else {
                 isLoading = false
-                return
+                errorMessage = "auth_secure_storage_failed".localized
+                return false
             }
+            appState.recordSuccessfulMyIDCompletion()
+            _ = await appState.refreshCurrentUser()
 
             isLoading = false
             clearSensitiveMyIDState()
-            // From here the session resumes on relaunch, so the restart notice
-            // no longer applies.
             Self.setVerificationInProgress(false)
-            Analytics.track("auth_myid_completed", properties: ["has_name": hasName ? "true" : "false"])
-
-            if hasName {
-                fullName = user.resolvedDisplayName
-                if originatingStep == 4, currentStep == originatingStep {
-                    go(to: 6)
-                }
-                return
-            }
-
-            if originatingStep == 4, currentStep == originatingStep {
-                go(to: 5)
-            }
+            Analytics.track("auth_myid_completed")
+            return true
         } catch {
             isLoading = false
             applyMyIDCompletionFailure(error)
+            return false
         }
+    }
+
+    /// MyID is an optional onboarding step. The bearer session created by OTP stays
+    /// active; only the in-flight identity material is discarded before name setup.
+    func skipMyIDForNow(appState: AppState) {
+        guard case .onboarding = appState.sessionState else { return }
+        errorMessage = nil
+        myIDTerminalFailure = nil
+        clearSensitiveMyIDState()
+        requiredLegalDocuments = []
+        acceptedLegalTerms = false
+        Self.setVerificationInProgress(false)
+        appState.markOnboardingStep(5)
+        Analytics.track("auth_myid_skipped")
+        go(to: 5)
     }
 
     /// §2.5 splits completion failures into three shapes the user experiences very
@@ -810,21 +817,18 @@ class AuthViewModel: ObservableObject {
         } else if isSpentVerification {
             // Two spellings of one dead end, and the same move out of both: the SDK code
             // was already exchanged, or the verification row itself is no longer PENDING.
-            // Only a brand-new session can mint a usable code, and starting a session
-            // needs a phone confirmation token that this run has already spent — so the
-            // honest restart point is the SMS step.
+            // Only a brand-new bearer-authenticated MyID session can mint a usable code.
             //
             // Dropping the session is the load-bearing half. Step 4's error CTA
             // relaunches the SAME `myIDSDKSession` while one is still held
             // (`AuthVerifyOTPView.handlePrimaryAction`), and every relaunch posts a fresh
             // SDK code to the same spent `verificationId` — which earns the identical
-            // 409 forever. With the session cleared, the retry path leads to a fresh
-            // `POST /auth/myid/session` instead, which is the only thing that recovers.
+            // 409 forever. With the session cleared, retry creates a new session.
             clearCurrentMyIDSession()
             errorMessage = failureCode == .codeAlreadyUsed
                 ? "auth_myid_code_already_used".localized
                 : "auth_myid_verification_expired".localized
-            go(to: needsPhoneReconfirmation ? 1 : 3)
+            go(to: 3)
         } else {
             errorMessage = ErrorMessageResolver.visibleMessage(for: error)
         }
@@ -866,45 +870,6 @@ class AuthViewModel: ObservableObject {
             return nil
         }
         return code
-    }
-
-    /// The retry path out of a spent confirmation token: the details the user already
-    /// typed survive, only the phone leg is redone.
-    func restartPhoneConfirmation() {
-        errorMessage = "auth_confirm_phone_before_myid".localized
-        myIDTerminalFailure = nil
-        clearCurrentMyIDSession()
-        go(to: 1)
-    }
-
-    /// The only move left after a terminal §2.5 answer: this number (or this passport)
-    /// is spoken for, so the run starts over on a different one.
-    func restartWithDifferentPhone() {
-        // Carry the reason across the reset. Without it step 1 comes back completely
-        // blank — `showsVerificationRestartNotice` is false on this path — and the
-        // obvious next move is to retype the number that was just refused. The
-        // assignment has to come last because `setPhoneDigits` nils `errorMessage`.
-        let terminalReasonKey = myIDTerminalFailure?.messageKey
-        myIDTerminalFailure = nil
-        errorMessage = nil
-        clearCurrentMyIDSession()
-        setPhoneDigits(from: "")
-        otpCode = ""
-        isPhoneOTPSent = false
-        resendAvailableAt = nil
-        go(to: 1)
-        errorMessage = terminalReasonKey?.localized
-    }
-
-    private func refreshedAuthenticatedUser(fallback user: User) async -> User {
-        do {
-            return try await apiClient.request(.me)
-        } catch {
-#if DEBUG
-            print("Failed to refresh user after MyID completion: \(error)")
-#endif
-            return user
-        }
     }
 
     private var isMyIDBirthDateValid: Bool {
@@ -977,7 +942,6 @@ class AuthViewModel: ObservableObject {
         clearCurrentMyIDSession()
         myIDBirthDate = ""
         myIDPassData = ""
-        phoneConfirmationToken = nil
         phoneConfirmationExpiresAt = nil
     }
 
@@ -1011,11 +975,10 @@ class AuthViewModel: ObservableObject {
         errorMessage = nil
 
         do {
-            // §4.5: this step runs after MyID, so the legal name is locked. Splitting the
-            // typed name back into first/last only works because the backend quietly
-            // reroutes that pair to `display_name` for verified users — and sending it
-            // *alongside* `display_name` is read as an attempt on the legal name and
-            // 409s. Send the one field this screen actually means.
+            // This optional-onboarding step always edits the public display name.
+            // Sending first/last would either alter an unverified user's future legal
+            // identity or 409 once MyID has locked it, so send the one field this screen
+            // actually means.
             let body = ["display_name": normalizedFullName]
             let response: APIResponse<User> = try await apiClient.request(.updateName, method: "PUT", body: body)
 

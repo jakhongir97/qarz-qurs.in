@@ -115,6 +115,48 @@ struct HomeView: View {
         }
     }
 
+    @ViewBuilder
+    private var frequentContactsSection: some View {
+        switch appState.identityAccessState {
+        case .unknown:
+            VStack(alignment: .leading, spacing: AppSpacing.medium) {
+                AppSectionHeader(title: "section_direct_messages".localized)
+                HStack(spacing: AppSpacing.small) {
+                    ProgressView()
+                    Text("loading".localized)
+                        .font(.subheadline)
+                        .foregroundStyle(AppColors.textSecondary)
+                }
+                .frame(maxWidth: .infinity, minHeight: 96)
+                .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+            }
+
+        case .required:
+            VStack(alignment: .leading, spacing: AppSpacing.medium) {
+                AppSectionHeader(title: "section_direct_messages".localized)
+                AppEmptyState(
+                    systemImage: "person.badge.shield.checkmark",
+                    title: "auth_verify_with_myid".localized,
+                    subtitle: "error_code_identity_verification_required".localized,
+                    actionTitle: "verify".localized,
+                    action: appState.requestIdentityVerification
+                )
+                .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+            }
+
+        case .verified:
+            HomeFrequentContactsSection(
+                contacts: frequentContactItems,
+                isLoading: pairsViewModel.isLoading,
+                errorMessage: pairsViewModel.errorMessage,
+                errorPayload: pairsViewModel.errorPayload,
+                onRetry: retryPairsLoad,
+                onStartChat: { showContacts = true },
+                onNewDebt: startNewDebt
+            )
+        }
+    }
+
     private var recentActivityEntries: [HomeRecentActivityEntry] {
         Array(viewModel.obligations.prefix(6)).map { obligation in
             HomeRecentActivityEntry(
@@ -205,15 +247,7 @@ struct HomeView: View {
                         paySummaryText: viewModel.stats.paySummaryText
                     )
 
-                    HomeFrequentContactsSection(
-                        contacts: frequentContactItems,
-                        isLoading: pairsViewModel.isLoading,
-                        errorMessage: pairsViewModel.errorMessage,
-                        errorPayload: pairsViewModel.errorPayload,
-                        onRetry: retryPairsLoad,
-                        onStartChat: { showContacts = true },
-                        onNewDebt: startNewDebt
-                    )
+                    frequentContactsSection
 
                     HomeRecentActivitiesSection(
                         items: recentActivityEntries,
@@ -303,6 +337,10 @@ struct HomeView: View {
         .onChange(of: appState.currentUser) { currentUser in
             viewModel.updateStats(currentUser: currentUser)
         }
+        .onChange(of: appState.identityAccessState) { state in
+            guard state == .verified else { return }
+            retryPairsLoad()
+        }
         .onChange(of: showContacts) { isActive in
             // A chat started from the empty state must appear on the way back.
             guard !isActive else { return }
@@ -351,19 +389,23 @@ struct HomeView: View {
     /// Records a debt straight against a known contact (the Home contact-strip
     /// long-press), skipping the counterparty picker since the person is resolved.
     private func startNewDebt(with contact: HomeContactSummary) {
-        newDebtTarget = HomeNewDebtTarget(
-            pairId: contact.pairId,
-            displayName: contact.displayName
-        )
+        appState.performAfterIdentityVerification {
+            newDebtTarget = HomeNewDebtTarget(
+                pairId: contact.pairId,
+                displayName: contact.displayName
+            )
+        }
     }
 
     private func presentNewDebtPicker() {
-        // A cold Home may not have the partner list yet; the picker must not open
-        // on an empty roster the user actually has.
-        if pairsViewModel.pairs.isEmpty, !pairsViewModel.isLoading {
-            retryPairsLoad()
+        appState.performAfterIdentityVerification {
+            // A cold Home may not have the partner list yet; the picker must not open
+            // on an empty roster the user actually has.
+            if pairsViewModel.pairs.isEmpty, !pairsViewModel.isLoading {
+                retryPairsLoad()
+            }
+            showNewDebtPicker = true
         }
-        showNewDebtPicker = true
     }
 
     private func handleNewDebtPickerDismiss() {
@@ -445,6 +487,7 @@ struct HomeView: View {
     }
 
     private func retryPairsLoad() {
+        guard appState.identityAccessState == .verified else { return }
         Task {
             await pairsViewModel.fetchPairs(forceRefresh: true)
         }
@@ -459,6 +502,10 @@ struct HomeView: View {
     @MainActor
     private func loadHomeContent(forceRefresh: Bool) async {
         async let obligationsTask: Void = viewModel.fetchRecentObligations(limit: 8, forceRefresh: forceRefresh)
+        guard appState.identityAccessState == .verified else {
+            await obligationsTask
+            return
+        }
         async let pairsTask: Void = pairsViewModel.fetchPairs(forceRefresh: forceRefresh)
         _ = await (obligationsTask, pairsTask)
     }
@@ -479,7 +526,9 @@ struct HomeView: View {
     }
 
     private func presentQuickPay(_ request: HomeQuickPayRequest) {
-        quickPayRequest = request
+        appState.performAfterIdentityVerification {
+            quickPayRequest = request
+        }
     }
 
     private func pairDisplayName(_ pair: Pair) -> String {

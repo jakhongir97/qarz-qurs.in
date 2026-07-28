@@ -69,7 +69,11 @@ struct ProfileView: View {
         // surface is kept by hiding the system grouped background over ChatBackground.
         List {
             Section {
-                ProfileAccountSection(presentation: accountPresentation)
+                ProfileAccountSection(
+                    presentation: accountPresentation,
+                    identityState: appState.identityProfileState,
+                    requestIdentityVerification: appState.requestIdentityVerification
+                )
                     // `.insetGrouped` already lays its own horizontal margin on
                     // every section, so adding `screenGutter` here inset the hero
                     // twice — it sat ~40pt from the edge while Contacts and
@@ -171,6 +175,7 @@ struct ProfileView: View {
         }
         .task {
             applyStoredPreferences()
+            appState.fetchMe(force: false)
         }
         // The one place the notification row can go stale is iOS Settings, and the
         // trip back from there is a scene reactivation, not a fresh `.task`. Without
@@ -178,6 +183,7 @@ struct ProfileView: View {
         .onChange(of: scenePhase) { phase in
             guard phase == .active else { return }
             pushNotificationManager.refreshAuthorizationStatus()
+            appState.fetchMe(force: false)
         }
     }
 

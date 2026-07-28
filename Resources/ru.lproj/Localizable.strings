@@ -392,6 +392,10 @@
 "delete_account_confirm_title" = "Удалить аккаунт?";
 "delete_account_confirm_message" = "Ваш профиль, чаты и история долгов будут удалены навсегда. Записи, которыми вы делились, могут остаться видимыми друзьям. Отменить это нельзя.";
 "profile_title" = "Профиль";
+"profile_identity_title" = "Подтверждение личности";
+"profile_identity_verified" = "Подтверждено через MyID";
+"profile_identity_checking" = "Проверяем подтверждение личности…";
+"profile_identity_review" = "Данные подтверждения требуют проверки";
 "appearance_title" = "Оформление";
 "appearance_system" = "Системное";
 "appearance_light" = "Светлое";
@@ -570,6 +574,8 @@
 // MARK: - Runtime Keys
 "button_select_members" = "Выбрать участников";
 "contact_default_name" = "Контакт";
+"contact_identity_unverified" = "Личность не подтверждена";
+"contact_identity_unverified_hint" = "Сначала этому контакту нужно подтвердить личность через MyID.";
 "custom_share_sum_mismatch" = "Сумма долей должна совпадать с общей суммой.";
 "debt_inactive" = "Этот долг неактивен.";
 "member" = "Участник";
@@ -880,7 +886,7 @@
 "split_remainder_note" = "Остаток %@ добавляется к доле одного участника.";
 "expense_paid_by" = "Кто оплатил";
 "pay_amount_capped_remaining" = "Уменьшено до суммы остатка долга.";
-"auth_welcome_requirements" = "Для создания аккаунта нужен узбекский паспорт и быстрое сканирование лица через MyID для подтверждения личности.";
+"auth_welcome_requirements" = "При входе MyID необязателен. Пройдите проверку один раз перед записью или погашением долгов и расходов либо позже в профиле.";
 "auth_birth_date_input_hint" = "Введите день, затем месяц, затем год: две цифры, две цифры, четыре цифры.";
 "pair_menu_more" = "Ещё";
 "pair_menu_mute" = "Отключить уведомления";
@@ -935,22 +941,27 @@
 "error_retry_in_seconds" = "Повторить через %d с";
 
 /* MARK: Server error codes (ErrorMessageResolver) — auth & identity */
+"error_code_request_failed" = "Не удалось выполнить запрос. Попробуйте ещё раз.";
 "error_code_otp_invalid" = "Код неверный. Проверьте его и попробуйте снова.";
+"error_code_otp_delivery_failed" = "Не удалось отправить код подтверждения. Попробуйте ещё раз.";
 "error_code_phone_invalid" = "Введите корректный номер телефона.";
 "error_code_phone_confirmation_required" = "Прежде чем продолжить, подтвердите номер телефона.";
 "error_code_user_inactive" = "Аккаунт неактивен. Обратитесь в поддержку, чтобы восстановить доступ.";
+"error_code_identity_verification_required" = "Подтвердите личность через MyID, чтобы продолжить.";
 "error_code_identity_pinfl_conflict" = "Этот аккаунт уже привязан к другой подтверждённой личности. Обратитесь в поддержку.";
 "error_code_identity_pinfl_already_linked" = "Эти паспортные данные уже привязаны к другому аккаунту.";
 "error_code_identity_pinfl_required" = "MyID не вернул паспортные данные. Начните проверку заново.";
 "error_code_identity_name_locked" = "Подтверждённое официальное имя нельзя изменить здесь.";
 "error_code_legal_acceptance_required" = "Чтобы продолжить, примите обязательные условия.";
 "error_code_legal_terms_outdated" = "Условия обновились. Загрузите их заново и примите новую версию.";
+"error_code_legal_unavailable" = "Необходимые юридические документы временно недоступны. Попробуйте позже.";
 
 /* Server error codes — access and role (403) */
 "error_code_no_access" = "У вас больше нет доступа к этому чату.";
 "error_code_not_participant" = "Вы не участник этой записи.";
 "error_code_only_creator_allowed" = "Это может сделать только тот, кто создал запись.";
 "error_code_group_owner_only" = "Это может сделать только владелец группы.";
+"error_code_group_owner_required" = "У группы должен быть владелец.";
 "error_code_lender_only" = "Это может сделать только тот, кто даёт в долг.";
 "error_code_borrower_only" = "Это может сделать только тот, кто берёт в долг.";
 "error_code_payer_only" = "Это может сделать только плательщик.";
@@ -970,6 +981,7 @@
 "error_code_contact_already_registered" = "У этого человека уже есть аккаунт. Добавьте его из контактов.";
 "error_code_invite_invalid" = "Эта ссылка-приглашение больше не действует.";
 "error_code_delete_pending_approvals" = "Прежде чем удалить аккаунт, ответьте на ожидающие подтверждения.";
+"error_code_delete_owned_groups" = "Перед удалением аккаунта передайте права владельца или закройте принадлежащие вам группы.";
 
 /* Server error codes — record lifecycle (404 / 409) */
 "error_code_resource_gone" = "Этой записи больше нет. Обновите, чтобы увидеть актуальные данные.";
@@ -978,6 +990,7 @@
 "error_code_already_finalized" = "Это уже подтверждено. Обновите, чтобы увидеть текущее состояние.";
 "error_code_not_finalized" = "Сначала это нужно подтвердить.";
 "error_code_decision_closed" = "Этот ответ больше нельзя изменить.";
+"error_code_decision_invalid" = "Это решение недействительно. Обновите данные и попробуйте ещё раз.";
 "error_code_obligations_locked_by_payments" = "По этой записи уже есть платежи, поэтому изменить её нельзя.";
 "error_code_expense_not_settled" = "Закрыть можно только полностью рассчитанные расходы.";
 
@@ -987,6 +1000,8 @@
 "error_code_participants_duplicate" = "Один и тот же человек указан дважды.";
 "error_code_creditor_in_participants" = "Тот, кто даёт в долг, не может быть и должником.";
 "error_code_custom_shares_incomplete" = "Укажите долю для каждого участника.";
+"error_code_split_type_invalid" = "Выберите допустимый способ разделения суммы.";
+"error_code_scope_invalid" = "Эту запись нельзя использовать в данной группе или паре.";
 "error_code_amount_exceeds_max" = "Эта сумма слишком велика.";
 "error_code_amount_sub_unit_not_allowed" = "Эта валюта не использует дробные части. Введите целую сумму.";
 

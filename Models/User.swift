@@ -23,17 +23,8 @@ struct OTPVerificationRequest: Codable, Hashable {
 }
 
 struct OTPVerificationPayload: Codable, Hashable {
-    let phone: String
-    let phoneConfirmed: Bool
-    let phoneConfirmationToken: String
-    let expiresAt: String?
-
-    enum CodingKeys: String, CodingKey {
-        case phone
-        case phoneConfirmed = "phone_confirmed"
-        case phoneConfirmationToken = "phone_confirmation_token"
-        case expiresAt = "expires_at"
-    }
+    let token: String
+    let user: User
 }
 
 struct AcceptedLegalDocumentRequest: Codable, Hashable {
@@ -123,8 +114,6 @@ struct LegalAcceptanceSnapshot: Codable, Hashable {
 
 struct MyIDSessionRequest: Codable, Hashable {
     let acceptedLegalDocuments: [AcceptedLegalDocumentRequest]
-    let phoneNumber: String?
-    let phoneConfirmationToken: String?
     let birthDate: String?
     let deviceId: String?
     let appVersion: String?
@@ -136,8 +125,6 @@ struct MyIDSessionRequest: Codable, Hashable {
     enum CodingKeys: String, CodingKey {
         case locale, threshold
         case acceptedLegalDocuments = "accepted_legal_documents"
-        case phoneNumber = "phone_number"
-        case phoneConfirmationToken = "phone_confirmation_token"
         case birthDate = "birth_date"
         case deviceId = "device_id"
         case appVersion = "app_version"
@@ -147,8 +134,6 @@ struct MyIDSessionRequest: Codable, Hashable {
 
     init(
         acceptedLegalDocuments: [AcceptedLegalDocumentRequest],
-        phoneNumber: String? = nil,
-        phoneConfirmationToken: String? = nil,
         birthDate: String? = nil,
         deviceId: String? = nil,
         appVersion: String? = nil,
@@ -158,8 +143,6 @@ struct MyIDSessionRequest: Codable, Hashable {
         threshold: Double? = nil
     ) {
         self.acceptedLegalDocuments = acceptedLegalDocuments
-        self.phoneNumber = phoneNumber
-        self.phoneConfirmationToken = phoneConfirmationToken
         self.birthDate = birthDate
         self.deviceId = deviceId
         self.appVersion = appVersion
@@ -381,6 +364,16 @@ struct MyIDVerificationSnapshot: Codable, Hashable {
 
 // MARK: - User
 
+/// Permission to call routes protected by the backend's `identity.verified`
+/// middleware. This is deliberately separate from the richer MyID proof shown
+/// in Profile: the middleware checks status, while `/me` supplies the provider,
+/// PINFL and completion timestamp used for the human-facing badge.
+enum IdentityAccessState: Equatable {
+    case unknown
+    case required
+    case verified
+}
+
 struct User: Codable, Identifiable, Hashable {
     let id: Int
     let phone: String?
@@ -553,6 +546,53 @@ struct User: Codable, Identifiable, Hashable {
     var resolvedDisplayName: String {
         let chosen = displayName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return chosen.isEmpty ? fullName.trimmingCharacters(in: .whitespacesAndNewlines) : chosen
+    }
+
+    /// The backend route gate is status-based. Prefer its explicit
+    /// `requires_identification` answer when it denies access, otherwise use the
+    /// status value the middleware itself checks. A compact auth response with no
+    /// identity fields is unknown, not silently unverified.
+    var identityAccessState: IdentityAccessState {
+        guard let identification else { return .unknown }
+        if identification.requiresIdentification == true {
+            return .required
+        }
+        if identification.status == 2 {
+            return .verified
+        }
+        if identification.status != nil {
+            return .required
+        }
+        return .unknown
+    }
+
+    /// Strong proof for human-facing identity UI. A status value alone grants the
+    /// same access as the backend, but must not make Profile claim the user
+    /// completed MyID when provider evidence is absent.
+    var hasStrongMyIDProof: Bool {
+        guard let identification,
+              identification.status == 2,
+              identification.requiresIdentification != true,
+              identification.provider?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .lowercased() == "myid",
+              let pinfl = identification.pinfl?
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+              !pinfl.isEmpty,
+              let identifiedAt = identification.identifiedAt?
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+              !identifiedAt.isEmpty else {
+            return false
+        }
+        return true
+    }
+
+    var isMyIDVerified: Bool {
+        hasStrongMyIDProof
+    }
+
+    var requiresIdentityVerification: Bool {
+        identityAccessState == .required
     }
 
     /// A copy carrying a freshly saved `display_name`. `PUT /me/name` answers with a
@@ -798,9 +838,11 @@ struct UserIdentificationSnapshot: Codable, Hashable {
 struct UserLegalSnapshot: Codable, Hashable {
     let acceptanceRequired: Bool?
     let requiredDocuments: [LegalDocument]?
+    let currentRequiredDocuments: [LegalDocument]?
 
     enum CodingKeys: String, CodingKey {
         case acceptanceRequired = "acceptance_required"
         case requiredDocuments = "required_documents"
+        case currentRequiredDocuments = "current_required_documents"
     }
 }

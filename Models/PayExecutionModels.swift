@@ -6,6 +6,7 @@ struct PayAllocation: Codable, Identifiable, Hashable {
     let sourceId: Int
     let sourceTitle: String?
     let creditorId: Int
+    let currencyCode: String?
     let remainingBefore: Int
     let allocateAmount: Int
     let remainingAfter: Int
@@ -18,6 +19,7 @@ struct PayAllocation: Codable, Identifiable, Hashable {
         case sourceId = "source_id"
         case sourceTitle = "source_title"
         case creditorId = "creditor_id"
+        case currencyCode = "currency_code"
         case remainingBefore = "remaining_before"
         case allocateAmount = "allocate_amount"
         case remainingAfter = "remaining_after"
@@ -30,6 +32,9 @@ struct PayAllocation: Codable, Identifiable, Hashable {
         sourceId = try container.decode(Int.self, forKey: .sourceId)
         sourceTitle = try container.decodeIfPresent(String.self, forKey: .sourceTitle)
         creditorId = try container.decode(Int.self, forKey: .creditorId)
+        currencyCode = MoneyCodec.normalizedCurrencyCode(
+            try container.decodeIfPresent(String.self, forKey: .currencyCode)
+        )
         remainingBefore = try container.decodeMinorUnits(forKey: .remainingBefore)
         allocateAmount = try container.decodeMinorUnits(forKey: .allocateAmount)
         remainingAfter = try container.decodeMinorUnits(forKey: .remainingAfter)
@@ -40,10 +45,12 @@ struct PayPreviewResult: Codable, Hashable {
     let allocations: [PayAllocation]
     let totalAllocated: Int
     let amountLeft: Int
+    let requestedAmount: Int?
     let requestedPayAmount: Int?
     let totalAllocatedPayAmount: Int?
     let amountLeftPayAmount: Int?
     let sourceCurrencyCode: String?
+    let sourceCurrencyCodeFilter: String?
     let payCurrencyCode: String?
     let fxRate: String?
 
@@ -54,10 +61,12 @@ struct PayPreviewResult: Codable, Hashable {
         case allocations
         case totalAllocated = "total_allocated"
         case amountLeft = "amount_left"
+        case requestedAmount = "requested_amount"
         case requestedPayAmount = "requested_pay_amount"
         case totalAllocatedPayAmount = "total_allocated_pay_amount"
         case amountLeftPayAmount = "amount_left_pay_amount"
         case sourceCurrencyCode = "source_currency_code"
+        case sourceCurrencyCodeFilter = "source_currency_code_filter"
         case payCurrencyCode = "pay_currency_code"
         case fxRate = "fx_rate"
     }
@@ -67,10 +76,14 @@ struct PayPreviewResult: Codable, Hashable {
         allocations = try container.decodeIfPresent([PayAllocation].self, forKey: .allocations) ?? []
         totalAllocated = try container.decodeMinorUnits(forKey: .totalAllocated)
         amountLeft = try container.decodeMinorUnits(forKey: .amountLeft)
+        requestedAmount = try container.decodeMinorUnitsIfPresent(forKey: .requestedAmount)
         requestedPayAmount = try container.decodeMinorUnitsIfPresent(forKey: .requestedPayAmount)
         totalAllocatedPayAmount = try container.decodeMinorUnitsIfPresent(forKey: .totalAllocatedPayAmount)
         amountLeftPayAmount = try container.decodeMinorUnitsIfPresent(forKey: .amountLeftPayAmount)
         sourceCurrencyCode = Self.decodeStringOrNumber(container: container, key: .sourceCurrencyCode)
+        sourceCurrencyCodeFilter = MoneyCodec.normalizedCurrencyCode(
+            Self.decodeStringOrNumber(container: container, key: .sourceCurrencyCodeFilter)
+        )
         payCurrencyCode = Self.decodeStringOrNumber(container: container, key: .payCurrencyCode)
         fxRate = Self.decodeStringOrNumber(container: container, key: .fxRate)
     }
@@ -124,7 +137,12 @@ struct PayExecutionResult: Codable, Hashable {
     let success: Bool?
     let status: String?
     let message: String?
+    let paymentMethod: String?
+    let settlementType: String?
     let ledgerStatus: PayLedgerStatus?
+    let moneyMovementStatus: String?
+    let qarzQursInitiatedMoneyMovement: Bool?
+    let idempotentReplay: Bool?
     /// Every `*Amount`/`totalAllocated`/`amountLeft` figure here is in the
     /// **source** currency — the currency the obligations are denominated in —
     /// because that is the amount `ExecutePayAction` hands the core action
@@ -139,6 +157,7 @@ struct PayExecutionResult: Codable, Hashable {
     let totalAllocatedPayAmount: Int?
     let amountLeftPayAmount: Int?
     let sourceCurrencyCode: String?
+    let sourceCurrencyCodeFilter: String?
     let payCurrencyCode: String?
     /// `null` whenever source and pay currency are the same — the server only
     /// quotes a rate when it actually converted
@@ -150,7 +169,12 @@ struct PayExecutionResult: Codable, Hashable {
 
     enum CodingKeys: String, CodingKey {
         case success, status, message, allocations, executed
+        case paymentMethod = "payment_method"
+        case settlementType = "settlement_type"
         case ledgerStatus = "ledger_status"
+        case moneyMovementStatus = "money_movement_status"
+        case qarzQursInitiatedMoneyMovement = "qarz_qurs_initiated_money_movement"
+        case idempotentReplay = "idempotent_replay"
         case cashPaymentRequests = "cash_payment_requests"
         case requestedAmount = "requested_amount"
         case totalAllocated = "total_allocated"
@@ -159,6 +183,7 @@ struct PayExecutionResult: Codable, Hashable {
         case totalAllocatedPayAmount = "total_allocated_pay_amount"
         case amountLeftPayAmount = "amount_left_pay_amount"
         case sourceCurrencyCode = "source_currency_code"
+        case sourceCurrencyCodeFilter = "source_currency_code_filter"
         case payCurrencyCode = "pay_currency_code"
         case fxRate = "fx_rate"
     }
@@ -179,12 +204,23 @@ struct PayExecutionResult: Codable, Hashable {
         fxRate: String?,
         allocations: [PayAllocation]?,
         executed: [PaymentExecution]?,
-        cashPaymentRequests: [CashPaymentRequest]?
+        cashPaymentRequests: [CashPaymentRequest]?,
+        paymentMethod: String? = nil,
+        settlementType: String? = nil,
+        moneyMovementStatus: String? = nil,
+        qarzQursInitiatedMoneyMovement: Bool? = nil,
+        idempotentReplay: Bool? = nil,
+        sourceCurrencyCodeFilter: String? = nil
     ) {
         self.success = success
         self.status = status
         self.message = message
+        self.paymentMethod = paymentMethod
+        self.settlementType = settlementType
         self.ledgerStatus = ledgerStatus
+        self.moneyMovementStatus = moneyMovementStatus
+        self.qarzQursInitiatedMoneyMovement = qarzQursInitiatedMoneyMovement
+        self.idempotentReplay = idempotentReplay
         self.requestedAmount = requestedAmount
         self.totalAllocated = totalAllocated
         self.amountLeft = amountLeft
@@ -192,6 +228,7 @@ struct PayExecutionResult: Codable, Hashable {
         self.totalAllocatedPayAmount = totalAllocatedPayAmount
         self.amountLeftPayAmount = amountLeftPayAmount
         self.sourceCurrencyCode = MoneyCodec.normalizedCurrencyCode(sourceCurrencyCode)
+        self.sourceCurrencyCodeFilter = MoneyCodec.normalizedCurrencyCode(sourceCurrencyCodeFilter)
         self.payCurrencyCode = MoneyCodec.normalizedCurrencyCode(payCurrencyCode)
         self.fxRate = fxRate
         self.allocations = allocations
@@ -206,7 +243,15 @@ struct PayExecutionResult: Codable, Hashable {
         // `message` is English server prose that may be reworded at any time, so
         // it stays a diagnostic — it is never rendered.
         message = try container.decodeIfPresent(String.self, forKey: .message)
+        paymentMethod = try container.decodeIfPresent(String.self, forKey: .paymentMethod)
+        settlementType = try container.decodeIfPresent(String.self, forKey: .settlementType)
         ledgerStatus = try? container.decodeIfPresent(PayLedgerStatus.self, forKey: .ledgerStatus)
+        moneyMovementStatus = try container.decodeIfPresent(String.self, forKey: .moneyMovementStatus)
+        qarzQursInitiatedMoneyMovement = try container.decodeIfPresent(
+            Bool.self,
+            forKey: .qarzQursInitiatedMoneyMovement
+        )
+        idempotentReplay = try container.decodeIfPresent(Bool.self, forKey: .idempotentReplay)
         requestedAmount = try container.decodeMinorUnitsIfPresent(forKey: .requestedAmount)
         totalAllocated = try container.decodeMinorUnitsIfPresent(forKey: .totalAllocated)
         amountLeft = try container.decodeMinorUnitsIfPresent(forKey: .amountLeft)
@@ -215,6 +260,9 @@ struct PayExecutionResult: Codable, Hashable {
         amountLeftPayAmount = try container.decodeMinorUnitsIfPresent(forKey: .amountLeftPayAmount)
         sourceCurrencyCode = MoneyCodec.normalizedCurrencyCode(
             try container.decodeIfPresent(String.self, forKey: .sourceCurrencyCode)
+        )
+        sourceCurrencyCodeFilter = MoneyCodec.normalizedCurrencyCode(
+            try container.decodeIfPresent(String.self, forKey: .sourceCurrencyCodeFilter)
         )
         payCurrencyCode = MoneyCodec.normalizedCurrencyCode(
             try container.decodeIfPresent(String.self, forKey: .payCurrencyCode)
@@ -245,7 +293,13 @@ struct PayExecutionResult: Codable, Hashable {
             fxRate: fxRate,
             allocations: allocations,
             executed: executed,
-            cashPaymentRequests: requests
+            cashPaymentRequests: requests,
+            paymentMethod: paymentMethod,
+            settlementType: settlementType,
+            moneyMovementStatus: moneyMovementStatus,
+            qarzQursInitiatedMoneyMovement: qarzQursInitiatedMoneyMovement,
+            idempotentReplay: idempotentReplay,
+            sourceCurrencyCodeFilter: sourceCurrencyCodeFilter
         )
     }
 }
@@ -263,9 +317,56 @@ enum CashPaymentRequestStatus: Int, Codable, Hashable {
     case expired = 5
 }
 
+struct CashPaymentRequestAllocation: Codable, Identifiable, Hashable {
+    let obligationId: Int
+    let sourceType: ObligationSourceType?
+    let sourceId: Int?
+    let creditorId: Int?
+    let debtorId: Int?
+    let amount: Int?
+    let currencyCode: String?
+
+    var id: Int { obligationId }
+
+    enum CodingKeys: String, CodingKey {
+        case amount
+        case obligationId = "obligation_id"
+        case sourceType = "source_type"
+        case sourceId = "source_id"
+        case creditorId = "creditor_id"
+        case debtorId = "debtor_id"
+        case currencyCode = "currency_code"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        obligationId = try container.decode(Int.self, forKey: .obligationId)
+        sourceType = try container.decodeIfPresent(ObligationSourceType.self, forKey: .sourceType)
+        sourceId = try container.decodeIfPresent(Int.self, forKey: .sourceId)
+        creditorId = try container.decodeIfPresent(Int.self, forKey: .creditorId)
+        debtorId = try container.decodeIfPresent(Int.self, forKey: .debtorId)
+        amount = try container.decodeMinorUnitsIfPresent(forKey: .amount)
+        currencyCode = MoneyCodec.normalizedCurrencyCode(
+            try container.decodeIfPresent(String.self, forKey: .currencyCode)
+        )
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(obligationId, forKey: .obligationId)
+        try container.encodeIfPresent(sourceType, forKey: .sourceType)
+        try container.encodeIfPresent(sourceId, forKey: .sourceId)
+        try container.encodeIfPresent(creditorId, forKey: .creditorId)
+        try container.encodeIfPresent(debtorId, forKey: .debtorId)
+        try container.encodeMinorUnitsIfPresent(amount, forKey: .amount)
+        try container.encodeIfPresent(currencyCode, forKey: .currencyCode)
+    }
+}
+
 struct CashPaymentRequest: Codable, Identifiable, Hashable {
     let id: Int
     let status: CashPaymentRequestStatus?
+    let statusLabel: String?
     let payerId: Int?
     let receiverId: Int?
     /// This receiver's share of the handover — a payment that fans out across
@@ -296,6 +397,8 @@ struct CashPaymentRequest: Codable, Identifiable, Hashable {
     /// is not the contract. Reading `tenderAmount ?? amount` meant the receipt's
     /// headline figure was sourced from a field that is always nil.
     let currencyCode: String?
+    let idempotencyKey: String?
+    let allocations: [CashPaymentRequestAllocation]?
     /// Null even on a successful confirm when nothing could be applied, so it is
     /// never a success signal — `status` is the only one.
     let confirmedPaymentId: Int?
@@ -314,12 +417,14 @@ struct CashPaymentRequest: Codable, Identifiable, Hashable {
     let expiresAt: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, status, amount
+        case id, status, amount, allocations
+        case statusLabel = "status_label"
         case payerId = "payer_id"
         case receiverId = "receiver_id"
         case requestedAmount = "requested_amount"
         case shortfallAmount = "shortfall_amount"
         case currencyCode = "currency_code"
+        case idempotencyKey = "idempotency_key"
         case confirmedPaymentId = "confirmed_payment_id"
         case failureReason = "failure_reason"
         case scopeType = "scope_type"
@@ -337,12 +442,15 @@ struct CashPaymentRequest: Codable, Identifiable, Hashable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(Int.self, forKey: .id)
         status = container.decodeCashPaymentRequestStatusIfPresent(forKey: .status)
+        statusLabel = try container.decodeIfPresent(String.self, forKey: .statusLabel)
         payerId = try container.decodeIfPresent(Int.self, forKey: .payerId)
         receiverId = try container.decodeIfPresent(Int.self, forKey: .receiverId)
         amount = try container.decodeMinorUnitsIfPresent(forKey: .amount)
         requestedAmount = try container.decodeMinorUnitsIfPresent(forKey: .requestedAmount)
         shortfallAmount = try container.decodeMinorUnitsIfPresent(forKey: .shortfallAmount)
         currencyCode = MoneyCodec.normalizedCurrencyCode(try container.decodeIfPresent(String.self, forKey: .currencyCode))
+        idempotencyKey = try container.decodeIfPresent(String.self, forKey: .idempotencyKey)
+        allocations = try container.decodeIfPresent([CashPaymentRequestAllocation].self, forKey: .allocations)
         confirmedPaymentId = try container.decodeIfPresent(Int.self, forKey: .confirmedPaymentId)
         failureReason = try container.decodeIfPresent(String.self, forKey: .failureReason)
         scopeType = try container.decodeIfPresent(PayScopeType.self, forKey: .scopeType)
@@ -367,12 +475,15 @@ struct CashPaymentRequest: Codable, Identifiable, Hashable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(id, forKey: .id)
         try container.encodeIfPresent(status?.rawValue, forKey: .status)
+        try container.encodeIfPresent(statusLabel, forKey: .statusLabel)
         try container.encodeIfPresent(payerId, forKey: .payerId)
         try container.encodeIfPresent(receiverId, forKey: .receiverId)
         try container.encodeMinorUnitsIfPresent(amount, forKey: .amount)
         try container.encodeMinorUnitsIfPresent(requestedAmount, forKey: .requestedAmount)
         try container.encodeMinorUnitsIfPresent(shortfallAmount, forKey: .shortfallAmount)
         try container.encodeIfPresent(currencyCode, forKey: .currencyCode)
+        try container.encodeIfPresent(idempotencyKey, forKey: .idempotencyKey)
+        try container.encodeIfPresent(allocations, forKey: .allocations)
         try container.encodeIfPresent(confirmedPaymentId, forKey: .confirmedPaymentId)
         try container.encodeIfPresent(failureReason, forKey: .failureReason)
         try container.encodeIfPresent(scopeType, forKey: .scopeType)

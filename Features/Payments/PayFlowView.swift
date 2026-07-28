@@ -88,6 +88,31 @@ struct PayFlowView: View {
     }
 
     var body: some View {
+        switch appState.identityAccessState {
+        case .unknown:
+            PayFlowIdentityGateScreen(
+                isChecking: true,
+                onVerify: nil,
+                onClose: { dismiss() }
+            )
+            .task {
+                appState.fetchMe(force: true)
+            }
+
+        case .required:
+            PayFlowIdentityGateScreen(
+                isChecking: false,
+                onVerify: appState.requestIdentityVerification,
+                onClose: { dismiss() }
+            )
+
+        case .verified:
+            payFlowContent
+        }
+    }
+
+    @ViewBuilder
+    private var payFlowContent: some View {
         if appState.capabilities.paymentsDirectEnabled {
             PayFlowScreen(
                 colorScheme: colorScheme,
@@ -349,6 +374,46 @@ struct PayFlowView: View {
             viewModel.invalidateReview()
             form.invalidateReviewStage()
         }
+    }
+}
+
+private struct PayFlowIdentityGateScreen: View {
+    let isChecking: Bool
+    let onVerify: (() -> Void)?
+    let onClose: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                ChatBackground()
+
+                if isChecking {
+                    VStack(spacing: AppSpacing.small) {
+                        ProgressView()
+                        Text("loading".localized)
+                            .font(.subheadline)
+                            .foregroundStyle(AppColors.textSecondary)
+                    }
+                } else {
+                    AppEmptyState(
+                        systemImage: "person.badge.shield.checkmark",
+                        title: "auth_verify_with_myid".localized,
+                        subtitle: "error_code_identity_verification_required".localized,
+                        actionTitle: onVerify == nil ? nil : "verify".localized,
+                        action: onVerify
+                    )
+                    .appScreenGutter()
+                }
+            }
+            .navigationTitle("title_send_payment".localized)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("close".localized, action: onClose)
+                }
+            }
+        }
+        .appSheetChrome(detents: [.medium])
     }
 }
 

@@ -339,7 +339,9 @@ struct ActivityView: View {
     }
 
     private func presentPayRequest(_ request: ActivityQuickPayRequest) {
-        quickPayRequest = request
+        appState.performAfterIdentityVerification {
+            quickPayRequest = request
+        }
     }
 
     private func handleVisibleItem(_ itemID: Int) {
@@ -356,31 +358,33 @@ struct ActivityView: View {
         _ action: CashPaymentRequestUserAction,
         request: CashPaymentRequest
     ) {
-        Task {
-            let counterpartyName = viewModel.cashRequestCounterpartyNames[request.id]
-            let succeeded = await viewModel.performCashPaymentRequestAction(
-                action,
-                requestID: request.id,
-                currentUserId: currentUserId
-            )
-            if succeeded {
-                // Acknowledging received cash is the heaviest action here; it
-                // must resolve into a visible "settled", not into the row
-                // silently leaving the card.
-                if action == .confirm {
-                    withAnimation(reduceMotion ? nil : AppMotion.standard) {
-                        settledCashConfirmation = ActivitySettledCashConfirmation(
-                            id: request.id,
-                            amountText: PayFlowComponentSupport.cashRequestAmountText(
-                                request,
-                                fallbackCurrencyCode: request.currencyCode ?? "UZS"
-                            ),
-                            spokenAmountText: ActivityCashAmountSpeech.spokenAmountText(for: request),
-                            counterpartyName: counterpartyName
-                        )
+        appState.performAfterIdentityVerification {
+            Task {
+                let counterpartyName = viewModel.cashRequestCounterpartyNames[request.id]
+                let succeeded = await viewModel.performCashPaymentRequestAction(
+                    action,
+                    requestID: request.id,
+                    currentUserId: currentUserId
+                )
+                if succeeded {
+                    // Acknowledging received cash is the heaviest action here; it
+                    // must resolve into a visible "settled", not into the row
+                    // silently leaving the card.
+                    if action == .confirm {
+                        withAnimation(reduceMotion ? nil : AppMotion.standard) {
+                            settledCashConfirmation = ActivitySettledCashConfirmation(
+                                id: request.id,
+                                amountText: PayFlowComponentSupport.cashRequestAmountText(
+                                    request,
+                                    fallbackCurrencyCode: request.currencyCode ?? "UZS"
+                                ),
+                                spokenAmountText: ActivityCashAmountSpeech.spokenAmountText(for: request),
+                                counterpartyName: counterpartyName
+                            )
+                        }
                     }
+                    await refreshActivities()
                 }
-                await refreshActivities()
             }
         }
     }

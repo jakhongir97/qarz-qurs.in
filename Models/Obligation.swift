@@ -489,20 +489,141 @@ struct OverdueMetadata: Codable, Hashable {
     let bucket: String?
     let dueDate: String?
     let daysOverdue: Int?
+    let label: String?
+    let formalNoticeAvailable: Bool?
+    let evidencePackageRecommended: Bool?
 
     enum CodingKeys: String, CodingKey {
         case bucket
         case dueDate = "due_date"
         case daysOverdue = "days_overdue"
+        case label
+        case formalNoticeAvailable = "formal_notice_available"
+        case evidencePackageRecommended = "evidence_package_recommended"
+    }
+
+    init(
+        bucket: String?,
+        dueDate: String?,
+        daysOverdue: Int?,
+        label: String? = nil,
+        formalNoticeAvailable: Bool? = nil,
+        evidencePackageRecommended: Bool? = nil
+    ) {
+        self.bucket = bucket
+        self.dueDate = dueDate
+        self.daysOverdue = daysOverdue
+        self.label = label
+        self.formalNoticeAvailable = formalNoticeAvailable
+        self.evidencePackageRecommended = evidencePackageRecommended
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        bucket = try container.decodeIfPresent(String.self, forKey: .bucket)
+        dueDate = try container.decodeIfPresent(String.self, forKey: .dueDate)
+        daysOverdue = try container.decodeIfPresent(Int.self, forKey: .daysOverdue)
+        label = try container.decodeIfPresent(String.self, forKey: .label)
+        formalNoticeAvailable = try container.decodeIfPresent(Bool.self, forKey: .formalNoticeAvailable)
+        evidencePackageRecommended = try container.decodeIfPresent(Bool.self, forKey: .evidencePackageRecommended)
     }
 }
 
 struct ObligationAcceptanceDocument: Codable, Hashable {
+    struct ExpenseDetails: Codable, Hashable {
+        let creatorId: Int?
+        let paidByUserId: Int?
+        let plannedAmount: String?
+        let splitType: Int?
+
+        enum CodingKeys: String, CodingKey {
+            case creatorId = "creator_id"
+            case paidByUserId = "paid_by_user_id"
+            case plannedAmount = "planned_amount"
+            case splitType = "split_type"
+        }
+    }
+
+    struct DebtDetails: Codable, Hashable {
+        let creatorId: Int?
+        let recipientId: Int?
+        let mode: Int?
+        let splitType: Int?
+
+        enum CodingKeys: String, CodingKey {
+            case creatorId = "creator_id"
+            case recipientId = "recipient_id"
+            case mode
+            case splitType = "split_type"
+        }
+    }
+
+    struct SourceTotal: Codable, Hashable {
+        let currencyCode: String?
+        let amount: String?
+        let amountMinor: Int?
+
+        enum CodingKeys: String, CodingKey {
+            case amount
+            case currencyCode = "currency_code"
+            case amountMinor = "amount_minor"
+        }
+    }
+
+    struct SourceItem: Codable, Hashable {
+        let obligationId: Int?
+        let sourceType: Int?
+        let sourceTypeLabel: String?
+        let sourceId: Int?
+        let title: String?
+        let period: String?
+        let dueDate: String?
+        let originalAmount: String?
+        let originalAmountMinor: Int?
+        let remainingAmount: String?
+        let remainingAmountMinor: Int?
+        let originalCurrencyCode: String?
+        let targetCurrencyCode: String?
+        let convertedAmount: String?
+        let convertedAmountMinor: Int?
+        let fxRate: String?
+
+        enum CodingKeys: String, CodingKey {
+            case title, period
+            case obligationId = "obligation_id"
+            case sourceType = "source_type"
+            case sourceTypeLabel = "source_type_label"
+            case sourceId = "source_id"
+            case dueDate = "due_date"
+            case originalAmount = "original_amount"
+            case originalAmountMinor = "original_amount_minor"
+            case remainingAmount = "remaining_amount"
+            case remainingAmountMinor = "remaining_amount_minor"
+            case originalCurrencyCode = "original_currency_code"
+            case targetCurrencyCode = "target_currency_code"
+            case convertedAmount = "converted_amount"
+            case convertedAmountMinor = "converted_amount_minor"
+            case fxRate = "fx_rate"
+        }
+    }
+
     let contentHash: String
+    let version: String?
+    let title: String?
+    let sourceType: Int?
+    let sourceTypeLabel: String?
+    let sourceId: Int?
+    let scopeType: Int?
+    let scopeId: Int?
+    let participantUserId: Int?
+    let creditorId: Int?
+    let debtorId: Int?
     let summary: [String]?
     let amount: String?
+    let amountMinor: Int?
     let currencyCode: String?
     let dueDate: String?
+    let overdue: OverdueMetadata?
     let acceptanceText: String?
     let checkboxLabel: String?
     let legalNote: String?
@@ -510,10 +631,30 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
     let bodyFormat: String?
     let documentType: String?
     let legalizationRequested: Bool?
+    let legalEvidenceEligible: Bool?
+    let expense: ExpenseDetails?
+    let debt: DebtDetails?
+    let pairId: Int?
+    let requesterId: Int?
+    let reviewerId: Int?
+    let targetCurrencyCode: String?
+    let targetAmount: String?
+    let targetAmountMinor: Int?
+    let sourceTotals: [SourceTotal]?
+    let sourceItems: [SourceItem]?
 
     enum CodingKeys: String, CodingKey {
-        case summary, amount, body
+        case version, title, summary, amount, overdue, body, expense, debt
         case contentHash = "content_hash"
+        case sourceType = "source_type"
+        case sourceTypeLabel = "source_type_label"
+        case sourceId = "source_id"
+        case scopeType = "scope_type"
+        case scopeId = "scope_id"
+        case participantUserId = "participant_user_id"
+        case creditorId = "creditor_id"
+        case debtorId = "debtor_id"
+        case amountMinor = "amount_minor"
         case currencyCode = "currency_code"
         case dueDate = "due_date"
         case acceptanceText = "acceptance_text"
@@ -522,15 +663,36 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
         case bodyFormat = "body_format"
         case documentType = "document_type"
         case legalizationRequested = "legalization_requested"
+        case legalEvidenceEligible = "legal_evidence_eligible"
+        case pairId = "pair_id"
+        case requesterId = "requester_id"
+        case reviewerId = "reviewer_id"
+        case targetCurrencyCode = "target_currency_code"
+        case targetAmount = "target_amount"
+        case targetAmountMinor = "target_amount_minor"
+        case sourceTotals = "source_totals"
+        case sourceItems = "source_items"
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         contentHash = try container.decode(String.self, forKey: .contentHash)
+        version = try container.decodeIfPresent(String.self, forKey: .version)
+        title = try container.decodeIfPresent(String.self, forKey: .title)
+        sourceType = try container.decodeIfPresent(Int.self, forKey: .sourceType)
+        sourceTypeLabel = try container.decodeIfPresent(String.self, forKey: .sourceTypeLabel)
+        sourceId = try container.decodeIfPresent(Int.self, forKey: .sourceId)
+        scopeType = try container.decodeIfPresent(Int.self, forKey: .scopeType)
+        scopeId = try container.decodeIfPresent(Int.self, forKey: .scopeId)
+        participantUserId = try container.decodeIfPresent(Int.self, forKey: .participantUserId)
+        creditorId = try container.decodeIfPresent(Int.self, forKey: .creditorId)
+        debtorId = try container.decodeIfPresent(Int.self, forKey: .debtorId)
         summary = Self.decodeSummary(from: container)
         amount = try container.decodeIfPresent(String.self, forKey: .amount)
+        amountMinor = try container.decodeIfPresent(Int.self, forKey: .amountMinor)
         currencyCode = try container.decodeIfPresent(String.self, forKey: .currencyCode)
         dueDate = try container.decodeIfPresent(String.self, forKey: .dueDate)
+        overdue = try container.decodeIfPresent(OverdueMetadata.self, forKey: .overdue)
         acceptanceText = try container.decodeIfPresent(String.self, forKey: .acceptanceText)
         checkboxLabel = try container.decodeIfPresent(String.self, forKey: .checkboxLabel)
         legalNote = try container.decodeIfPresent(String.self, forKey: .legalNote)
@@ -538,15 +700,38 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
         bodyFormat = try container.decodeIfPresent(String.self, forKey: .bodyFormat)
         documentType = try container.decodeIfPresent(String.self, forKey: .documentType)
         legalizationRequested = try container.decodeIfPresent(Bool.self, forKey: .legalizationRequested)
+        legalEvidenceEligible = try container.decodeIfPresent(Bool.self, forKey: .legalEvidenceEligible)
+        expense = try container.decodeIfPresent(ExpenseDetails.self, forKey: .expense)
+        debt = try container.decodeIfPresent(DebtDetails.self, forKey: .debt)
+        pairId = try container.decodeIfPresent(Int.self, forKey: .pairId)
+        requesterId = try container.decodeIfPresent(Int.self, forKey: .requesterId)
+        reviewerId = try container.decodeIfPresent(Int.self, forKey: .reviewerId)
+        targetCurrencyCode = try container.decodeIfPresent(String.self, forKey: .targetCurrencyCode)
+        targetAmount = try container.decodeIfPresent(String.self, forKey: .targetAmount)
+        targetAmountMinor = try container.decodeIfPresent(Int.self, forKey: .targetAmountMinor)
+        sourceTotals = try container.decodeIfPresent([SourceTotal].self, forKey: .sourceTotals)
+        sourceItems = try container.decodeIfPresent([SourceItem].self, forKey: .sourceItems)
     }
 
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(contentHash, forKey: .contentHash)
+        try container.encodeIfPresent(version, forKey: .version)
+        try container.encodeIfPresent(title, forKey: .title)
+        try container.encodeIfPresent(sourceType, forKey: .sourceType)
+        try container.encodeIfPresent(sourceTypeLabel, forKey: .sourceTypeLabel)
+        try container.encodeIfPresent(sourceId, forKey: .sourceId)
+        try container.encodeIfPresent(scopeType, forKey: .scopeType)
+        try container.encodeIfPresent(scopeId, forKey: .scopeId)
+        try container.encodeIfPresent(participantUserId, forKey: .participantUserId)
+        try container.encodeIfPresent(creditorId, forKey: .creditorId)
+        try container.encodeIfPresent(debtorId, forKey: .debtorId)
         try container.encodeIfPresent(summary, forKey: .summary)
         try container.encodeIfPresent(amount, forKey: .amount)
+        try container.encodeIfPresent(amountMinor, forKey: .amountMinor)
         try container.encodeIfPresent(currencyCode, forKey: .currencyCode)
         try container.encodeIfPresent(dueDate, forKey: .dueDate)
+        try container.encodeIfPresent(overdue, forKey: .overdue)
         try container.encodeIfPresent(acceptanceText, forKey: .acceptanceText)
         try container.encodeIfPresent(checkboxLabel, forKey: .checkboxLabel)
         try container.encodeIfPresent(legalNote, forKey: .legalNote)
@@ -554,6 +739,17 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
         try container.encodeIfPresent(bodyFormat, forKey: .bodyFormat)
         try container.encodeIfPresent(documentType, forKey: .documentType)
         try container.encodeIfPresent(legalizationRequested, forKey: .legalizationRequested)
+        try container.encodeIfPresent(legalEvidenceEligible, forKey: .legalEvidenceEligible)
+        try container.encodeIfPresent(expense, forKey: .expense)
+        try container.encodeIfPresent(debt, forKey: .debt)
+        try container.encodeIfPresent(pairId, forKey: .pairId)
+        try container.encodeIfPresent(requesterId, forKey: .requesterId)
+        try container.encodeIfPresent(reviewerId, forKey: .reviewerId)
+        try container.encodeIfPresent(targetCurrencyCode, forKey: .targetCurrencyCode)
+        try container.encodeIfPresent(targetAmount, forKey: .targetAmount)
+        try container.encodeIfPresent(targetAmountMinor, forKey: .targetAmountMinor)
+        try container.encodeIfPresent(sourceTotals, forKey: .sourceTotals)
+        try container.encodeIfPresent(sourceItems, forKey: .sourceItems)
     }
 
     // MARK: - Localized consent copy

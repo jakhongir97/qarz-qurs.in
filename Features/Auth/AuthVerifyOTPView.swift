@@ -6,6 +6,11 @@ import MyIdSDK
 
 struct VerifyOTPView: View {
     @ObservedObject var viewModel: AuthViewModel
+    var step = 2
+    var totalSteps = 2
+    var onVerified: () -> Void = {}
+    var onCancel: () -> Void = {}
+    var onSkip: (() -> Void)? = nil
     @EnvironmentObject var appState: AppState
     @StateObject private var myIDSDKBridge = MyIDSDKBridge()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -95,7 +100,7 @@ struct VerifyOTPView: View {
             return "auth_opening_myid_progress".localized
         }
         if showsTerminalFailure {
-            return "auth_myid_use_different_phone".localized
+            return "close".localized
         }
         if showsErrorState {
             return "retry".localized
@@ -105,8 +110,8 @@ struct VerifyOTPView: View {
 
     var body: some View {
         AuthScaffold(
-            step: 4,
-            totalSteps: 6,
+            step: step,
+            totalSteps: totalSteps,
             // Keep the control mounted and visibly disabled while the SDK or
             // the completion call owns the screen: removing it collapsed the
             // header and left no orientation at all.
@@ -174,6 +179,16 @@ struct VerifyOTPView: View {
                     action: handlePrimaryAction
                 )
 
+                if onSkip != nil {
+                    AuthSecondaryButton(
+                        title: "skip_for_now".localized,
+                        metrics: metrics,
+                        action: skipMyID
+                    )
+                    .disabled(isBusy)
+                    .opacity(isBusy ? 0.55 : 1)
+                }
+
                 if showsLaunchEscape {
                     AuthSecondaryButton(
                         title: "auth_myid_stop_waiting".localized,
@@ -220,13 +235,20 @@ struct VerifyOTPView: View {
         )
     }
 
+    private func skipMyID() {
+        guard !isBusy else { return }
+        viewModel.errorMessage = nil
+        onSkip?()
+    }
+
     private func handlePrimaryAction() {
         didLeaveMyIDEarly = false
         if showsTerminalFailure {
-            // This phone (or this passport) is already someone else's verified identity.
-            // Relaunching MyID cannot change that answer, so the only honest CTA starts
-            // the run over on a different number.
-            viewModel.restartWithDifferentPhone()
+            if let onSkip {
+                onSkip()
+            } else {
+                onCancel()
+            }
             return
         }
         if showsErrorState {
@@ -234,10 +256,7 @@ struct VerifyOTPView: View {
             // The failure may have invalidated the session; rebuild it from
             // the details step instead of relaunching into a dead session.
             if viewModel.myIDSDKSession == nil {
-                // The session that failed also spent the phone confirmation token
-                // (§2.4), so the details step has nothing left to post: go back to the
-                // SMS leg rather than bouncing between two screens that both refuse.
-                viewModel.go(to: viewModel.needsPhoneReconfirmation ? 1 : 3)
+                viewModel.go(to: 3)
                 return
             }
         }
@@ -262,8 +281,11 @@ struct VerifyOTPView: View {
                 viewModel.setMyIDCode(from: code)
                 isCompletingMyID = true
                 Task { @MainActor in
-                    await viewModel.completeMyID(appState: appState)
+                    let completed = await viewModel.completeMyID(appState: appState)
                     isCompletingMyID = false
+                    if completed {
+                        onVerified()
+                    }
                 }
             case .failure(let error):
                 let bridgeError = error as? MyIDSDKBridgeError

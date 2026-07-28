@@ -242,6 +242,16 @@ private struct RootView: View {
         .environment(\.locale, Locale(identifier: localizationManager.language.rawValue))
         .tint(AppColors.primary)
         .toggleStyle(.appSwitch)
+        .sheet(
+            item: $appState.identityVerificationRequest,
+            onDismiss: appState.identityVerificationSheetDidDismiss
+        ) { _ in
+            IdentityVerificationFlowView(
+                onVerified: appState.finishIdentityVerification,
+                onCancel: appState.cancelIdentityVerification
+            )
+            .environmentObject(appState)
+        }
         .onPreferenceChange(ToolbarLogoFrameKey.self) { frame in
             toolbarLogoFrame = frame
         }

@@ -138,13 +138,17 @@ struct PairDueSummary: Codable, Hashable {
     let pairId: Int
     let actorId: Int
     let otherUserId: Int
+    let currencyCode: String?
     let totalDue: Int
+    let totalDueByCurrency: [String: Int]
 
     enum CodingKeys: String, CodingKey {
         case pairId = "pair_id"
         case actorId = "actor_id"
         case otherUserId = "other_user_id"
+        case currencyCode = "currency_code"
         case totalDue = "total_due"
+        case totalDueByCurrency = "total_due_by_currency"
     }
 
     init(from decoder: Decoder) throws {
@@ -152,7 +156,13 @@ struct PairDueSummary: Codable, Hashable {
         pairId = try container.decode(Int.self, forKey: .pairId)
         actorId = try container.decode(Int.self, forKey: .actorId)
         otherUserId = try container.decode(Int.self, forKey: .otherUserId)
+        currencyCode = MoneyCodec.normalizedCurrencyCode(
+            try container.decodeIfPresent(String.self, forKey: .currencyCode)
+        )
         totalDue = try container.decodeMinorUnits(forKey: .totalDue)
+        totalDueByCurrency =
+            CurrencyMinorUnitsSupport.decodeIfPresent(from: container, forKey: .totalDueByCurrency)
+            ?? [:]
     }
 }
 

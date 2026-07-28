@@ -74,42 +74,67 @@ struct ChatsView: View {
         ZStack {
             ChatBackground()
 
-            ScrollView {
-                LazyVStack(spacing: AppSpacing.large) {
-                    ForEach(chatLoadFailures) { failure in
-                        AppErrorBanner(
-                            message: failure.message,
+            switch appState.identityAccessState {
+            case .unknown:
+                VStack(spacing: AppSpacing.small) {
+                    ProgressView()
+                    Text("loading".localized)
+                        .font(.subheadline)
+                        .foregroundStyle(AppColors.textSecondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            case .required:
+                ScrollView {
+                    AppEmptyState(
+                        systemImage: "person.badge.shield.checkmark",
+                        title: "auth_verify_with_myid".localized,
+                        subtitle: "error_code_identity_verification_required".localized,
+                        actionTitle: "verify".localized,
+                        action: appState.requestIdentityVerification
+                    )
+                    .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+                    .appScreenGutter(top: true)
+                }
+
+            case .verified:
+                ScrollView {
+                    LazyVStack(spacing: AppSpacing.large) {
+                        ForEach(chatLoadFailures) { failure in
+                            AppErrorBanner(
+                                message: failure.message,
+                                onRetry: { Task { await refreshAllChats() } },
+                                serverError: failure.payload
+                            )
+                        }
+
+                        // The section covers pairs AND groups, so every state word
+                        // is scope-neutral ("chats"), and the onboarding hint lives
+                        // only in the empty card — never above a populated list.
+                        ChatsConversationSection(
+                            // One name for this screen: the large nav title, the tab,
+                            // and this empty-state header all read "Chats". The header
+                            // used to say "Money chats" while the bar said "Chats",
+                            // which read as two different places.
+                            title: "chats_title".localized,
+                            loadingTitle: "loading_chats".localized,
+                            emptyTitle: "no_chats_yet".localized,
+                            emptySubtitle: "chats_empty_desc".localized,
+                            emptyButtonTitle: "start_chat_button".localized,
+                            emptySecondaryButtonTitle: "create_group_button".localized,
+                            items: conversationItems,
+                            isLoading: pairsViewModel.isLoading || groupsViewModel.isLoading,
+                            hasLoadError: !chatLoadFailures.isEmpty,
                             onRetry: { Task { await refreshAllChats() } },
-                            serverError: failure.payload
+                            emptyAction: presentContacts,
+                            emptySecondaryAction: presentCreateGroup
                         )
                     }
-
-                    // The section covers pairs AND groups, so every state word
-                    // is scope-neutral ("chats"), and the onboarding hint lives
-                    // only in the empty card — never above a populated list.
-                    ChatsConversationSection(
-                        // One name for this screen: the large nav title, the tab,
-                        // and this empty-state header all read "Chats". The header
-                        // used to say "Money chats" while the bar said "Chats",
-                        // which read as two different places.
-                        title: "chats_title".localized,
-                        loadingTitle: "loading_chats".localized,
-                        emptyTitle: "no_chats_yet".localized,
-                        emptySubtitle: "chats_empty_desc".localized,
-                        emptyButtonTitle: "start_chat_button".localized,
-                        emptySecondaryButtonTitle: "create_group_button".localized,
-                        items: conversationItems,
-                        isLoading: pairsViewModel.isLoading || groupsViewModel.isLoading,
-                        hasLoadError: !chatLoadFailures.isEmpty,
-                        onRetry: { Task { await refreshAllChats() } },
-                        emptyAction: presentContacts,
-                        emptySecondaryAction: presentCreateGroup
-                    )
+                    .appScreenGutter(top: true)
+                    .padding(.bottom, AppSpacing.xxLarge)
                 }
-                .appScreenGutter(top: true)
-                .padding(.bottom, AppSpacing.xxLarge)
+                .appBoundedScroll()
             }
-            .appBoundedScroll()
         }
         .navigationTitle("chats_title".localized)
         .navigationBarTitleDisplayMode(.large)
@@ -166,6 +191,14 @@ struct ChatsView: View {
         .onChange(of: appState.pendingChatNavigation?.id) { _ in
             handlePendingNavigation()
         }
+        .onChange(of: appState.identityAccessState) { state in
+            guard state == .verified else {
+                appState.setUnsettledChatCount(0)
+                return
+            }
+            Task { await ensureInitialLoad() }
+            handlePendingNavigation()
+        }
     }
 
     private var pendingNavigationBinding: Binding<Bool> {
@@ -184,12 +217,15 @@ struct ChatsView: View {
     }
 
     private func presentCreateGroup() {
-        showCreateGroup = true
+        appState.performAfterIdentityVerification {
+            showCreateGroup = true
+        }
     }
 
     @MainActor
     private func ensureInitialLoad() async {
         guard shouldAutoLoad else { return }
+        guard appState.identityAccessState == .verified else { return }
         guard !hasLoadedChats else { return }
         hasLoadedChats = true
         await loadChats(forceRefresh: false)
@@ -246,6 +282,7 @@ struct ChatsView: View {
         forceRefresh: Bool,
         targets: RealtimeListRefreshTarget = .all
     ) async {
+        guard appState.identityAccessState == .verified else { return }
         guard !targets.isEmpty else { return }
 
         if isLoadingChats {
@@ -354,6 +391,12 @@ struct ChatsView: View {
     private func handlePendingNavigation() {
         guard let pendingChatNavigation = appState.pendingChatNavigation else { return }
         guard appState.activePushRoutingContext != pendingChatNavigation.context else { return }
+        guard appState.identityAccessState == .verified else {
+            appState.performAfterIdentityVerification {
+                handlePendingNavigation()
+            }
+            return
+        }
 
         navigationTarget = ChatNavigationTarget(
             id: pendingChatNavigation.id,

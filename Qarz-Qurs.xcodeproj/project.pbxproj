@@ -122,6 +122,7 @@
 		A1CFADC5C7C744D90CA3F713 /* AuthTitleBlock.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8C4F8FCB57368EB2E769D9E /* AuthTitleBlock.swift */; };
 		A20000000000000000000001 /* CashPaymentRecoveryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* CashPaymentRecoveryTests.swift */; };
 		A30000000000000000000001 /* AuditFixesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000002 /* AuditFixesTests.swift */; };
+		B50000000000000000000001 /* BackendContractHardeningTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B50000000000000000000002 /* BackendContractHardeningTests.swift */; };
 		A4E6385913CA91E7135002D9 /* ExpenseBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2BAA8FF6AB198AD2E433A7A /* ExpenseBundle.swift */; };
 		A855266157D117F5471AC047 /* BundlesViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D470B2BA3B05E805EA462F0 /* BundlesViewModel.swift */; };
 		AAC2769420DD4479F4F9E950 /* CustomKeypad.swift in Sources */ = {isa = PBXBuildFile; fileRef = 639B91EB349282DEFFCF9A84 /* CustomKeypad.swift */; };
@@ -331,6 +332,7 @@
 		A14A225DE970446A1AE5C0C6 /* PairChatPresentations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairChatPresentations.swift; sourceTree = "<group>"; };
 		A20000000000000000000002 /* CashPaymentRecoveryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CashPaymentRecoveryTests.swift; sourceTree = "<group>"; };
 		A30000000000000000000002 /* AuditFixesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuditFixesTests.swift; sourceTree = "<group>"; };
+		B50000000000000000000002 /* BackendContractHardeningTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackendContractHardeningTests.swift; sourceTree = "<group>"; };
 		A422970D4D336BF701077D88 /* PayFlowSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PayFlowSupport.swift; sourceTree = "<group>"; };
 		A45D1877C3FBE8632FDF05EC /* MoneyChatDetailSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoneyChatDetailSupport.swift; sourceTree = "<group>"; };
 		A9324700B142733D995A03A9 /* MoneyChatInteractionSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoneyChatInteractionSupport.swift; sourceTree = "<group>"; };
@@ -659,6 +661,7 @@
 				A10000000000000000000002 /* AppCapabilitiesTests.swift */,
 				A20000000000000000000002 /* CashPaymentRecoveryTests.swift */,
 				A30000000000000000000002 /* AuditFixesTests.swift */,
+				B50000000000000000000002 /* BackendContractHardeningTests.swift */,
 			);
 			path = QarzQursTests;
 			sourceTree = "<group>";
@@ -1104,6 +1107,7 @@
 				A10000000000000000000001 /* AppCapabilitiesTests.swift in Sources */,
 				A20000000000000000000001 /* CashPaymentRecoveryTests.swift in Sources */,
 				A30000000000000000000001 /* AuditFixesTests.swift in Sources */,
+				B50000000000000000000001 /* BackendContractHardeningTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1362,7 +1366,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = App/Info.plist;
-				INFOPLIST_KEY_API_BASE_URL = "https://dev.qarz-qurs.uz/api";
+				INFOPLIST_KEY_API_BASE_URL = "https://qarz-qurs.uz/api";
 				INFOPLIST_KEY_CFBundleDisplayName = "Qarz-Qurs";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSContactsUsageDescription = "Qarz-Qurs uses your contacts to find friends already using the app.";

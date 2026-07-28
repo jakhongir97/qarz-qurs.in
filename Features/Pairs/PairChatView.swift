@@ -159,12 +159,32 @@ struct PairChatView: View {
             )
         } bottomBar: {
             PairChatActionBar(
-                onCreateExpense: { showCreateExpenseSheet = true },
-                onCreateDebt: { showCreateDebtSheet = true },
-                onBorrowRequest: { showBorrowRequestSheet = true },
+                onCreateExpense: {
+                    appState.performAfterIdentityVerification {
+                        showCreateExpenseSheet = true
+                    }
+                },
+                onCreateDebt: {
+                    appState.performAfterIdentityVerification {
+                        showCreateDebtSheet = true
+                    }
+                },
+                onBorrowRequest: {
+                    appState.performAfterIdentityVerification {
+                        showBorrowRequestSheet = true
+                    }
+                },
                 canConsolidate: canCurrentUserConsolidate,
-                onConsolidate: { showConsolidationSheet = true },
-                onPay: { showPaySheet = true }
+                onConsolidate: {
+                    appState.performAfterIdentityVerification {
+                        showConsolidationSheet = true
+                    }
+                },
+                onPay: {
+                    appState.performAfterIdentityVerification {
+                        showPaySheet = true
+                    }
+                }
             )
         }
         .pairChatPresentations(

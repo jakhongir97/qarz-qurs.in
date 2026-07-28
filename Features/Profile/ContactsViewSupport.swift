@@ -6,11 +6,17 @@ struct ContactPresentation {
     let displayName: String
 
     init(contact: Contact, fallbackName: String = "contact_default_name".localized) {
+        let chosenName = contact.displayName?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let nameParts = [contact.firstName, contact.lastName]
             .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
         let resolvedName = nameParts.joined(separator: " ")
 
-        displayName = resolvedName.isEmpty ? fallbackName : resolvedName
+        if !chosenName.isEmpty {
+            displayName = chosenName
+        } else {
+            displayName = resolvedName.isEmpty ? fallbackName : resolvedName
+        }
     }
 }

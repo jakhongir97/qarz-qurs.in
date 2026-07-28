@@ -218,11 +218,22 @@ enum ErrorMessageResolver {
     ///
     /// Codes that differ only in WHICH internal guard tripped share one sentence:
     /// the person's next move is identical, and one precise line beats five
-    /// near-duplicates nobody can tell apart. Codes with no user-facing move —
-    /// payload-format and server-configuration faults — are deliberately absent and
-    /// fall through to the generic sentence.
+    /// near-duplicates nobody can tell apart. Backend configuration faults resolve
+    /// to a localized retry/unavailable sentence rather than leaking server prose.
     private static func localizationKey(forServerCode code: String) -> String? {
         switch code {
+
+        // MARK: Shared API envelope
+        case "unauthenticated":
+            return "session_expired"
+        case "forbidden":
+            return "error_status_forbidden"
+        case "validation_error":
+            return "error_status_invalid"
+        case "http_error":
+            return "error_code_request_failed"
+        case "server_error":
+            return "error_status_server"
 
         // MARK: Auth / OTP
         // Per-IP backstop (AppServiceProvider) and the per-phone hourly cap.
@@ -235,6 +246,9 @@ enum ErrorMessageResolver {
             return "auth_otp_attempts_exhausted"
         case "auth.otp_invalid":
             return "error_code_otp_invalid"
+        case "auth.otp_delivery_failed",
+             "auth.otp_delivery_unconfigured":
+            return "error_code_otp_delivery_failed"
         case "auth.phone_invalid",
              "contact.phone_invalid":
             return "error_code_phone_invalid"
@@ -244,6 +258,8 @@ enum ErrorMessageResolver {
             return "error_code_user_inactive"
 
         // MARK: Identity / MyID
+        case "identity.verification_required":
+            return "error_code_identity_verification_required"
         // 503s: the integration is switched off or unconfigured for this deployment.
         case "identity.disabled",
              "identity.myid.not_configured",
@@ -279,6 +295,13 @@ enum ErrorMessageResolver {
         case "legal.document_version_stale",
              "legal.document_hash_mismatch":
             return "error_code_legal_terms_outdated"
+        case "legal.active_terms_required",
+             "legal.context_invalid",
+             "legal.current_version_required",
+             "legal.document_config_invalid",
+             "legal.document_hash_failed",
+             "legal.document_version_content_changed":
+            return "error_code_legal_unavailable"
 
         // MARK: Membership and permission
         case "pair.not_member",
@@ -294,6 +317,8 @@ enum ErrorMessageResolver {
             return "error_code_only_creator_allowed"
         case "group.only_owner_allowed":
             return "error_code_group_owner_only"
+        case "group.owner_required":
+            return "error_code_group_owner_required"
         case "borrow_request.decision.forbidden",
              "borrow_request.disbursement.forbidden",
              "borrow_request.disbursement_cancel.forbidden",
@@ -340,6 +365,8 @@ enum ErrorMessageResolver {
             return "account_delete_unresolved_borrow_activity"
         case "user.delete_has_pending_financial_approvals":
             return "error_code_delete_pending_approvals"
+        case "owns_active_group":
+            return "error_code_delete_owned_groups"
 
         // MARK: Gone / out of scope (404). Every one means "refresh the list".
         case "resource_not_found",
@@ -379,6 +406,11 @@ enum ErrorMessageResolver {
              "expense.participant_decision_closed",
              "expense.participant_decision_locked":
             return "error_code_decision_closed"
+        case "borrow_request.decision.invalid",
+             "debt.participant_decision_invalid",
+             "expense.participant_decision_invalid",
+             "obligation_consolidation.decision_invalid":
+            return "error_code_decision_invalid"
         case "debt.obligations_locked_by_payments",
              "expense.obligations_locked_by_payments",
              "expense_bundle.obligations_already_paid",
@@ -393,8 +425,10 @@ enum ErrorMessageResolver {
              "group.user_ids_required":
             return "error_code_participants_required"
         case "expense.participants_invalid",
+             "expense.participants_invalid_format",
              "expense.paid_by_user_invalid",
              "expense.paid_by_required_for_custom_split",
+             "pair.expense.custom_participants_invalid",
              "pair.expense.custom_participant_not_member",
              "pair.expense.paid_by_not_member",
              "pair.debt.invalid_users":
@@ -414,6 +448,10 @@ enum ErrorMessageResolver {
              "pair.expense.custom_shares_required",
              "pair.expense.custom_participants_incomplete":
             return "error_code_custom_shares_incomplete"
+        case "debt.split_type_invalid":
+            return "error_code_split_type_invalid"
+        case "expense.invalid_scope_type":
+            return "error_code_scope_invalid"
 
         // MARK: Amounts
         case "debt.finalized_amount_required",

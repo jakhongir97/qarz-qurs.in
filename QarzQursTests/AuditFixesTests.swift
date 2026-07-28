@@ -151,6 +151,26 @@ final class AuditFixesTests: XCTestCase {
 
     // MARK: - I2: MyID completion flat identification_status is reconstructed
 
+    func testOTPVerificationDecodesPhoneFirstSession() throws {
+        let json = Data(#"""
+        {
+          "token": "phone-session-token",
+          "user": {
+            "id": 7,
+            "phone": "998901234567",
+            "identification_status": 1,
+            "requires_identification": true
+          }
+        }
+        """#.utf8)
+
+        let response = try JSONDecoder().decode(OTPVerificationPayload.self, from: json)
+
+        XCTAssertEqual(response.token, "phone-session-token")
+        XCTAssertEqual(response.user.id, 7)
+        XCTAssertTrue(response.user.requiresIdentityVerification)
+    }
+
     func testUserDecodesFlatIdentificationStatus() throws {
         let json = Data(#"""
         {"id": 1, "phone": "998", "identification_status": 2, "requires_identification": false}
@@ -160,6 +180,21 @@ final class AuditFixesTests: XCTestCase {
 
         XCTAssertEqual(user.identification?.status, 2)
         XCTAssertEqual(user.identification?.requiresIdentification, false)
+        XCTAssertFalse(user.isMyIDVerified, "A flat auth status has no MyID proof and must fail closed.")
+        XCTAssertEqual(user.identityAccessState, .verified)
+        XCTAssertFalse(user.requiresIdentityVerification)
+    }
+
+    func testRequiresFalseWithoutStatusDoesNotGrantBackendAccess() throws {
+        let user = try JSONDecoder().decode(
+            User.self,
+            from: Data(
+                #"{"id":1,"identification":{"requires_identification":false}}"#.utf8
+            )
+        )
+
+        XCTAssertEqual(user.identityAccessState, .unknown)
+        XCTAssertFalse(user.isMyIDVerified)
     }
 
     func testUserPrefersNestedIdentificationObject() throws {
@@ -171,6 +206,136 @@ final class AuditFixesTests: XCTestCase {
 
         XCTAssertEqual(user.identification?.status, 3, "Nested identification object must take precedence.")
         XCTAssertEqual(user.identification?.provider, "myid")
+    }
+
+    func testUserRequiresCompleteMyIDProof() throws {
+        let explicitlyRequired = try JSONDecoder().decode(
+            User.self,
+            from: Data(#"""
+            {
+              "id": 1,
+              "identification": {
+                "status": 2,
+                "provider": "myid",
+                "pinfl": "30101800000000",
+                "identified_at": "2026-07-28T10:00:00Z",
+                "requires_identification": true
+              }
+            }
+            """#.utf8)
+        )
+        let statusOnly = try JSONDecoder().decode(
+            User.self,
+            from: Data(#"{"id":2,"identification":{"status":2}}"#.utf8)
+        )
+        let noPINFL = try JSONDecoder().decode(
+            User.self,
+            from: Data(#"""
+            {
+              "id": 3,
+              "identification": {
+                "status": 2,
+                "provider": "myid",
+                "identified_at": "2026-07-28T10:00:00Z",
+                "requires_identification": false
+              }
+            }
+            """#.utf8)
+        )
+        let verified = try JSONDecoder().decode(
+            User.self,
+            from: Data(#"""
+            {
+              "id": 4,
+              "identification": {
+                "status": 2,
+                "provider": "myid",
+                "pinfl": "30101800000000",
+                "identified_at": "2026-07-28T10:00:00Z",
+                "requires_identification": false
+              }
+            }
+            """#.utf8)
+        )
+
+        XCTAssertFalse(explicitlyRequired.isMyIDVerified)
+        XCTAssertFalse(statusOnly.isMyIDVerified)
+        XCTAssertFalse(noPINFL.isMyIDVerified, "Provider and completion time without a PINFL are not proof.")
+        XCTAssertTrue(verified.isMyIDVerified)
+
+        XCTAssertEqual(explicitlyRequired.identityAccessState, .required)
+        XCTAssertEqual(statusOnly.identityAccessState, .verified)
+        XCTAssertEqual(noPINFL.identityAccessState, .verified)
+        XCTAssertEqual(verified.identityAccessState, .verified)
+        XCTAssertTrue(explicitlyRequired.requiresIdentityVerification)
+        XCTAssertFalse(statusOnly.requiresIdentityVerification)
+        XCTAssertFalse(noPINFL.requiresIdentityVerification)
+        XCTAssertFalse(verified.requiresIdentityVerification)
+    }
+
+    func testUserDecodesAllCurrentLegalDocuments() throws {
+        let user = try JSONDecoder().decode(
+            User.self,
+            from: Data(#"""
+            {
+              "id": 1,
+              "legal": {
+                "acceptance_required": true,
+                "required_documents": [
+                  {"code":"terms","version":"2","title":"Terms","content_hash":"missing"}
+                ],
+                "current_required_documents": [
+                  {"code":"terms","version":"2","title":"Terms","content_hash":"missing"},
+                  {"code":"privacy","version":"3","title":"Privacy","content_hash":"accepted"}
+                ]
+              }
+            }
+            """#.utf8)
+        )
+
+        XCTAssertEqual(user.legal?.requiredDocuments?.map(\.code), ["terms"])
+        XCTAssertEqual(
+            user.legal?.currentRequiredDocuments?.map(\.code),
+            ["terms", "privacy"]
+        )
+    }
+
+    func testContactUsesDisplayNameAndFailsClosedWhenVerificationFlagIsMissing() throws {
+        let verified = try JSONDecoder().decode(
+            Contact.self,
+            from: Data(#"""
+            {
+              "id": 7,
+              "first_name": "Legal",
+              "last_name": "Name",
+              "display_name": "Chosen name",
+              "phone": "998901234567",
+              "is_verified": true
+            }
+            """#.utf8)
+        )
+        let missingFlag = try JSONDecoder().decode(
+            Contact.self,
+            from: Data(#"{"id":8,"phone":"998911234567"}"#.utf8)
+        )
+
+        XCTAssertEqual(ContactPresentation(contact: verified).displayName, "Chosen name")
+        XCTAssertTrue(verified.isVerified)
+        XCTAssertFalse(missingFlag.isVerified)
+    }
+
+    func testMyIDSessionDoesNotEncodeRemovedPhoneConfirmationFields() throws {
+        let request = MyIDSessionRequest(
+            acceptedLegalDocuments: [],
+            birthDate: "1994-05-17",
+            passData: "AD1234567"
+        )
+        let object = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any]
+        )
+
+        XCTAssertNil(object["phone_number"])
+        XCTAssertNil(object["phone_confirmation_token"])
     }
 
     // MARK: - Contract sync: share_amount / planned_amount are the same column
@@ -403,6 +568,7 @@ final class AuditFixesTests: XCTestCase {
         ("auth.phone_invalid", "error_code_phone_invalid"),
         ("auth.phone_confirmation_required", "error_code_phone_confirmation_required"),
         ("auth.user_inactive", "error_code_user_inactive"),
+        ("identity.verification_required", "error_code_identity_verification_required"),
         ("identity.disabled", "auth_identity_unavailable"),
         ("identity.myid.request_failed", "auth_myid_session_failed"),
         ("identity.verification.already_completed", "auth_myid_verification_expired"),

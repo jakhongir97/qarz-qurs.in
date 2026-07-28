@@ -606,6 +606,10 @@
 "delete_account_confirm_title" = "Delete your account?";
 "delete_account_confirm_message" = "Your profile, chats, and debt history will be permanently deleted. Records you shared may stay visible to your friends. This cannot be undone.";
 "profile_title" = "Profile";
+"profile_identity_title" = "Identity verification";
+"profile_identity_verified" = "Verified with MyID";
+"profile_identity_checking" = "Checking identity…";
+"profile_identity_review" = "Identity verification needs review";
 "appearance_title" = "Appearance";
 "appearance_system" = "System";
 "appearance_light" = "Light";
@@ -786,6 +790,8 @@
 // MARK: - Missing Runtime Keys
 "button_select_members" = "Select Members";
 "contact_default_name" = "Contact";
+"contact_identity_unverified" = "Identity not verified";
+"contact_identity_unverified_hint" = "They need to verify with MyID before you can start a money chat.";
 "custom_share_sum_mismatch" = "Custom shares must add up to the total amount.";
 "debt_inactive" = "This debt is inactive.";
 "member" = "Member";
@@ -1096,7 +1102,7 @@
 "split_remainder_note" = "Leftover %@ is added to one person's share.";
 "expense_paid_by" = "Paid by";
 "pay_amount_capped_remaining" = "Adjusted to the amount still owed.";
-"auth_welcome_requirements" = "Setting up an account requires an Uzbek passport and a quick MyID face scan to confirm your identity.";
+"auth_welcome_requirements" = "MyID is optional when you sign in. Verify once before recording or settling debts and expenses, or verify later from Profile.";
 "auth_birth_date_input_hint" = "Enter the day, then month, then year: two digits, two digits, four digits.";
 "pair_menu_more" = "More options";
 "pair_menu_mute" = "Mute notifications";
@@ -1151,22 +1157,27 @@
 "error_retry_in_seconds" = "Try again in %d s";
 
 /* MARK: Server error codes (ErrorMessageResolver) — auth & identity */
+"error_code_request_failed" = "The request could not be completed. Please try again.";
 "error_code_otp_invalid" = "That code is incorrect. Check it and try again.";
+"error_code_otp_delivery_failed" = "We couldn’t send the verification code. Please try again.";
 "error_code_phone_invalid" = "Enter a valid phone number.";
 "error_code_phone_confirmation_required" = "Confirm your phone number before continuing.";
 "error_code_user_inactive" = "This account is not active. Contact support to restore access.";
+"error_code_identity_verification_required" = "Verify your identity with MyID to continue.";
 "error_code_identity_pinfl_conflict" = "This account is already linked to a different verified person. Contact support.";
 "error_code_identity_pinfl_already_linked" = "These passport details are already linked to another account.";
 "error_code_identity_pinfl_required" = "MyID did not return your passport details. Start verification again.";
 "error_code_identity_name_locked" = "Your verified legal name can’t be changed here.";
 "error_code_legal_acceptance_required" = "Accept the required terms to continue.";
 "error_code_legal_terms_outdated" = "The terms were updated. Load them again and accept the new version.";
+"error_code_legal_unavailable" = "The required legal documents are temporarily unavailable. Please try again later.";
 
 /* Server error codes — access and role (403) */
 "error_code_no_access" = "You no longer have access to this chat.";
 "error_code_not_participant" = "You are not a participant in this record.";
 "error_code_only_creator_allowed" = "Only the person who created this can do that.";
 "error_code_group_owner_only" = "Only the group owner can do this.";
+"error_code_group_owner_required" = "A group owner is required.";
 "error_code_lender_only" = "Only the lender can do this.";
 "error_code_borrower_only" = "Only the borrower can do this.";
 "error_code_payer_only" = "Only the payer can do this.";
@@ -1186,6 +1197,7 @@
 "error_code_contact_already_registered" = "This person already has an account. Add them from your contacts.";
 "error_code_invite_invalid" = "This invite link is no longer valid.";
 "error_code_delete_pending_approvals" = "Answer your pending approvals before deleting your account.";
+"error_code_delete_owned_groups" = "Transfer or close the groups you own before deleting your account.";
 
 /* Server error codes — record lifecycle (404 / 409) */
 "error_code_resource_gone" = "This item is no longer available. Refresh to see the latest.";
@@ -1194,6 +1206,7 @@
 "error_code_already_finalized" = "This was already confirmed. Refresh to see the current state.";
 "error_code_not_finalized" = "This has to be confirmed first.";
 "error_code_decision_closed" = "This answer can no longer be changed.";
+"error_code_decision_invalid" = "That decision is not valid. Refresh and try again.";
 "error_code_obligations_locked_by_payments" = "Payments already exist here, so this can no longer be changed.";
 "error_code_expense_not_settled" = "Only fully settled expenses can be closed.";
 
@@ -1203,6 +1216,8 @@
 "error_code_participants_duplicate" = "The same person is listed twice.";
 "error_code_creditor_in_participants" = "The lender can’t also be one of the borrowers.";
 "error_code_custom_shares_incomplete" = "Enter a share for every participant.";
+"error_code_split_type_invalid" = "Choose a valid way to split the amount.";
+"error_code_scope_invalid" = "This item cannot be used in that group or pair.";
 "error_code_amount_exceeds_max" = "That amount is too large.";
 "error_code_amount_sub_unit_not_allowed" = "This currency doesn’t use fractions. Enter a whole amount.";
 

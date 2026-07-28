@@ -134,8 +134,16 @@ struct GroupDetailChatView: View {
                 groupOwnerId: groupOwnerId,
                 currentUserId: currentUserId,
                 hasOtherActiveMembers: hasOtherActiveMembers,
-                onArchiveGroup: { pendingDestructiveAction = .archive },
-                onLeaveGroup: { pendingDestructiveAction = .leave },
+                onArchiveGroup: {
+                    appState.performAfterIdentityVerification {
+                        pendingDestructiveAction = .archive
+                    }
+                },
+                onLeaveGroup: {
+                    appState.performAfterIdentityVerification {
+                        pendingDestructiveAction = .leave
+                    }
+                },
                 onOwnerLeaveBlocked: { showOwnerLeaveBlockedAlert = true }
             )
         } contextCard: {
@@ -178,16 +186,36 @@ struct GroupDetailChatView: View {
                     // has something payable here, so a settled archived group does not
                     // sprout a button that would 409.
                     if !payViewModel.targetOptions.isEmpty {
-                        Button("menu_pay".localized) { showPaySheet = true }
+                        Button("menu_pay".localized) {
+                            appState.performAfterIdentityVerification {
+                                showPaySheet = true
+                            }
+                        }
                             .buttonStyle(.appPrimary())
                     }
                 }
             } else {
                 GroupDetailChatActionBar(
-                    onCreateExpense: { showCreateExpenseSheet = true },
-                    onCreateDebt: { showCreateDebtSheet = true },
-                    onCreateBundle: { showCreateBundleSheet = true },
-                    onPay: { showPaySheet = true }
+                    onCreateExpense: {
+                        appState.performAfterIdentityVerification {
+                            showCreateExpenseSheet = true
+                        }
+                    },
+                    onCreateDebt: {
+                        appState.performAfterIdentityVerification {
+                            showCreateDebtSheet = true
+                        }
+                    },
+                    onCreateBundle: {
+                        appState.performAfterIdentityVerification {
+                            showCreateBundleSheet = true
+                        }
+                    },
+                    onPay: {
+                        appState.performAfterIdentityVerification {
+                            showPaySheet = true
+                        }
+                    }
                 )
             }
         }
