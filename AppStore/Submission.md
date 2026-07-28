@@ -10,6 +10,7 @@
 - Devices: iPhone and iPad
 - Primary category: Finance (owner must confirm)
 - Price: Free (owner must confirm)
+- App Store availability: Uzbekistan only
 - Privacy URL: `https://qarz-qurs.uz/privacy`
 - Support URL: `https://qarz-qurs.uz/support`
 - TestFlight public link: `https://testflight.apple.com/join/jYyeGrYA`
