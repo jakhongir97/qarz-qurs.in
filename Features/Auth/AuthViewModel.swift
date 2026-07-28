@@ -599,10 +599,10 @@ class AuthViewModel: ObservableObject {
 
         do {
             let response: APIResponse<LegalRequiredPayload> = try await apiClient.request(.legalRequired(context: "auth"))
-            // An authenticated Profile user may already have accepted the active
-            // app terms, so `required_documents` is empty. MyID still records fresh
-            // consent against this verification; the backend supplies the complete
-            // agreement in `current_required_documents` for exactly that case.
+            // An authenticated Profile or resumed-onboarding user may already have
+            // accepted the active app terms, so `required_documents` is empty. MyID
+            // still records fresh consent against this verification; the backend
+            // supplies the complete agreement in `current_required_documents`.
             let documents = response.data.currentRequiredDocuments ?? response.data.requiredDocuments
             requiredLegalDocuments = documents
             acceptedLegalTerms = response.data.acceptanceRequired == false && documents.isEmpty

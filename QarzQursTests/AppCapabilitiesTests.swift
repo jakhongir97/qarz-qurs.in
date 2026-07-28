@@ -475,7 +475,7 @@ final class AppCapabilitiesTests: XCTestCase {
     }
 
     @MainActor
-    func testProfileMyIDShowsCurrentAgreementAfterEarlierLegalAcceptance() async throws {
+    func testAuthenticatedMyIDShowsCurrentAgreementInProfileAndOnboarding() async throws {
         let tokenStore = TestSessionTokenStore(token: "authenticated-profile")
         let responseData = Data(
             #"""
@@ -501,6 +501,7 @@ final class AppCapabilitiesTests: XCTestCase {
         )
         let client = APIClient(tokenStore: tokenStore) { request in
             XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer authenticated-profile")
+            XCTAssertEqual(request.httpMethod, "GET", "Consent must be collected before creating a MyID session.")
             let response = try XCTUnwrap(
                 HTTPURLResponse(
                     url: try XCTUnwrap(request.url),
@@ -524,6 +525,21 @@ final class AppCapabilitiesTests: XCTestCase {
         viewModel.acceptedLegalTerms = true
 
         XCTAssertTrue(viewModel.canStartMyIDSession)
+
+        let onboardingViewModel = AuthViewModel(apiClient: client, tokenStore: tokenStore)
+        onboardingViewModel.currentStep = 3
+        onboardingViewModel.myIDBirthDate = "1997-03-09"
+        onboardingViewModel.myIDPassData = "AD2616659"
+        // Reproduces the old authenticated-onboarding state: the generic legal
+        // status auto-enabled Continue before MyID had its own recorded consent.
+        onboardingViewModel.acceptedLegalTerms = true
+
+        await onboardingViewModel.startMyIDSession()
+
+        XCTAssertEqual(onboardingViewModel.requiredLegalDocuments.first?.body, "The complete agreement.")
+        XCTAssertFalse(onboardingViewModel.acceptedLegalTerms)
+        XCTAssertFalse(onboardingViewModel.canStartMyIDSession)
+        XCTAssertEqual(onboardingViewModel.errorMessage, "auth_accept_required_terms".localized)
     }
 
     func testUnauthorizedResponseClearsTokenAndPublishesSessionExpiry() async throws {
