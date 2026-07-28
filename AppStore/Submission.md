@@ -251,7 +251,8 @@ Legal must reconcile the public notice with these categories.
 - [x] iPhone and iPad screenshots are uploaded for English (U.K.) and Russian.
 - [ ] Accessibility claims are selected only after VoiceOver, Dynamic Type,
   Reduce Motion, contrast, and MyID hardware checks.
-- [ ] Build `45` finishes Apple processing, is selected, and passes TestFlight.
+- [x] Build `45` finished Apple processing and is selected for version `1.0.0`.
+- [ ] Build `45` passes a TestFlight real-device smoke test.
 
 `ITSAppUsesNonExemptEncryption` is `NO`; the app uses Apple/HTTPS encryption and
 links MyID, Pusher, NWWebSocket, and TweetNaCl. Retain vendor export-classification
