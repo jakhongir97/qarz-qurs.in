@@ -474,6 +474,58 @@ final class AppCapabilitiesTests: XCTestCase {
         XCTAssertEqual(MyIDSDKSessionPolicy.launchFailure(for: unsupportedSession), .unsupportedEnvironment)
     }
 
+    @MainActor
+    func testProfileMyIDShowsCurrentAgreementAfterEarlierLegalAcceptance() async throws {
+        let tokenStore = TestSessionTokenStore(token: "authenticated-profile")
+        let responseData = Data(
+            #"""
+            {
+              "data": {
+                "context": "auth",
+                "acceptance_required": false,
+                "required_documents": [],
+                "current_required_documents": [{
+                  "code": "qarz_qurs_terms",
+                  "type": "public_offer",
+                  "version": "2026-07-22",
+                  "title": "Qarz-Qurs Terms",
+                  "acceptance_text": "I agree to the terms.",
+                  "summary": ["Identity verification consent."],
+                  "body_format": "markdown",
+                  "body": "The complete agreement.",
+                  "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                }]
+              }
+            }
+            """#.utf8
+        )
+        let client = APIClient(tokenStore: tokenStore) { request in
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer authenticated-profile")
+            let response = try XCTUnwrap(
+                HTTPURLResponse(
+                    url: try XCTUnwrap(request.url),
+                    statusCode: 200,
+                    httpVersion: nil,
+                    headerFields: nil
+                )
+            )
+            return (responseData, response)
+        }
+        let viewModel = AuthViewModel(apiClient: client, tokenStore: tokenStore)
+
+        await viewModel.loadRequiredLegalDocuments()
+
+        XCTAssertEqual(viewModel.requiredLegalDocuments.first?.body, "The complete agreement.")
+        XCTAssertFalse(viewModel.acceptedLegalTerms)
+        XCTAssertFalse(viewModel.canStartMyIDSession)
+
+        viewModel.myIDBirthDate = "1997-03-09"
+        viewModel.myIDPassData = "AD2616659"
+        viewModel.acceptedLegalTerms = true
+
+        XCTAssertTrue(viewModel.canStartMyIDSession)
+    }
+
     func testUnauthorizedResponseClearsTokenAndPublishesSessionExpiry() async throws {
         let tokenStore = TestSessionTokenStore(token: "secret")
         let client = APIClient(tokenStore: tokenStore) { request in

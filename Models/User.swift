@@ -50,11 +50,13 @@ struct LegalRequiredPayload: Codable, Hashable {
     let context: String
     let acceptanceRequired: Bool
     let requiredDocuments: [LegalDocument]
+    let currentRequiredDocuments: [LegalDocument]?
 
     enum CodingKeys: String, CodingKey {
         case context
         case acceptanceRequired = "acceptance_required"
         case requiredDocuments = "required_documents"
+        case currentRequiredDocuments = "current_required_documents"
     }
 }
 
