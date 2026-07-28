@@ -847,7 +847,6 @@
 "remaining_label" = "Осталось";
 "payment_direction_format" = "%1$@ → %2$@";
 "error_contacts_read_failed" = "Не удалось прочитать контакты. Попробуйте ещё раз.";
-"auth_myid_stop_waiting" = "Перестать ждать";
 "placeholder_phone_local" = "00 000 00 00";
 "invite_phone_footer" = "Введите 9-значный номер после +998 — например, 90 123 45 67.";
 "profile_contacts_subtitle" = "Синхронизируйте телефонную книгу, пригласите друга или введите код приглашения";

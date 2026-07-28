@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import OSLog
 #if canImport(MyIdSDK)
 import MyIdSDK
 #endif
@@ -15,7 +16,6 @@ struct VerifyOTPView: View {
     @StateObject private var myIDSDKBridge = MyIDSDKBridge()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isCompletingMyID = false
-    @State private var showsLaunchEscape = false
     /// Backing out of the camera is a decision, not a failure, so it gets its
     /// own neutral state instead of the red error cluster.
     @State private var didLeaveMyIDEarly = false
@@ -188,51 +188,14 @@ struct VerifyOTPView: View {
                     .disabled(isBusy)
                     .opacity(isBusy ? 0.55 : 1)
                 }
-
-                if showsLaunchEscape {
-                    AuthSecondaryButton(
-                        title: "auth_myid_stop_waiting".localized,
-                        metrics: metrics,
-                        action: abandonMyIDLaunch
-                    )
-                    .transition(.opacity)
-                }
             }
         }
-        .task(id: myIDSDKBridge.isRunning) { await armLaunchEscape() }
         // The status card (opening → completing → problem/paused/ready) never
         // moves focus, so a VoiceOver user hears none of these transitions.
         // Speak the title plus its explanatory line whenever the state flips.
         .onChange(of: statusTitle) { title in
             AppAccessibility.announce("\(title). \(statusSubtitle)")
         }
-    }
-
-    /// While the SDK is running it owns the screen, so every control here is
-    /// disabled — and if its sheet never actually presents, the step becomes a
-    /// dead end with no message and no way back. This escape lives in the
-    /// bottom bar, underneath the sheet whenever there is one, so it is only
-    /// reachable in exactly that stuck case.
-    private func armLaunchEscape() async {
-        guard myIDSDKBridge.isRunning else {
-            showsLaunchEscape = false
-            return
-        }
-        try? await Task.sleep(nanoseconds: 20_000_000_000)
-        guard !Task.isCancelled, myIDSDKBridge.isRunning else { return }
-        withAnimation(AppMotion.standard) { showsLaunchEscape = true }
-    }
-
-    private func abandonMyIDLaunch() {
-        showsLaunchEscape = false
-        // The pending callback is deliberately kept alive: if the sheet was in
-        // fact running and answers late, that real result must still land
-        // rather than be dropped on the floor.
-        myIDSDKBridge.abandonLaunch()
-        viewModel.setMyIDSDKError(
-            "auth_myid_open_failed".localized,
-            reason: "launch_escape_used"
-        )
     }
 
     private func skipMyID() {
@@ -325,21 +288,57 @@ private struct MyIDSDKBridgeError: LocalizedError {
     var errorDescription: String? { message }
 }
 
+/// One launch owns the bridge at a time. Ending an attempt before beginning its
+/// retry makes a late vendor callback harmless instead of letting it complete
+/// the newer attempt.
+struct MyIDSDKAttemptGate {
+    private(set) var activeAttemptID: UUID?
+
+    mutating func begin(_ id: UUID) -> Bool {
+        guard activeAttemptID == nil else { return false }
+        activeAttemptID = id
+        return true
+    }
+
+    func contains(_ id: UUID) -> Bool {
+        activeAttemptID == id
+    }
+
+    mutating func finish(_ id: UUID) -> Bool {
+        guard activeAttemptID == id else { return false }
+        activeAttemptID = nil
+        return true
+    }
+}
+
 #if canImport(MyIdSDK)
-private final class MyIDSDKBridge: NSObject, ObservableObject, MyIdClientDelegate {
+@MainActor
+private final class MyIDSDKBridge: NSObject, ObservableObject {
+    private static let logger = Logger(
+        subsystem: Bundle.main.bundleIdentifier ?? "uz.qarz-qrus.in",
+        category: "MyIDSDK"
+    )
+    // ponytail: This bounds presentation only; replace it with a vendor launch
+    // acknowledgement if MyID adds one, without limiting the user's camera flow.
+    private static let launchTimeoutNanoseconds: UInt64 = 20_000_000_000
+
     @Published var isRunning = false
+    private var attemptGate = MyIDSDKAttemptGate()
+    private var activeDelegate: MyIDSDKAttemptDelegate?
     private var completion: ((Result<String, Error>) -> Void)?
+    private var launchWatchdog: Task<Void, Never>?
+    private weak var presentedMyIDController: UIViewController?
     private weak var styledWindow: UIWindow?
     private var previousInterfaceStyle: UIUserInterfaceStyle = .unspecified
+    private var launchStartedAt: TimeInterval = 0
 
-    @MainActor
     func start(session: MyIDSDKSession, completion: @escaping (Result<String, Error>) -> Void) {
         guard !isRunning else { return }
 
         if let failure = MyIDSDKSessionPolicy.launchFailure(for: session) {
-#if DEBUG
-            print("[MyID SDK] launch rejected: \(failure.rawValue)")
-#endif
+            Self.logger.error(
+                "launch rejected reason=\(failure.rawValue, privacy: .public)"
+            )
             completion(.failure(MyIDSDKBridgeError(
                 message: failure.messageKey.localized,
                 reason: failure.rawValue
@@ -347,14 +346,30 @@ private final class MyIDSDKBridge: NSObject, ObservableObject, MyIdClientDelegat
             return
         }
 
+        let attemptID = UUID()
+        guard attemptGate.begin(attemptID) else { return }
+
         self.completion = completion
         isRunning = true
+        launchStartedAt = ProcessInfo.processInfo.systemUptime
+
+        let resolvedEnvironment = MyIDSDKEnvironmentPolicy.resolved(session.environment)
+        let environmentName = resolvedEnvironment == .production ? "production" : "debug"
+        Self.logger.info(
+            """
+            launch start attempt=\(attemptID.uuidString, privacy: .public) \
+            environment=\(environmentName, privacy: .public) \
+            session_id_present=\(MyIDSDKSessionPolicy.normalized(session.sessionId) != nil, privacy: .public) \
+            client_hash_present=\(MyIDSDKSessionPolicy.normalized(session.clientHash) != nil, privacy: .public) \
+            client_hash_id_present=\(MyIDSDKSessionPolicy.normalized(session.clientHashId) != nil, privacy: .public)
+            """
+        )
 
         let config = MyIdConfig()
         config.sessionId = MyIDSDKSessionPolicy.normalized(session.sessionId)
         config.clientHash = MyIDSDKSessionPolicy.normalized(session.clientHash)
         config.clientHashId = MyIDSDKSessionPolicy.normalized(session.clientHashId)
-        switch MyIDSDKEnvironmentPolicy.resolved(session.environment) {
+        switch resolvedEnvironment {
         case .debug:
             config.environment = .debug
         case .production:
@@ -372,43 +387,82 @@ private final class MyIDSDKBridge: NSObject, ObservableObject, MyIdClientDelegat
         config.showErrorScreen = true
         config.appearance = Self.sdkAppearance()
 
-        guard let presenter = topViewController(),
-              let presenterWindow = presenter.view.window else {
-            isRunning = false
-            self.completion = nil
-            completion(.failure(MyIDSDKBridgeError(
+        guard let presenter = topViewController() else {
+            Self.logger.error(
+                "presenter status attempt=\(attemptID.uuidString, privacy: .public) available=false"
+            )
+            finishAttempt(
+                attemptID,
+                result: .failure(MyIDSDKBridgeError(
+                    message: "auth_myid_open_failed".localized,
+                    reason: "presenter_unavailable"
+                )),
+                outcome: "presenter_unavailable"
+            )
+            return
+        }
+
+        let presenterWindow = presenter.view.window
+        let presenterBounds = presenter.view.bounds
+        let hasValidGeometry = presenterBounds.width.isFinite
+            && presenterBounds.height.isFinite
+            && presenterBounds.width > 1
+            && presenterBounds.height > 1
+        Self.logger.info(
+            """
+            presenter status attempt=\(attemptID.uuidString, privacy: .public) \
+            available=true window_attached=\(presenterWindow != nil, privacy: .public) \
+            geometry_valid=\(hasValidGeometry, privacy: .public) \
+            being_presented=\(presenter.isBeingPresented, privacy: .public) \
+            being_dismissed=\(presenter.isBeingDismissed, privacy: .public)
+            """
+        )
+
+        guard let presenterWindow else {
+            finishAttempt(
+                attemptID,
+                result: .failure(MyIDSDKBridgeError(
                 message: "auth_myid_open_failed".localized,
                 reason: "presenter_unavailable"
-            )))
+                )),
+                outcome: "presenter_window_unavailable"
+            )
             return
         }
-        let presenterBounds = presenter.view.bounds
-        guard presenterBounds.width.isFinite,
-              presenterBounds.height.isFinite,
-              presenterBounds.width > 1,
-              presenterBounds.height > 1 else {
-            isRunning = false
-            self.completion = nil
-            completion(.failure(MyIDSDKBridgeError(
-                message: "auth_myid_screen_not_ready".localized,
-                reason: "presenter_geometry_invalid"
-            )))
+
+        guard hasValidGeometry else {
+            finishAttempt(
+                attemptID,
+                result: .failure(MyIDSDKBridgeError(
+                    message: "auth_myid_screen_not_ready".localized,
+                    reason: "presenter_geometry_invalid"
+                )),
+                outcome: "presenter_geometry_invalid"
+            )
             return
         }
+
+        let attemptDelegate = MyIDSDKAttemptDelegate(
+            attemptID: attemptID,
+            bridge: self
+        )
+        activeDelegate = attemptDelegate
+        let sdkController = MyIdClient.buildMyIdViewController(
+            withConfig: config,
+            withDelegate: attemptDelegate,
+            showCancelButton: true,
+            shouldDismiss: false
+        )
+        sdkController.modalPresentationStyle = .pageSheet
+        presentedMyIDController = sdkController
 
         adoptLightInterface(in: presenterWindow)
-        MyIdClient.start(withConfig: config, withDelegate: self)
-    }
-
-    /// Hands the screen back to the app without tearing down the pending
-    /// callback. `MyIdClient.start` reports nothing until the flow ends, so a
-    /// presentation that silently fails would otherwise pin the step in its
-    /// busy state forever.
-    @MainActor
-    func abandonLaunch() {
-        guard isRunning else { return }
-        isRunning = false
-        restoreInterfaceStyle()
+        armLaunchWatchdog(for: attemptID)
+        presenter.present(sdkController, animated: true) { [weak self, weak sdkController] in
+            guard let self, let sdkController else { return }
+            self.confirmPresentation(of: sdkController, for: attemptID)
+        }
+        sdkController.presentationController?.delegate = attemptDelegate
     }
 
     /// The vendor sheet has no dark surface — its pages are white in both
@@ -479,70 +533,219 @@ private final class MyIDSDKBridge: NSObject, ObservableObject, MyIdClientDelegat
         return appearance
     }
 
-    func onSuccess(result: MyIdResult) {
-        let code = result.code.trimmingCharacters(in: .whitespacesAndNewlines)
-#if DEBUG
-        print("[MyID SDK] success. Code bytes: \(code.utf8.count)")
-#endif
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            self.isRunning = false
-            self.restoreInterfaceStyle()
-            guard !code.isEmpty else {
-                self.finish(.failure(MyIDSDKBridgeError(
+    fileprivate func receiveSuccess(_ rawCode: String, from attemptID: UUID) {
+        guard attemptGate.contains(attemptID) else {
+            logIgnoredCallback("success", from: attemptID)
+            return
+        }
+        let code = rawCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !code.isEmpty else {
+            finishAttempt(
+                attemptID,
+                result: .failure(MyIDSDKBridgeError(
                     message: "auth_myid_code_missing".localized,
                     reason: "sdk_callback_missing_code"
-                )))
-                return
-            }
-            self.finish(.success(code))
+                )),
+                outcome: "callback_missing_code"
+            )
+            return
         }
+        finishAttempt(attemptID, result: .success(code), outcome: "success")
     }
 
-    func onError(exception: MyIdException) {
-#if DEBUG
-        print("[MyID SDK] error code: \(exception.code)")
-#endif
-        let fallbackMessage = exception.code == 103
+    fileprivate func receiveError(code: Int, from attemptID: UUID) {
+        guard attemptGate.contains(attemptID) else {
+            logIgnoredCallback("error", from: attemptID)
+            return
+        }
+        Self.logger.error(
+            """
+            vendor error attempt=\(attemptID.uuidString, privacy: .public) \
+            code=\(code, privacy: .public) elapsed_ms=\(self.elapsedMilliseconds(), privacy: .public)
+            """
+        )
+        let fallbackMessage = code == 103
             ? "auth_myid_network_failed".localized
             : "auth_myid_failed".localized
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            self.isRunning = false
-            self.restoreInterfaceStyle()
-            self.finish(.failure(MyIDSDKBridgeError(
+        finishAttempt(
+            attemptID,
+            result: .failure(MyIDSDKBridgeError(
                 message: fallbackMessage,
                 reason: "sdk_callback_error",
-                code: exception.code
-            )))
+                code: code
+            )),
+            outcome: "vendor_error"
+        )
+    }
+
+    fileprivate func receiveUserExit(from attemptID: UUID, source: String) {
+        guard attemptGate.contains(attemptID) else {
+            logIgnoredCallback("user_exit", from: attemptID)
+            return
+        }
+        Self.logger.info(
+            """
+            flow user exit attempt=\(attemptID.uuidString, privacy: .public) \
+            source=\(source, privacy: .public) \
+            elapsed_ms=\(self.elapsedMilliseconds(), privacy: .public)
+            """
+        )
+        finishAttempt(
+            attemptID,
+            result: .failure(MyIDSDKBridgeError(
+                message: "auth_myid_cancelled".localized,
+                reason: "sdk_user_exit"
+            )),
+            outcome: "user_exit"
+        )
+    }
+
+    fileprivate func receiveEvent(
+        _ eventName: String,
+        rawValue: Int,
+        from attemptID: UUID
+    ) {
+        guard attemptGate.contains(attemptID) else {
+            logIgnoredCallback("event", from: attemptID)
+            return
+        }
+        Self.logger.info(
+            """
+            vendor event attempt=\(attemptID.uuidString, privacy: .public) \
+            name=\(eventName, privacy: .public) raw=\(rawValue, privacy: .public) \
+            elapsed_ms=\(self.elapsedMilliseconds(), privacy: .public)
+            """
+        )
+        if eventName == "camera_open" {
+            confirmLaunch(for: attemptID, source: "camera_open")
         }
     }
 
-    func onUserExited() {
-        DispatchQueue.main.async { [weak self] in
+    private func armLaunchWatchdog(for attemptID: UUID) {
+        launchWatchdog?.cancel()
+        launchWatchdog = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(nanoseconds: Self.launchTimeoutNanoseconds)
+            } catch {
+                return
+            }
+            self?.launchDidTimeOut(attemptID)
+        }
+    }
+
+    private func confirmPresentation(
+        of controller: UIViewController,
+        for attemptID: UUID
+    ) {
+        guard attemptGate.contains(attemptID),
+              presentedMyIDController === controller else {
+            logIgnoredCallback("presentation_completion", from: attemptID)
+            return
+        }
+        let isAttached = controller.presentingViewController != nil
+            && controller.viewIfLoaded?.window != nil
+        Self.logger.info(
+            """
+            presentation completed attempt=\(attemptID.uuidString, privacy: .public) \
+            attached=\(isAttached, privacy: .public) \
+            elapsed_ms=\(self.elapsedMilliseconds(), privacy: .public)
+            """
+        )
+        guard isAttached else {
+            finishAttempt(
+                attemptID,
+                result: .failure(MyIDSDKBridgeError(
+                    message: "auth_myid_open_failed".localized,
+                    reason: "presentation_not_attached"
+                )),
+                outcome: "presentation_not_attached"
+            )
+            return
+        }
+        confirmLaunch(for: attemptID, source: "presentation_completion")
+    }
+
+    private func confirmLaunch(for attemptID: UUID, source: String) {
+        guard attemptGate.contains(attemptID), launchWatchdog != nil else { return }
+        launchWatchdog?.cancel()
+        launchWatchdog = nil
+        Self.logger.info(
+            """
+            launch confirmed attempt=\(attemptID.uuidString, privacy: .public) \
+            source=\(source, privacy: .public) elapsed_ms=\(self.elapsedMilliseconds(), privacy: .public)
+            """
+        )
+    }
+
+    private func launchDidTimeOut(_ attemptID: UUID) {
+        guard attemptGate.contains(attemptID) else { return }
+        Self.logger.error(
+            """
+            launch timeout attempt=\(attemptID.uuidString, privacy: .public) \
+            elapsed_ms=\(self.elapsedMilliseconds(), privacy: .public)
+            """
+        )
+        finishAttempt(
+            attemptID,
+            result: .failure(MyIDSDKBridgeError(
+                message: "auth_myid_open_failed".localized,
+                reason: "launch_timeout"
+            )),
+            outcome: "launch_timeout"
+        )
+    }
+
+    private func finishAttempt(
+        _ attemptID: UUID,
+        result: Result<String, Error>,
+        outcome: String
+    ) {
+        guard attemptGate.finish(attemptID) else {
+            logIgnoredCallback(outcome, from: attemptID)
+            return
+        }
+
+        launchWatchdog?.cancel()
+        launchWatchdog = nil
+        activeDelegate = nil
+        let handler = completion
+        completion = nil
+        let controller = presentedMyIDController
+        presentedMyIDController = nil
+        Self.logger.info(
+            """
+            launch finished attempt=\(attemptID.uuidString, privacy: .public) \
+            outcome=\(outcome, privacy: .public) elapsed_ms=\(self.elapsedMilliseconds(), privacy: .public)
+            """
+        )
+
+        let complete = { [weak self] in
             guard let self else { return }
             self.isRunning = false
             self.restoreInterfaceStyle()
-            self.finish(.failure(MyIDSDKBridgeError(
-                message: "auth_myid_cancelled".localized,
-                reason: "sdk_user_exit"
-            )))
+            handler?(result)
+        }
+
+        if let controller, controller.presentingViewController != nil {
+            controller.dismiss(animated: true, completion: complete)
+        } else {
+            complete()
         }
     }
 
-    func onEvent(event: MyIdEvent) {
-#if DEBUG
-        print("[MyID SDK] event: \(event.rawValue)")
-#endif
+    private func logIgnoredCallback(_ callback: String, from attemptID: UUID) {
+        Self.logger.notice(
+            """
+            ignored stale callback attempt=\(attemptID.uuidString, privacy: .public) \
+            callback=\(callback, privacy: .public)
+            """
+        )
     }
 
-    private func finish(_ result: Result<String, Error>) {
-        let handler = completion
-        completion = nil
-        handler?(result)
+    private func elapsedMilliseconds() -> Int {
+        Int((ProcessInfo.processInfo.systemUptime - launchStartedAt) * 1_000)
     }
 
-    @MainActor
     private func topViewController() -> UIViewController? {
         let scenes = UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
@@ -573,6 +776,70 @@ private final class MyIDSDKBridge: NSObject, ObservableObject, MyIdClientDelegat
         return root
     }
 }
+
+private final class MyIDSDKAttemptDelegate:
+    NSObject,
+    MyIdClientDelegate,
+    UIAdaptivePresentationControllerDelegate
+{
+    let attemptID: UUID
+    private weak var bridge: MyIDSDKBridge?
+
+    init(attemptID: UUID, bridge: MyIDSDKBridge) {
+        self.attemptID = attemptID
+        self.bridge = bridge
+    }
+
+    func onSuccess(result: MyIdResult) {
+        let code = result.code
+        guard let bridge else { return }
+        DispatchQueue.main.async { [weak bridge] in
+            bridge?.receiveSuccess(code, from: self.attemptID)
+        }
+    }
+
+    func onError(exception: MyIdException) {
+        let code = exception.code
+        guard let bridge else { return }
+        DispatchQueue.main.async { [weak bridge] in
+            bridge?.receiveError(code: code, from: self.attemptID)
+        }
+    }
+
+    func onUserExited() {
+        guard let bridge else { return }
+        DispatchQueue.main.async { [weak bridge] in
+            bridge?.receiveUserExit(from: self.attemptID, source: "vendor_callback")
+        }
+    }
+
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+        guard let bridge else { return }
+        DispatchQueue.main.async { [weak bridge] in
+            bridge?.receiveUserExit(from: self.attemptID, source: "interactive_dismiss")
+        }
+    }
+
+    func onEvent(event: MyIdEvent) {
+        let rawValue = event.rawValue
+        let name = Self.name(for: event)
+        guard let bridge else { return }
+        DispatchQueue.main.async { [weak bridge] in
+            bridge?.receiveEvent(name, rawValue: rawValue, from: self.attemptID)
+        }
+    }
+
+    private static func name(for event: MyIdEvent) -> String {
+        switch event {
+        case .cameraOpen: return "camera_open"
+        case .faceInPosition: return "face_in_position"
+        case .faceCaptured: return "face_captured"
+        case .backendRequested: return "backend_requested"
+        case .backendResponded: return "backend_responded"
+        @unknown default: return "unknown"
+        }
+    }
+}
 #else
 private final class MyIDSDKBridge: ObservableObject {
     @Published var isRunning = false
@@ -582,11 +849,6 @@ private final class MyIDSDKBridge: ObservableObject {
             message: "auth_myid_not_linked".localized,
             reason: "sdk_not_linked"
         )))
-    }
-
-    @MainActor
-    func abandonLaunch() {
-        isRunning = false
     }
 }
 #endif

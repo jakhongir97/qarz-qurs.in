@@ -352,19 +352,21 @@ class AppState: ObservableObject {
         case .verified:
             action()
         case .required:
-            presentIdentityVerificationRequest(action)
+            // A protected action started by the user must not trust a cached
+            // denial either; only a fresh 403 takes the immediate path below.
+            awaitFreshIdentityResolution(action)
         case .unknown:
-            guard identityVerificationRequest == nil,
-                  actionAwaitingIdentityResolution == nil else { return }
-            actionAwaitingIdentityResolution = action
             // A cold authenticated launch has a token before it has `/me`.
             // Resolve that server state before deciding whether MyID is needed.
-            fetchMe(force: true)
+            awaitFreshIdentityResolution(action)
         }
     }
 
     func requestIdentityVerification() {
-        performAfterIdentityVerification {}
+        // Profile's Verify row can be rendered from a cached `/me`. Recheck the
+        // server even when that cache says required so an already-verified user
+        // never starts MyID again.
+        awaitFreshIdentityResolution {}
     }
 
     func handleServerIdentityVerificationRequired() {
@@ -415,6 +417,22 @@ class AppState: ObservableObject {
         guard identityVerificationRequest == nil else { return }
         identityVerificationRequest = IdentityVerificationRequest(onVerified: action)
         Analytics.track("identity_verification_requested")
+    }
+
+    private func awaitFreshIdentityResolution(
+        _ action: @escaping @MainActor () -> Void
+    ) {
+        guard sessionState.isLoggedIn,
+              identityVerificationRequest == nil,
+              actionAwaitingIdentityResolution == nil else { return }
+        actionAwaitingIdentityResolution = action
+        if isFetchingMe {
+            // The active response predates this decision. Queue a new snapshot
+            // synchronously so it cannot resolve the pending action first.
+            shouldRefetchMeAfterCurrentRequest = true
+        } else {
+            fetchMe(force: true)
+        }
     }
 
     private func resolveActionAwaitingIdentityState() {
@@ -923,7 +941,13 @@ class AppState: ObservableObject {
         do {
             let user: User = try await apiClient.request(.me)
             guard isCurrentSession(revision: requestRevision, identity: requestSession) else { return }
-            updateSessionUser(user)
+            if case .onboarding = sessionState, user.hasStrongMyIDProof {
+                applySessionState(.authenticated(user: user))
+                defaults.set(true, forKey: Self.onboardingCompleteKey)
+                clearOnboardingProgress()
+            } else {
+                updateSessionUser(user)
+            }
             if user.identityAccessState != .unknown {
                 isIdentityVerificationForcedByServer = false
             }
@@ -934,7 +958,9 @@ class AppState: ObservableObject {
                 hasTrustedMyIDCompletion = false
             }
             lastMeRefreshAt = Date()
-            resolveActionAwaitingIdentityState()
+            if !shouldRefetchMeAfterCurrentRequest {
+                resolveActionAwaitingIdentityState()
+            }
 
             guard sessionState.isLoggedIn else {
                 return
@@ -949,7 +975,9 @@ class AppState: ObservableObject {
                 return
             }
             guard isCurrentSession(revision: requestRevision, identity: requestSession) else { return }
-            actionAwaitingIdentityResolution = nil
+            if !shouldRefetchMeAfterCurrentRequest {
+                actionAwaitingIdentityResolution = nil
+            }
 #if DEBUG
             print("Failed to fetch user: \(error)")
 #endif

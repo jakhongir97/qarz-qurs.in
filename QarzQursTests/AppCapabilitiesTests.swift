@@ -471,6 +471,24 @@ final class AppCapabilitiesTests: XCTestCase {
         XCTAssertNil(MyIDSDKEnvironmentPolicy.resolved(nil))
     }
 
+    func testMyIDSDKAttemptGateRejectsLateCallbackAfterRetryBegins() {
+        let firstID = UUID()
+        let retryID = UUID()
+        var gate = MyIDSDKAttemptGate()
+
+        XCTAssertTrue(gate.begin(firstID))
+        XCTAssertFalse(gate.begin(retryID), "Overlapping launches must be rejected.")
+        XCTAssertTrue(gate.finish(firstID))
+        XCTAssertTrue(gate.begin(retryID))
+
+        XCTAssertFalse(
+            gate.finish(firstID),
+            "A late callback from the timed-out attempt must not finish its retry."
+        )
+        XCTAssertTrue(gate.contains(retryID))
+        XCTAssertTrue(gate.finish(retryID))
+    }
+
     func testAuthMetricsCondenseSmallAnd390PointLayouts() {
         let compact = AuthMetrics(
             size: CGSize(width: 375, height: 667),
@@ -715,14 +733,34 @@ final class AppCapabilitiesTests: XCTestCase {
     }
 
     @MainActor
-    func testProtectedActionResumesOnceAfterKnownVerificationCompletionAndSheetDismisses() throws {
+    func testProtectedActionResumesOnceAfterFreshRequiredStateAndSheetDismisses() async throws {
         let suiteName = "IdentityVerificationGateTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
+        let tokenStore = TestSessionTokenStore(token: nil)
+        let meLoader = SuspendedDataLoader()
+        let client = APIClient(tokenStore: tokenStore) { request in
+            if request.url?.path.hasSuffix("/me") == true {
+                return try await meLoader.load(request)
+            }
+            let response = try XCTUnwrap(
+                HTTPURLResponse(
+                    url: try XCTUnwrap(request.url),
+                    statusCode: 200,
+                    httpVersion: nil,
+                    headerFields: nil
+                )
+            )
+            return (Data("{}".utf8), response)
+        }
         let appState = AppState(
-            tokenStore: TestSessionTokenStore(token: nil),
+            apiClient: client,
+            tokenStore: tokenStore,
+            pushManager: TestPushNotificationController(),
+            realtimeService: TestRealtimeController(),
             defaults: defaults
         )
+        XCTAssertTrue(tokenStore.saveToken("phone-session"))
         let unverified = User(
             id: 1,
             phone: "998901234567",
@@ -747,6 +785,18 @@ final class AppCapabilitiesTests: XCTestCase {
             executionCount += 1
         }
 
+        XCTAssertNil(appState.identityVerificationRequest)
+        await meLoader.waitUntilStarted()
+        await meLoader.resume(
+            statusCode: 200,
+            data: Data(
+                #"{"id":1,"identification":{"status":1,"requires_identification":true}}"#.utf8
+            )
+        )
+        for _ in 0..<200 where appState.identityVerificationRequest == nil {
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+
         XCTAssertNotNil(appState.identityVerificationRequest)
         XCTAssertEqual(executionCount, 0)
 
@@ -764,6 +814,74 @@ final class AppCapabilitiesTests: XCTestCase {
         appState.identityVerificationSheetDidDismiss()
 
         XCTAssertEqual(executionCount, 1)
+    }
+
+    @MainActor
+    func testProfileVerificationRefreshesKnownRequiredStateBeforePresentingSheet() async throws {
+        let suiteName = "IdentityKnownRequiredResolutionTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let tokenStore = TestSessionTokenStore(token: nil)
+        let meLoader = SuspendedDataLoader()
+        let client = APIClient(tokenStore: tokenStore) { request in
+            if request.url?.path.hasSuffix("/me") == true {
+                return try await meLoader.load(request)
+            }
+            let response = try XCTUnwrap(
+                HTTPURLResponse(
+                    url: try XCTUnwrap(request.url),
+                    statusCode: 200,
+                    httpVersion: nil,
+                    headerFields: nil
+                )
+            )
+            return (Data("{}".utf8), response)
+        }
+        let appState = AppState(
+            apiClient: client,
+            tokenStore: tokenStore,
+            pushManager: TestPushNotificationController(),
+            realtimeService: TestRealtimeController(),
+            defaults: defaults
+        )
+        XCTAssertTrue(tokenStore.saveToken("phone-session"))
+        appState.debugSeedAuthenticatedSession(
+            user: User(
+                id: 1,
+                phone: "998901234567",
+                firstName: nil,
+                lastName: nil,
+                role: nil,
+                status: nil,
+                identification: UserIdentificationSnapshot(
+                    status: 1,
+                    provider: nil,
+                    pinfl: nil,
+                    dateOfBirth: nil,
+                    gender: nil,
+                    identifiedAt: nil,
+                    requiresIdentification: true
+                )
+            )
+        )
+
+        appState.requestIdentityVerification()
+
+        XCTAssertNil(appState.identityVerificationRequest)
+        await meLoader.waitUntilStarted()
+        await meLoader.resume(
+            statusCode: 200,
+            data: Data(
+                #"{"id":1,"phone":"998901234567","identification":{"status":2,"provider":"myid","pinfl":"30101800000000","identified_at":"2026-07-28T10:00:00Z","requires_identification":false}}"#.utf8
+            )
+        )
+
+        for _ in 0..<200 where appState.identityAccessState != .verified {
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+
+        XCTAssertEqual(appState.identityAccessState, .verified)
+        XCTAssertNil(appState.identityVerificationRequest)
     }
 
     @MainActor
@@ -829,6 +947,136 @@ final class AppCapabilitiesTests: XCTestCase {
         XCTAssertEqual(appState.identityAccessState, .required)
         XCTAssertNotNil(appState.identityVerificationRequest)
         XCTAssertEqual(executionCount, 0)
+    }
+
+    @MainActor
+    func testQueuedForcedIdentityRefreshDoesNotUseOlderResponse() async throws {
+        let suiteName = "IdentityQueuedRefreshTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let tokenStore = TestSessionTokenStore(token: nil)
+        let meLoader = SuspendedDataLoader()
+        let client = APIClient(tokenStore: tokenStore) { request in
+            if request.url?.path.hasSuffix("/me") == true {
+                return try await meLoader.load(request)
+            }
+            let response = try XCTUnwrap(
+                HTTPURLResponse(
+                    url: try XCTUnwrap(request.url),
+                    statusCode: 200,
+                    httpVersion: nil,
+                    headerFields: nil
+                )
+            )
+            return (Data("{}".utf8), response)
+        }
+        let appState = AppState(
+            apiClient: client,
+            tokenStore: tokenStore,
+            pushManager: TestPushNotificationController(),
+            realtimeService: TestRealtimeController(),
+            defaults: defaults
+        )
+        XCTAssertTrue(tokenStore.saveToken("phone-session"))
+        appState.debugSeedAuthenticatedSession(
+            user: User(
+                id: 1,
+                phone: "998901234567",
+                firstName: nil,
+                lastName: nil,
+                role: nil,
+                status: nil,
+                identification: UserIdentificationSnapshot(
+                    status: 1,
+                    provider: nil,
+                    pinfl: nil,
+                    dateOfBirth: nil,
+                    gender: nil,
+                    identifiedAt: nil,
+                    requiresIdentification: true
+                )
+            )
+        )
+
+        appState.fetchMe(force: true)
+        await meLoader.waitUntilStarted()
+        appState.requestIdentityVerification()
+        await meLoader.resume(
+            statusCode: 200,
+            data: Data(
+                #"{"id":1,"identification":{"status":1,"requires_identification":true}}"#.utf8
+            )
+        )
+        await meLoader.waitUntilStarted()
+
+        XCTAssertNil(
+            appState.identityVerificationRequest,
+            "The response that started before the tap must not open MyID."
+        )
+
+        await meLoader.resume(
+            statusCode: 200,
+            data: Data(
+                #"{"id":1,"phone":"998901234567","identification":{"status":2,"provider":"myid","pinfl":"30101800000000","identified_at":"2026-07-28T10:00:00Z","requires_identification":false}}"#.utf8
+            )
+        )
+        for _ in 0..<200 where appState.identityAccessState != .verified {
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+
+        XCTAssertEqual(appState.identityAccessState, .verified)
+        XCTAssertNil(appState.identityVerificationRequest)
+    }
+
+    @MainActor
+    func testFreshVerifiedMePromotesResumedOnboardingSession() async throws {
+        let suiteName = "VerifiedOnboardingResumeTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        defaults.set(false, forKey: "onboarding_completed")
+        defaults.set(3, forKey: "auth_onboarding_step")
+        let tokenStore = TestSessionTokenStore(token: "phone-session")
+        let meLoader = SuspendedDataLoader()
+        let client = APIClient(tokenStore: tokenStore) { request in
+            if request.url?.path.hasSuffix("/me") == true {
+                return try await meLoader.load(request)
+            }
+            let response = try XCTUnwrap(
+                HTTPURLResponse(
+                    url: try XCTUnwrap(request.url),
+                    statusCode: 200,
+                    httpVersion: nil,
+                    headerFields: nil
+                )
+            )
+            return (Data("{}".utf8), response)
+        }
+        let appState = AppState(
+            apiClient: client,
+            tokenStore: tokenStore,
+            pushManager: TestPushNotificationController(),
+            realtimeService: TestRealtimeController(),
+            defaults: defaults
+        )
+
+        XCTAssertEqual(appState.onboardingResumeStep, 3)
+        XCTAssertFalse(appState.isOnboardingComplete)
+        await meLoader.waitUntilStarted()
+        await meLoader.resume(
+            statusCode: 200,
+            data: Data(
+                #"{"id":1,"phone":"998901234567","identification":{"status":2,"provider":"myid","pinfl":"30101800000000","identified_at":"2026-07-28T10:00:00Z","requires_identification":false}}"#.utf8
+            )
+        )
+        for _ in 0..<200 where !appState.isOnboardingComplete {
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+
+        XCTAssertTrue(appState.isOnboardingComplete)
+        XCTAssertTrue(appState.shouldShowMainTabs)
+        XCTAssertNil(appState.onboardingResumeStep)
+        XCTAssertTrue(defaults.bool(forKey: "onboarding_completed"))
+        XCTAssertNil(defaults.object(forKey: "auth_onboarding_step"))
     }
 
     @MainActor

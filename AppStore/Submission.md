@@ -5,7 +5,7 @@
 - App Store ID: `6758552312`
 - Bundle ID: `uz.qarz-qrus.in`
 - Version: `1.0.0`
-- Build: `44`
+- Build: `45`
 - Minimum iOS: `16.0`
 - Devices: iPhone and iPad
 - Primary category: Finance (owner must confirm)
@@ -251,7 +251,7 @@ Legal must reconcile the public notice with these categories.
 - [x] iPhone and iPad screenshots are uploaded for English (U.K.) and Russian.
 - [ ] Accessibility claims are selected only after VoiceOver, Dynamic Type,
   Reduce Motion, contrast, and MyID hardware checks.
-- [x] Build `44` finishes Apple processing, is selected, and passes TestFlight.
+- [ ] Build `45` finishes Apple processing, is selected, and passes TestFlight.
 
 `ITSAppUsesNonExemptEncryption` is `NO`; the app uses Apple/HTTPS encryption and
 links MyID, Pusher, NWWebSocket, and TweetNaCl. Retain vendor export-classification
