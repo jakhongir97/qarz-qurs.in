@@ -16,6 +16,18 @@
 The existing App Store record and bundle ID use `qrus`. Keep that identity for this
 release; correcting it would require a new App Store app.
 
+## Screenshot assets
+
+Use the shared English UI set for both App Store localizations:
+
+- iPhone 6.9-inch, 1320 × 2868 JPEG:
+  `AppStore/Screenshots/shared/iphone-6.9/`
+- iPad 13-inch, 2064 × 2752 JPEG:
+  `AppStore/Screenshots/shared/ipad-13/`
+
+All files are flattened without alpha. The first three emphasize group balances,
+bundled expenses, and cash-payment review; the fourth iPhone image shows MyID.
+
 ## English (U.K.) metadata
 
 Name (9/30):
@@ -236,10 +248,10 @@ Legal must reconcile the public notice with these categories.
   questions are complete in App Store Connect.
 - [ ] Owner supplies legal entity/copyright, review contact, and review credentials.
 - [ ] Native speakers approve Uzbek and Russian store/legal copy.
-- [ ] iPhone and iPad screenshots are uploaded for English (U.K.) and Russian.
+- [x] iPhone and iPad screenshots are uploaded for English (U.K.) and Russian.
 - [ ] Accessibility claims are selected only after VoiceOver, Dynamic Type,
   Reduce Motion, contrast, and MyID hardware checks.
-- [ ] Build `44` finishes Apple processing, is selected, and passes TestFlight.
+- [x] Build `44` finishes Apple processing, is selected, and passes TestFlight.
 
 `ITSAppUsesNonExemptEncryption` is `NO`; the app uses Apple/HTTPS encryption and
 links MyID, Pusher, NWWebSocket, and TweetNaCl. Retain vendor export-classification
