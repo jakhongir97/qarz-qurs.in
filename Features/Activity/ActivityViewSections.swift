@@ -58,11 +58,8 @@ struct ActivityPendingCashSection: View {
         !requests.isEmpty || errorMessage?.isEmpty == false
     }
 
-    /// With no listing endpoint the usual case is an empty inbox, and that is
-    /// exactly when the reader most needs to be told where a cash confirmation
-    /// actually lives — so the notice outlives the card, and changes wording
-    /// rather than disappearing. Caption weight, no banner chrome and no Retry:
-    /// nothing here is a failure, and nothing a retry could reach.
+    /// The local-only fallback keeps its caveat outside the card so an empty
+    /// session cache never claims the account has no pending handovers.
     private var notice: String? {
         let text = requests.isEmpty ? emptyStateNotice : limitationNotice
         return text?.isEmpty == false ? text : nil

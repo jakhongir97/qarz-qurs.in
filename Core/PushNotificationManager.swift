@@ -172,8 +172,10 @@ final class PushNotificationManager: NSObject, ObservableObject {
         }
     }
 
-    func handleSessionWillEnd() async {
-        await unregisterTokenFromBackendIfPossible()
+    func handleSessionWillEnd(unregisterFromBackend: Bool) async {
+        if unregisterFromBackend {
+            await unregisterTokenFromBackendIfPossible()
+        }
         clearSyncedMarker()
         await MainActor.run {
             UIApplication.shared.unregisterForRemoteNotifications()

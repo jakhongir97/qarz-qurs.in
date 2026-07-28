@@ -19,13 +19,13 @@ return [
             'code' => 'qarz_qurs_terms',
             'type' => 'public_offer',
             'active' => true,
-            'version' => env('LEGAL_QARZ_QURS_TERMS_VERSION', '2026-07-22'),
+            'version' => env('LEGAL_QARZ_QURS_TERMS_VERSION', '2026-07-28'),
             'title' => 'Qarz-Qurs Terms, Privacy Notice, and Personal Data Consent',
             'acceptance_text' => 'By continuing, I confirm that I have read and agree to the Qarz-Qurs Terms, Privacy Notice, and Personal Data Consent.',
             'summary' => [
                 'I agree to the Qarz-Qurs public offer and app terms.',
                 'I agree that Qarz-Qurs may process my personal data, identity details, photos, and liveness data to verify identity and keep the service secure.',
-                'I agree that verified information may be used for account access, transfers, payment confirmations, debts, expenses, borrow requests, support, fraud prevention, and compliance.',
+                'I agree that verified information may be used for account access, payment confirmations, debts, expenses, borrow requests, support, fraud prevention, and compliance.',
             ],
             'body_format' => 'markdown',
             'body' => <<<'MARKDOWN'
@@ -33,7 +33,7 @@ return [
 
 By continuing, the user confirms that they have read and agree to this public offer and consent.
 
-Qarz-Qurs may process the user's personal data to provide the service, verify identity, protect accounts, support debts, expenses, borrow requests, cash payment confirmations, future transfers, fraud prevention, support, and legal compliance.
+Qarz-Qurs may process the user's personal data to provide the service, verify identity, protect accounts, support debts, expenses, borrow requests, cash payment confirmations, fraud prevention, support, and legal compliance.
 
 Personal data may include phone number, legal name, date of birth, gender, PINFL or similar identification number, identity document data, profile details returned by identity providers, device and session metadata, app activity, payment/debt/expense records, and support communication.
 
@@ -43,7 +43,7 @@ Financial and user-provided content may include debts, expenses, balances, payme
 
 For identity verification, Qarz-Qurs may use third-party identity providers such as MyID. The user agrees that photos, face/liveness checks, biometric verification results, comparison scores, and related verification metadata may be collected, processed, received, stored, and used to confirm identity and authorize sensitive actions.
 
-Qarz-Qurs may use verified identity details and liveness results for account creation, account recovery, transfer and payment confirmations, security checks, dispute handling, anti-fraud controls, and compliance checks.
+Qarz-Qurs may use verified identity details and liveness results for account creation, account recovery, payment confirmations, security checks, dispute handling, anti-fraud controls, and compliance checks.
 
 Qarz-Qurs may disclose only the data needed to operate the service to identity-verification, hosting, notification, communications, currency-rate, security, and support providers acting on its behalf; to other transaction participants where needed to show a shared debt, expense, group, or confirmation; and to authorities where required by law. Qarz-Qurs does not sell personal data or use it for cross-app advertising tracking.
 

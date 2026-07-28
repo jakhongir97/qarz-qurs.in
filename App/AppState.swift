@@ -5,10 +5,16 @@ import Combine
 
 protocol PushNotificationControlling: AnyObject {
     func handleSessionActivated()
-    func handleSessionWillEnd() async
+    func handleSessionWillEnd(unregisterFromBackend: Bool) async
     func syncCurrentUserId(_ userId: Int?)
     @MainActor
     func setOpenedNotificationHandler(_ handler: @escaping (PushNotificationRoute) -> Void)
+}
+
+extension PushNotificationControlling {
+    func handleSessionWillEnd() async {
+        await handleSessionWillEnd(unregisterFromBackend: true)
+    }
 }
 
 extension PushNotificationManager: PushNotificationControlling {}
@@ -131,11 +137,8 @@ class AppState: ObservableObject {
     /// your own payment. The count stays receiver-only and stays honest; the fix is a
     /// listing route, not a looser predicate.
     @Published private(set) var pendingCashPaymentRequestCount: Int = 0
-    /// Cash requests handed to this device by a `POST /pay` response. There is no read
-    /// endpoint, so this device's own copy is the only record a handover ever had — losing
-    /// it on relaunch left the payer unable to see or cancel money they had already handed
-    /// over. It is persisted per user id, and every restored row is pruned against the 24h
-    /// handover window so a stale blob can never claim "still pending" forever.
+    /// The latest server snapshot plus rows just returned by `POST /pay`. Persisted
+    /// per user so a pending handover is still visible before the first refresh.
     private var adoptedCashPaymentRequests: [CashPaymentRequest] = [] {
         didSet { persistAdoptedCashPaymentRequests() }
     }
@@ -524,7 +527,7 @@ class AppState: ObservableObject {
             // from the backend and remote notifications already turned off, so no
             // debt request, payment confirmation or cash-handover alert reached them
             // again until the next cold launch, and nothing on screen said so.
-            await pushManager.handleSessionWillEnd()
+            await pushManager.handleSessionWillEnd(unregisterFromBackend: false)
             // A session that changed underneath us has already been cleared by the
             // path that changed it; clearing it again would clobber a newer one. The
             // deletion itself succeeded, so this is not a failure to report — saying
@@ -614,12 +617,8 @@ class AppState: ObservableObject {
         }
     }
 
-    /// There is no endpoint behind this badge. `GET /me/cash-payment-requests` does not
-    /// exist on the backend (confirmed against `routes/api.php`), so the call this used
-    /// to make 404'd every time and the count never moved off its last value. The only
-    /// place the client is ever handed a pending request is the `POST /pay` response,
-    /// so the badge now counts what that broadcast delivered for this user rather than
-    /// asking a route that isn't there.
+    /// Activity refreshes the server-backed inbox; this projects its receiver-side
+    /// action count for the tab badge.
     private func refreshPendingCashPaymentRequestCountNow() async {
         guard sessionState.isLoggedIn, capabilities.cashPaymentRecoveryEnabled else {
             pendingCashPaymentRequestCount = 0
@@ -680,10 +679,14 @@ class AppState: ObservableObject {
         refreshPendingCashPaymentRequestCount()
     }
 
+    func replaceCashPaymentRequests(_ requests: [CashPaymentRequest]) {
+        adoptedCashPaymentRequests = Self.prunedCashPaymentRequests(requests, now: Date())
+        refreshPendingCashPaymentRequestCount()
+    }
+
     /// Drops anything a persisted blob must never keep asserting: rows that already reached
-    /// a terminal status, and pending rows past the handover window. With no read route the
-    /// client can never learn a request was confirmed or cancelled elsewhere, so an
-    /// unexpiring cache would turn one-off limbo into a permanent false "pending" claim.
+    /// a terminal status, and pending rows past the handover window. This also keeps
+    /// the last persisted snapshot honest while the device is offline.
     nonisolated static func prunedCashPaymentRequests(
         _ requests: [CashPaymentRequest],
         now: Date,

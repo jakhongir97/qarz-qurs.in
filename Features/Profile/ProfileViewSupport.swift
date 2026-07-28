@@ -114,4 +114,8 @@ enum ProfileVersionSupport {
 
 enum ProfileLegalSupport {
     static let privacyPolicyURL = URL(string: "https://qarz-qurs.uz/privacy")!
+
+    static func documents(from payload: LegalRequiredPayload) -> [LegalDocument] {
+        payload.currentRequiredDocuments ?? payload.requiredDocuments
+    }
 }

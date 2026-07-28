@@ -9,9 +9,13 @@ use App\Domain\Groups\Enums\GroupMemberStatusEnum;
 use App\Domain\Groups\Enums\GroupStatusEnum;
 use App\Domain\Groups\Models\Group;
 use App\Domain\Groups\Models\GroupMember;
+use App\Domain\Notifications\Actions\SendScopePushToUserAction;
+use App\Domain\Notifications\Contracts\PushGateway;
 use App\Domain\Shared\Actions\BroadcastScopeUpdateAction;
 use App\Domain\Shared\Enums\ScopeTypeEnum;
+use App\Domain\Users\Enums\UserStatusEnum;
 use App\Domain\Users\Models\User;
+use App\Domain\Users\Models\UserDevice;
 use App\Events\ScopeUpdated;
 use App\Jobs\SendScopePushNotificationJob;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
@@ -100,5 +104,31 @@ final class BroadcastScopeUpdateActionTest extends TestCase
             SendScopePushNotificationJob::class,
             static fn (SendScopePushNotificationJob $job): bool => $job->recipientUserId === (int) $actor->id
         );
+    }
+
+    public function test_deleted_recipient_never_reaches_push_gateway(): void
+    {
+        $recipient = User::factory()->create(['status' => UserStatusEnum::DELETED]);
+        UserDevice::query()->create([
+            'user_id' => $recipient->id,
+            'platform' => 'ios',
+            'device_token' => 'deleted-recipient-device',
+            'app_env' => 'production',
+            'is_active' => true,
+            'last_seen_at' => now(),
+        ]);
+        $gateway = \Mockery::mock(PushGateway::class);
+        $gateway->shouldNotReceive('send');
+        $this->app->instance(PushGateway::class, $gateway);
+
+        app(SendScopePushToUserAction::class)->execute(
+            recipientUserId: (int) $recipient->id,
+            type: 'debt.created',
+            scopeType: ScopeTypeEnum::PAIR,
+            scopeId: 1,
+            actorId: (int) $recipient->id + 1,
+        );
+
+        $this->addToAssertionCount(1);
     }
 }

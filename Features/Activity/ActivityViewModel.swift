@@ -63,6 +63,9 @@ class ActivityViewModel: ObservableObject {
     private var payItems: [MeBalanceItem] = []
     private var receiveItems: [MeBalanceItem] = []
     private var isReconciling = false
+    /// Only the newest server sweep may replace the inbox. A local adoption or
+    /// completed action increments this too, invalidating any older response.
+    private var cashPaymentInboxRevision: UInt = 0
     private var nextPageByType: [BalanceType: Int] = Dictionary(
         uniqueKeysWithValues: BalanceType.allCases.map { ($0, 1) }
     )
@@ -331,16 +334,48 @@ class ActivityViewModel: ObservableObject {
         itemByObligationID[obligationID]
     }
 
-    /// Re-resolves the inbox against the current user without touching the
-    /// network. There is nothing to fetch: dev @93c693a has no endpoint that
-    /// lists a user's cash payment requests, so the old page sweep could only
-    /// ever fill the card with a 404 the reader was invited to retry forever.
-    /// The inbox now holds exactly what this device saw itself — see
-    /// `ActivityCashRequestInboxAvailability` — and this pass only re-reads the
-    /// counterparty names, which do change when the profile language does.
+    /// Restores the complete pending-cash inbox from the server. This is separate
+    /// from the balance load because the two cards have independent failure
+    /// states and the cash route is paginated while `/me/balances` is not.
     func refreshPendingCashPaymentRequests(currentUserId: Int? = nil) async {
+        cashPaymentInboxRevision &+= 1
+        let refreshRevision = cashPaymentInboxRevision
         cashPaymentErrorMessage = nil
-        await resolveCashRequestCounterparties(currentUserId: currentUserId)
+        do {
+            var page = 1
+            var recovered: [CashPaymentRequest] = []
+
+            while true {
+                let payload: FlexibleListPayload<CashPaymentRequest> = try await apiClient.request(
+                    .meCashPaymentRequests(page: page, perPage: 100)
+                )
+                for request in payload.items {
+                    if let index = recovered.firstIndex(where: { $0.id == request.id }) {
+                        recovered[index] = request
+                    } else {
+                        recovered.append(request)
+                    }
+                }
+
+                guard let pagination = payload.pagination, pagination.hasMorePages else { break }
+                let nextPage = pagination.currentPage + 1
+                guard nextPage > page, nextPage <= pagination.lastPage else { break }
+                page = nextPage
+            }
+
+            guard !Task.isCancelled, refreshRevision == cashPaymentInboxRevision else { return }
+            pendingCashPaymentRequests = recovered.filter(Self.isAwaitingResolution)
+            inboxStore?.replaceCashPaymentRequests(recovered)
+            await resolveCashRequestCounterparties(
+                currentUserId: currentUserId,
+                revision: refreshRevision
+            )
+        } catch is CancellationError {
+            return
+        } catch {
+            guard refreshRevision == cashPaymentInboxRevision else { return }
+            cashPaymentErrorMessage = ErrorMessageResolver.visibleMessage(for: error)
+        }
     }
 
     /// Binds this card to the app-wide adopted set. Called by the view with the
@@ -353,11 +388,9 @@ class ActivityViewModel: ObservableObject {
         store.adoptCashPaymentRequests(pendingCashPaymentRequests)
     }
 
-    /// Takes in the requests `POST /pay` echoed back after a cash payment
-    /// (`data.cash_payment_requests`). That response is the only moment the app
-    /// is ever told a request exists, so a caller that executes a cash pay must
-    /// hand it over here or the receiver loses the row that lets them confirm.
-    /// Re-adopting the same id replaces it rather than duplicating the row.
+    /// Takes in requests echoed by `POST /pay` so the new handover appears
+    /// immediately, without waiting for the next server refresh. Re-adopting the
+    /// same id replaces it rather than duplicating the row.
     ///
     /// Everything adopted goes straight through to the store as well, which is
     /// what makes the tab badge and this card two views of one set instead of two
@@ -367,6 +400,8 @@ class ActivityViewModel: ObservableObject {
         currentUserId: Int? = nil
     ) async {
         guard !requests.isEmpty else { return }
+        cashPaymentInboxRevision &+= 1
+        let adoptionRevision = cashPaymentInboxRevision
 
         var merged = pendingCashPaymentRequests
         for request in requests {
@@ -382,16 +417,24 @@ class ActivityViewModel: ObservableObject {
         // the terminal status is exactly how it leaves the badge count.
         pendingCashPaymentRequests = merged.filter(Self.isAwaitingResolution)
         inboxStore?.adoptCashPaymentRequests(requests)
-        await resolveCashRequestCounterparties(currentUserId: currentUserId)
+        await resolveCashRequestCounterparties(
+            currentUserId: currentUserId,
+            revision: adoptionRevision
+        )
     }
 
     /// Confirming cash is trust-critical: the row must say who handed it over.
     /// The payload only carries payer/receiver IDs, so resolve display names
     /// through the pair/group scope. Best-effort — a lookup failure just leaves
     /// the generic row title, never an error state.
-    private func resolveCashRequestCounterparties(currentUserId: Int?) async {
+    private func resolveCashRequestCounterparties(
+        currentUserId: Int?,
+        revision: UInt
+    ) async {
         guard let currentUserId else {
-            cashRequestCounterpartyNames = [:]
+            if revision == cashPaymentInboxRevision {
+                cashRequestCounterpartyNames = [:]
+            }
             return
         }
 
@@ -432,6 +475,7 @@ class ActivityViewModel: ObservableObject {
             }
         }
 
+        guard !Task.isCancelled, revision == cashPaymentInboxRevision else { return }
         cashRequestCounterpartyNames = resolved
     }
 
@@ -494,6 +538,7 @@ class ActivityViewModel: ObservableObject {
         do {
             let response: CashPaymentRequestResponse = try await apiClient.request(endpoint, method: "POST")
             guard response.data.id == requestID else { throw APIError.decodingError }
+            cashPaymentInboxRevision &+= 1
             pendingCashPaymentRequests.removeAll { $0.id == requestID }
             // The row leaves the card, but the store keeps it — now carrying the
             // terminal status the server just returned. That is what drops it out

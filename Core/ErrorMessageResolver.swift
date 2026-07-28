@@ -362,6 +362,8 @@ enum ErrorMessageResolver {
 
         // MARK: Account deletion
         case "user.delete_has_open_obligations":
+            return "account_delete_open_obligations"
+        case "user.delete_has_unresolved_borrow_activity":
             return "account_delete_unresolved_borrow_activity"
         case "user.delete_has_pending_financial_approvals":
             return "error_code_delete_pending_approvals"

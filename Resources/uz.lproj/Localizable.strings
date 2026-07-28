@@ -395,7 +395,7 @@
 "logout" = "Chiqish";
 "delete_account" = "Hisobni Oʻchirish";
 "delete_account_confirm_title" = "Hisob oʻchirilsinmi?";
-"delete_account_confirm_message" = "Profilingiz, chatlaringiz va qarz tarixingiz butunlay oʻchiriladi. Ulashgan yozuvlaringiz doʻstlaringizda koʻrinib qolishi mumkin. Buni bekor qilib boʻlmaydi.";
+"delete_account_confirm_message" = "Hisobingiz va shaxsiy profilingiz yopiladi. Ulashilgan qarz va tranzaksiya yozuvlari hamda qonun talab qiladigan shaxsni tasdiqlash maʼlumotlari saqlanishi mumkin. Kirish huquqini darhol yoʻqotasiz. Buni bekor qilib boʻlmaydi.";
 "profile_title" = "Profil";
 "profile_identity_title" = "Shaxsni tasdiqlash";
 "profile_identity_verified" = "MyID orqali tasdiqlangan";
@@ -622,6 +622,7 @@
 "unlock_cancelled" = "Tasdiqlash bekor qilindi.";
 "unlock_biometry_locked" = "Biometrik tasdiqlash bloklangan. Qurilma parolidan foydalaning.";
 "auth_myid_verification_expired" = "Bu shaxsni tasdiqlash sessiyasi endi amal qilmaydi. MyID tasdiqlashni qaytadan boshlang.";
+"account_delete_open_obligations" = "Hisobni oʻchirishdan oldin barcha ochiq summalarni yoping.";
 "account_delete_unresolved_borrow_activity" = "Hisobni oʻchirishdan oldin barcha faol qarz olish va naqd pul topshirish jarayonlarini yakunlang yoki bekor qiling.";
 "section_debug_tools" = "Debug vositalar";
 "section_ui_state_catalog" = "UI holatlar katalogi";
@@ -884,7 +885,7 @@
 "home_pending_cash_other" = "%d ta naqd toʻlov tasdiqlanishi kutilmoqda";
 "auth_welcome_value" = "Qarzlarni yozib boring va xarajatlarni ishongan odamlaringiz bilan boʻlishing.";
 "auth_get_started" = "Boshlash";
-"auth_myid_details_rationale" = "MyID — Oʻzbekistonning davlat identifikatsiya xizmati. U bu maʼlumotlarni solishtiradi, soʻng qisqa yuz skanerini soʻraydi — maʼlumotlaringiz faqat MyIDga yuboriladi.";
+"auth_myid_details_rationale" = "Qarz-Qurs tekshiruvni boshlash uchun bu maʼlumotlarni oʻz serveriga va MyID xizmatiga yuboradi. MyID ularni solishtiradi, soʻng qisqa yuz skanerini soʻraydi.";
 "auth_myid_waiting_title" = "Tekshiruv tayyorlanmoqda…";
 "auth_myid_problem_title" = "Davom etib boʻlmadi";
 "auth_myid_problem_subtitle" = "Jarayoningiz saqlangan. Tayyor boʻlganingizda qayta urinib koʻring.";

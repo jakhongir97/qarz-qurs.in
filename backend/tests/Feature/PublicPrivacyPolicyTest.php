@@ -16,8 +16,19 @@ final class PublicPrivacyPolicyTest extends TestCase
             ->assertOk()
             ->assertHeader('Cache-Control', 'public, max-age=300')
             ->assertSee('Qarz-Qurs Terms, Privacy Notice, and Personal Data Consent')
-            ->assertSee('Version 2026-07-22')
+            ->assertSee('Version 2026-07-28')
             ->assertSee('privacy@example.test')
             ->assertSee('Contact sync is optional');
+    }
+
+    public function test_support_page_is_public_and_has_a_contact_method(): void
+    {
+        config()->set('legal.privacy_contact_email', 'support@example.test');
+
+        $this->get('/support')
+            ->assertOk()
+            ->assertHeader('Cache-Control', 'public, max-age=300')
+            ->assertSee('Qarz-Qurs Support')
+            ->assertSee('support@example.test');
     }
 }

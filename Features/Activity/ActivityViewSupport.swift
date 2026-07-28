@@ -345,19 +345,6 @@ struct ActivityExportShareItem: Identifiable {
 }
 
 /// How complete the pending-cash inbox can honestly claim to be.
-///
-/// Dev @93c693a exposes no listing for cash payment requests — `routes/api.php`
-/// carries only the three POST verbs on `/cash-payment-requests/{id}`, and
-/// `/me/balances` returns obligations, never requests. The one place a request
-/// can be read back is the pair timeline (`data[].type == "cash_payment_request"`),
-/// which would cost one call per pair and would still be blind to every
-/// group-scope handover, because no group history endpoint exists at all. An
-/// inbox that quietly omits handovers is worse than one that admits its limits
-/// for an action whose whole purpose is swearing that money changed hands, so
-/// the app lists only what it saw itself and says so.
-///
-/// Flip `current` to `.serverListed` the day a listing endpoint ships; nothing
-/// else about the inbox has to change.
 enum ActivityCashRequestInboxAvailability {
     /// Only requests this device opened: `POST /pay` echoes back the ones it just
     /// created (`data.cash_payment_requests`), and that is the whole source.
@@ -365,7 +352,7 @@ enum ActivityCashRequestInboxAvailability {
     /// A listing endpoint backs the inbox, so the card speaks for the account.
     case serverListed
 
-    static let current: ActivityCashRequestInboxAvailability = .localOnly
+    static let current: ActivityCashRequestInboxAvailability = .serverListed
 
     /// The caveat a card with rows in it carries. Not an error and not a retry:
     /// nothing the reader can do makes the missing endpoint appear, but they can
@@ -408,6 +395,10 @@ enum ActivityCashRequestInboxAvailability {
 /// request the store was not told about.
 @MainActor
 protocol CashPaymentRequestInboxStore: AnyObject {
+    /// Replace with the server's complete pending snapshot. Unlike adoption, an
+    /// empty snapshot must clear stale badges and outgoing rows.
+    func replaceCashPaymentRequests(_ requests: [CashPaymentRequest])
+
     /// Insert-or-replace by id. Replacement is how a terminal status reaches the
     /// badge: the confirmed/cancelled/disputed row stays adopted, stops being
     /// `.pending`, and so drops out of the count without needing a delete API.

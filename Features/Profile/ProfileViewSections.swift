@@ -541,7 +541,7 @@ struct ProfileLegalDocumentsView: View {
         do {
             let response: APIResponse<LegalRequiredPayload> = try await APIClient.shared
                 .request(.legalRequired(context: "auth"))
-            documents = response.data.requiredDocuments
+            documents = ProfileLegalSupport.documents(from: response.data)
         } catch {
             errorMessage = ErrorMessageResolver.visibleMessage(for: error)
         }

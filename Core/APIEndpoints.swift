@@ -142,13 +142,9 @@ struct APIEndpoints {
             sourceId: Int? = nil,
             limit: Int? = nil
         )
-        // `meCashPaymentRequests` (GET /me/cash-payment-requests) used to sit here and
-        // is deliberately gone: dev @93c693a's `routes/api.php` declares only the three
-        // POST verbs on `/cash-payment-requests/{id}` and nothing that enumerates the
-        // caller's own requests, so every call answered 404. A defined endpoint that
-        // always 404s reads like a working one to the next developer. If a listing
-        // route ever ships, re-add the case *and* flip
-        // `ActivityCashRequestInboxAvailability.current` to `.serverListed`.
+        /// Pending cash handovers where the caller is payer or receiver. The
+        /// backend caps `per_page` at 100 and returns standard pagination.
+        case meCashPaymentRequests(page: Int? = nil, perPage: Int? = nil)
         case updateName
         case deleteAccount
         // GET /users is a *search* route, never a directory dump. Its controller
@@ -261,6 +257,7 @@ struct APIEndpoints {
                  .logout,
                  .me,
                  .meBalances,
+                 .meCashPaymentRequests,
                  .updateName,
                  .deleteAccount,
                  .contacts,
@@ -353,6 +350,7 @@ struct APIEndpoints {
             case .logout: return "/logout"
             case .me: return "/me"
             case .meBalances: return "/me/balances"
+            case .meCashPaymentRequests: return "/me/cash-payment-requests"
             case .updateName: return "/me/name"
             case .deleteAccount: return "/me"
             case .users(_, _, _): return "/users"
@@ -461,6 +459,11 @@ struct APIEndpoints {
                 let resolvedLimit = min(max(limit ?? APIEndpoints.meBalancesMaxLimit, 1), APIEndpoints.meBalancesMaxLimit)
                 items.append(URLQueryItem(name: "limit", value: "\(resolvedLimit)"))
                 return items
+            case .meCashPaymentRequests(let page, let perPage):
+                return paginationQueryItems(
+                    page: page,
+                    perPage: perPage.map { min($0, 100) }
+                )
             case .users(let search, let page, let perPage):
                 // `search` goes on the wire verbatim apart from the trim the
                 // controller itself performs (UsersListController.php:34). We do not

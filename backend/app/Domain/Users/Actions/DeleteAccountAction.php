@@ -40,7 +40,15 @@ final class DeleteAccountAction
                     'left_at' => now(),
                 ]);
 
-            // Logout from all devices
+            // The DELETE revokes authentication before iOS can unregister its APNs
+            // token, so deactivate every device while this transaction still owns
+            // the account.
+            $user->devices()->update([
+                'is_active' => false,
+                'last_seen_at' => now(),
+            ]);
+
+            // Logout from all devices.
             $user->tokens()->delete();
 
             // Anonymize personal data and mark the account closed while keeping ledger identity.

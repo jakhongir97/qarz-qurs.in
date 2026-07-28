@@ -283,10 +283,8 @@ struct ActivityView: View {
         await refreshPendingCashPaymentRequests()
     }
 
-    /// No capability check any more: this makes no request. It re-resolves the
-    /// counterparty names on the requests this device already holds, and the
-    /// flag it used to consult (`payments.features.cash_payment_recovery_enabled`)
-    /// is never sent by `/enums`, so it only ever read false.
+    /// The server publishes this capability as available and owns the pending
+    /// set, so every Activity refresh recovers the account-wide inbox.
     private func refreshPendingCashPaymentRequests() async {
         await viewModel.refreshPendingCashPaymentRequests(currentUserId: currentUserId)
     }
@@ -302,9 +300,8 @@ struct ActivityView: View {
         }
     }
 
-    /// `POST /pay` is the only source of these rows, from any pay sheet anywhere in
-    /// the app — not just this tab's own quick-pay. Adopting them on the broadcast
-    /// rather than on sheet dismissal is what makes the inbox fill at all.
+    /// Adopt `POST /pay` rows immediately rather than waiting for the next server
+    /// refresh; pay sheets anywhere in the app publish this notification.
     private func adoptCreatedCashPaymentRequests(_ notification: Notification) {
         guard let requests = notification.userInfo?[CashPaymentRequestsCreatedKey.requests] as? [CashPaymentRequest],
               !requests.isEmpty else { return }

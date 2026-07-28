@@ -25,6 +25,16 @@ Route::get('/privacy', static function () {
     ])->header('Cache-Control', 'public, max-age=300');
 })->name('privacy');
 
+Route::get('/support', static function () {
+    $contactEmail = trim((string) config('legal.privacy_contact_email', ''));
+
+    abort_if($contactEmail === '', 503, 'Support contact is not configured.');
+
+    return response()->view('support', [
+        'contactEmail' => $contactEmail,
+    ])->header('Cache-Control', 'public, max-age=300');
+})->name('support');
+
 $adminDomain = trim((string) config('admin.domain', ''));
 
 if ($adminDomain !== '') {

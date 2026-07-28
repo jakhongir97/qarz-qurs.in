@@ -86,8 +86,9 @@ class PairsViewModel: ObservableObject {
         apiClient: APIClient = .shared,
         tokenStore: SessionTokenStore = TokenManager.shared,
         snapshotRepository: PairSnapshotRepository = .shared,
-        localState: PairChatLocalStateStore = .shared
+        localState: PairChatLocalStateStore? = nil
     ) {
+        let localState = localState ?? .shared
         self.apiClient = apiClient
         self.tokenStore = tokenStore
         self.snapshotRepository = snapshotRepository

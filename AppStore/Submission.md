@@ -1,0 +1,247 @@
+# Qarz-Qurs App Store submission
+
+## Binary
+
+- App Store ID: `6758552312`
+- Bundle ID: `uz.qarz-qrus.in`
+- Version: `1.0.0`
+- Build: `44`
+- Minimum iOS: `16.0`
+- Devices: iPhone and iPad
+- Primary category: Finance (owner must confirm)
+- Price: Free (owner must confirm)
+- Privacy URL: `https://qarz-qurs.uz/privacy`
+- Support URL: `https://qarz-qurs.uz/support`
+
+The existing App Store record and bundle ID use `qrus`. Keep that identity for this
+release; correcting it would require a new App Store app.
+
+## English (U.K.) metadata
+
+Name (9/30):
+
+> Qarz-Qurs
+
+Subtitle (24/30):
+
+> Track debts and expenses
+
+Promotional text (121/170):
+
+> Track debts and shared expenses in direct chats or groups, split amounts, record cash handovers, and keep balances clear.
+
+Keywords (81/100):
+
+> debts,expenses,split bills,cash,ledger,groups,friends,balances,money,shared costs
+
+Description:
+
+> Qarz-Qurs helps friends and groups keep track of who owes whom.
+>
+> Use direct chats or groups to:
+>
+> • Record debts and shared expenses  
+> • Split amounts equally or set custom shares  
+> • Add due dates and periods  
+> • Bundle related group expenses  
+> • Review and accept obligation terms  
+> • Record cash handovers and require the receiver to confirm them  
+> • See what you owe and what others owe you in one activity view  
+> • Follow balances in multiple currencies  
+> • Sync contacts to find people already using Qarz-Qurs
+>
+> Qarz-Qurs is a record-keeping tool. It does not move money, charge cards,
+> initiate bank transfers, or provide loans. Cash exchanges happen outside the
+> app; the app records their status after confirmation.
+>
+> Sign-in uses an Uzbekistan phone number. MyID identity verification is
+> optional during sign-in and required before recording or settling protected
+> debts and expenses; it can also be completed later from Profile. From Profile,
+> you can manage language, contact sync, app lock, legal documents, privacy
+> information, and account deletion.
+
+## Uzbek marketing source copy
+
+Uzbek is localized in the app binary, but App Store Connect does not currently
+offer Uzbek metadata. Uzbekistan falls back to English (U.K.); retain this copy
+for the website and other marketing channels.
+
+Name (9/30):
+
+> Qarz-Qurs
+
+Subtitle (25/30):
+
+> Qarz va xarajatlar hisobi
+
+Promotional text (142/170):
+
+> Shaxsiy chat yoki guruhda qarz va umumiy xarajatlarni kuzating, summalarni boʻling, naqd pul topshirishni qayd eting va balansni aniq saqlang.
+
+Keywords (64/100):
+
+> qarz,xarajat,hisob,naqd,toʻlov,guruh,doʻstlar,balans,boʻlish,pul
+
+Description:
+
+> Qarz-Qurs doʻstlar va guruhlarga kim kimdan qancha qarzdorligini aniq
+> yuritishga yordam beradi.
+>
+> Shaxsiy chat yoki guruhlarda:
+>
+> • Qarz va umumiy xarajatlarni qayd eting  
+> • Summani teng boʻling yoki ulushlarni alohida belgilang  
+> • Toʻlov muddati va davrni kiriting  
+> • Guruh xarajatlarini toʻplamga birlashtiring  
+> • Majburiyat shartlarini koʻrib chiqing va qabul qiling  
+> • Naqd pul topshirilganini qayd eting va qabul qiluvchidan tasdiq oling  
+> • Qancha qarzingiz va sizga qancha qarzdorlik borligini Faollik boʻlimida kuzating  
+> • Balanslarni turli valyutalarda kuzating  
+> • Qarz-Qurs foydalanuvchilarini topish uchun kontaktlarni sinxronlang
+>
+> Qarz-Qurs faqat hisob yuritish vositasi. Ilova pul oʻtkazmaydi, kartadan
+> mablagʻ yechmaydi, bank oʻtkazmasini boshlamaydi va qarz bermaydi. Naqd pul
+> ilovadan tashqarida topshiriladi; ilova tasdiqlangandan keyin uning holatini
+> qayd etadi.
+>
+> Kirish uchun Oʻzbekiston telefon raqami kerak. MyID orqali shaxsni tasdiqlashni
+> kirishda yoki keyinroq bajarish mumkin; himoyalangan qarz va xarajatlarni qayd
+> etish yoki yopishdan oldin u majburiy. Profil boʻlimida til, kontaktlarni
+> sinxronlash, ilova qulfi, huquqiy hujjatlar, maxfiylik maʼlumoti va akkauntni
+> oʻchirishni boshqarishingiz mumkin.
+
+## Russian metadata
+
+Name (9/30):
+
+> Qarz-Qurs
+
+Subtitle (22/30):
+
+> Учёт долгов и расходов
+
+Promotional text (128/170):
+
+> Ведите долги и общие расходы в личных чатах и группах, делите суммы, записывайте передачу наличных и сохраняйте понятный баланс.
+
+Keywords (100 bytes/100):
+
+> наличные,платёж,группы,друзья,баланс,разделить,деньги
+
+Description:
+
+> Qarz-Qurs помогает друзьям и группам понимать, кто кому и сколько должен.
+>
+> В личных чатах и группах можно:
+>
+> • Записывать долги и общие расходы  
+> • Делить сумму поровну или указывать свои доли  
+> • Добавлять срок оплаты и период  
+> • Объединять связанные расходы группы  
+> • Просматривать и принимать условия обязательств  
+> • Записывать передачу наличных и получать подтверждение от получателя  
+> • Видеть, сколько вы должны и сколько должны вам, в разделе «Активность»  
+> • Следить за балансами в разных валютах  
+> • Синхронизировать контакты, чтобы найти знакомых в Qarz-Qurs
+>
+> Qarz-Qurs — это инструмент учёта. Приложение не переводит деньги, не
+> списывает средства с карты, не запускает банковские переводы и не выдаёт
+> займы. Наличные передаются вне приложения; Qarz-Qurs записывает статус после
+> подтверждения.
+>
+> Для входа нужен номер телефона Узбекистана. Проверку личности MyID можно
+> пройти при входе или позже; она обязательна перед записью или погашением
+> защищённых долгов и расходов. В профиле можно управлять языком,
+> синхронизацией контактов, блокировкой приложения, юридическими документами,
+> информацией о конфиденциальности и удалением аккаунта.
+
+## App Review notes
+
+Replace every bracketed value before submission:
+
+> Qarz-Qurs is a record-keeping service for debts, shared expenses, and manually
+> confirmed cash handovers. It does not transfer money, charge cards or bank
+> accounts, hold funds, or provide loans.
+>
+> Review access:  
+> Phone number: [REQUIRED: +998 REVIEW NUMBER]  
+> OTP procedure/code: [REQUIRED]  
+> MyID review identity and instructions: [REQUIRED]
+>
+> Suggested review flow:
+>
+> 1. Sign in using the review phone number and complete MyID verification.
+> 2. Contact sync is optional and may be skipped.
+> 3. Open a direct chat or create a group.
+> 4. Add a debt or shared expense, select equal or custom shares, and finalize it.
+> 5. Review and accept the obligation terms.
+> 6. Choose “Record cash payment.” No financial transaction occurs. The receiver
+>    must separately confirm that physical cash was received before balances update.
+> 7. Account deletion is available from Profile → Delete Account.
+>
+> The production backend will remain available during review. Contact
+> [REQUIRED: MONITORED SUPPORT EMAIL] if review access fails.
+
+Never enable a global production OTP bypass. Use an allowlisted provider test
+number/code or another tightly scoped review-only path.
+
+## App Privacy questionnaire
+
+Conservative answers from the app and MyIdSDK 3.1.3 manifests are below. All
+listed data is linked to the user and is not used for tracking.
+
+| Data type | Source | Purpose |
+|---|---|---|
+| Name | App + MyID | App Functionality |
+| Email Address | MyID | App Functionality |
+| Phone Number | App + MyID | App Functionality |
+| Physical Address | MyID | App Functionality |
+| Coarse Location | MyID | App Functionality |
+| Contacts | App | App Functionality |
+| Other Financial Info | App | App Functionality |
+| Photos or Videos | MyID | App Functionality |
+| Audio Data | MyID | App Functionality |
+| Other User Content | App | App Functionality |
+| Sensitive Info | App + MyID | App Functionality |
+| User ID | App + MyID | App Functionality, Analytics |
+| Device ID | App + MyID | App Functionality, Analytics |
+| Product Interaction | MyID | App Functionality, Analytics |
+| Performance Data | MyID | Analytics |
+| Other Diagnostic Data | MyID | Analytics |
+| Environment Scanning | MyID | App Functionality |
+| Head data | MyID | App Functionality |
+| Other Data Types | MyID | App Functionality |
+
+- Tracking: No
+- Tracking domains: none declared
+- App required-reason API: User Defaults (`CA92.1`)
+- MyID required-reason APIs: File Timestamp (`0A2A.1`), System Boot Time
+  (`35F9.1`), Disk Space (`85F4.1`), User Defaults (`CA92.1`)
+
+Obtain written confirmation from MyID before omitting any SDK-declared category.
+Legal must reconcile the public notice with these categories.
+
+## Submission gates
+
+- [ ] Deploy the checked-in backend version.
+- [ ] `https://qarz-qurs.uz/privacy` returns unauthenticated HTTPS 200.
+- [ ] `https://qarz-qurs.uz/support` returns unauthenticated HTTPS 200.
+- [ ] `PRIVACY_CONTACT_EMAIL` is a monitored production mailbox.
+- [ ] `/api/legal/required?context=auth` serves version `2026-07-28`.
+- [ ] `/api/me/cash-payment-requests` and `/api/activity/export.csv` are deployed.
+- [ ] Production OTP, MyID, APNs, cash confirmation/dispute, and account deletion
+  pass a real-device smoke test.
+- [ ] MyID confirms the privacy categories actually collected by this integration.
+- [ ] App Privacy, age rating, category, content rights, and export-compliance
+  questions are complete in App Store Connect.
+- [ ] Owner supplies legal entity/copyright, review contact, and review credentials.
+- [ ] Native speakers approve Uzbek and Russian store/legal copy.
+- [ ] iPhone and iPad screenshots are uploaded for English (U.K.) and Russian.
+- [ ] Accessibility claims are selected only after VoiceOver, Dynamic Type,
+  Reduce Motion, contrast, and MyID hardware checks.
+- [ ] Build `44` finishes Apple processing, is selected, and passes TestFlight.
+
+`ITSAppUsesNonExemptEncryption` is `NO`; the app uses Apple/HTTPS encryption and
+links MyID, Pusher, NWWebSocket, and TweetNaCl. Retain vendor export-classification
+documentation and answer App Store Connect’s export questions for the actual
+binary and distribution territories.

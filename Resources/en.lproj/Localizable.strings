@@ -604,7 +604,7 @@
 "logout" = "Log Out";
 "delete_account" = "Delete Account";
 "delete_account_confirm_title" = "Delete your account?";
-"delete_account_confirm_message" = "Your profile, chats, and debt history will be permanently deleted. Records you shared may stay visible to your friends. This cannot be undone.";
+"delete_account_confirm_message" = "Your account and personal profile will be closed. Shared debt and transaction records, and identity records required by law, may be retained. You’ll lose access immediately. This cannot be undone.";
 "profile_title" = "Profile";
 "profile_identity_title" = "Identity verification";
 "profile_identity_verified" = "Verified with MyID";
@@ -831,6 +831,7 @@
 "unlock_cancelled" = "Authentication was cancelled.";
 "unlock_biometry_locked" = "Biometric authentication is locked. Use your device passcode.";
 "auth_myid_verification_expired" = "This identity verification is no longer valid. Start MyID verification again.";
+"account_delete_open_obligations" = "Settle every open amount before deleting your account.";
 "account_delete_unresolved_borrow_activity" = "Finish or cancel every active borrowing and cash handover before deleting your account.";
 
 /* Action feedback and confirmations (2026-07-24 design audit) */
@@ -884,7 +885,7 @@
 "home_pending_cash_other" = "%d cash payments awaiting confirmation";
 "auth_welcome_value" = "Track debts and split expenses with people you trust.";
 "auth_get_started" = "Get Started";
-"auth_myid_details_rationale" = "MyID is Uzbekistan’s state identity service. It matches these details, then asks for a short face scan — your details go only to MyID.";
+"auth_myid_details_rationale" = "Qarz-Qurs sends these details to its server and MyID to begin verification. MyID matches them, then asks for a short face scan.";
 "auth_myid_waiting_title" = "Preparing verification…";
 "auth_myid_problem_title" = "Couldn’t continue";
 "auth_myid_problem_subtitle" = "Your progress is saved. Try again when you’re ready.";

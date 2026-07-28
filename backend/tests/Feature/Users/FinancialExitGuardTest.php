@@ -29,6 +29,7 @@ use App\Domain\Shared\Enums\SplitTypeEnum;
 use App\Domain\Users\Enums\UserStatusEnum;
 use App\Domain\Users\Actions\FinancialExitGuardAction;
 use App\Domain\Users\Models\User;
+use App\Domain\Users\Models\UserDevice;
 use App\Domain\Shared\Exceptions\DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
@@ -283,6 +284,24 @@ final class FinancialExitGuardTest extends TestCase
             'phone' => '998901234567',
         ]);
         $group = $this->makeGroup($owner, [$user]);
+        $devices = collect([
+            UserDevice::query()->create([
+                'user_id' => $user->id,
+                'platform' => 'ios',
+                'device_token' => 'account-delete-device-1',
+                'app_env' => 'production',
+                'is_active' => true,
+                'last_seen_at' => now()->subDay(),
+            ]),
+            UserDevice::query()->create([
+                'user_id' => $user->id,
+                'platform' => 'ios',
+                'device_token' => 'account-delete-device-2',
+                'app_env' => 'production',
+                'is_active' => true,
+                'last_seen_at' => now()->subDay(),
+            ]),
+        ]);
 
         Sanctum::actingAs($user);
 
@@ -297,6 +316,11 @@ final class FinancialExitGuardTest extends TestCase
         $this->assertNull($closed->first_name);
         $this->assertNull($closed->last_name);
         $this->assertStringStartsWith('deleted_' . $user->id . '_', (string) $closed->phone);
+        $devices->each(function (UserDevice $device): void {
+            $device->refresh();
+            $this->assertFalse($device->is_active);
+            $this->assertNotNull($device->last_seen_at);
+        });
 
         $this->assertDatabaseHas('group_members', [
             'group_id' => $group->id,

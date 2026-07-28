@@ -183,27 +183,115 @@ final class CashPaymentRecoveryDecodingTests: XCTestCase {
 
 @MainActor
 final class ActivityCashPaymentRecoveryTests: XCTestCase {
-    func testPendingCashInboxMakesNoRequestAndReportsNoError() async {
+    func testRefreshRecoversEveryServerPageIncludingGroupRequests() async {
         let stub = CashPaymentRecoveryStub()
+        let store = FakeCashPaymentRequestInboxStore()
         let client = APIClient(
             tokenStore: CashPaymentRecoveryTokenStore(token: "token"),
             dataLoader: stub.load
         )
         let viewModel = ActivityViewModel(apiClient: client)
+        viewModel.attachInboxStore(store)
 
         await viewModel.refreshPendingCashPaymentRequests()
 
-        // The old sweep of /me/cash-payment-requests could only ever fill the card
-        // with a 404 the reader was invited to retry forever.
-        XCTAssertTrue(viewModel.pendingCashPaymentRequests.isEmpty)
+        XCTAssertEqual(viewModel.pendingCashPaymentRequests.map(\.id), [42, 41, 43])
+        XCTAssertEqual(viewModel.pendingCashPaymentRequests.first?.scopeType, .group)
+        XCTAssertEqual(store.replacedSnapshot.map(\.id), [42, 41, 43])
+        XCTAssertTrue(store.allAdopted.isEmpty)
         XCTAssertNil(viewModel.cashPaymentErrorMessage)
         let requestedPages = await stub.requestedPages()
-        XCTAssertTrue(requestedPages.isEmpty)
+        XCTAssertEqual(requestedPages, [1, 2])
         let mutations = await stub.mutations()
         XCTAssertTrue(mutations.isEmpty)
 
-        XCTAssertEqual(ActivityCashRequestInboxAvailability.current, .localOnly)
-        XCTAssertNotNil(ActivityCashRequestInboxAvailability.current.limitationNotice)
+        XCTAssertEqual(ActivityCashRequestInboxAvailability.current, .serverListed)
+        XCTAssertNil(ActivityCashRequestInboxAvailability.current.limitationNotice)
+        XCTAssertNil(ActivityCashRequestInboxAvailability.current.emptyStateNotice)
+    }
+
+    func testOlderRefreshCannotReplaceANewerLocalAdoption() async throws {
+        let stub = CashPaymentRecoveryStub(holdsGETs: true)
+        let viewModel = Self.viewModel(stub: stub)
+        let refresh = Task { await viewModel.refreshPendingCashPaymentRequests() }
+        await stub.waitForGETCount(1)
+
+        await viewModel.adoptCashPaymentRequests([
+            try Self.request(#"{"id":99,"scope_type":1,"scope_id":9,"payer_id":10,"receiver_id":20,"status":1}"#)
+        ])
+        await stub.completeGET(
+            1,
+            json: Self.cashRequestPage(
+                #"{"id":42,"scope_type":1,"scope_id":7,"payer_id":10,"receiver_id":20,"status":1}"#
+            )
+        )
+        await refresh.value
+
+        XCTAssertEqual(viewModel.pendingCashPaymentRequests.map(\.id), [99])
+    }
+
+    func testOnlyNewestConcurrentRefreshMayReplaceTheInbox() async {
+        let stub = CashPaymentRecoveryStub(holdsGETs: true)
+        let viewModel = Self.viewModel(stub: stub)
+        let olderRefresh = Task { await viewModel.refreshPendingCashPaymentRequests() }
+        await stub.waitForGETCount(1)
+        await stub.completeGET(
+            1,
+            json: Self.cashRequestPage(
+                #"{"id":41,"payer_id":10,"receiver_id":20,"status":1}"#,
+                currentPage: 1,
+                lastPage: 2,
+                hasMorePages: true
+            )
+        )
+        await stub.waitForGETCount(2)
+
+        let newerRefresh = Task { await viewModel.refreshPendingCashPaymentRequests() }
+        await stub.waitForGETCount(3)
+        await stub.completeGET(
+            3,
+            json: Self.cashRequestPage(
+                #"{"id":99,"payer_id":10,"receiver_id":20,"status":1}"#
+            )
+        )
+        await newerRefresh.value
+        await stub.completeGET(
+            2,
+            json: Self.cashRequestPage(
+                #"{"id":42,"payer_id":10,"receiver_id":20,"status":1}"#,
+                currentPage: 2,
+                lastPage: 2
+            )
+        )
+        await olderRefresh.value
+
+        XCTAssertEqual(viewModel.pendingCashPaymentRequests.map(\.id), [99])
+    }
+
+    func testOlderRefreshCannotRestoreARequestAfterActionCompletes() async throws {
+        let stub = CashPaymentRecoveryStub(holdsGETs: true)
+        let viewModel = Self.viewModel(stub: stub)
+        await viewModel.adoptCashPaymentRequests([
+            try Self.request(#"{"id":42,"scope_type":1,"scope_id":77,"payer_id":30,"receiver_id":20,"status":1}"#)
+        ])
+
+        let refresh = Task { await viewModel.refreshPendingCashPaymentRequests() }
+        await stub.waitForGETCount(1)
+        let confirmed = await viewModel.performCashPaymentRequestAction(
+            .confirm,
+            requestID: 42,
+            currentUserId: 20
+        )
+        await stub.completeGET(
+            1,
+            json: Self.cashRequestPage(
+                #"{"id":42,"scope_type":1,"scope_id":77,"payer_id":30,"receiver_id":20,"status":1}"#
+            )
+        )
+        await refresh.value
+
+        XCTAssertTrue(confirmed)
+        XCTAssertTrue(viewModel.pendingCashPaymentRequests.isEmpty)
     }
 
     func testAdoptedCashRequestsMergeByIdAndDriveRoleSafeActions() async throws {
@@ -341,8 +429,8 @@ final class ActivityCashPaymentRecoveryTests: XCTestCase {
         XCTAssertEqual(store.allAdopted.map(\.id), [41])
     }
 
-    /// Flipping `current` to `.serverListed` the day a listing endpoint ships must
-    /// retire the whole caveat in one move, not leave half of it behind.
+    /// The local-only fallback remains honest, while the active server-backed
+    /// mode retires both caveats together.
     func testInboxAvailabilityCopyDiffersEmptyVsPopulated() throws {
         let limitation = try XCTUnwrap(ActivityCashRequestInboxAvailability.localOnly.limitationNotice)
         let empty = try XCTUnwrap(ActivityCashRequestInboxAvailability.localOnly.emptyStateNotice)
@@ -366,6 +454,15 @@ final class ActivityCashPaymentRecoveryTests: XCTestCase {
     private static func request(_ json: String) throws -> CashPaymentRequest {
         try JSONDecoder().decode(CashPaymentRequest.self, from: Data(json.utf8))
     }
+
+    private static func cashRequestPage(
+        _ request: String,
+        currentPage: Int = 1,
+        lastPage: Int = 1,
+        hasMorePages: Bool = false
+    ) -> String {
+        #"{"data":[\#(request)],"pagination":{"current_page":\#(currentPage),"per_page":100,"last_page":\#(lastPage),"total":\#(lastPage),"has_more_pages":\#(hasMorePages)}}"#
+    }
 }
 
 /// Stands in for `AppState`, which is the real conformer. Records every batch so a
@@ -374,8 +471,13 @@ final class ActivityCashPaymentRecoveryTests: XCTestCase {
 @MainActor
 private final class FakeCashPaymentRequestInboxStore: CashPaymentRequestInboxStore {
     private(set) var adoptedBatches: [[CashPaymentRequest]] = []
+    private(set) var replacedSnapshot: [CashPaymentRequest] = []
 
     var allAdopted: [CashPaymentRequest] { adoptedBatches.flatMap { $0 } }
+
+    func replaceCashPaymentRequests(_ requests: [CashPaymentRequest]) {
+        replacedSnapshot = requests
+    }
 
     func adoptCashPaymentRequests(_ requests: [CashPaymentRequest]) {
         adoptedBatches.append(requests)
@@ -420,6 +522,14 @@ private actor CashPaymentRecoveryStub {
 
     private var pages: [Int] = []
     private var recordedMutations: [Mutation] = []
+    private let holdsGETs: Bool
+    private var getCount = 0
+    private var heldGETs: [Int: CheckedContinuation<Data, Error>] = [:]
+    private var getCountWaiters: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
+
+    init(holdsGETs: Bool = false) {
+        self.holdsGETs = holdsGETs
+    }
 
     func load(_ request: URLRequest) async throws -> (Data, URLResponse) {
         guard let url = request.url else { throw URLError(.badURL) }
@@ -427,11 +537,33 @@ private actor CashPaymentRecoveryStub {
         let data: Data
 
         if method == "GET", url.path.hasSuffix("/me/cash-payment-requests") {
-            // Recorded, never served: the inbox must not reach for this route at all.
             let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
             let page = Int(components?.queryItems?.first(where: { $0.name == "page" })?.value ?? "1") ?? 1
+            let perPage = Int(components?.queryItems?.first(where: { $0.name == "per_page" })?.value ?? "0")
+            guard perPage == 100 else { throw URLError(.unsupportedURL) }
             pages.append(page)
-            throw URLError(.unsupportedURL)
+            if holdsGETs {
+                data = try await withCheckedThrowingContinuation { continuation in
+                    getCount += 1
+                    heldGETs[getCount] = continuation
+                    let ready = getCountWaiters.filter { getCount >= $0.count }
+                    getCountWaiters.removeAll { getCount >= $0.count }
+                    ready.forEach { $0.continuation.resume() }
+                }
+            } else {
+                switch page {
+                case 1:
+                    data = Data(
+                        #"{"data":[{"id":42,"scope_type":1,"scope_id":77,"payer_id":30,"receiver_id":20,"amount":"9.00","currency_code":"USD","status":1},{"id":41,"scope_type":2,"scope_id":7,"payer_id":10,"receiver_id":20,"amount":"12.50","currency_code":"USD","status":1}],"pagination":{"current_page":1,"per_page":100,"last_page":2,"total":3,"from":1,"to":2,"has_more_pages":true}}"#.utf8
+                    )
+                case 2:
+                    data = Data(
+                        #"{"data":[{"id":43,"scope_type":1,"scope_id":78,"payer_id":20,"receiver_id":31,"amount":"5.00","currency_code":"USD","status":1}],"pagination":{"current_page":2,"per_page":100,"last_page":2,"total":3,"from":3,"to":3,"has_more_pages":false}}"#.utf8
+                    )
+                default:
+                    throw URLError(.unsupportedURL)
+                }
+            }
         } else if method == "POST", url.path.hasSuffix("/cash-payment-requests/42/confirm") {
             recordedMutations.append(Mutation(method: method, path: url.path))
             data = Data(
@@ -454,6 +586,20 @@ private actor CashPaymentRecoveryStub {
 
     func requestedPages() -> [Int] {
         pages
+    }
+
+    func waitForGETCount(_ expectedCount: Int) async {
+        guard getCount < expectedCount else { return }
+        await withCheckedContinuation { continuation in
+            getCountWaiters.append((expectedCount, continuation))
+        }
+    }
+
+    func completeGET(_ ordinal: Int, json: String) {
+        guard let continuation = heldGETs.removeValue(forKey: ordinal) else {
+            preconditionFailure("No held GET request \(ordinal)")
+        }
+        continuation.resume(returning: Data(json.utf8))
     }
 
     func mutations() -> [Mutation] {

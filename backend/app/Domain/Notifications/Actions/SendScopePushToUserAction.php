@@ -6,6 +6,8 @@ namespace App\Domain\Notifications\Actions;
 
 use App\Domain\Notifications\Contracts\PushGateway;
 use App\Domain\Shared\Enums\ScopeTypeEnum;
+use App\Domain\Users\Enums\UserStatusEnum;
+use App\Domain\Users\Models\User;
 use App\Domain\Users\Models\UserDevice;
 use Illuminate\Support\Facades\Log;
 
@@ -32,6 +34,13 @@ final readonly class SendScopePushToUserAction
         ?string $at = null,
     ): void {
         if ($recipientUserId === $actorId) {
+            return;
+        }
+
+        if (! User::query()
+            ->whereKey($recipientUserId)
+            ->where('status', UserStatusEnum::ACTIVE)
+            ->exists()) {
             return;
         }
 

@@ -52,7 +52,7 @@ final class MyIdOnboardingTest extends TestCase
             ->assertJsonPath('data.acceptance_required', true)
             ->assertJsonPath('data.required_documents.0.code', 'qarz_qurs_terms')
             ->assertJsonPath('data.required_documents.0.version', (string) config('legal.documents.qarz_qurs_terms.version'))
-            ->assertJsonPath('data.required_documents.0.title', 'Qarz-Qurs Public Offer and Personal Data Consent')
+            ->assertJsonPath('data.required_documents.0.title', (string) config('legal.documents.qarz_qurs_terms.title'))
             ->assertJsonPath('data.required_documents.0.summary.0', 'I agree to the Qarz-Qurs public offer and app terms.');
     }
 

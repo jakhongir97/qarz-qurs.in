@@ -262,7 +262,111 @@ final class AppCapabilitiesTests: XCTestCase {
             ErrorMessageResolver.readableMessage(
                 for: APIErrorPayload(status: 409, code: "user.delete_has_open_obligations")
             ),
+            "account_delete_open_obligations".localized
+        )
+        XCTAssertEqual(
+            ErrorMessageResolver.readableMessage(
+                for: APIErrorPayload(status: 409, code: "user.delete_has_unresolved_borrow_activity")
+            ),
             "account_delete_unresolved_borrow_activity".localized
+        )
+    }
+
+    @MainActor
+    func testSuccessfulAccountDeletionUsesLocalOnlyPushCleanup() async throws {
+        let suiteName = "AccountDeletionPushCleanupTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let tokenStore = TestSessionTokenStore(token: nil)
+        let push = TestPushNotificationController()
+        let client = APIClient(tokenStore: tokenStore) { request in
+            XCTAssertEqual(request.httpMethod, "DELETE")
+            let response = try XCTUnwrap(
+                HTTPURLResponse(
+                    url: try XCTUnwrap(request.url),
+                    statusCode: 204,
+                    httpVersion: nil,
+                    headerFields: nil
+                )
+            )
+            return (Data(), response)
+        }
+        let appState = AppState(
+            apiClient: client,
+            tokenStore: tokenStore,
+            pushManager: push,
+            realtimeService: TestRealtimeController(),
+            defaults: defaults
+        )
+        XCTAssertTrue(tokenStore.saveToken("account-token"))
+        appState.debugSeedAuthenticatedSession(
+            user: User(
+                id: 1,
+                phone: "998901234567",
+                firstName: nil,
+                lastName: nil,
+                role: nil,
+                status: nil
+            )
+        )
+
+        let deleted = await appState.deleteAccount()
+
+        XCTAssertTrue(deleted)
+        XCTAssertEqual(push.sessionEndBackendModes, [false])
+        XCTAssertNil(tokenStore.getToken())
+        XCTAssertFalse(appState.isLoggedIn)
+    }
+
+    @MainActor
+    func testRefusedAccountDeletionKeepsPushAndSessionActive() async throws {
+        let suiteName = "AccountDeletionRefusalTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let tokenStore = TestSessionTokenStore(token: nil)
+        let push = TestPushNotificationController()
+        let client = APIClient(tokenStore: tokenStore) { request in
+            let response = try XCTUnwrap(
+                HTTPURLResponse(
+                    url: try XCTUnwrap(request.url),
+                    statusCode: 409,
+                    httpVersion: nil,
+                    headerFields: nil
+                )
+            )
+            return (
+                Data(#"{"code":"user.delete_has_open_obligations"}"#.utf8),
+                response
+            )
+        }
+        let appState = AppState(
+            apiClient: client,
+            tokenStore: tokenStore,
+            pushManager: push,
+            realtimeService: TestRealtimeController(),
+            defaults: defaults
+        )
+        XCTAssertTrue(tokenStore.saveToken("account-token"))
+        appState.debugSeedAuthenticatedSession(
+            user: User(
+                id: 1,
+                phone: "998901234567",
+                firstName: nil,
+                lastName: nil,
+                role: nil,
+                status: nil
+            )
+        )
+
+        let deleted = await appState.deleteAccount()
+
+        XCTAssertFalse(deleted)
+        XCTAssertTrue(push.sessionEndBackendModes.isEmpty)
+        XCTAssertEqual(tokenStore.getToken(), "account-token")
+        XCTAssertTrue(appState.isLoggedIn)
+        XCTAssertEqual(
+            appState.accountDeletionErrorMessage,
+            "account_delete_open_obligations".localized
         )
     }
 
@@ -1063,6 +1167,27 @@ final class AppCapabilitiesTests: XCTestCase {
         XCTAssertEqual(ProfileLegalSupport.privacyPolicyURL.scheme, "https")
         XCTAssertEqual(ProfileLegalSupport.privacyPolicyURL.host, "qarz-qurs.uz")
         XCTAssertEqual(ProfileLegalSupport.privacyPolicyURL.path, "/privacy")
+    }
+
+    func testProfileTermsPreferCurrentDocumentsForAcceptedUsers() throws {
+        let payload = try JSONDecoder().decode(
+            LegalRequiredPayload.self,
+            from: Data(#"""
+            {
+              "context": "auth",
+              "acceptance_required": false,
+              "required_documents": [],
+              "current_required_documents": [{
+                "code": "qarz_qurs_terms",
+                "version": "2026-07-28",
+                "title": "Current terms",
+                "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }]
+            }
+            """#.utf8)
+        )
+
+        XCTAssertEqual(ProfileLegalSupport.documents(from: payload).map(\.title), ["Current terms"])
     }
 #endif
 }
@@ -2668,12 +2793,15 @@ private final class TestSessionTokenStore: SessionTokenStore {
 private final class TestPushNotificationController: PushNotificationControlling {
     private(set) var activationCount = 0
     private(set) var currentUserId: Int?
+    private(set) var sessionEndBackendModes: [Bool] = []
 
     func handleSessionActivated() {
         activationCount += 1
     }
 
-    func handleSessionWillEnd() async {}
+    func handleSessionWillEnd(unregisterFromBackend: Bool) async {
+        sessionEndBackendModes.append(unregisterFromBackend)
+    }
 
     func syncCurrentUserId(_ userId: Int?) {
         currentUserId = userId
