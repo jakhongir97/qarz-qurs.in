@@ -117,8 +117,21 @@ extension MoneyChatPaymentSupport {
         // pay; offering it for COLLECT_ONLY buys a `payment.no_open_obligations` 409.
         // What direction fixes here is only WHO that party is.
         if debt.mode == .repayExact, debt.isCreditor(currentUserId) {
-            guard let totalAmount, totalAmount > 0 else { return nil }
-            return totalAmount
+            // The reverse leg is not owed just because the mode says so. The
+            // server materializes it only once a collect obligation is settled
+            // with money, and only for the amount that actually moved
+            // (`AllocateObligationPaymentCoreAction::maybeCreateRepayObligationForSettledDebtCollection`).
+            // Without an open row naming this user as the debtor, the Pay button
+            // sits on the recipient's own still-open receivable and the tap can
+            // only earn a `payment.no_open_obligations` 409. Require that row —
+            // and take the figure from it, since the repay claim is what was
+            // collected so far, not the debt total.
+            guard let reverseLeg = debt.obligations?.first(where: { obligation in
+                obligation.status == .open
+                    && (obligation.debtorId ?? obligation.fromUserId) == currentUserId
+            }) else { return nil }
+            let remaining = reverseLeg.remainingAmount ?? reverseLeg.amount
+            return remaining > 0 ? remaining : nil
         }
         return nil
     }
