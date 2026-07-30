@@ -22,6 +22,11 @@ actor MeBalancesRepository {
     private let apiClient: APIClient
     private let tokenStore: SessionTokenStore
     private let cacheTTL: TimeInterval
+    /// How long a cached page may still stand in for an answer the network failed to
+    /// deliver. Much longer than `cacheTTL`, which governs a *successful* read, and
+    /// deliberately finite: unbounded, the fallback below went on reporting the
+    /// balance from before a payment as a success for the life of the process.
+    private static let staleFallbackMaxAge: TimeInterval = 300
     private var cachedToken: String?
 
     init(
@@ -101,7 +106,13 @@ actor MeBalancesRepository {
             cache[key] = CacheEntry(data: data, timestamp: Date())
             return .success(data)
         case .failure(let error):
-            if let stale = cache[key] {
+            // A cached page may stand in for a lost network answer, but never for an
+            // explicit refresh and never indefinitely. Someone who pulled to refresh
+            // right after paying was handed the pre-payment balance as a success —
+            // no error, no expiry — and had no way to tell it was not current.
+            if !forceRefresh,
+               let stale = cache[key],
+               Date().timeIntervalSince(stale.timestamp) < Self.staleFallbackMaxAge {
                 return .success(stale.data)
             }
             return .failure(error)
