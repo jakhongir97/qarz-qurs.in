@@ -186,6 +186,12 @@ struct MoneyChatTransactionActions: View {
         .padding(.vertical, AppSpacing.small)
         .frame(minHeight: 56)
         .modifier(MoneyChatActionPillBackground(isProminent: isProminent, colorScheme: colorScheme))
+        // On iOS 26 `glassEffect(in:)` paints the pill but establishes no hit
+        // region, so only the label's intrinsic bounds were tappable and most
+        // of the 56pt target was dead. Below 26 the `.background` did that job.
+        // Same shape the background uses; matches AuthViews.swift:257 and
+        // MoneyChatScreenScaffold.swift:173.
+        .contentShape(RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
     }
 }
 
