@@ -100,6 +100,9 @@ struct BundleDetailSnapshot {
             bundle: bundle,
             currentUserId: currentUserId,
             suggestedPayAmount: suggestedPayAmount,
+            // A nil suggestion carries two opposite meanings and the finalized
+            // branch can only read one of them; tell it which case this is.
+            hasMixedCurrencyShare: hasMixedCurrencyShare(obligations: obligations, currentUserId: currentUserId),
             obligationsUnavailable: obligationsUnavailable
         )
 
@@ -344,10 +347,31 @@ struct BundleDetailSnapshot {
         return remaining > 0 ? (remaining, codes.first) : nil
     }
 
+    /// True when the payer's own OPEN rows name more than one currency.
+    ///
+    /// `resolveSuggestedPay` answers nil both for this bundle and for a payer who
+    /// owes nothing at all, and the finalized branch used to read "owes nothing"
+    /// into both — telling a debtor who holds a USD row beside a UZS one that the
+    /// bundle wanted nothing further from them.
+    private static func hasMixedCurrencyShare(
+        obligations: [ObligationSnapshot],
+        currentUserId: Int?
+    ) -> Bool {
+        guard let currentUserId else { return false }
+
+        let mine = obligations.filter { obligation in
+            (obligation.fromUserId == currentUserId || obligation.debtorId == currentUserId)
+                && obligation.status == .open
+        }
+
+        return Set(mine.compactMap { MoneyCodec.normalizedCurrencyCode($0.currencyCode) }).count > 1
+    }
+
     private static func resolveNextState(
         bundle: ExpenseBundle,
         currentUserId: Int?,
         suggestedPayAmount: Int?,
+        hasMixedCurrencyShare: Bool,
         obligationsUnavailable: Bool
     ) -> (nextStep: BundleDetailNextStep?, statusFootnote: String?) {
         switch bundle.status {
@@ -389,6 +413,12 @@ struct BundleDetailSnapshot {
                 // is ignorance, not settlement, and the screen must not tell a
                 // payer their work is done. The error banner speaks instead.
                 guard !obligationsUnavailable else { return (nil, nil) }
+                // A share stated in two currencies is not one payable figure — but
+                // it is still owed, so the "keep tracking payments" line would read
+                // as "you owe nothing". Name the actual reason there is no Pay step.
+                guard !hasMixedCurrencyShare else {
+                    return (nil, "bundle_mixed_currency_share_note".localized)
+                }
                 return (nil, "bundle_finalized".localized)
             }
             return (

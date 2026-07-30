@@ -16,8 +16,17 @@ struct MoneyChatTargetedPayRequest: Identifiable {
 }
 
 enum MoneyChatBundleSupport {
+    /// The item count, or an explicit unknown.
+    ///
+    /// These rows are built straight from the bundle LIST payload, and
+    /// ListGroupExpenseBundlesAction.php emits neither `summary` nor `expenses` —
+    /// only GET bundle carries `summary.expenses_count`. Folding the absent count
+    /// to 0 therefore printed a confident "0 items" on every bundle in the thread,
+    /// including full ones.
     static func amountText(_ bundle: ExpenseBundle) -> String {
-        let count = bundle.summary?.expensesCount ?? bundle.expenses?.count ?? 0
+        guard let count = bundle.summary?.expensesCount ?? bundle.expenses?.count else {
+            return "meta_items_count_unknown".localized
+        }
         return String(format: "meta_items_count".localized, count)
     }
 
