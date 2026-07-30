@@ -273,6 +273,11 @@ enum MoneyCodec {
         }
         formatter.minimumFractionDigits = showsFraction ? 2 : 0
         formatter.maximumFractionDigits = showsFraction ? 2 : 0
+        // NumberFormatter defaults to .halfEven, which rounds a .50 tail UP — so a
+        // zero-decimal currency displayed more owed than was owed (3.50 soʻm read
+        // as "4 soʻm"). Never overstate a debt: floor it, matching the previews.
+        // Display-only; the underlying residual is MON-1/NEW-MON-C's job.
+        formatter.roundingMode = .down
 
         let formattedNumber = formatter.string(from: majorDecimal) ?? "\(majorDecimal)"
         let symbol = currencySymbol(for: normalizedCode)

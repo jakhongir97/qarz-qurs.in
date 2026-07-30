@@ -63,6 +63,22 @@ enum ExpenseCreationSupport {
             partialResult[entry.key] = cleaned
         }
 
+        // MON-1 / NEW-MON-C. The debt path has refused this since
+        // DebtDomainSupport.swift:84-86; the expense path never did. An equal
+        // split whose total is not a whole multiple of
+        // `participants.count * minorStep` leaves a sub-unit residual: in UZS
+        // that share renders "0 soʻm" and cannot be cleared by any
+        // per-obligation flow, only by the scope-wide "Pay all". Refusing here
+        // is what makes the preview at CreateExpenseView exact by construction.
+        if splitType == .equal, !uniqueParticipants.isEmpty {
+            let step = max(MoneyCodec.minorStep(for: currencyCode), 1)
+            if sanitizedAmount % (uniqueParticipants.count * step) != 0 {
+                return .failure(
+                    DomainMessageError(message: "equal_split_divide_evenly_participants".localized)
+                )
+            }
+        }
+
         var selectedCustomSharesMinorByUserId: [Int: Int] = [:]
         if splitType == .custom {
             guard !customSharesByUserId.isEmpty else {
@@ -162,7 +178,11 @@ enum ExpenseCreationSupport {
 
         let shares: [Int: Int]
         if input.customSharesByUserId.isEmpty {
-            shares = distributeAmount(input.amountMinor, across: userIds)
+            shares = distributeAmount(
+                input.amountMinor,
+                across: userIds,
+                minorStep: MoneyCodec.minorStep(for: input.currencyCode)
+            )
         } else {
             guard userIds.allSatisfy({ input.customSharesByUserId.keys.contains($0) }) else {
                 throw pairBuildError("pair_split_inclusive".localized)
@@ -220,13 +240,26 @@ enum ExpenseCreationSupport {
         }
     }
 
-    private static func distributeAmount(_ amount: Int, across participants: [Int]) -> [Int: Int] {
+    /// Splits in whole settleable steps, not raw minor units.
+    ///
+    /// Dividing raw minor units hands a zero-decimal currency a share carrying a
+    /// sub-unit remainder — a UZS obligation of 3 tiyin, which renders "0 soʻm"
+    /// and cannot be paid through any per-obligation flow. This is the same bug
+    /// already fixed in the debt path; the implementation is
+    /// DebtDomainSupport.swift:278-292 with the parameter name matched.
+    private static func distributeAmount(
+        _ amount: Int,
+        across participants: [Int],
+        minorStep: Int
+    ) -> [Int: Int] {
         guard !participants.isEmpty else { return [:] }
-        let base = amount / participants.count
-        let remainder = amount % participants.count
+        let step = max(minorStep, 1)
+        let steps = amount / step
+        let base = steps / participants.count
+        let remainderSteps = steps % participants.count
         var result: [Int: Int] = [:]
         for (index, userId) in participants.enumerated() {
-            result[userId] = base + (index < remainder ? 1 : 0)
+            result[userId] = (base + (index < remainderSteps ? 1 : 0)) * step
         }
         return result
     }
