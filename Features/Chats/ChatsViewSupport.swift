@@ -326,6 +326,28 @@ enum ChatsListSupport {
             owesByCurrency: owes
         )
         guard !netByCurrency.isEmpty else {
+            // The net being zero is not the same as nothing being owed. When both
+            // gross sides carry money they cancelled arithmetically, and printing
+            // "Settled" (uz "Toʻlangan" = *Paid*) over two open, unpaid
+            // obligations is a false claim about money. Show both sides instead;
+            // "Settled" is reserved for both gross sides being empty.
+            let grossTakes = takes.filter { $0.value != 0 }
+            let grossOwes = owes.filter { $0.value != 0 }
+            if !grossTakes.isEmpty, !grossOwes.isEmpty {
+                let oweText = String(
+                    format: "you_owe".localized,
+                    unsignedCurrencySummary(from: grossOwes)
+                )
+                let getText = String(
+                    format: "you_get_format".localized,
+                    unsignedCurrencySummary(from: grossTakes)
+                )
+                return ChatListSummary(
+                    text: "\(oweText) • \(getText)",
+                    color: AppColors.moneyNegative,
+                    polarity: .mixed
+                )
+            }
             return ChatListSummary(text: "settled".localized, color: .secondary, polarity: .settled)
         }
 
@@ -388,14 +410,20 @@ enum ChatsListSupport {
         )
     }
 
+    /// Unsettled means "money is still owed in at least one direction", NOT
+    /// "the arithmetic net is non-zero".
+    ///
+    /// `netByCurrency` filters out currencies that cancel exactly, so a
+    /// conversation where you owe 100 USD and are owed 100 USD netted to nothing
+    /// and dropped out of the tab badge — while both obligations were still open
+    /// and unpaid. Two open debts are two open debts; only the gross sides being
+    /// zero means settled.
     private static func hasUnsettledCurrencyBalance(
         takes: [String: Int]?,
         owes: [String: Int]?
     ) -> Bool {
-        let netByCurrency = MoneyChatBalanceSupport.netByCurrency(
-            takesByCurrency: takes ?? [:],
-            owesByCurrency: owes ?? [:]
-        )
-        return !netByCurrency.isEmpty
+        let hasGrossTakes = (takes ?? [:]).contains { $0.value != 0 }
+        let hasGrossOwes = (owes ?? [:]).contains { $0.value != 0 }
+        return hasGrossTakes || hasGrossOwes
     }
 }

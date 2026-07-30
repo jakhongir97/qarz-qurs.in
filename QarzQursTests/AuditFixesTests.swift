@@ -300,6 +300,53 @@ final class AuditFixesTests: XCTestCase {
         )
     }
 
+    /// NET-2. A conversation where you owe 100 USD *and* are owed 100 USD nets to
+    /// zero arithmetically, but both obligations are open and unpaid. It used to
+    /// drop out of the Chats badge entirely (and print "Settled" — uz
+    /// "Toʻlangan" = *Paid*). Only both gross sides being empty is settled.
+    func testOffsettingCurrencyBalanceStaysUnsettled() throws {
+        let offsetting = try JSONDecoder().decode(
+            Pair.self,
+            from: Data(#"""
+            {
+              "id": 12,
+              "current_user_owes_by_currency": {"USD": 10000},
+              "current_user_takes_by_currency": {"USD": 10000}
+            }
+            """#.utf8)
+        )
+        let genuinelySettled = try JSONDecoder().decode(
+            Pair.self,
+            from: Data(#"""
+            {
+              "id": 13,
+              "current_user_owes_by_currency": {"USD": 0},
+              "current_user_takes_by_currency": {}
+            }
+            """#.utf8)
+        )
+
+        XCTAssertEqual(
+            ChatsListSupport.unsettledChatCount(
+                pairs: [offsetting],
+                groups: [],
+                pairBalances: [:],
+                groupBalances: [:]
+            ),
+            1,
+            "Two open obligations that cancel arithmetically are still two open obligations"
+        )
+        XCTAssertEqual(
+            ChatsListSupport.unsettledChatCount(
+                pairs: [genuinelySettled],
+                groups: [],
+                pairBalances: [:],
+                groupBalances: [:]
+            ),
+            0
+        )
+    }
+
     /// CON-03. The real `GET /contacts` emits no `is_verified` key at all
     /// (wepay dev 7d7e9f7, `ListContactsController:19-24` maps only id, names and
     /// phone). Defaulting the absent key to `false` disabled every Friends row
