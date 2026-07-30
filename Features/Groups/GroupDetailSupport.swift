@@ -226,6 +226,14 @@ enum GroupCountCopy {
     }
 
     private static func text(_ count: Int, _ key: String) -> String {
-        String(format: key.localized, count)
+        // Without an explicit locale, Foundation picks the plural form from the
+        // PROCESS locale, not the in-app language — so a Russian UI on an English
+        // device got English plural rules and the wrong noun case until the next
+        // cold launch. Passing it here covers all five counters at once.
+        String(
+            format: key.localized,
+            locale: LocalizationManager.shared.locale,
+            count
+        )
     }
 }

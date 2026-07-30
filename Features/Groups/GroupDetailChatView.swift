@@ -316,7 +316,11 @@ struct GroupDetailChatView: View {
             guard groupOpenItemCount > 0 else { return message }
             return message + "\n\n" + String(
                 format: "archive_group_open_money_warning".localized,
-                String(format: "open_items_count".localized, groupOpenItemCount)
+                String(
+                    format: "open_items_count".localized,
+                    locale: LocalizationManager.shared.locale,
+                    groupOpenItemCount
+                )
             )
         case .leave: return "leave_group_confirm_message".localized
         }
