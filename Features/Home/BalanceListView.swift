@@ -185,7 +185,11 @@ struct BalanceListView: View {
                             BalancePayAllButton(action: triggerPayAll)
                         }
 
-                        if displayedItems.isEmpty {
+                        // Read once. `displayedItems` re-runs the whole filter+sort on
+                        // every access, and the ForEach below used to read it twice per
+                        // rendered row.
+                        let visibleItems = displayedItems
+                        if visibleItems.isEmpty {
                             // The list has items but the query matched none of them —
                             // a filtered empty, distinct from "you owe nothing".
                             AppEmptyState(
@@ -205,40 +209,18 @@ struct BalanceListView: View {
                             }
                         } else {
                             LazyVStack(spacing: 0) {
-                                ForEach(Array(displayedItems.enumerated()), id: \.element.id) { index, item in
+                                ForEach(Array(visibleItems.enumerated()), id: \.element.id) { index, item in
                                     // The row card already carries the shared long-press
                                     // vocabulary (Record payment, Copy amount, Share) via
                                     // appMoneyContextMenu; a second, sparser contextMenu here
                                     // shadowed it. Keep the one rich menu.
                                     balanceRow(for: item)
-                                    .onAppear {
-                                        Task {
-                                            await viewModel.loadMoreIfNeeded(
-                                                currentItemID: item.id,
-                                                lastVisibleItemID: displayedItems.last?.id
-                                            )
-                                        }
-                                    }
 
-                                    if index < displayedItems.count - 1 {
+                                    if index < visibleItems.count - 1 {
                                         AppRowSeparator(
                                             leadingInset: AppRowSeparator.textColumnInset(rowPadding: 0)
                                         )
                                     }
-                                }
-
-                                if viewModel.isLoadingMore {
-                                    Divider()
-
-                                    HStack(spacing: AppSpacing.small) {
-                                        ProgressView()
-                                            .tint(.primary)
-                                        Text("loading".localized)
-                                            .font(.footnote)
-                                            .foregroundStyle(AppColors.textSecondary)
-                                    }
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, AppSpacing.medium)
                                 }
                             }
                             .padding(.horizontal, AppSpacing.large)

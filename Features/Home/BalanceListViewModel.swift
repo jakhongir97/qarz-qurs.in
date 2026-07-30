@@ -6,10 +6,6 @@ final class BalanceListViewModel: ObservableObject {
     @Published var items: [MeBalanceItem] = []
     @Published var totals: MeBalanceTotals = .init(pay: 0, receive: 0)
     @Published var isLoading = false
-    /// Never becomes true any more: `/me/balances` returns one capped page and has no
-    /// second one to load. Kept only so `BalanceListView`'s incremental-load spinner
-    /// still compiles until that call site is removed.
-    @Published private(set) var isLoadingMore = false
     @Published var errorMessage: String?
     /// The typed failure behind `errorMessage`. The sentence alone cannot say what
     /// the person may do next — contract §1 keys that off the HTTP status, so a 403
@@ -96,13 +92,6 @@ final class BalanceListViewModel: ObservableObject {
             errorPayload = APIErrorPayload.from(error)
         }
     }
-
-    /// Retired: `/me/balances` serves one capped page and accepts no cursor, so the
-    /// "next page" this used to request was byte-for-byte the page already on screen.
-    /// It only ever looked harmless because the de-duplicating append found nothing
-    /// new and then switched itself off. The screen states its cap instead — see
-    /// `isTruncatedAtRequestLimit`.
-    func loadMoreIfNeeded(currentItemID: String, lastVisibleItemID: String?) async {}
 
     private func fetchBalances(forceRefresh: Bool) async throws -> MeBalancesData {
         let result = await balancesRepository.fetch(

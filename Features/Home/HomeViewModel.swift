@@ -336,8 +336,8 @@ class HomeViewModel: ObservableObject {
         // inside `if let`, so a direction that failed kept the count from its last
         // success and the hero went on announcing "8 to receive" over a list that had
         // just lost every receive row. A counter must never outlive its data.
-        payItemsTotalCount = payBalancesData.flatMap { $0.itemsCount ?? $0.pagination?.total }
-        receiveItemsTotalCount = receiveBalancesData.flatMap { $0.itemsCount ?? $0.pagination?.total }
+        payItemsTotalCount = Self.exactItemCount(from: payBalancesData)
+        receiveItemsTotalCount = Self.exactItemCount(from: receiveBalancesData)
 
         if payBalancesData != nil || receiveBalancesData != nil {
             hasLoadedStats = true
@@ -483,6 +483,17 @@ class HomeViewModel: ObservableObject {
             return backend
         }
         return "UZS"
+    }
+
+    /// The backend computes `items_count` as `count($items)` over the page it just
+    /// capped at `meBalancesMaxLimit`, so at the cap it is a floor and not a total.
+    /// The hero renders it as an exact figure ("200 to pay") while the balance list
+    /// and Activity, one tap away, both state that the ledger was cut off — returning
+    /// nil drops the hero to its unnumbered label instead of letting the three screens
+    /// contradict each other.
+    private static func exactItemCount(from data: MeBalancesData?) -> Int? {
+        guard let count = data.flatMap({ $0.itemsCount ?? $0.pagination?.total }) else { return nil }
+        return count >= APIEndpoints.meBalancesMaxLimit ? nil : count
     }
 
     private func fetchBalancesResult(type: BalanceType, forceRefresh: Bool) async -> Result<MeBalancesData, Error> {
