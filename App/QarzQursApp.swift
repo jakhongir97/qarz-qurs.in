@@ -283,6 +283,9 @@ private struct RootView: View {
         // that fired before the view subscribed during cold launch.
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             authenticatePendingRequestIfPossible()
+            // Retries a device-token sync that failed earlier in this session; it is
+            // a no-op unless the stored token is still unsynced.
+            PushNotificationManager.shared.handleAppDidBecomeActive()
         }
         .onChange(of: appState.requiresAuthenticatedSession) { isLoggedIn in
             appLockManager.handleSessionChange(

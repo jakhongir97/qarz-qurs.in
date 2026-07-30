@@ -185,6 +185,21 @@ final class PushNotificationManager: NSObject, ObservableObject {
         }
     }
 
+    /// A device-token POST that failed (offline at launch, 5xx) leaves the synced
+    /// marker unset, and the only thing that re-attempts it is the next cold launch —
+    /// so a user who opened the app without a connection stays unreachable for the
+    /// whole session. Returning to the foreground is the cheapest place to retry.
+    func handleAppDidBecomeActive() {
+        guard isPushPreferenceEnabled, tokenStore.isLoggedIn else { return }
+        guard let token = defaults.string(forKey: deviceTokenKey), !token.isEmpty else { return }
+        guard defaults.string(forKey: syncedTokenKey) != token ||
+                defaults.string(forKey: syncedEnvironmentKey) != appEnvironment else { return }
+
+        Task {
+            await syncTokenWithBackendIfNeeded(force: true)
+        }
+    }
+
     func handleSessionWillEnd(unregisterFromBackend: Bool) async {
         if unregisterFromBackend {
             await unregisterTokenFromBackendIfPossible()
