@@ -300,6 +300,40 @@ final class AuditFixesTests: XCTestCase {
         )
     }
 
+    /// PAY-8. UZS obligations really do carry tiyin — the server splits raw minor
+    /// units with no rounding — and the app floors UZS to whole soʻm. That is
+    /// right for a balance row and wrong for a figure someone is asked to swear
+    /// to: a 34-tiyin shortfall rendered "0 soʻm", a warning that denied itself.
+    func testAttestedAmountsStateTheirSubUnitRemainder() {
+        // A whole amount is unchanged — no mixed precision in ordinary cases.
+        XCTAssertEqual(
+            MoneyCodec.exactCurrencyString(fromMinorUnits: 273_300, code: "UZS"),
+            MoneyCodec.currencyString(fromMinorUnits: 273_300, code: "UZS")
+        )
+
+        // A remainder-bearing one is stated in full rather than floored away.
+        let withRemainder = MoneyCodec.exactCurrencyString(fromMinorUnits: 273_334, code: "UZS")
+        XCTAssertNotEqual(
+            withRemainder,
+            MoneyCodec.currencyString(fromMinorUnits: 273_334, code: "UZS")
+        )
+        XCTAssertTrue(withRemainder.contains("34"), withRemainder)
+
+        // The case that made the bug visible: a shortfall smaller than one soʻm
+        // must never render as zero.
+        let subUnit = MoneyCodec.exactCurrencyString(fromMinorUnits: 34, code: "UZS")
+        XCTAssertFalse(
+            subUnit.hasPrefix("0 ") && !subUnit.contains("34"),
+            "A 34-tiyin shortfall rendered as \(subUnit)"
+        )
+
+        // A two-decimal currency is untouched by any of this.
+        XCTAssertEqual(
+            MoneyCodec.exactCurrencyString(fromMinorUnits: 1234, code: "USD"),
+            MoneyCodec.currencyString(fromMinorUnits: 1234, code: "USD")
+        )
+    }
+
     /// NET-2. A conversation where you owe 100 USD *and* are owed 100 USD nets to
     /// zero arithmetically, but both obligations are open and unpaid. It used to
     /// drop out of the Chats badge entirely (and print "Settled" — uz

@@ -247,10 +247,38 @@ enum MoneyCodec {
     /// - Parameter groupingSeparator: `" "` pins the visible ASCII-space style;
     ///   `nil` leaves the locale's own grouping separator, which VoiceOver treats as
     ///   part of one number.
+    /// The figure someone is asked to swear to, or warned about, stated exactly.
+    ///
+    /// `currencyString` prints a zero-decimal currency in whole units, which is
+    /// right for a balance and wrong for an attested amount. UZS obligations
+    /// really can carry tiyin — the server splits raw minor units with no
+    /// rounding (`FinalizeExpenseCoreAction.php:125-130`) — so a 34-tiyin
+    /// shortfall rendered "0 soʻm", a warning that denied itself, and a cash
+    /// request rendered a figure that was not the amount being applied.
+    ///
+    /// Only the remainder-bearing case differs; a whole amount formats exactly
+    /// as `currencyString`, so nothing changes for the overwhelming majority.
+    /// This is for receipts, sworn confirmations and shortfall notices — not for
+    /// list rows, where mixed precision would read as two conventions.
+    static func exactCurrencyString(fromMinorUnits minorUnits: Int, code: String = "UZS") -> String {
+        let normalizedCode = normalizedCurrencyCode(code) ?? "UZS"
+        let step = minorStep(for: normalizedCode)
+        guard step > 1, minorUnits % step != 0 else {
+            return currencyString(fromMinorUnits: minorUnits, code: normalizedCode)
+        }
+        return formattedCurrency(
+            fromMinorUnits: minorUnits,
+            code: normalizedCode,
+            groupingSeparator: " ",
+            forcesFraction: true
+        )
+    }
+
     private static func formattedCurrency(
         fromMinorUnits minorUnits: Int,
         code: String,
-        groupingSeparator: String?
+        groupingSeparator: String?,
+        forcesFraction: Bool = false
     ) -> String {
         let normalizedCode = normalizedCurrencyCode(code) ?? "UZS"
         let sign = minorUnits < 0 ? "-" : ""
@@ -260,7 +288,7 @@ enum MoneyCodec {
         // Minor units are a property of the currency, not of the amount. Deciding
         // per value printed "$45" one row above "$18.50" in the same list, which
         // reads as two different conventions rather than one system.
-        let showsFraction = !zeroDecimalDisplayCodes.contains(normalizedCode)
+        let showsFraction = forcesFraction || !zeroDecimalDisplayCodes.contains(normalizedCode)
 
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal

@@ -145,7 +145,10 @@ enum PayFlowComponentSupport {
         let currencyCode = MoneyCodec.normalizedCurrencyCode(request.currencyCode)
             ?? MoneyCodec.normalizedCurrencyCode(fallbackCurrencyCode)
             ?? "UZS"
-        return MoneyCodec.currencyString(fromMinorUnits: amount, code: currencyCode)
+        // The receiver is asked to swear this figure was handed over, so it is
+        // stated at full precision when it carries a sub-unit remainder rather
+        // than floored to whole soʻm like an ordinary balance row.
+        return MoneyCodec.exactCurrencyString(fromMinorUnits: amount, code: currencyCode)
     }
 
     /// A money status is only worth showing when it can be stated in the payer's
@@ -232,7 +235,9 @@ enum PayFlowComponentSupport {
             ?? "UZS"
         return String(
             format: "pay_cash_shortfall_notice".localized,
-            MoneyCodec.currencyString(fromMinorUnits: shortfall, code: currencyCode)
+            // A shortfall that floors to "0 soʻm" is a warning that denies
+            // itself, and this one already passed `shortfall > 0`.
+            MoneyCodec.exactCurrencyString(fromMinorUnits: shortfall, code: currencyCode)
         )
     }
 
