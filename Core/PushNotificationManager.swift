@@ -177,6 +177,13 @@ final class PushNotificationManager: NSObject, ObservableObject {
             await unregisterTokenFromBackendIfPossible()
         }
         clearSyncedMarker()
+        // The previous account's ledger alerts used to stay on the lock screen
+        // after sign-out, and tapping one deep-linked the NEXT session into a
+        // scope it has no access to — which then errors. A delivered
+        // notification belongs to the session that received it.
+        let center = UNUserNotificationCenter.current()
+        center.removeAllDeliveredNotifications()
+        center.removeAllPendingNotificationRequests()
         await MainActor.run {
             UIApplication.shared.unregisterForRemoteNotifications()
         }
