@@ -1153,8 +1153,8 @@
 
 /* Debt creation — mode and direction are independent, so the copy no longer implies one from the other */
 "debt_must_accept_self" = "Bu qarz faollashishidan oldin uni siz qabul qilishingiz kerak.";
-"debt_mode_collect_only_note" = "Summa faqat qayd etiladi — aniq miqdorda qaytarish talab qilinmaydi.";
-"debt_mode_repay_exact_note" = "Qarzdor aynan shu summani qaytaradi va qarz toʻliq yopilgunga qadar har bir toʻlov tasdiqlanadi.";
+"debt_mode_collect_only_note" = "Qarzdor bu summani qabul qiluvchiga toʻlaydi va qarz yopiladi — teskari tomonga hech narsa qaytmaydi.";
+"debt_mode_repay_exact_note" = "Qarzdor bu summani qabul qiluvchiga toʻlaydi, qabul qiluvchi esa keyin aynan shuncha summani qaytarishi shart.";
 "debt_group_direction_note" = "Bu yerda guruh qarzlari doim sizga qarzdorlik sifatida yoziladi. Oʻzingiz qarzdor boʻlgan summani yozish uchun u kishi bilan shaxsiy chatni oching.";
 
 /* Error banner countdown (429 Retry-After) */
@@ -1423,3 +1423,5 @@
 "pay_execution_hand_over_differs" = "Siz %1$@ berishni koʻrib chiqdingiz; yuborilgan paytdagi kursda bu %2$@.";
 "activity_export_truncated_note" = "Har bir yoʻnalish boʻyicha faqat dastlabki %d ta yozuv yuklandi, shuning uchun bu eksport toʻliq emas.";
 "contacts_sync_limited_count" = "Faqat Qarz-Qurs bilan ulashgan kontaktlaringiz tekshirildi, tanlovdan tashqaridagi doʻstlar esa uzildi. Tekshirilgan raqamlar: %d.";
+"bundle_mixed_currency_share_note" = "Valyutalar har xil — bu yerdagi ulushingizni bitta toʻlov summasi sifatida koʻrsatib boʻlmaydi.";
+"meta_items_count_unknown" = "Elementlar: —";
