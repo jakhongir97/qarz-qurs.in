@@ -161,7 +161,8 @@ struct ContactsView: View {
             if appState.shouldShowContactsSyncReminder {
                 ContactsSyncReminderSection(
                     onSync: triggerSyncContacts,
-                    onSnooze: snoozeContactsReminder
+                    onSnooze: snoozeContactsReminder,
+                    isSyncDisabled: viewModel.isLoading
                 )
             }
 
@@ -499,7 +500,11 @@ struct ContactsView: View {
         if success {
             appState.setContactsSyncStatus(synced: true)
             Analytics.track("contacts_synced_from_profile")
-        } else {
+        } else if viewModel.errorMessage != nil {
+            // `syncDeviceContacts()` also returns false when it bails before the
+            // request because a fetch is already in flight. Nothing was attempted
+            // and nothing failed — counting that inflated contacts_sync_failed
+            // with taps that never reached the server.
             Analytics.track("contacts_sync_failed")
         }
     }

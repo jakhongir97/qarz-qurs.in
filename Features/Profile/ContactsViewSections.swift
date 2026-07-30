@@ -4,6 +4,10 @@ import UIKit
 struct ContactsSyncReminderSection: View {
     let onSync: () -> Void
     let onSnooze: () -> Void
+    /// The same guard the Friends card's Sync row carries. Without it this CTA
+    /// stayed live during the initial fetch, where `syncDeviceContacts()` bails
+    /// before the request and the tap does nothing at all.
+    var isSyncDisabled = false
 
     var body: some View {
         Section {
@@ -26,6 +30,7 @@ struct ContactsSyncReminderSection: View {
                             .multilineTextAlignment(.center)
                     }
                     .buttonStyle(.appPrimary())
+                    .disabled(isSyncDisabled)
 
                     Button(action: onSnooze) {
                         Text("skip_for_now".localized)
