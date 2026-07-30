@@ -181,6 +181,78 @@ final class CashPaymentRecoveryDecodingTests: XCTestCase {
     }
 }
 
+/// The execute idempotency key is the only thing stopping a retried cash
+/// settlement from opening a SECOND pending handover: `POST /pay` recognises a
+/// retry by `idempotency_key` alone (wepay
+/// app/Domain/Payments/Actions/Core/ExecutePayCoreAction.php:79-101). Both DEBUG
+/// hooks on `PayViewModel` were built to assert exactly that and neither was ever
+/// called, so the guarantee behind a money retry was checked nowhere.
+@MainActor
+final class PayExecuteIdempotencyTests: XCTestCase {
+    func testOneRequestKeepsOneKeyAndAnyChangeMintsANewOne() {
+        let viewModel = Self.viewModel()
+        let target = PayTarget(sourceType: .expense, sourceId: 41)
+
+        let first = Self.key(viewModel, amount: 900, target: target)
+        // The column is a uuid server-side and a non-uuid is a 422, not a retry.
+        XCTAssertNotNil(UUID(uuidString: first))
+
+        // A retry of the SAME request must reuse the key, or the server cannot
+        // tell the retry from a second payment and books both.
+        XCTAssertEqual(Self.key(viewModel, amount: 900, target: target), first)
+
+        // Anything the payer changed makes this a different payment, which must
+        // not inherit a key that would replay the earlier figure instead.
+        let changedAmount = Self.key(viewModel, amount: 1_000, target: target)
+        XCTAssertNotEqual(changedAmount, first)
+        let changedTarget = Self.key(
+            viewModel,
+            amount: 1_000,
+            target: PayTarget(sourceType: .debt, sourceId: 41)
+        )
+        XCTAssertNotEqual(changedTarget, changedAmount)
+
+        // Going back to the earlier figure is a new payment, not the old one: the
+        // store pins one key at a time and never resurrects a retired one.
+        XCTAssertNotEqual(Self.key(viewModel, amount: 900, target: target), first)
+    }
+
+    func testClearingLetsAnIdenticalSecondPaymentThrough() {
+        let viewModel = Self.viewModel()
+        let target = PayTarget(sourceType: .expense, sourceId: 41)
+
+        let first = Self.key(viewModel, amount: 900, target: target)
+        viewModel.debugClearExecuteIdempotencyKey()
+
+        XCTAssertNotEqual(Self.key(viewModel, amount: 900, target: target), first)
+    }
+
+    private static func viewModel() -> PayViewModel {
+        PayViewModel(
+            scope: .pair(12),
+            apiClient: APIClient(
+                tokenStore: CashPaymentRecoveryTokenStore(token: "token"),
+                dataLoader: { _ in throw URLError(.unsupportedURL) }
+            )
+        )
+    }
+
+    private static func key(
+        _ viewModel: PayViewModel,
+        amount: Int?,
+        target: PayTarget?
+    ) -> String {
+        viewModel.debugResolveExecuteIdempotencyKey(
+            amount: amount,
+            mode: .target,
+            target: target,
+            payCurrencyCode: "UZS",
+            sourceCurrencyCode: "USD",
+            paymentChannel: .cashOffline
+        )
+    }
+}
+
 @MainActor
 final class ActivityCashPaymentRecoveryTests: XCTestCase {
     func testRefreshRecoversEveryServerPageIncludingGroupRequests() async {

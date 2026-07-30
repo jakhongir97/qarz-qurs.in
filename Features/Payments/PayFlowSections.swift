@@ -356,6 +356,34 @@ private struct PayFlowExecutionResultCard: View {
         )
     }
 
+    /// The same reconciliation for the cash actually leaving the payer's hand.
+    ///
+    /// The quote is not locked either: `POST /pay` re-derives its own rate, and
+    /// `CbuFxRateProvider` falls back to a hardcoded table whenever the live fetch
+    /// fails, so the pay-currency figure can move even when the source total does
+    /// not — while the hero above still shows the reviewed "You hand over …".
+    /// Compared on the converted amount rather than on `fx_rate`, because a rate
+    /// move too small to change the money is not news. Skipped when pay and source
+    /// are the same currency, where the line above has already said this.
+    private var handOverReconciliationText: String? {
+        guard let reviewedPreview,
+              let reviewedPay = reviewedPreview.totalAllocatedPayAmount,
+              let executedPay = execution.totalAllocatedPayAmount,
+              executedPay != reviewedPay,
+              let executedCode = MoneyCodec.normalizedCurrencyCode(execution.payCurrencyCode),
+              let reviewedCode = MoneyCodec.normalizedCurrencyCode(reviewedPreview.payCurrencyCode),
+              executedCode == reviewedCode,
+              executedCode != MoneyCodec.normalizedCurrencyCode(execution.sourceCurrencyCode) else {
+            return nil
+        }
+
+        return String(
+            format: "pay_execution_hand_over_differs".localized,
+            MoneyCodec.currencyString(fromMinorUnits: reviewedPay, code: reviewedCode),
+            MoneyCodec.currencyString(fromMinorUnits: executedPay, code: executedCode)
+        )
+    }
+
     private var outcomeDescription: String {
         switch outcome {
         case .awaitingConfirmation: return "pay_cash_confirmation_desc".localized
@@ -403,6 +431,15 @@ private struct PayFlowExecutionResultCard: View {
             // another, and that is the first thing the receipt has to say.
             if let totalReconciliationText {
                 Text(totalReconciliationText)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(AppColors.warning)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            // And the same for the cash itself, when a rate move changed what the
+            // payer hands over between the quote they approved and the send.
+            if let handOverReconciliationText {
+                Text(handOverReconciliationText)
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(AppColors.warning)
                     .fixedSize(horizontal: false, vertical: true)
