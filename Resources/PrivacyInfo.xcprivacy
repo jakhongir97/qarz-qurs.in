@@ -111,6 +111,20 @@
 				<string>CA92.1</string>
 			</array>
 		</dict>
+		<dict>
+			<!-- The app target itself calls ProcessInfo.processInfo.systemUptime in
+			     shipping code (AuthVerifyOTPView.swift:354 and :746), not only the
+			     MyID SDK: it measures elapsed time between two events inside the
+			     app to time the OTP step. 35F9.1 is exactly that reason. This was
+			     declared for MyID but never for the app, and the omission was
+			     recorded as fact in AppStore/Submission.md. -->
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategorySystemBootTime</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>35F9.1</string>
+			</array>
+		</dict>
 	</array>
 	<key>NSPrivacyTracking</key>
 	<false/>

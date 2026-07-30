@@ -228,7 +228,11 @@ listed data is linked to the user and is not used for tracking.
 
 - Tracking: No
 - Tracking domains: none declared
-- App required-reason API: User Defaults (`CA92.1`)
+- App required-reason APIs: User Defaults (`CA92.1`), System Boot Time (`35F9.1`)
+  — the app itself calls `ProcessInfo.processInfo.systemUptime` in shipping code
+  (`AuthVerifyOTPView.swift:354`, `:746`) to measure elapsed time between two
+  in-app events. This was previously recorded as User Defaults only, which
+  understated the manifest.
 - MyID required-reason APIs: File Timestamp (`0A2A.1`), System Boot Time
   (`35F9.1`), Disk Space (`85F4.1`), User Defaults (`CA92.1`)
 
@@ -237,12 +241,26 @@ Legal must reconcile the public notice with these categories.
 
 ## Submission gates
 
-- [ ] Deploy the checked-in backend version.
+- [ ] Deploy the real service at the intended revision — the `wepay` repository
+  (branch `dev`, verified here at `7d7e9f7`). **The vendored `backend/` directory
+  in this repo is a hand-authored contract sketch, roughly 12 weeks behind live.
+  It must never be deployed.** It invents rules the real server does not have and
+  is missing real concepts (`is_netting`, for one).
 - [ ] `https://qarz-qurs.uz/privacy` returns unauthenticated HTTPS 200.
 - [ ] `https://qarz-qurs.uz/support` returns unauthenticated HTTPS 200.
 - [ ] `PRIVACY_CONTACT_EMAIL` is a monitored production mailbox.
 - [ ] `/api/legal/required?context=auth` serves version `2026-07-28`.
-- [ ] `/api/me/cash-payment-requests` and `/api/activity/export.csv` are deployed.
+- [ ] `/api/me/cash-payment-requests` is deployed. **Not currently a release
+  blocker:** the route does not exist on the real backend, and the client ships
+  with the cash inbox marked `.localOnly`, which states honestly that it can only
+  list handovers this device opened. Ship the route, then flip
+  `ActivityViewSupport.swift`'s `ActivityCashRequestInboxAvailability.current`
+  back to `.serverListed`. Until then a **group-scope** receiver cannot confirm
+  cash at all.
+  <!-- `/api/activity/export.csv` was removed from this gate: the client
+       deliberately never calls it and exports locally instead
+       (ActivityViewSupport.swift:412-416), so blocking a release on an endpoint
+       no code path reaches was a gate that could only ever fail for no reason. -->
 - [ ] Production OTP, MyID, APNs, cash confirmation/dispute, and account deletion
   pass a real-device smoke test.
 - [ ] MyID confirms the privacy categories actually collected by this integration.
