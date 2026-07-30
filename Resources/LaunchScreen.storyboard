@@ -25,7 +25,7 @@
                             </imageView>
                         </subviews>
                         <viewLayoutGuide key="safeArea" id="B6f-ot-fbS"/>
-                        <color key="backgroundColor" white="0.0" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+                        <color key="backgroundColor" name="LaunchBackground"/>
                         <constraints>
                             <constraint firstItem="bHc-H7-bq0" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="centerY" id="S2r-BF-7t8"/>
                             <constraint firstItem="bHc-H7-bq0" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="jFz-C0-CdC"/>
@@ -39,5 +39,8 @@
     </scenes>
     <resources>
         <image name="logo" width="1024" height="1024"/>
+        <namedColor name="LaunchBackground">
+            <color red="0.945" green="0.941" blue="0.929" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+        </namedColor>
     </resources>
 </document>
