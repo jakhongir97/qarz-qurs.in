@@ -336,11 +336,13 @@ private struct AuthSyncedContactLine: View {
                     .foregroundStyle(OnboardingColors.textPrimary)
                     .lineLimit(2)
 
-                Text(contact.formattedPhone)
-                    .font(.footnote.weight(.medium).monospacedDigit())
-                    .foregroundStyle(OnboardingColors.textSecondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
+                if let formattedPhone = contact.formattedPhone {
+                    Text(formattedPhone)
+                        .font(.footnote.weight(.medium).monospacedDigit())
+                        .foregroundStyle(OnboardingColors.textSecondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                }
             }
             // The name/phone column is the row's payload, so it wins the width
             // fight: without this the trailing status pill can pin it narrow and

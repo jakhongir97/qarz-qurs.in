@@ -8,7 +8,10 @@ struct Contact: Codable, Identifiable {
     let firstName: String?
     let lastName: String?
     let displayName: String?
-    let phone: String
+    /// Optional: `users.phone` is `nullable` (wepay `create_users_table:16`) and
+    /// `ListContactsController` emits the column verbatim, so a hard decode threw
+    /// and cost the whole Friends list one malformed row at a time.
+    let phone: String?
     /// Absent means verified; only an explicit `false` gates the row.
     ///
     /// `GET /contacts` does not emit this key at all — `ListContactsController`
@@ -36,7 +39,7 @@ struct Contact: Codable, Identifiable {
         firstName: String?,
         lastName: String?,
         displayName: String? = nil,
-        phone: String,
+        phone: String?,
         isVerified: Bool = true
     ) {
         self.id = id
@@ -53,18 +56,47 @@ struct Contact: Codable, Identifiable {
         firstName = try container.decodeIfPresent(String.self, forKey: .firstName)
         lastName = try container.decodeIfPresent(String.self, forKey: .lastName)
         displayName = try container.decodeIfPresent(String.self, forKey: .displayName)
-        phone = try container.decode(String.self, forKey: .phone)
+        phone = try container.decodeIfPresent(String.self, forKey: .phone)
         isVerified = try container.decodeIfPresent(Bool.self, forKey: .isVerified) ?? true
     }
 
-    var formattedPhone: String {
-        ContactPhoneNormalization.formattedForDisplay(phone)
+    /// nil rather than a formatted placeholder. A deleted account keeps a
+    /// `deleted_<id>_<uuid>` phone (wepay `User::anonymize()`, User.php:157) and
+    /// still comes back as a contact, so the formatter would render that string
+    /// as if it were the person's number.
+    var formattedPhone: String? {
+        guard let phone, !phone.hasPrefix("deleted_") else { return nil }
+        return ContactPhoneNormalization.formattedForDisplay(phone)
     }
 }
 
 struct ContactListResponse: Codable {
     let data: [Contact]
     let total: Int
+
+    enum CodingKeys: String, CodingKey {
+        case data, total
+    }
+
+    /// A row this build cannot read must cost ONE row, not the screen. The
+    /// wrapper's init never throws, which is what keeps the unkeyed container
+    /// advancing — decoding `Contact` directly off it leaves `currentIndex` put
+    /// on failure and spins forever.
+    private struct LossyContact: Decodable {
+        let value: Contact?
+
+        init(from decoder: Decoder) throws {
+            value = try? Contact(from: decoder)
+        }
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let rows = (try container.decodeIfPresent([LossyContact].self, forKey: .data) ?? [])
+            .compactMap(\.value)
+        data = rows
+        total = try container.decodeIfPresent(Int.self, forKey: .total) ?? rows.count
+    }
 }
 
 struct SyncContactsRequest: Codable {

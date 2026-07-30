@@ -111,8 +111,8 @@ struct ContactsFriendsSection: View {
         return contacts.filter { contact in
             let name = ContactPresentation(contact: contact).displayName.lowercased()
             return name.contains(query)
-                || contact.formattedPhone.lowercased().contains(query)
-                || contact.phone.lowercased().contains(query)
+                || contact.formattedPhone?.lowercased().contains(query) == true
+                || contact.phone?.lowercased().contains(query) == true
         }
     }
 
@@ -248,11 +248,16 @@ struct ContactsFriendsSection: View {
             // The two honest entry points are the empty state and the Invites
             // section.
             .contextMenu {
-                Button {
-                    UIPasteboard.general.string = contact.formattedPhone
-                    AppHaptics.selection()
-                } label: {
-                    Label("label_phone_number".localized, systemImage: "doc.on.doc")
+                // Nothing to copy for a contact with no readable number, and
+                // assigning nil would silently wipe whatever the person already
+                // had on the clipboard.
+                if let formattedPhone = contact.formattedPhone {
+                    Button {
+                        UIPasteboard.general.string = formattedPhone
+                        AppHaptics.selection()
+                    } label: {
+                        Label("label_phone_number".localized, systemImage: "doc.on.doc")
+                    }
                 }
             }
 
@@ -731,10 +736,12 @@ struct ContactSettingsRow: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
 
-                Text(contact.formattedPhone)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                if let formattedPhone = contact.formattedPhone {
+                    Text(formattedPhone)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
 
                 if !contact.isVerified {
                     Text("contact_identity_unverified".localized)
