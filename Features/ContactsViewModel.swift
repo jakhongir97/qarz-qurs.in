@@ -118,6 +118,13 @@ enum ContactsSyncStatus: Equatable {
     /// numbers were never checked. Saying "your contacts are up to date" over a
     /// truncated sync is the bug this case exists to prevent.
     case partial(Int)
+    /// iOS 18+ "Select Contacts…" handed us a hand-picked slice, and this many
+    /// numbers were all the app could see. It is never "up to date": everyone
+    /// outside the selection is invisible, and `SyncContactsAction` (wepay dev,
+    /// `app/Domain/Contacts/Actions/SyncContactsAction.php:29-33`) deletes every
+    /// ContactLink missing from the posted batch — so a narrowed selection
+    /// silently unlinks friends who were linked by an earlier, wider sync.
+    case limitedSelection(Int)
 
     var message: String {
         switch self {
@@ -136,6 +143,9 @@ enum ContactsSyncStatus: Equatable {
             // language has to agree a noun with it — this needs no plural rule
             // of its own in Localizable.stringsdict.
             return String(format: "contacts_sync_partial_count".localized, droppedCount)
+        case .limitedSelection(let checkedCount):
+            // Same trailing-count shape as `.partial`, for the same reason.
+            return String(format: "contacts_sync_limited_count".localized, checkedCount)
         }
     }
 
@@ -145,7 +155,7 @@ enum ContactsSyncStatus: Equatable {
         switch self {
         case .found, .upToDate:
             return true
-        case .partial:
+        case .partial, .limitedSelection:
             return false
         }
     }
@@ -261,6 +271,12 @@ class ContactsViewModel: ObservableObject {
                 // this outranks both "found N" and "up to date" — the friends the
                 // user is missing are exactly the ones inside the dropped slice.
                 syncStatus = .partial(phoneBook.droppedCount)
+            } else if ContactSyncService.hasLimitedAccess {
+                // A hand-picked slice of the phonebook is not the phonebook, and
+                // the server treats the batch as the whole truth (see
+                // `.limitedSelection`). Reporting it as a completed sync is what
+                // let a 3-of-800 selection read as "your contacts are up to date".
+                syncStatus = .limitedSelection(phoneBook.phones.count)
             } else {
                 syncStatus = newContactsCount > 0 ? .found(newContactsCount) : .upToDate
             }
@@ -382,6 +398,14 @@ extension ContactsViewModel {
 #endif
 
 private enum ContactSyncService {
+    /// Whether the last sync could only see the contacts the user hand-picked in
+    /// the iOS 18+ limited-access sheet. Read after the fetch, because that is
+    /// when the payload the server will act on has been decided.
+    static var hasLimitedAccess: Bool {
+        guard #available(iOS 18.0, *) else { return false }
+        return CNContactStore.authorizationStatus(for: .contacts) == .limited
+    }
+
     static func collectNormalizedPhoneNumbers() async throws -> ContactPhoneNormalization.SyncPhoneBook {
         let store = CNContactStore()
         let authorization = CNContactStore.authorizationStatus(for: .contacts)

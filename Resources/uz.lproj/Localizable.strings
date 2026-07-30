@@ -1155,7 +1155,7 @@
 "debt_must_accept_self" = "Bu qarz faollashishidan oldin uni siz qabul qilishingiz kerak.";
 "debt_mode_collect_only_note" = "Summa faqat qayd etiladi — aniq miqdorda qaytarish talab qilinmaydi.";
 "debt_mode_repay_exact_note" = "Qarzdor aynan shu summani qaytaradi va qarz toʻliq yopilgunga qadar har bir toʻlov tasdiqlanadi.";
-"debt_group_direction_note" = "Guruh qarzi faqat bir tomonlama boʻladi, shuning uchun yoʻnalishni tanlash mumkin emas.";
+"debt_group_direction_note" = "Bu yerda guruh qarzlari doim sizga qarzdorlik sifatida yoziladi. Oʻzingiz qarzdor boʻlgan summani yozish uchun u kishi bilan shaxsiy chatni oching.";
 
 /* Error banner countdown (429 Retry-After) */
 "error_retry_in_seconds" = "Qayta urinish: %d soniya";
@@ -1422,3 +1422,4 @@
 "auth_otp_attempts_warning" = "Bir necha marta notoʻgʻri kod kiritilsa, bu kod ishlamay qoladi va yangisini soʻrashga toʻgʻri keladi.";
 "pay_execution_hand_over_differs" = "Siz %1$@ berishni koʻrib chiqdingiz; yuborilgan paytdagi kursda bu %2$@.";
 "activity_export_truncated_note" = "Har bir yoʻnalish boʻyicha faqat dastlabki %d ta yozuv yuklandi, shuning uchun bu eksport toʻliq emas.";
+"contacts_sync_limited_count" = "Faqat Qarz-Qurs bilan ulashgan kontaktlaringiz tekshirildi, tanlovdan tashqaridagi doʻstlar esa uzildi. Tekshirilgan raqamlar: %d.";

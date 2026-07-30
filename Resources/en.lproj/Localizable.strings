@@ -1155,7 +1155,7 @@
 "debt_must_accept_self" = "You must accept this debt before it becomes active.";
 "debt_mode_collect_only_note" = "The amount is only recorded — no exact repayment is required.";
 "debt_mode_repay_exact_note" = "The debtor returns exactly this amount, and every repayment is confirmed until it is settled.";
-"debt_group_direction_note" = "A group debt only runs one way, so there is no direction to choose.";
+"debt_group_direction_note" = "Group debts recorded here are always owed to you. To record money you owe someone, open a direct chat with them.";
 
 /* Error banner countdown (429 Retry-After) */
 "error_retry_in_seconds" = "Try again in %d s";
@@ -1420,3 +1420,4 @@
 "auth_otp_attempts_warning" = "After several wrong codes this code stops working and you will need a new one.";
 "pay_execution_hand_over_differs" = "You reviewed handing over %1$@; at the rate when this was sent it is %2$@.";
 "activity_export_truncated_note" = "Only the first %d entries per direction could be loaded, so this export is incomplete.";
+"contacts_sync_limited_count" = "Only the contacts you shared with Qarz-Qurs were checked, and friends outside that selection were unlinked. Numbers checked: %d.";

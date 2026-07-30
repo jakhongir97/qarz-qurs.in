@@ -82,6 +82,20 @@ struct Step4ContactsSyncView: View {
                                     AppRowSeparator(leadingInset: AppIconSize.medium + AppSpacing.medium)
                                 }
                             }
+
+                            // A sync that only covered part of the phonebook still
+                            // produces matches, so the list on its own reads as a
+                            // complete result. The caveat has to travel with it —
+                            // the status line below is only reached when nothing
+                            // matched at all.
+                            if let syncStatus = contactsViewModel.syncStatus, !syncStatus.isComplete {
+                                AppRowSeparator(leadingInset: 0)
+
+                                Text(syncStatus.message)
+                                    .font(.footnote.weight(.medium))
+                                    .foregroundStyle(AppColors.warning)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                         } else if let message = contactsViewModel.syncStatusMessage {
                             AppRowSeparator(leadingInset: 0)
 
@@ -305,9 +319,11 @@ private struct AuthContactsErrorNotice: View {
 private struct AuthSyncedContactLine: View {
     let contact: Contact
 
+    // One name rule app-wide. Re-deriving it here ignored `display_name` and let
+    // a whitespace-only first name render as a blank row, while every other
+    // contact row in the app resolves through `ContactPresentation`.
     private var displayName: String {
-        let name = [contact.firstName, contact.lastName].compactMap { $0 }.joined(separator: " ")
-        return name.isEmpty ? "contact_default_name".localized : name
+        ContactPresentation(contact: contact).displayName
     }
 
     var body: some View {
@@ -336,10 +352,17 @@ private struct AuthSyncedContactLine: View {
             // An unlabelled gray tick could mean verified, selected, or already
             // synced — and offered no way to deselect. Say what it means, as
             // status rather than as a control.
+            // The unverified branch mirrors `ContactSettingsRow`: the same person
+            // must not read as ready-to-chat here and blocked in Profile, should
+            // `GET /contacts` ever start emitting `is_verified`.
             AppStatusPill(
-                "contacts_on_app_badge".localized,
-                systemImage: "checkmark",
-                tint: AppColors.primary
+                contact.isVerified
+                    ? "contacts_on_app_badge".localized
+                    : "contact_identity_unverified".localized,
+                systemImage: contact.isVerified
+                    ? "checkmark"
+                    : "person.crop.circle.badge.exclamationmark",
+                tint: contact.isVerified ? AppColors.primary : AppColors.warning
             )
             // The badge label (uz "Ilovada" and friends run long) has no line
             // limit of its own; keep it on one line so a squeezed row truncates
