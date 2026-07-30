@@ -478,17 +478,62 @@ struct ExpenseBundle: Codable, Identifiable, Hashable {
     }
 }
 
+/// One currency's slice of a bundle's money.
+///
+/// GET bundle emits an array of these under `summary.totals_by_currency`
+/// (ShowExpenseBundleAction.php:57-67, returned at :103). It is the ONLY place
+/// the response states a MIXED bundle's figures: the flat `total_planned_amount`
+/// and `total_paid` are `$singleCurrencyTotals[...] ?? null` (:69, :101-102), so
+/// both go null the moment a second currency code is present.
+struct BundleCurrencyTotal: Codable, Hashable, Identifiable {
+    let currencyCode: String
+    let totalPlannedAmount: Int
+    let totalPaid: Int
+
+    var id: String { currencyCode }
+
+    enum CodingKeys: String, CodingKey {
+        case currencyCode = "currency_code"
+        case totalPlannedAmount = "total_planned_amount"
+        case totalPaid = "total_paid"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        // A row that cannot name its currency states no money at all — printing its
+        // number under some other code would be a wrong money fact, so the whole
+        // breakdown degrades to absent (via the caller's `try?`) instead.
+        guard let code = MoneyCodec.normalizedCurrencyCode(
+            try container.decodeIfPresent(String.self, forKey: .currencyCode)
+        ) else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .currencyCode,
+                in: container,
+                debugDescription: "Bundle currency total without a currency code."
+            )
+        }
+        currencyCode = code
+        totalPlannedAmount = try container.decodeMinorUnitsIfPresent(forKey: .totalPlannedAmount) ?? 0
+        totalPaid = try container.decodeMinorUnitsIfPresent(forKey: .totalPaid) ?? 0
+    }
+}
+
 struct BundleSummary: Codable, Hashable {
     let expensesCount: Int
     let totalPlannedAmount: Int
     let totalPaid: Int
     let currencyCode: String?
+    /// Per-currency totals; empty when the response omits them. The mixed-currency
+    /// branch of bundle detail is the only reader — a single-currency bundle is
+    /// already fully described by the flat totals above.
+    let totalsByCurrency: [BundleCurrencyTotal]
 
     enum CodingKeys: String, CodingKey {
         case expensesCount = "expenses_count"
         case totalPlannedAmount = "total_planned_amount"
         case totalPaid = "total_paid"
         case currencyCode = "currency_code"
+        case totalsByCurrency = "totals_by_currency"
     }
 
     init(from decoder: Decoder) throws {
@@ -500,6 +545,9 @@ struct BundleSummary: Codable, Hashable {
         totalPlannedAmount = try container.decodeMinorUnitsIfPresent(forKey: .totalPlannedAmount) ?? 0
         totalPaid = try container.decodeMinorUnitsIfPresent(forKey: .totalPaid) ?? 0
         currencyCode = MoneyCodec.normalizedCurrencyCode(try container.decodeIfPresent(String.self, forKey: .currencyCode))
+        // Lenient like every neighbouring field: a breakdown the client cannot read
+        // costs the mixed-currency figures, not the whole bundle response.
+        totalsByCurrency = (try? container.decode([BundleCurrencyTotal].self, forKey: .totalsByCurrency)) ?? []
     }
 }
 

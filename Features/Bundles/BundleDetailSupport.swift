@@ -73,6 +73,11 @@ struct BundleDetailSnapshot {
     /// `plannedAmountText` is printable, and nil when the summary is simply absent
     /// (nothing to explain there beyond "not loaded").
     let plannedAmountUnavailableNote: String?
+    /// The per-currency figures that stand in for the withheld combined total.
+    /// Empty unless the bundle is mixed-currency: a single-currency bundle already
+    /// prints its total in the hero, and repeating it there would read as a second,
+    /// rival number.
+    let mixedCurrencyTotals: [BundleCurrencyTotal]
     let paidAmountText: String?
     let statusSteps: [MoneyFlowStep]
     let suggestedPayAmount: Int?
@@ -136,6 +141,7 @@ struct BundleDetailSnapshot {
             plannedAmountUnavailableNote: isMixedCurrency
                 ? "bundle_mixed_currency_total_note".localized
                 : nil,
+            mixedCurrencyTotals: isMixedCurrency ? (bundle.summary?.totalsByCurrency ?? []) : [],
             paidAmountText: resolvedPaidAmountText(obligations: obligations, fallbackCurrencyCode: currencyCode),
             statusSteps: statusSteps(for: bundle.status),
             suggestedPayAmount: suggestedPayAmount,

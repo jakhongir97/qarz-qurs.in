@@ -218,6 +218,27 @@ private struct BundleDetailHeaderCard: View {
                 }
             }
 
+            // Refusing to add unlike currencies still owes the reader the money.
+            // `summary.totals_by_currency` is the one place GET bundle states a mixed
+            // bundle's figures, so print them one line per code instead of leaving
+            // the hero with an explanation and no number.
+            if !snapshot.mixedCurrencyTotals.isEmpty {
+                VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+                    ForEach(snapshot.mixedCurrencyTotals) { total in
+                        Text(
+                            MoneyCodec.currencyString(
+                                fromMinorUnits: total.totalPlannedAmount,
+                                code: total.currencyCode
+                            )
+                        )
+                        .font(.title3.weight(.bold))
+                        .foregroundStyle(AppColors.onPrimary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    }
+                }
+            }
+
             // A cross-currency bundle has no single total, and refusing in silence
             // left the hero's money slot blank — which reads as a broken screen
             // rather than as a deliberate refusal to add unlike currencies.
