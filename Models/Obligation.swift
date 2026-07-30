@@ -81,6 +81,11 @@ struct Debt: Codable, Identifiable, Hashable {
     let dueDate: String?
     let overdue: OverdueMetadata?
     let acceptanceDocument: ObligationAcceptanceDocument?
+    /// Every debt payload carries it — `ShowDebtAction.php:103`,
+    /// `ListGroupDebtsAction.php:58`, `ListPairDebtsAction.php:60`,
+    /// `FinalizeDebtAction.php:135` — so the legal-evidence marker has to survive
+    /// the round trip here too, not only on `Expense`.
+    let legalizationRequested: Bool?
     let currencyCode: String?
     let mode: DebtMode
     let splitType: SplitType?
@@ -113,6 +118,7 @@ struct Debt: Codable, Identifiable, Hashable {
     enum CodingKeys: String, CodingKey {
         case id, title, note, period, status, mode, participants, obligations, overdue, direction
         case acceptanceDocument = "acceptance_document"
+        case legalizationRequested = "legalization_requested"
         case dueDate = "due_date"
         case scopeType = "scope_type"
         case scopeId = "scope_id"
@@ -155,6 +161,7 @@ struct Debt: Codable, Identifiable, Hashable {
         dueDate = try container.decodeIfPresent(String.self, forKey: .dueDate)
         overdue = try container.decodeIfPresent(OverdueMetadata.self, forKey: .overdue)
         acceptanceDocument = try container.decodeIfPresent(ObligationAcceptanceDocument.self, forKey: .acceptanceDocument)
+        legalizationRequested = Self.decodeFlag(from: container, forKey: .legalizationRequested)
         currencyCode = MoneyCodec.normalizedCurrencyCode(try container.decodeIfPresent(String.self, forKey: .currencyCode))
         mode = try container.decodeIfPresent(DebtMode.self, forKey: .mode) ?? .collectOnly
         splitType = try container.decodeIfPresent(SplitType.self, forKey: .splitType)
@@ -182,6 +189,11 @@ struct Debt: Codable, Identifiable, Hashable {
         try container.encodeIfPresent(dueDate, forKey: .dueDate)
         try container.encodeIfPresent(overdue, forKey: .overdue)
         try container.encodeIfPresent(acceptanceDocument, forKey: .acceptanceDocument)
+        // Round-trip only. No request body is built from an encoded `Debt` —
+        // create goes through the dedicated request structs — so this can never
+        // become the `legalization_requested: false` that
+        // `CreateDebtRequest.php:49` (`['sometimes','accepted']`) rejects with 422.
+        try container.encodeIfPresent(legalizationRequested, forKey: .legalizationRequested)
         try container.encodeIfPresent(currencyCode, forKey: .currencyCode)
         try container.encode(mode, forKey: .mode)
         try container.encodeIfPresent(splitType, forKey: .splitType)
@@ -192,6 +204,29 @@ struct Debt: Codable, Identifiable, Hashable {
         try container.encodeIfPresent(createdAt, forKey: .createdAt)
         try container.encodeIfPresent(participants, forKey: .participants)
         try container.encodeIfPresent(obligations, forKey: .obligations)
+    }
+
+    /// Tolerant boolean read, the twin of `Expense.decodeFlag`: the API states the
+    /// flag as a PHP bool, but a serializer elsewhere could render it as 0/1 or
+    /// "true". An unreadable flag degrades to nil instead of failing the whole debt.
+    private static func decodeFlag(
+        from container: KeyedDecodingContainer<CodingKeys>,
+        forKey key: CodingKeys
+    ) -> Bool? {
+        if let value = try? container.decode(Bool.self, forKey: key) {
+            return value
+        }
+        if let value = try? container.decode(Int.self, forKey: key) {
+            return value != 0
+        }
+        if let value = try? container.decode(String.self, forKey: key) {
+            switch value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+            case "1", "true", "yes": return true
+            case "0", "false", "no": return false
+            default: return nil
+            }
+        }
+        return nil
     }
 
     /// Whether `userId` is the party the money is owed **to**.
