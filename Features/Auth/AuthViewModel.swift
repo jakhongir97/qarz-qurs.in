@@ -615,6 +615,13 @@ class AuthViewModel: ObservableObject {
 
     func startMyIDSession() async {
         guard !isLoading else { return }
+        // The §2.5 refusals are terminal — this PINFL belongs to somebody else —
+        // so a fresh session only walks the user back to the same wall. Skipping
+        // (`skipMyIDForNow`) is what clears it.
+        if let terminalFailure = myIDTerminalFailure {
+            errorMessage = terminalFailure.messageKey.localized
+            return
+        }
         let originatingStep = currentStep
 
         if requiredLegalDocuments.isEmpty {
@@ -1023,30 +1030,25 @@ class AuthViewModel: ObservableObject {
         isLoading = true
         errorMessage = nil
 
+        // Skipping writes nothing: the `/me` call only refreshes the snapshot.
+        // Letting it gate the step stranded an offline user on step 5, which has
+        // no Back button and no second exit. The refresh is best-effort and the
+        // step advances either way — a 401 still tears the session down through
+        // `.apiSessionExpired`, and `bootstrap` puts the flow back on step 1.
         do {
             let user: User = try await apiClient.request(.me)
-            isLoading = false
-            await MainActor.run {
-                appState.updateSessionUser(user)
-                appState.markOnboardingStep(6)
-            }
-            Analytics.track("auth_profile_skipped")
-            if originatingStep == 5, currentStep == originatingStep {
-                go(to: 6)
-            }
+            await MainActor.run { appState.updateSessionUser(user) }
         } catch {
-            isLoading = false
-            // A 401, a 403 or any mapped machine code used to print "Pull down to
-            // refresh" on a scaffold that has no refresh control at all. Mirror
-            // `updateProfile`: let a server that explained itself be heard, and fall
-            // back to copy this step can actually act on.
-            let readableMessage = ErrorMessageResolver.visibleMessage(for: error)
-            errorMessage = readableMessage == ErrorMessageResolver.fallbackMessage
-                ? "failed_complete_signin".localized
-                : readableMessage
 #if DEBUG
-            print("Skip profile error: \(error)")
+            print("Skip profile refresh error: \(error)")
 #endif
+        }
+
+        isLoading = false
+        await MainActor.run { appState.markOnboardingStep(6) }
+        Analytics.track("auth_profile_skipped")
+        if originatingStep == 5, currentStep == originatingStep {
+            go(to: 6)
         }
     }
 

@@ -116,9 +116,12 @@ struct VerifyOTPView: View {
             // the completion call owns the screen: removing it collapsed the
             // header and left no orientation at all.
             showBackButton: true,
-            isBackEnabled: !isBusy,
+            // A §2.5 refusal is terminal, and Back lands on a pre-filled step 3
+            // whose Continue mints a brand-new MyID session — the one move the
+            // contract says not to make. While one stands, Close is the only exit.
+            isBackEnabled: !isBusy && !showsTerminalFailure,
             onBack: {
-                guard !isBusy else { return }
+                guard !isBusy, !showsTerminalFailure else { return }
                 viewModel.goBack()
             }
         ) { metrics in
