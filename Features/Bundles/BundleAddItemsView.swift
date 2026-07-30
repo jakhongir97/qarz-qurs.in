@@ -394,6 +394,7 @@ private extension View {
 /// of real rows fills the card in rather than replacing the whole sheet.
 private struct BundleAddItemsLoadingSkeleton: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isDimmed = false
 
     var body: some View {
@@ -413,8 +414,12 @@ private struct BundleAddItemsLoadingSkeleton: View {
         }
         .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
         .opacity(isDimmed ? 0.6 : 1)
-        .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: isDimmed)
-        .onAppear { isDimmed = true }
+        // WCAG 2.3.3 — see BundleDetailSections and DebtDetailSections.swift:113-120.
+        .animation(
+            reduceMotion ? nil : .easeInOut(duration: 0.9).repeatForever(autoreverses: true),
+            value: isDimmed
+        )
+        .onAppear { isDimmed = !reduceMotion }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("loading".localized)
     }

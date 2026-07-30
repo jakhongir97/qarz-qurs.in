@@ -106,6 +106,7 @@ struct BundleDetailUnavailableState: View {
 struct BundleDetailLoadingSkeleton: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var isDimmed = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
@@ -126,8 +127,15 @@ struct BundleDetailLoadingSkeleton: View {
         .appScreenGutter(top: true)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .opacity(isDimmed ? 0.6 : 1)
-        .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: isDimmed)
-        .onAppear { isDimmed = true }
+        // WCAG 2.3.3: a forever-looping shimmer becomes a still, redacted
+        // skeleton under Reduce Motion. The latch has to be gated too —
+        // animating nothing would still snap the screen to 0.6 in one frame.
+        // Matches DebtDetailSections.swift:113-120 and five other siblings.
+        .animation(
+            reduceMotion ? nil : .easeInOut(duration: 0.9).repeatForever(autoreverses: true),
+            value: isDimmed
+        )
+        .onAppear { isDimmed = !reduceMotion }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("loading".localized)
     }

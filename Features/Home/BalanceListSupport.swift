@@ -89,11 +89,10 @@ enum BalanceListSupport {
 
         if !nonZeroByCurrency.isEmpty {
             return nonZeroByCurrency
-                .sorted { lhs, rhs in
-                    if lhs.key == "USD" && rhs.key != "USD" { return true }
-                    if lhs.key != "USD" && rhs.key == "USD" { return false }
-                    return lhs.key < rhs.key
-                }
+                // One ordering for every money list. This used to be an inline
+                // USD-first comparator, which contradicted the app-wide UZS-first
+                // rule the Home hero one tap away already used.
+                .sorted { lhs, rhs in CurrencyDisplaySupport.codeSort(lhs.key, rhs.key) }
                 .map { MoneyCodec.currencyString(fromMinorUnits: $0.value, code: $0.key) }
         }
 
