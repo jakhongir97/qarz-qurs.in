@@ -607,7 +607,11 @@ class ActivityViewModel: ObservableObject {
         do {
             let csv = ActivityCSVExportSupport.makeCSV(
                 obligations: obligations,
-                itemByObligationID: itemByObligationID
+                itemByObligationID: itemByObligationID,
+                // The drain above cannot reach past the server's per-direction
+                // ceiling — there is no second page to ask for — so when the ledger
+                // was cut off, the file has to carry that fact itself.
+                truncatedAtRowCap: isTruncated ? Self.serverRowCapPerDirection : nil
             )
             let destinationURL = FileManager.default.temporaryDirectory
                 .appendingPathComponent(ActivityCSVExportSupport.fileName(at: Date()))

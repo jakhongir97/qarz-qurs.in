@@ -430,9 +430,12 @@ enum ActivityCSVExportSupport {
     /// Windows still folds into a single row.
     private static let lineSeparator = "\r\n"
 
+    /// `truncatedAtRowCap` is the server's per-direction ceiling when the ledger hit
+    /// it, and nil when the file holds everything.
     static func makeCSV(
         obligations: [Obligation],
-        itemByObligationID: [Int: MeBalanceItem]
+        itemByObligationID: [Int: MeBalanceItem],
+        truncatedAtRowCap: Int? = nil
     ) -> String {
         var rows: [String] = [row(headerFields)]
 
@@ -473,6 +476,15 @@ enum ActivityCSVExportSupport {
                     currencyCode
                 ])
             )
+        }
+
+        // `/me/balances` serves one capped page per direction, so a ledger that hit
+        // the ceiling is short by whatever sits past it. The tab says so on screen;
+        // a file called "your activity" that stops mid-ledger and writes nothing down
+        // is the same quiet lie, only saved to disk. Trailing, so the header stays on
+        // line 1 for every reader that expects it there.
+        if let truncatedAtRowCap {
+            rows.append(row([String(format: "activity_export_truncated_note".localized, truncatedAtRowCap)]))
         }
 
         return byteOrderMark + rows.joined(separator: lineSeparator) + lineSeparator
