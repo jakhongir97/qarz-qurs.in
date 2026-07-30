@@ -428,15 +428,20 @@ enum PayFlowComponentSupport {
     /// Space grouping like `MoneyCodec.currencyString`, and at most the six
     /// decimals the backend itself keeps — enough for an inverse quote
     /// ("1 UZS = 0,000078 USD") without inventing precision.
-    private static let fxRateFormatter: NumberFormatter = {
+    ///
+    /// Computed, not a `static let`: an unpinned formatter took the DEVICE decimal
+    /// mark while every amount beside it used the in-app one, and a formatter
+    /// built once at first use could never follow a later language change.
+    private static var fxRateFormatter: NumberFormatter {
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
+        formatter.locale = LocalizationManager.shared.locale
         formatter.usesGroupingSeparator = true
         formatter.groupingSeparator = " "
         formatter.minimumFractionDigits = 0
         formatter.maximumFractionDigits = 6
         return formatter
-    }()
+    }
 
     private static func normalizedNonEmpty(_ value: String?) -> String? {
         guard let value else { return nil }

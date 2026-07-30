@@ -879,6 +879,12 @@ struct PairConsolidationTermsView: View {
 
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
+        // The rate row sat beside amounts formatted with the in-app locale while
+        // taking its own decimal mark from the device — two conventions in one
+        // sentence. Grouping matches MoneyCodec.currencyString for the same reason.
+        formatter.locale = LocalizationManager.shared.locale
+        formatter.usesGroupingSeparator = true
+        formatter.groupingSeparator = " "
         formatter.minimumFractionDigits = 0
         formatter.maximumFractionDigits = 4
         let rateText = formatter.string(from: rate as NSDecimalNumber) ?? raw
