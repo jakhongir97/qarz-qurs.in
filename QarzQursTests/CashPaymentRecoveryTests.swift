@@ -545,6 +545,44 @@ final class ActivityCashPaymentRecoveryTests: XCTestCase {
         XCTAssertNil(ActivityCashRequestInboxAvailability.serverListed.emptyStateNotice)
     }
 
+    /// The name on a cash-confirm row is trust-critical — the receiver is being asked
+    /// to vouch that a named person handed over money — and until the repository
+    /// became injectable this resolution was unreachable: every case here left
+    /// `currentUserId` nil and returned before the lookup started.
+    func testCashConfirmRowNamesTheCounterpartyFromThePairSnapshot() async throws {
+        let tokenStore = CashPaymentRecoveryTokenStore(token: "token")
+        let pairStub = PairSnapshotStub()
+        let viewModel = ActivityViewModel(
+            apiClient: APIClient(
+                tokenStore: tokenStore,
+                dataLoader: CashPaymentRecoveryStub().load
+            ),
+            pairSnapshotRepository: PairSnapshotRepository(
+                apiClient: APIClient(tokenStore: tokenStore, dataLoader: pairStub.load),
+                tokenStore: tokenStore
+            )
+        )
+
+        await viewModel.adoptCashPaymentRequests(
+            [try Self.request(#"{"id":41,"scope_type":2,"scope_id":7,"payer_id":10,"receiver_id":20,"amount":"12.50","currency_code":"USD","status":1}"#)],
+            currentUserId: 20
+        )
+
+        // The reader is the receiver (20), so the row must name the payer (10).
+        // Naming the reader back is the exact failure this resolution exists to avoid.
+        XCTAssertEqual(viewModel.cashRequestCounterpartyNames[41], "Aziz Karimov")
+        let requestedPairIDs = await pairStub.requestedPairIDs()
+        XCTAssertEqual(requestedPairIDs, [7])
+
+        // A reader who is neither side has no counterparty to name, and must not be
+        // handed the other pair member's name by accident.
+        await viewModel.adoptCashPaymentRequests(
+            [try Self.request(#"{"id":41,"scope_type":2,"scope_id":7,"payer_id":10,"receiver_id":20,"amount":"12.50","currency_code":"USD","status":1}"#)],
+            currentUserId: 99
+        )
+        XCTAssertNil(viewModel.cashRequestCounterpartyNames[41])
+    }
+
     private static func viewModel(stub: CashPaymentRecoveryStub = CashPaymentRecoveryStub()) -> ActivityViewModel {
         ActivityViewModel(
             apiClient: APIClient(
@@ -584,6 +622,37 @@ private final class FakeCashPaymentRequestInboxStore: CashPaymentRequestInboxSto
 
     func adoptCashPaymentRequests(_ requests: [CashPaymentRequest]) {
         adoptedBatches.append(requests)
+    }
+}
+
+/// Serves `GET /pairs/{id}` so the cash-confirm counterparty resolution has a pair
+/// to read a name out of, and records which pair it was asked for.
+private actor PairSnapshotStub {
+    private var requestedIDs: [Int] = []
+
+    func load(_ request: URLRequest) async throws -> (Data, URLResponse) {
+        guard let url = request.url,
+              let id = Int(url.lastPathComponent) else {
+            throw URLError(.badURL)
+        }
+        requestedIDs.append(id)
+
+        guard let response = HTTPURLResponse(
+            url: url,
+            statusCode: 200,
+            httpVersion: nil,
+            headerFields: ["Content-Type": "application/json"]
+        ) else {
+            throw URLError(.badServerResponse)
+        }
+        return (
+            Data(#"{"pair":{"id":\#(id),"users":[{"id":10,"full_name":"Aziz Karimov"},{"id":20,"full_name":"Bek Yusupov"}]}}"#.utf8),
+            response
+        )
+    }
+
+    func requestedPairIDs() -> [Int] {
+        requestedIDs
     }
 }
 

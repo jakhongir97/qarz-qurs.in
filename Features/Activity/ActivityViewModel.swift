@@ -43,6 +43,11 @@ class ActivityViewModel: ObservableObject {
 
     private let apiClient: APIClient
     private let balancesRepository: MeBalancesRepository
+    /// Injected the same way `PairsViewModel` takes it, rather than reached for as a
+    /// singleton: the counterparty-name resolution below is trust-critical copy and
+    /// the shared instance can only ever talk to the real network, which left it
+    /// unreachable from a test.
+    private let pairSnapshotRepository: PairSnapshotRepository
     /// The app-wide owner of the adopted set (`AppState`), so the tab badge and
     /// this card can never disagree. Weak: the store outlives every view model,
     /// never the other way round. Nil only in tests and previews, where the card
@@ -93,10 +98,12 @@ class ActivityViewModel: ObservableObject {
 
     init(
         apiClient: APIClient = .shared,
-        balancesRepository: MeBalancesRepository = .shared
+        balancesRepository: MeBalancesRepository = .shared,
+        pairSnapshotRepository: PairSnapshotRepository = .shared
     ) {
         self.apiClient = apiClient
         self.balancesRepository = balancesRepository
+        self.pairSnapshotRepository = pairSnapshotRepository
     }
 
     func fetchObligations(forceRefresh: Bool = false) async {
@@ -493,7 +500,7 @@ class ActivityViewModel: ObservableObject {
 
             switch scopeType {
             case .pair:
-                if case .success(let pair) = await PairSnapshotRepository.shared.fetchPair(id: scopeId) {
+                if case .success(let pair) = await pairSnapshotRepository.fetchPair(id: scopeId) {
                     let name = pair.users?.first(where: { $0.id == counterpartyId })?.fullName
                         ?? pair.other?.fullName
                     if let name = Self.normalizedName(name) {
