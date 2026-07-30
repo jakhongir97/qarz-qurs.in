@@ -76,7 +76,11 @@ struct MoneyChatContextCard: View {
                 // The thread's one hero number rolls when a payment settles, the way
                 // the Home total already does, instead of hard-swapping.
                 .numericMoney(value)
-                .accessibilityLabel("\(title), \(value)")
+                // Spoken with the locale's grouping separator: the visible ASCII
+                // space splits the hero balance into several spoken numbers.
+                .accessibilityLabel(
+                    "\(title), \(MoneyCodec.voiceOverAmountString(fromDisplayString: value))"
+                )
 
             if !subtitle.isEmpty {
                 // No line cap: on a multi-currency thread this is the only place

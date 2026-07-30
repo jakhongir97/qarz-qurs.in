@@ -139,6 +139,9 @@ struct MoneyChatBubbleCard: View {
                 .minimumScaleFactor(0.72)
                 .fixedSize(horizontal: false, vertical: true)
                 .numericMoney(amount)
+                // The visible ASCII-space grouping is read as several separate
+                // numbers; the locale-grouped form is one spoken value.
+                .accessibilityLabel(MoneyCodec.voiceOverAmountString(fromDisplayString: amount))
 
             // What the amount is for — demoted below the hero to a quiet secondary
             // line instead of competing with it at title weight above it.

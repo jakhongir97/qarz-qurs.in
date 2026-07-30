@@ -328,7 +328,11 @@ private struct ChatsConversationRow: View {
     private var accessibilityDescription: String {
         var parts = [item.title, item.typeLabel, item.subtitle]
         if let directionText = item.directionText, let amountText = item.amountText {
-            parts.append("\(directionText) \(amountText)")
+            // The trailing cluster is accessibilityHidden, so this is the row's
+            // only spoken figure — group it the way VoiceOver reads as one number.
+            parts.append(
+                "\(directionText) \(MoneyCodec.voiceOverAmountString(fromDisplayString: amountText))"
+            )
         }
         if let timestampText = item.timestampText {
             parts.append(timestampText)

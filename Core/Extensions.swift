@@ -244,6 +244,33 @@ enum MoneyCodec {
         formattedCurrency(fromMinorUnits: minorUnits, code: code, groupingSeparator: nil)
     }
 
+    /// The same spoken form, for callers that hold only the display string.
+    /// The grouping separator is the ONLY thing `currencyString` overrides, so
+    /// putting the locale's own separator back reproduces `voiceOverAmountString`
+    /// exactly — including a summary string that joins several currencies.
+    /// For `accessibilityLabel`s only.
+    static func voiceOverAmountString(fromDisplayString displayString: String) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.locale = LocalizationManager.shared.locale
+        let separator: String = formatter.groupingSeparator ?? ""
+        guard separator != " " else { return displayString }
+
+        let characters = Array(displayString)
+        var spoken = ""
+        for (index, character) in characters.enumerated() {
+            // Only a space BETWEEN two digits groups a number. The space before
+            // "so\u{2018}m" and the one around a "+" join must survive as a pause.
+            let groupsDigits = character == " "
+                && index > 0
+                && characters[index - 1].isNumber
+                && index + 1 < characters.count
+                && characters[index + 1].isNumber
+            spoken.append(groupsDigits ? separator : String(character))
+        }
+        return spoken
+    }
+
     /// - Parameter groupingSeparator: `" "` pins the visible ASCII-space style;
     ///   `nil` leaves the locale's own grouping separator, which VoiceOver treats as
     ///   part of one number.
@@ -788,11 +815,18 @@ struct AppDueDateField: View {
 /// Hardcoded "MMM d" patterns render US-order dates for ru/uz users;
 /// localized templates let the locale decide order and separators.
 enum AppDateFormat {
+    /// Guarded by a lock rather than by `@MainActor`: the callers are plain
+    /// `static func`s on nonisolated helpers (`DateParser.shortDateLabel`, the
+    /// presentation and snapshot builders), so isolating this enum would cascade
+    /// through all of them. `DateFormatter` is itself thread-safe for formatting.
+    private static let cacheLock = NSLock()
     private static var cache: [String: DateFormatter] = [:]
 
     private static func formatter(template: String) -> DateFormatter {
         let locale = LocalizationManager.shared.locale
         let key = template + "|" + locale.identifier
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
         if let cached = cache[key] { return cached }
         let formatter = DateFormatter()
         formatter.locale = locale

@@ -4,6 +4,8 @@ import Foundation
 /// reads it so the title never degrades to the generic "Group" while the
 /// snapshot loads — the user tapped "Studio Board", not "Group".
 /// Written by the main-actor view models, read while rendering: main thread only.
+/// Isolated so the compiler keeps that true instead of the comment.
+@MainActor
 enum GroupTitleCache {
     private static var titlesById: [Int: String] = [:]
 
