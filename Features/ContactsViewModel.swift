@@ -124,7 +124,11 @@ enum ContactsSyncStatus: Equatable {
         case .found(let count):
             // The plural rule lives in Localizable.stringsdict; injecting a
             // separately-pluralized noun cannot agree in Russian.
-            return String(format: "contacts_found_count".localized, count)
+            return String(
+                format: "contacts_found_count".localized,
+                locale: LocalizationManager.shared.locale,
+                count
+            )
         case .upToDate:
             return "sync_status_up_to_date".localized
         case .partial(let droppedCount):
@@ -149,6 +153,11 @@ enum ContactsSyncStatus: Equatable {
 
 enum ContactSyncFailure: LocalizedError, Equatable {
     case accessDenied
+    /// `CNAuthorizationStatus.restricted` — the device forbids contacts access
+    /// through Screen Time / MDM, and Apple documents that the *user* cannot
+    /// change it. Folding this into `.accessDenied` told them to "allow it in
+    /// Settings" and handed them an Open Settings button that resolves nothing.
+    case accessRestricted
     case noPhoneNumbers
     case limitedAccessHasNoValidPhones
 
@@ -156,6 +165,8 @@ enum ContactSyncFailure: LocalizedError, Equatable {
         switch self {
         case .accessDenied:
             return "error_contacts_access".localized
+        case .accessRestricted:
+            return "error_contacts_restricted".localized
         case .noPhoneNumbers:
             return "error_no_phones".localized
         case .limitedAccessHasNoValidPhones:
@@ -167,7 +178,8 @@ enum ContactSyncFailure: LocalizedError, Equatable {
         switch self {
         case .accessDenied, .limitedAccessHasNoValidPhones:
             return true
-        case .noPhoneNumbers:
+        // No affordance, because there is no action behind it.
+        case .noPhoneNumbers, .accessRestricted:
             return false
         }
     }
@@ -382,8 +394,10 @@ private enum ContactSyncService {
         case .notDetermined:
             let granted = try await requestAccess(store: store)
             guard granted else { throw ContactSyncFailure.accessDenied }
-        case .denied, .restricted:
+        case .denied:
             throw ContactSyncFailure.accessDenied
+        case .restricted:
+            throw ContactSyncFailure.accessRestricted
         @unknown default:
             throw ContactSyncFailure.accessDenied
         }
