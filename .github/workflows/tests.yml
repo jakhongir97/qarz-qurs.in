@@ -1,0 +1,104 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: xcodebuild test
+    runs-on: macos-15
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_16.app
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes
+
+      - name: Resolve packages
+        run: |
+          xcodebuild -resolvePackageDependencies \
+            -project Qarz-Qurs.xcodeproj \
+            -scheme Qarz-Qurs
+
+      # NOTE: never pass CODE_SIGNING_ALLOWED=NO here. MyIdSDK ships unsigned,
+      # the build exits 65 and ZERO tests run while still looking like an
+      # ordinary test failure.
+      #
+      # The exit code is captured before any pipe: piping xcodebuild into
+      # tee/grep yields the PIPE's status, so a failed run reads as success.
+      - name: Test
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project Qarz-Qurs.xcodeproj \
+            -scheme Qarz-Qurs \
+            -testPlan Qarz-Qurs \
+            -destination 'platform=iOS Simulator,name=iPhone 16 Pro' \
+            -derivedDataPath build/dd \
+            -resultBundlePath build/TestResults.xcresult \
+            -parallel-testing-enabled NO \
+            | tee build/test.log
+          status=${PIPESTATUS[0]}
+          echo "xcodebuild exited $status"
+          exit $status
+
+      - name: Test summary
+        if: always()
+        run: |
+          # Serial mode prints "Test Case '-[...]' passed" with a capital C;
+          # parallel mode prints "Test case". This job pins serial, so the
+          # capital-C form is the correct one to count here.
+          passed=$(grep -c "Test Case '-\[.*\]' passed" build/test.log || true)
+          failed=$(grep -c "Test Case '-\[.*\]' failed" build/test.log || true)
+          skipped=$(grep -c "was skipped" build/test.log || true)
+          echo "passed=$passed failed=$failed skipped=$skipped" >> "$GITHUB_STEP_SUMMARY"
+          # A skip is not a pass. XCTSkip inside a helper once converted a real
+          # regression into a silent SKIP while the run still exited 0.
+          if [ "$skipped" -ne 0 ]; then
+            echo "::error::$skipped test(s) were skipped; skips are not allowed"
+            exit 1
+          fi
+
+      - name: Upload result bundle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TestResults
+          path: build/TestResults.xcresult
+          retention-days: 7
+
+  archive-config:
+    name: Release config guards
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Release must carry the production APS entitlement
+        run: |
+          # SEC-01: both configurations once pointed at the development
+          # entitlements file while PUSH_APP_ENV was production.
+          release_entitlements=$(
+            xcodebuild -project Qarz-Qurs.xcodeproj -target Qarz-Qurs \
+              -configuration Release -showBuildSettings 2>/dev/null \
+              | awk -F' = ' '/ CODE_SIGN_ENTITLEMENTS /{print $2}' | tr -d ' '
+          )
+          echo "Release CODE_SIGN_ENTITLEMENTS=$release_entitlements"
+          if [ "$release_entitlements" != "Qarz-Qurs.Release.entitlements" ]; then
+            echo "::error::Release must use Qarz-Qurs.Release.entitlements"
+            exit 1
+          fi
+          grep -q '<string>production</string>' Qarz-Qurs.Release.entitlements

@@ -1410,6 +1410,11 @@ final class AppCapabilitiesTests: XCTestCase {
         XCTAssertFalse(description.contains(capability))
         XCTAssertTrue(NetworkLogRedaction.isSensitiveKey("invite_link"))
     }
+// The fence ends here. Only the two tests above need it — `NetworkLogRedaction`
+// itself lives inside `#if DEBUG` (APIClient.swift:344). `ProfileLegalSupport`
+// does not, so fencing its tests meant a Release-configuration run silently
+// dropped them and still exited 0.
+#endif
 
     func testPrivacyPolicyUsesPublicHTTPSURL() {
         XCTAssertEqual(ProfileLegalSupport.privacyPolicyURL.scheme, "https")
@@ -1437,7 +1442,6 @@ final class AppCapabilitiesTests: XCTestCase {
 
         XCTAssertEqual(ProfileLegalSupport.documents(from: payload).map(\.title), ["Current terms"])
     }
-#endif
 }
 
 final class ParticipantDecisionResultTests: XCTestCase {

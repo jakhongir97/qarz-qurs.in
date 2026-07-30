@@ -1,0 +1,26 @@
+{
+  "configurations" : [
+    {
+      "id" : "A1000000-0000-0000-0000-000000000101",
+      "name" : "Default",
+      "options" : {
+
+      }
+    }
+  ],
+  "defaultOptions" : {
+    "language" : "en",
+    "region" : "US",
+    "testExecutionOrdering" : "random"
+  },
+  "testTargets" : [
+    {
+      "target" : {
+        "containerPath" : "container:Qarz-Qurs.xcodeproj",
+        "identifier" : "A10000000000000000000008",
+        "name" : "QarzQursTests"
+      }
+    }
+  ],
+  "version" : 1
+}
