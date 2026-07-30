@@ -125,9 +125,13 @@ struct AuthWelcomeView: View {
     let onContinue: () -> Void
     @ObservedObject private var localization = LocalizationManager.shared
 
-    // Mirrors ProfileLegalSupport.privacyPolicyURL — inlined so the welcome
-    // screen (Auth) doesn't reach into the Profile feature for a constant.
-    private static let privacyPolicyURL = URL(string: "https://qarz-qurs.uz/privacy")!
+    // One constant, one test. This used to be an inlined mirror of
+    // ProfileLegalSupport.privacyPolicyURL to keep Auth from reaching into the
+    // Profile feature — but the two could drift, and the only test covered the
+    // Profile copy, leaving the URL App Review actually sees on the welcome
+    // screen unasserted. Both live in one app module, so the coupling is
+    // nominal and the duplication was not.
+    private static var privacyPolicyURL: URL { ProfileLegalSupport.privacyPolicyURL }
 
     var body: some View {
         GeometryReader { geo in
