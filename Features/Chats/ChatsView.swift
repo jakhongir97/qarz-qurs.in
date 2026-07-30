@@ -81,6 +81,15 @@ struct ChatsView: View {
                     Text("loading".localized)
                         .font(.subheadline)
                         .foregroundStyle(AppColors.textSecondary)
+                    // A cold launch whose `/me` failed leaves this branch forever:
+                    // the failure is silent, nothing on this tab re-asks, and
+                    // `.refreshable` has no scroll view here to attach to. Without
+                    // a way to re-ask, the whole tab is a spinner with no way out.
+                    Button("retry".localized) {
+                        appState.fetchMe(force: true)
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.top, AppSpacing.small)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 

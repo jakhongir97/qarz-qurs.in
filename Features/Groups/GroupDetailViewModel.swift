@@ -352,30 +352,41 @@ class GroupDetailViewModel: ObservableObject {
         let candidates = summaries.filter(needsExpenseDetails)
         guard !candidates.isEmpty else { return summaries }
 
+        // The list payload carries neither participants nor obligations, so EVERY
+        // row is a candidate and the timeline below waits on all of them. Unbounded,
+        // opening a busy group fired hundreds of requests at once and the chat stayed
+        // empty until the slowest returned. Batched like the two list hydrations
+        // (GroupsViewModel/PairsViewModel), a little tighter because this one blocks.
+        let batchSize = 6
         var detailsById: [Int: Expense] = [:]
 
-        await withTaskGroup(of: (Int, Expense?).self) { group in
-            for summary in candidates {
-                let expenseId = summary.id
-                let groupId = self.groupId
-                group.addTask {
-                    do {
-                        let response: GroupExpensePayloadResponse = try await self.apiClient.request(
-                            .expense(groupId: groupId, expenseId: expenseId)
-                        )
-                        return (expenseId, response.data)
-                    } catch {
+        for start in stride(from: 0, to: candidates.count, by: batchSize) {
+            let end = min(start + batchSize, candidates.count)
+            let batch = Array(candidates[start..<end])
+
+            await withTaskGroup(of: (Int, Expense?).self) { group in
+                for summary in batch {
+                    let expenseId = summary.id
+                    let groupId = self.groupId
+                    group.addTask {
+                        do {
+                            let response: GroupExpensePayloadResponse = try await self.apiClient.request(
+                                .expense(groupId: groupId, expenseId: expenseId)
+                            )
+                            return (expenseId, response.data)
+                        } catch {
 #if DEBUG
-                        print("Failed to fetch expense detail \(expenseId): \(error)")
+                            print("Failed to fetch expense detail \(expenseId): \(error)")
 #endif
-                        return (expenseId, nil)
+                            return (expenseId, nil)
+                        }
                     }
                 }
-            }
 
-            for await (expenseId, detail) in group {
-                if let detail {
-                    detailsById[expenseId] = detail
+                for await (expenseId, detail) in group {
+                    if let detail {
+                        detailsById[expenseId] = detail
+                    }
                 }
             }
         }

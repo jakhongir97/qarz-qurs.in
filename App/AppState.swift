@@ -874,6 +874,9 @@ class AppState: ObservableObject {
     private func resetSessionScopedCaches() {
         GroupsViewModel.clearCache()
         PairsViewModel.clearCache()
+        // Not a cache but session-scoped all the same: the mute/archive sets are
+        // stored under unnamespaced device-wide keys.
+        PairChatLocalStateStore.shared.clearForSessionEnd()
     }
 
     private func clearOnboardingProgress() {

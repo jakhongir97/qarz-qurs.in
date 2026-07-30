@@ -594,23 +594,41 @@ private struct ProfileLegalDocumentCard: View {
 /// calmer than account deletion, but both exit paths confirm before acting — an
 /// accidental tap can't sign the user out (they'd have to re-verify their phone).
 struct ProfileLogoutRow: View {
-    let logout: () -> Void
+    let logout: () async -> Void
     @State private var isConfirmingLogout = false
+    @State private var isLoggingOut = false
 
     var body: some View {
         Button {
             isConfirmingLogout = true
         } label: {
-            Label("logout".localized, systemImage: "rectangle.portrait.and.arrow.right")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(.primary)
+            HStack(spacing: AppSpacing.small) {
+                Label("logout".localized, systemImage: "rectangle.portrait.and.arrow.right")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.primary)
+                // Sign-out unregisters push and posts /logout before the session is
+                // torn down, so on a slow network the row sat there looking dead and
+                // invited a second tap. Same in-flight shape the lock screen uses.
+                if isLoggingOut {
+                    Spacer()
+                    ProgressView()
+                }
+            }
         }
+        .disabled(isLoggingOut)
         .confirmationDialog(
             "logout".localized,
             isPresented: $isConfirmingLogout,
             titleVisibility: .visible
         ) {
-            Button("logout".localized, role: .destructive, action: logout)
+            Button("logout".localized, role: .destructive) {
+                guard !isLoggingOut else { return }
+                isLoggingOut = true
+                Task {
+                    await logout()
+                    isLoggingOut = false
+                }
+            }
             Button("cancel".localized, role: .cancel) { }
         }
     }

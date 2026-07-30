@@ -201,8 +201,8 @@ struct ProfileView: View {
         pushNotificationManager.setPushPreference(enabled, userInitiated: true)
     }
 
-    private func logout() {
-        Task { await appState.logout() }
+    private func logout() async {
+        await appState.logout()
     }
 
     private func deleteAccount() {

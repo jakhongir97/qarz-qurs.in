@@ -41,6 +41,18 @@ final class PairChatLocalStateStore: ObservableObject {
     }
 
     func toggleArchived(for pairId: Int) { setArchived(!isArchived(pairId), for: pairId) }
+
+    /// Both keys are device-wide, not namespaced by user, so a session that ends
+    /// has to take them with it. Left behind, one account's decisions applied to
+    /// the next account signed in on this device — and the pair the two of them
+    /// share carries the same id, so the new user's chat was simply missing from
+    /// the list with nothing on screen to explain it.
+    func clearForSessionEnd() {
+        mutedPairIds = []
+        archivedPairIds = []
+        defaults.removeObject(forKey: mutedKey)
+        defaults.removeObject(forKey: archivedKey)
+    }
 }
 
 @MainActor
