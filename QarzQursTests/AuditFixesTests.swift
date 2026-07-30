@@ -300,6 +300,38 @@ final class AuditFixesTests: XCTestCase {
         )
     }
 
+    /// F-API-05. A 422's `errors` VALUES are English server prose and must never be
+    /// shown, but its KEYS say which field was rejected — and that was thrown away,
+    /// so a bad participant and a bad amount both read "check the details".
+    func testValidationErrorsNameTheRejectedFields() {
+        let payload = APIErrorPayload(
+            status: 422,
+            fieldErrors: [
+                "amount": ["The amount field is required."],
+                "participants.3.share_amount": ["Invalid."],
+                "participants.0.share_amount": ["Invalid."]
+            ]
+        )
+
+        // Indexed keys collapse to one field name rather than repeating it.
+        XCTAssertEqual(payload.localizedInvalidFieldNames.count, 2)
+        XCTAssertTrue(payload.localizedInvalidFieldNames.contains("label_amount".localized))
+        XCTAssertTrue(payload.localizedInvalidFieldNames.contains("label_share".localized))
+
+        let message = ErrorMessageResolver.readableMessage(for: payload)
+        XCTAssertTrue(message.contains("label_amount".localized), message)
+        XCTAssertNotEqual(message, "error_status_invalid".localized)
+
+        // Backend diction the app has no label for is dropped, never echoed —
+        // "paid_by_user_id" is not UI copy in any language.
+        let unmapped = APIErrorPayload(status: 422, fieldErrors: ["some_internal_key": ["Nope."]])
+        XCTAssertTrue(unmapped.localizedInvalidFieldNames.isEmpty)
+        XCTAssertEqual(
+            ErrorMessageResolver.readableMessage(for: unmapped),
+            "error_status_invalid".localized
+        )
+    }
+
     /// F-API-02. The execute idempotency key used to live in `PayViewModel`, which
     /// is recreated on every `.sheet` presentation — so a settlement that timed out
     /// in transit lost its key exactly when idempotency was the point, and

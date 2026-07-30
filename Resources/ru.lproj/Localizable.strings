@@ -1209,3 +1209,6 @@
 "contacts_sync_limited_count" = "Проверены только контакты, которыми вы поделились с Qarz-Qurs, а друзья вне этого выбора были отвязаны. Проверено номеров: %d.";
 "bundle_mixed_currency_share_note" = "Разные валюты — вашу долю здесь нельзя показать одной суммой к оплате.";
 "meta_items_count_unknown" = "Позиций: —";
+"label_share" = "Доля";
+"label_participants" = "Участники";
+"error_status_invalid_fields" = "Не прошло. Проверьте: %@ — и попробуйте снова.";

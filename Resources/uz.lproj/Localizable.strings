@@ -1425,3 +1425,6 @@
 "contacts_sync_limited_count" = "Faqat Qarz-Qurs bilan ulashgan kontaktlaringiz tekshirildi, tanlovdan tashqaridagi doʻstlar esa uzildi. Tekshirilgan raqamlar: %d.";
 "bundle_mixed_currency_share_note" = "Valyutalar har xil — bu yerdagi ulushingizni bitta toʻlov summasi sifatida koʻrsatib boʻlmaydi.";
 "meta_items_count_unknown" = "Elementlar: —";
+"label_share" = "Ulush";
+"label_participants" = "Ishtirokchilar";
+"error_status_invalid_fields" = "Oʻtmadi. %@ ni tekshirib, qayta urinib koʻring.";

@@ -70,9 +70,27 @@ enum ErrorMessageResolver {
         // useful than "something went wrong" whenever a field map came back.
         // Statuses that already own a precise sentence (403, 422, 429, 5xx) keep it.
         if key == "unknown_error_message", !payload.fieldErrors.isEmpty {
-            return "error_status_invalid".localized
+            return Self.invalidFieldsMessage(for: payload)
+        }
+        // A 422 already owns a precise sentence, but "check the details" does not
+        // say WHICH detail — and the payload knows. Naming the fields turns a
+        // rejection the reader has to hunt for into one they can act on.
+        if key == "error_status_invalid" {
+            return Self.invalidFieldsMessage(for: payload)
         }
         return key.localized
+    }
+
+    /// "Check the details" plus the fields the server actually rejected, when it
+    /// named any this app has a label for. Falls back to the plain sentence
+    /// rather than echoing backend diction at the reader.
+    private static func invalidFieldsMessage(for payload: APIErrorPayload) -> String {
+        let names = payload.localizedInvalidFieldNames
+        guard !names.isEmpty else { return "error_status_invalid".localized }
+        return String(
+            format: "error_status_invalid_fields".localized,
+            ListFormatter.localizedString(byJoining: names)
+        )
     }
 
     /// Was this failure the caller's own cancellation rather than a real one?

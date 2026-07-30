@@ -807,6 +807,60 @@ struct APIErrorPayload: Equatable {
     func fieldMessages(for field: String) -> [String] {
         fieldErrors[field] ?? []
     }
+
+    /// The app's own names for the fields the server rejected, in a stable order.
+    ///
+    /// The VALUES of `errors` are English server prose and may never be shown
+    /// (contract §1), but the KEYS are stable machine diction, and which field
+    /// failed is the one fact the reader needs to fix it. Until now their mere
+    /// presence was consumed — the whole map collapsed into one generic
+    /// "check the details" — so a rejected participant and a rejected amount
+    /// read identically.
+    ///
+    /// Indexed keys (`participants.3.share_amount`) collapse to their field, so
+    /// four bad shares name the field once rather than four times.
+    var localizedInvalidFieldNames: [String] {
+        var seen = Set<String>()
+        var names: [String] = []
+        for key in fieldErrors.keys.sorted() {
+            guard let localizationKey = Self.fieldNameLocalizationKey(forServerField: key) else {
+                continue
+            }
+            guard seen.insert(localizationKey).inserted else { continue }
+            names.append(localizationKey.localized)
+        }
+        return names
+    }
+
+    /// Maps a Laravel validation key to the label this app already shows above
+    /// the input. Unmapped keys are deliberately dropped rather than echoed:
+    /// backend diction ("paid_by_user_id") is not UI copy in any language.
+    private static func fieldNameLocalizationKey(forServerField field: String) -> String? {
+        // `participants.3.share_amount` -> `participants.share_amount`
+        let collapsed = field
+            .split(separator: ".")
+            .filter { Int($0) == nil }
+            .joined(separator: ".")
+
+        switch collapsed {
+        case "amount", "per_member_amount", "total_amount":
+            return "label_amount"
+        case "participants.share_amount", "participants.planned_amount":
+            return "label_share"
+        case "participants", "participants.user_id", "creditor_id", "paid_by_user_id":
+            return "label_participants"
+        case "currency_code", "pay_currency_code", "source_currency_code":
+            return "label_currency"
+        case "title":
+            return "title"
+        case "due_date", "period":
+            return "label_due_date"
+        case "mode":
+            return "label_mode"
+        default:
+            return nil
+        }
+    }
 }
 
 /// The backend contract's §1 status policy, in one place. What a failure lets the

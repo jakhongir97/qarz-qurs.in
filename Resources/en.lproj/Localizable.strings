@@ -1423,3 +1423,6 @@
 "contacts_sync_limited_count" = "Only the contacts you shared with Qarz-Qurs were checked, and friends outside that selection were unlinked. Numbers checked: %d.";
 "bundle_mixed_currency_share_note" = "Different currencies — your share here can't be shown as one amount to pay.";
 "meta_items_count_unknown" = "Items: —";
+"label_share" = "Share";
+"label_participants" = "Participants";
+"error_status_invalid_fields" = "That didn’t go through. Check %@ and try again.";
