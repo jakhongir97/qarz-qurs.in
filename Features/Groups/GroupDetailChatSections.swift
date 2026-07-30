@@ -191,6 +191,11 @@ struct GroupDetailChatTimelineContent: View {
     /// yet. A `CashPaymentRequest` carries only `scope_type`/`scope_id`, so this is a
     /// scope-level statement and deliberately not a per-bubble one.
     var pendingCashHandovers: [CashPaymentRequest] = []
+    /// Payer identity + action for the handover card's Cancel control. Group
+    /// scope had no retreat from a mistaken handover at all; pair scope always did.
+    var currentUserId: Int? = nil
+    var onCancelCashHandover: ((CashPaymentRequest) -> Void)? = nil
+    var cancellingCashHandoverId: Int? = nil
     /// Used only when a handover row omits its own `currency_code`; never a default
     /// that could put a figure in the wrong currency.
     var fallbackCurrencyCode: String? = nil
@@ -212,7 +217,10 @@ struct GroupDetailChatTimelineContent: View {
             if !pendingCashHandovers.isEmpty {
                 GroupDetailCashHandoverStatusCard(
                     requests: pendingCashHandovers,
-                    fallbackCurrencyCode: fallbackCurrencyCode
+                    fallbackCurrencyCode: fallbackCurrencyCode,
+                    currentUserId: currentUserId,
+                    onCancelRequest: onCancelCashHandover,
+                    cancellingRequestId: cancellingCashHandoverId
                 )
             }
 
@@ -306,6 +314,14 @@ struct GroupDetailChatTimelineContent: View {
 struct GroupDetailCashHandoverStatusCard: View {
     let requests: [CashPaymentRequest]
     var fallbackCurrencyCode: String? = nil
+    /// Needed to tell the payer from anyone else: only the payer may cancel.
+    var currentUserId: Int? = nil
+    /// Nil leaves the card read-only, which is what it used to be everywhere.
+    var onCancelRequest: ((CashPaymentRequest) -> Void)? = nil
+    /// The row whose cancel is in flight, so the control can stop inviting a
+    /// second tap on a money action.
+    var cancellingRequestId: Int? = nil
+    @State private var requestPendingCancelConfirmation: CashPaymentRequest?
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -349,6 +365,30 @@ struct GroupDetailCashHandoverStatusCard: View {
                             .lineLimit(1)
                     }
                 }
+
+                // Group scope had no retreat at all: a handover requested by
+                // mistake stayed pending until this device forgot it, while pair
+                // scope has offered Cancel all along through the history feed's
+                // own action set. Same rule decides it — only the payer, and only
+                // while the request is still live.
+                if canCancel(request) {
+                    Button(role: .destructive) {
+                        requestPendingCancelConfirmation = request
+                    } label: {
+                        if cancellingRequestId == request.id {
+                            ProgressView()
+                        } else {
+                            // Never a plain "Cancel" — see the note on
+                            // CashPaymentRequestUserAction.title.
+                            Text(CashPaymentRequestUserAction.cancel.title)
+                                .font(.footnote.weight(.semibold))
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(AppColors.moneyNegative)
+                    .disabled(cancellingRequestId != nil)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
 
             Text("pay_cash_confirmation_desc".localized)
@@ -368,7 +408,48 @@ struct GroupDetailCashHandoverStatusCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(AppSpacing.medium)
         .appSurface(cornerRadius: AppRadius.small, shadow: .none)
-        .accessibilityElement(children: .combine)
+        // Not `.combine` any more: with a Cancel control inside, collapsing the
+        // card into one element would bury a destructive money action.
+        .accessibilityElement(children: .contain)
+        .confirmationDialog(
+            CashPaymentRequestUserAction.cancel.confirmationTitle,
+            isPresented: cancelConfirmationPresented,
+            titleVisibility: .visible
+        ) {
+            Button(CashPaymentRequestUserAction.cancel.title, role: .destructive) {
+                guard let request = requestPendingCancelConfirmation else { return }
+                requestPendingCancelConfirmation = nil
+                onCancelRequest?(request)
+            }
+            Button("cancel".localized, role: .cancel) {
+                requestPendingCancelConfirmation = nil
+            }
+        } message: {
+            // Restates the money at stake rather than asking a generic question.
+            Text(
+                CashPaymentRequestUserAction.cancel.confirmationMessage(
+                    amountText: requestPendingCancelConfirmation.flatMap(amountText(for:))
+                )
+            )
+        }
+    }
+
+    /// Only the payer, only while the request is still resolvable, and only when
+    /// the host actually wired an action in.
+    private func canCancel(_ request: CashPaymentRequest) -> Bool {
+        guard onCancelRequest != nil else { return false }
+        return CashPaymentRequestActionSupport
+            .availableActions(for: request, currentUserId: currentUserId)
+            .contains(.cancel)
+    }
+
+    private var cancelConfirmationPresented: Binding<Bool> {
+        Binding(
+            get: { requestPendingCancelConfirmation != nil },
+            set: { isPresented in
+                if !isPresented { requestPendingCancelConfirmation = nil }
+            }
+        )
     }
 
     private func amountText(for request: CashPaymentRequest) -> String? {

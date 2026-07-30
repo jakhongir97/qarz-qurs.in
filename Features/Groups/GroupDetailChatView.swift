@@ -41,6 +41,8 @@ struct GroupDetailChatView: View {
     @State private var createdBundleDetailId: Int?
     @State private var showCreatedBundleDetail = false
     @State private var detailNavigationTarget: DetailNavigationTarget?
+    /// The handover whose cancel is in flight, so the card can disable the control.
+    @State private var cancellingCashHandoverId: Int?
     @State private var didConsumeInitialPushRoute = false
     @State private var didCompleteInitialLoad = false
     @State private var pendingDestructiveAction: GroupDestructiveAction?
@@ -166,6 +168,9 @@ struct GroupDetailChatView: View {
                 loadErrorPayload: viewModel.errorPayload,
                 onRetry: { Task { await refreshGroupDetailsNow() } },
                 pendingCashHandovers: pendingCashHandovers,
+                currentUserId: currentUserId,
+                onCancelCashHandover: cancelCashHandover,
+                cancellingCashHandoverId: cancellingCashHandoverId,
                 fallbackCurrencyCode: viewModel.group?.balancesCurrencyCode
             )
         } bottomBar: {
@@ -598,6 +603,31 @@ struct GroupDetailChatView: View {
 
     private func makeTargetedPayRequest(for debt: Debt) -> MoneyChatTargetedPayRequest {
         MoneyChatPaymentSupport.targetedPayRequest(for: debt, defaultAmount: payableAmount(for: debt))
+    }
+
+    /// Retreat from a handover requested by mistake. Pair scope has always had
+    /// this through the history feed's action set; group scope had no path at
+    /// all, so the row sat pending until this device happened to forget it while
+    /// the reservation stayed live server-side.
+    private func cancelCashHandover(_ request: CashPaymentRequest) {
+        guard cancellingCashHandoverId == nil else { return }
+        cancellingCashHandoverId = request.id
+        Task {
+            let success = await payViewModel.cancelCashPaymentRequest(id: request.id)
+            cancellingCashHandoverId = nil
+
+            if success {
+                AppHaptics.warning()
+                // The group card is fed only by the locally-adopted set — there is
+                // no listing route to refetch from — so the cancelled row has to be
+                // dropped here or it would stay on screen claiming to be pending.
+                appState.dropCashPaymentRequest(id: request.id)
+                await refreshGroupDetailsNow()
+            } else {
+                AppHaptics.error()
+                actionFailureMessage = payViewModel.errorMessage ?? ErrorMessageResolver.fallbackMessage
+            }
+        }
     }
 
     private func refreshGroupDetailsNow() async {

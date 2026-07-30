@@ -720,6 +720,18 @@ class AppState: ObservableObject {
         refreshPendingCashPaymentRequestCount()
     }
 
+    /// Drops one row after the server has confirmed it reached a terminal state.
+    ///
+    /// Group scope needs this and pair scope does not: the pair card is fed by the
+    /// history feed and simply refetches, whereas a group handover exists ONLY in
+    /// this locally-adopted set (`POST /pay` is the sole source and there is no
+    /// listing route), so nothing would ever remove a cancelled row from it.
+    func dropCashPaymentRequest(id: Int) {
+        guard adoptedCashPaymentRequests.contains(where: { $0.id == id }) else { return }
+        adoptedCashPaymentRequests.removeAll { $0.id == id }
+        refreshPendingCashPaymentRequestCount()
+    }
+
     func replaceCashPaymentRequests(_ requests: [CashPaymentRequest]) {
         adoptedCashPaymentRequests = Self.prunedCashPaymentRequests(requests, now: Date())
         refreshPendingCashPaymentRequestCount()
