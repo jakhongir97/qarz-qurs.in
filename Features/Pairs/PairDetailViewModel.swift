@@ -18,6 +18,13 @@ class PairDetailViewModel: ObservableObject {
     let pairId: Int
     private var realtimeObserver: RealtimeScopeObserver?
     private let refreshGate = RealtimeRefreshGate()
+    /// Bumped by every writer of `historyItems`. `refreshPairHistorySnapshot`
+    /// reads the list, awaits several requests, then writes it back, and it
+    /// bypasses `refreshGate` — so a page appended by `loadMoreHistoryIfNeeded`
+    /// during one of those awaits was silently discarded while the cursor
+    /// advanced past it, making that page unreachable. Writers re-read the list
+    /// after their last await and abandon the write if the revision moved.
+    private var historyRevision: UInt = 0
     let realtimeRefreshDebounceNanoseconds: UInt64
     var onRealtimeRefreshOverride: ((ScopeUpdatedEvent) async -> Void)?
     private let apiClient: APIClient
@@ -62,11 +69,25 @@ class PairDetailViewModel: ObservableObject {
                 errorMessage = nil
                 return
             } catch {
-                historyItems = []
-                historyPagination = nil
+                // Do NOT clear what is already on screen. Wiping historyItems
+                // here meant one failed refresh erased the entire pair money
+                // conversation — the reader lost every loaded page because a
+                // single request timed out. Keep the pages and treat the failure
+                // as a stale-data condition instead.
+                //
+                // The legacy fallback below is only for the case where the
+                // history endpoint has NEVER succeeded; once it has, falling
+                // back would replace a richer, correct conversation with a
+                // thinner one.
+                let hasLoadedHistory = !historyItems.isEmpty
 #if DEBUG
-                print("Pair history endpoint failed, falling back to legacy pair lists: \(error)")
+                print("Pair history endpoint failed: \(error)")
 #endif
+                if hasLoadedHistory {
+                    errorMessage = ErrorMessageResolver.visibleMessage(for: error)
+                    await refreshConsolidationProposalsSnapshot()
+                    return
+                }
             }
 
             await fetchLegacyPairDetails()
@@ -207,7 +228,9 @@ class PairDetailViewModel: ObservableObject {
             pair = pairEnvelope.pair
             return true
         } catch {
+#if DEBUG
             print("Failed to refresh pair snapshot: \(error)")
+#endif
             return false
         }
     }
@@ -217,7 +240,9 @@ class PairDetailViewModel: ObservableObject {
             expenses = try await fetchAllPairExpenses()
             return true
         } catch {
+#if DEBUG
             print("Failed to refresh pair expenses: \(error)")
+#endif
             return false
         }
     }
@@ -227,7 +252,9 @@ class PairDetailViewModel: ObservableObject {
             debts = try await fetchAllPairDebts()
             return true
         } catch {
+#if DEBUG
             print("Failed to refresh pair debts: \(error)")
+#endif
             return false
         }
     }
@@ -248,7 +275,9 @@ class PairDetailViewModel: ObservableObject {
             borrowRequests = try await fetchAllBorrowRequests()
             return true
         } catch {
+#if DEBUG
             print("Failed to refresh pair borrow requests: \(error)")
+#endif
             return false
         }
     }
@@ -259,7 +288,9 @@ class PairDetailViewModel: ObservableObject {
             dueSummary = dueEnvelope.data
             return true
         } catch {
+#if DEBUG
             print("Failed to refresh pair due summary: \(error)")
+#endif
             return false
         }
     }
@@ -285,11 +316,13 @@ class PairDetailViewModel: ObservableObject {
 
     @discardableResult
     private func refreshPairHistorySnapshot() async throws -> Bool {
+        historyRevision &+= 1
+        let requestRevision = historyRevision
         let response: PairHistoryResponse = try await apiClient.request(
             .pairHistory(pairId: pairId, cursor: nil, limit: historyPageSize)
         )
-        let merge = Self.refreshedHistoryItems(page: response.data, preserving: historyItems)
-        let nextHistoryItems = merge.items
+        var merge = Self.refreshedHistoryItems(page: response.data, preserving: historyItems)
+        var nextHistoryItems = merge.items
         let nextBorrowRequests = await borrowRequestsSnapshot(
             for: nextHistoryItems,
             preserving: borrowRequests
@@ -305,6 +338,15 @@ class PairDetailViewModel: ObservableObject {
         } else if dueSummary == nil {
             _ = await refreshDueSummarySnapshot()
         }
+        // Re-merge against whatever `historyItems` holds NOW, after the last
+        // await. A load-more that landed while the requests above were in flight
+        // has already appended its page, and the merge computed before those
+        // awaits does not contain it.
+        if historyRevision != requestRevision {
+            merge = Self.refreshedHistoryItems(page: response.data, preserving: historyItems)
+            nextHistoryItems = merge.items
+        }
+        historyRevision &+= 1
         historyItems = nextHistoryItems
         // Page one's cursor points at page two. When older pages were preserved
         // they are already loaded, so taking that cursor would make the next
@@ -342,6 +384,9 @@ class PairDetailViewModel: ObservableObject {
                 preserving: borrowRequests
             )
 
+            // Signals a concurrent refreshPairHistorySnapshot to re-merge rather
+            // than overwrite this page with a snapshot taken before it existed.
+            historyRevision &+= 1
             historyItems = Self.mergingHistoryItems(historyItems, with: response.data)
             historyPagination = response.pagination
             borrowRequests = mergeBorrowRequests(borrowRequests, with: incomingBorrowRequests)
