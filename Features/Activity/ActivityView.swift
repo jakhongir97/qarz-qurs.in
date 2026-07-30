@@ -6,6 +6,9 @@ struct ActivityView: View {
     @State private var quickPayRequest: ActivityQuickPayRequest?
     @State private var isExporting = false
     @State private var exportItem: ActivityExportShareItem?
+    // The sheet's onDismiss is handed no item, so the URL to delete has to be held
+    // where it outlives the presentation.
+    @State private var exportedFileURLPendingCleanup: URL?
     @State private var settledCashConfirmation: ActivitySettledCashConfirmation?
     @EnvironmentObject private var appState: AppState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -212,7 +215,15 @@ struct ActivityView: View {
             Task { await reconcileLedgerInPlace() }
         }
         .onChange(of: scenePhase, perform: handleScenePhaseChange)
-        .sheet(item: $exportItem) { item in
+        // The CSV is the entire ledger sitting in tmp/, and iOS only sweeps tmp under
+        // storage pressure. By the time the sheet is gone whatever accepted the file
+        // holds its own copy, so this one has no reason to stay on disk.
+        .sheet(item: $exportItem, onDismiss: {
+            if let url = exportedFileURLPendingCleanup {
+                try? FileManager.default.removeItem(at: url)
+                exportedFileURLPendingCleanup = nil
+            }
+        }) { item in
             ActivityShareSheet(items: [item.fileURL])
         }
         // An export that fails while the reader is scrolled into the ledger has
@@ -392,6 +403,7 @@ struct ActivityView: View {
         defer { isExporting = false }
 
         if let exportedURL = await viewModel.exportActivity() {
+            exportedFileURLPendingCleanup = exportedURL
             exportItem = ActivityExportShareItem(fileURL: exportedURL)
         }
     }

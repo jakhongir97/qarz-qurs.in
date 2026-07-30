@@ -638,7 +638,15 @@ class AppState: ObservableObject {
     /// decides whether identity is already verified and whether a display name exists.
     @discardableResult
     func refreshCurrentUser() async -> User? {
+        // `fetchMeNow` returns immediately when a `/me` is already in flight (it only
+        // queues a re-fetch) and leaves `currentUser` untouched when the request
+        // fails, so returning it unconditionally hands back the *previous* user as if
+        // it were a fresh read. Onboarding routes on this value, so vouch for it only
+        // when this call actually landed a new `/me`; `nil` sends the caller to its
+        // own auth-response fallback instead of to a stale verification state.
+        let refreshMarkBefore = lastMeRefreshAt
         await fetchMeNow(force: true)
+        guard lastMeRefreshAt != refreshMarkBefore else { return nil }
         return currentUser
     }
 
@@ -859,6 +867,7 @@ class AppState: ObservableObject {
         ExecuteIdempotencyStore.shared.clearAll()
         tokenStore.clearToken()
         resetSessionScopedCaches()
+        purgeExportedLedgerFiles()
         applySessionState(.signedOut)
         defaults.set(false, forKey: Self.onboardingCompleteKey)
         clearOnboardingProgress()
@@ -893,6 +902,21 @@ class AppState: ObservableObject {
         // Not a cache but session-scoped all the same: the mute/archive sets are
         // stored under unnamespaced device-wide keys.
         PairChatLocalStateStore.shared.clearForSessionEnd()
+    }
+
+    /// A CSV export is the whole ledger in plaintext under tmp/, and tmp/ outlives the
+    /// session. Anything a share sheet left behind — or a crash stranded — goes with it.
+    /// The prefix mirrors `ActivityCSVExportSupport.fileName(at:)`.
+    private func purgeExportedLedgerFiles() {
+        let fileManager = FileManager.default
+        let contents = (try? fileManager.contentsOfDirectory(
+            at: fileManager.temporaryDirectory,
+            includingPropertiesForKeys: nil
+        )) ?? []
+        for url in contents
+        where url.lastPathComponent.hasPrefix("activity-export-") && url.pathExtension == "csv" {
+            try? fileManager.removeItem(at: url)
+        }
     }
 
     private func clearOnboardingProgress() {

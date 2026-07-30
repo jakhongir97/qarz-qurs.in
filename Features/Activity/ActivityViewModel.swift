@@ -646,7 +646,10 @@ class ActivityViewModel: ObservableObject {
             )
             let destinationURL = FileManager.default.temporaryDirectory
                 .appendingPathComponent(ActivityCSVExportSupport.fileName(at: Date()))
-            try Data(csv.utf8).write(to: destinationURL, options: .atomic)
+            // Every counterparty, amount and due date in one plaintext file. tmp/ is
+            // not encrypted past first unlock on its own, so ask for the class that
+            // makes it unreadable whenever the device is locked.
+            try Data(csv.utf8).write(to: destinationURL, options: [.atomic, .completeFileProtection])
             Analytics.track("activity_exported", properties: ["export_format": "csv"])
             return destinationURL
         } catch {
