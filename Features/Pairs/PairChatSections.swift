@@ -1018,7 +1018,7 @@ private struct PairHistoryItemCard: View {
             return .infinity
         case .you, .partner:
             return MoneyChatBubbleSupport.bubbleMaxWidth(
-                screenWidth: UIScreen.main.bounds.width
+                screenWidth: AppLayoutMetrics.windowWidth
             )
         }
     }

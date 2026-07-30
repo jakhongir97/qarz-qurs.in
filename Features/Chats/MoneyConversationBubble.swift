@@ -241,7 +241,7 @@ struct MoneyChatBubble: View {
             )
             .frame(
                 maxWidth: MoneyChatBubbleSupport.bubbleMaxWidth(
-                    screenWidth: UIScreen.main.bounds.width
+                    screenWidth: AppLayoutMetrics.windowWidth
                 ),
                 alignment: .leading
             )

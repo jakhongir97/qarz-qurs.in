@@ -98,6 +98,8 @@ struct MoneyChatBubbleCard: View {
     /// label and the card as a whole leads to Pay.
     var payAction: (() -> Void)? = nil
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.small) {
             // One quiet metadata strip opens the card — category and sender on the
@@ -129,8 +131,13 @@ struct MoneyChatBubbleCard: View {
             Text(amount)
                 .font(colors.amountFont)
                 .foregroundStyle(colors.amount)
-                .lineLimit(1)
+                // At accessibility sizes the figure wraps instead of truncating:
+                // a cut money string ("1 500 0…") can be misread by orders of
+                // magnitude, and the user asked for bigger text, not smaller
+                // money. Same treatment as the Home balance row.
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
                 .minimumScaleFactor(0.72)
+                .fixedSize(horizontal: false, vertical: true)
                 .numericMoney(amount)
 
             // What the amount is for — demoted below the hero to a quiet secondary

@@ -94,6 +94,29 @@ enum AppIconSize {
     static let large: CGFloat = 64
 }
 
+/// The width of the window this UI is actually drawn in.
+///
+/// `UIScreen.main` is deprecated and names *a* screen rather than *this* one:
+/// with a second scene attached — an external display, CarPlay, a Stage
+/// Manager window — it answers for whichever screen the system calls main,
+/// which need not be the one the caller is on. The key window's own width is
+/// the number the layout has to fit inside either way. The fallback is the
+/// design-reference iPhone width, so a call made before a window exists
+/// cannot hand layout a zero.
+enum AppLayoutMetrics {
+    static var windowWidth: CGFloat {
+        let scenes = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+
+        let window = scenes
+            .first { $0.activationState == .foregroundActive }?
+            .windows.first(where: \.isKeyWindow)
+            ?? scenes.flatMap(\.windows).first(where: \.isKeyWindow)
+
+        return window?.bounds.width ?? 393
+    }
+}
+
 /// Card edges. Light mode gets its edge from the shadow, so the stroke stays a
 /// whisper; dark mode has no usable shadow, so the hairline carries the edge on
 /// its own and needs the full point.

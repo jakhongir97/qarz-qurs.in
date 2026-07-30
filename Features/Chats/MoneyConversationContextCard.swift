@@ -24,6 +24,8 @@ struct MoneyChatContextCard: View {
     let value: String
     let tone: MoneyChatContextTone
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     /// Direction is carried by emphasis, not hue: a balance the user owes
     /// inverts the icon chip, so "you owe" and "you are owed" differ by shape
     /// as well as by wording. Previously `tone` was accepted and never read.
@@ -65,8 +67,12 @@ struct MoneyChatContextCard: View {
             Text(value)
                 .font(.system(.largeTitle, design: .rounded, weight: .bold))
                 .foregroundStyle(AppColors.onPrimary)
-                .lineLimit(1)
+                // The hero figure wraps rather than truncating at accessibility
+                // sizes: a cut balance ("1 500 0…") is wrong by orders of
+                // magnitude, and the setting asked for bigger, not smaller, money.
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
                 .minimumScaleFactor(0.72)
+                .fixedSize(horizontal: false, vertical: true)
                 // The thread's one hero number rolls when a payment settles, the way
                 // the Home total already does, instead of hard-swapping.
                 .numericMoney(value)
