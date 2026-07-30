@@ -160,14 +160,21 @@ enum MoneyChatPaymentSupport {
         // second, so nil simply joins it.
         guard let totalAmount, totalAmount > 0 else { return nil }
         if debt.isCreditor(userId) { return totalAmount }
-        if let participants = debt.participants {
-            if let match = participants.first(where: { $0.userId == userId }),
-               let planned = parseAmount(match.plannedAmount) {
-                return -planned
-            }
+        // A nil `participants` is not evidence that this user owes the whole
+        // total — it is the absence of evidence, and it must be treated exactly
+        // like a participant list this user is not in. Returning `-totalAmount`
+        // unconditionally bypassed `allowNonParticipantFallback: false`, so
+        // every non-creditor member of a group chat — non-participants and
+        // participants who had not accepted yet alike — was told they owed the
+        // FULL debt total and offered a Pay button prefilled with it.
+        guard let participants = debt.participants else {
             return allowNonParticipantFallback ? -totalAmount : nil
         }
-        return -totalAmount
+        if let match = participants.first(where: { $0.userId == userId }),
+           let planned = parseAmount(match.plannedAmount) {
+            return -planned
+        }
+        return allowNonParticipantFallback ? -totalAmount : nil
     }
 
     static func expenseNetAmount(
