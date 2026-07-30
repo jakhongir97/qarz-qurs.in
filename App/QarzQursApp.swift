@@ -158,13 +158,17 @@ private struct RootView: View {
 #endif
     }
 
+    /// Kept mounted unconditionally. Branching on `shouldProtectAuthenticatedContent`
+    /// here tore down and rebuilt the whole authenticated tree on every background
+    /// transition, so each app switch reset the tab, popped the navigation stack and
+    /// discarded typed drafts. Concealment is the job of the `.opacity` /
+    /// `.allowsHitTesting` / `.accessibilityHidden` modifiers at the call site below,
+    /// plus `AppPrivacyShield` for the `.background` snapshot.
     @ViewBuilder
     private var gatedRootContent: some View {
-        if !shouldProtectAuthenticatedContent {
-            rootContent
-                .environmentObject(appState)
-                .environment(\.authLaunchAnimationActive, showLaunch)
-        }
+        rootContent
+            .environmentObject(appState)
+            .environment(\.authLaunchAnimationActive, showLaunch)
     }
 
     var body: some View {
