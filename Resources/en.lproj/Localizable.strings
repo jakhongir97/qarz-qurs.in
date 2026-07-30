@@ -1106,7 +1106,7 @@
 "split_remainder_note" = "Leftover %@ is added to one person's share.";
 "expense_paid_by" = "Paid by";
 "pay_amount_capped_remaining" = "Adjusted to the amount still owed.";
-"auth_welcome_requirements" = "MyID is optional when you sign in. Verify once before recording or settling debts and expenses, or verify later from Profile.";
+"auth_welcome_requirements" = "MyID is optional when you sign in. Verify once before opening chats, creating groups, or recording and settling debts and expenses — or verify later from Profile.";
 "auth_birth_date_input_hint" = "Enter the day, then month, then year: two digits, two digits, four digits.";
 "pair_menu_more" = "More options";
 "pair_menu_mute" = "Mute notifications";
@@ -1418,3 +1418,5 @@
 "auth_birth_date_placeholder" = "DD.MM.YYYY";
 "auth_phone_input_hint" = "Uzbekistan, plus 998. Enter the nine remaining digits.";
 "auth_otp_attempts_warning" = "After several wrong codes this code stops working and you will need a new one.";
+"pay_execution_hand_over_differs" = "You reviewed handing over %1$@; at the rate when this was sent it is %2$@.";
+"activity_export_truncated_note" = "Only the first %d entries per direction could be loaded, so this export is incomplete.";

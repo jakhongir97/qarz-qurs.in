@@ -1106,7 +1106,7 @@
 "split_remainder_note" = "Ortib qolgan %@ bir kishining ulushiga qoʻshiladi.";
 "expense_paid_by" = "Kim toʻladi";
 "pay_amount_capped_remaining" = "Qolgan qarz summasigacha kamaytirildi.";
-"auth_welcome_requirements" = "Kirishda MyID ixtiyoriy. Qarz yoki xarajatni yozish va toʻlashdan oldin bir marta tasdiqlang yoki keyinroq Profil orqali tasdiqlang.";
+"auth_welcome_requirements" = "Kirishda MyID ixtiyoriy. Chatlarni ochish, guruh yaratish hamda qarz va xarajatlarni yozish yoki toʻlashdan oldin bir marta tasdiqlang yoki keyinroq Profil orqali tasdiqlang.";
 "auth_birth_date_input_hint" = "Kun, keyin oy, keyin yilni kiriting: ikki raqam, ikki raqam, toʻrt raqam.";
 "pair_menu_more" = "Yana";
 "pair_menu_mute" = "Bildirishnomalarni oʻchirish";
@@ -1420,3 +1420,5 @@
 "auth_birth_date_placeholder" = "KK.OO.YYYY";
 "auth_phone_input_hint" = "Oʻzbekiston, plyus 998. Qolgan toʻqqizta raqamni kiriting.";
 "auth_otp_attempts_warning" = "Bir necha marta notoʻgʻri kod kiritilsa, bu kod ishlamay qoladi va yangisini soʻrashga toʻgʻri keladi.";
+"pay_execution_hand_over_differs" = "Siz %1$@ berishni koʻrib chiqdingiz; yuborilgan paytdagi kursda bu %2$@.";
+"activity_export_truncated_note" = "Har bir yoʻnalish boʻyicha faqat dastlabki %d ta yozuv yuklandi, shuning uchun bu eksport toʻliq emas.";
