@@ -300,8 +300,29 @@ final class AuditFixesTests: XCTestCase {
         )
     }
 
-    func testContactUsesDisplayNameAndFailsClosedWhenVerificationFlagIsMissing() throws {
-        let verified = try JSONDecoder().decode(
+    /// CON-03. The real `GET /contacts` emits no `is_verified` key at all
+    /// (wepay dev 7d7e9f7, `ListContactsController:19-24` maps only id, names and
+    /// phone). Defaulting the absent key to `false` disabled every Friends row
+    /// and made a 1:1 money chat unreachable app-wide. Absent must mean eligible;
+    /// only an explicit `false` may gate a row.
+    func testContactWithoutVerificationFlagStaysTappable() throws {
+        // The payload the production backend actually returns, verbatim shape.
+        let realBackendShape = try JSONDecoder().decode(
+            Contact.self,
+            from: Data(#"""
+            {
+              "id": 8,
+              "first_name": "Dilnoza",
+              "last_name": "Karimova",
+              "phone": "998911234567"
+            }
+            """#.utf8)
+        )
+        let explicitlyUnverified = try JSONDecoder().decode(
+            Contact.self,
+            from: Data(#"{"id":9,"phone":"998921234567","is_verified":false}"#.utf8)
+        )
+        let explicitlyVerified = try JSONDecoder().decode(
             Contact.self,
             from: Data(#"""
             {
@@ -314,14 +335,15 @@ final class AuditFixesTests: XCTestCase {
             }
             """#.utf8)
         )
-        let missingFlag = try JSONDecoder().decode(
-            Contact.self,
-            from: Data(#"{"id":8,"phone":"998911234567"}"#.utf8)
-        )
 
-        XCTAssertEqual(ContactPresentation(contact: verified).displayName, "Chosen name")
-        XCTAssertTrue(verified.isVerified)
-        XCTAssertFalse(missingFlag.isVerified)
+        // The row's `.disabled` and `openPairChat`'s guard both read exactly this.
+        XCTAssertTrue(
+            realBackendShape.isVerified,
+            "A contacts payload without is_verified must still yield a tappable row"
+        )
+        XCTAssertFalse(explicitlyUnverified.isVerified)
+        XCTAssertTrue(explicitlyVerified.isVerified)
+        XCTAssertEqual(ContactPresentation(contact: explicitlyVerified).displayName, "Chosen name")
     }
 
     func testMyIDSessionDoesNotEncodeRemovedPhoneConfirmationFields() throws {

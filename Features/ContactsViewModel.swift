@@ -9,8 +9,17 @@ struct Contact: Codable, Identifiable {
     let lastName: String?
     let displayName: String?
     let phone: String
-    /// Missing is deliberately false: an older or malformed response must not
-    /// make a financial counterparty look eligible.
+    /// Absent means verified; only an explicit `false` gates the row.
+    ///
+    /// `GET /contacts` does not emit this key at all — `ListContactsController`
+    /// (wepay dev 7d7e9f7, :19-24) maps exactly `id`, `first_name`, `last_name`,
+    /// `phone`, and `is_verified` appears nowhere in `app/`, `routes/` or
+    /// `database/`. Defaulting the absent key to `false` therefore marked every
+    /// contact unverified, which disabled every Friends row and made starting a
+    /// 1:1 money chat impossible app-wide — while telling the reader their
+    /// friend had not verified. Everyone in this list is already a registered
+    /// user (the list is built from server-side contact links), so absence is
+    /// treated as eligible and the server remains free to refuse the create.
     let isVerified: Bool
     
     enum CodingKeys: String, CodingKey {
@@ -28,7 +37,7 @@ struct Contact: Codable, Identifiable {
         lastName: String?,
         displayName: String? = nil,
         phone: String,
-        isVerified: Bool = false
+        isVerified: Bool = true
     ) {
         self.id = id
         self.firstName = firstName
@@ -45,7 +54,7 @@ struct Contact: Codable, Identifiable {
         lastName = try container.decodeIfPresent(String.self, forKey: .lastName)
         displayName = try container.decodeIfPresent(String.self, forKey: .displayName)
         phone = try container.decode(String.self, forKey: .phone)
-        isVerified = try container.decodeIfPresent(Bool.self, forKey: .isVerified) ?? false
+        isVerified = try container.decodeIfPresent(Bool.self, forKey: .isVerified) ?? true
     }
 
     var formattedPhone: String {
