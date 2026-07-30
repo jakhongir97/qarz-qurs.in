@@ -352,8 +352,7 @@ private struct MyIDLegalDocumentSummary: View {
                 }
             }
 
-            if let body = document.body?.trimmingCharacters(in: .whitespacesAndNewlines),
-               !body.isEmpty {
+            if let body = document.renderableBody {
                 // Reading legal text is a transient task, so the full body opens
                 // in a dismissible sheet instead of expanding the step's card
                 // inline and pushing the consent toggle off-screen.
@@ -379,7 +378,7 @@ private struct MyIDLegalDocumentSummary: View {
     }
 
     @ViewBuilder
-    private func fullTermsSheet(body: String) -> some View {
+    private func fullTermsSheet(body: AttributedString) -> some View {
         NavigationStack {
             ScrollView {
                 Text(body)

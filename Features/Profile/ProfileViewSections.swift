@@ -572,8 +572,7 @@ private struct ProfileLegalDocumentCard: View {
                 }
             }
 
-            if let body = document.body?.trimmingCharacters(in: .whitespacesAndNewlines),
-               !body.isEmpty {
+            if let body = document.renderableBody {
                 DisclosureGroup("legal_full_text".localized) {
                     Text(body)
                         .font(.body)

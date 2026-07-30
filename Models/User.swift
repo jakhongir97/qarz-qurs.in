@@ -89,6 +89,32 @@ struct LegalDocument: Codable, Identifiable, Hashable {
     var acceptedRequest: AcceptedLegalDocumentRequest {
         AcceptedLegalDocumentRequest(code: code, version: version, contentHash: contentHash)
     }
+
+    /// The body ready for `Text`. Every document the server ships is authored in
+    /// markdown (`body_format`), so rendering `body` as a plain string printed the
+    /// `#` and `**` marks verbatim. Parsed one paragraph at a time on purpose:
+    /// parsing the whole document in a single call folds the blank lines between
+    /// paragraphs into one unbroken run.
+    var renderableBody: AttributedString? {
+        guard let trimmed = body?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty else {
+            return nil
+        }
+        guard bodyFormat?.lowercased() == "markdown" else {
+            return AttributedString(trimmed)
+        }
+
+        var rendered = AttributedString()
+        for block in trimmed.components(separatedBy: "\n\n") {
+            let paragraph = block.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !paragraph.isEmpty else { continue }
+            if !rendered.characters.isEmpty {
+                rendered.append(AttributedString("\n\n"))
+            }
+            rendered.append((try? AttributedString(markdown: paragraph)) ?? AttributedString(paragraph))
+        }
+        return rendered.characters.isEmpty ? AttributedString(trimmed) : rendered
+    }
 }
 
 struct AcceptedLegalDocument: Codable, Hashable {
