@@ -118,6 +118,12 @@ class AppState: ObservableObject {
     @Published private(set) var activePushRoutingContext: ScopeContext?
     @Published var identityVerificationRequest: IdentityVerificationRequest?
     @Published private(set) var hasTrustedMyIDCompletion = false
+    /// True while an identity-gated tap is parked waiting on a `/me` re-check.
+    /// The gate at `awaitFreshIdentityResolution` drops every further tap until
+    /// the parked one resolves, so the surfaces that raise those taps — the
+    /// Profile Verify row and the chat action bars — need to be able to show
+    /// that something is in flight rather than appearing simply dead.
+    @Published private(set) var isResolvingIdentity = false
     @Published private(set) var isIdentityVerificationForcedByServer = false
     @Published private(set) var capabilities = AppCapabilities.unavailable
     @Published private(set) var serverEnums: AppEnumsResponse?
@@ -166,7 +172,9 @@ class AppState: ObservableObject {
     private var realtimeStartedUserId: Int?
     private var realtimeStartedToken: String?
     private var actionAfterIdentityVerification: (@MainActor () -> Void)?
-    private var actionAwaitingIdentityResolution: (@MainActor () -> Void)?
+    private var actionAwaitingIdentityResolution: (@MainActor () -> Void)? {
+        didSet { isResolvingIdentity = actionAwaitingIdentityResolution != nil }
+    }
     private var sessionRevision: UInt = 0
     private var cancellables = Set<AnyCancellable>()
     
@@ -444,7 +452,13 @@ class AppState: ObservableObject {
         case .required:
             presentIdentityVerificationRequest(action)
         case .unknown:
-            break
+            // No cached decision to fall back on (no `currentUser` at all, e.g.
+            // a cold launch whose `/me` failed). Dropping the tap here is what
+            // made Verify, Pay and Create silently do nothing. Run it instead:
+            // every identity-gated route is enforced server-side, and a 403
+            // flips `isIdentityVerificationForcedByServer`, which presents the
+            // requirement properly. The server is the authority, not this cache.
+            action()
         }
     }
 
@@ -976,7 +990,14 @@ class AppState: ObservableObject {
             }
             guard isCurrentSession(revision: requestRevision, identity: requestSession) else { return }
             if !shouldRefetchMeAfterCurrentRequest {
-                actionAwaitingIdentityResolution = nil
+                // A failed or slow re-check must not eat the tap that triggered
+                // it. `currentUser` is untouched by this catch, so the previous
+                // decision is still readable — resolve against it exactly as a
+                // successful fetch would. Previously this nil'd the pending
+                // action with no sheet, no error and no spinner, and the guard
+                // in `awaitFreshIdentityResolution` then swallowed every further
+                // tap until the request finally timed out.
+                resolveActionAwaitingIdentityState()
             }
 #if DEBUG
             print("Failed to fetch user: \(error)")
