@@ -19,13 +19,39 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Newest Xcode actually present on the image, never a pinned path. The
+      # first run pinned Xcode_16.app, which exists on macos-15 but ships no iOS
+      # platform — so every destination was ineligible and zero tests ran.
       - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode_16.app
+        run: |
+          latest=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)
+          if [ -z "$latest" ]; then
+            echo "::error::No Xcode found on this runner"
+            exit 1
+          fi
+          echo "Selecting $latest"
+          sudo xcode-select -s "$latest"
 
       - name: Show toolchain
         run: |
           xcodebuild -version
           xcrun simctl list runtimes
+
+      # Resolve the simulator from what the image really has rather than naming a
+      # device. A hardcoded "iPhone 16 Pro" is a guess about the runner image that
+      # silently becomes wrong the next time GitHub rolls it.
+      - name: Pick a simulator
+        id: sim
+        run: |
+          udid=$(xcrun simctl list devices available --json | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; c=[x for r,e in d.items() if 'iOS' in r for x in e if x.get('isAvailable') and 'iPhone' in x['name']]; print(c[-1]['udid'] if c else '')")
+          if [ -z "$udid" ]; then
+            echo "::error::No available iPhone simulator on this runner"
+            xcrun simctl list devices available
+            exit 1
+          fi
+          name=$(xcrun simctl list devices available | grep "$udid" | sed 's/ (.*//;s/^ *//')
+          echo "Using $name ($udid)"
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
 
       - name: Resolve packages
         run: |
@@ -42,11 +68,12 @@ jobs:
       - name: Test
         run: |
           set -o pipefail
+          mkdir -p build
           xcodebuild test \
             -project Qarz-Qurs.xcodeproj \
             -scheme Qarz-Qurs \
             -testPlan Qarz-Qurs \
-            -destination 'platform=iOS Simulator,name=iPhone 16 Pro' \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
             -derivedDataPath build/dd \
             -resultBundlePath build/TestResults.xcresult \
             -parallel-testing-enabled NO \
@@ -58,6 +85,13 @@ jobs:
       - name: Test summary
         if: always()
         run: |
+          # The Test step can die before xcodebuild writes a line (a bad
+          # destination did exactly that on the first run), so a missing log is a
+          # real outcome to report, not a reason for this step to explode.
+          if [ ! -f build/test.log ]; then
+            echo "No test log — xcodebuild never produced output." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           # Serial mode prints "Test Case '-[...]' passed" with a capital C;
           # parallel mode prints "Test case". This job pins serial, so the
           # capital-C form is the correct one to count here.
