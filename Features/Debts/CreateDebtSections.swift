@@ -116,10 +116,11 @@ struct CreateDebtFormSection: View {
                 onSelectLenders: onSelectLenders
             )
 
-            // No direction picker here: a group debt has a single creditor and
-            // many debtors, so the shape simply cannot express "I owe them". The
-            // picker that used to sit here offered a choice the request could
-            // never carry — it only ever rewrote the settlement mode.
+            // No direction picker here: this form always sends the author as
+            // `creditor_id`, so everything it creates runs towards the author. The
+            // limit is the form's, not the wire shape's — the server takes any
+            // group member as the creditor — and the picker that used to sit here
+            // never changed the direction, it only rewrote the settlement mode.
             if let directionText {
                 Label(directionText, systemImage: directionSymbol)
                     .font(.footnote.weight(.medium))
