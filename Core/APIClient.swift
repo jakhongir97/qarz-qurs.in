@@ -29,10 +29,26 @@ class APIClient: ObservableObject {
     private let inFlightGETLock = NSLock()
     private var inFlightGETRequests: [String: InFlightGET] = [:]
     
+    /// The transport is the app's own session, not `URLSession.shared`: signing out
+    /// clears the Keychain token, but the shared on-disk cache and cookie jar outlive
+    /// it, so a cached `/me` or balances response could be served to whoever signs in
+    /// next on the device. Auth is a Bearer header — nothing here needs cookies. Only
+    /// the default loader touches this, so the injected-loader test seam never builds
+    /// a session at all.
+    private static let transport: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.httpShouldSetCookies = false
+        configuration.httpCookieStorage = nil
+        configuration.httpCookieAcceptPolicy = .never
+        return URLSession(configuration: configuration)
+    }()
+
     init(
         tokenStore: SessionTokenStore = TokenManager.shared,
         dataLoader: @escaping (URLRequest) async throws -> (Data, URLResponse) = { request in
-            try await URLSession.shared.data(for: request)
+            try await APIClient.transport.data(for: request)
         }
     ) {
         self.tokenStore = tokenStore
@@ -126,8 +142,12 @@ class APIClient: ObservableObject {
     /// then q-weighted fallbacks. uz falls back to ru before en (a ru reader is far
     /// more likely in this market than an en one); ru and en fall back to each other
     /// before uz.
+    ///
+    /// Reads the persisted snapshot rather than `LocalizationManager.shared.language`:
+    /// this runs on whatever task issued the request, and that `@Published` is mutated
+    /// on the main actor by the in-app language switcher.
     private static func acceptLanguageHeader(
-        language: LocalizationManager.Language = LocalizationManager.shared.language
+        language: LocalizationManager.Language = LocalizationManager.storedLanguage
     ) -> String {
         switch language {
         case .uzbek:   return "uz, ru;q=0.8, en;q=0.5"

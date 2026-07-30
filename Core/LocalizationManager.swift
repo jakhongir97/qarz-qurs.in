@@ -22,6 +22,16 @@ class LocalizationManager: ObservableObject {
     /// UserDefaults key iOS reads for the per-app language selection.
     private static let systemLanguagesKey = "AppleLanguages"
 
+    /// The selected language, readable off the main actor. `language` is a
+    /// `@Published` the UI mutates, so the API transport — which tags every request
+    /// with it from whatever task issued the request — must not read it directly.
+    /// `language`'s `didSet` persists the same value and `UserDefaults` is thread-safe.
+    static var storedLanguage: Language {
+        UserDefaults.standard.string(forKey: AppPreferenceKey.appLanguage)
+            .flatMap(Language.init(rawValue:))
+            ?? deviceDefaultLanguage()
+    }
+
     init(
         defaults: UserDefaults = .standard,
         bundle: Bundle = .main
