@@ -52,18 +52,28 @@ struct CreatePairDebtView: View {
     // never from the settlement mode, which answers a different question.
     private var directionText: String {
         let name = trimmedCounterpartyName
+        let base: String
         switch draft.direction {
         case .theyOweMe:
             if !name.isEmpty {
-                return String(format: "debt_direction_lend".localized, name)
+                base = String(format: "debt_direction_lend".localized, name)
+            } else {
+                base = "pair_debt_direction_lend".localized
             }
-            return "pair_debt_direction_lend".localized
         case .iOweThem:
             if !name.isEmpty {
-                return String(format: "debt_direction_borrow".localized, name)
+                base = String(format: "debt_direction_borrow".localized, name)
+            } else {
+                base = "pair_debt_direction".localized
             }
-            return "pair_debt_direction".localized
         }
+        // Under REPAY_EXACT the sentence above is only the first half of the
+        // contract: the same amount comes back the other way once this leg is
+        // collected. Stating the promise without its return leg is what let a
+        // plain loan be recorded on a mode that reverses it. Composed exactly as
+        // DebtDetailSupport.swift:650 already does on the detail screen.
+        guard draft.mode == .repayExact else { return base }
+        return base + " " + "debt_dir_repay_exact_stage_note".localized
     }
 
     private var directionSymbol: String {
@@ -125,16 +135,25 @@ struct CreatePairDebtView: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .animation(AppMotion.standard, value: draft.direction)
 
+                            // The settlement rule is not a secondary choice: it
+                            // decides whether the money ever has to come back.
+                            // COLLECT_ONLY closes when the amount is handed over,
+                            // while REPAY_EXACT opens a reverse obligation and
+                            // holds the debtor to returning the exact sum. It sat
+                            // inside a collapsed More Options here long after the
+                            // group form had been fixed, so the two surfaces
+                            // disclosed the same load-bearing choice unequally.
+                            // Keep it inline, directly after the direction, in
+                            // order of consequence — mirroring
+                            // CreateDebtSections.swift:139.
+                            CreateDebtModePicker(
+                                title: "label_mode".localized,
+                                selection: $draft.mode,
+                                palette: palette
+                            )
+
                             DisclosureGroup(isExpanded: $showsOptions) {
                                 VStack(spacing: AppSpacing.large) {
-                                    // The settlement rule is its own secondary
-                                    // decision, independent of who owes whom.
-                                    CreateDebtModePicker(
-                                        title: "label_mode".localized,
-                                        selection: $draft.mode,
-                                        palette: palette
-                                    )
-
                                     VStack(alignment: .leading, spacing: AppSpacing.small) {
                                         Text("label_currency".localized)
                                             .font(.subheadline.weight(.semibold))

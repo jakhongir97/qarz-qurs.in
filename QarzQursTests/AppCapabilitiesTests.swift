@@ -2233,15 +2233,24 @@ final class DebtDirectionContractTests: XCTestCase {
     func testUntouchedPairDraftDefaultsToTheyOweMeIndependentOfMode() {
         var draft = CreatePairDebtDraft()
         XCTAssertEqual(draft.direction, .theyOweMe)
-        XCTAssertEqual(draft.mode, .repayExact)
+        // DIR-1: COLLECT_ONLY, not REPAY_EXACT. `mode` is required server-side
+        // with no default, so whatever the draft holds is what persists — and
+        // REPAY_EXACT opens a reverse obligation against the lender once the
+        // debt is repaid. That round trip must be chosen, never inherited.
+        XCTAssertEqual(draft.mode, .collectOnly)
 
         // One control must never write two unrelated contract fields.
         draft.direction = .iOweThem
-        XCTAssertEqual(draft.mode, .repayExact)
+        XCTAssertEqual(draft.mode, .collectOnly)
 
         var other = CreatePairDebtDraft()
-        other.mode = .collectOnly
+        other.mode = .repayExact
         XCTAssertEqual(other.direction, .theyOweMe)
+    }
+
+    /// DIR-1, group side. Same reasoning as the pair draft above.
+    func testUntouchedGroupDraftDefaultsToCollectOnly() {
+        XCTAssertEqual(CreateGroupDebtDraft().mode, .collectOnly)
     }
 
     func testGroupDebtCreateRequestSendsCreditorIdNotBorrowerId() throws {

@@ -2,7 +2,12 @@ import Foundation
 
 struct CreateGroupDebtDraft: Equatable {
     var title: String = ""
-    var mode: DebtMode = .repayExact
+    /// COLLECT_ONLY is the mode that models an ordinary loan or collection: they
+    /// pay this amount and the debt closes. REPAY_EXACT additionally opens an
+    /// equal obligation back against the *lender* once it is repaid, so it must
+    /// be an explicit choice — `mode` is required server-side with no default,
+    /// which made this client-side default the value that actually persisted.
+    var mode: DebtMode = .collectOnly
     var splitType: SplitType = .equal
     var currencyCode: String = CurrencyPreferences.defaultSelectionFromDefaults()
     /// The hero holds the figure a borrower actually knows — the total they
@@ -232,7 +237,9 @@ struct CreatePairDebtDraft {
     /// untouched form can never persist the opposite of what it displays.
     var direction: DebtDirection = .theyOweMe
     /// Independent of `direction` — the settlement rule, not who owes whom.
-    var mode: DebtMode = .repayExact
+    /// Defaults to COLLECT_ONLY for the same reason as the group draft:
+    /// REPAY_EXACT's reverse leg must be opted into, not inherited.
+    var mode: DebtMode = .collectOnly
 
     var normalizedTitle: String {
         title.trimmingCharacters(in: .whitespacesAndNewlines)

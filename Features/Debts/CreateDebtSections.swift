@@ -40,7 +40,13 @@ struct CreateDebtFormSection: View {
         // wrong for a list. The app ships no .stringsdict, so one string cannot
         // serve both arities and the plural gets its own key.
         let key = selectedLenderNames.count > 1 ? "debt_direction_lend_many" : "debt_direction_lend"
-        return String(format: key.localized, lendersSummaryText)
+        let base = String(format: key.localized, lendersSummaryText)
+        // REPAY_EXACT makes the net contract zero: the selected people pay the
+        // creator, and then the creator returns the same amount. Stating only
+        // the first leg described the opposite of what the debt does. Composed
+        // exactly as DebtDetailSupport.swift:650 does on the detail screen.
+        guard draft.mode == .repayExact else { return base }
+        return base + " " + "debt_dir_repay_exact_stage_note".localized
     }
 
     private var directionSymbol: String {
