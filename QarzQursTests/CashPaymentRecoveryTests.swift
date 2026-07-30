@@ -193,6 +193,11 @@ final class PayExecuteIdempotencyTests: XCTestCase {
         let viewModel = Self.viewModel()
         let target = PayTarget(sourceType: .expense, sourceId: 41)
 
+        // The store is persistent and process-wide now, and the test plan runs in
+        // randomized order — so start from a known-empty one rather than whatever
+        // a sibling test left behind.
+        viewModel.debugClearExecuteIdempotencyKey()
+
         let first = Self.key(viewModel, amount: 900, target: target)
         // The column is a uuid server-side and a non-uuid is a 422, not a retry.
         XCTAssertNotNil(UUID(uuidString: first))
@@ -212,15 +217,19 @@ final class PayExecuteIdempotencyTests: XCTestCase {
         )
         XCTAssertNotEqual(changedTarget, changedAmount)
 
-        // Going back to the earlier figure is a new payment, not the old one: the
-        // store pins one key at a time and never resurrects a retired one.
-        XCTAssertNotEqual(Self.key(viewModel, amount: 900, target: target), first)
+        // Going back to the earlier figure resumes THAT payment rather than
+        // starting a third one. The store is keyed by fingerprint, not a single
+        // slot, so an interrupted 900 that the payer revisited after trying 1 000
+        // still replays its original key — which is what stops the server booking
+        // the 900 twice if the first attempt actually landed.
+        XCTAssertEqual(Self.key(viewModel, amount: 900, target: target), first)
     }
 
     func testClearingLetsAnIdenticalSecondPaymentThrough() {
         let viewModel = Self.viewModel()
         let target = PayTarget(sourceType: .expense, sourceId: 41)
 
+        viewModel.debugClearExecuteIdempotencyKey()
         let first = Self.key(viewModel, amount: 900, target: target)
         viewModel.debugClearExecuteIdempotencyKey()
 

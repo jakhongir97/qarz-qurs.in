@@ -36,7 +36,10 @@ class PayViewModel: ObservableObject {
 
     let scope: ScopeContext
     private let apiClient: APIClient
-    private var executeIdempotencyStore = ExecuteIdempotencyStore()
+    /// Shared and persisted, NOT per-view-model: this object is recreated on every
+    /// `.sheet` presentation, and an idempotency key that dies with the sheet cannot
+    /// do the one job it exists for. See `ExecuteIdempotencyStore`.
+    private let executeIdempotencyStore = ExecuteIdempotencyStore.shared
 
     var reviewedSnapshot: PayReviewedSnapshot? {
         reviewState.reviewedSnapshot
@@ -190,6 +193,10 @@ class PayViewModel: ObservableObject {
             )
             execution = response.data
             isLoading = false
+            // Terminal answer: this request will never be replayed again, so the
+            // next payment of the same shape must mint its own key rather than
+            // resolve to this settled one.
+            executeIdempotencyStore.clear(for: requestFingerprint)
             // `POST /pay` is the ONLY place these pending requests are ever handed to
             // the client — §10 confirms `GET /me/cash-payment-requests` does not exist,
             // so nothing can re-fetch them. Broadcast them here or the receiver-facing
@@ -300,7 +307,7 @@ extension PayViewModel {
     }
 
     func debugClearExecuteIdempotencyKey() {
-        executeIdempotencyStore.clear()
+        executeIdempotencyStore.clearAll()
     }
 }
 #endif

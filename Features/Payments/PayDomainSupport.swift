@@ -156,25 +156,107 @@ extension ExecuteRequestFingerprint {
     }
 }
 
-struct ExecuteIdempotencyStore {
-    private var pendingRequestFingerprint: ExecuteRequestFingerprint?
-    private var pendingIdempotencyKey: String?
+extension ExecuteRequestFingerprint {
+    /// A deterministic identity for this request, safe to persist.
+    ///
+    /// Deliberately not `hashValue`: Swift seeds hashing per process, so the same
+    /// fingerprint hashes differently after a relaunch — precisely the case the
+    /// store below has to survive. Every component here has a stable raw value.
+    var stableKey: String {
+        [
+            String(scope.scopeType.rawValue),
+            String(scope.id),
+            amount.map(String.init) ?? "-",
+            mode.rawValue,
+            target.map { "\($0.sourceType.rawValue):\($0.sourceId)" } ?? "-",
+            payCurrencyCode ?? "-",
+            sourceCurrencyCode ?? "-",
+            paymentChannel.rawValue
+        ].joined(separator: "|")
+    }
+}
 
-    mutating func resolve(for fingerprint: ExecuteRequestFingerprint) -> String {
-        if pendingRequestFingerprint == fingerprint,
-           let existing = pendingIdempotencyKey {
-            return existing
+/// The `POST /pay` idempotency key, kept alive past the sheet that minted it.
+///
+/// It used to live in `PayViewModel`, which `PayFlowView` creates fresh on every
+/// `.sheet` presentation. So a cash settlement that timed out in transit — the
+/// one case idempotency exists for — lost its key the moment the sheet closed,
+/// and reopening it sent the identical request under a NEW uuid. The server
+/// treated that as a second execute and opened a duplicate pending handover
+/// (`ExecutePayCoreAction` matches replays on the key alone), while the first
+/// one still held the reservation, so neither could ever be confirmed and the
+/// cash became permanently unrecordable.
+///
+/// Persisted, the same fingerprint resolves to the same uuid across sheet
+/// dismissal and app relaunch, and the server takes its `idempotent_replay`
+/// path and returns the original request.
+///
+/// Not namespaced by user id: `AppState.clearLocalSessionState()` purges the
+/// whole store when a session ends, which gives the same guarantee — a second
+/// account can never replay the first account's key — without threading a user
+/// id through `PayViewModel` and its three call sites.
+final class ExecuteIdempotencyStore {
+    static let shared = ExecuteIdempotencyStore()
+
+    private static let defaultsKey = "pay_execute_idempotency_keys_v1"
+    /// A ceiling so an abandoned key cannot be replayed against a much later
+    /// request that happens to fingerprint identically.
+    private static let maxAge: TimeInterval = 24 * 60 * 60
+
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    private struct Entry: Codable {
+        let key: String
+        let createdAt: Date
+    }
+
+    func resolve(for fingerprint: ExecuteRequestFingerprint) -> String {
+        var entries = loadEntries()
+        let stableKey = fingerprint.stableKey
+
+        if let existing = entries[stableKey],
+           Date().timeIntervalSince(existing.createdAt) < Self.maxAge {
+            return existing.key
         }
 
         let generated = UUID().uuidString
-        pendingRequestFingerprint = fingerprint
-        pendingIdempotencyKey = generated
+        entries[stableKey] = Entry(key: generated, createdAt: Date())
+        save(entries)
         return generated
     }
 
-    mutating func clear() {
-        pendingRequestFingerprint = nil
-        pendingIdempotencyKey = nil
+    /// Called once the server has given a terminal answer for this request, so a
+    /// later, genuinely new payment with the same shape mints a fresh key rather
+    /// than replaying a settled one.
+    func clear(for fingerprint: ExecuteRequestFingerprint) {
+        var entries = loadEntries()
+        guard entries.removeValue(forKey: fingerprint.stableKey) != nil else { return }
+        save(entries)
+    }
+
+    /// Session teardown. See the note on namespacing above.
+    func clearAll() {
+        defaults.removeObject(forKey: Self.defaultsKey)
+    }
+
+    private func loadEntries() -> [String: Entry] {
+        guard let data = defaults.data(forKey: Self.defaultsKey),
+              let decoded = try? JSONDecoder().decode([String: Entry].self, from: data) else {
+            return [:]
+        }
+        // Drop anything past the ceiling on every read, so the store cannot grow
+        // without bound on a device that pays often.
+        let now = Date()
+        return decoded.filter { now.timeIntervalSince($0.value.createdAt) < Self.maxAge }
+    }
+
+    private func save(_ entries: [String: Entry]) {
+        guard let data = try? JSONEncoder().encode(entries) else { return }
+        defaults.set(data, forKey: Self.defaultsKey)
     }
 }
 

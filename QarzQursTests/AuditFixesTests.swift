@@ -300,6 +300,71 @@ final class AuditFixesTests: XCTestCase {
         )
     }
 
+    /// F-API-02. The execute idempotency key used to live in `PayViewModel`, which
+    /// is recreated on every `.sheet` presentation — so a settlement that timed out
+    /// in transit lost its key exactly when idempotency was the point, and
+    /// reopening the sheet sent the identical request under a new uuid. The server
+    /// then opened a duplicate pending handover that could never be confirmed.
+    func testExecuteIdempotencyKeySurvivesTheSheetAndIsFingerprintScoped() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: #function))
+        defaults.removePersistentDomain(forName: #function)
+        let store = ExecuteIdempotencyStore(defaults: defaults)
+
+        let fingerprint = ExecuteRequestFingerprint(
+            scope: .pair(7),
+            amount: 50_000,
+            mode: .all,
+            target: nil,
+            payCurrencyCode: "UZS",
+            sourceCurrencyCode: "UZS",
+            paymentChannel: .cashOffline
+        )
+
+        let first = store.resolve(for: fingerprint)
+
+        // A brand new store over the same defaults is what a relaunch — or a
+        // reopened sheet — actually looks like.
+        let afterRelaunch = ExecuteIdempotencyStore(defaults: defaults)
+        XCTAssertEqual(
+            afterRelaunch.resolve(for: fingerprint),
+            first,
+            "The same request must replay the same key, or the server mints a duplicate handover"
+        )
+
+        // A different amount is a different payment and must not replay.
+        var changed = fingerprint
+        changed = ExecuteRequestFingerprint(
+            scope: fingerprint.scope,
+            amount: 60_000,
+            mode: fingerprint.mode,
+            target: fingerprint.target,
+            payCurrencyCode: fingerprint.payCurrencyCode,
+            sourceCurrencyCode: fingerprint.sourceCurrencyCode,
+            paymentChannel: fingerprint.paymentChannel
+        )
+        XCTAssertNotEqual(afterRelaunch.resolve(for: changed), first)
+
+        // A terminal answer releases the key, so the next payment of the same
+        // shape is genuinely new rather than a replay of a settled one.
+        afterRelaunch.clear(for: fingerprint)
+        XCTAssertNotEqual(
+            ExecuteIdempotencyStore(defaults: defaults).resolve(for: fingerprint),
+            first
+        )
+
+        // Session teardown wipes everything — this is what stands in for
+        // per-user namespacing.
+        let store2 = ExecuteIdempotencyStore(defaults: defaults)
+        let beforeLogout = store2.resolve(for: fingerprint)
+        store2.clearAll()
+        XCTAssertNotEqual(
+            ExecuteIdempotencyStore(defaults: defaults).resolve(for: fingerprint),
+            beforeLogout
+        )
+
+        defaults.removePersistentDomain(forName: #function)
+    }
+
     /// PAY-8. UZS obligations really do carry tiyin — the server splits raw minor
     /// units with no rounding — and the app floors UZS to whole soʻm. That is
     /// right for a balance row and wrong for a figure someone is asked to swear

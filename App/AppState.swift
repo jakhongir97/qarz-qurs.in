@@ -841,6 +841,10 @@ class AppState: ObservableObject {
         if let userId = currentUser?.id {
             defaults.removeObject(forKey: cashPaymentRequestsKey(for: userId))
         }
+        // The persisted pay idempotency keys are not namespaced by user, so this
+        // purge is what keeps a second account from ever replaying the first
+        // account's execute. See `ExecuteIdempotencyStore`.
+        ExecuteIdempotencyStore.shared.clearAll()
         tokenStore.clearToken()
         resetSessionScopedCaches()
         applySessionState(.signedOut)
