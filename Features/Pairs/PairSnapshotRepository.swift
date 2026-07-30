@@ -65,10 +65,11 @@ actor PairSnapshotRepository {
 
         inFlight[id] = task
         let result = await task.value
+        // Cleared BEFORE the staleness fence — see HomeViewModel's snapshot actor.
+        inFlight[id] = nil
         guard tokenStore.isCurrentSession(requestSession) else {
             return .failure(APIError.staleSession)
         }
-        inFlight[id] = nil
 
         switch result {
         case .success(let pair):

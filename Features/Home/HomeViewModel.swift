@@ -87,10 +87,14 @@ actor MeBalancesRepository {
 
         inFlight[key] = task
         let result = await task.value
+        // Cleared BEFORE the staleness fence, not after: on the early return the
+        // completed task was left in the map forever, and the invariant
+        // "inFlight only ever holds running tasks" held only for sessions that
+        // happened not to change mid-request.
+        inFlight[key] = nil
         guard tokenStore.isCurrentSession(requestSession) else {
             return .failure(APIError.staleSession)
         }
-        inFlight[key] = nil
 
         switch result {
         case .success(let data):
