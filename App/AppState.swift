@@ -304,6 +304,11 @@ class AppState: ObservableObject {
         lastMeRefreshAt = Date()
         defaults.set(true, forKey: Self.onboardingCompleteKey)
         clearOnboardingProgress()
+        // A push tapped while signed out captured a route that then deep-linked
+        // the NEXT account into the previous account's conversation, which errors.
+        // `beginOnboardingSession` has always cleared these; `login` did not.
+        pendingChatNavigation = nil
+        activePushRoutingContext = nil
         refreshContactsSyncReminder()
         refreshCapabilities()
         return true
@@ -602,6 +607,10 @@ class AppState: ObservableObject {
     }
 
     func requestNavigation(to route: PushNotificationRoute) {
+        // A route captured outside a session belongs to nobody: by the time it is
+        // consumed the account may have changed. Refuse it at the source so no
+        // caller has to remember to.
+        guard sessionState.isLoggedIn else { return }
         pendingChatNavigation = PendingChatNavigation(route: route)
     }
 
