@@ -242,6 +242,8 @@
 "borrower_cannot_be_participant" = "You can't be a participant in your own debt";
 "amount_too_small_equal" = "Amount is too small for equal split";
 "equal_split_divide_evenly" = "For equal split, total amount must divide evenly across lenders";
+"equal_split_divide_evenly_participants" = "For an equal split, the total must divide evenly across everyone taking part";
+"error_code_debt_member_left_group" = "Someone you selected is no longer a member of this group. Choose the people again.";
 "enter_custom_amounts" = "Enter custom participant amounts";
 "custom_amount_invalid" = "Each participant must have a valid custom amount";
 "custom_amounts_total_mismatch" = "Custom participant amounts must match total amount";
@@ -678,6 +680,7 @@
 
 // MARK: - Contacts ViewModel
 "error_contacts_access" = "Contacts access is denied. Allow it in iOS Settings to sync contacts.";
+"error_contacts_restricted" = "Contacts are blocked by restrictions on this device, such as Screen Time. Whoever manages the device has to lift them.";
 "error_no_phones" = "No valid phone numbers were found in your contacts.";
 "error_contacts_limited_no_phones" = "None of the contacts shared with Qarz-Qurs has a valid Uzbek phone number. Choose more contacts or allow full access in iOS Settings.";
 "error_invite_failed" = "Couldn’t send that invite. Please try again.";

@@ -578,6 +578,15 @@ enum ErrorMessageResolver {
         case "obligation_consolidation.repay_exact_not_supported":
             return "error_code_consolidation_repay_exact"
 
+        // The only two 403s group-debt creation can raise, and the ones that fire
+        // when a member leaves mid-flow. Thrown by CreateDebtAction.php:40 (the
+        // chosen creditor) and :118 (a chosen participant). Unmapped, they fell
+        // through to the generic sentence, which named nothing the reader could
+        // act on — the fix is to reselect, and that has to be said.
+        case "debt.creditor_not_member",
+             "debt.participant_not_member":
+            return "error_code_debt_member_left_group"
+
         default:
             return nil
         }

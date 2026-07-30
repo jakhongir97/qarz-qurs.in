@@ -242,6 +242,8 @@
 "borrower_cannot_be_participant" = "Siz oʻz qarzingizda ishtirokchi boʻla olmaysiz";
 "amount_too_small_equal" = "Summa teng boʻlishish uchun juda kichik";
 "equal_split_divide_evenly" = "Teng boʻlishish uchun umumiy summa kreditorlar oʻrtasida teng taqsimlanishi kerak";
+"equal_split_divide_evenly_participants" = "Teng boʻlishish uchun umumiy summa ishtirokchilar oʻrtasida teng taqsimlanishi kerak";
+"error_code_debt_member_left_group" = "Siz tanlagan kishilardan biri endi bu guruh aʼzosi emas. Odamlarni qaytadan tanlang.";
 "enter_custom_amounts" = "Maxsus ishtirokchi summalarini kiriting";
 "custom_amount_invalid" = "Har bir ishtirokchi toʻgʻri summaga ega boʻlishi kerak";
 "custom_amounts_total_mismatch" = "Maxsus ishtirokchi summalari umumiy summaga teng boʻlishi kerak";
@@ -469,6 +471,7 @@
 
 // MARK: - Contacts ViewModel
 "error_contacts_access" = "Kontaktlarga ruxsat rad etildi. Kontaktlarni sinxronlash uchun sozlamalardan ruxsat bering.";
+"error_contacts_restricted" = "Bu qurilmada kontaktlar cheklovlar, masalan «Ekran vaqti» bilan bloklangan. Ularni faqat qurilmani boshqaradigan shaxs olib tashlashi mumkin.";
 "error_no_phones" = "Kontaktlaringizda haqiqiy telefon raqamlari topilmadi.";
 "error_contacts_limited_no_phones" = "Qarz-Qurs bilan ulashilgan kontaktlarda yaroqli Oʻzbekiston telefon raqami yoʻq. Koʻproq kontakt tanlang yoki iOS sozlamalarida toʻliq ruxsat bering.";
 "error_invite_failed" = "Taklifni yuborib boʻlmadi. Qayta urinib koʻring.";
