@@ -194,7 +194,6 @@
 		FC7CC1B23218C63D322DA700 /* BalanceLoadingCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D38D5C46C28113841351400 /* BalanceLoadingCard.swift */; };
 		FE1E4138F32D0E3AE6796D8F /* ActivityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D79259438281AC696C2008A4 /* ActivityView.swift */; };
 		FE3119AF89B8DA0B45FC9902 /* PairDetailViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 105D572EE0529C06B4FCFE33 /* PairDetailViewModel.swift */; };
-		FEF70945836372BB44995089 /* PusherSwift in Frameworks */ = {isa = PBXBuildFile; productRef = E93458587FB0A5232A6FA1E9 /* PusherSwift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -410,7 +409,6 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				FEF70945836372BB44995089 /* PusherSwift in Frameworks */,
 				289F7C0F9F7D4D68B4C56A11 /* MyIdSDK in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -818,7 +816,6 @@
 			);
 			name = "Qarz-Qurs";
 			packageProductDependencies = (
-				E93458587FB0A5232A6FA1E9 /* PusherSwift */,
 				9B7A4B15D08C4C9EA77B1C4D /* MyIdSDK */,
 			);
 			productName = "Qarz-Qurs";
@@ -856,7 +853,6 @@
 			mainGroup = 69BD4514731932A565539A09;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				74F09CE9CAC9E0F32251CC7D /* XCRemoteSwiftPackageReference "pusher-websocket-swift" */,
 				83B1F6A78D9F49E8B2F391C5 /* XCRemoteSwiftPackageReference "myid-ios-sdk" */,
 			);
 			preferredProjectObjectVersion = 77;
@@ -1232,7 +1228,7 @@
 				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Qarz-Qurs.app/Qarz-Qurs";
 				TEST_TARGET_NAME = "Qarz-Qurs";
 			};
@@ -1252,7 +1248,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Qarz-Qurs.app/Qarz-Qurs";
 				TEST_TARGET_NAME = "Qarz-Qurs";
 			};
@@ -1292,7 +1288,7 @@
 				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "uz.qarz-qrus.in";
 				SDKROOT = iphoneos;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Debug;
 		};
@@ -1385,7 +1381,7 @@
 				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "uz.qarz-qrus.in";
 				SDKROOT = iphoneos;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Release;
 		};
@@ -1422,14 +1418,6 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
-		74F09CE9CAC9E0F32251CC7D /* XCRemoteSwiftPackageReference "pusher-websocket-swift" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/pusher/pusher-websocket-swift";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 10.1.9;
-			};
-		};
 		83B1F6A78D9F49E8B2F391C5 /* XCRemoteSwiftPackageReference "myid-ios-sdk" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://gitlab.myid.uz/myid-public-code/myid-ios-sdk.git";
@@ -1445,11 +1433,6 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 83B1F6A78D9F49E8B2F391C5 /* XCRemoteSwiftPackageReference "myid-ios-sdk" */;
 			productName = MyIdSDK;
-		};
-		E93458587FB0A5232A6FA1E9 /* PusherSwift */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 74F09CE9CAC9E0F32251CC7D /* XCRemoteSwiftPackageReference "pusher-websocket-swift" */;
-			productName = PusherSwift;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
