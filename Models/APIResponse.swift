@@ -171,6 +171,39 @@ struct FlexibleListPayload<Element: Decodable>: Decodable {
     }
 }
 
+/// A row that answers nil instead of throwing.
+///
+/// `[Element]` decoding is all-or-nothing, so one unreadable obligation used to
+/// fail the whole array and fall through to the `?? []` last resort below —
+/// presenting a money list that has rows in it as empty, which reads as "nobody
+/// owes you anything". Decoded behind this wrapper, a bad row costs only itself.
+private struct LenientElement<Element: Decodable>: Decodable {
+    let value: Element?
+
+    init(from decoder: Decoder) throws {
+        value = try? Element(from: decoder)
+    }
+}
+
+private enum LenientArrayDecoding {
+    /// Strict first: a clean page is the common case and must not pay for the
+    /// fallback. Nil still means "this key holds no array", so the caller's
+    /// shape-probing order is unchanged.
+    static func decode<Element: Decodable, K: CodingKey>(
+        _ elementType: Element.Type,
+        from container: KeyedDecodingContainer<K>,
+        forKey key: K
+    ) -> [Element]? {
+        if let strict = try? container.decode([Element].self, forKey: key) {
+            return strict
+        }
+        guard let lenient = try? container.decode([LenientElement<Element>].self, forKey: key) else {
+            return nil
+        }
+        return lenient.compactMap(\.value)
+    }
+}
+
 private struct NestedCollection<Element: Decodable>: Decodable {
     let items: [Element]
     let pagination: APIPagination?
@@ -190,8 +223,8 @@ private struct NestedCollection<Element: Decodable>: Decodable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        items = (try? container.decode([Element].self, forKey: .items))
-            ?? (try? container.decode([Element].self, forKey: .data))
+        items = LenientArrayDecoding.decode(Element.self, from: container, forKey: .items)
+            ?? LenientArrayDecoding.decode(Element.self, from: container, forKey: .data)
             ?? []
 
         if let nestedPagination = try? container.decodeIfPresent(APIPagination.self, forKey: .pagination) {
