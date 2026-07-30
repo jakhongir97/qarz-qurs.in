@@ -1,5 +1,5 @@
 {
-  "originHash" : "fe89ac75cb656701d809b14e29ecd41ba8d110307dad573ff0d5e9dcd0df4a50",
+  "originHash" : "89d78aadeccc1f27ed08bfc5f9afe9f4344b0d02ebbf6594a1eefcd7681225db",
   "pins" : [
     {
       "identity" : "myid-ios-sdk",
@@ -8,33 +8,6 @@
       "state" : {
         "revision" : "f8dfa1fe171e89e8ab31197d742bb4b1adaeb9cd",
         "version" : "3.1.3"
-      }
-    },
-    {
-      "identity" : "nwwebsocket",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/pusher/NWWebSocket.git",
-      "state" : {
-        "revision" : "501c6bd6063628e1d50661a3742311d812ba6546",
-        "version" : "0.5.9"
-      }
-    },
-    {
-      "identity" : "pusher-websocket-swift",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/pusher/pusher-websocket-swift",
-      "state" : {
-        "revision" : "abcdff7c2b42b9f159b2a387b82f67aac59c5f85",
-        "version" : "10.1.9"
-      }
-    },
-    {
-      "identity" : "tweetnacl-swiftwrap",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/pusher/tweetnacl-swiftwrap",
-      "state" : {
-        "revision" : "92375f83c3af1b8af011d3c0af1001929844b936",
-        "version" : "1.2.0"
       }
     }
   ],
