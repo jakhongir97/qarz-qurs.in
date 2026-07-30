@@ -149,7 +149,20 @@ final class PushNotificationManager: NSObject, ObservableObject {
 
     func refreshAuthorizationStatus() {
         Task {
-            await refreshAuthorizationStatusFromSystem()
+            let settings = await notificationSettings()
+            await updateAuthorizationStatus(settings.authorizationStatus)
+
+            // Granting the permission in iOS Settings does not register this app for
+            // APNs, and the trip back is only a scene reactivation. Without this the
+            // Profile row flips back to ON with no device token ever requested, so
+            // nothing can be delivered until the next cold launch.
+            switch settings.authorizationStatus {
+            case .authorized, .provisional, .ephemeral:
+                guard isPushPreferenceEnabled, tokenStore.isLoggedIn else { return }
+                await registerForRemoteNotifications()
+            default:
+                break
+            }
         }
     }
 
