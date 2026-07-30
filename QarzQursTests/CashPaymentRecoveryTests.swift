@@ -793,3 +793,170 @@ private actor CashPaymentRecoveryStub {
         recordedMutations
     }
 }
+
+/// `POST /pay` is the only moment the app is ever handed a pending cash request —
+/// there is no route to read them back — so this broadcast is the receiver inbox's
+/// entire supply line. It was asserted nowhere: the only other `PayViewModel` tests
+/// exercise the idempotency key and never look at a response.
+@MainActor
+final class PayExecuteCashRequestBroadcastTests: XCTestCase {
+    func testExecuteBroadcastsTheCashRequestsTheServerOpened() async throws {
+        let stub = PayExecuteStub(
+            executeJSON: #"{"data":{"success":true,"ledger_status":"pending_receiver_confirmation","total_allocated":"9.00","amount_left":"0.00","source_currency_code":"USD","pay_currency_code":"USD","cash_payment_requests":[{"id":42,"scope_type":2,"scope_id":12,"payer_id":10,"receiver_id":20,"amount":"9.00","currency_code":"USD","status":1}]}}"#
+        )
+        let recorder = CashPaymentRequestsCreatedRecorder()
+        let viewModel = Self.viewModel(stub: stub)
+
+        let previewed = await viewModel.previewPay(input: Self.input)
+        let executed = await viewModel.executeReviewedPay(
+            matching: Self.input,
+            paymentChannel: .cashOffline
+        )
+        let executeCount = await stub.executeCount()
+
+        XCTAssertTrue(previewed)
+        XCTAssertTrue(executed)
+        XCTAssertEqual(executeCount, 1)
+
+        // The payload has to arrive under the agreed key AND carry rows: an empty
+        // batch reaches the inbox as "nothing pending", which is the same screen as
+        // never having posted at all.
+        XCTAssertEqual(recorder.received.count, 1)
+        let broadcast = try XCTUnwrap(recorder.received.first)
+        XCTAssertFalse(broadcast.isEmpty)
+        XCTAssertEqual(broadcast.map(\.id), [42])
+        XCTAssertEqual(broadcast.first?.amount, 900)
+        XCTAssertEqual(broadcast.first?.status, .pending)
+        XCTAssertEqual(viewModel.execution?.cashPaymentRequests?.map(\.id), [42])
+    }
+
+    func testAnExecuteThatOpenedNoCashRequestBroadcastsNothing() async throws {
+        let recorder = CashPaymentRequestsCreatedRecorder()
+
+        // The key absent altogether — an execute that went straight to the ledger.
+        let silent = Self.viewModel(
+            stub: PayExecuteStub(
+                executeJSON: #"{"data":{"success":true,"ledger_status":"recorded","total_allocated":"9.00","amount_left":"0.00"}}"#
+            )
+        )
+        let silentPreviewed = await silent.previewPay(input: Self.input)
+        let silentExecuted = await silent.executeReviewedPay(
+            matching: Self.input,
+            paymentChannel: .cashOffline
+        )
+        XCTAssertTrue(silentPreviewed)
+        XCTAssertTrue(silentExecuted)
+
+        // …and the key present but empty, which must be just as silent.
+        let empty = Self.viewModel(
+            stub: PayExecuteStub(
+                executeJSON: #"{"data":{"success":true,"ledger_status":"recorded","total_allocated":"9.00","amount_left":"0.00","cash_payment_requests":[]}}"#
+            )
+        )
+        let emptyPreviewed = await empty.previewPay(input: Self.input)
+        let emptyExecuted = await empty.executeReviewedPay(
+            matching: Self.input,
+            paymentChannel: .cashOffline
+        )
+        XCTAssertTrue(emptyPreviewed)
+        XCTAssertTrue(emptyExecuted)
+
+        XCTAssertTrue(recorder.received.isEmpty)
+        XCTAssertNil(silent.execution?.cashPaymentRequests)
+        XCTAssertEqual(empty.execution?.cashPaymentRequests, [])
+    }
+
+    private static let input = PayOperationInput(
+        scope: .pair(12),
+        amount: 900,
+        mode: .target,
+        target: PayTarget(sourceType: .debt, sourceId: 41),
+        payCurrencyCode: "USD",
+        sourceCurrencyCode: "USD"
+    )
+
+    private static func viewModel(stub: PayExecuteStub) -> PayViewModel {
+        PayViewModel(
+            scope: .pair(12),
+            apiClient: APIClient(
+                tokenStore: CashPaymentRecoveryTokenStore(token: "token"),
+                dataLoader: stub.load
+            )
+        )
+    }
+}
+
+/// Captures `.cashPaymentRequestsCreated` the way `ActivityView` does. Lock-guarded
+/// rather than `@MainActor` because the observer block runs synchronously on
+/// whichever thread posted, and "posted at all" is one of the assertions.
+private final class CashPaymentRequestsCreatedRecorder {
+    private let lock = NSLock()
+    private var batches: [[CashPaymentRequest]] = []
+    private var observer: NSObjectProtocol?
+
+    var received: [[CashPaymentRequest]] {
+        lock.lock()
+        defer { lock.unlock() }
+        return batches
+    }
+
+    init() {
+        observer = NotificationCenter.default.addObserver(
+            forName: .cashPaymentRequestsCreated,
+            object: nil,
+            queue: nil
+        ) { [weak self] notification in
+            guard let self else { return }
+            let requests = notification.userInfo?[CashPaymentRequestsCreatedKey.requests]
+                as? [CashPaymentRequest]
+            self.lock.lock()
+            defer { self.lock.unlock() }
+            self.batches.append(requests ?? [])
+        }
+    }
+
+    deinit {
+        if let observer {
+            NotificationCenter.default.removeObserver(observer)
+        }
+    }
+}
+
+/// Serves the two calls one settle makes: `POST /pay/preview`, whose figures the
+/// execute must match before `executableSnapshot` will let it run, and `POST /pay`.
+private actor PayExecuteStub {
+    private let executeJSON: String
+    private var executes = 0
+
+    init(executeJSON: String) {
+        self.executeJSON = executeJSON
+    }
+
+    func load(_ request: URLRequest) async throws -> (Data, URLResponse) {
+        guard let url = request.url else { throw URLError(.badURL) }
+
+        let json: String
+        if url.path.hasSuffix("/pay/preview") {
+            json = #"{"data":{"allocations":[{"obligation_id":501,"source_type":1,"source_id":41,"creditor_id":20,"currency_code":"USD","remaining_before":"12.50","allocate_amount":"9.00","remaining_after":"3.50"}],"total_allocated":"9.00","amount_left":"0.00","source_currency_code":"USD","pay_currency_code":"USD"}}"#
+        } else if url.path.hasSuffix("/pay") {
+            executes += 1
+            json = executeJSON
+        } else {
+            throw URLError(.unsupportedURL)
+        }
+
+        guard let response = HTTPURLResponse(
+            url: url,
+            statusCode: 200,
+            httpVersion: nil,
+            headerFields: ["Content-Type": "application/json"]
+        ) else {
+            throw URLError(.badServerResponse)
+        }
+        return (Data(json.utf8), response)
+    }
+
+    func executeCount() -> Int {
+        executes
+    }
+}

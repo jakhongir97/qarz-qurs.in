@@ -2893,6 +2893,218 @@ final class MutationCompletionContractTests: XCTestCase {
     }
 }
 
+/// The three finalizers — the operation that turns a draft into real obligations.
+///
+/// Each is covered on the two paths that decide whether money exists: a success,
+/// where the local model has to end up saying what the server said, and a 409 with
+/// a mapped code, where the MAPPED sentence (never the generic fallback) has to
+/// reach the user and the local status has to stay exactly where it was.
+@MainActor
+final class FinalizeContractTests: XCTestCase {
+    // MARK: Debt
+
+    func testGroupDebtFinalizeAdoptsTheServerStateOnSuccess() async throws {
+        let finalizedDebt = #"{"id":404,"scope_type":1,"scope_id":12,"creator_id":1,"creditor_id":1,"debtor_id":2,"title":"Rent","mode":2,"currency_code":"UZS","split_type":2,"status":2,"finalized_amount":"100000.00","finalized_at":"2026-07-21T10:00:00Z"}"#
+        let recorder = RequestRecorder()
+        let client = APIClient(tokenStore: TestSessionTokenStore(token: "token")) { request in
+            await recorder.record(request)
+            let url = try XCTUnwrap(request.url)
+            let isFinalize = request.httpMethod == "POST"
+            let response = try XCTUnwrap(
+                HTTPURLResponse(
+                    url: url,
+                    statusCode: isFinalize ? 204 : 200,
+                    httpVersion: nil,
+                    headerFields: nil
+                )
+            )
+            // Finalize answers 204, so everything the local model learns about the
+            // new obligation arrives on the refresh that follows it.
+            if isFinalize {
+                return (Data(), response)
+            }
+            let body = url.path.hasSuffix("/debts/404")
+                ? #"{"data":\#(finalizedDebt)}"#
+                : #"{"data":[\#(finalizedDebt)]}"#
+            return (Data(body.utf8), response)
+        }
+        let viewModel = DebtsViewModel(scope: .group(12), apiClient: client)
+
+        let finalized = await viewModel.finalizeDebt(debtId: 404)
+
+        XCTAssertTrue(finalized)
+        XCTAssertFalse(viewModel.isLoading)
+        XCTAssertNil(viewModel.errorMessage)
+        XCTAssertEqual(viewModel.selectedDebt?.status, .active)
+        XCTAssertEqual(viewModel.selectedDebt?.finalizedAmount, "100000.00")
+        XCTAssertEqual(viewModel.debts.map(\.id), [404])
+        let requests = await recorder.allRequests()
+        XCTAssertEqual(requests.first?.method, "POST")
+        XCTAssertTrue(requests.first?.path.hasSuffix("/groups/12/debts/404/finalize") == true)
+    }
+
+    func testGroupDebtFinalizeRefusalShowsTheMappedCopyAndKeepsTheDraft() async throws {
+        let draftDebt = #"{"id":404,"scope_type":1,"scope_id":12,"creator_id":1,"creditor_id":1,"debtor_id":2,"title":"Rent","mode":2,"currency_code":"UZS","split_type":2,"status":1}"#
+        let client = APIClient(tokenStore: TestSessionTokenStore(token: "token")) { request in
+            let url = try XCTUnwrap(request.url)
+            if request.httpMethod == "POST" {
+                let refusal = try XCTUnwrap(
+                    HTTPURLResponse(url: url, statusCode: 409, httpVersion: nil, headerFields: nil)
+                )
+                return (Data(#"{"code":"debt.invalid_state"}"#.utf8), refusal)
+            }
+            let response = try XCTUnwrap(
+                HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
+            )
+            return (Data(#"{"data":\#(draftDebt)}"#.utf8), response)
+        }
+        let viewModel = DebtsViewModel(scope: .group(12), apiClient: client)
+        await viewModel.fetchDebtDetails(debtId: 404)
+
+        let finalized = await viewModel.finalizeDebt(debtId: 404)
+
+        XCTAssertFalse(finalized)
+        XCTAssertFalse(viewModel.isLoading)
+        // The line mapped from `debt.invalid_state`, not the generic 409 fallback.
+        XCTAssertEqual(viewModel.errorMessage, "error_code_already_finalized".localized)
+        XCTAssertNotEqual(viewModel.errorMessage, "unknown_error_message".localized)
+        XCTAssertEqual(viewModel.errorPayload?.status, 409)
+        XCTAssertEqual(viewModel.selectedDebt?.status, .draft)
+    }
+
+    // MARK: Expense
+
+    func testPairExpenseFinalizeAdoptsTheServerStateOnSuccess() async throws {
+        let finalizedExpense = #"{"id":73,"scope_type":2,"scope_id":7,"creator_id":10,"title":"Dinner","currency_code":"UZS","status":2,"split_type":1,"planned_amount":"500000.00","total_paid":"0.00","participants":[{"user_id":10,"share_amount":"250000.00"},{"user_id":11,"share_amount":"250000.00"}]}"#
+        // List rows carry no `participants`, which is the whole reason the finalize
+        // body's confirmed set is kept as an override.
+        let listRow = #"{"id":73,"scope_type":2,"scope_id":7,"creator_id":10,"title":"Dinner","currency_code":"UZS","status":2,"split_type":1,"planned_amount":"500000.00","total_paid":"0.00"}"#
+        let recorder = RequestRecorder()
+        let client = APIClient(tokenStore: TestSessionTokenStore(token: "token")) { request in
+            await recorder.record(request)
+            let url = try XCTUnwrap(request.url)
+            let response = try XCTUnwrap(
+                HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
+            )
+            let body = url.path.hasSuffix("/expenses")
+                ? #"{"data":[\#(listRow)]}"#
+                : #"{"data":\#(finalizedExpense)}"#
+            return (Data(body.utf8), response)
+        }
+        let viewModel = ExpensesViewModel(scope: .pair(7), apiClient: client)
+
+        let finalized = await viewModel.finalizeExpense(expenseId: 73)
+
+        XCTAssertTrue(finalized)
+        XCTAssertFalse(viewModel.isLoading)
+        XCTAssertNil(viewModel.errorMessage)
+        XCTAssertEqual(viewModel.participantOverridesByExpenseId[73], [10, 11])
+        XCTAssertEqual(viewModel.selectedExpense?.status, .finalized)
+        XCTAssertEqual(viewModel.expenses.map(\.id), [73])
+        let requests = await recorder.allRequests()
+        XCTAssertEqual(requests.first?.method, "POST")
+        XCTAssertTrue(requests.first?.path.hasSuffix("/pairs/7/expenses/73/finalize") == true)
+    }
+
+    func testPairExpenseFinalizeRefusalShowsTheMappedCopyAndKeepsTheDraft() async throws {
+        let draftExpense = #"{"id":73,"scope_type":2,"scope_id":7,"creator_id":10,"title":"Dinner","currency_code":"UZS","status":1,"split_type":1,"planned_amount":"500000.00","total_paid":"0.00"}"#
+        let client = APIClient(tokenStore: TestSessionTokenStore(token: "token")) { request in
+            let url = try XCTUnwrap(request.url)
+            if request.httpMethod == "POST" {
+                let refusal = try XCTUnwrap(
+                    HTTPURLResponse(url: url, statusCode: 409, httpVersion: nil, headerFields: nil)
+                )
+                return (Data(#"{"code":"expense.not_draft"}"#.utf8), refusal)
+            }
+            let response = try XCTUnwrap(
+                HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
+            )
+            return (Data(#"{"data":\#(draftExpense)}"#.utf8), response)
+        }
+        let viewModel = ExpensesViewModel(scope: .pair(7), apiClient: client)
+        await viewModel.fetchExpenseDetails(expenseId: 73)
+
+        let finalized = await viewModel.finalizeExpense(expenseId: 73)
+
+        XCTAssertFalse(finalized)
+        XCTAssertFalse(viewModel.isLoading)
+        XCTAssertEqual(viewModel.errorMessage, "error_code_not_draft".localized)
+        XCTAssertNotEqual(viewModel.errorMessage, "unknown_error_message".localized)
+        XCTAssertEqual(viewModel.selectedExpense?.status, .draft)
+        XCTAssertTrue(viewModel.participantOverridesByExpenseId.isEmpty)
+    }
+
+    // MARK: Bundle
+
+    func testBundleFinalizeAdoptsTheRefreshedBundleOnSuccess() async throws {
+        let finalizedBundle = #"{"id":4,"group_id":7,"creator_id":10,"title":"Trip","note":null,"status":2,"finalized_at":"2026-07-21T10:00:00Z","settled_at":null,"created_at":"2026-07-20T10:00:00Z","expenses":[{"id":1,"bundle_id":4,"scope_type":1,"scope_id":7,"creator_id":10,"title":"Hotel","currency_code":"UZS","planned_amount":"820000.00","split_type":1,"status":2,"total_paid":"0.00"}],"summary":{"expenses_count":1,"total_planned_amount":"820000.00","total_paid":"0.00"}}"#
+        let recorder = RequestRecorder()
+        let client = APIClient(tokenStore: TestSessionTokenStore(token: "token")) { request in
+            await recorder.record(request)
+            let url = try XCTUnwrap(request.url)
+            let isFinalize = request.httpMethod == "POST"
+            let response = try XCTUnwrap(
+                HTTPURLResponse(
+                    url: url,
+                    statusCode: isFinalize ? 204 : 200,
+                    httpVersion: nil,
+                    headerFields: nil
+                )
+            )
+            if isFinalize {
+                return (Data(), response)
+            }
+            let body = url.path.hasSuffix("/obligations")
+                ? #"{"data":[]}"#
+                : #"{"data":\#(finalizedBundle)}"#
+            return (Data(body.utf8), response)
+        }
+        let viewModel = BundlesViewModel(groupId: 7, apiClient: client)
+
+        let finalized = await viewModel.finalizeBundle(bundleId: 4)
+
+        XCTAssertTrue(finalized)
+        XCTAssertFalse(viewModel.isLoading)
+        XCTAssertNil(viewModel.errorMessage)
+        XCTAssertNil(viewModel.obligationsError)
+        XCTAssertEqual(viewModel.selectedBundle?.status, .finalized)
+        XCTAssertEqual(viewModel.selectedBundle?.expenses?.count, 1)
+        let requests = await recorder.allRequests()
+        XCTAssertEqual(requests.first?.method, "POST")
+        XCTAssertTrue(requests.first?.path.hasSuffix("/groups/7/expense-bundles/4/finalize") == true)
+    }
+
+    func testBundleFinalizeRefusalShowsTheMappedCopyAndKeepsTheDraft() async throws {
+        let draftBundle = #"{"id":4,"group_id":7,"creator_id":10,"title":"Trip","note":null,"status":1,"finalized_at":null,"settled_at":null,"created_at":"2026-07-20T10:00:00Z","expenses":[{"id":1,"bundle_id":4,"scope_type":1,"scope_id":7,"creator_id":10,"title":"Hotel","currency_code":"UZS","planned_amount":"820000.00","split_type":1,"status":1,"total_paid":"0.00"}],"summary":{"expenses_count":1,"total_planned_amount":"820000.00","total_paid":"0.00"}}"#
+        let client = APIClient(tokenStore: TestSessionTokenStore(token: "token")) { request in
+            let url = try XCTUnwrap(request.url)
+            if request.httpMethod == "POST" {
+                let refusal = try XCTUnwrap(
+                    HTTPURLResponse(url: url, statusCode: 409, httpVersion: nil, headerFields: nil)
+                )
+                return (
+                    Data(#"{"code":"expense_bundle.expense_not_finalized"}"#.utf8),
+                    refusal
+                )
+            }
+            let response = try XCTUnwrap(
+                HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
+            )
+            return (Data(#"{"data":\#(draftBundle)}"#.utf8), response)
+        }
+        let viewModel = BundlesViewModel(groupId: 7, apiClient: client)
+        await viewModel.fetchBundleDetails(bundleId: 4)
+
+        let finalized = await viewModel.finalizeBundle(bundleId: 4)
+
+        XCTAssertFalse(finalized)
+        XCTAssertFalse(viewModel.isLoading)
+        XCTAssertEqual(viewModel.errorMessage, "error_code_not_finalized".localized)
+        XCTAssertNotEqual(viewModel.errorMessage, "unknown_error_message".localized)
+        XCTAssertEqual(viewModel.selectedBundle?.status, .draft)
+    }
+}
+
 @MainActor
 final class AppLockSecurityTests: XCTestCase {
     func testTokenBackedOnboardingIsAnAuthenticatedSession() {
