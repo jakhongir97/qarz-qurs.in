@@ -63,6 +63,11 @@ class ActivityViewModel: ObservableObject {
     private var payItems: [MeBalanceItem] = []
     private var receiveItems: [MeBalanceItem] = []
     private var isReconciling = false
+    /// A refresh that arrived while a load or a page append was in flight. Parked
+    /// rather than dropped: `resetPagination()` cannot run mid-append, but throwing
+    /// the refresh away left the ledger stale underneath a pending-cash card that
+    /// had just reloaded — half the screen refreshed, and nothing said so.
+    private var queuedForcedRefresh = false
     /// Only the newest server sweep may replace the inbox. A local adoption or
     /// completed action increments this too, invalidating any older response.
     private var cashPaymentInboxRevision: UInt = 0
@@ -95,10 +100,23 @@ class ActivityViewModel: ObservableObject {
     }
 
     func fetchObligations(forceRefresh: Bool = false) async {
-        // Guard against an in-flight loadMore too: resetPagination() must never run while a
-        // page append is outstanding, or the resumed loadMore appends stale pages onto the
-        // reset list and silently drops a page of rows.
-        guard !isLoading, !isLoadingMore else { return }
+        // resetPagination() must never run while a page append is outstanding, or the
+        // resumed loadMore appends stale pages onto the reset list and silently drops a
+        // page of rows — so a refresh arriving mid-flight waits for that append instead.
+        if isLoading || isLoadingMore {
+            queuedForcedRefresh = queuedForcedRefresh || forceRefresh
+            return
+        }
+
+        var nextForceRefresh = forceRefresh
+        repeat {
+            queuedForcedRefresh = false
+            await performFetchObligations(forceRefresh: nextForceRefresh)
+            nextForceRefresh = queuedForcedRefresh
+        } while queuedForcedRefresh
+    }
+
+    private func performFetchObligations(forceRefresh: Bool) async {
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
@@ -195,8 +213,6 @@ class ActivityViewModel: ObservableObject {
         guard hasMoreByType.values.contains(true) else { return }
 
         isLoadingMore = true
-        defer { isLoadingMore = false }
-
         let previousCount = obligations.count
         let collectedErrors = await fetchNextPages(forceRefresh: false)
         if obligations.count == previousCount,
@@ -204,6 +220,14 @@ class ActivityViewModel: ObservableObject {
             errorMessage = firstError
         } else if !collectedErrors.isEmpty {
             errorMessage = Self.partialLoadFailureMessage(failedTypes: Set(collectedErrors.keys))
+        }
+        // Lowered before the parked refresh runs, not in a `defer`: `fetchObligations`
+        // reads this flag and would queue itself all over again behind the deferred reset.
+        isLoadingMore = false
+
+        if queuedForcedRefresh {
+            queuedForcedRefresh = false
+            await fetchObligations(forceRefresh: true)
         }
     }
 
