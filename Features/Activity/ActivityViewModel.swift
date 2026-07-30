@@ -374,8 +374,27 @@ class ActivityViewModel: ObservableObject {
             return
         } catch {
             guard refreshRevision == cashPaymentInboxRevision else { return }
+            // A 404 here is the route itself being absent, not a vanished item:
+            // `GET /me/cash-payment-requests` is unimplemented on the real
+            // backend. Reporting it as "no longer available. Refresh to see the
+            // latest." blamed the user's data for a missing endpoint and offered
+            // a refresh that can never succeed. The card already states the
+            // truth through `ActivityCashRequestInboxAvailability.localOnly`, so
+            // this stays silent and leaves the locally-adopted rows on screen.
+            if Self.isRouteLevelAbsence(error) {
+                cashPaymentErrorMessage = nil
+                return
+            }
             cashPaymentErrorMessage = ErrorMessageResolver.visibleMessage(for: error)
         }
+    }
+
+    /// A 404 from a route the backend does not serve at all, as opposed to a 404
+    /// for a specific missing row. Only meaningful for `.meCashPaymentRequests`,
+    /// which is the one path in the client's set with no server implementation.
+    static func isRouteLevelAbsence(_ error: Error) -> Bool {
+        guard case APIError.serverError(let payload) = error else { return false }
+        return payload.status == 404
     }
 
     /// Binds this card to the app-wide adopted set. Called by the view with the

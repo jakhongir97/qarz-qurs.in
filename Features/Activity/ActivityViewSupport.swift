@@ -352,7 +352,13 @@ enum ActivityCashRequestInboxAvailability {
     /// A listing endpoint backs the inbox, so the card speaks for the account.
     case serverListed
 
-    static let current: ActivityCashRequestInboxAvailability = .serverListed
+    /// `.localOnly` because `GET /me/cash-payment-requests` does not exist on the
+    /// real backend: `wepay` (dev, 7d7e9f7) `routes/api.php` carries only the
+    /// per-request `confirm`, `cancel` and `dispute` routes — there is no listing
+    /// route on any path. Claiming `.serverListed` made the tab 404 on every
+    /// appearance and report it as "no longer available". Flip back to
+    /// `.serverListed` the day the route ships.
+    static let current: ActivityCashRequestInboxAvailability = .localOnly
 
     /// The caveat a card with rows in it carries. Not an error and not a retry:
     /// nothing the reader can do makes the missing endpoint appear, but they can

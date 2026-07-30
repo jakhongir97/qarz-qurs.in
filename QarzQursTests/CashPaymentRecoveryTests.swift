@@ -205,9 +205,31 @@ final class ActivityCashPaymentRecoveryTests: XCTestCase {
         let mutations = await stub.mutations()
         XCTAssertTrue(mutations.isEmpty)
 
-        XCTAssertEqual(ActivityCashRequestInboxAvailability.current, .serverListed)
-        XCTAssertNil(ActivityCashRequestInboxAvailability.current.limitationNotice)
-        XCTAssertNil(ActivityCashRequestInboxAvailability.current.emptyStateNotice)
+        // `GET /me/cash-payment-requests` is absent from the real backend
+        // (wepay dev 7d7e9f7 serves only confirm/cancel/dispute per request), so
+        // the inbox may only claim what this device opened. Both notices must be
+        // present — a card that lists a partial set has to say so.
+        XCTAssertEqual(ActivityCashRequestInboxAvailability.current, .localOnly)
+        XCTAssertNotNil(ActivityCashRequestInboxAvailability.current.limitationNotice)
+        XCTAssertNotNil(ActivityCashRequestInboxAvailability.current.emptyStateNotice)
+    }
+
+    /// REL-01: a 404 from the unimplemented listing route must not raise the
+    /// "no longer available — refresh" banner, which blames the reader's data for
+    /// a missing endpoint and offers a retry that can never work.
+    func testRouteLevelAbsenceDoesNotSurfaceAnErrorBanner() async throws {
+        let stub = CashPaymentRecoveryStub(getStatusCode: 404)
+        let viewModel = Self.viewModel(stub: stub)
+
+        await viewModel.refreshPendingCashPaymentRequests()
+
+        XCTAssertNil(viewModel.cashPaymentErrorMessage)
+        XCTAssertTrue(ActivityViewModel.isRouteLevelAbsence(
+            APIError.serverError(APIErrorPayload(status: 404))
+        ))
+        XCTAssertFalse(ActivityViewModel.isRouteLevelAbsence(
+            APIError.serverError(APIErrorPayload(status: 409))
+        ))
     }
 
     func testOlderRefreshCannotReplaceANewerLocalAdoption() async throws {
@@ -523,12 +545,16 @@ private actor CashPaymentRecoveryStub {
     private var pages: [Int] = []
     private var recordedMutations: [Mutation] = []
     private let holdsGETs: Bool
+    /// Non-nil makes every GET answer with this HTTP status instead of a page,
+    /// so a route-level 404 can be exercised the way the real backend serves it.
+    private let getStatusCode: Int?
     private var getCount = 0
     private var heldGETs: [Int: CheckedContinuation<Data, Error>] = [:]
     private var getCountWaiters: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
 
-    init(holdsGETs: Bool = false) {
+    init(holdsGETs: Bool = false, getStatusCode: Int? = nil) {
         self.holdsGETs = holdsGETs
+        self.getStatusCode = getStatusCode
     }
 
     func load(_ request: URLRequest) async throws -> (Data, URLResponse) {
@@ -542,6 +568,17 @@ private actor CashPaymentRecoveryStub {
             let perPage = Int(components?.queryItems?.first(where: { $0.name == "per_page" })?.value ?? "0")
             guard perPage == 100 else { throw URLError(.unsupportedURL) }
             pages.append(page)
+            if let getStatusCode {
+                guard let response = HTTPURLResponse(
+                    url: url,
+                    statusCode: getStatusCode,
+                    httpVersion: nil,
+                    headerFields: ["Content-Type": "application/json"]
+                ) else {
+                    throw URLError(.badServerResponse)
+                }
+                return (Data(#"{"code":"resource_gone","message":"Not Found"}"#.utf8), response)
+            }
             if holdsGETs {
                 data = try await withCheckedThrowingContinuation { continuation in
                     getCount += 1
