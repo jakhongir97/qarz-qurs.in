@@ -2726,8 +2726,18 @@ final class ServerErrorPayloadContractTests: XCTestCase {
         } catch APIError.serverError(let payload) {
             return payload
         }
-        throw XCTSkip("Expected a server error payload")
+        // NOT XCTSkip. "The transport did not surface a server error payload" is
+        // precisely the regression the callers of this helper guard against, and
+        // a skip reported it as nothing at all while the run still exited 0.
+        // Fail loudly, then throw so the caller cannot continue on a fabricated
+        // payload.
+        XCTFail("Expected a server error payload from status \(statusCode); none was thrown")
+        throw ErrorPayloadHelperFailure.noServerErrorPayload
     }
+}
+
+private enum ErrorPayloadHelperFailure: Error {
+    case noServerErrorPayload
 }
 
 private final class ErrorPayloadTokenStore: SessionTokenStore {
