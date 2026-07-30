@@ -1,7 +1,9 @@
 import Foundation
 import Combine
+#if canImport(PusherSwift)
 import PusherSwift
 import NWWebSocket
+#endif
 
 private enum RealtimeConfig {
     private static let defaultHost = "ws-a11764e5-b16b-42e9-8ca2-716c97bd7556-reverb.laravel.cloud"
@@ -289,6 +291,18 @@ struct ScopeUpdatedEvent: Decodable, Hashable {
     }
 }
 
+// Everything below this line is the Pusher/Reverb transport. Realtime is
+// disabled in BOTH configurations (INFOPLIST_KEY_REALTIME_ENABLED = NO), so for
+// 1.0.0 the PusherSwift package is not linked at all — which also keeps
+// TweetNacl, its transitive dependency, out of the binary and off the
+// export-compliance answer. The config, the event model and the
+// `Notification.Name` above stay unconditional: `PushNotificationManager` and
+// `RealtimeScopeObserver` post and observe those regardless of transport.
+//
+// To re-enable: add the PusherSwift package product back to the app target and
+// set INFOPLIST_KEY_REALTIME_ENABLED = YES. This file needs no edit.
+#if canImport(PusherSwift)
+
 private final class ReverbAuthRequestBuilder: NSObject, AuthRequestBuilderProtocol {
     private let authEndpoint: URL
     private let tokenProvider: () -> String?
@@ -499,3 +513,26 @@ extension RealtimeService: PusherDelegate {
 
     nonisolated func debugLog(message _: String) {}
 }
+
+#else
+
+/// The no-transport build. Same surface `AppState` calls (`shared`, `start`,
+/// `stop`) and the same published state, so nothing upstream branches on
+/// whether realtime is compiled in. `isConnected` stays false, which is exactly
+/// what `RealtimeConfig.isEnabled == false` meant anyway.
+final class RealtimeService: NSObject, ObservableObject {
+    static let shared = RealtimeService()
+
+    @Published private(set) var isConnected = false
+    @Published private(set) var lastScopeUpdatedEvent: ScopeUpdatedEvent?
+
+    private override init() {
+        super.init()
+    }
+
+    func start(userId _: Int, token _: String) {}
+
+    func stop() {}
+}
+
+#endif
