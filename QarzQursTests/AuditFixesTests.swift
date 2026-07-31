@@ -151,24 +151,29 @@ final class AuditFixesTests: XCTestCase {
 
     // MARK: - I2: MyID completion flat identification_status is reconstructed
 
-    func testOTPVerificationDecodesPhoneFirstSession() throws {
+    /// The real `POST /auth/verify-otp` body, verbatim from
+    /// `VerifyPhoneOtpController::__invoke`. It confirms a phone; it does not sign
+    /// anybody in, and the `{token, user}` shape this used to assert never existed
+    /// on the wire — which is why the confirmation token the MyID session requires
+    /// was thrown away.
+    func testOTPVerificationDecodesPhoneConfirmation() throws {
         let json = Data(#"""
         {
-          "token": "phone-session-token",
-          "user": {
-            "id": 7,
+          "data": {
             "phone": "998901234567",
-            "identification_status": 1,
-            "requires_identification": true
+            "phone_confirmed": true,
+            "phone_confirmation_token": "0123456789abcdef",
+            "expires_at": "2026-07-31T10:00:00+00:00"
           }
         }
         """#.utf8)
 
-        let response = try JSONDecoder().decode(OTPVerificationPayload.self, from: json)
+        let response = try JSONDecoder().decode(APIResponse<OTPVerificationPayload>.self, from: json)
 
-        XCTAssertEqual(response.token, "phone-session-token")
-        XCTAssertEqual(response.user.id, 7)
-        XCTAssertTrue(response.user.requiresIdentityVerification)
+        XCTAssertEqual(response.data.phone, "998901234567")
+        XCTAssertEqual(response.data.phoneConfirmed, true)
+        XCTAssertEqual(response.data.phoneConfirmationToken, "0123456789abcdef")
+        XCTAssertEqual(response.data.expiresAt, "2026-07-31T10:00:00+00:00")
     }
 
     func testUserDecodesFlatIdentificationStatus() throws {
@@ -524,18 +529,24 @@ final class AuditFixesTests: XCTestCase {
         XCTAssertEqual(ContactPresentation(contact: explicitlyVerified).displayName, "Chosen name")
     }
 
-    func testMyIDSessionDoesNotEncodeRemovedPhoneConfirmationFields() throws {
+    /// `CreateMyIdSessionController` validates `phone_number` and
+    /// `phone_confirmation_token` as `required`, and the route is unauthenticated —
+    /// the pair is the only thing that resolves which user the session is for.
+    /// Sending neither is what made every Continue on the details step a 422.
+    func testMyIDSessionEncodesTheRequiredPhoneConfirmationFields() throws {
         let request = MyIDSessionRequest(
             acceptedLegalDocuments: [],
             birthDate: "1994-05-17",
-            passData: "AD1234567"
+            passData: "AD1234567",
+            phoneNumber: "998901234567",
+            phoneConfirmationToken: "0123456789abcdef"
         )
         let object = try XCTUnwrap(
             JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any]
         )
 
-        XCTAssertNil(object["phone_number"])
-        XCTAssertNil(object["phone_confirmation_token"])
+        XCTAssertEqual(object["phone_number"] as? String, "998901234567")
+        XCTAssertEqual(object["phone_confirmation_token"] as? String, "0123456789abcdef")
     }
 
     // MARK: - Contract sync: share_amount / planned_amount are the same column
@@ -829,7 +840,7 @@ final class AuditFixesTests: XCTestCase {
         ("obligation.payment_exceeds_remaining", "error_code_payment_exceeds_remaining"),
         ("payment.nothing_to_pay", "error_code_nothing_to_pay"),
         ("payment.currency_not_supported", "error_code_payment_currency_unsupported"),
-        ("payment.multi_currency_not_supported", "error_code_payment_multi_currency"),
+        ("payment.multi_currency_not_supported", "error_code_payment_multi_currency_pick_debts"),
         ("payment.amount_too_small_after_conversion", "error_code_payment_amount_too_small"),
         ("payment.method_required", "error_code_payment_method_unsupported"),
         ("payments.direct.disabled", "error_code_payments_disabled"),
@@ -1133,5 +1144,92 @@ final class PayFlowNothingToPayTests: XCTestCase {
         // the review stage can render the explanatory card — so on a failure the two
         // together showed the payer nothing at all.
         XCTAssertFalse(PayFlowFeedbackSupport.isNothingToPay(preview: nil))
+    }
+}
+
+/// The create forms' own defaults are what a debt is actually recorded on, and the
+/// view model used to contradict them: `createDebt` defaulted to
+/// REPAY_EXACT/CUSTOM and `createPairDebt` to REPAY_EXACT, so a call site that
+/// omitted the argument silently opened the reversing mode. Those defaults are gone
+/// — both parameters are required now — and these pin the values the forms ship
+/// with, which is the thing the removed defaults were supposed to agree with.
+final class DebtFormDefaultsTests: XCTestCase {
+    func testGroupDebtFormOpensOnCollectOnlyAndEqualSplit() {
+        let draft = CreateGroupDebtDraft()
+        XCTAssertEqual(draft.mode, .collectOnly)
+        XCTAssertEqual(draft.splitType, .equal)
+        // No creditor chosen means "the author", the historical behaviour — the
+        // picker only exists to let it be something else.
+        XCTAssertNil(draft.creditorId)
+    }
+
+    func testPairDebtFormOpensOnCollectOnlyAndTheyOweMe() {
+        let draft = CreatePairDebtDraft()
+        XCTAssertEqual(draft.mode, .collectOnly)
+        XCTAssertEqual(draft.direction, .theyOweMe)
+    }
+
+    /// Naming a creditor must also drop them from the participant list: a debt
+    /// where the two overlap is refused server-side (`debt.creditor_in_participants`),
+    /// and `validateGroupInput` filters them out and then rejects the empty
+    /// remainder.
+    func testChoosingACreditorRemovesThemFromTheParticipants() {
+        var draft = CreateGroupDebtDraft()
+        draft.selectedMemberIds = [7, 9]
+        draft.customAmountInputs = [7: "1000", 9: "2000"]
+
+        draft.setCreditor(7)
+
+        XCTAssertEqual(draft.creditorId, 7)
+        XCTAssertEqual(draft.selectedMemberIds, [9])
+        XCTAssertNil(draft.customAmountInputs[7])
+        XCTAssertEqual(draft.customAmountInputs[9], "2000")
+    }
+}
+
+/// An equal split is only recordable when the total divides into identical legal
+/// shares — `ExpenseCreationSupport.validateInput` refuses anything else. The form
+/// used to let the tap through and answer with a red banner; the draft now answers
+/// before the tap and names the nearest totals that would work.
+final class EqualSplitCorrectionTests: XCTestCase {
+    private func draft(amount: String, others: Set<Int>) -> CreateGroupExpenseDraft {
+        var draft = CreateGroupExpenseDraft()
+        draft.title = "Dinner"
+        draft.amount = amount
+        draft.currencyCode = "UZS"
+        draft.selectedMemberIds = others
+        return draft
+    }
+
+    func testIndivisibleSomTotalIsRefusedBeforeTheTap() {
+        // 100 000 soʻm across three people: the classic case, two thirds of all
+        // 3-way splits.
+        let subject = draft(amount: "100000", others: [2, 3])
+        let correction = subject.equalSplitCorrection(currentUserId: 1)
+
+        XCTAssertNotNil(correction)
+        XCTAssertFalse(subject.isFormValid(currentUserId: 1))
+        // Whole soʻm either side, never tiyin.
+        XCTAssertEqual(correction?.lowerMinor, 9_999_900)
+        XCTAssertEqual(correction?.upperMinor, 10_000_200)
+        XCTAssertEqual(correction?.nearestMinor(to: 10_000_000), 9_999_900)
+    }
+
+    func testADivisibleTotalHasNoCorrectionAndPassesTheForm() {
+        let subject = draft(amount: "99999", others: [2, 3])
+        XCTAssertNil(subject.equalSplitCorrection(currentUserId: 1))
+        XCTAssertTrue(subject.isFormValid(currentUserId: 1))
+    }
+
+    /// The currency's step is the rule, not the head count: $33 333.33 across
+    /// three is exactly $11 111.11 each, while the same figure in soʻm carries
+    /// 33 tiyin nobody can pay.
+    func testTwoDecimalCurrencySplitsAtTheCent() {
+        var subject = draft(amount: "33333.33", others: [2, 3])
+        subject.currencyCode = "USD"
+        XCTAssertNil(subject.equalSplitCorrection(currentUserId: 1))
+
+        subject.currencyCode = "UZS"
+        XCTAssertNotNil(subject.equalSplitCorrection(currentUserId: 1))
     }
 }

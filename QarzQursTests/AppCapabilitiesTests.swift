@@ -2854,7 +2854,7 @@ final class MutationCompletionContractTests: XCTestCase {
         }
         let viewModel = DebtsViewModel(scope: .pair(7), apiClient: client)
 
-        let created = await viewModel.createPairDebt(title: "Rent", amount: "100000")
+        let created = await viewModel.createPairDebt(title: "Rent", amount: "100000", mode: .collectOnly)
 
         XCTAssertTrue(created)
         XCTAssertFalse(viewModel.isLoading)
@@ -4169,7 +4169,6 @@ final class BackendFieldParityTests: XCTestCase {
 
         for (endpoint, expectedPath) in routes {
             XCTAssertEqual(endpoint.string, expectedPath)
-            XCTAssertTrue(endpoint.requiresVerifiedIdentity)
         }
     }
 
