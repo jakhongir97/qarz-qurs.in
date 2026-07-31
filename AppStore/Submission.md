@@ -7,7 +7,7 @@
 - Version: `1.0.0`
 - Build: `45`
 - Minimum iOS: `16.0`
-- Devices: iPhone and iPad
+- Devices: iPhone
 - Primary category: Finance (owner must confirm)
 - Price: Free (owner must confirm)
 - App Store availability: Uzbekistan only
@@ -20,15 +20,40 @@ release; correcting it would require a new App Store app.
 
 ## Screenshot assets
 
-Use the shared English UI set for both App Store localizations:
+Each localization gets its own set, captured with the app running in the language
+that localization actually serves. iPhone only; the binary is iPhone-only
+(`TARGETED_DEVICE_FAMILY = 1` in every configuration).
 
-- iPhone 6.9-inch, 1320 × 2868 JPEG:
-  `AppStore/Screenshots/shared/iphone-6.9/`
-- iPad 13-inch, 2064 × 2752 JPEG:
-  `AppStore/Screenshots/shared/ipad-13/`
+- English (U.K.) listing — **Uzbek** UI, iPhone 6.9-inch, 1320 × 2868 JPEG:
+  `AppStore/Screenshots/en-GB/iphone-6.9/`
+- Russian listing — **Russian** UI, iPhone 6.9-inch, 1320 × 2868 JPEG:
+  `AppStore/Screenshots/ru/iphone-6.9/`
 
-All files are flattened without alpha. The first three emphasize group balances,
-bundled expenses, and cash-payment review; the fourth iPhone image shows MyID.
+The English (U.K.) slot carries Uzbek screenshots on purpose. App Store Connect
+offers no Uzbek metadata locale (see below), so Uzbekistan — the only market —
+falls back to English (U.K.), which makes that slot the Uzbek shopfront. Shipping
+English screenshots there would show every Uzbek buyer a UI they will never see.
+
+All files are flattened without alpha. The three images emphasize group balances,
+bundled expenses, and MyID. Both sets were captured on iPhone 16 Pro Max from the
+`DebugUIStateRoute` rig (`group-detail-default`, `bundle-detail-default`,
+`auth-myid-ready`) with the app forced to the target language.
+
+Two things still need the owner before upload:
+
+- **The cash-payment screenshot is missing on purpose.** The only route that renders
+  it, `pay-review`, sets its navigation title from the debug catalog rather than the
+  screen — `DebugPayReviewStateView` passes `DebugUIStateRoute.payReview.title`
+  (`Features/Profile/DebugUIStateCatalog.swift:1442-1447`), i.e.
+  `ui_state_pay_review_title` = "Payment / Review", where the shipping screen uses
+  `title_send_payment` = "Record payment" (`Features/Payments/PayFlowView.swift:408`).
+  That key is also absent from `ru.lproj`, so a Russian capture renders an English
+  debug label. The previous shared set shipped that title. Point the fixture at the
+  real title, then capture a fourth image per locale.
+- **Fixture content is still English.** Chrome is fully localized, but the sample
+  data the rig renders — "Studio Board", "Shared purchases, rent advances, and team
+  supplies", "Floor Lamp", "Storage Bins" — is English in every language. Localize
+  the fixtures if the store page should read entirely in-language.
 
 ## English (U.K.) metadata
 
@@ -217,8 +242,10 @@ listed data is linked to the user and is not used for tracking.
 | Audio Data | MyID | App Functionality |
 | Other User Content | App | App Functionality |
 | Sensitive Info | App + MyID | App Functionality |
-| User ID | App + MyID | App Functionality, Analytics |
-| Device ID | App + MyID | App Functionality, Analytics |
+| User ID | App | App Functionality |
+| User ID | MyID | App Functionality, Analytics |
+| Device ID | App | App Functionality |
+| Device ID | MyID | App Functionality, Analytics |
 | Product Interaction | MyID | App Functionality, Analytics |
 | Performance Data | MyID | Analytics |
 | Other Diagnostic Data | MyID | Analytics |
@@ -226,6 +253,14 @@ listed data is linked to the user and is not used for tracking.
 | Head data | MyID | App Functionality |
 | Other Data Types | MyID | App Functionality |
 
+- User ID and Device ID were previously declared as `App + MyID` for
+  `App Functionality, Analytics`, which overstated the app: no analytics or
+  telemetry SDK is linked (MyIdSDK is the only package dependency), and the app's
+  own `Analytics.track` (`Core/Extensions.swift:863`) compiles to a `#if DEBUG`
+  console print and to nothing in Release. The App side of both rows is therefore
+  App Functionality only; every Analytics purpose left in this table belongs to
+  MyID. Re-answer the App Store Connect questionnaire to match — this correction
+  has to be made there too, not only here.
 - Tracking: No
 - Tracking domains: none declared
 - App required-reason APIs: User Defaults (`CA92.1`), System Boot Time (`35F9.1`)
@@ -268,7 +303,11 @@ Legal must reconcile the public notice with these categories.
   questions are complete in App Store Connect.
 - [ ] Owner supplies legal entity/copyright, review contact, and review credentials.
 - [ ] Native speakers approve Uzbek and Russian store/legal copy.
-- [x] iPhone and iPad screenshots are uploaded for English (U.K.) and Russian.
+- [ ] iPhone screenshots are uploaded for English (U.K.) and Russian. Unticked
+  deliberately: both sets were regenerated per locale (Uzbek UI for English (U.K.),
+  Russian UI for Russian) and the iPad set was deleted, so whatever is currently in
+  App Store Connect is the old shared English set plus, if it was uploaded, an iPad
+  set that must be removed there.
 - [ ] Accessibility claims are selected only after VoiceOver, Dynamic Type,
   Reduce Motion, contrast, and MyID hardware checks.
 - [x] Build `45` finished Apple processing and is selected for version `1.0.0`.
@@ -277,6 +316,8 @@ Legal must reconcile the public notice with these categories.
 - [ ] Build `45` passes a TestFlight real-device smoke test.
 
 `ITSAppUsesNonExemptEncryption` is `NO`; the app uses Apple/HTTPS encryption and
-links MyID, Pusher, NWWebSocket, and TweetNaCl. Retain vendor export-classification
-documentation and answer App Store Connect’s export questions for the actual
-binary and distribution territories.
+links MyID. PusherSwift is not a package dependency of the app target for 1.0.0
+(realtime is off in both configurations), which keeps it and its transitive
+NWWebSocket and TweetNaCl out of the binary and out of this answer. Retain MyID's
+export-classification documentation and answer App Store Connect’s export
+questions for the actual binary and distribution territories.
