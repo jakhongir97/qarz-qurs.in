@@ -115,6 +115,14 @@ enum ProfileVersionSupport {
 enum ProfileLegalSupport {
     static let privacyPolicyURL = URL(string: "https://qarz-qurs.uz/privacy")!
 
+    /// The one support destination in the app. Several dead ends already tell the
+    /// user to "contact support" — the §2.5 MyID wall most bluntly, since Back is
+    /// disabled there and the only remaining instruction is to reach a human — and
+    /// until now the product shipped no email, phone number, Telegram handle or
+    /// in-app entry to act on it. This is the address declared to App Review
+    /// (`AppStore/Submission.md`), so it is the one that has to work.
+    static let supportURL = URL(string: "https://qarz-qurs.uz/support")!
+
     static func documents(from payload: LegalRequiredPayload) -> [LegalDocument] {
         payload.currentRequiredDocuments ?? payload.requiredDocuments
     }

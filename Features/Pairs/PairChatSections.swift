@@ -204,7 +204,7 @@ struct PairChatTimelineContent: View {
     var localHandoverTimes: [Int: Date] = [:]
     let performConsolidationDecision: (ConsolidationDecisionValue, ConsolidationProposal) -> Void
     let isUpdatingCashRequest: Bool
-    let performCashRequestAction: (CashPaymentRequestUserAction, CashPaymentRequest) -> Void
+    let performCashRequestAction: (CashPaymentRequestUserAction, CashPaymentRequest, String) -> Void
     let onOpenHistoryItem: (PairHistoryItem) -> Void
     let loadMoreHistoryIfNeeded: (String) async -> Void
     let refreshOnSuccess: () async -> Void
@@ -652,7 +652,9 @@ private struct PairHistoryItemCard: View {
     let currentUserId: Int?
     var counterpartyName: String? = nil
     let isUpdatingCashRequest: Bool
-    let onCashRequestAction: (CashPaymentRequestUserAction, CashPaymentRequest) -> Void
+    /// The third argument is the dispute reason — empty for every other action,
+    /// and empty for a dispute the receiver chose not to explain.
+    let onCashRequestAction: (CashPaymentRequestUserAction, CashPaymentRequest, String) -> Void
     let onOpen: () -> Void
     /// What paying this one row would open, or nil when the row is not something
     /// this reader can pay right now. The host resolves it from `/me/balances`,
@@ -735,7 +737,15 @@ private struct PairHistoryItemCard: View {
             }
             Button("cancel".localized, role: .cancel) {}
         } message: {
-            Text(pendingCashAction?.confirmationMessage ?? "")
+            Text(cashConfirmationMessageText)
+        }
+        // Dispute is terminal and has no appeal, so it is the one action that
+        // asks the receiver for their own words before it fires.
+        .cashDisputeReasonAlert(
+            isPresented: cashDisputePresented,
+            message: cashConfirmationMessageText
+        ) { reason in
+            performConfirmedCashDispute(reason: reason)
         }
         // The request is over — succeeded, failed, or the row was replaced by a
         // refresh — so the spinner stops with it.
@@ -843,6 +853,16 @@ private struct PairHistoryItemCard: View {
                         Label("pair_legalization_notice".localized, systemImage: "checkmark.seal")
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(palette.textSecondary)
+                    }
+
+                    // Why a handover ended the way it did, in the disputing
+                    // receiver's own words. Without it a terminal cash row in
+                    // this thread says only that it did not settle.
+                    if let cashFailureReasonText {
+                        Text(cashFailureReasonText)
+                            .font(.caption2)
+                            .foregroundStyle(palette.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .accessibilityElement(children: .ignore)
@@ -1402,9 +1422,17 @@ private struct PairHistoryItemCard: View {
         if item.legalizationRequested == true {
             parts.append("pair_legalization_notice".localized)
         }
+        if let cashFailureReasonText { parts.append(cashFailureReasonText) }
         if let bylineText { parts.append(bylineText) }
 
         return parts.joined(separator: ", ")
+    }
+
+    /// The disputing receiver's own sentence, when this row is a cash handover
+    /// that carries one.
+    private var cashFailureReasonText: String? {
+        guard let request = item.cashPaymentRequest else { return nil }
+        return PayFlowComponentSupport.cashRequestFailureReasonText(request)
     }
 
     /// `item.statusLabel` is deliberately unused: it is English server prose
@@ -1432,10 +1460,33 @@ private struct PairHistoryItemCard: View {
 
     private var cashActionConfirmationPresented: Binding<Bool> {
         Binding(
-            get: { pendingCashAction != nil },
+            get: { pendingCashAction != nil && pendingCashAction != .dispute },
             set: { isPresented in
                 if !isPresented { pendingCashAction = nil }
             }
+        )
+    }
+
+    private var cashDisputePresented: Binding<Bool> {
+        Binding(
+            get: { pendingCashAction == .dispute },
+            set: { isPresented in
+                if !isPresented { pendingCashAction = nil }
+            }
+        )
+    }
+
+    /// The money the dialog is asking about, restated. A terminal action must
+    /// never be taken against a request the reader cannot identify — and this
+    /// row can carry two handovers to the same person.
+    private var cashConfirmationMessageText: String {
+        guard let action = pendingCashAction else { return "" }
+        guard let request = item.cashPaymentRequest else { return action.confirmationMessage }
+        return action.confirmationMessage(
+            amountText: PayFlowComponentSupport.cashRequestAmountText(
+                request,
+                fallbackCurrencyCode: request.currencyCode ?? item.displayCurrencyCode ?? "UZS"
+            )
         )
     }
 
@@ -1443,7 +1494,14 @@ private struct PairHistoryItemCard: View {
         guard let request = item.cashPaymentRequest else { return }
         pendingCashAction = nil
         performingCashAction = action
-        onCashRequestAction(action, request)
+        onCashRequestAction(action, request, "")
+    }
+
+    private func performConfirmedCashDispute(reason: String) {
+        guard let request = item.cashPaymentRequest else { return }
+        pendingCashAction = nil
+        performingCashAction = .dispute
+        onCashRequestAction(.dispute, request, reason)
     }
 }
 

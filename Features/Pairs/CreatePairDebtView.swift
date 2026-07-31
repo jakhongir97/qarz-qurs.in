@@ -16,6 +16,8 @@ struct CreatePairDebtView: View {
     private enum Field: Hashable {
         case title
         case amount
+        case period
+        case note
     }
 
     @State private var draft = CreatePairDebtDraft()
@@ -46,6 +48,15 @@ struct CreatePairDebtView: View {
 
     private var trimmedCounterpartyName: String {
         counterpartyName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    }
+
+    /// The partner's name used to appear only inside the direction sentence, below
+    /// the amount hero — so while the amount was being typed, the moment a mistake
+    /// costs the most, nothing on screen said who this debt was for.
+    private var navigationTitleText: String {
+        let name = trimmedCounterpartyName
+        guard !name.isEmpty else { return "new_debt_title".localized }
+        return String(format: "title_with_context".localized, "new_debt_title".localized, name)
     }
 
     // Who ends up owing, read from the direction the request actually carries —
@@ -104,6 +115,10 @@ struct CreatePairDebtView: View {
                                 title: "title".localized,
                                 placeholder: "placeholder_borrowed_rent".localized,
                                 text: $draft.title,
+                                // `title` is `max:255` on the endpoint
+                                // (`CreatePairDebtController.php:53`); without the
+                                // clamp only the server said so, after submit.
+                                characterLimit: CreateDebtFieldLimits.title,
                                 field: .title
                             )
 
@@ -166,16 +181,36 @@ struct CreatePairDebtView: View {
                                             .pairSelectionFeedback(draft.currencyCode)
                                     }
 
+                                    // Period and Due date sit next to each other and
+                                    // both land as separate labelled lines in the
+                                    // signed acceptance document; nothing used to
+                                    // say which was which.
                                     pairDraftField(
                                         title: "label_period".localized,
                                         placeholder: "placeholder_duration_months".localized,
-                                        text: $draft.period
+                                        text: $draft.period,
+                                        characterLimit: CreateDebtFieldLimits.period,
+                                        caption: "caption_period_hint".localized,
+                                        field: .period
                                     )
 
                                     AppDueDateField(
                                         title: "label_due_date".localized,
                                         isoDate: $draft.dueDate,
-                                        titleColor: palette.textSecondary
+                                        titleColor: palette.textSecondary,
+                                        caption: "caption_due_date_hint".localized
+                                    )
+
+                                    // `note` travels into the acceptance document
+                                    // the counterparty signs, which carries a "Note"
+                                    // line that was blank on every debt this app has
+                                    // created because no form offered the field.
+                                    pairDraftField(
+                                        title: "label_note_optional".localized,
+                                        placeholder: "placeholder_note".localized,
+                                        text: $draft.note,
+                                        multiline: true,
+                                        field: .note
                                     )
                                 }
                                 .padding(.top, AppSpacing.large)
@@ -223,6 +258,17 @@ struct CreatePairDebtView: View {
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
+
+                    // A 1:1 debt is now marked for legal evidence exactly as the
+                    // group one always was (`DebtCreationSupport.buildPairRequest`
+                    // sends `legalization_requested: true`). That consequence used
+                    // to be discovered only at acceptance, in the document's own
+                    // prose; it is stated at creation instead.
+                    Text("debt_legalization_note".localized)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
                 }
                 .appScreenGutter()
                 .padding(.vertical, AppSpacing.small)
@@ -230,7 +276,7 @@ struct CreatePairDebtView: View {
                 .animation(AppMotion.standard, value: viewModel.errorMessage)
                 .animation(AppMotion.standard, value: disabledReason)
             }
-            .navigationTitle("new_debt_title".localized)
+            .navigationTitle(navigationTitleText)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -341,6 +387,7 @@ struct CreatePairDebtView: View {
             amount: submission.amount,
             direction: submission.direction,
             mode: submission.mode,
+            note: submission.note,
             currencyCode: submission.currencyCode,
             period: submission.period,
             dueDate: submission.dueDate
@@ -398,23 +445,18 @@ struct CreatePairDebtView: View {
         return nil
     }
 
-    @ViewBuilder
+    // The one shared currency control, the same one the group form uses through
+    // `CreateDebtCurrencyPicker`. The hand-rolled `if count <= 3 ? .segmented :
+    // .menu` this replaces stopped at a pull-down, so once `/enums` widened the
+    // list to the backend's 76 codes this form served a 76-row menu with no search
+    // while the sibling group form got the searchable sheet.
+    // `CurrencyPickerPresentation.resolve` keeps that threshold a single decision.
     private var currencyPicker: some View {
-        if currencyOptions.count <= 3 {
-            Picker("label_currency".localized, selection: $draft.currencyCode) {
-                ForEach(currencyOptions, id: \.self) { code in
-                    Text(code).tag(code)
-                }
-            }
-            .pickerStyle(.segmented)
-        } else {
-            Picker("label_currency".localized, selection: $draft.currencyCode) {
-                ForEach(currencyOptions, id: \.self) { code in
-                    Text(code).tag(code)
-                }
-            }
-            .pickerStyle(.menu)
-        }
+        CurrencyPickerControl(
+            selection: $draft.currencyCode,
+            options: currencyOptions,
+            title: "label_currency".localized
+        )
     }
 
     private func ensureValidCurrency() {
@@ -446,6 +488,9 @@ struct CreatePairDebtView: View {
             .accessibilityHidden(true)
     }
 
+    /// A counter on a short title is chrome; it earns its place near the cap only.
+    private static let fieldCounterVisibleFrom = 200
+
     @ViewBuilder
     private func pairDraftField(
         title: String,
@@ -453,8 +498,24 @@ struct CreatePairDebtView: View {
         text: Binding<String>,
         keyboard: UIKeyboardType = .default,
         showCurrency: Bool = false,
+        /// The endpoint's own `max:` for this field. `nil` leaves it uncapped —
+        /// `note` is `nullable|string` server-side and genuinely has no ceiling.
+        characterLimit: Int? = nil,
+        caption: String? = nil,
+        multiline: Bool = false,
         field: Field? = nil
     ) -> some View {
+        let clampedText: Binding<String> = characterLimit.map { limit in
+            Binding(
+                get: { text.wrappedValue },
+                set: { text.wrappedValue = String($0.prefix(limit)) }
+            )
+        } ?? text
+        let counterText: String? = characterLimit.flatMap { limit in
+            guard text.wrappedValue.count >= Self.fieldCounterVisibleFrom else { return nil }
+            return "\(text.wrappedValue.count)/\(limit)"
+        }
+
         VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
             HStack(spacing: AppSpacing.small) {
                 // The caption is a plain label; the live currency is carried by
@@ -472,15 +533,18 @@ struct CreatePairDebtView: View {
 
             let input = TextField(
                 "",
-                text: text,
+                text: clampedText,
                 prompt: Text(placeholder).foregroundColor(
                     showCurrency ? AppColors.onPrimary.opacity(0.62) : palette.textSecondary
-                )
+                ),
+                axis: multiline ? .vertical : .horizontal
             )
+                .lineLimit(multiline ? 2...4 : 1...1)
                 .font(showCurrency ? .system(.largeTitle, design: .rounded, weight: .bold) : .body.weight(.medium))
                 .monospacedDigit()
                 .foregroundStyle(showCurrency ? AppColors.onPrimary : Color.primary)
                 .padding(.horizontal, AppSpacing.medium)
+                .padding(.vertical, multiline ? AppSpacing.medium : 0)
                 .frame(minHeight: showCurrency ? 82 : 58)
                 .background(showCurrency ? AppColors.primary : palette.surfaceAlt)
                 .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
@@ -541,6 +605,30 @@ struct CreatePairDebtView: View {
                     }
             } else {
                 input
+            }
+
+            if caption != nil || counterText != nil {
+                HStack(alignment: .firstTextBaseline, spacing: AppSpacing.small) {
+                    if let caption {
+                        Text(caption)
+                            .font(.footnote)
+                            .foregroundStyle(palette.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        Spacer(minLength: 0)
+                    }
+
+                    if let counterText {
+                        Text(counterText)
+                            .font(.footnote.weight(.medium))
+                            .monospacedDigit()
+                            .foregroundStyle(palette.textSecondary)
+                            // A live hint on a field the user is already reading;
+                            // VoiceOver gets the cap through the field's own value.
+                            .accessibilityHidden(true)
+                    }
+                }
             }
         }
     }

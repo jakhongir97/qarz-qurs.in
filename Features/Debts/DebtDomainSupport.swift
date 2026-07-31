@@ -249,7 +249,8 @@ enum DebtCreationSupport {
             period: input.period,
             dueDate: input.dueDate,
             mode: input.mode.rawValue,
-            direction: input.direction
+            direction: input.direction,
+            legalizationRequested: true
         )
     }
 
@@ -356,10 +357,23 @@ struct CreatePairDebtRequest: Codable {
     /// Always sent. The server defaults an omitted direction to THEY_OWE_ME, so
     /// leaving it off records every "I owe them" debt the wrong way round.
     let direction: DebtDirection
+    /// Always `true`, so a 1:1 debt is marked exactly like the group one.
+    ///
+    /// `CreateDebtAction.php:130` passes `legalizationRequested: true` for every
+    /// group debt with no client say in it, while the pair route only turns it on
+    /// for a request that asks (`CreatePairDebtController.php:90`) — and this
+    /// client never asked. The two paths then produced different acceptance
+    /// documents for the same act, and the difference surfaced only at signing
+    /// time. `true` is accepted under both of the route's validation shapes
+    /// (`['sometimes','accepted']` when the pair flag forces it,
+    /// `['sometimes','boolean']` otherwise); only `false` would 422 under the
+    /// forced shape, which is why the field is a constant rather than a toggle.
+    let legalizationRequested: Bool
 
     enum CodingKeys: String, CodingKey {
         case title, amount, note, period, mode, direction
         case dueDate = "due_date"
         case currencyCode = "currency_code"
+        case legalizationRequested = "legalization_requested"
     }
 }

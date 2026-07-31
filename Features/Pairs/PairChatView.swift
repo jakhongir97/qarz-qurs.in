@@ -149,7 +149,7 @@ struct PairChatView: View {
                 localHandoverTimes: localHandoverTimes,
                 performConsolidationDecision: performConsolidationDecision(_:for:),
                 isUpdatingCashRequest: payViewModel.isLoading,
-                performCashRequestAction: performCashRequestAction(_:for:),
+                performCashRequestAction: performCashRequestAction(_:for:disputeReason:),
                 onOpenHistoryItem: openHistoryItem(_:),
                 loadMoreHistoryIfNeeded: viewModel.loadMoreHistoryIfNeeded(currentItemID:),
                 refreshOnSuccess: refreshPairDetailsNow,
@@ -545,7 +545,8 @@ struct PairChatView: View {
 
     private func performCashRequestAction(
         _ action: CashPaymentRequestUserAction,
-        for request: CashPaymentRequest
+        for request: CashPaymentRequest,
+        disputeReason: String
     ) {
         Task {
             let success: Bool
@@ -553,7 +554,10 @@ struct PairChatView: View {
             case .confirm:
                 success = await payViewModel.confirmCashPaymentRequest(id: request.id)
             case .dispute:
-                success = await payViewModel.disputeCashPaymentRequest(id: request.id)
+                success = await payViewModel.disputeCashPaymentRequest(
+                    id: request.id,
+                    reason: disputeReason
+                )
             case .cancel:
                 success = await payViewModel.cancelCashPaymentRequest(id: request.id)
             }

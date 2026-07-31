@@ -48,7 +48,9 @@ struct ActivityPendingCashSection: View {
     /// `ActivityCashRequestInboxAvailability.emptyStateNotice`. Separate copy
     /// because an empty inbox here means something different from a short one.
     var emptyStateNotice: String? = nil
-    let onAction: (CashPaymentRequestUserAction, CashPaymentRequest) -> Void
+    /// The third argument is the dispute reason — empty for every other action,
+    /// and empty for a dispute the receiver chose not to explain.
+    let onAction: (CashPaymentRequestUserAction, CashPaymentRequest, String) -> Void
     @State private var pendingAction: CashPaymentRequestUserAction?
     @State private var pendingRequest: CashPaymentRequest?
     @State private var performingAction: CashPaymentRequestUserAction?
@@ -180,6 +182,14 @@ struct ActivityPendingCashSection: View {
             } message: {
                 Text(confirmationMessageText)
             }
+            // Dispute is terminal and has no appeal, so it is the one action
+            // that asks the receiver for their own words before it fires.
+            .cashDisputeReasonAlert(
+                isPresented: disputePresented,
+                message: confirmationMessageText
+            ) { reason in
+                performConfirmedDispute(reason: reason)
+            }
         }
     }
 
@@ -187,7 +197,7 @@ struct ActivityPendingCashSection: View {
     /// wrong handover; spell out both whenever they are known.
     private var confirmationMessageText: String {
         guard let action = pendingAction else { return "" }
-        guard action == .confirm, let request = pendingRequest else {
+        guard let request = pendingRequest else {
             return action.confirmationMessage
         }
 
@@ -195,6 +205,13 @@ struct ActivityPendingCashSection: View {
             request,
             fallbackCurrencyCode: request.currencyCode ?? "UZS"
         )
+
+        // Cancel and dispute are terminal too; they get the money restated the
+        // same way, just without the "you received" framing confirm carries.
+        guard action == .confirm else {
+            return action.confirmationMessage(amountText: amountText)
+        }
+
         let counterpartyName = counterpartyNames[request.id]
 
         switch (amountText, counterpartyName) {
@@ -209,7 +226,19 @@ struct ActivityPendingCashSection: View {
 
     private var confirmationPresented: Binding<Bool> {
         Binding(
-            get: { pendingAction != nil && pendingRequest != nil },
+            get: { pendingAction != nil && pendingAction != .dispute && pendingRequest != nil },
+            set: { presented in
+                if !presented {
+                    pendingAction = nil
+                    pendingRequest = nil
+                }
+            }
+        )
+    }
+
+    private var disputePresented: Binding<Bool> {
+        Binding(
+            get: { pendingAction == .dispute && pendingRequest != nil },
             set: { presented in
                 if !presented {
                     pendingAction = nil
@@ -224,7 +253,15 @@ struct ActivityPendingCashSection: View {
         pendingAction = nil
         pendingRequest = nil
         performingAction = action
-        onAction(action, request)
+        onAction(action, request, "")
+    }
+
+    private func performConfirmedDispute(reason: String) {
+        guard let request = pendingRequest else { return }
+        pendingAction = nil
+        pendingRequest = nil
+        performingAction = .dispute
+        onAction(.dispute, request, reason)
     }
 }
 

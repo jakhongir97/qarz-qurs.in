@@ -294,9 +294,13 @@ struct ActivityView: View {
         await refreshPendingCashPaymentRequests()
     }
 
-    /// The server publishes this capability as available and owns the pending
-    /// set, so every Activity refresh recovers the account-wide inbox.
+    /// Recovers the account-wide inbox — but only where a listing endpoint backs
+    /// it. Under `.localOnly` the route does not exist on the backend, so the
+    /// four triggers that reach here (first appearance, pull-to-refresh, tab
+    /// return, post-quick-pay reconcile) would each buy a 404 on the reader's
+    /// metered data and learn nothing the card does not already say.
     private func refreshPendingCashPaymentRequests() async {
+        guard ActivityCashRequestInboxAvailability.current == .serverListed else { return }
         await viewModel.refreshPendingCashPaymentRequests(currentUserId: currentUserId)
     }
 
@@ -364,7 +368,8 @@ struct ActivityView: View {
 
     private func performCashPaymentRequestAction(
         _ action: CashPaymentRequestUserAction,
-        request: CashPaymentRequest
+        request: CashPaymentRequest,
+        disputeReason: String
     ) {
         appState.performAfterIdentityVerification {
             Task {
@@ -372,7 +377,8 @@ struct ActivityView: View {
                 let succeeded = await viewModel.performCashPaymentRequestAction(
                     action,
                     requestID: request.id,
-                    currentUserId: currentUserId
+                    currentUserId: currentUserId,
+                    disputeReason: disputeReason
                 )
                 if succeeded {
                     // Acknowledging received cash is the heaviest action here; it

@@ -239,6 +239,12 @@ class ContactsViewModel: ObservableObject {
     @Published var errorMessage: String?
     @Published var syncStatus: ContactsSyncStatus?
     @Published var inviteLink: String?
+    /// The typed failure the last invite produced. The sheet needs the machine
+    /// `code`, not the sentence: a 409 `contact.user_already_registered` means the
+    /// person is already on Qarz-Qurs and can be reached through directory search,
+    /// and deciding that by matching the localized prose is exactly the trap the
+    /// pay flow was already burned by.
+    @Published private(set) var inviteErrorPayload: APIErrorPayload?
     @Published private(set) var shouldOfferContactSettings = false
 
     /// Resolved on read, not on fetch, so the sentence always speaks the
@@ -328,6 +334,7 @@ class ContactsViewModel: ObservableObject {
     func inviteContact(phone: String) async -> Bool {
         isLoading = true
         errorMessage = nil
+        inviteErrorPayload = nil
 
         do {
             // The field groups digits as they are typed; the wire format stays
@@ -346,6 +353,7 @@ class ContactsViewModel: ObservableObject {
             // now survives only for codes this build has no copy for.
             errorMessage = ErrorMessageResolver.specificMessage(for: error)
                 ?? "error_invite_failed".localized
+            inviteErrorPayload = APIErrorPayload.from(error)
             isLoading = false
             return false
         }

@@ -83,13 +83,18 @@ class DebtsViewModel: ObservableObject {
         }
     }
 
+    /// `mode` and `splitType` are deliberately NOT defaulted. They used to default
+    /// to REPAY_EXACT/CUSTOM — the exact opposite of the shipped form defaults
+    /// (`CreateGroupDebtDraft.mode`/`.splitType`, CreateDebtSupport.swift:10-11) —
+    /// so a call site that omitted them silently recorded the reversing mode. Both
+    /// live call sites already state the values; the type system now requires it.
     func createDebt(
         title: String,
         amount: String,
         creditorId: Int,
         lenderIds: [Int],
-        mode: DebtMode = .repayExact,
-        splitType: SplitType = .custom,
+        mode: DebtMode,
+        splitType: SplitType,
         customAmountsByLenderId: [Int: String] = [:],
         note: String? = nil,
         currencyCode: String = "UZS",
@@ -148,10 +153,11 @@ class DebtsViewModel: ObservableObject {
     func createPairDebt(
         title: String,
         amount: String,
-        // Independent defaults: the direction matches the server's own default
-        // for an omitted field, the mode is only the settlement rule.
+        // The direction matches the server's own default for an omitted field.
+        // `mode` carries no default for the same reason as `createDebt` above:
+        // REPAY_EXACT's reverse leg must be chosen, never inherited.
         direction: DebtDirection = .theyOweMe,
-        mode: DebtMode = .repayExact,
+        mode: DebtMode,
         note: String? = nil,
         currencyCode: String = "UZS",
         period: String? = nil,

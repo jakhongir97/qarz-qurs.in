@@ -10,7 +10,7 @@ struct ProfileView: View {
     @AppStorage(AppPreferenceKey.supportedCurrencyCodes)
     private var supportedCurrencyCodesStorage = AppPreferenceDefaults.supportedCurrencyCodes
 
-    @AppStorage(AppPreferenceKey.faceIDEnabled) private var faceID = true
+    @AppStorage(AppPreferenceKey.faceIDEnabled) private var faceID = false
     @AppStorage(AppPreferenceKey.textScale) private var textScaleRaw = AppPreferenceDefaults.textScale
     @StateObject private var pushNotificationManager = PushNotificationManager.shared
     @State private var currencyOptions = ProfileCurrencySupport.defaultCurrencyCodes

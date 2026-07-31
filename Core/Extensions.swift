@@ -761,6 +761,9 @@ struct AppDueDateField: View {
     let title: String
     @Binding var isoDate: String
     var titleColor: Color = AppColors.textSecondary
+    /// One line saying what this date is for. It sits beside a free-text "Period"
+    /// on every create form, and the two were indistinguishable without it.
+    var caption: String? = nil
 
     private static let wireFormatter: DateFormatter = {
         let formatter = DateFormatter()
@@ -794,6 +797,14 @@ struct AppDueDateField: View {
                     .foregroundStyle(titleColor)
             }
             .toggleStyle(.appSwitch)
+
+            if let caption {
+                Text(caption)
+                    .font(.footnote)
+                    .foregroundStyle(titleColor)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
 
             if !isoDate.isEmpty {
                 DatePicker(

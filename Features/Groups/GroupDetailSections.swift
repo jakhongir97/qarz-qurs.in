@@ -19,6 +19,14 @@ struct GroupDetailContent: View {
     var canAddMembers: Bool = false
     let groupViewModel: GroupDetailViewModel
     var onRetry: (() -> Void)? = nil
+    /// Opening a 1:1 chat from a member row. Until this existed there was no route
+    /// anywhere from a group member to a direct chat — which is the action the
+    /// group debt form used to instruct people to take.
+    var currentUserId: Int? = nil
+    var openingPairMemberId: Int? = nil
+    var pairErrorMemberId: Int? = nil
+    var pairErrorMessage: String? = nil
+    var onSelectMember: ((GroupMember) -> Void)? = nil
 
     var body: some View {
         VStack(spacing: AppSpacing.xxLarge) {
@@ -70,7 +78,27 @@ struct GroupDetailContent: View {
                     )
                 } else {
                     ForEach(Array(members.enumerated()), id: \.element.id) { index, member in
-                        GroupProfileMemberRow(member: member)
+                        GroupProfileMemberRow(
+                            member: member,
+                            isOpeningChat: openingPairMemberId == member.userId,
+                            // Yourself is not someone you can hold a 1:1 with, and
+                            // a departed row is history rather than a live person.
+                            onTap: member.userId == currentUserId
+                                ? nil
+                                : onSelectMember.map { handler in { handler(member) } }
+                        )
+
+                        if let pairErrorMessage, pairErrorMemberId == member.userId {
+                            // The failure belongs under the row that produced it,
+                            // not in a page-level banner above the whole roster.
+                            Text(pairErrorMessage)
+                                .font(.footnote)
+                                .foregroundStyle(AppColors.error)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, AppSpacing.medium)
+                                .padding(.bottom, AppSpacing.small)
+                        }
 
                         if index < members.count - 1 {
                             AppRowSeparator(
@@ -347,13 +375,31 @@ private struct GroupStatusSymbolBounce: ViewModifier {
 
 private struct GroupProfileMemberRow: View {
     let member: GroupMember
+    var isOpeningChat: Bool = false
+    /// `nil` for rows that cannot open a chat — yourself, and any caller that does
+    /// not offer the action.
+    var onTap: (() -> Void)? = nil
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        if let onTap {
+            // A real Button, so the whole row is the hit area and VoiceOver reads
+            // it as an action rather than as static text.
+            Button(action: onTap) {
+                row
+            }
+            .buttonStyle(.plain)
+            .disabled(isOpeningChat)
+        } else {
+            row
+        }
+    }
+
+    private var row: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
         let presentation = GroupMemberPresentation(member: member)
 
-        HStack(spacing: AppSpacing.medium) {
+        return HStack(spacing: AppSpacing.medium) {
             AppAvatar(name: presentation.displayName, size: AppIconSize.medium)
 
             VStack(alignment: .leading, spacing: 3) {
@@ -383,6 +429,18 @@ private struct GroupProfileMemberRow: View {
                     // line and truncates instead of wrapping character-by-
                     // character when a long name squeezes the trailing slot.
                     .lineLimit(1)
+            }
+
+            // The row only advertises the action when it has one; a spinner while
+            // `POST /pairs/with/{user}` is in flight, so a slow open is not read as
+            // a dead tap.
+            if isOpeningChat {
+                ProgressView()
+            } else if onTap != nil {
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
             }
         }
         .padding(.horizontal, AppSpacing.medium)

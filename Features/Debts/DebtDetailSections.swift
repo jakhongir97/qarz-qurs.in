@@ -197,6 +197,18 @@ private struct DebtAcceptanceDocumentCard: View {
                             .foregroundStyle(AppColors.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+
+                    // The summary lists Title/Period/Due date/Creditor/Debtor/Note
+                    // and stops there, so the settlement rule — the one thing that
+                    // decides whether the money ever comes back — was absent from
+                    // the artifact being signed. It rides with the summary because
+                    // it is a term of the obligation, not commentary on it.
+                    if let settlementModeText = document.displaySettlementModeText {
+                        Label(settlementModeText, systemImage: "checkmark")
+                            .font(.subheadline)
+                            .foregroundStyle(AppColors.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
 

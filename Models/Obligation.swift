@@ -34,7 +34,14 @@ enum DebtMode: Int, Codable, CaseIterable {
     var title: String {
         switch self {
         case .collectOnly: return "debt_mode_collect_only".localized
-        case .repayExact: return "debt_mode_repay_exact".localized
+        // Not `debt_mode_repay_exact`: that label read as the opposite of what the
+        // mode does, in all three languages. uz "Aniq toʻlash" — "pay exactly" —
+        // is the natural reading for an ordinary loan, while the mode means the
+        // person COLLECTING must hand the same sum back afterwards; only the
+        // caption underneath disambiguated it. The replacement names the
+        // obligation the mode creates. The wire value is untouched: `DebtMode`
+        // still encodes to 2 whatever the label says.
+        case .repayExact: return "debt_mode_repay_exact_label".localized
         }
     }
 }
@@ -824,6 +831,26 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
             return checkboxLabel ?? "button_accept_terms".localized
         }
         return "button_accept_terms".localized
+    }
+
+    /// The settlement mode, said inside the document rather than only above it.
+    ///
+    /// `debt.mode` is already part of the hashed payload the acceptance binds to,
+    /// but the card never rendered it: a REPAY_EXACT debt — where the same amount
+    /// comes back the other way once this leg is collected — was signed with no
+    /// mention of its reverse leg anywhere in the artifact. The Facts card higher
+    /// up the same screen states it, so the fact was on screen; the document
+    /// itself omitted it. Reuses that card's own sentence, so one debt cannot read
+    /// two ways on one screen. No server or hash change: nothing is added to the
+    /// payload, only rendered from it.
+    var displaySettlementModeText: String? {
+        guard isObligationAcceptance,
+              let rawMode = debt?.mode,
+              let mode = DebtMode(rawValue: rawMode) else {
+            return nil
+        }
+        guard mode == .repayExact else { return mode.title }
+        return mode.title + " — " + "debt_dir_repay_exact_stage_note".localized
     }
 
     private static func decodeSummary(

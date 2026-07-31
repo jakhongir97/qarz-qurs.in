@@ -6,6 +6,7 @@ struct CreateDebtView: View {
         case title
         case amount
         case period
+        case note
     }
 
     struct DebugSeed {
@@ -50,6 +51,9 @@ struct CreateDebtView: View {
     let groupId: Int
     @ObservedObject var viewModel: DebtsViewModel
     let members: [GroupMember]
+    /// The group this sheet writes into. The header used to say only "New Debt",
+    /// so nothing on screen named the ledger while the amount was being typed.
+    let groupName: String?
     let autoFocusTitleField: Bool
     @Environment(\.dismiss) var dismiss
     @EnvironmentObject var appState: AppState
@@ -70,12 +74,37 @@ struct CreateDebtView: View {
 
     private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
 
+    /// The creditor the request will carry: the picker's choice, or the author
+    /// when it is untouched.
+    private var resolvedCreditorId: Int? {
+        draft.creditorId ?? appState.currentUser?.id
+    }
+
     private var availableLenders: [GroupMember] {
-        members.filter { $0.userId != appState.currentUser?.id }
+        members.filter { $0.userId != resolvedCreditorId }
     }
 
     private var lenderNamesById: [Int: String] {
         CreateDebtSectionSupport.lenderNamesById(from: availableLenders)
+    }
+
+    /// Names every candidate the creditor picker can offer — `lenderNamesById`
+    /// deliberately excludes the creditor, so it cannot name them.
+    private var memberNamesById: [Int: String] {
+        CreateDebtSectionSupport.lenderNamesById(from: members)
+    }
+
+    /// `nil` while the creditor is the author, which is what keeps the direction
+    /// sentence reading "…will owe you" on the common path.
+    private var creditorDisplayName: String? {
+        guard let creditorId = draft.creditorId else { return nil }
+        return memberNamesById[creditorId]
+    }
+
+    private var navigationTitleText: String {
+        let name = groupName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !name.isEmpty else { return "new_debt_title".localized }
+        return String(format: "title_with_context".localized, "new_debt_title".localized, name)
     }
 
     private var isFormValid: Bool {
@@ -90,6 +119,18 @@ struct CreateDebtView: View {
         }
         if draft.selectedMemberIds.isEmpty {
             return "form_reason_select_lenders".localized
+        }
+        // Under a custom split the Total hero is read-only and the number that is
+        // actually missing lives on a participant row, so "Enter an amount to
+        // continue" pointed at a field the user cannot type into. Name the rows.
+        if draft.splitType == .custom {
+            let missingNames = CreateDebtSectionSupport.missingCustomAmountLenderIds(
+                lenderIds: draft.selectedLenderIds,
+                customAmountInputs: draft.customAmountInputs
+            ).compactMap { lenderNamesById[$0] }
+            if let summary = CreateDebtSectionSupport.namesSummary(missingNames) {
+                return String(format: "form_reason_enter_share_for".localized, summary)
+            }
         }
         return "form_reason_enter_amount".localized
     }
@@ -118,6 +159,7 @@ struct CreateDebtView: View {
         groupId: Int,
         viewModel: DebtsViewModel,
         members: [GroupMember],
+        groupName: String? = nil,
         // A creation form that opens with a dead keyboard costs every user an
         // extra tap; only the test runner wants the field left unfocused.
         autoFocusTitleField: Bool = !RuntimeEnvironment.isRunningTests,
@@ -126,6 +168,7 @@ struct CreateDebtView: View {
         self.groupId = groupId
         self._viewModel = ObservedObject(wrappedValue: viewModel)
         self.members = members
+        self.groupName = groupName
         self.autoFocusTitleField = autoFocusTitleField
         if let debugSeed {
             _draft = State(
@@ -157,6 +200,9 @@ struct CreateDebtView: View {
                             palette: palette,
                             currencyOptions: currencyOptions,
                             lenderNamesById: lenderNamesById,
+                            creditorCandidates: members,
+                            currentUserId: appState.currentUser?.id,
+                            creditorDisplayName: creditorDisplayName,
                             focusedField: $focusedField
                         ) {
                             showMemberSelection = true
@@ -167,6 +213,7 @@ struct CreateDebtView: View {
                                 selectedMemberIds: Array(draft.selectedMemberIds).sorted(),
                                 customAmountInputs: $draft.customAmountInputs,
                                 lenderNamesById: lenderNamesById,
+                                currencyCode: draft.currencyCode,
                                 palette: palette
                             )
                         }
@@ -222,6 +269,17 @@ struct CreateDebtView: View {
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
+
+                    // Every group debt is created with legal evidence mode on —
+                    // `CreateDebtAction.php:130` passes `legalizationRequested: true`
+                    // with no client say in it — and the only place that ever said
+                    // so was the acceptance document, read after the fact by the
+                    // other party. Said here, at creation, on both debt forms.
+                    Text("debt_legalization_note".localized)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
                 }
                 .appScreenGutter()
                 .padding(.top, AppSpacing.medium)
@@ -251,7 +309,7 @@ struct CreateDebtView: View {
                 .animation(reduceMotion ? nil : AppMotion.standard, value: viewModel.errorMessage)
                 .animation(reduceMotion ? nil : AppMotion.standard, value: disabledReason)
             }
-            .navigationTitle("new_debt_title".localized)
+            .navigationTitle(navigationTitleText)
             .navigationBarTitleDisplayMode(.inline)
             .scrollDismissesKeyboard(.interactively)
             .sheet(isPresented: $showMemberSelection) {
@@ -348,10 +406,12 @@ struct CreateDebtView: View {
     }
 
     private func submitDebt() async {
-        // The group shape has one creditor and many debtors, and this form only
-        // ever creates debts owed to its author — so the creator is the creditor.
+        // The group shape has one creditor and many debtors and carries no
+        // direction, so `creditor_id` is the whole statement of who is owed. It is
+        // the picker's choice, falling back to the author when untouched — it used
+        // to be the author unconditionally, with no control on the form.
         guard createdDebtId == nil,
-              let creditorId = appState.currentUser?.id,
+              let creditorId = resolvedCreditorId,
               let submission = draft.submission(creditorId: creditorId) else {
             return
         }
@@ -364,6 +424,7 @@ struct CreateDebtView: View {
             mode: submission.mode,
             splitType: submission.splitType,
             customAmountsByLenderId: submission.customAmountsByLenderId,
+            note: submission.note,
             currencyCode: submission.currencyCode,
             period: submission.period,
             dueDate: submission.dueDate

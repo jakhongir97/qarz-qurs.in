@@ -9,6 +9,9 @@ private struct GroupDetailChatPresentationModifier: ViewModifier {
     /// still offered as someone to split a bill with or to owe money to. Callers pass
     /// an already-narrowed list (see `GroupDetailChatView.selectableMembers`).
     let members: [GroupMember]
+    /// The group's own name, so the create-debt sheet can say which ledger it is
+    /// writing into while the amount is being typed.
+    let groupName: String?
     /// The group's balance currency — `ShowGroupAction.php:31,35`, surfaced by
     /// `ShowGroupController.php:34-36` as `current_user_obligations.currency_code`.
     /// The group Pay sheet opens with no prefilled amount, but it still has to
@@ -84,7 +87,8 @@ private struct GroupDetailChatPresentationModifier: ViewModifier {
                 CreateDebtView(
                     groupId: groupId,
                     viewModel: debtsViewModel,
-                    members: members
+                    members: members,
+                    groupName: groupName
                 )
             }
             .sheet(isPresented: $showCreateBundleSheet, onDismiss: handleCreateBundleDismiss) {
@@ -154,6 +158,7 @@ extension View {
         groupId: Int,
         scopeContext: ScopeContext,
         members: [GroupMember],
+        groupName: String?,
         defaultPayCurrencyCode: String?,
         debtsViewModel: DebtsViewModel,
         expensesViewModel: ExpensesViewModel,
@@ -176,6 +181,7 @@ extension View {
                 groupId: groupId,
                 scopeContext: scopeContext,
                 members: members,
+                groupName: groupName,
                 defaultPayCurrencyCode: defaultPayCurrencyCode,
                 debtsViewModel: debtsViewModel,
                 expensesViewModel: expensesViewModel,

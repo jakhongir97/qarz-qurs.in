@@ -47,19 +47,25 @@ struct CreateExpenseFormSection: View {
                         palette: palette
                     )
 
+                    // Period and Due date are adjacent optional fields that both
+                    // end up as separate labelled lines on the document; the
+                    // "April 2026" placeholder read as a date and made them look
+                    // interchangeable, so the example is now plainly a duration.
                     CreateExpenseDraftField(
                         title: "label_period".localized,
-                        placeholder: "placeholder_period".localized,
+                        placeholder: "placeholder_duration_months".localized,
                         text: $draft.period,
                         currencyCode: draft.currencyCode,
                         palette: palette,
-                        focusedField: focusedField
+                        focusedField: focusedField,
+                        caption: "caption_period_hint".localized
                     )
 
                     AppDueDateField(
                         title: "label_due_date".localized,
                         isoDate: $draft.dueDate,
-                        titleColor: palette.textSecondary
+                        titleColor: palette.textSecondary,
+                        caption: "caption_due_date_hint".localized
                     )
                 }
                 .padding(.top, AppSpacing.large)
@@ -90,6 +96,12 @@ struct CreateExpenseParticipantsSection: View {
     /// leftover unit and that it lands on one share, so no soʻm silently
     /// vanishes into integer division.
     var splitRemainderText: String? = nil
+    /// Set instead of `perPersonShareText` when the total cannot be split evenly.
+    /// The preview used to promise a figure the form would then refuse; it states
+    /// the refusal in its place, before the Create tap rather than after it.
+    var equalSplitRefusalText: String? = nil
+    var equalSplitRoundActionTitle: String? = nil
+    var onRoundTotal: (() -> Void)? = nil
     /// Payer picker plumbing. When there is more than one participant the
     /// creator can name who fronted the whole bill (defaults to "you").
     var participantIds: [Int] = []
@@ -186,6 +198,33 @@ struct CreateExpenseParticipantsSection: View {
                 }
             }
 
+            // The total does not divide, so there is no per-head figure to show.
+            // Say so here — where the preview would have been — and offer the
+            // nearest legal total as one tap rather than leaving the user to work
+            // it out from a red banner after the fact.
+            if let equalSplitRefusalText {
+                Divider()
+                VStack(alignment: .leading, spacing: AppSpacing.small) {
+                    Label(equalSplitRefusalText, systemImage: "exclamationmark.circle")
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                    if let equalSplitRoundActionTitle, let onRoundTotal {
+                        Button(action: onRoundTotal) {
+                            Text(equalSplitRoundActionTitle)
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(AppColors.primary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .frame(minHeight: AppIconSize.medium)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
             if let membersLoadError {
                 AppErrorBanner(
                     message: membersLoadError,
@@ -237,9 +276,47 @@ struct CreateExpenseCustomSharesSection: View {
         )
     }
 
+    /// Fills every row from the same arithmetic the server and the pair path
+    /// already use, so `totalsMatch` passes by construction.
+    ///
+    /// Custom was the only escape from an indivisible equal split, and it left the
+    /// long division to the user: 100 000 across three people is 33 334 + 33 333 +
+    /// 33 333, and the CTA stayed dead until they found it themselves.
+    private func fillSharesEvenly() {
+        guard let totalMinor else { return }
+        let shares = ExpenseCreationSupport.distributeAmount(
+            totalMinor,
+            across: participantIds,
+            minorStep: MoneyCodec.minorStep(for: currencyCode)
+        )
+        for (participantId, shareMinor) in shares {
+            customShareInputs[participantId] = MoneyInput.normalizedForDisplay(
+                MoneyCodec.inputString(fromMinorUnits: shareMinor),
+                currencyCode: currencyCode
+            )
+        }
+        AppHaptics.selection()
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            AppSectionHeader(title: "custom_shares".localized)
+            HStack(alignment: .firstTextBaseline, spacing: AppSpacing.medium) {
+                AppSectionHeader(title: "custom_shares".localized)
+
+                Spacer(minLength: AppSpacing.small)
+
+                if totalMinor != nil, !participantIds.isEmpty {
+                    Button(action: fillSharesEvenly) {
+                        Text("action_split_evenly".localized)
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(AppColors.primary)
+                            .lineLimit(1)
+                            .frame(minHeight: AppIconSize.medium)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
 
             ForEach(participantIds, id: \.self) { participantId in
                 CreateExpenseCustomShareRow(

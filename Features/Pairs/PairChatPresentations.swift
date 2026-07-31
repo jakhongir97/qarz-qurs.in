@@ -769,7 +769,7 @@ struct PairConsolidationTermsView: View {
                             // A conversion rate only means something when the
                             // item is actually being converted.
                             if let fxLine = fxRateLine(for: item) {
-                                termLine("label_fx_rate".localized, fxLine)
+                                termLine("label_exchange_rate".localized, fxLine)
                             }
                             if let period = item.period?.trimmingCharacters(in: .whitespacesAndNewlines),
                                !period.isEmpty {

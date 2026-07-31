@@ -76,6 +76,12 @@ class ActivityViewModel: ObservableObject {
     /// Only the newest server sweep may replace the inbox. A local adoption or
     /// completed action increments this too, invalidating any older response.
     private var cashPaymentInboxRevision: UInt = 0
+    /// Latched the first time the cash-inbox route answers a route-level 404, so a
+    /// missing endpoint costs at most one round trip per launch instead of one per
+    /// appearance, pull-to-refresh and tab return. Belt-and-braces behind
+    /// `ActivityCashRequestInboxAvailability.current`: the availability constant is
+    /// the gate, this is what holds if it is ever mis-set.
+    private var hasObservedCashInboxRouteAbsence = false
     private var nextPageByType: [BalanceType: Int] = Dictionary(
         uniqueKeysWithValues: BalanceType.allCases.map { ($0, 1) }
     )
@@ -369,6 +375,10 @@ class ActivityViewModel: ObservableObject {
     /// from the balance load because the two cards have independent failure
     /// states and the cash route is paginated while `/me/balances` is not.
     func refreshPendingCashPaymentRequests(currentUserId: Int? = nil) async {
+        // One 404 is all this route ever has to cost. Nothing about a missing
+        // route changes within a launch, so re-asking on every appearance only
+        // spends the reader's metered data to learn the same thing again.
+        guard !hasObservedCashInboxRouteAbsence else { return }
         cashPaymentInboxRevision &+= 1
         let refreshRevision = cashPaymentInboxRevision
         cashPaymentErrorMessage = nil
@@ -413,6 +423,7 @@ class ActivityViewModel: ObservableObject {
             // truth through `ActivityCashRequestInboxAvailability.localOnly`, so
             // this stays silent and leaves the locally-adopted rows on screen.
             if Self.isRouteLevelAbsence(error) {
+                hasObservedCashInboxRouteAbsence = true
                 cashPaymentErrorMessage = nil
                 return
             }
@@ -556,10 +567,14 @@ class ActivityViewModel: ObservableObject {
         return trimmed?.isEmpty == false ? trimmed : nil
     }
 
+    /// `disputeReason` is the receiver's own words, carried only on `.dispute`.
+    /// Without it the stored reason is always the server's canned sentence and
+    /// the payer never learns anything else.
     func performCashPaymentRequestAction(
         _ action: CashPaymentRequestUserAction,
         requestID: Int,
-        currentUserId: Int?
+        currentUserId: Int?,
+        disputeReason: String? = nil
     ) async -> Bool {
         guard cashPaymentRequestActionID == nil, !isLoading else { return false }
         guard let request = pendingCashPaymentRequests.first(where: { $0.id == requestID }),
@@ -576,17 +591,23 @@ class ActivityViewModel: ObservableObject {
         defer { cashPaymentRequestActionID = nil }
 
         let endpoint: APIEndpoints.Path
+        var body: Encodable?
         switch action {
         case .confirm:
             endpoint = .confirmCashPaymentRequest(id: requestID)
         case .dispute:
             endpoint = .disputeCashPaymentRequest(id: requestID)
+            body = CashPaymentRequestDisputeBody(reason: disputeReason)
         case .cancel:
             endpoint = .cancelCashPaymentRequest(id: requestID)
         }
 
         do {
-            let response: CashPaymentRequestResponse = try await apiClient.request(endpoint, method: "POST")
+            let response: CashPaymentRequestResponse = try await apiClient.request(
+                endpoint,
+                method: "POST",
+                body: body
+            )
             guard response.data.id == requestID else { throw APIError.decodingError }
             cashPaymentInboxRevision &+= 1
             pendingCashPaymentRequests.removeAll { $0.id == requestID }

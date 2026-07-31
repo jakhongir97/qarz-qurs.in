@@ -47,7 +47,34 @@ struct CreateDebtDraftField: View {
     var focusedField: FocusState<CreateDebtView.FocusField?>.Binding
     let focusValue: CreateDebtView.FocusField
     var submitLabel: SubmitLabel = .return
+    /// Both create endpoints cap `title` and `period` at `max:255`
+    /// (`CreateDebtRequest.php:45-47`). Without a client clamp the only thing that
+    /// refused an over-long title was the server, after a finished form was
+    /// submitted — a pinned "Check the details" banner naming a field the form
+    /// never said had a limit.
+    var characterLimit: Int? = nil
+    var caption: String? = nil
+    /// A note is prose, not a line of metadata, so it grows like the borrow-request
+    /// sheet's own note control does.
+    var multiline: Bool = false
     var onSubmit: (() -> Void)? = nil
+
+    /// A counter on a five-character title is chrome; it earns its place only as
+    /// the cap comes into view.
+    private static let counterVisibleFrom = 200
+
+    private var clampedText: Binding<String> {
+        guard let characterLimit else { return $text }
+        return Binding(
+            get: { text },
+            set: { text = String($0.prefix(characterLimit)) }
+        )
+    }
+
+    private var counterText: String? {
+        guard let characterLimit, text.count >= Self.counterVisibleFrom else { return nil }
+        return "\(text.count)/\(characterLimit)"
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -57,9 +84,14 @@ struct CreateDebtDraftField: View {
 
             TextField(
                 "",
-                text: $text,
-                prompt: Text(placeholder).foregroundColor(palette.textSecondary)
+                text: clampedText,
+                prompt: Text(placeholder).foregroundColor(palette.textSecondary),
+                axis: multiline ? .vertical : .horizontal
             )
+                .lineLimit(multiline ? 2...4 : 1...1)
+                // Applied before the chrome so the extra room lands INSIDE the
+                // field's own background rather than pushing the card apart.
+                .padding(.vertical, multiline ? AppSpacing.medium : 0)
                 .modifier(
                     CreateDebtFieldChrome(
                         palette: palette,
@@ -73,6 +105,31 @@ struct CreateDebtDraftField: View {
                 // A caption above a field is not a name VoiceOver can read, so
                 // the visible label is attached to the control itself.
                 .accessibilityLabel(title)
+
+            if caption != nil || counterText != nil {
+                HStack(alignment: .firstTextBaseline, spacing: AppSpacing.small) {
+                    if let caption {
+                        Text(caption)
+                            .font(.footnote)
+                            .foregroundStyle(palette.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        Spacer(minLength: 0)
+                    }
+
+                    if let counterText {
+                        Text(counterText)
+                            .font(.footnote.weight(.medium))
+                            .monospacedDigit()
+                            .foregroundStyle(palette.textSecondary)
+                            // The count is a live hint on a field the user is
+                            // already reading; VoiceOver announces the cap through
+                            // the field's own value instead.
+                            .accessibilityHidden(true)
+                    }
+                }
+            }
         }
     }
 }
@@ -286,6 +343,46 @@ struct CreateDebtModePicker: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .animation(reduceMotion ? nil : AppMotion.standard, value: selection)
         }
+    }
+}
+
+/// Who the participants will owe.
+///
+/// The form used to carry no such control at all: `submitDebt` sent
+/// `appState.currentUser?.id` as `creditor_id` unconditionally, so every group
+/// debt ran towards whoever opened the sheet and "Aziz paid for Bek's share" was
+/// unrecordable by anybody but Aziz. The wire shape never had that limit —
+/// `CreateDebtRequest.php:50` accepts any existing user id and
+/// `CreateDebtAction.assertGroupMember` asserts only group membership.
+struct CreateDebtCreditorPicker: View {
+    /// `nil` is the form's author. It stays the default and the first row, because
+    /// it is still the overwhelmingly common answer.
+    @Binding var selection: Int?
+    let members: [GroupMember]
+    let currentUserId: Int?
+    let palette: ChatPalette
+
+    private var otherMembers: [GroupMember] {
+        members.filter { $0.userId != currentUserId }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("label_creditor".localized)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(palette.textSecondary)
+
+            Picker("label_creditor".localized, selection: $selection) {
+                Text("you".localized).tag(Int?.none)
+                ForEach(otherMembers) { member in
+                    Text(CreateDebtSectionSupport.lenderPresentation(for: member).displayName)
+                        .tag(Int?.some(member.userId))
+                }
+            }
+            .pickerStyle(.menu)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .debtSelectionFeedback(selection)
     }
 }
 

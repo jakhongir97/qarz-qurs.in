@@ -1,5 +1,21 @@
 import Foundation
 
+/// The nearest totals an equal split can legally be recorded at, either side of
+/// the one that was typed.
+struct EqualSplitCorrection: Equatable {
+    /// The largest total below the typed one that divides, when one exists.
+    let lowerMinor: Int?
+    /// The smallest total above it that divides. Always exists.
+    let upperMinor: Int
+
+    /// Whichever of the two is closer to the typed figure — what a one-tap
+    /// correction applies. `typedMinor` is the amount the user actually entered.
+    func nearestMinor(to typedMinor: Int) -> Int {
+        guard let lowerMinor else { return upperMinor }
+        return (typedMinor - lowerMinor) <= (upperMinor - typedMinor) ? lowerMinor : upperMinor
+    }
+}
+
 struct CreateGroupExpenseDraft {
     var title: String = ""
     var amount: String = ""
@@ -43,6 +59,40 @@ struct CreateGroupExpenseDraft {
         return Array(participantIds).sorted()
     }
 
+    /// The smallest amount this draft's currency can express, in storage minor
+    /// units (`MoneyCodec.minorStep(for:)`, mirroring `Money::minorStep()`).
+    var minorStep: Int {
+        MoneyCodec.minorStep(for: currencyCode)
+    }
+
+    /// The two totals nearest the typed one that an equal split can actually be
+    /// recorded at, or `nil` when the typed total already divides.
+    ///
+    /// `ExpenseCreationSupport.validateInput:73-80` refuses anything else, and did
+    /// so only *after* the Create tap: the button was fully enabled, the preview
+    /// promised a per-head figure, and the refusal arrived as a red banner. Because
+    /// a soʻm cannot be split further this rejects two thirds of all 3-way splits,
+    /// so the honest place for the test is in front of the tap — with the fix
+    /// offered as a figure rather than the rule restated.
+    func equalSplitCorrection(currentUserId: Int?) -> EqualSplitCorrection? {
+        guard splitType == .equal, let amountMinor else { return nil }
+        let participants = participantIds(currentUserId: currentUserId)
+        guard participants.count > 1 else { return nil }
+
+        let unit = participants.count * max(minorStep, 1)
+        let remainder = amountMinor % unit
+        guard remainder != 0 else { return nil }
+
+        let lower = amountMinor - remainder
+        let upper = lower + unit
+        return EqualSplitCorrection(
+            // Rounding down is only an offer when something is left to split:
+            // every participant still needs one legal unit.
+            lowerMinor: lower >= unit ? lower : nil,
+            upperMinor: upper
+        )
+    }
+
     func customShareTotalsMatch(currentUserId: Int?) -> Bool {
         guard splitType == .custom,
               let amountMinor else {
@@ -66,6 +116,10 @@ struct CreateGroupExpenseDraft {
               !selectedMemberIds.isEmpty else {
             return false
         }
+
+        // The same divisibility rule the create validator enforces, taken here so
+        // the CTA disables instead of accepting a tap it will then refuse.
+        guard equalSplitCorrection(currentUserId: currentUserId) == nil else { return false }
 
         guard splitType == .custom else { return true }
 

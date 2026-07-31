@@ -228,6 +228,7 @@ struct GroupDetailChatView: View {
             groupId: groupId,
             scopeContext: scopeContext,
             members: selectableMembers,
+            groupName: groupTitle,
             defaultPayCurrencyCode: viewModel.group?.balancesCurrencyCode,
             debtsViewModel: debtsViewModel,
             expensesViewModel: expensesViewModel,

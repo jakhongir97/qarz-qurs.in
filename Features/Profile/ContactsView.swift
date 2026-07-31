@@ -95,6 +95,12 @@ struct ContactsView: View {
     @State private var showGroupChat = false
     @State private var selectedGroupId: Int?
     @State private var contactSearchText = ""
+    /// Directory search — the only route to a registered person who is not a
+    /// matched phonebook contact. Everything else on this screen requires the
+    /// device address book to have found them first.
+    @State private var showFindPeople = false
+    /// Seeds the search with the number an invite was just refused for.
+    @State private var findPeopleQuery = ""
     /// Contacts is reachable from two tabs, so the destination of a tapped row
     /// depends on where the screen is standing — see `handOffToChatsTab`.
     @Environment(\.mainTabRouter) private var mainTabRouter
@@ -221,7 +227,8 @@ struct ContactsView: View {
 
             ContactsInvitesSection(
                 onInvite: presentInviteSheet,
-                onAcceptInvite: presentAcceptInviteSheet
+                onAcceptInvite: presentAcceptInviteSheet,
+                onFindPeople: { presentFindPeople(seededWith: "") }
             )
         }
         .listStyle(.insetGrouped)
@@ -275,6 +282,13 @@ struct ContactsView: View {
                 // the server mints leads nowhere and is never shared.
                 inviterPhone: appState.currentUser?.phone,
                 errorMessage: inviteErrorMessage,
+                // Decided on the machine code, never on the localized sentence:
+                // 409 `contact.user_already_registered` is the one refusal that
+                // means "they ARE on Qarz-Qurs", and it is the refusal whose copy
+                // sends the user to contacts they do not have.
+                onFindThisPerson: viewModel.inviteErrorPayload?.code == "contact.user_already_registered"
+                    ? { presentFindPeople(seededWith: invitePhone) }
+                    : nil,
                 isSubmitting: isInvitingContact,
                 autoFocus: debugAutoFocusField == .invitePhone,
                 palette: palette,
@@ -324,6 +338,17 @@ struct ContactsView: View {
             .interactiveDismissDisabled(
                 isAcceptingInvite || !inviteToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             )
+        }
+        .sheet(isPresented: $showFindPeople) {
+            FindPeopleView(initialQuery: findPeopleQuery) { pairId in
+                // Reuses this screen's own routing decision rather than pushing a
+                // second live copy of a conversation the Chats tab may already own.
+                if !handOffToChatsTab(.pair(pairId)) {
+                    selectedPairId = pairId
+                    showPairChat = true
+                }
+            }
+            .appSheetChrome(detents: [.large])
         }
         .navigationDestination(isPresented: $showPairChat) {
             if let pairId = selectedPairId {
@@ -391,6 +416,21 @@ struct ContactsView: View {
 
     private func presentAcceptInviteSheet() {
         showAcceptInviteSheet = true
+    }
+
+    /// Opens directory search, optionally on the number the caller was already
+    /// looking at. Closing the invite sheet first: two sheets cannot be presented
+    /// from the same anchor at once.
+    private func presentFindPeople(seededWith phone: String) {
+        findPeopleQuery = ContactPhoneNormalization.normalize(phone) ?? phone
+        guard showInviteSheet else {
+            showFindPeople = true
+            return
+        }
+        showInviteSheet = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            showFindPeople = true
+        }
     }
 
     /// Sends the user to the Chats tab's copy of a conversation instead of pushing

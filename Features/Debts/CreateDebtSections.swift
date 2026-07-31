@@ -5,6 +5,12 @@ struct CreateDebtFormSection: View {
     let palette: ChatPalette
     let currencyOptions: [String]
     var lenderNamesById: [Int: String] = [:]
+    /// Everyone the creditor picker may offer, including the form's author.
+    var creditorCandidates: [GroupMember] = []
+    var currentUserId: Int? = nil
+    /// The chosen creditor's name, or `nil` when it is the author — which is what
+    /// keeps the direction sentence saying "…will owe you" on the common path.
+    var creditorDisplayName: String? = nil
     var focusedField: FocusState<CreateDebtView.FocusField?>.Binding
     let onSelectLenders: () -> Void
     @State private var showsOptions = false
@@ -29,9 +35,10 @@ struct CreateDebtFormSection: View {
 
     // The single most important fact of a debt — who will owe whom — must be
     // stated in words before submit, not implied by a picker count. A group debt
-    // takes `creditor_id` and no direction, and this form always sends the
-    // creator, so the statement is fixed: the selected people owe the creator.
-    // It used to follow `mode`, which promised the opposite half the time.
+    // takes `creditor_id` and no direction, so the creditor picker above is the
+    // whole statement of who is owed and this sentence follows it. It used to
+    // follow `mode`, which promised the opposite half the time, and then was
+    // frozen at "…will owe you" while the form hardcoded its author as creditor.
     private var directionText: String? {
         guard !selectedLenderNames.isEmpty else { return nil }
         // `debt_direction_lend` was authored for the pair form, where the
@@ -39,10 +46,17 @@ struct CreateDebtFormSection: View {
         // its subject: "Aziza будет вам должен(-на)" is right for one name and
         // wrong for a list. The app ships no .stringsdict, so one string cannot
         // serve both arities and the plural gets its own key.
-        let key = selectedLenderNames.count > 1 ? "debt_direction_lend_many" : "debt_direction_lend"
-        let base = String(format: key.localized, lendersSummaryText)
+        let isPlural = selectedLenderNames.count > 1
+        let base: String
+        if let creditorDisplayName {
+            let key = isPlural ? "debt_direction_lend_many_to" : "debt_direction_lend_to"
+            base = String(format: key.localized, lendersSummaryText, creditorDisplayName)
+        } else {
+            let key = isPlural ? "debt_direction_lend_many" : "debt_direction_lend"
+            base = String(format: key.localized, lendersSummaryText)
+        }
         // REPAY_EXACT makes the net contract zero: the selected people pay the
-        // creator, and then the creator returns the same amount. Stating only
+        // creditor, and then the creditor returns the same amount. Stating only
         // the first leg described the opposite of what the debt does. Composed
         // exactly as DebtDetailSupport.swift:650 does on the detail screen.
         guard draft.mode == .repayExact else { return base }
@@ -63,6 +77,9 @@ struct CreateDebtFormSection: View {
                 focusedField: focusedField,
                 focusValue: .title,
                 submitLabel: .next,
+                // `title` is `max:255` server-side; without the clamp the only
+                // thing that said so was a 422 on a finished form.
+                characterLimit: CreateDebtFieldLimits.title,
                 onSubmit: { focusedField.wrappedValue = .amount }
             )
 
@@ -109,6 +126,21 @@ struct CreateDebtFormSection: View {
                 }
             }
 
+            // Who is owed comes before who owes: the group shape carries no
+            // direction field, so `creditor_id` is the only thing that states it.
+            CreateDebtCreditorPicker(
+                selection: Binding(
+                    get: { draft.creditorId },
+                    // Through the draft's own mutator so the chosen creditor also
+                    // leaves the participant list — the server refuses a debt where
+                    // they are both.
+                    set: { draft.setCreditor($0) }
+                ),
+                members: creditorCandidates,
+                currentUserId: currentUserId,
+                palette: palette
+            )
+
             CreateDebtLenderPickerButton(
                 lenderNames: selectedLenderNames,
                 summary: lendersSummaryText,
@@ -116,23 +148,16 @@ struct CreateDebtFormSection: View {
                 onSelectLenders: onSelectLenders
             )
 
-            // No direction picker here: this form always sends the author as
-            // `creditor_id`, so everything it creates runs towards the author. The
-            // limit is the form's, not the wire shape's — the server takes any
-            // group member as the creditor — and the picker that used to sit here
-            // never changed the direction, it only rewrote the settlement mode.
+            // No direction picker here — a group debt has no `direction` on the
+            // wire; the creditor picker above carries the whole statement. The
+            // picker that used to sit in this slot never changed the direction at
+            // all, it only rewrote the settlement mode.
             if let directionText {
                 Label(directionText, systemImage: directionSymbol)
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(palette.textSecondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-
-            Text("debt_group_direction_note".localized)
-                .font(.footnote)
-                .foregroundStyle(palette.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
 
             // The settlement rule is not a secondary choice: it decides whether
             // the money ever has to come back. COLLECT_ONLY closes when the
@@ -163,20 +188,44 @@ struct CreateDebtFormSection: View {
                         palette: palette
                     )
 
+                    // Period and Due date sat side by side with nothing telling
+                    // them apart, and both end up as separate labelled lines in
+                    // the signed acceptance document. The placeholder is now the
+                    // duration example rather than "April 2026", which read as a
+                    // date and made the two fields look interchangeable.
                     CreateDebtDraftField(
                         title: "label_period".localized,
-                        placeholder: "placeholder_period".localized,
+                        placeholder: "placeholder_duration_months".localized,
                         text: $draft.period,
                         palette: palette,
                         focusedField: focusedField,
                         focusValue: .period,
-                        submitLabel: .done
+                        submitLabel: .next,
+                        characterLimit: CreateDebtFieldLimits.period,
+                        caption: "caption_period_hint".localized,
+                        onSubmit: { focusedField.wrappedValue = .note }
                     )
 
                     AppDueDateField(
                         title: "label_due_date".localized,
                         isoDate: $draft.dueDate,
-                        titleColor: palette.textSecondary
+                        titleColor: palette.textSecondary,
+                        caption: "caption_due_date_hint".localized
+                    )
+
+                    // The API carries `note` all the way into the acceptance
+                    // document the counterparty signs, and that document has a
+                    // "Note" line — blank on every debt ever created here,
+                    // because no form offered the field.
+                    CreateDebtDraftField(
+                        title: "label_note_optional".localized,
+                        placeholder: "placeholder_note".localized,
+                        text: $draft.note,
+                        palette: palette,
+                        focusedField: focusedField,
+                        focusValue: .note,
+                        submitLabel: .done,
+                        multiline: true
                     )
                 }
                 .padding(.top, AppSpacing.large)
@@ -217,6 +266,10 @@ struct CreateDebtCustomAmountsSection: View {
     let selectedMemberIds: [Int]
     @Binding var customAmountInputs: [Int: String]
     let lenderNamesById: [Int: String]
+    /// The draft's currency. Every per-person figure here is submitted as its own
+    /// `planned_amount` string, so each field has to run the same currency
+    /// fraction rule the Total hero does.
+    var currencyCode: String = "UZS"
     let palette: ChatPalette
 
     var body: some View {
@@ -234,6 +287,7 @@ struct CreateDebtCustomAmountsSection: View {
                         get: { customAmountInputs[userId] ?? "" },
                         set: { customAmountInputs[userId] = $0 }
                     ),
+                    currencyCode: currencyCode,
                     palette: palette
                 )
             }
@@ -324,6 +378,7 @@ private struct CreateDebtLenderPickerButton: View {
 private struct CreateDebtCustomAmountRow: View {
     let displayName: String
     @Binding var amountText: String
+    var currencyCode: String = "UZS"
     let palette: ChatPalette
     @Environment(\.colorScheme) private var colorScheme
 
@@ -368,14 +423,35 @@ private struct CreateDebtCustomAmountRow: View {
             .keyboardType(.decimalPad)
             // The person's name is the only thing naming this field on screen.
             .accessibilityLabel(displayName)
+            // The one shared pass, exactly as the sibling expense custom-share row
+            // runs it (CreateExpenseSections.swift:340-368): currency fraction rule
+            // first, then the domain ceiling, then grouping. It used to be grouping
+            // only, so a `.decimalPad` comma on a ru/uz keyboard let "100,50" be
+            // typed for a UZS lender, travel as "100.50" and come back
+            // `422 amount.sub_unit_not_allowed` — while the Total hero one card up
+            // refused the same keystroke. There is no per-row cap: in custom split
+            // the total is DERIVED from these rows, so no bill figure exists to
+            // clamp an individual share against.
             .onChange(of: amountText) { newValue in
-                let grouped = PayFlowAmountFormatting.grouped(newValue)
-                if grouped != newValue {
-                    amountText = grouped
+                let normalized = MoneyInput.normalizedForDisplay(
+                    newValue,
+                    currencyCode: currencyCode
+                )
+                if normalized != newValue {
+                    amountText = normalized
+                }
+            }
+            // The currency picker lives under More Options and can move while these
+            // rows are on screen, so a share typed under USD must not keep its cents
+            // into UZS.
+            .onChange(of: currencyCode) { newCode in
+                let normalized = MoneyInput.normalizedForDisplay(amountText, currencyCode: newCode)
+                if normalized != amountText {
+                    amountText = normalized
                 }
             }
             .onAppear {
-                amountText = PayFlowAmountFormatting.grouped(amountText)
+                amountText = MoneyInput.normalizedForDisplay(amountText, currencyCode: currencyCode)
             }
     }
 }

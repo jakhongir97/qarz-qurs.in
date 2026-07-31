@@ -137,9 +137,11 @@ struct GroupDetailChatActionBar: View {
                     action: onCreateExpense
                 ),
                 // In a group the everyday act is splitting a shared cost, so Expense
-                // stays at the top level and the specialist instruments (a plain
-                // debt, a combined bill) nest behind "More ways to record…" — the
-                // same two-primaries grammar the pair bar uses.
+                // leads — but recording a plain debt is the same everyday act it is
+                // in a 1:1 thread, and demoting it here put the identical action one
+                // menu level deeper in a group than in a pair. It sits at the top
+                // level on both surfaces now; only the combined bill nests behind
+                // "More ways to record…".
                 MoneyChatTransactionAction(
                     id: "debt",
                     // One vocabulary across pair and group: intent ("Record a
@@ -147,7 +149,6 @@ struct GroupDetailChatActionBar: View {
                     // reads so the label can't drift between the two surfaces.
                     title: "menu_new_debt_plain".localized,
                     systemImage: "banknote.fill",
-                    isPrimary: false,
                     action: onCreateDebt
                 ),
                 MoneyChatTransactionAction(

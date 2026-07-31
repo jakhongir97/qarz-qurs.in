@@ -424,9 +424,9 @@ struct ProfileSecuritySection: View {
     private func refreshLockAvailability() {
         isLockAvailable = checkLockAvailability()
         biometryType = resolveBiometryType()
-        // The stored preference defaults to on; if this device can't
-        // authenticate (no passcode set), force it off so the next launch
-        // doesn't lock the user out of the whole app.
+        // If this device can't authenticate (no passcode set), force the
+        // preference off so the next launch doesn't lock the user out of the
+        // whole app on a policy it can never satisfy.
         if !isLockAvailable && faceID.wrappedValue {
             faceID.wrappedValue = false
         }
@@ -470,6 +470,28 @@ struct ProfileLegalSection: View {
         }
         .buttonStyle(.plain)
         .accessibilityHint("privacy_policy_link_hint".localized)
+
+        // The instruction "contact support" appears in several terminal states —
+        // the §2.5 MyID wall above all — and had no destination anywhere in the
+        // product. This is it.
+        Link(destination: ProfileLegalSupport.supportURL) {
+            HStack(spacing: AppSpacing.medium) {
+                SettingsLabelRow(
+                    icon: "lifepreserver.fill",
+                    title: "profile_support_title".localized,
+                    subtitle: "profile_support_subtitle".localized
+                )
+
+                Spacer(minLength: AppSpacing.small)
+
+                Image(systemName: "arrow.up.right.square")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(AppColors.textSecondary)
+                    .accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 

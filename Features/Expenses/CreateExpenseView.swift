@@ -108,11 +108,23 @@ struct CreateExpenseView: View {
               let amountMinor = draft.amountMinor, amountMinor > 0 else { return nil }
         let participantCount = draft.selectedMemberIds.count + 1
         guard participantCount > 1 else { return nil }
+        // No preview at all for a total the validator will refuse. It used to
+        // promise "each of 3 pays ≈ 33 333 soʻm" for exactly the totals that
+        // cannot be submitted — and deliberately hid the leftover line whenever
+        // the remainder was under one soʻm, which is precisely that case. So the
+        // preview looked its cleanest at the moment submission was impossible.
+        guard equalSplitCorrection == nil else { return nil }
         return Self.evenSplit(
             totalMinor: amountMinor,
             participants: participantCount,
             currencyCode: draft.currencyCode
         )
+    }
+
+    /// Set only while the typed total cannot be split evenly — the exact condition
+    /// `ExpenseCreationSupport.validateInput:73-80` rejects.
+    private var equalSplitCorrection: EqualSplitCorrection? {
+        draft.equalSplitCorrection(currentUserId: currentUserId)
     }
 
     private var perPersonShareText: String? {
@@ -122,7 +134,46 @@ struct CreateExpenseView: View {
             fromMinorUnits: equalSplit.shareMinor,
             code: draft.currencyCode
         )
-        return String(format: "split_each_pays".localized, participantCount, shareText)
+        // `split_each_pays_exact` carries no "≈": the figure is exact by
+        // construction now that an indivisible total shows the refusal instead.
+        // The old string's "≈" read as a reassurance that rounding was fine.
+        return String(format: "split_each_pays_exact".localized, participantCount, shareText)
+    }
+
+    /// The inline refusal that replaces the preview, naming the two ways out and
+    /// offering one of them as a figure rather than restating the rule.
+    private var equalSplitRefusalText: String? {
+        guard let equalSplitCorrection, let amountMinor = draft.amountMinor else { return nil }
+        let participantCount = draft.selectedMemberIds.count + 1
+        return String(
+            format: "split_not_divisible_notice".localized,
+            MoneyCodec.currencyString(fromMinorUnits: amountMinor, code: draft.currencyCode),
+            participantCount,
+            MoneyCodec.currencyString(
+                fromMinorUnits: equalSplitCorrection.nearestMinor(to: amountMinor),
+                code: draft.currencyCode
+            )
+        )
+    }
+
+    private var equalSplitRoundActionTitle: String? {
+        guard let equalSplitCorrection, let amountMinor = draft.amountMinor else { return nil }
+        return String(
+            format: "action_round_amount".localized,
+            MoneyCodec.currencyString(
+                fromMinorUnits: equalSplitCorrection.nearestMinor(to: amountMinor),
+                code: draft.currencyCode
+            )
+        )
+    }
+
+    private func roundTotalToDivisibleAmount() {
+        guard let equalSplitCorrection, let amountMinor = draft.amountMinor else { return }
+        draft.amount = MoneyInput.normalizedForDisplay(
+            MoneyCodec.inputString(fromMinorUnits: equalSplitCorrection.nearestMinor(to: amountMinor)),
+            currencyCode: draft.currencyCode
+        )
+        AppHaptics.selection()
     }
 
     // An equal split rounds each share down; the stray units left over land on
@@ -244,6 +295,9 @@ struct CreateExpenseView: View {
                             memberNamesById: memberNamesById,
                             perPersonShareText: perPersonShareText,
                             splitRemainderText: splitRemainderText,
+                            equalSplitRefusalText: equalSplitRefusalText,
+                            equalSplitRoundActionTitle: equalSplitRoundActionTitle,
+                            onRoundTotal: roundTotalToDivisibleAmount,
                             participantIds: participantIds,
                             participantNamesById: participantNamesById,
                             currentUserId: currentUserId,
@@ -403,6 +457,17 @@ struct CreateExpenseView: View {
         }
         if draft.selectedMemberIds.isEmpty {
             return "select_participant".localized
+        }
+        // Name the fix, not the rule: a total that does not divide has exactly two
+        // ways out, and one of them is a figure the form can state.
+        if let equalSplitCorrection, let amountMinor = draft.amountMinor {
+            return String(
+                format: "form_reason_equal_split_round".localized,
+                MoneyCodec.currencyString(
+                    fromMinorUnits: equalSplitCorrection.nearestMinor(to: amountMinor),
+                    code: draft.currencyCode
+                )
+            )
         }
         if draft.splitType == .custom {
             return customShareTotalsMatch

@@ -3,7 +3,21 @@ import SwiftUI
 struct GroupDetailView: View {
     let groupId: Int
     @StateObject private var viewModel: GroupDetailViewModel
+    /// Opens (or re-opens) a 1:1 with a member of this group.
+    ///
+    /// There was no route at all from a group member to a direct chat, while the
+    /// group debt form instructed people to "open a direct chat with them" and the
+    /// app's only pair-creation entry point lived in Profile → Contacts and
+    /// accepted a matched phonebook contact only. Members joined by directory
+    /// phone search were therefore unreachable, and the instruction was impossible
+    /// to follow. `POST /pairs/with/{user}` (routes/api.php:226) takes any user id.
+    @StateObject private var pairsViewModel = PairsViewModel()
     @EnvironmentObject private var appState: AppState
+    @State private var openingPairMemberId: Int?
+    @State private var pairErrorMemberId: Int?
+    @State private var pairErrorMessage: String?
+    @State private var selectedPairId: Int?
+    @State private var showPairChat = false
     private let shouldAutoLoadGroupDetails: Bool
     /// Name already known from the row/menu that opened this screen, so the
     /// title never degrades to a generic "Group" while the load is in flight.
@@ -109,7 +123,12 @@ struct GroupDetailView: View {
                         errorPayload: viewModel.errorPayload,
                         canAddMembers: canAddMembers,
                         groupViewModel: viewModel,
-                        onRetry: { Task { await refreshGroupDetails() } }
+                        onRetry: { Task { await refreshGroupDetails() } },
+                        currentUserId: appState.currentUser?.id,
+                        openingPairMemberId: openingPairMemberId,
+                        pairErrorMemberId: pairErrorMemberId,
+                        pairErrorMessage: pairErrorMessage,
+                        onSelectMember: openPairChat
                     )
                 }
                 // Hidden indicators plus bounce-based-on-size: a short profile
@@ -140,6 +159,13 @@ struct GroupDetailView: View {
                 }
             }
         }
+        .navigationDestination(isPresented: $showPairChat) {
+            if let pairId = selectedPairId {
+                PairChatView(pairId: pairId)
+            } else {
+                EmptyView()
+            }
+        }
         .task {
             await loadGroupDetailsIfNeeded()
         }
@@ -155,5 +181,34 @@ struct GroupDetailView: View {
 
     private func refreshGroupDetails() async {
         await viewModel.fetchGroupDetails()
+    }
+
+    private func openPairChat(with member: GroupMember) {
+        // Same gate every other create-money entry point already applies, so the
+        // new route cannot become a way around it.
+        appState.performAfterIdentityVerification {
+            createPairChat(with: member)
+        }
+    }
+
+    private func createPairChat(with member: GroupMember) {
+        Task {
+            openingPairMemberId = member.userId
+            pairErrorMessage = nil
+            pairErrorMemberId = nil
+            let pair = await pairsViewModel.createPair(with: member.userId)
+            openingPairMemberId = nil
+
+            guard let pair else {
+                AppHaptics.error()
+                pairErrorMessage = pairsViewModel.errorMessage.flatMap { $0.isEmpty ? nil : $0 }
+                    ?? ErrorMessageResolver.fallbackMessage
+                pairErrorMemberId = member.userId
+                return
+            }
+
+            selectedPairId = pair.id
+            showPairChat = true
+        }
     }
 }

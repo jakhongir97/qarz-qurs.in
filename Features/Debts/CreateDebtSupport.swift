@@ -13,13 +13,26 @@ struct CreateGroupDebtDraft: Equatable {
     /// The hero holds the figure a borrower actually knows — the total they
     /// took — and the per-member share is derived from it, never the reverse.
     var totalAmount: String = ""
+    var note: String = ""
     var period: String = ""
     var dueDate: String = ""
+    /// The group member the participants will owe. `nil` means the form's author,
+    /// which is what this form used to hardcode: `creditor_id` was
+    /// `appState.currentUser?.id` with no control anywhere, so "Aziz paid for Bek's
+    /// share" could only be recorded by Aziz, on his own phone.
+    /// `CreateDebtRequest.php:50` takes any existing user and
+    /// `CreateDebtAction.assertGroupMember` only asserts group membership, so the
+    /// limit was purely this client's.
+    var creditorId: Int? = nil
     var selectedMemberIds: Set<Int> = []
     var customAmountInputs: [Int: String] = [:]
 
     var normalizedTitle: String {
         title.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var normalizedNote: String {
+        note.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     var selectedLenderIds: [Int] {
@@ -29,8 +42,10 @@ struct CreateGroupDebtDraft: Equatable {
     var hasUnsavedChanges: Bool {
         !normalizedTitle.isEmpty ||
         !totalAmount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+        !normalizedNote.isEmpty ||
         !period.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
         !dueDate.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+        creditorId != nil ||
         !selectedMemberIds.isEmpty ||
         !customAmountInputs.isEmpty
     }
@@ -170,6 +185,19 @@ struct CreateGroupDebtDraft: Equatable {
         }
     }
 
+    /// Names the creditor and drops them from the participant list in one step.
+    ///
+    /// A creditor who is also a participant is not a debt the server will write:
+    /// `validateGroupInput` filters them out of `lenderIds` and refuses the empty
+    /// remainder, and the create endpoint answers `debt.creditor_in_participants`.
+    /// Clearing the selection here means the picker can never build that request.
+    mutating func setCreditor(_ newCreditorId: Int?) {
+        creditorId = newCreditorId
+        guard let newCreditorId, selectedMemberIds.contains(newCreditorId) else { return }
+        selectedMemberIds.remove(newCreditorId)
+        customAmountInputs.removeValue(forKey: newCreditorId)
+    }
+
     func submission(creditorId: Int) -> CreateGroupDebtSubmission? {
         guard let totalMinor = totalAmountForRequestMinor,
               !normalizedTitle.isEmpty,
@@ -201,10 +229,11 @@ struct CreateGroupDebtDraft: Equatable {
             title: normalizedTitle,
             amount: MoneyCodec.decimalString(fromMinorUnits: totalMinor),
             creditorId: creditorId,
-            lenderIds: selectedLenderIds,
+            lenderIds: selectedLenderIds.filter { $0 != creditorId },
             mode: mode,
             splitType: resolvedSplitType,
             customAmountsByLenderId: resolvedCustomAmounts,
+            note: normalizedNote,
             currencyCode: MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS",
             period: period.trimmingCharacters(in: .whitespacesAndNewlines),
             dueDate: dueDate.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -215,13 +244,14 @@ struct CreateGroupDebtDraft: Equatable {
 struct CreateGroupDebtSubmission {
     let title: String
     let amount: String
-    /// The user the participants owe. In this form that is always the creator:
-    /// the group shape has no direction to express anything else.
+    /// The user the participants owe. Chosen on the form: the group shape has no
+    /// direction field, so the creditor is the whole statement of who is owed.
     let creditorId: Int
     let lenderIds: [Int]
     let mode: DebtMode
     let splitType: SplitType
     let customAmountsByLenderId: [Int: String]
+    let note: String
     let currencyCode: String
     let period: String
     let dueDate: String
@@ -230,6 +260,7 @@ struct CreateGroupDebtSubmission {
 struct CreatePairDebtDraft {
     var title: String = ""
     var amount: String = ""
+    var note: String = ""
     var currencyCode: String = CurrencyPreferences.defaultSelectionFromDefaults()
     var period: String = ""
     var dueDate: String = ""
@@ -243,6 +274,10 @@ struct CreatePairDebtDraft {
 
     var normalizedTitle: String {
         title.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var normalizedNote: String {
+        note.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     var amountMinor: Int? {
@@ -261,6 +296,7 @@ struct CreatePairDebtDraft {
     var hasUnsavedChanges: Bool {
         !normalizedTitle.isEmpty ||
         !amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+        !normalizedNote.isEmpty ||
         !period.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
         !dueDate.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
@@ -276,6 +312,7 @@ struct CreatePairDebtDraft {
             amount: MoneyCodec.decimalString(fromMinorUnits: amountMinor),
             direction: direction,
             mode: mode,
+            note: normalizedNote,
             currencyCode: MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS",
             period: period.trimmingCharacters(in: .whitespacesAndNewlines),
             dueDate: dueDate.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -288,6 +325,10 @@ struct CreatePairDebtSubmission {
     let amount: String
     let direction: DebtDirection
     let mode: DebtMode
+    /// Carried into the acceptance document the counterparty signs — it has a
+    /// "Note" line that was blank on every debt this app has ever created,
+    /// because no call site passed one.
+    let note: String
     let currencyCode: String
     let period: String
     let dueDate: String

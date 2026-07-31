@@ -247,7 +247,13 @@ enum ExpenseCreationSupport {
     /// and cannot be paid through any per-obligation flow. This is the same bug
     /// already fixed in the debt path; the implementation is
     /// DebtDomainSupport.swift:278-292 with the parameter name matched.
-    private static func distributeAmount(
+    ///
+    /// Non-private because the Custom shares card prefills from it: the only
+    /// workaround for an indivisible equal split was Custom, where the user did
+    /// the long division themselves (100 000 / 3 = 33 334 + 33 333 + 33 333) with
+    /// the CTA dead until the shares summed to the soʻm. This is the arithmetic
+    /// that already produces exactly those figures.
+    static func distributeAmount(
         _ amount: Int,
         across participants: [Int],
         minorStep: Int

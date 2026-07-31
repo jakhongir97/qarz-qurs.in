@@ -14,6 +14,9 @@ struct CreateExpenseDraftField: View {
     /// Focus identity for non-title fields (the amount field opts in so the
     /// title's Return key can advance straight to it).
     var focusCase: CreateExpenseView.FocusField? = nil
+    /// One line saying what the field is for. Period and Due date sit next to
+    /// each other under More Options with nothing telling them apart.
+    var caption: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -94,6 +97,14 @@ struct CreateExpenseDraftField: View {
                         guard showCurrency else { return }
                         text = MoneyInput.normalizedForDisplay(text, currencyCode: currencyCode)
                     }
+            }
+
+            if let caption {
+                Text(caption)
+                    .font(.footnote)
+                    .foregroundStyle(palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }

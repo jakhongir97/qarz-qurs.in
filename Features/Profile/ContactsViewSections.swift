@@ -329,9 +329,36 @@ struct ContactsLoadErrorRow: View {
 struct ContactsInvitesSection: View {
     let onInvite: () -> Void
     let onAcceptInvite: () -> Void
+    /// Directory search. It leads the section because it is the only row here that
+    /// actually reaches somebody: the invite loop mints a link that resolves to
+    /// nothing, and the codes it hands out redeem nothing (see the footer).
+    var onFindPeople: (() -> Void)? = nil
 
     var body: some View {
         Section {
+            if let onFindPeople {
+                Button(action: onFindPeople) {
+                    HStack(spacing: 10) {
+                        ContactsSettingsIcon(icon: "magnifyingglass", color: AppColors.primary)
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("action_find_people".localized)
+                                .font(.body)
+                                .foregroundStyle(.primary)
+                            Text("subtitle_find_people".localized)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+
+                        Spacer()
+
+                        Image(systemName: "chevron.right")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+            }
+
             Button(action: onInvite) {
                 HStack(spacing: 10) {
                     ContactsSettingsIcon(icon: "person.badge.plus", color: AppColors.primary)
@@ -340,7 +367,13 @@ struct ContactsInvitesSection: View {
                         Text("action_invite_friend".localized)
                             .font(.body)
                             .foregroundStyle(.primary)
-                        Text("subtitle_invite_friend".localized)
+                        // Not `subtitle_invite_friend` ("Send an install
+                        // invitation by phone number"): the app sends nothing.
+                        // The sheet's button says "Prepare Invitation" and the
+                        // result is an install message the user shares themselves
+                        // through a messenger of their choosing — the row is the
+                        // only place that still promised a send.
+                        Text("subtitle_invite_friend_prepare".localized)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -413,6 +446,11 @@ struct InviteContactSheetView: View {
     /// each other's Friends list.
     var inviterPhone: String? = nil
     var errorMessage: String? = nil
+    /// Offered only when the refusal was 409 `contact.user_already_registered` —
+    /// i.e. the person IS on Qarz-Qurs. The message tells the user to add them
+    /// from their contacts, which is impossible for a number they never saved;
+    /// this is the action that actually reaches them.
+    var onFindThisPerson: (() -> Void)? = nil
     var isSubmitting: Bool = false
     let autoFocus: Bool
     let palette: ChatPalette
@@ -513,6 +551,19 @@ struct InviteContactSheetView: View {
                         AppErrorBanner(message: errorMessage)
                             .listRowInsets(EdgeInsets())
                             .listRowBackground(Color.clear)
+
+                        // "…already has an account. Add them from your contacts"
+                        // is an instruction the app itself made impossible for a
+                        // number that was never saved to the phonebook. Directory
+                        // search is the route that actually exists.
+                        if let onFindThisPerson {
+                            Button(action: onFindThisPerson) {
+                                Label(
+                                    "action_find_this_person".localized,
+                                    systemImage: "magnifyingglass"
+                                )
+                            }
+                        }
                     }
                 }
 
