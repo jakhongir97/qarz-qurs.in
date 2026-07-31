@@ -11,10 +11,10 @@ struct VerifyOTPView: View {
     var totalSteps = 2
     var onVerified: () -> Void = {}
     var onCancel: () -> Void = {}
-    var onSkip: (() -> Void)? = nil
     @EnvironmentObject var appState: AppState
     @StateObject private var myIDSDKBridge = MyIDSDKBridge()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.openURL) private var openURL
     @State private var isCompletingMyID = false
     /// Backing out of the camera is a decision, not a failure, so it gets its
     /// own neutral state instead of the red error cluster.
@@ -182,14 +182,17 @@ struct VerifyOTPView: View {
                     action: handlePrimaryAction
                 )
 
-                if onSkip != nil {
+                // A §2.5 refusal ends with "use a different number or contact
+                // support", and Back is disabled — so this is the only screen in the
+                // app where the support instruction is the whole remaining advice.
+                // It has to be reachable from here, not from a Profile the user
+                // cannot get to.
+                if showsTerminalFailure {
                     AuthSecondaryButton(
-                        title: "skip_for_now".localized,
+                        title: "auth_contact_support".localized,
                         metrics: metrics,
-                        action: skipMyID
+                        action: openSupport
                     )
-                    .disabled(isBusy)
-                    .opacity(isBusy ? 0.55 : 1)
                 }
             }
         }
@@ -201,20 +204,15 @@ struct VerifyOTPView: View {
         }
     }
 
-    private func skipMyID() {
-        guard !isBusy else { return }
-        viewModel.errorMessage = nil
-        onSkip?()
+    private func openSupport() {
+        Analytics.track("auth_myid_support_opened")
+        openURL(ProfileLegalSupport.supportURL)
     }
 
     private func handlePrimaryAction() {
         didLeaveMyIDEarly = false
         if showsTerminalFailure {
-            if let onSkip {
-                onSkip()
-            } else {
-                onCancel()
-            }
+            onCancel()
             return
         }
         if showsErrorState {

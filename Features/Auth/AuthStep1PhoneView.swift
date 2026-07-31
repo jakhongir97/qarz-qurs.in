@@ -62,12 +62,9 @@ struct Step1PhoneView: View {
             onBack: nil
         ) { metrics in
             VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
+                // The language menu lives in the scaffold header now, so every step
+                // carries it rather than this one alone.
                 AuthHeroBadge(icon: "phone.fill", metrics: metrics)
-                    .overlay(alignment: .trailing) {
-                        // Language stays choosable before any consent or
-                        // identity step, not only in post-login Profile.
-                        AuthLanguageMenu()
-                    }
 
                 AuthTitleBlock(
                     title: "enter_phone".localized,
@@ -360,7 +357,6 @@ struct Step2PhoneCodeView: View {
             step: 2,
             totalSteps: 6,
             showBackButton: true,
-            showsBottomSurface: false,
             onBack: goBackToPhone
         ) { metrics in
             VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
@@ -491,8 +487,17 @@ struct Step2PhoneCodeView: View {
                     }
                 }
             }
-        } bottom: { _ in
-            EmptyView()
+        } bottom: { metrics in
+            // The step used to have no submit control at all: six digits fired the
+            // automatic submission once, and any refusal left the user with nothing
+            // to press. Auto-submit still runs; this is what a second attempt uses.
+            AuthPrimaryButton(
+                title: viewModel.isLoading ? "auth_continuing".localized : "verify".localized,
+                isLoading: viewModel.isLoading,
+                isEnabled: viewModel.otpCode.count == 6 && !viewModel.isLoading,
+                metrics: metrics,
+                action: verifyCode
+            )
         }
         .onAppear {
             focusCodeFieldAfterTransition()
@@ -586,6 +591,22 @@ struct Step2PhoneCodeView: View {
         guard !viewModel.isLoading else { return }
 
         autoSubmittedCode = code
+        Task {
+            await viewModel.verifyOTP(appState: appState)
+            guard viewModel.currentStep == 2 else { return }
+
+            if viewModel.errorMessage != nil {
+                autoSubmittedCode = nil
+            }
+        }
+    }
+
+    /// The manual path. It marks the code as submitted for the same reason the
+    /// automatic one does — so the `onChange` that follows a refused-then-retyped
+    /// digit does not fire a second identical request behind this one.
+    private func verifyCode() {
+        guard viewModel.otpCode.count == 6, !viewModel.isLoading else { return }
+        autoSubmittedCode = viewModel.otpCode
         Task {
             await viewModel.verifyOTP(appState: appState)
             guard viewModel.currentStep == 2 else { return }

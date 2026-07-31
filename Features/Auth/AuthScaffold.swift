@@ -177,6 +177,12 @@ private struct AuthHeader: View {
         // One header geometry for every step: two identical slots around the
         // centered mark, with the progress cluster centered beneath it. A bar
         // anchored in one corner reads as a stray rule, not as progress.
+        //
+        // The trailing slot carries the language menu on every step. It used to be
+        // hand-placed on the welcome page and on step 1 only, so from the code step
+        // onward — through the consent document, the MyID camera and the name
+        // step — the app could not be re-read in another language without first
+        // finishing the whole signup.
         VStack(spacing: AppSpacing.xSmall) {
             HStack {
                 if showBackButton {
@@ -187,7 +193,7 @@ private struct AuthHeader: View {
 
                 Spacer()
 
-                headerSlotPlaceholder
+                AuthLanguageMenu()
             }
             .overlay {
                 if showLogo {

@@ -524,8 +524,13 @@ enum ErrorMessageResolver {
         case "payment.currency_not_supported",
              "obligation_consolidation.currency_not_supported":
             return "error_code_payment_currency_unsupported"
+        // Names the control that actually resolves it. The old sentence said
+        // "choose one currency to pay in", which points at the "Pay in" picker —
+        // the one field that cannot fix this, because the refusal is decided by
+        // the obligations' own currencies and only `source_currency_code` filters
+        // them.
         case "payment.multi_currency_not_supported":
-            return "error_code_payment_multi_currency"
+            return "error_code_payment_multi_currency_pick_debts"
         case "payment.amount_too_small_after_conversion":
             return "error_code_payment_amount_too_small"
         case "payment.method_required",

@@ -114,5 +114,12 @@ enum AppPreferences {
                 forKey: AppPreferenceKey.supportedCurrencyCodes
             )
         }
+        // App lock is off until somebody asks for it in Profile > Security. It only
+        // ever existed as an `@AppStorage` default of `true`, which meant every
+        // account was protected by a choice nobody made — and, before the gate was
+        // moved to onboarding completion, locked people out of their own signup.
+        if defaults.object(forKey: AppPreferenceKey.faceIDEnabled) == nil {
+            defaults.set(false, forKey: AppPreferenceKey.faceIDEnabled)
+        }
     }
 }

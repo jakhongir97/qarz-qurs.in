@@ -9,12 +9,17 @@ struct AuthMyIDDetailsView: View {
     @ObservedObject var viewModel: AuthViewModel
     var step = 1
     var totalSteps = 2
-    var onSkip: (() -> Void)? = nil
     var onCancel: (() -> Void)? = nil
+    /// Signup's exit from this step. The chevron used to slide silently to "1 / 6"
+    /// — indistinguishable from being thrown back to the start of the flow — and
+    /// Send Code there spent another SMS from the hourly allowance. When this is
+    /// wired the chevron asks first and then really does start over.
+    var onRestart: (() -> Void)? = nil
     @FocusState private var focusedField: MyIDDetailsField?
     @State private var birthDateText = ""
     @State private var birthDateDigits = ""
     @State private var passDataText = ""
+    @State private var showsRestartConfirmation = false
 
     private var isBirthDateValid: Bool {
         AuthViewModel.isValidMyIDBirthDate(birthDateText)
@@ -200,25 +205,13 @@ struct AuthMyIDDetailsView: View {
                 await viewModel.loadRequiredLegalDocuments()
             }
         } bottom: { metrics in
-            VStack(spacing: AppSpacing.small) {
-                AuthPrimaryButton(
-                    title: "continue".localized,
-                    isLoading: viewModel.isLoading,
-                    isEnabled: viewModel.canStartMyIDSession,
-                    metrics: metrics,
-                    action: startMyID
-                )
-
-                if onSkip != nil {
-                    AuthSecondaryButton(
-                        title: "skip_for_now".localized,
-                        metrics: metrics,
-                        action: skipMyID
-                    )
-                    .disabled(viewModel.isLoading)
-                    .opacity(viewModel.isLoading ? 0.55 : 1)
-                }
-            }
+            AuthPrimaryButton(
+                title: "continue".localized,
+                isLoading: viewModel.isLoading,
+                isEnabled: viewModel.canStartMyIDSession,
+                metrics: metrics,
+                action: startMyID
+            )
         }
         .onAppear {
             syncInputFields()
@@ -253,6 +246,18 @@ struct AuthMyIDDetailsView: View {
         .onChange(of: inlineValidationMessage) { message in
             if let message { AppAccessibility.announce(message) }
         }
+        .confirmationDialog(
+            "auth_start_over_title".localized,
+            isPresented: $showsRestartConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("auth_start_over_confirm".localized, role: .destructive) {
+                onRestart?()
+            }
+            Button("cancel".localized, role: .cancel) {}
+        } message: {
+            Text("auth_start_over_message".localized)
+        }
     }
 
     private func startMyID() {
@@ -270,18 +275,14 @@ struct AuthMyIDDetailsView: View {
         viewModel.errorMessage = nil
         if let onCancel {
             onCancel()
+        } else if onRestart != nil {
+            // Going back from here really does mean starting the whole
+            // verification again — the code is spent and the next Send Code costs
+            // another SMS from the 5/hour allowance — so it is asked, not assumed.
+            showsRestartConfirmation = true
         } else {
-            // OTP has already been exchanged for the bearer, so returning to the
-            // code screen would leave a spent challenge with no usable action.
             viewModel.go(to: 1)
         }
-    }
-
-    private func skipMyID() {
-        guard !viewModel.isLoading else { return }
-        focusedField = nil
-        dismissKeyboard()
-        onSkip?()
     }
 
     private func syncInputFields() {
@@ -351,6 +352,18 @@ private struct MyIDLegalDocumentSummary: View {
                     .foregroundStyle(OnboardingColors.textSecondary)
                 }
             }
+
+            // The offer is served in English only — `config/legal.php` carries a
+            // single hardcoded English document with no per-locale variant — and it
+            // lands in the middle of a screen that is otherwise fully translated, on
+            // the one tick that is legally load-bearing. Until translations are
+            // published, say plainly which language the reader is agreeing in rather
+            // than letting the English card pass for the app's own copy.
+            Text("auth_legal_language_notice".localized)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(OnboardingColors.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
 
             if let body = document.renderableBody {
                 // Reading legal text is a transient task, so the full body opens

@@ -124,6 +124,10 @@ class AppState: ObservableObject {
     /// Profile Verify row and the chat action bars — need to be able to show
     /// that something is in flight rather than appearing simply dead.
     @Published private(set) var isResolvingIdentity = false
+    /// Set only by a `identity.verification_required` 403, which no wepay route
+    /// emits (@7d7e9f7 has no `verified.identity` middleware and no identification
+    /// check on any money route — every one is `auth:sanctum` only). Speculative
+    /// today: it stays false for the whole life of a session.
     @Published private(set) var isIdentityVerificationForcedByServer = false
     @Published private(set) var capabilities = AppCapabilities.unavailable
     @Published private(set) var serverEnums: AppEnumsResponse?
@@ -254,6 +258,12 @@ class AppState: ObservableObject {
         identityAccessState == .verified
     }
 
+    /// The MyID gate, and it is entirely this app's own policy. wepay @7d7e9f7
+    /// protects every money route with `auth:sanctum` alone; the single
+    /// identification check in its whole domain layer is the display-name lock. So
+    /// what this returns decides the gate on its own — nothing downstream will
+    /// re-refuse an unverified account, and nothing downstream will let one through
+    /// either. Loosening it is a product decision, not a backend change.
     var requiresIdentityVerification: Bool {
         identityAccessState == .required
     }
@@ -298,7 +308,7 @@ class AppState: ObservableObject {
         isIdentityVerificationForcedByServer = false
         isAcceptingLegalDocuments = false
         legalAcceptanceError = nil
-        activateSessionServices(for: user, token: token)
+        activateSessionServices(for: user, token: token, isOnboardingComplete: true)
         resetSessionScopedCaches()
         applySessionState(.authenticated(user: user))
         lastMeRefreshAt = Date()
@@ -325,7 +335,7 @@ class AppState: ObservableObject {
         isIdentityVerificationForcedByServer = false
         isAcceptingLegalDocuments = false
         legalAcceptanceError = nil
-        activateSessionServices(for: user, token: token)
+        activateSessionServices(for: user, token: token, isOnboardingComplete: false)
         resetSessionScopedCaches()
         applySessionState(.onboarding(resumeStep: normalizedStep, user: user))
         lastMeRefreshAt = Date()
@@ -382,6 +392,10 @@ class AppState: ObservableObject {
         awaitFreshIdentityResolution {}
     }
 
+    /// Unreachable against the current backend — see
+    /// `isIdentityVerificationForcedByServer`. The MyID gate this app enforces is a
+    /// client policy; this entry point exists for a server boundary that would
+    /// outrank it, not because one is in place.
     func handleServerIdentityVerificationRequired() {
         guard sessionState.isLoggedIn else { return }
         // A 403 from a current authenticated request outranks cached completion
@@ -459,10 +473,13 @@ class AppState: ObservableObject {
         case .unknown:
             // No cached decision to fall back on (no `currentUser` at all, e.g.
             // a cold launch whose `/me` failed). Dropping the tap here is what
-            // made Verify, Pay and Create silently do nothing. Run it instead:
-            // every identity-gated route is enforced server-side, and a 403
-            // flips `isIdentityVerificationForcedByServer`, which presents the
-            // requirement properly. The server is the authority, not this cache.
+            // made Verify, Pay and Create silently do nothing, so it runs.
+            //
+            // This used to be justified by "the server enforces it anyway". It does
+            // not: no wepay route checks identification, so nothing downstream will
+            // stop an unverified account here. Running the action is still the right
+            // call — the gate is this app's own policy and a state it cannot read is
+            // not a refusal — but it is a policy decision, not a server backstop.
             action()
         }
     }
@@ -923,13 +940,30 @@ class AppState: ObservableObject {
         defaults.removeObject(forKey: Self.onboardingStepKey)
     }
 
-    private func activateSessionServices(for user: User, token explicitToken: String? = nil) {
+    /// `isOnboardingComplete` is passed in rather than read off `sessionState`
+    /// because `login` and `beginOnboardingSession` both activate services BEFORE
+    /// they apply the new state — reading it here would see the previous session.
+    private func activateSessionServices(
+        for user: User,
+        token explicitToken: String? = nil,
+        isOnboardingComplete: Bool? = nil
+    ) {
         pushManager.syncCurrentUserId(user.id)
         startRealtime(for: user, token: explicitToken)
 
         let resolvedToken = (explicitToken ?? tokenStore.getToken())?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard let token = resolvedToken, !token.isEmpty else {
+            return
+        }
+
+        // The OS notification alert belongs to a finished signup. This used to fire
+        // the instant a session existed — mid-flow, before the next step had even
+        // slid in, with no rationale and nothing that ever asks again — so a
+        // reflexive "Don't Allow" killed the app's only out-of-app signal for good.
+        // The user id and realtime wiring above still run for an onboarding session;
+        // only the permission prompt waits.
+        guard isOnboardingComplete ?? sessionState.isOnboardingComplete else {
             return
         }
 

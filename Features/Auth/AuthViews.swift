@@ -27,11 +27,15 @@ struct RequestOTPView: View {
                     Step2PhoneCodeView(viewModel: viewModel)
                         .transition(.authSlide(viewModel.navDirection, reduceMotion: reduceMotion))
                 } else if viewModel.currentStep == 3 {
+                    // No "skip for now" on either identity step: MyID completion is
+                    // the only thing that mints a bearer, so skipping it leaves the
+                    // name and contacts steps calling `auth:sanctum` routes with no
+                    // token. Starting over from the number is the honest exit.
                     AuthMyIDDetailsView(
                         viewModel: viewModel,
                         step: 3,
                         totalSteps: 6,
-                        onSkip: { viewModel.skipMyIDForNow(appState: appState) }
+                        onRestart: viewModel.restartVerificationFromPhone
                     )
                     .transition(.authSlide(viewModel.navDirection, reduceMotion: reduceMotion))
                 } else if viewModel.currentStep == 4 {
@@ -39,7 +43,9 @@ struct RequestOTPView: View {
                         viewModel: viewModel,
                         step: 4,
                         totalSteps: 6,
-                        onSkip: { viewModel.skipMyIDForNow(appState: appState) }
+                        // Close, on the §2.5 wall that says to use a different
+                        // number, is the one control that stays live there.
+                        onCancel: viewModel.restartVerificationFromPhone
                     )
                     .transition(.authSlide(viewModel.navDirection, reduceMotion: reduceMotion))
                 } else if viewModel.currentStep == 5 {
@@ -250,7 +256,10 @@ struct AuthLanguageMenu: View {
                 Image(systemName: "globe")
                 Text(localization.language.displayName)
             }
-            .font(.footnote.weight(.semibold))
+            // `.footnote` on a control that changes the language of every screen
+            // after it read as decoration; the menu is a primary affordance before
+            // sign-in, so it carries the app's normal secondary control size.
+            .font(.subheadline.weight(.semibold))
             .foregroundStyle(OnboardingColors.textSecondary)
             .padding(.horizontal, AppSpacing.small)
             .padding(.vertical, AppSpacing.xSmall)

@@ -56,7 +56,7 @@ final class QarzQursAppDelegate: NSObject, UIApplicationDelegate {
 private struct RootView: View {
     @AppStorage(AppPreferenceKey.appAppearance) private var appAppearanceRaw = AppPreferenceDefaults.appAppearance
     @AppStorage(AppPreferenceKey.textScale) private var textScaleRaw = AppPreferenceDefaults.textScale
-    @AppStorage(AppPreferenceKey.faceIDEnabled) private var isFaceIDEnabled = true
+    @AppStorage(AppPreferenceKey.faceIDEnabled) private var isFaceIDEnabled = false
     @StateObject private var localizationManager = LocalizationManager.shared
     @StateObject private var appState = AppState()
     @StateObject private var appLockManager = AppLockManager.shared
@@ -100,9 +100,18 @@ private struct RootView: View {
         shouldForceMainTabsInDebug || appState.shouldShowMainTabs
     }
 
+    /// App lock guards the finished app, not a half-built signup. Keyed on
+    /// `requiresAuthenticatedSession` it fired from the OTP step onward, where the
+    /// session already counts as logged in — so leaving the app to look up the
+    /// passport number step 3 asks for came back to a full-screen "App Locked"
+    /// laid over an unfinished signup, with no account to unlock into.
+    private var isAppLockEligible: Bool {
+        appState.isOnboardingComplete
+    }
+
     private var shouldProtectAuthenticatedContent: Bool {
         appLockManager.shouldProtectAuthenticatedContent(
-            isLoggedIn: appState.requiresAuthenticatedSession,
+            isLoggedIn: isAppLockEligible,
             isFaceIDEnabled: isFaceIDEnabled
         )
     }
@@ -111,10 +120,15 @@ private struct RootView: View {
     /// alert — should obscure balances without pretending the app is locked, and only
     /// for people who actually asked for the protection. The full shield is reserved
     /// for `.background`, where it hides the app-switcher snapshot.
+    ///
+    /// Keyed on the tabs rather than on the session: onboarding has no balance to
+    /// hide, and blurring it meant every system permission alert of the signup —
+    /// notifications after the OTP, contacts on the last step — was answered over a
+    /// deliberately unreadable copy of the card that explains the ask.
     private var isPrivacyVeilActive: Bool {
         scenePhase == .inactive
             && isFaceIDEnabled
-            && appState.requiresAuthenticatedSession
+            && appState.shouldShowMainTabs
             // Nothing to veil when the lock screen or the launch overlay already owns
             // the window.
             && !shouldProtectAuthenticatedContent
@@ -263,7 +277,7 @@ private struct RootView: View {
             appState.isLaunchHeroActive = showLaunch
             appState.refreshContactsSyncReminder()
             appLockManager.prepareAtLaunch(
-                isLoggedIn: appState.requiresAuthenticatedSession,
+                isLoggedIn: isAppLockEligible,
                 isFaceIDEnabled: isFaceIDEnabled
             )
             authenticatePendingRequestIfPossible()
@@ -271,7 +285,7 @@ private struct RootView: View {
         .onChange(of: scenePhase) { phase in
             appLockManager.handleScenePhaseChange(
                 phase,
-                isLoggedIn: appState.requiresAuthenticatedSession,
+                isLoggedIn: isAppLockEligible,
                 isFaceIDEnabled: isFaceIDEnabled
             )
             if phase == .active {
@@ -287,9 +301,9 @@ private struct RootView: View {
             // a no-op unless the stored token is still unsynced.
             PushNotificationManager.shared.handleAppDidBecomeActive()
         }
-        .onChange(of: appState.requiresAuthenticatedSession) { isLoggedIn in
+        .onChange(of: appState.isOnboardingComplete) { isOnboardingComplete in
             appLockManager.handleSessionChange(
-                isLoggedIn: isLoggedIn,
+                isLoggedIn: isOnboardingComplete,
                 isFaceIDEnabled: isFaceIDEnabled
             )
             authenticatePendingRequestIfPossible()
@@ -297,7 +311,7 @@ private struct RootView: View {
         .onChange(of: isFaceIDEnabled) { enabled in
             appLockManager.handleFaceIDPreferenceChange(
                 isFaceIDEnabled: enabled,
-                isLoggedIn: appState.requiresAuthenticatedSession
+                isLoggedIn: isAppLockEligible
             )
             authenticatePendingRequestIfPossible()
         }
@@ -309,7 +323,7 @@ private struct RootView: View {
         Task { @MainActor in
             // Recheck only when the task actually runs. The app may background
             // between a lifecycle callback and this scheduled main-actor turn.
-            guard appState.requiresAuthenticatedSession else { return }
+            guard isAppLockEligible else { return }
             guard isFaceIDEnabled else { return }
             await appLockManager.authenticateIfRequested()
         }

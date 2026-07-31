@@ -22,9 +22,25 @@ struct OTPVerificationRequest: Codable, Hashable {
     let code: String
 }
 
+/// What `POST /auth/verify-otp` actually answers with: the confirmed phone and a
+/// single-use confirmation token, wrapped in `data`.
+///
+/// It is NOT a sign-in. wepay mints a bearer in exactly one place — after a
+/// SUCCEEDED MyID completion (`CompleteMyIdAuthController`) — so this token is the
+/// credential `POST /auth/myid/session` has to be opened with, and decoding
+/// `{token, user}` here threw away the one thing the next call needs.
 struct OTPVerificationPayload: Codable, Hashable {
-    let token: String
-    let user: User
+    let phone: String
+    let phoneConfirmed: Bool?
+    let phoneConfirmationToken: String
+    let expiresAt: String?
+
+    enum CodingKeys: String, CodingKey {
+        case phone
+        case phoneConfirmed = "phone_confirmed"
+        case phoneConfirmationToken = "phone_confirmation_token"
+        case expiresAt = "expires_at"
+    }
 }
 
 struct AcceptedLegalDocumentRequest: Codable, Hashable {
@@ -148,6 +164,13 @@ struct MyIDSessionRequest: Codable, Hashable {
     let locale: String?
     let isResident: Bool?
     let passData: String?
+    /// `phone_number` and `phone_confirmation_token` are `required` on
+    /// `CreateMyIdSessionController` — the route is unauthenticated, and the pair is
+    /// how it resolves which user the session belongs to. Omitting them made every
+    /// Continue on the MyID details step a 422 naming two fields the client had no
+    /// code to send.
+    let phoneNumber: String?
+    let phoneConfirmationToken: String?
     let threshold: Double?
 
     enum CodingKeys: String, CodingKey {
@@ -158,6 +181,8 @@ struct MyIDSessionRequest: Codable, Hashable {
         case appVersion = "app_version"
         case isResident = "is_resident"
         case passData = "pass_data"
+        case phoneNumber = "phone_number"
+        case phoneConfirmationToken = "phone_confirmation_token"
     }
 
     init(
@@ -168,6 +193,8 @@ struct MyIDSessionRequest: Codable, Hashable {
         locale: String? = nil,
         isResident: Bool? = nil,
         passData: String? = nil,
+        phoneNumber: String? = nil,
+        phoneConfirmationToken: String? = nil,
         threshold: Double? = nil
     ) {
         self.acceptedLegalDocuments = acceptedLegalDocuments
@@ -177,6 +204,8 @@ struct MyIDSessionRequest: Codable, Hashable {
         self.locale = locale
         self.isResident = isResident
         self.passData = passData
+        self.phoneNumber = phoneNumber
+        self.phoneConfirmationToken = phoneConfirmationToken
         self.threshold = threshold
     }
 }

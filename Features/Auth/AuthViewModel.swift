@@ -13,6 +13,11 @@ class AuthViewModel: ObservableObject {
     @Published var otpCode: String = ""
     @Published var isPhoneOTPSent: Bool = false
     @Published var phoneConfirmationExpiresAt: String?
+    /// The single-use credential `POST /auth/verify-otp` answers with, and the only
+    /// thing `POST /auth/myid/session` will open a session against. Held in memory
+    /// only: it is a live authentication secret, and the flow it belongs to cannot
+    /// survive a relaunch anyway.
+    private var phoneConfirmationToken: String?
     @Published var resendAvailableAt: Date?
     @Published var myIDCode: String = ""
     @Published var myIDSessionId: String?
@@ -46,6 +51,14 @@ class AuthViewModel: ObservableObject {
     /// Non-sensitive marker: only that a verification was in flight, never any
     /// phone number, code, or document data.
     private static let verificationInProgressKey = "auth.verificationInProgress"
+
+    /// The live SMS challenge, so a relaunch between "code sent" and "code entered"
+    /// does not strand the user behind the resend cooldown with a perfectly valid
+    /// code sitting in their Messages app. The code itself is never stored — only
+    /// the number it went to and the two deadlines the step already renders.
+    private static let pendingChallengePhoneKey = "auth.pendingChallenge.phone"
+    private static let pendingChallengeExpiresAtKey = "auth.pendingChallenge.expiresAt"
+    private static let pendingChallengeResendAtKey = "auth.pendingChallenge.resendAvailableAt"
 
     /// Local stand-in for the resend cooldown the backend enforces. Used only when the
     /// answer carried no `retry_after` of its own.
@@ -86,7 +99,13 @@ class AuthViewModel: ObservableObject {
             // cleared the relaunch marker by the time step 5 or 6 can 401, so the step
             // this view model was standing on is the only remaining evidence that this
             // was a reset rather than a first launch.
-            showsVerificationRestartNotice = Self.wasVerificationInProgress() || currentStep > 1
+            //
+            // A challenge that is still live is the one case that is NOT a restart:
+            // the number comes back prefilled and the step offers "Enter code", so
+            // saying "verification starts over" would contradict what is on screen.
+            let restoredChallenge = Self.storedPhoneChallenge()
+            showsVerificationRestartNotice = restoredChallenge == nil
+                && (Self.wasVerificationInProgress() || currentStep > 1)
             Self.setVerificationInProgress(false)
             navDirection = .back
             currentStep = 1
@@ -95,6 +114,7 @@ class AuthViewModel: ObservableObject {
             otpCode = ""
             isPhoneOTPSent = false
             phoneConfirmationExpiresAt = nil
+            phoneConfirmationToken = nil
             myIDCode = ""
             myIDSessionId = nil
             myIDVerificationId = nil
@@ -108,11 +128,65 @@ class AuthViewModel: ObservableObject {
             errorMessage = nil
             myIDTerminalFailure = nil
             refusedOTPAttempts = 0
+
+            if let restoredChallenge {
+                phone = restoredChallenge.phone
+                phoneConfirmationExpiresAt = restoredChallenge.expiresAt
+                resendAvailableAt = restoredChallenge.resendAvailableAt
+                isPhoneOTPSent = true
+            }
         case .authenticated:
             break
         }
     }
-    
+
+    /// A phone challenge that outlived the process, or `nil` when there is none —
+    /// including when the stored one has already expired, in which case the record
+    /// is dropped rather than resurrected behind a dead code.
+    private static func storedPhoneChallenge(
+        defaults: UserDefaults = .standard,
+        now: Date = Date()
+    ) -> (phone: String, expiresAt: String?, resendAvailableAt: Date?)? {
+        guard let storedPhone = defaults.string(forKey: pendingChallengePhoneKey),
+              storedPhone.count == 9 else {
+            return nil
+        }
+
+        let expiresAt = defaults.string(forKey: pendingChallengeExpiresAtKey)
+        if let expiresDate = DateParser.parse(expiresAt), expiresDate <= now {
+            clearStoredPhoneChallenge(defaults: defaults)
+            return nil
+        }
+
+        let resendAvailableAt = defaults.object(forKey: pendingChallengeResendAtKey) as? Date
+        return (phone: storedPhone, expiresAt: expiresAt, resendAvailableAt: resendAvailableAt)
+    }
+
+    private static func storePhoneChallenge(
+        phone: String,
+        expiresAt: String?,
+        resendAvailableAt: Date?,
+        defaults: UserDefaults = .standard
+    ) {
+        defaults.set(phone, forKey: pendingChallengePhoneKey)
+        if let expiresAt {
+            defaults.set(expiresAt, forKey: pendingChallengeExpiresAtKey)
+        } else {
+            defaults.removeObject(forKey: pendingChallengeExpiresAtKey)
+        }
+        if let resendAvailableAt {
+            defaults.set(resendAvailableAt, forKey: pendingChallengeResendAtKey)
+        } else {
+            defaults.removeObject(forKey: pendingChallengeResendAtKey)
+        }
+    }
+
+    private static func clearStoredPhoneChallenge(defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: pendingChallengePhoneKey)
+        defaults.removeObject(forKey: pendingChallengeExpiresAtKey)
+        defaults.removeObject(forKey: pendingChallengeResendAtKey)
+    }
+
     private static func wasVerificationInProgress(
         defaults: UserDefaults = .standard
     ) -> Bool {
@@ -149,6 +223,9 @@ class AuthViewModel: ObservableObject {
             phoneConfirmationExpiresAt = nil
             if isPhoneOTPSent {
                 otpCode = ""
+                // The persisted challenge belongs to the number being abandoned;
+                // restoring it on the next launch would prefill the old one.
+                Self.clearStoredPhoneChallenge()
             }
             isPhoneOTPSent = false
             // The refusals belonged to the challenge this edit just abandoned.
@@ -459,7 +536,16 @@ class AuthViewModel: ObservableObject {
             // Users double-tap resend when SMS is slow; a visible cooldown
             // sets the expectation the backend already enforces.
             resendAvailableAt = Date().addingTimeInterval(Self.assumedResendCooldownSeconds)
-            // The phone challenge cannot be resumed after a relaunch; remember that an
+            // The code is valid for ten minutes and the resend is locked for one, so a
+            // relaunch in between must land back on this challenge rather than on a
+            // blank field whose only control is refused. Nothing secret is written:
+            // the number and the two deadlines the step already shows.
+            Self.storePhoneChallenge(
+                phone: phone,
+                expiresAt: phoneConfirmationExpiresAt,
+                resendAvailableAt: resendAvailableAt
+            )
+            // The rest of the flow cannot be resumed after a relaunch; remember that an
             // attempt was under way so the restart can be explained.
             Self.setVerificationInProgress(true)
             Analytics.track("auth_otp_requested")
@@ -499,64 +585,34 @@ class AuthViewModel: ObservableObject {
         errorMessage = nil
 
         do {
-            let response: OTPVerificationPayload = try await apiClient.request(
+            let response: APIResponse<OTPVerificationPayload> = try await apiClient.request(
                 .verifyOTP,
                 method: "POST",
                 body: OTPVerificationRequest(phone: fullPhoneNumber, code: code)
             )
-            // OTP now creates the bearer session. Keep an unverified or uncertain
-            // account inside the original onboarding so MyID can be offered (and
-            // skipped) before name and contacts setup.
-            guard appState.beginOnboardingSession(
-                token: response.token,
-                user: response.user,
-                resumeStep: 3
-            ) else {
-                isLoading = false
-                errorMessage = "auth_secure_storage_failed".localized
-                return
-            }
-            let refreshedUser = await appState.refreshCurrentUser() ?? response.user
-            guard appState.sessionState.isLoggedIn else {
-                isLoading = false
-                errorMessage = "auth_token_missing_verify_again".localized
-                return
-            }
-
-            if refreshedUser.identityAccessState == .verified {
-                guard appState.login(token: response.token, user: refreshedUser) else {
-                    isLoading = false
-                    errorMessage = "auth_secure_storage_failed".localized
-                    return
-                }
-            } else {
-                appState.updateSessionUser(refreshedUser)
-                appState.markOnboardingStep(3)
-            }
-            if let verifiedPhone = response.user.phone {
-                phone = String(verifiedPhone.filter(\.isNumber).suffix(9))
-            }
+            // Confirming the phone is not a sign-in: this call mints no bearer and
+            // returns no user. What it hands back is the single-use token the MyID
+            // session two steps on has to be opened with, so it is carried forward
+            // instead of being discarded by a `{token, user}` decode that never
+            // matched the wire.
+            phoneConfirmationToken = response.data.phoneConfirmationToken
+            phone = String(response.data.phone.filter(\.isNumber).suffix(9))
             isLoading = false
             isPhoneOTPSent = false
             phoneConfirmationExpiresAt = nil
             refusedOTPAttempts = 0
-            Self.setVerificationInProgress(false)
+            // The challenge is spent; nothing is left to resume on it.
+            Self.clearStoredPhoneChallenge()
             // The step auto-submits on the sixth digit and only buzzed on
             // failure; confirm the accepted code with a matching success tap.
             AppHaptics.success()
             Analytics.track("auth_otp_verified")
 
-            if refreshedUser.identityAccessState != .verified,
-               originatingStep == 2,
-               currentStep == originatingStep {
+            if originatingStep == 2, currentStep == originatingStep {
                 go(to: 3)
             }
         } catch {
             isLoading = false
-            // Six wrong digits stay rendered until the user backspaces through
-            // an invisible field, and a mistyped code otherwise feels exactly
-            // like a network stall. Clear the row and say so physically.
-            otpCode = ""
             let failureCode = AuthServerErrorCode(error: error)
             if failureCode == .otpAttemptsExceeded {
                 // After 5 wrong codes the challenge is burned and even the correct code
@@ -567,6 +623,10 @@ class AuthViewModel: ObservableObject {
                 // otherwise sit behind a stale or missing timer.
                 isPhoneOTPSent = false
                 phoneConfirmationExpiresAt = nil
+                // These digits belong to a challenge that no longer exists, so this
+                // is the one refusal where clearing the row is the honest move.
+                otpCode = ""
+                Self.clearStoredPhoneChallenge()
                 resendAvailableAt = Date().addingTimeInterval(
                     AuthRetryAdvice.seconds(from: error) ?? Self.assumedResendCooldownSeconds
                 )
@@ -575,6 +635,11 @@ class AuthViewModel: ObservableObject {
                 refusedOTPAttempts = 0
                 errorMessage = "auth_otp_attempts_exhausted".localized
             } else {
+                // The digits are kept. Wiping all six on every refusal — a wrong
+                // code, a dropped connection, a 500 — made a one-character typo a
+                // full retype off the Messages app, on a step whose only submit is
+                // the automatic one that fires on the sixth digit.
+                //
                 // Only a code the server actually rejected counts. A dropped
                 // connection or a 500 spends no attempt, and treating it as one would
                 // warn about a limit the user is nowhere near.
@@ -616,8 +681,8 @@ class AuthViewModel: ObservableObject {
     func startMyIDSession() async {
         guard !isLoading else { return }
         // The §2.5 refusals are terminal — this PINFL belongs to somebody else —
-        // so a fresh session only walks the user back to the same wall. Skipping
-        // (`skipMyIDForNow`) is what clears it.
+        // so a fresh session only walks the user back to the same wall. Starting
+        // over from the number (`restartVerificationFromPhone`) is what clears it.
         if let terminalFailure = myIDTerminalFailure {
             errorMessage = terminalFailure.messageKey.localized
             return
@@ -652,6 +717,15 @@ class AuthViewModel: ObservableObject {
             return
         }
 
+        // The route is unauthenticated and resolves the user from this pair alone,
+        // so without a confirmed phone there is nothing to open a session against.
+        // Say that instead of posting a request the server can only refuse.
+        guard let confirmedPhoneNumber = fullPhoneNumber,
+              let phoneConfirmationToken else {
+            errorMessage = "error_code_phone_confirmation_required".localized
+            return
+        }
+
         isLoading = true
         errorMessage = nil
         myIDTerminalFailure = nil
@@ -664,7 +738,9 @@ class AuthViewModel: ObservableObject {
                 appVersion: currentAppVersion(),
                 locale: currentLocaleCode(),
                 isResident: true,
-                passData: normalizedPassData
+                passData: normalizedPassData,
+                phoneNumber: confirmedPhoneNumber,
+                phoneConfirmationToken: phoneConfirmationToken
             )
             let response: APIResponse<MyIDSessionPayload> = try await apiClient.request(
                 .myIDSession,
@@ -703,12 +779,10 @@ class AuthViewModel: ObservableObject {
     func completeMyID(appState: AppState) async -> Bool {
         guard !isLoading else { return false }
         let originatingStep = currentStep
-        let isOnboarding: Bool
-        if case .onboarding = appState.sessionState {
-            isOnboarding = true
-        } else {
-            isOnboarding = false
-        }
+        // This call is what mints the first bearer, so signup is exactly the case
+        // where no session exists yet. Reading `.onboarding` off the session state
+        // no longer answers the question: nothing before MyID can create one.
+        let isOnboarding = !appState.sessionState.isLoggedIn
 
         let code = myIDCode.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !code.isEmpty else { return false }
@@ -795,19 +869,33 @@ class AuthViewModel: ObservableObject {
         }
     }
 
-    /// MyID is an optional onboarding step. The bearer session created by OTP stays
-    /// active; only the in-flight identity material is discarded before name setup.
-    func skipMyIDForNow(appState: AppState) {
-        guard case .onboarding = appState.sessionState else { return }
+    /// The one exit from the identity steps during signup, and it goes back to the
+    /// number rather than forward.
+    ///
+    /// This replaces "skip for now", which could not survive the contract: wepay
+    /// creates the bearer in a single place — after a SUCCEEDED MyID completion
+    /// (`CompleteMyIdAuthController.php:66`) — so an account that skips MyID has no
+    /// token at all, and the name and contacts steps behind it are `auth:sanctum`
+    /// routes that would answer 401. Skipping did not defer verification; it walked
+    /// the user into a signed-out app that looked signed in.
+    ///
+    /// Every trace of the attempt is dropped, including the terminal §2.5 failure —
+    /// that refusal belongs to the identity behind the previous number, and the copy
+    /// on the wall tells the user to try a different one.
+    func restartVerificationFromPhone() {
         errorMessage = nil
         myIDTerminalFailure = nil
         clearSensitiveMyIDState()
         requiredLegalDocuments = []
         acceptedLegalTerms = false
+        phoneConfirmationToken = nil
+        otpCode = ""
+        isPhoneOTPSent = false
+        refusedOTPAttempts = 0
         Self.setVerificationInProgress(false)
-        appState.markOnboardingStep(5)
-        Analytics.track("auth_myid_skipped")
-        go(to: 5)
+        Self.clearStoredPhoneChallenge()
+        Analytics.track("auth_verification_restarted")
+        go(to: 1)
     }
 
     /// §2.5 splits completion failures into three shapes the user experiences very

@@ -15,8 +15,8 @@ struct ProfileSetupView: View {
         AuthScaffold(
             step: 5,
             totalSteps: 6,
-            showBackButton: false,
-            onBack: nil
+            showBackButton: true,
+            onBack: goBackToIdentityStep
         ) { metrics in
             VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
                 AuthHeroBadge(icon: "person.crop.circle.badge.plus", metrics: metrics)
@@ -109,6 +109,16 @@ struct ProfileSetupView: View {
                 isNameFocused = true
             }
         }
+    }
+
+    /// The step had an empty back slot, so "Continue" (which needs a name) and
+    /// "Skip for now" were the only exits and the identity step could not be
+    /// revisited. Step 4 is only worth returning to while its SDK session is still
+    /// alive; once MyID has completed or been skipped the details step is the last
+    /// one the user can actually act on.
+    private func goBackToIdentityStep() {
+        guard !viewModel.isLoading else { return }
+        viewModel.go(to: viewModel.myIDSDKSession == nil ? 3 : 4)
     }
 
     private func dismissNameFocus() {

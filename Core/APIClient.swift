@@ -245,6 +245,10 @@ class APIClient: ObservableObject {
         }
         guard (200...299).contains(httpResponse.statusCode) else {
             let payload = serverErrorPayload(response: httpResponse, data: data)
+            // Speculative, and unreachable against wepay @7d7e9f7: there is no
+            // `verified.identity` middleware and no route that answers with this
+            // code, so nothing on the server can raise it today. Kept as the hook a
+            // future server-side gate would land on — not as evidence one exists.
             if payload.code == "identity.verification_required",
                preparedRequest.session.isAuthenticated,
                tokenStore.isCurrentSession(preparedRequest.session) {
@@ -857,6 +861,16 @@ struct APIErrorPayload: Equatable {
             return "label_due_date"
         case "mode":
             return "label_mode"
+        // The MyID session's own validators. Without these a 422 on
+        // `POST /auth/myid/session` fell through to the bare "check the details"
+        // sentence, in front of a birth date and a passport number the screen had
+        // just ticked green — naming nothing the reader could act on.
+        case "phone_number", "phone", "phone_confirmation_token":
+            return "phone_number"
+        case "birth_date":
+            return "auth_date_of_birth"
+        case "pass_data":
+            return "auth_passport_data"
         default:
             return nil
         }
