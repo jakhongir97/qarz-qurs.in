@@ -1,6 +1,6 @@
 import Foundation
 import Combine
-#if canImport(PusherSwift)
+#if REALTIME_PUSHER
 import PusherSwift
 import NWWebSocket
 #endif
@@ -299,9 +299,17 @@ struct ScopeUpdatedEvent: Decodable, Hashable {
 // `Notification.Name` above stay unconditional: `PushNotificationManager` and
 // `RealtimeScopeObserver` post and observe those regardless of transport.
 //
-// To re-enable: add the PusherSwift package product back to the app target and
-// set INFOPLIST_KEY_REALTIME_ENABLED = YES. This file needs no edit.
-#if canImport(PusherSwift)
+// The switch is the explicit `REALTIME_PUSHER` flag rather than
+// `canImport(PusherSwift)`. `canImport` reads whatever is visible in the module
+// cache, which is shared across every project on the machine, so a leftover
+// PusherSwift from an older build made this branch compile itself back in and
+// then failed on `CTweetNacl` — a module two levels down the dependency that is
+// no longer in the graph. A flag nobody sets by accident cannot do that.
+//
+// To re-enable: add the PusherSwift package product back to the app target, add
+// REALTIME_PUSHER to SWIFT_ACTIVE_COMPILATION_CONDITIONS, and set
+// INFOPLIST_KEY_REALTIME_ENABLED = YES. This file needs no edit.
+#if REALTIME_PUSHER
 
 private final class ReverbAuthRequestBuilder: NSObject, AuthRequestBuilderProtocol {
     private let authEndpoint: URL
