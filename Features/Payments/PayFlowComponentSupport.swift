@@ -241,6 +241,32 @@ enum PayFlowComponentSupport {
         )
     }
 
+    /// Why a handover ended the way it did, in the words of whoever ended it.
+    ///
+    /// `failure_reason` is the ONLY channel a disputing receiver has back to the
+    /// payer — the endpoint takes their `reason` and stores it here
+    /// (wepay app/Domain/Payments/Actions/DisputeCashPaymentRequestAction.php:47) —
+    /// and until now the field was decoded and drawn nowhere, so "Not recorded"
+    /// was the whole of what the payer ever learned.
+    ///
+    /// The server's own two fallbacks are filtered out rather than shown. Both
+    /// are English prose written for logs, and one of them ("Partially
+    /// recorded: … minor units …") quotes minor units, which is not a figure any
+    /// reader should meet — `cashRequestShortfallText` already states that same
+    /// fact as money. What survives the filter is, by construction, text a
+    /// person typed.
+    static func cashRequestFailureReasonText(_ request: CashPaymentRequest) -> String? {
+        guard let reason = request.failureReason?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !reason.isEmpty else {
+            return nil
+        }
+        guard reason != "Receiver disputed cash payment.",
+              !reason.hasPrefix("Partially recorded:") else {
+            return nil
+        }
+        return String(format: "pay_cash_failure_reason".localized, reason)
+    }
+
     static func previewPresentation(preview: PayPreviewResult) -> PayFlowPreviewPresentation {
         let displayCurrencyCode = MoneyCodec.normalizedCurrencyCode(preview.sourceCurrencyCode)
             ?? MoneyCodec.normalizedCurrencyCode(preview.payCurrencyCode)
@@ -307,7 +333,10 @@ enum PayFlowComponentSupport {
             summaryRows.append(
                 PayFlowLabelValueRow(
                     id: "fx_rate",
-                    title: "label_fx_rate".localized,
+                    // Not `label_fx_rate`: "FX" is an English trading
+                    // abbreviation the Uzbek string kept verbatim, while the
+                    // app's own error copy already says "Ayirboshlash kursi".
+                    title: "label_exchange_rate".localized,
                     value: fxRate
                 )
             )

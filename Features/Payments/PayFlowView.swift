@@ -157,9 +157,9 @@ struct PayFlowView: View {
                         }
                     }
                 },
-                onDisputeCashRequest: { id in
+                onDisputeCashRequest: { id, reason in
                     Task {
-                        if await viewModel.disputeCashPaymentRequest(id: id) {
+                        if await viewModel.disputeCashPaymentRequest(id: id, reason: reason) {
                             AppHaptics.warning()
                         } else {
                             AppHaptics.error()

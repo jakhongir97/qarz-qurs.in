@@ -59,6 +59,59 @@ struct CashActionButtons: View {
     }
 }
 
+/// The dispute prompt, wherever the Dispute pill lives (pay result card,
+/// activity inbox, pair chat).
+///
+/// Deliberately an alert rather than the `confirmationDialog` its two siblings
+/// use: a dispute is terminal — the request goes to DISPUTED and there is no
+/// appeal, no message and no re-open — and the receiver had no way to say why.
+/// `reason` is the one field the endpoint accepts, so this is the only place it
+/// can ever be filled in. Optional by design: leaving it empty still disputes,
+/// and the server writes its own canned sentence.
+struct CashDisputeReasonAlert: ViewModifier {
+    @Binding var isPresented: Bool
+    /// The money at stake, restated so a terminal action is never taken against
+    /// a request the reader cannot identify.
+    let message: String
+    let onDispute: (String) -> Void
+    @State private var reason = ""
+
+    func body(content: Content) -> some View {
+        content
+            .alert(
+                "cash_request_dispute_title".localized,
+                isPresented: $isPresented
+            ) {
+                TextField("cash_request_dispute_reason_placeholder".localized, text: $reason)
+                    .textInputAutocapitalization(.sentences)
+                Button("button_dispute".localized, role: .destructive) {
+                    let submitted = reason
+                    reason = ""
+                    onDispute(submitted)
+                }
+                Button("cancel".localized, role: .cancel) { reason = "" }
+            } message: {
+                Text("\(message)\n\n\("cash_request_dispute_reason_hint".localized)")
+            }
+    }
+}
+
+extension View {
+    func cashDisputeReasonAlert(
+        isPresented: Binding<Bool>,
+        message: String,
+        onDispute: @escaping (String) -> Void
+    ) -> some View {
+        modifier(
+            CashDisputeReasonAlert(
+                isPresented: isPresented,
+                message: message,
+                onDispute: onDispute
+            )
+        )
+    }
+}
+
 /// Terminal payment states must not dead-end: after the result card lands,
 /// the fixed bottom slot offers one explicit way forward.
 struct PayFlowDoneBar: View {

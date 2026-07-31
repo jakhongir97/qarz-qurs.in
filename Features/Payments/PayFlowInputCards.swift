@@ -295,6 +295,10 @@ struct PayFlowPreferencesCard: View {
     /// What "Default" actually resolves to, so the payer never has to guess
     /// which currency the number they typed is in.
     let defaultPayCurrencyCode: String
+    /// The server has just refused with `payment.multi_currency_not_supported`.
+    /// The row below is the only control that resolves it, so it stops being one
+    /// of two look-alike pickers and says out loud that it is the answer.
+    var highlightsSourceCurrency: Bool = false
 
     private var defaultOptionTitle: String {
         String(format: "option_default_currency_resolved".localized, defaultPayCurrencyCode)
@@ -329,11 +333,18 @@ struct PayFlowPreferencesCard: View {
 
             Divider()
 
+            // NOT "Debt currency (optional)". A payer reading "The selected items
+            // use different currencies" reaches for "Pay in", because nothing in
+            // the old label reads as the answer to that sentence — and "Pay in"
+            // changes nothing, since the 409 is decided by the obligations' own
+            // currencies and only `source_currency_code` filters them. Naming the
+            // row for what it selects (which debts) rather than for the field it
+            // sends closes that gap.
             PayFlowMenuPreferenceRow(
                 colorScheme: colorScheme,
                 title: isSourceCurrencyLocked
                     ? "label_source_currency".localized
-                    : "source_currency_optional".localized
+                    : "label_which_debts_to_pay".localized
             ) {
                 if isSourceCurrencyLocked {
                     Text(sourceCurrencySelection == "AUTO" ? "option_auto".localized : sourceCurrencySelection)
@@ -343,7 +354,7 @@ struct PayFlowPreferencesCard: View {
                     CurrencyPickerControl(
                         selection: $sourceCurrencySelection,
                         options: currencyOptions,
-                        title: "source_currency_optional".localized,
+                        title: "label_which_debts_to_pay".localized,
                         leadingOptions: [
                             CurrencyPickerLeadingOption(tag: "AUTO", title: "option_auto".localized)
                         ],
@@ -351,6 +362,24 @@ struct PayFlowPreferencesCard: View {
                     )
                     .paySelectionFeedback(sourceCurrencySelection)
                 }
+            }
+            .padding(.horizontal, highlightsSourceCurrency ? AppSpacing.small : 0)
+            .padding(.vertical, highlightsSourceCurrency ? AppSpacing.small : 0)
+            .background {
+                if highlightsSourceCurrency {
+                    RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                        .fill(AppColors.errorSoft)
+                }
+            }
+
+            // The refusal names this row; the row has to answer back, or the
+            // payer is left matching a banner two cards up against two pickers
+            // that look alike.
+            if highlightsSourceCurrency, !isSourceCurrencyLocked {
+                Text("pay_multi_currency_row_hint".localized)
+                    .font(.footnote)
+                    .foregroundStyle(AppColors.error)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             // Two currency pickers with no stated consequence is a config

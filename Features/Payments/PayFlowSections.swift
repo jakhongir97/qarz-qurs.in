@@ -8,6 +8,9 @@ private enum PayFlowScrollAnchor: Hashable {
     case stage
     case execution
     case error
+    /// The debt-currency row. Reached by the multi-currency refusal, whose only
+    /// remedy lives there and nowhere else on the screen.
+    case sourceCurrency
 }
 
 struct PayFlowScreen: View {
@@ -49,7 +52,7 @@ struct PayFlowScreen: View {
     let onSelectTargetOption: (PayTargetOption) -> Void
     let onConfirmCashRequest: (Int) -> Void
     let onCancelCashRequest: (Int) -> Void
-    let onDisputeCashRequest: (Int) -> Void
+    let onDisputeCashRequest: (Int, String) -> Void
     let amountText: (Int, String) -> String
     let allocationLabel: (PayAllocation) -> String
 
@@ -57,6 +60,11 @@ struct PayFlowScreen: View {
     /// and the two can never contradict each other.
     private var executionOutcome: PayExecutionOutcome? {
         viewModel.execution.map(PayFlowComponentSupport.executionOutcome(for:))
+    }
+
+    /// The one refusal whose remedy is a specific control rather than a retry.
+    private var isMultiCurrencyRefusal: Bool {
+        PayFlowFeedbackSupport.isMultiCurrencyRefusal(errorCode: viewModel.errorCode)
     }
 
     /// Once the payment lands, the hero must stop shouting "REVIEW" — the card
@@ -111,6 +119,7 @@ struct PayFlowScreen: View {
                                     didAttemptTargetLoad: viewModel.didAttemptTargetLoad,
                                     targetLoadError: viewModel.targetLoadError,
                                     debugSeed: debugSeed,
+                                    highlightsSourceCurrency: isMultiCurrencyRefusal,
                                     form: $form,
                                     onSelectTargetOption: onSelectTargetOption,
                                     onRetryTargets: onRetryTargets,
@@ -215,7 +224,16 @@ struct PayFlowScreen: View {
                         // appear and on change (DesignSystem.swift:716-718), so the
                         // hand-rolled post that used to live here made VoiceOver read
                         // every pay-flow failure twice.
-                        scroll(proxy, to: .error, anchor: .bottom)
+                        //
+                        // The multi-currency refusal is the exception: its banner
+                        // names a control, and landing on the banner leaves that
+                        // control off-screen above it. Go to the row instead — the
+                        // banner is already read out by then.
+                        if isMultiCurrencyRefusal, form.stage == .details {
+                            scroll(proxy, to: .sourceCurrency, anchor: .center)
+                        } else {
+                            scroll(proxy, to: .error, anchor: .bottom)
+                        }
                     }
                 }
             }
@@ -272,7 +290,7 @@ private struct PayFlowExecutionResultCard: View {
     let isLoading: Bool
     let onConfirm: (Int) -> Void
     let onCancel: (Int) -> Void
-    let onDispute: (Int) -> Void
+    let onDispute: (Int, String) -> Void
     let fallbackCurrencyCode: String
     @State private var pendingCashAction: CashPaymentRequestUserAction?
     @State private var pendingCashRequestID: Int?
@@ -485,6 +503,14 @@ private struct PayFlowExecutionResultCard: View {
         } message: {
             Text(confirmationMessageText)
         }
+        // Dispute takes the alert instead, because it is the one action that
+        // wants an answer back from the reader rather than only a confirmation.
+        .cashDisputeReasonAlert(
+            isPresented: cashDisputePresented,
+            message: confirmationMessageText
+        ) { reason in
+            performConfirmedCashDispute(reason: reason)
+        }
     }
 
     private func pendingCashRequestRow(_ request: CashPaymentRequest, palette: ChatPalette) -> some View {
@@ -558,6 +584,15 @@ private struct PayFlowExecutionResultCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
+            // The disputing receiver's own words — the only thing the payer is
+            // ever told beyond "Not recorded".
+            if let failureReasonText = PayFlowComponentSupport.cashRequestFailureReasonText(request) {
+                Text(failureReasonText)
+                    .font(.footnote)
+                    .foregroundStyle(palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             if let counterpartyName, request.payerId == currentUserId {
                 Text(String(format: "pay_cash_request_waiting_for".localized, counterpartyName))
                     .font(.footnote)
@@ -581,7 +616,19 @@ private struct PayFlowExecutionResultCard: View {
 
     private var cashActionConfirmationPresented: Binding<Bool> {
         Binding(
-            get: { pendingCashAction != nil && pendingCashRequestID != nil },
+            get: { pendingCashAction != nil && pendingCashAction != .dispute && pendingCashRequestID != nil },
+            set: { isPresented in
+                if !isPresented {
+                    pendingCashAction = nil
+                    pendingCashRequestID = nil
+                }
+            }
+        )
+    }
+
+    private var cashDisputePresented: Binding<Bool> {
+        Binding(
+            get: { pendingCashAction == .dispute && pendingCashRequestID != nil },
             set: { isPresented in
                 if !isPresented {
                     pendingCashAction = nil
@@ -598,12 +645,19 @@ private struct PayFlowExecutionResultCard: View {
         perform(action, requestID: requestID)
     }
 
+    private func performConfirmedCashDispute(reason: String) {
+        guard let requestID = pendingCashRequestID else { return }
+        pendingCashAction = nil
+        pendingCashRequestID = nil
+        onDispute(requestID, reason)
+    }
+
     private func perform(_ action: CashPaymentRequestUserAction, requestID: Int) {
         switch action {
         case .confirm:
             onConfirm(requestID)
         case .dispute:
-            onDispute(requestID)
+            onDispute(requestID, "")
         case .cancel:
             onCancel(requestID)
         }
@@ -623,6 +677,8 @@ private struct PayFlowDetailsStageContent: View {
     let didAttemptTargetLoad: Bool
     let targetLoadError: String?
     let debugSeed: PayFlowDebugSeed?
+    /// A live multi-currency refusal, whose only remedy is the debt-currency row.
+    let highlightsSourceCurrency: Bool
     @Binding var form: PayFlowFormState
     let onSelectTargetOption: (PayTargetOption) -> Void
     let onRetryTargets: () -> Void
@@ -729,8 +785,10 @@ private struct PayFlowDetailsStageContent: View {
                 sourceCurrencySelection: $form.sourceCurrencySelection,
                 currencyOptions: currencyOptions,
                 isSourceCurrencyLocked: fixedTarget != nil,
-                defaultPayCurrencyCode: defaultPayCurrencyCode
+                defaultPayCurrencyCode: defaultPayCurrencyCode,
+                highlightsSourceCurrency: highlightsSourceCurrency
             )
+            .id(PayFlowScrollAnchor.sourceCurrency)
         }
     }
 }

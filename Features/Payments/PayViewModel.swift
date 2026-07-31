@@ -246,18 +246,34 @@ class PayViewModel: ObservableObject {
         await mutateCashPaymentRequest(endpoint: .cancelCashPaymentRequest(id: id))
     }
 
-    func disputeCashPaymentRequest(id: Int) async -> Bool {
-        await mutateCashPaymentRequest(endpoint: .disputeCashPaymentRequest(id: id))
+    /// `reason` is the receiver's own words. The endpoint validates it as
+    /// `nullable|string|max:255` (wepay
+    /// app/Http/Controllers/Api/Payments/CashPaymentRequests/DisputeCashPaymentRequestController.php:21-24)
+    /// and the action prefers it over the canned "Receiver disputed cash
+    /// payment." (DisputeCashPaymentRequestAction.php:47). Posting no body at all
+    /// meant the payer only ever read the server's own sentence.
+    func disputeCashPaymentRequest(id: Int, reason: String? = nil) async -> Bool {
+        await mutateCashPaymentRequest(
+            endpoint: .disputeCashPaymentRequest(id: id),
+            body: CashPaymentRequestDisputeBody(reason: reason)
+        )
     }
 
-    private func mutateCashPaymentRequest(endpoint: APIEndpoints.Path) async -> Bool {
+    private func mutateCashPaymentRequest(
+        endpoint: APIEndpoints.Path,
+        body: Encodable? = nil
+    ) async -> Bool {
         guard !isLoading else { return false }
         isLoading = true
         errorMessage = nil
         errorCode = nil
 
         do {
-            let response: CashPaymentRequestResponse = try await apiClient.request(endpoint, method: "POST")
+            let response: CashPaymentRequestResponse = try await apiClient.request(
+                endpoint,
+                method: "POST",
+                body: body
+            )
             upsertCashPaymentRequest(response.data)
             isLoading = false
             Analytics.track("cash_payment_request_updated")

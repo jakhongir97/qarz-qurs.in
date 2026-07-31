@@ -498,6 +498,33 @@ struct CashPaymentRequest: Codable, Identifiable, Hashable {
     }
 }
 
+/// The one field `POST /cash-payment-requests/{id}/dispute` accepts.
+///
+/// Trimmed and capped client-side to the same 255 the request rule enforces, so
+/// a receiver who writes past the limit gets their sentence stored rather than a
+/// 422 for a field they were never told had one. Empty stays `nil`: the server
+/// then falls back to its canned sentence, which is the honest outcome when the
+/// receiver chose to say nothing.
+struct CashPaymentRequestDisputeBody: Encodable {
+    let reason: String?
+
+    static let reasonMaxLength = 255
+
+    init(reason: String?) {
+        let trimmed = reason?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        self.reason = trimmed.isEmpty ? nil : String(trimmed.prefix(Self.reasonMaxLength))
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case reason
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeIfPresent(reason, forKey: .reason)
+    }
+}
+
 struct CashPaymentRequestResponse: Decodable {
     let data: CashPaymentRequest
 

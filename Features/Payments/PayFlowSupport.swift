@@ -164,6 +164,21 @@ enum PayFlowFeedbackSupport {
         return code == "payment.nothing_to_pay" || code == "payment.no_open_obligations"
     }
 
+    /// Whether the server refused because the items being settled are denominated
+    /// in more than one currency.
+    ///
+    /// The only control that resolves it is the source-currency row — the 409 is
+    /// decided by the obligations' own currencies and `source_currency_code` is
+    /// the one field that filters them. "Pay in" is the prominent picker and
+    /// changes nothing here, so the flow has to take the payer to the other row
+    /// rather than let them reach for the wrong one.
+    static func isMultiCurrencyRefusal(errorCode: String?) -> Bool {
+        guard let code = errorCode?.trimmingCharacters(in: .whitespacesAndNewlines) else {
+            return false
+        }
+        return code == "payment.multi_currency_not_supported"
+    }
+
     static func visibleErrorMessage(errorMessage: String?, isNothingToPayState: Bool) -> String? {
         if isNothingToPayState {
             return nil
