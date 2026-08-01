@@ -12,6 +12,7 @@ struct ActivityView: View {
     @State private var settledCashConfirmation: ActivitySettledCashConfirmation?
     @EnvironmentObject private var appState: AppState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
     /// The deployment target is iOS 16, whose `onChange(of:perform:)` hands over
     /// only the new value, so the previous phase is tracked here to keep the
@@ -168,7 +169,30 @@ struct ActivityView: View {
             .scrollIndicators(.hidden)
         }
         .navigationTitle("activity_title".localized)
-        .navigationBarTitleDisplayMode(.large)
+        // Was `.large`, which is where the header collision came from: at an
+        // accessibility size the large title is several times its normal height,
+        // and it grows *into* the content instead of pushing it down — the title
+        // landed on the filter segments and the Export item overlapped them from
+        // the trailing edge. Inline is also what every other scrolling screen in
+        // the app uses, and it is the only display mode that can carry the opaque
+        // background below: a colour pinned behind a large title paints over the
+        // title itself and the screen loses its name entirely.
+        .navigationBarTitleDisplayMode(.inline)
+        // The screen paints its own background, so the bar was left on the
+        // system's transparent scroll-edge appearance and never acquired one of
+        // its own — not at the edge, and not once scrolled either. The ledger ran
+        // straight under the chrome: rows showed through the status-bar area and
+        // through the title. Pin the very background the screen itself draws, in
+        // both states, so the header keeps a floor at every text size instead of
+        // borrowing whatever happens to be scrolling past.
+        .toolbarBackground(.visible, for: .navigationBar)
+        .toolbarBackground(AppColors.background, for: .navigationBar)
+        // An opaque bar left on `.automatic` re-reads its own light/dark from the
+        // content passing beneath it, so scrolling the inverse cash card under the
+        // header flipped the whole bar — and the dynamic colour above with it — to
+        // the dark palette on a light-mode screen. Pin it to the scheme the screen
+        // is actually drawn in.
+        .toolbarColorScheme(colorScheme, for: .navigationBar)
         .toolbar {
             // No longer gated on `capabilities.activityCSVExportEnabled`: the
             // file is written from the pages already on screen, so it works

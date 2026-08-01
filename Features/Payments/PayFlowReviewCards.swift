@@ -391,16 +391,26 @@ struct PayFlowSummaryRowView: View {
         let resolvedPrimaryColor = primaryColor ?? Color.primary
         let resolvedSecondaryColor = secondaryColor ?? palette.textSecondary
 
-        HStack(alignment: alignTop ? .top : .firstTextBaseline, spacing: AppSpacing.medium) {
+        // Label beside figure is the entire row, so there is nothing to give the
+        // label back once the value has taken the width it needs — and the value
+        // here is a rate ("1 USD = 12 850 UZS"), not a short figure. Side by side
+        // at an accessibility size that left "Kurs" reading as "Kur / s".
+        AppAdaptiveMoneyRow(
+            verticalAlignment: alignTop ? .top : .firstTextBaseline,
+            spacing: AppSpacing.medium
+        ) {
             Text(row.title)
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(resolvedSecondaryColor)
                 .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: AppSpacing.small)
+        } trailing: { alignment in
             Text(row.value)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(resolvedPrimaryColor)
-                .multilineTextAlignment(.trailing)
+                // Stacked, the value owns the full width, so its wrapped lines
+                // have to start at the same edge as the label above them; a
+                // hard-coded .trailing would leave them adrift across the card.
+                .multilineTextAlignment(alignment == .leading ? .leading : .trailing)
                 .fixedSize(horizontal: false, vertical: true)
                 .numericMoney(row.value)
         }

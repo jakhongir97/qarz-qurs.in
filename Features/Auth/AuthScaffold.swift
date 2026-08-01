@@ -343,6 +343,9 @@ struct AuthSecondaryButton: View {
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
+                // Padding before contentShape so a wrapped Skip label keeps a tap
+                // target with room around it rather than one flush to the glyphs.
+                .padding(.vertical, AppSpacing.small)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())

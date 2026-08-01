@@ -31,9 +31,8 @@ struct CashActionButtons: View {
                 Text(action.title)
                     .font(.subheadline.bold())
                     .foregroundStyle(foreground(for: action))
+                    .appControlLabelGeometry(minHeight: 44, horizontalPadding: AppSpacing.large)
                     .frame(maxWidth: expand ? .infinity : nil)
-                    .frame(minHeight: 44)
-                    .padding(.horizontal, AppSpacing.large)
                     .background(background(for: action))
                     .clipShape(Capsule())
             }
@@ -247,8 +246,7 @@ struct PayFlowBottomActionBar: View {
             Text("button_edit_details".localized)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(palette.textSecondary)
-                .padding(.horizontal, AppSpacing.large)
-                .frame(minHeight: 44)
+                .appControlLabelGeometry(minHeight: 44, horizontalPadding: AppSpacing.large)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

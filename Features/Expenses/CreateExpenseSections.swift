@@ -300,21 +300,24 @@ struct CreateExpenseCustomSharesSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: AppSpacing.medium) {
-                AppSectionHeader(title: "custom_shares".localized)
+            // A bold section title and an action label cannot share one line once
+            // the text is large: the header wrapped into a two-word tower while
+            // "Split evenly" truncated into a verb nobody could read. Same
+            // width-driven fallback the share rows below already use — and
+            // deliberately not a priority contest, because neither of the two is
+            // the one that must always win.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: AppSpacing.medium) {
+                    sectionHeader
 
-                Spacer(minLength: AppSpacing.small)
+                    Spacer(minLength: AppSpacing.small)
 
-                if totalMinor != nil, !participantIds.isEmpty {
-                    Button(action: fillSharesEvenly) {
-                        Text("action_split_evenly".localized)
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(AppColors.primary)
-                            .lineLimit(1)
-                            .frame(minHeight: AppIconSize.medium)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
+                    splitEvenlyButton
+                }
+
+                VStack(alignment: .leading, spacing: AppSpacing.small) {
+                    sectionHeader
+                    splitEvenlyButton
                 }
             }
 
@@ -350,6 +353,28 @@ struct CreateExpenseCustomSharesSection: View {
         }
         .padding(AppSpacing.xLarge)
         .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+    }
+
+    private var sectionHeader: some View {
+        AppSectionHeader(title: "custom_shares".localized)
+    }
+
+    @ViewBuilder
+    private var splitEvenlyButton: some View {
+        if totalMinor != nil, !participantIds.isEmpty {
+            Button(action: fillSharesEvenly) {
+                Text("action_split_evenly".localized)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(AppColors.primary)
+                    // Two lines are only ever reachable in the stacked branch,
+                    // which hands the label the whole card width: the side-by-side
+                    // branch is chosen precisely when the label fits on one line.
+                    .lineLimit(2)
+                    .frame(minHeight: AppIconSize.medium)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
     }
 }
 

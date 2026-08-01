@@ -310,7 +310,11 @@ private struct CreateDebtLenderPickerButton: View {
 
     var body: some View {
         Button(action: onSelectLenders) {
-            HStack(spacing: AppSpacing.medium) {
+            // Creating a debt against the wrong person is this screen's worst
+            // error, so the names must stay readable at every text size — and a
+            // scaled-up "Edit" beside them takes enough of the row to break a
+            // name mid-word. The affordance drops below the names instead.
+            AppAdaptiveMoneyRow(verticalAlignment: .center) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("lenders".localized)
                         .font(.subheadline.weight(.semibold))
@@ -342,9 +346,7 @@ private struct CreateDebtLenderPickerButton: View {
                         .padding(.top, 2)
                     }
                 }
-
-                Spacer(minLength: AppSpacing.small)
-
+            } trailing: { _ in
                 // A modal picker is not a navigation push, so the affordance
                 // says "edit" rather than pointing forward.
                 if lenderNames.isEmpty {

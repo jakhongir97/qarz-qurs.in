@@ -254,7 +254,12 @@ private struct MoneyChatBubblePayAffordance: View {
                 .font(.caption.weight(.bold))
             Text(title)
                 .font(.subheadline.weight(.semibold))
-                .lineLimit(1)
+                // Was lineLimit(1) with no minimumScaleFactor, so the app's
+                // primary settle verb truncated to "Ushbu qarzni toʻl…" — a money
+                // action with its object cut off. It wraps instead; the capsule
+                // below already pads vertically, so a second line has room.
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             if showsChevron {
                 Image(systemName: "chevron.right")

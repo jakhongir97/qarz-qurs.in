@@ -304,7 +304,11 @@ private struct PairInfoMetricRow: View {
     var suffix: String? = nil
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: AppSpacing.small) {
+        // Three things on one line — label, figure, "to pay" — is one too many at
+        // an accessibility size: the figure and its suffix are served first and
+        // the 0.85 floor under the label runs out long before the label does, so
+        // it truncated mid-word. Above that step the money moves under its label.
+        AppAdaptiveMoneyRow(verticalAlignment: .firstTextBaseline, spacing: AppSpacing.small) {
             Text(title)
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.secondary)
@@ -312,27 +316,26 @@ private struct PairInfoMetricRow: View {
                 // to the money it introduces instead of pushing it off the row.
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
-
-            Spacer(minLength: AppSpacing.small)
-
-            // Stacked money rows only align when the digits are tabular, and
-            // roll when a refresh changes the balance. The amount keeps one
-            // shrink-to-fit line so a big number never wraps or truncates.
-            Text(value)
-                .font(.subheadline.weight(.bold))
-                .monospacedDigit()
-                .foregroundStyle(color)
-                .lineLimit(1)
-                .minimumScaleFactor(0.72)
-                .layoutPriority(1)
-                .numericMoney(value)
-
-            if let suffix {
-                Text(suffix)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
+        } trailing: { _ in
+            HStack(alignment: .firstTextBaseline, spacing: AppSpacing.small) {
+                // Stacked money rows only align when the digits are tabular, and
+                // roll when a refresh changes the balance. The amount keeps one
+                // shrink-to-fit line so a big number never wraps or truncates.
+                Text(value)
+                    .font(.subheadline.weight(.bold))
+                    .monospacedDigit()
+                    .foregroundStyle(color)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.85)
+                    .minimumScaleFactor(0.72)
+                    .numericMoney(value)
+
+                if let suffix {
+                    Text(suffix)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                }
             }
         }
     }

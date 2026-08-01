@@ -109,9 +109,8 @@ private struct PairSecondaryButtonStyle: ButtonStyle {
         return configuration.label
             .foregroundStyle(foreground)
             .tint(foreground)
-            .padding(.horizontal, AppSpacing.medium)
+            .appControlLabelGeometry(minHeight: 56)
             .frame(maxWidth: .infinity)
-            .frame(minHeight: 56)
             .background(
                 isEnabled ? AppColors.surfaceHighlight : AppColors.tertiaryBackground,
                 in: shape
@@ -892,20 +891,42 @@ struct PairConsolidationTermsView: View {
     }
 
     private func termLine(_ title: String, _ value: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: AppSpacing.small) {
-            Text(title)
-                .lineLimit(2)
-            Spacer(minLength: AppSpacing.small)
-            // The value (amount, FX rate, date) shrinks to fit rather than
-            // colliding with a long localized label on a narrow card.
-            Text(value)
-                .multilineTextAlignment(.trailing)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-                .layoutPriority(1)
+        // Label and value stay on one line only while both actually fit. At an
+        // accessibility size they do not: the value is served width first, so a
+        // long localized label ("Konvertatsiya qilingan summa") was left with a
+        // few characters and broke inside a word. The label then takes the line
+        // and the figure sits under it — the same two candidates the debt detail
+        // fact row uses (DebtDetailSections.swift:441).
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: AppSpacing.small) {
+                termTitle(title)
+                Spacer(minLength: AppSpacing.small)
+                // The value (amount, FX rate, date) shrinks to fit rather than
+                // colliding with a long localized label on a narrow card.
+                termValue(value)
+                    .multilineTextAlignment(.trailing)
+                    .layoutPriority(1)
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                termTitle(title)
+                termValue(value)
+                    .multilineTextAlignment(.leading)
+            }
         }
         .font(.caption.weight(.medium))
         .foregroundStyle(.secondary)
+    }
+
+    private func termTitle(_ title: String) -> some View {
+        Text(title)
+            .lineLimit(2)
+    }
+
+    private func termValue(_ value: String) -> some View {
+        Text(value)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
     }
 }
 

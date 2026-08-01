@@ -340,30 +340,24 @@ struct GroupDetailCashHandoverStatusCard: View {
             }
 
             ForEach(requests) { request in
-                HStack(alignment: .firstTextBaseline, spacing: AppSpacing.small) {
-                    // The figure is the point of the row, so it leads — but only when
-                    // the row itself names both the amount and a currency. A handover
-                    // whose currency is unknown is stated without a number rather than
-                    // being printed in a currency nobody chose.
-                    if let amountText = amountText(for: request) {
-                        Text(amountText)
-                            .font(.subheadline.weight(.bold))
-                            .monospacedDigit()
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
+                // The date is the first thing to lose the width fight, and at an
+                // accessibility size it lost all of it — the amount alone wants the
+                // row. On its own line below it keeps every character, and the
+                // figure keeps the priority it has always had while the two still
+                // do share a row.
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: AppSpacing.small) {
+                        amountLabel(for: request)
                             .layoutPriority(1)
+
+                        Spacer(minLength: 0)
+
+                        dateLabel(for: request, palette: palette)
                     }
 
-                    Spacer(minLength: 0)
-
-                    // Only ever the server's own `requested_at`; a handover with no
-                    // timestamp shows none rather than a synthesized "now".
-                    if let dateLabel = DateParser.shortDateLabel(from: request.requestedAt ?? request.createdAt) {
-                        Text(dateLabel)
-                            .font(.caption)
-                            .foregroundStyle(palette.textSecondary)
-                            .lineLimit(1)
+                    VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+                        amountLabel(for: request)
+                        dateLabel(for: request, palette: palette)
                     }
                 }
 
@@ -432,6 +426,34 @@ struct GroupDetailCashHandoverStatusCard: View {
                     amountText: requestPendingCancelConfirmation.flatMap(amountText(for:))
                 )
             )
+        }
+    }
+
+    /// The figure is the point of the row, so it leads — but only when the row
+    /// itself names both the amount and a currency. A handover whose currency is
+    /// unknown is stated without a number rather than being printed in a currency
+    /// nobody chose.
+    @ViewBuilder
+    private func amountLabel(for request: CashPaymentRequest) -> some View {
+        if let amountText = amountText(for: request) {
+            Text(amountText)
+                .font(.subheadline.weight(.bold))
+                .monospacedDigit()
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+    }
+
+    /// Only ever the server's own `requested_at`; a handover with no timestamp
+    /// shows none rather than a synthesized "now".
+    @ViewBuilder
+    private func dateLabel(for request: CashPaymentRequest, palette: ChatPalette) -> some View {
+        if let dateLabel = DateParser.shortDateLabel(from: request.requestedAt ?? request.createdAt) {
+            Text(dateLabel)
+                .font(.caption)
+                .foregroundStyle(palette.textSecondary)
+                .lineLimit(1)
         }
     }
 

@@ -181,7 +181,12 @@ struct PayFlowAmountCard: View {
                 // carries the label, so the two must not be read as siblings.
                 .accessibilityHidden(true)
 
-            HStack(alignment: .firstTextBaseline, spacing: AppSpacing.small) {
+            // The suffix is a fixed three-letter code and the field is the
+            // largest type on the screen, so at an accessibility size "UZS" at
+            // title3 claims half the card and the payer types a seven-digit soʻm
+            // amount through a two-digit window. Stacked, the field keeps the
+            // full width and the code reads as a caption under it.
+            AppAdaptiveMoneyRow(verticalAlignment: .firstTextBaseline, spacing: AppSpacing.small) {
                 TextField("0", text: $amountText)
                     .font(.system(.largeTitle, design: .rounded, weight: .bold))
                     .monospacedDigit()
@@ -193,7 +198,7 @@ struct PayFlowAmountCard: View {
                     .accessibilityLabel(String(format: "a11y_pay_amount_field".localized, currencyCode))
                     .accessibilityValue(accessibleAmountValue)
                     .accessibilityHint(guidance ?? "")
-
+            } trailing: { _ in
                 Text(currencyCode)
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(palette.textSecondary)
@@ -553,11 +558,18 @@ private struct PayFlowMenuPreferenceRow<Content: View>: View {
 
     var body: some View {
         VStack(spacing: AppSpacing.small) {
-            HStack {
+            // A control, not a figure, but it starves the label the same way: at
+            // an accessibility size "Qaysi qarzlarni to'lash" beside a
+            // "Default (UZS)" trigger is left a couple of characters, and the row
+            // whose whole job is to say WHICH debts are being paid stops saying it.
+            AppAdaptiveMoneyRow(verticalAlignment: .center, spacing: AppSpacing.small) {
                 Text(title)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.primary)
-                Spacer()
+                    .fixedSize(horizontal: false, vertical: true)
+            } trailing: { _ in
+                // One control with no column of its own, so the handed alignment
+                // has nothing to align; the row places it for us.
                 content
             }
             .frame(minHeight: 36)

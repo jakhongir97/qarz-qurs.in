@@ -747,30 +747,35 @@ private struct ExpenseParticipantRow: View {
     let currencyCode: String?
 
     var body: some View {
-        HStack(spacing: AppSpacing.medium) {
-            AppAvatar(name: displayName)
+        // A name and the share it owes are two columns only while both fit. At
+        // accessibility sizes the share drops under the name, full width, rather
+        // than the two of them dividing a row neither can live in.
+        AppAdaptiveMoneyRow(verticalAlignment: .center) {
+            HStack(spacing: AppSpacing.medium) {
+                AppAvatar(name: displayName)
 
-            VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
-                Text(displayName)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                // Knowing the expense is "partially accepted" is useless
-                // without knowing whom to chase; red is reserved for the one
-                // status that actually blocks.
-                if let status = participant.status {
-                    Text(status.title)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(
-                            status == .rejected ? AppColors.error : AppColors.textSecondary
-                        )
+                VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+                    Text(displayName)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.primary)
                         .fixedSize(horizontal: false, vertical: true)
+
+                    // Knowing the expense is "partially accepted" is useless
+                    // without knowing whom to chase; red is reserved for the one
+                    // status that actually blocks.
+                    if let status = participant.status {
+                        Text(status.title)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(
+                                status == .rejected ? AppColors.error : AppColors.textSecondary
+                            )
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
-
-            Spacer(minLength: AppSpacing.small)
-
+        } trailing: { _ in
+            // One figure, so it has no column of its own to align and the row's
+            // handed alignment is discarded.
             if let shareAmount = participant.shareAmount {
                 Text(ExpenseAmountPresentationSupport.amountText(shareAmount, currencyCode: currencyCode))
                     .font(.body.weight(.bold))
@@ -838,32 +843,36 @@ private struct ExpenseObligationRow: View {
     let fallbackCurrencyCode: String?
 
     var body: some View {
-        HStack(spacing: AppSpacing.medium) {
-            Image(systemName: obligation.status == .open ? "arrow.up.right" : "checkmark")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(AppColors.onPrimary)
-                // The glyph flips as a payment settles; cross-fade the two
-                // marks instead of hard-swapping them.
-                .expenseSymbolReplaceTransition()
-                .frame(width: AppIconSize.medium, height: AppIconSize.medium)
-                .background(
-                    AppColors.primary,
-                    in: RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
-                )
+        // "You → Ali" is a sentence and the outstanding sum is a figure; beside
+        // each other at an accessibility size neither survives, so the figure
+        // takes its own full-width line under the pair it belongs to.
+        AppAdaptiveMoneyRow(verticalAlignment: .center) {
+            HStack(spacing: AppSpacing.medium) {
+                Image(systemName: obligation.status == .open ? "arrow.up.right" : "checkmark")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppColors.onPrimary)
+                    // The glyph flips as a payment settles; cross-fade the two
+                    // marks instead of hard-swapping them.
+                    .expenseSymbolReplaceTransition()
+                    .frame(width: AppIconSize.medium, height: AppIconSize.medium)
+                    .background(
+                        AppColors.primary,
+                        in: RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                    )
 
-            VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
-                Text(title)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(obligation.status.title)
-                    .font(.subheadline)
-                    .foregroundStyle(AppColors.textSecondary)
-                    .lineLimit(1)
+                VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+                    Text(title)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(obligation.status.title)
+                        .font(.subheadline)
+                        .foregroundStyle(AppColors.textSecondary)
+                        .lineLimit(1)
+                }
             }
-
-            Spacer(minLength: AppSpacing.small)
-
+        } trailing: { _ in
+            // One figure, so it has no column of its own to align.
             Text(amountText)
                 .font(.body.weight(.bold))
                 .monospacedDigit()

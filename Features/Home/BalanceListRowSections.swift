@@ -85,36 +85,21 @@ private struct BalanceListRowHeaderSection: View {
     let statusColor: Color
     let amountColor: Color
 
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
     var body: some View {
         // At accessibility sizes the amount drops below the title as a full-width
         // line: a truncated financial figure ("1 500 0…") can be misread by orders
-        // of magnitude, and the user asked for bigger text, not smaller money.
-        Group {
-            if dynamicTypeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: AppSpacing.medium) {
-                    HStack(alignment: .top, spacing: AppSpacing.medium) {
-                        directionGlyph
-                        textColumn
-                    }
-
-                    amountColumn(alignment: .leading)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            } else {
-                HStack(alignment: .top, spacing: AppSpacing.medium) {
-                    directionGlyph
-                    textColumn
-
-                    Spacer(minLength: AppSpacing.xSmall)
-
-                    amountColumn(alignment: .trailing)
-                        // The money outranks the title for width; a long title wraps
-                        // instead of squeezing the number into a 132pt column.
-                        .layoutPriority(1)
-                }
+        // of magnitude, and the user asked for bigger text, not smaller money. The
+        // shared row owns that switch — and the width priority the money needs while
+        // the two columns are still side by side — so this row, the Home ledger row
+        // and the Activity ledger row change shape on the same Dynamic Type step and
+        // re-lay out in place instead of being rebuilt across it.
+        AppAdaptiveMoneyRow {
+            HStack(alignment: .top, spacing: AppSpacing.medium) {
+                directionGlyph
+                textColumn
             }
+        } trailing: { alignment in
+            amountColumn(alignment: alignment)
         }
         // Title, counterparty, direction, amount and date read as one sentence
         // rather than six swipes that leave the figure detached from its owner.
@@ -300,8 +285,13 @@ private struct BalancePayNowButton: View {
     let amountText: String
     let onPayNow: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
         HStack {
+            // Collapses to nothing once the button below claims the full width, so the
+            // action hugs the trailing edge at normal sizes and becomes a full-width
+            // block at accessibility ones without a second layout branch here.
             Spacer(minLength: 0)
 
             Button(action: onPayNow) {
@@ -310,10 +300,16 @@ private struct BalancePayNowButton: View {
                     .foregroundStyle(AppColors.onPrimary)
                     // A long localized label ("To'lovni qayd etish") must stay on one
                     // line and shrink rather than wrap its glyph off onto a second row.
-                    .lineLimit(1)
+                    // At accessibility sizes one line cannot hold it at any scale, so
+                    // the button takes the card's width and the label wraps inside it
+                    // instead of truncating to "To'lovni…".
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                     .minimumScaleFactor(0.8)
                     .padding(.horizontal, AppSpacing.medium)
-                    .frame(minHeight: 44)
+                    .frame(
+                        maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : nil,
+                        minHeight: 44
+                    )
                     .background(
                         AppColors.primary,
                         in: RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)

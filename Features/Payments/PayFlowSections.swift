@@ -515,7 +515,11 @@ private struct PayFlowExecutionResultCard: View {
 
     private func pendingCashRequestRow(_ request: CashPaymentRequest, palette: ChatPalette) -> some View {
         VStack(alignment: .leading, spacing: AppSpacing.small) {
-            HStack(alignment: .firstTextBaseline) {
+            // The receipt's own ledger row: a three-line status column against a
+            // title3 figure. Side by side at an accessibility size the figure
+            // takes almost the whole card and the column it is measured before is
+            // left with the first few characters of "Naqd to'lov".
+            AppAdaptiveMoneyRow(verticalAlignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("type_cash_payment".localized)
                         .font(.footnote.weight(.semibold))
@@ -542,7 +546,9 @@ private struct PayFlowExecutionResultCard: View {
                             .lineLimit(1)
                     }
                 }
-                Spacer(minLength: AppSpacing.small)
+            } trailing: { _ in
+                // One figure, no column of its own, so the handed alignment has
+                // nothing to align and the row places it.
                 if let amountText = PayFlowComponentSupport.cashRequestAmountText(
                     request,
                     fallbackCurrencyCode: rowFallbackCurrencyCode
@@ -555,10 +561,10 @@ private struct PayFlowExecutionResultCard: View {
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
-                        // The money is the point of the card: it keeps its width
-                        // and lets the status column truncate rather than the
-                        // figure scaling down to share space.
-                        .layoutPriority(1)
+                        // No layoutPriority here any more: the row measures its
+                        // trailing group first on its own, and stacked there is
+                        // no width fight left to win.
+                        //
                         // Only a non-destructive Copy: confirm/dispute/cancel are
                         // trust-critical and must stay as visible buttons.
                         .contextMenu {

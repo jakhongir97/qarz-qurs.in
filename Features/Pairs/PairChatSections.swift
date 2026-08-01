@@ -757,182 +757,185 @@ private struct PairHistoryItemCard: View {
     private var content: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
-        return HStack(alignment: .top, spacing: AppSpacing.small) {
-            // The tile carries the type on its own, so the row can drop the
-            // uppercase caption and let the title lead — but it can only do that
-            // if it reads as a container. The pale disc it replaced sat at about
-            // 1.04:1 against the card it lived on, while Home, Activity and the
-            // balance list all draw this same "obligation type" affordance as a
-            // filled squircle. Sized off the avatar metric beside it because a
-            // frozen 28pt box under a scaling symbol clips the glyph at the
-            // first accessibility text size — and the glyph is the only thing
-            // that distinguishes an expense from a debt in a monochrome palette.
-            Image(systemName: iconName)
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(AppColors.onPrimary)
-                .frame(width: avatarDiameter, height: avatarDiameter)
-                .background(
-                    AppColors.primary,
-                    in: RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
-                )
-                .pairSettleBounce(item.status)
-                // The type word opens the row's combined announcement instead,
-                // so the tile is not a second stop repeating it.
-                .accessibilityHidden(true)
+        // The card is already narrowed to bubble width, so at an accessibility
+        // size a money column beside the facts leaves the title a few characters
+        // and it breaks mid-word — on the row that carries Confirm/Dispute, where
+        // the reader most needs to know what they are confirming. Stacked, the sum
+        // sits under the facts at full width and the column stops competing.
+        return AppAdaptiveMoneyRow(spacing: AppSpacing.small) {
+            HStack(alignment: .top, spacing: AppSpacing.small) {
+                // The tile carries the type on its own, so the row can drop the
+                // uppercase caption and let the title lead — but it can only do that
+                // if it reads as a container. The pale disc it replaced sat at about
+                // 1.04:1 against the card it lived on, while Home, Activity and the
+                // balance list all draw this same "obligation type" affordance as a
+                // filled squircle. Sized off the avatar metric beside it because a
+                // frozen 28pt box under a scaling symbol clips the glyph at the
+                // first accessibility text size — and the glyph is the only thing
+                // that distinguishes an expense from a debt in a monochrome palette.
+                Image(systemName: iconName)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(AppColors.onPrimary)
+                    .frame(width: avatarDiameter, height: avatarDiameter)
+                    .background(
+                        AppColors.primary,
+                        in: RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                    )
+                    .pairSettleBounce(item.status)
+                    // The type word opens the row's combined announcement instead,
+                    // so the tile is not a second stop repeating it.
+                    .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: AppSpacing.small) {
-                // The facts of the row are one announcement — type, title,
-                // direction, status, lateness, amount and byline are facets of
-                // the same thing, not seven stops in the rotor. Spelled out
-                // rather than left to `.combine` so the trailing money column
-                // and the byline below the buttons are folded in at the right
-                // place, and so the cash capsules stay outside it as their own
-                // focusable controls.
                 VStack(alignment: .leading, spacing: AppSpacing.small) {
-                    Text(item.title.isEmpty ? fallbackTitle : item.title)
-                        .font(.system(.subheadline, design: .rounded, weight: .bold))
-                        .foregroundStyle(.primary)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    // In a debt chat, who owes whom is the single most important
-                    // fact on every card; state it in words where the data exists.
-                    if let directionText {
-                        Text(directionText)
-                            .font(.caption.weight(.semibold))
+                    // The facts of the row are one announcement — type, title,
+                    // direction, status, lateness, amount and byline are facets of
+                    // the same thing, not seven stops in the rotor. Spelled out
+                    // rather than left to `.combine` so the trailing money column
+                    // and the byline below the buttons are folded in at the right
+                    // place, and so the cash capsules stay outside it as their own
+                    // focusable controls.
+                    VStack(alignment: .leading, spacing: AppSpacing.small) {
+                        Text(item.title.isEmpty ? fallbackTitle : item.title)
+                            .font(.system(.subheadline, design: .rounded, weight: .bold))
                             .foregroundStyle(.primary)
-                    }
-
-                    if let statusText {
-                        Text(statusText)
-                            .font(.caption2.weight(.medium))
-                            .foregroundStyle(palette.textSecondary)
-                    }
-
-                    // How late the row is, then the date it was due — the same
-                    // pair the balance list draws, through the same component,
-                    // so a bucket never reads two ways on two screens. This is
-                    // the thread where people actually chase money and it said
-                    // nothing at all about lateness. See `overduePresentation`
-                    // for why a settled row is silent here.
-                    if let overduePresentation {
-                        ObligationOverdueBanner(presentation: overduePresentation)
-                    }
-
-                    if let dueDateLabel {
-                        Text(dueDateLabel)
-                            .font(.caption2)
-                            .foregroundStyle(palette.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
-                    }
 
-                    // The user was forced to type an amount to create this row, and
-                    // the row came back with none: say where the number went rather
-                    // than leaving the money column blank. See
-                    // `showsPendingAmountPlaceholder`.
-                    if showsPendingAmountPlaceholder {
-                        Text("pair_amount_pending_acceptance".localized)
-                            .font(.caption2)
-                            .foregroundStyle(palette.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-
-                    // Legal-evidence mode is a deployment decision, not a user
-                    // choice: with `obligations.legalization.pair_required` on, the
-                    // pair create endpoints force `legalization_requested` to true
-                    // whatever the client sends (CreatePairDebtController.php:90,
-                    // CreatePairExpenseController.php:81), and the creator — who in
-                    // the default THEY_OWE_ME direction never sees an acceptance
-                    // screen — was told nothing at all. Nothing else can tell them:
-                    // the flag lives in server config only (config/obligations.php
-                    // :23-26) and is absent from /me and /enums, so the flag on the
-                    // row the server wrote back is the client's only evidence.
-                    // It stays a statement and never becomes a control, because the
-                    // same flag validates the request field as
-                    // `['sometimes','accepted']` — posting `false` earns a 422.
-                    if item.legalizationRequested == true {
-                        Label("pair_legalization_notice".localized, systemImage: "checkmark.seal")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(palette.textSecondary)
-                    }
-
-                    // Why a handover ended the way it did, in the disputing
-                    // receiver's own words. Without it a terminal cash row in
-                    // this thread says only that it did not settle.
-                    if let cashFailureReasonText {
-                        Text(cashFailureReasonText)
-                            .font(.caption2)
-                            .foregroundStyle(palette.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(rowAccessibilityLabel)
-
-                if item.cashPaymentRequest != nil, !cashActions.isEmpty {
-                    // Confirming cash is the app's trust-critical action; it
-                    // gets the same >=44pt capsule pair here as in Activity.
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: AppSpacing.small) {
-                            cashActionButtons(expand: false)
+                        // In a debt chat, who owes whom is the single most important
+                        // fact on every card; state it in words where the data exists.
+                        if let directionText {
+                            Text(directionText)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.primary)
                         }
 
-                        VStack(spacing: AppSpacing.small) {
-                            cashActionButtons(expand: true)
+                        if let statusText {
+                            Text(statusText)
+                                .font(.caption2.weight(.medium))
+                                .foregroundStyle(palette.textSecondary)
+                        }
+
+                        // How late the row is, then the date it was due — the same
+                        // pair the balance list draws, through the same component,
+                        // so a bucket never reads two ways on two screens. This is
+                        // the thread where people actually chase money and it said
+                        // nothing at all about lateness. See `overduePresentation`
+                        // for why a settled row is silent here.
+                        if let overduePresentation {
+                            ObligationOverdueBanner(presentation: overduePresentation)
+                        }
+
+                        if let dueDateLabel {
+                            Text(dueDateLabel)
+                                .font(.caption2)
+                                .foregroundStyle(palette.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+
+                        // The user was forced to type an amount to create this row, and
+                        // the row came back with none: say where the number went rather
+                        // than leaving the money column blank. See
+                        // `showsPendingAmountPlaceholder`.
+                        if showsPendingAmountPlaceholder {
+                            Text("pair_amount_pending_acceptance".localized)
+                                .font(.caption2)
+                                .foregroundStyle(palette.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+
+                        // Legal-evidence mode is a deployment decision, not a user
+                        // choice: with `obligations.legalization.pair_required` on, the
+                        // pair create endpoints force `legalization_requested` to true
+                        // whatever the client sends (CreatePairDebtController.php:90,
+                        // CreatePairExpenseController.php:81), and the creator — who in
+                        // the default THEY_OWE_ME direction never sees an acceptance
+                        // screen — was told nothing at all. Nothing else can tell them:
+                        // the flag lives in server config only (config/obligations.php
+                        // :23-26) and is absent from /me and /enums, so the flag on the
+                        // row the server wrote back is the client's only evidence.
+                        // It stays a statement and never becomes a control, because the
+                        // same flag validates the request field as
+                        // `['sometimes','accepted']` — posting `false` earns a 422.
+                        if item.legalizationRequested == true {
+                            Label("pair_legalization_notice".localized, systemImage: "checkmark.seal")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(palette.textSecondary)
+                        }
+
+                        // Why a handover ended the way it did, in the disputing
+                        // receiver's own words. Without it a terminal cash row in
+                        // this thread says only that it did not settle.
+                        if let cashFailureReasonText {
+                            Text(cashFailureReasonText)
+                                .font(.caption2)
+                                .foregroundStyle(palette.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    .padding(.top, AppSpacing.xSmall)
-                }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(rowAccessibilityLabel)
 
-                // Byline last, the way a chat message is read: who, then when.
-                // It closes the combined announcement above rather than trailing
-                // the action capsules as a stray fragment.
-                if let bylineText {
-                    Text(bylineText)
-                        .font(.caption)
-                        .foregroundStyle(palette.textSecondary)
-                        .accessibilityHidden(true)
+                    if item.cashPaymentRequest != nil, !cashActions.isEmpty {
+                        // Confirming cash is the app's trust-critical action; it
+                        // gets the same >=44pt capsule pair here as in Activity.
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: AppSpacing.small) {
+                                cashActionButtons(expand: false)
+                            }
+
+                            VStack(spacing: AppSpacing.small) {
+                                cashActionButtons(expand: true)
+                            }
+                        }
+                        .padding(.top, AppSpacing.xSmall)
+                    }
+
+                    // Byline last, the way a chat message is read: who, then when.
+                    // It closes the combined announcement above rather than trailing
+                    // the action capsules as a stray fragment.
+                    if let bylineText {
+                        Text(bylineText)
+                            .font(.caption)
+                            .foregroundStyle(palette.textSecondary)
+                            .accessibilityHidden(true)
+                    }
                 }
             }
-
-            Spacer(minLength: AppSpacing.xSmall)
-
-            VStack(alignment: .trailing, spacing: AppSpacing.xSmall) {
-                // `displayAmount`, not `amount`: a consolidation row prices
-                // itself in `target_amount*` and sends no `amount` at all, so
-                // the row that replaces every other debt in the thread used to
-                // show no money whatsoever.
-                if let amount = item.displayAmount {
-                    // An attributed card is bubble-width, so the sum yields a
-                    // little rather than starving the title column. The digits
-                    // roll when a refresh changes the balance.
-                    Text(amountSignPrefix + MoneyCodec.currencyString(fromMinorUnits: amount, code: item.displayCurrencyCode ?? "UZS"))
-                        .font(.system(.footnote, design: .rounded, weight: .bold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .numericMoney(amount)
-                        // Folded into the row's combined announcement, where it
-                        // sits next to the person it concerns instead of being
-                        // read as a naked number with no owner.
-                        .accessibilityHidden(true)
-                } else if showsPendingAmountPlaceholder {
-                    // An em-dash, never a synthesized 0: the amount is unknown
-                    // to this row, not zero. The words are in the caption above,
-                    // so the dash itself stays out of the combined announcement.
-                    Text("—")
-                        .font(.system(.footnote, design: .rounded, weight: .bold))
-                        .foregroundStyle(palette.textSecondary)
-                        .accessibilityHidden(true)
-                }
-
-                if item.canOpenDetail {
-                    // Pure affordance: the surrounding Button already tells
-                    // VoiceOver the row opens.
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(palette.textSecondary)
-                        .accessibilityHidden(true)
-                }
+        } trailing: { _ in
+            // `displayAmount`, not `amount`: a consolidation row prices
+            // itself in `target_amount*` and sends no `amount` at all, so
+            // the row that replaces every other debt in the thread used to
+            // show no money whatsoever.
+            if let amount = item.displayAmount {
+                // An attributed card is bubble-width, so the sum yields a
+                // little rather than starving the title column. The digits
+                // roll when a refresh changes the balance.
+                Text(amountSignPrefix + MoneyCodec.currencyString(fromMinorUnits: amount, code: item.displayCurrencyCode ?? "UZS"))
+                    .font(.system(.footnote, design: .rounded, weight: .bold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .numericMoney(amount)
+                    // Folded into the row's combined announcement, where it
+                    // sits next to the person it concerns instead of being
+                    // read as a naked number with no owner.
+                    .accessibilityHidden(true)
+            } else if showsPendingAmountPlaceholder {
+                // An em-dash, never a synthesized 0: the amount is unknown
+                // to this row, not zero. The words are in the caption above,
+                // so the dash itself stays out of the combined announcement.
+                Text("—")
+                    .font(.system(.footnote, design: .rounded, weight: .bold))
+                    .foregroundStyle(palette.textSecondary)
+                    .accessibilityHidden(true)
+            }
+        } accessory: {
+            if item.canOpenDetail {
+                // Pure affordance: the surrounding Button already tells
+                // VoiceOver the row opens.
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(palette.textSecondary)
+                    .accessibilityHidden(true)
             }
         }
         .padding(AppSpacing.cardInset)
@@ -962,9 +965,11 @@ private struct PairHistoryItemCard: View {
                         .font(.subheadline.bold())
                         .foregroundStyle(action == .confirm ? AppColors.onPrimary : AppColors.textPrimary)
                 }
+                    // Geometry before the width frame, not after: padding applied
+                    // outside `maxWidth: .infinity` grew the capsule wider than the
+                    // card it sits in.
+                    .appControlLabelGeometry(minHeight: 44, horizontalPadding: AppSpacing.large)
                     .frame(maxWidth: expand ? .infinity : nil)
-                    .frame(minHeight: 44)
-                    .padding(.horizontal, AppSpacing.large)
                     .background(action == .confirm ? AppColors.primary : AppColors.secondaryBackground)
                     .clipShape(Capsule())
             }
@@ -1573,45 +1578,49 @@ private struct PairBorrowRequestCard: View {
         let actions = availableActions
 
         return VStack(alignment: .leading, spacing: AppSpacing.medium) {
-            HStack(alignment: .top, spacing: AppSpacing.small) {
-                Image(systemName: "hand.raised.fill")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(AppColors.onPrimary)
-                    .frame(width: min(glyphDiameter, 44), height: min(glyphDiameter, 44))
-                    .background(
-                        AppColors.primary,
-                        in: RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
-                    )
-                    .pairSettleBounce(request.status)
-                    .accessibilityHidden(true)
+            // Sum and status pill beside a title, a participant line and a note:
+            // at an accessibility size the money column takes the width and the
+            // three capped lines beside it truncate to nothing worth reading.
+            // Stacked, the amount and its pill move under the text at full width.
+            AppAdaptiveMoneyRow(spacing: AppSpacing.small) {
+                HStack(alignment: .top, spacing: AppSpacing.small) {
+                    Image(systemName: "hand.raised.fill")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(AppColors.onPrimary)
+                        .frame(width: min(glyphDiameter, 44), height: min(glyphDiameter, 44))
+                        .background(
+                            AppColors.primary,
+                            in: RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                        )
+                        .pairSettleBounce(request.status)
+                        .accessibilityHidden(true)
 
-                VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
-                    // These three carry no line limit of their own, so giving the
-                    // amount the width priority (below) without capping them would
-                    // char-stack a long title. Capped, they truncate legibly and
-                    // the figure stays whole.
-                    Text(request.title.isEmpty ? ObligationSourceType.borrowRequest.title : request.title)
-                        .font(.system(.subheadline, design: .rounded, weight: .bold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(2)
+                    VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+                        // These three carry no line limit of their own, so giving the
+                        // amount the width priority side by side without capping them
+                        // would char-stack a long title. Capped, they truncate legibly
+                        // and the figure stays whole.
+                        Text(request.title.isEmpty ? ObligationSourceType.borrowRequest.title : request.title)
+                            .font(.system(.subheadline, design: .rounded, weight: .bold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(2)
 
-                    Text(participantLine)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(palette.textSecondary)
-                        .lineLimit(2)
-
-                    if let note = request.note?.trimmingCharacters(in: .whitespacesAndNewlines),
-                       !note.isEmpty {
-                        Text(note)
+                        Text(participantLine)
                             .font(.caption.weight(.medium))
                             .foregroundStyle(palette.textSecondary)
                             .lineLimit(2)
+
+                        if let note = request.note?.trimmingCharacters(in: .whitespacesAndNewlines),
+                           !note.isEmpty {
+                            Text(note)
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(palette.textSecondary)
+                                .lineLimit(2)
+                        }
                     }
                 }
-
-                Spacer(minLength: AppSpacing.small)
-
-                VStack(alignment: .trailing, spacing: AppSpacing.xSmall) {
+            } trailing: { alignment in
+                VStack(alignment: alignment, spacing: AppSpacing.xSmall) {
                     Text(MoneyCodec.currencyString(fromMinorUnits: request.amount, code: request.currencyCode ?? "UZS"))
                         .font(.system(.footnote, design: .rounded, weight: .bold))
                         .foregroundStyle(.primary)
@@ -1637,8 +1646,6 @@ private struct PairBorrowRequestCard: View {
                             .animation(AppMotion.standard, value: request.status)
                     }
                 }
-                // Money first; the title column beside it truncates.
-                .layoutPriority(1)
             }
 
             if let disbursementStatusTitle {
@@ -1700,9 +1707,8 @@ private struct PairBorrowRequestCard: View {
                     .font(.subheadline.bold())
                     .multilineTextAlignment(.center)
                     .foregroundStyle(action.isPrimary ? AppColors.onPrimary : AppColors.textPrimary)
+                    .appControlLabelGeometry(minHeight: 44, horizontalPadding: AppSpacing.large)
                     .frame(maxWidth: expand ? .infinity : nil)
-                    .frame(minHeight: 44)
-                    .padding(.horizontal, AppSpacing.large)
                     .background(action.isPrimary ? AppColors.primary : AppColors.secondaryBackground)
                     .clipShape(Capsule())
             }
@@ -1855,35 +1861,38 @@ private struct PairConsolidationProposalCard: View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
-            HStack(spacing: AppSpacing.small) {
-                Image(systemName: "square.stack.3d.down.right.fill")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(AppColors.onPrimary)
-                    .frame(width: min(glyphDiameter, 44), height: min(glyphDiameter, 44))
-                    .background(
-                        AppColors.primary,
-                        in: RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
-                    )
-                    .accessibilityHidden(true)
+            // The heading of the card that rewrites every debt in the thread must
+            // stay readable at an accessibility size, and it cannot while the
+            // combined total is being served width first on the same line.
+            AppAdaptiveMoneyRow(verticalAlignment: .center, spacing: AppSpacing.small) {
+                HStack(spacing: AppSpacing.small) {
+                    Image(systemName: "square.stack.3d.down.right.fill")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(AppColors.onPrimary)
+                        .frame(width: min(glyphDiameter, 44), height: min(glyphDiameter, 44))
+                        .background(
+                            AppColors.primary,
+                            in: RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                        )
+                        .accessibilityHidden(true)
 
-                VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
-                    // Capped so they truncate rather than char-stack now that the
-                    // total beside them is served width first.
-                    Text("title_consolidation_proposal".localized)
-                        .font(.system(.subheadline, design: .rounded, weight: .bold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(2)
-                    Text(String(
-                        format: "consolidation_debt_count_replaced".localized,
-                        proposal.items?.count ?? 0
-                    ))
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(palette.textSecondary)
-                        .lineLimit(2)
+                    VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+                        // Capped so they truncate rather than char-stack while the
+                        // total beside them is served width first.
+                        Text("title_consolidation_proposal".localized)
+                            .font(.system(.subheadline, design: .rounded, weight: .bold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(2)
+                        Text(String(
+                            format: "consolidation_debt_count_replaced".localized,
+                            proposal.items?.count ?? 0
+                        ))
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(palette.textSecondary)
+                            .lineLimit(2)
+                    }
                 }
-
-                Spacer(minLength: AppSpacing.small)
-
+            } trailing: { _ in
                 if let amount = proposal.targetTotal {
                     Text(PairConsolidationPresentationSupport.amountText(amount, currencyCode: proposal.targetCurrencyCode))
                         .font(.system(.footnote, design: .rounded, weight: .bold))
@@ -1891,8 +1900,6 @@ private struct PairConsolidationProposalCard: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.72)
                         .numericMoney(amount)
-                        // Money first; the heading column truncates.
-                        .layoutPriority(1)
                 }
             }
 
@@ -1970,9 +1977,8 @@ private struct PairConsolidationProposalCard: View {
                 .font(.subheadline.bold())
                 .multilineTextAlignment(.center)
                 .foregroundStyle(foreground(isPrimary: isPrimary, isEnabled: isEnabled))
+                .appControlLabelGeometry(minHeight: 44, horizontalPadding: AppSpacing.large)
                 .frame(maxWidth: expand ? .infinity : nil)
-                .frame(minHeight: 44)
-                .padding(.horizontal, AppSpacing.large)
                 .background(background(isPrimary: isPrimary, isEnabled: isEnabled))
                 .clipShape(Capsule())
         }

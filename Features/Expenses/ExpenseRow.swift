@@ -9,61 +9,70 @@ struct ExpenseRow: View {
 
     var body: some View {
         let palette = ChatPalette(colorScheme: colorScheme)
-        HStack(spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
-                    .fill(palette.surfaceAlt)
-                    .frame(width: AppIconSize.medium, height: AppIconSize.medium)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
-                            .stroke(palette.border, lineWidth: AppHairline.width(for: colorScheme))
-                    )
-                // Same glyph the expense detail hero carries, so the object
-                // keeps one identity across list and detail.
-                Image(systemName: "cart.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(expense.title)
-                    .font(.headline.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    // A long trailing status pill (uz "Tasdiqlash kutilmoqda")
-                    // used to crush this column until the title wrapped one
-                    // character per line ("Xa/raj/at"). Hold it to a single
-                    // truncating line so it can never char-stack.
-                    .lineLimit(1)
-
-                if let note = expense.note, !note.isEmpty {
-                    Text(note)
-                        .font(.subheadline)
-                        .foregroundStyle(AppColors.textSecondary)
-                        .lineLimit(2)
+        // Title beside money only works while both columns can hold a word. At
+        // accessibility sizes the figure alone wants most of the row, so the
+        // money and its status drop below the title as a full-width line
+        // instead of starving the column that says what was bought.
+        AppAdaptiveMoneyRow(verticalAlignment: .center, spacing: 12) {
+            HStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                        .fill(palette.surfaceAlt)
+                        .frame(width: AppIconSize.medium, height: AppIconSize.medium)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                                .stroke(palette.border, lineWidth: AppHairline.width(for: colorScheme))
+                        )
+                    // Same glyph the expense detail hero carries, so the object
+                    // keeps one identity across list and detail.
+                    Image(systemName: "cart.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
                 }
 
-                // A draft creates no obligations and nobody was asked to
-                // approve it — it must not look identical to a live expense.
-                if expense.status == .draft {
-                    Label("expense_row_draft_hint".localized, systemImage: "pencil")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(AppColors.textSecondary)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(expense.title)
+                        .font(.headline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        // A long trailing status pill (uz "Tasdiqlash kutilmoqda")
+                        // used to crush this column until the title wrapped one
+                        // character per line ("Xa/raj/at"). Hold it to a single
+                        // truncating line so it can never char-stack — an ellipsis
+                        // is readable where a letter tower is not, and the stacked
+                        // layout above is what actually gives the title its width
+                        // back. Tighten and shrink a little first: with the whole
+                        // row to itself, "Floor Lamp" fits at AX5 rather than
+                        // arriving as "Floor La…".
+                        .lineLimit(1)
+                        .allowsTightening(true)
+                        .minimumScaleFactor(0.85)
+
+                    if let note = expense.note, !note.isEmpty {
+                        Text(note)
+                            .font(.subheadline)
+                            .foregroundStyle(AppColors.textSecondary)
+                            .lineLimit(2)
+                    }
+
+                    // A draft creates no obligations and nobody was asked to
+                    // approve it — it must not look identical to a live expense.
+                    if expense.status == .draft {
+                        Label("expense_row_draft_hint".localized, systemImage: "pencil")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(AppColors.textSecondary)
+                    }
                 }
             }
-            // No layout priority: every text in this column is already held to a
-            // truncating line limit, so it degrades to an ellipsis — which stays
-            // readable — while the amount beside it cannot.
-
-            Spacer()
-
-            VStack(alignment: .trailing, spacing: 2) {
+        } trailing: { alignment in
+            VStack(alignment: alignment, spacing: 2) {
                 Text(ExpenseAmountPresentationSupport.primaryAmountText(for: expense))
                     .font(.headline.weight(.bold))
                     .monospacedDigit()
                     .foregroundStyle(.primary)
-                    // One shrink-to-fit line; the column's layout priority below
-                    // means scaling is now a last resort rather than the routine
-                    // outcome of a long title winning the width contest.
+                    // One shrink-to-fit line; the row measures this column before
+                    // the title beside it, so scaling is a last resort rather than
+                    // the routine outcome of a long title winning the width
+                    // contest — and once stacked there is no contest at all.
                     .lineLimit(1)
                     .minimumScaleFactor(0.72)
                     .numericMoney(ExpenseAmountPresentationSupport.primaryAmountText(for: expense))
@@ -88,10 +97,6 @@ struct ExpenseRow: View {
                         .lineLimit(1)
                 }
             }
-            // The money column is served width first. The leading title/note
-            // column used to hold this, which made a long expense title push the
-            // total into its 0.72 scale floor and then clip it.
-            .layoutPriority(1)
         }
         .padding(AppSpacing.medium)
     }

@@ -506,34 +506,44 @@ private struct DebtDetailParticipantRow: View {
     let participant: DebtDetailParticipantPresentation
 
     var body: some View {
-        HStack(spacing: AppSpacing.medium) {
-            Image(systemName: "person.fill")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(AppColors.onPrimary)
-                .frame(width: AppIconSize.medium, height: AppIconSize.medium)
-                .background(AppColors.primary, in: RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
+        // Serving the money first is only survivable while both columns fit on
+        // one line. At an accessibility size the figure needs nearly the whole
+        // width on its own, so the name it is starving stops wrapping between
+        // words and starts breaking inside them; the row stacks instead and
+        // both get the full width.
+        AppAdaptiveMoneyRow(verticalAlignment: .center) {
+            HStack(spacing: AppSpacing.medium) {
+                Image(systemName: "person.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppColors.onPrimary)
+                    .frame(width: AppIconSize.medium, height: AppIconSize.medium)
+                    .background(AppColors.primary, in: RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
 
-            VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
-                Text(participant.displayName)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    // No layout priority: the name is the part with somewhere to go. It
-                    // wraps to a second line, and a long single word still truncates
-                    // legibly — a shortened name is readable, "$…" is not.
-                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+                    Text(participant.displayName)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        // No layout priority: the name is the part with somewhere to go. It
+                        // wraps to a second line, and a long single word still truncates
+                        // legibly — a shortened name is readable, "$…" is not.
+                        .fixedSize(horizontal: false, vertical: true)
 
-                // "Partially accepted" on the headline names nobody; without this the
-                // reader is told the debt is blocked and given no way to tell who is
-                // blocking it. Only the refusal earns colour.
-                Text(participant.statusText)
-                    .font(.caption)
-                    .foregroundStyle(participant.isRejected ? AppColors.error : AppColors.textSecondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
+                    // "Partially accepted" on the headline names nobody; without this the
+                    // reader is told the debt is blocked and given no way to tell who is
+                    // blocking it. Only the refusal earns colour.
+                    Text(participant.statusText)
+                        .font(.caption)
+                        .foregroundStyle(participant.isRejected ? AppColors.error : AppColors.textSecondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                }
             }
-
-            Spacer(minLength: AppSpacing.small)
-
+        } trailing: { _ in
+            // The row measures the money before the name, so the hand-rolled
+            // `.layoutPriority(1)` that used to sit here is gone. Before that the
+            // priority sat on the name, and a long counterparty ("JAMSHIDDIN
+            // ISMAILOV") consumed the row until the amount truncated to "$…".
+            // minimumScaleFactor stays as the last resort for a huge figure.
             if let plannedAmountText = participant.plannedAmountText {
                 Text(plannedAmountText)
                     .font(.body.weight(.bold))
@@ -541,13 +551,6 @@ private struct DebtDetailParticipantRow: View {
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.72)
-                    // The money is this row's payload and is sized FIRST; the name
-                    // takes what is left. This priority used to sit on the name, so
-                    // a long counterparty ("JAMSHIDDIN ISMAILOV") consumed the row
-                    // and the amount truncated to "$…" — the one thing in a debt
-                    // row that must never be unreadable. minimumScaleFactor stays
-                    // as the last resort for a genuinely huge figure.
-                    .layoutPriority(1)
             }
         }
         .padding(.vertical, AppSpacing.medium)
@@ -586,35 +589,47 @@ private struct DebtDetailObligationRow: View {
     let obligation: DebtDetailObligationPresentation
 
     var body: some View {
-        HStack(spacing: AppSpacing.medium) {
-            // An incoming-money arrow read as "already paid"; an obligation is
-            // the opposite, so the glyph is neutral.
-            Image(systemName: "doc.text.fill")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(AppColors.onPrimary)
-                .frame(width: AppIconSize.medium, height: AppIconSize.medium)
-                .background(AppColors.primary, in: RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
+        // Two money lines beside a title and a status is the arrangement that
+        // cannot hold at an accessibility size: the figures are sized first, so
+        // whatever they leave the parties line is a handful of characters and it
+        // breaks mid-word. Stacked, the money sits under the text at full width
+        // and neither column has to give anything up.
+        AppAdaptiveMoneyRow(verticalAlignment: .center) {
+            HStack(spacing: AppSpacing.medium) {
+                // An incoming-money arrow read as "already paid"; an obligation is
+                // the opposite, so the glyph is neutral.
+                Image(systemName: "doc.text.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppColors.onPrimary)
+                    .frame(width: AppIconSize.medium, height: AppIconSize.medium)
+                    .background(AppColors.primary, in: RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
 
-            VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
-                // "Debt 1" / "Debt 2" answered "who owes whom right now" with a
-                // position in a list. The viewer-relative line wins whenever the
-                // payload can support it; the index stays as the fallback for a
-                // bystander, who must not be told they are a party to either leg.
-                Text(obligation.partiesText ?? String(format: "obligation_index".localized, sequence))
-                    .font(.body.weight(.semibold))
-                    .lineLimit(1)
-                // A long localized status must truncate rather than wrap into a
-                // vertical character-stack when the amount column takes width.
-                Text(obligation.statusText)
-                    .font(.subheadline)
-                    .foregroundStyle(AppColors.textSecondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
+                VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+                    // "Debt 1" / "Debt 2" answered "who owes whom right now" with a
+                    // position in a list. The viewer-relative line wins whenever the
+                    // payload can support it; the index stays as the fallback for a
+                    // bystander, who must not be told they are a party to either leg.
+                    Text(obligation.partiesText ?? String(format: "obligation_index".localized, sequence))
+                        .font(.body.weight(.semibold))
+                        .lineLimit(1)
+                    // A long localized status must truncate rather than wrap into a
+                    // vertical character-stack when the amount column takes width.
+                    Text(obligation.statusText)
+                        .font(.subheadline)
+                        .foregroundStyle(AppColors.textSecondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                }
             }
-
-            Spacer(minLength: AppSpacing.small)
-
-            VStack(alignment: .trailing, spacing: AppSpacing.xSmall) {
+        } trailing: { alignment in
+            // The money column is sized first while the two are side by side and
+            // the label column beside it gives up room. It used to be the other
+            // way round, on the theory that the amount could always fall back on
+            // minimumScaleFactor — but a 0.72 floor runs out well before a long
+            // localized status does, and the figure truncated instead. Both
+            // figures are one-line and scalable, so they degrade gracefully; a
+            // clipped number does not.
+            VStack(alignment: alignment, spacing: AppSpacing.xSmall) {
                 Text(obligation.remainingText)
                     .font(.body.weight(.bold))
                     .numericMoney(obligation.remainingText)
@@ -627,13 +642,6 @@ private struct DebtDetailObligationRow: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.72)
             }
-            // The money column is sized first and the label column beside it gives
-            // up room. It used to be the other way round, on the theory that the
-            // amount could always fall back on minimumScaleFactor — but a 0.72
-            // floor runs out well before a long localized status does, and the
-            // figure truncated instead. Both figures here are already one-line and
-            // scalable, so they degrade gracefully; a clipped number does not.
-            .layoutPriority(1)
             .accessibilityElement(children: .combine)
             .accessibilityLabel(
                 String(

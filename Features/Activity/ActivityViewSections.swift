@@ -454,22 +454,25 @@ private struct ActivityLoadingSkeleton: View {
 
         VStack(alignment: .leading, spacing: 0) {
             ForEach(0..<4, id: \.self) { index in
-                HStack(alignment: .top, spacing: AppSpacing.medium) {
-                    RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
-                        .fill(palette.surfaceAlt)
-                        .frame(width: AppIconSize.control, height: AppIconSize.control)
+                // Through the same row layout the ledger uses, so the preview is
+                // still the shape of what is coming once the reader is at an
+                // accessibility size and the real rows stack.
+                AppAdaptiveMoneyRow {
+                    HStack(alignment: .top, spacing: AppSpacing.medium) {
+                        RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                            .fill(palette.surfaceAlt)
+                            .frame(width: AppIconSize.control, height: AppIconSize.control)
 
-                    VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
-                        RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
-                            .fill(palette.surfaceAlt)
-                            .frame(width: 168, height: 15)
-                        RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
-                            .fill(palette.surfaceAlt)
-                            .frame(width: 116, height: 13)
+                        VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+                            RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                                .fill(palette.surfaceAlt)
+                                .frame(width: 168, height: 15)
+                            RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                                .fill(palette.surfaceAlt)
+                                .frame(width: 116, height: 13)
+                        }
                     }
-
-                    Spacer(minLength: AppSpacing.small)
-
+                } trailing: { _ in
                     RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
                         .fill(palette.surfaceAlt)
                         .frame(width: 72, height: 15)
@@ -524,7 +527,10 @@ private struct ActivityPendingCashRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
-            HStack(alignment: .firstTextBaseline, spacing: AppSpacing.small) {
+            AppAdaptiveMoneyRow(
+                verticalAlignment: .firstTextBaseline,
+                spacing: AppSpacing.small
+            ) {
                 VStack(alignment: .leading, spacing: 3) {
                     // The counterparty is the fact the receiver is swearing to;
                     // "Cash payment" alone cannot distinguish two handovers.
@@ -532,6 +538,11 @@ private struct ActivityPendingCashRow: View {
                         .font(.headline)
                         .foregroundStyle(primaryTextColor)
                         .lineLimit(2)
+                        // "Cash from Umidjon Abdurahmonov" is one long token away
+                        // from breaking inside a name at accessibility sizes, and
+                        // the name is the fact this row exists to state.
+                        .allowsTightening(true)
+                        .minimumScaleFactor(0.85)
 
                     if counterpartyName != nil {
                         Text("type_cash_payment".localized)
@@ -561,14 +572,11 @@ private struct ActivityPendingCashRow: View {
                         }
                     }
                 }
-                // No layout priority: every text in this column is line-limited
-                // already, so it truncates to an ellipsis rather than crushing
-                // into a character-stack. The amount below cannot do either.
-
-                Spacer(minLength: AppSpacing.small)
-
+            } trailing: { _ in
                 // The amount is the fact being sworn to; it stays put while the
                 // request is in flight. Progress belongs in the tapped button.
+                // One figure, so there is no column of its own to align and the
+                // row's own alignment is discarded.
                 if let amountText {
                     Text(amountText)
                         .font(.title3.bold())
@@ -582,8 +590,6 @@ private struct ActivityPendingCashRow: View {
                         // the sum someone is being asked to swear to is ambiguity,
                         // not awkwardness. Spoken form only.
                         .accessibilityLabel(spokenAmountText ?? amountText)
-                        // Money is sized before the label column beside it.
-                        .layoutPriority(1)
                 }
             }
 
@@ -1043,95 +1049,101 @@ private struct ActivityRowCard: View {
             item: item
         )
 
-        HStack(alignment: .top, spacing: AppSpacing.medium) {
-            ZStack {
-                RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
-                    .fill(AppColors.primary)
-                    .frame(width: AppIconSize.control, height: AppIconSize.control)
+        AppAdaptiveMoneyRow {
+            HStack(alignment: .top, spacing: AppSpacing.medium) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                        .fill(AppColors.primary)
+                        .frame(width: AppIconSize.control, height: AppIconSize.control)
 
-                Image(systemName: obligation.sourceType.symbolName)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(AppColors.onPrimary)
-            }
-            .accessibilityHidden(true)
+                    Image(systemName: obligation.sourceType.symbolName)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(AppColors.onPrimary)
+                }
+                .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
-                Text(presentation.title)
-                    .font(.headline)
-                    .foregroundStyle(.primary)
-                    .lineLimit(2)
+                VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+                    Text(presentation.title)
+                        .font(.headline)
+                        .foregroundStyle(.primary)
+                        .lineLimit(2)
+                        // The column has real width now, so two lines hold almost
+                        // every title. What two lines still cannot hold is one
+                        // token longer than the line — a name or a source label —
+                        // and SwiftUI breaks that inside the word rather than
+                        // truncating it. Tighten, then shrink a little, before
+                        // letting a title read as "Activ / e".
+                        .allowsTightening(true)
+                        .minimumScaleFactor(0.85)
 
-                Text(presentation.subtitle)
-                    .font(.subheadline)
-                    .foregroundStyle(AppColors.textSecondary)
-                    .lineLimit(2)
-
-                if let detail = presentation.detail {
-                    Text(detail)
-                        .font(.footnote)
+                    Text(presentation.subtitle)
+                        .font(.subheadline)
                         .foregroundStyle(AppColors.textSecondary)
                         .lineLimit(2)
-                }
 
-                if let progress = presentation.progress {
-                    Text(progress)
-                        .font(.footnote)
-                        .foregroundStyle(AppColors.textSecondary)
-                        .lineLimit(2)
-                }
+                    if let detail = presentation.detail {
+                        Text(detail)
+                            .font(.footnote)
+                            .foregroundStyle(AppColors.textSecondary)
+                            .lineLimit(2)
+                    }
 
-                // The screen whose filter chips exist to answer "which of these
-                // should I settle first?" has to say which of them is three months
-                // late. Both halves are the shared ones the debt, expense and
-                // pay-picker screens use, so the same obligation does not read as
-                // more or less urgent depending on which tab it is seen from. One
-                // line, not two: this column already stacks five, and the row
-                // would run away at accessibility text sizes.
-                if presentation.overdue != nil || presentation.dueDateLabel != nil {
-                    HStack(alignment: .firstTextBaseline, spacing: AppSpacing.xSmall) {
-                        if let overdue = presentation.overdue {
-                            AppStatusPill(
-                                overdue.title,
-                                systemImage: overdue.systemImage,
-                                tint: overdue.tint
-                            )
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                        }
+                    if let progress = presentation.progress {
+                        Text(progress)
+                            .font(.footnote)
+                            .foregroundStyle(AppColors.textSecondary)
+                            .lineLimit(2)
+                    }
 
-                        if let dueDateLabel = presentation.dueDateLabel {
-                            Text(dueDateLabel)
-                                .font(.footnote)
-                                .foregroundStyle(AppColors.textSecondary)
+                    // The screen whose filter chips exist to answer "which of these
+                    // should I settle first?" has to say which of them is three months
+                    // late. Both halves are the shared ones the debt, expense and
+                    // pay-picker screens use, so the same obligation does not read as
+                    // more or less urgent depending on which tab it is seen from. One
+                    // line, not two: this column already stacks five, and the row
+                    // would run away at accessibility text sizes.
+                    if presentation.overdue != nil || presentation.dueDateLabel != nil {
+                        HStack(alignment: .firstTextBaseline, spacing: AppSpacing.xSmall) {
+                            if let overdue = presentation.overdue {
+                                AppStatusPill(
+                                    overdue.title,
+                                    systemImage: overdue.systemImage,
+                                    tint: overdue.tint
+                                )
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.8)
+                            }
+
+                            if let dueDateLabel = presentation.dueDateLabel {
+                                Text(dueDateLabel)
+                                    .font(.footnote)
+                                    .foregroundStyle(AppColors.textSecondary)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                            }
                         }
                     }
-                }
 
-                // The section header groups by day (Today / Yesterday / 9 Mar);
-                // that is not proof. Each row carries the exact moment it was
-                // recorded — time + zone, and the year once the item is not from
-                // this year — so a ledger entry answers "when, precisely" on its
-                // own. Core `.receipt` keeps this identical to payment receipts.
-                if let receiptTimestamp {
-                    Text(receiptTimestamp)
-                        .font(.caption)
-                        .foregroundStyle(AppColors.textSecondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                    // The section header groups by day (Today / Yesterday / 9 Mar);
+                    // that is not proof. Each row carries the exact moment it was
+                    // recorded — time + zone, and the year once the item is not from
+                    // this year — so a ledger entry answers "when, precisely" on its
+                    // own. Core `.receipt` keeps this identical to payment receipts.
+                    if let receiptTimestamp {
+                        Text(receiptTimestamp)
+                            .font(.caption)
+                            .foregroundStyle(AppColors.textSecondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
                 }
+                // One obligation is one thing to hear: title, what it is, and the
+                // amount — not five separate VoiceOver stops per row.
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(rowAccessibilityLabel(for: presentation))
             }
-            // One obligation is one thing to hear: title, what it is, and the
-            // amount — not five separate VoiceOver stops per row.
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(rowAccessibilityLabel(for: presentation))
-            // No layout priority: every text in this column is line-limited, so
-            // it truncates legibly. The amount beside it clips instead.
-
-            Spacer(minLength: AppSpacing.small)
-
-            VStack(alignment: .trailing, spacing: AppSpacing.small) {
+        } trailing: { alignment in
+            VStack(alignment: alignment, spacing: AppSpacing.small) {
                 Text(formatAmountString(obligation.amount))
                     .font(.headline)
                     .monospacedDigit()
@@ -1166,11 +1178,7 @@ private struct ActivityRowCard: View {
                     )
                 }
             }
-            // The money column is served width first; the title column beside it
-            // gives up room and truncates. This used to be reversed, which is how
-            // a long title pushed the figure past its scale floor and clipped it.
-            .layoutPriority(1)
-
+        } accessory: {
             if showsDisclosure {
                 Image(systemName: "chevron.forward")
                     .font(.footnote.weight(.semibold))

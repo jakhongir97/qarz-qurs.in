@@ -117,10 +117,21 @@ struct HomeHeroBalanceSection: View {
                     }
                 }
             } else {
-                HStack(spacing: AppSpacing.medium) {
-                    Label(receiveMetricText, systemImage: "arrow.down.left")
-                    Spacer()
-                    Label(payMetricText, systemImage: "arrow.up.right")
+                // Two counts at opposite ends of one line stop fitting long before the
+                // accessibility sizes, and the loser did not truncate — it broke
+                // mid-word, so the hero read "Re-/ceiv/e" beside "Pay". They stack
+                // instead, which is the same ViewThatFits idiom the bento tiles use.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: AppSpacing.medium) {
+                        Label(receiveMetricText, systemImage: "arrow.down.left")
+                        Spacer()
+                        Label(payMetricText, systemImage: "arrow.up.right")
+                    }
+
+                    VStack(alignment: .leading, spacing: AppSpacing.small) {
+                        Label(receiveMetricText, systemImage: "arrow.down.left")
+                        Label(payMetricText, systemImage: "arrow.up.right")
+                    }
                 }
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(AppColors.onPrimary.opacity(0.78))
@@ -182,7 +193,11 @@ struct HomePendingCashConfirmationsRow: View {
                 Text(message)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.primary)
-                    .lineLimit(2)
+                    // The sentence carries the count, and two lines beside a glyph and
+                    // a chevron stopped holding it at accessibility sizes — the row
+                    // announced "2 ta naqd to'l…" and dropped what was waiting. An
+                    // inbox row may be as tall as its own sentence, so it wraps.
+                    .fixedSize(horizontal: false, vertical: true)
                     .multilineTextAlignment(.leading)
 
                 Spacer(minLength: AppSpacing.small)
@@ -418,21 +433,20 @@ struct HomeRecentActivitiesSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
-            HStack(alignment: .firstTextBaseline) {
-                AppSectionHeader(title: "recent_activity".localized)
+            // A .title2 heading and a link on one line stop fitting well before the
+            // accessibility sizes: whichever loses the width fight truncates, and a
+            // heading reading "Oxirgi fa…" beside "Barchasini…" names neither. The
+            // link drops under the heading instead — the same ViewThatFits idiom the
+            // bento tiles and the overview card use.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline) {
+                    AppSectionHeader(title: "recent_activity".localized)
+                    viewAllLink
+                }
 
-                // "View all" must not stay lit while it leads to an empty screen.
-                if !items.isEmpty {
-                    // Activity is a sibling tab: select it instead of pushing its
-                    // root, which used to leave Home highlighted behind a back button.
-                    Button {
-                        mainTabRouter?.select(.activity)
-                    } label: {
-                        Text("view_all".localized)
-                            .font(.subheadline)
-                            .frame(minHeight: 44)
-                            .contentShape(Rectangle())
-                    }
+                VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+                    AppSectionHeader(title: "recent_activity".localized)
+                    viewAllLink
                 }
             }
 
@@ -475,6 +489,23 @@ struct HomeRecentActivitiesSection: View {
                     }
                 }
                 .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var viewAllLink: some View {
+        // "View all" must not stay lit while it leads to an empty screen.
+        if !items.isEmpty {
+            // Activity is a sibling tab: select it instead of pushing its
+            // root, which used to leave Home highlighted behind a back button.
+            Button {
+                mainTabRouter?.select(.activity)
+            } label: {
+                Text("view_all".localized)
+                    .font(.subheadline)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
             }
         }
     }
@@ -621,6 +652,14 @@ struct HomeNewDebtCounterpartyPicker: View {
                 .foregroundStyle(.primary)
                 .multilineTextAlignment(.leading)
                 .lineLimit(2)
+                // The name is the whole content of this row, and at accessibility
+                // sizes a single given name ("Jakhongir") is wider than the column
+                // left beside the avatar — SwiftUI then splits it across two lines
+                // mid-word. Tightening first, a scale floor second; both keep the
+                // name one readable token instead of two halves.
+                .allowsTightening(true)
+                .minimumScaleFactor(0.8)
+                .fixedSize(horizontal: false, vertical: true)
 
             Spacer(minLength: AppSpacing.small)
         }
@@ -740,60 +779,83 @@ private struct HomeRecentActivityRow: View {
     let item: MeBalanceItem?
     let onPayNow: (() -> Void)?
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// The same threshold `AppAdaptiveMoneyRow` switches on, read here so the Pay
+    /// button knows whether it is in a narrow trailing column or across the row.
+    private var isStacked: Bool {
+        dynamicTypeSize.isAccessibilitySize
+    }
+
     var body: some View {
         let presentation = ActivityItemPresentationSupport.make(
             obligation: obligation,
             item: item
         )
 
-        HStack(alignment: .top, spacing: AppSpacing.medium) {
-            // Same icon treatment as the Activity tab rows (ActivityRowCard): solid
-            // near-black rounded square with a filled glyph, so the identical item
-            // reads as the same object on both screens.
-            Image(systemName: sourceIconName)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(AppColors.onPrimary)
-                .frame(width: AppIconSize.control, height: AppIconSize.control)
-                .background(
-                    AppColors.primary,
-                    in: RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
-                )
-                .accessibilityHidden(true)
+        // A title column beside an amount AND a 44pt capsule cannot hold both at
+        // accessibility sizes: the money column won the width fight and left the
+        // title a few characters, broken mid-word. The shared row drops the money
+        // and its action below the text there, full width, on the same Dynamic Type
+        // step as the Activity ledger and the balance rows.
+        AppAdaptiveMoneyRow {
+            HStack(alignment: .top, spacing: AppSpacing.medium) {
+                // Same icon treatment as the Activity tab rows (ActivityRowCard): solid
+                // near-black rounded square with a filled glyph, so the identical item
+                // reads as the same object on both screens.
+                Image(systemName: sourceIconName)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(AppColors.onPrimary)
+                    .frame(width: AppIconSize.control, height: AppIconSize.control)
+                    .background(
+                        AppColors.primary,
+                        in: RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                    )
+                    .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
-                Text(presentation.title)
-                    .font(.headline)
-                    .foregroundStyle(.primary)
-                    .lineLimit(2)
+                // Two lines each is a compact-row budget, and it holds while six rows
+                // have to fit one screen. Stacked, the row has already committed to
+                // being tall and this column owns the full width, so the caps come off
+                // rather than ending the counterparty line in "Jasur Tursunov ow…".
+                // `fixedSize` throughout: a line limit is a cap, not a grant of the
+                // height those lines need.
+                VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+                    Text(presentation.title)
+                        .font(.headline)
+                        .foregroundStyle(.primary)
+                        .lineLimit(isStacked ? nil : 2)
+                        .fixedSize(horizontal: false, vertical: true)
 
-                Text(presentation.subtitle)
-                    .font(.subheadline)
-                    .foregroundStyle(AppColors.textSecondary)
-                    .lineLimit(2)
-
-                if let detail = presentation.detail {
-                    Text(detail)
-                        .font(.footnote)
+                    Text(presentation.subtitle)
+                        .font(.subheadline)
                         .foregroundStyle(AppColors.textSecondary)
-                        .lineLimit(2)
-                }
+                        .lineLimit(isStacked ? nil : 2)
+                        .fixedSize(horizontal: false, vertical: true)
 
-                if let progress = presentation.progress {
-                    Text(progress)
-                        .font(.footnote)
-                        .foregroundStyle(AppColors.textSecondary)
-                        .lineLimit(2)
+                    if let detail = presentation.detail {
+                        Text(detail)
+                            .font(.footnote)
+                            .foregroundStyle(AppColors.textSecondary)
+                            .lineLimit(isStacked ? nil : 2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    if let progress = presentation.progress {
+                        Text(progress)
+                            .font(.footnote)
+                            .foregroundStyle(AppColors.textSecondary)
+                            .lineLimit(isStacked ? nil : 2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
-
-            Spacer(minLength: AppSpacing.small)
-
+        } trailing: { alignment in
             // Amount and Record-payment are typeset like ActivityRowCard so one
             // obligation reads as one object on both screens. Direction now carries a
             // redundant, colorblind-safe cue layered on the existing detail line and
             // arrow glyph: an explicit +/- sign and the shared teal/amber money hue —
             // never the sole signal.
-            VStack(alignment: .trailing, spacing: AppSpacing.small) {
+            VStack(alignment: alignment, spacing: AppSpacing.small) {
                 Text(signedAmountText)
                     .font(.headline)
                     .foregroundStyle(amountDirectionColor)
@@ -824,11 +886,14 @@ private struct HomeRecentActivityRow: View {
                             .foregroundStyle(AppColors.onPrimary)
                             // In the narrow trailing column a long localized label
                             // ("To'lovni qayd etish") must stay on one line and scale
-                            // down rather than char-stack under the amount.
-                            .lineLimit(1)
+                            // down rather than char-stack under the amount. Stacked it
+                            // owns the row's whole width, where no scale factor gets it
+                            // onto one line, so it wraps and reads in full instead.
+                            .lineLimit(isStacked ? nil : 1)
                             .minimumScaleFactor(0.8)
+                            .multilineTextAlignment(.center)
                             .padding(.horizontal, AppSpacing.medium)
-                            .frame(minHeight: 44)
+                            .frame(maxWidth: isStacked ? .infinity : nil, minHeight: 44)
                             .background(AppColors.primary, in: Capsule())
                     }
                     .buttonStyle(.plain)

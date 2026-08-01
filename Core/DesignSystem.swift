@@ -604,6 +604,113 @@ struct AppListCard<Content: View>: View {
     }
 }
 
+/// The one layout for a row that carries text on its leading edge and money —
+/// with or without an action on it — on its trailing edge. Side by side while
+/// the type is at a normal size; stacked, money and action below the text at
+/// full width and leading aligned, as soon as the reader is at an accessibility
+/// size.
+///
+/// A fixed `HStack` cannot serve both. One money figure plus a 44pt capsule
+/// needs very nearly the whole width at accessibility sizes, so the trailing
+/// column wins the width fight and leaves the text column a few characters:
+/// titles stop wrapping between words and start breaking inside them ("Activ" /
+/// "e"), and subtitles truncate to "Qarz · To'l…". Shrinking the type back down
+/// would undo the setting the reader just changed, so the text column is handed
+/// real width instead — which is only possible if the money moves off its line.
+///
+/// `AnyLayout` rather than an `if`: the same subtree keeps its identity across
+/// the switch, so changing text size while the row is on screen re-lays it out
+/// instead of tearing it down and building a second one.
+///
+/// The row owns the width fight, so a caller must not re-fight it:
+/// - `leading` is already given the remaining width. Do not append a `Spacer()`
+///   and do not set `layoutPriority` on it.
+/// - `trailing` is handed the `HorizontalAlignment` its own column has to use —
+///   `.trailing` side by side, `.leading` once stacked. Pass it straight into
+///   `VStack(alignment:)` rather than hard-coding an edge.
+/// - `accessory` is for a fixed decorative glyph only, typically a disclosure
+///   chevron; it rides the trailing edge in both arrangements. Anything tappable
+///   belongs in `trailing`, which is what gets the full width when stacked.
+struct AppAdaptiveMoneyRow<Leading: View, Trailing: View, Accessory: View>: View {
+    private let verticalAlignment: VerticalAlignment
+    private let spacing: CGFloat
+    private let leading: Leading
+    private let trailing: (HorizontalAlignment) -> Trailing
+    private let accessory: Accessory
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// - Parameter verticalAlignment: How the two columns line up while they are
+    ///   side by side. Ignored once stacked, where there is only one column.
+    init(
+        verticalAlignment: VerticalAlignment = .top,
+        spacing: CGFloat = AppSpacing.medium,
+        @ViewBuilder leading: () -> Leading,
+        @ViewBuilder trailing: @escaping (HorizontalAlignment) -> Trailing,
+        @ViewBuilder accessory: () -> Accessory
+    ) {
+        self.verticalAlignment = verticalAlignment
+        self.spacing = spacing
+        self.leading = leading()
+        self.trailing = trailing
+        self.accessory = accessory()
+    }
+
+    /// The one switch. Same threshold Home's balance row already turns on, so the
+    /// two ledgers change shape at the same step rather than one screen ahead of
+    /// the other.
+    private var isStacked: Bool {
+        dynamicTypeSize.isAccessibilitySize
+    }
+
+    var body: some View {
+        let layout = isStacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: spacing))
+            : AnyLayout(HStackLayout(alignment: verticalAlignment, spacing: spacing))
+
+        layout {
+            leading
+                // Stands in for the `Spacer()` a hand-rolled row would put here:
+                // it claims the remaining width side by side and the whole width
+                // stacked, without pushing the two columns apart vertically the
+                // way a real Spacer inside a VStack would.
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            HStack(alignment: verticalAlignment, spacing: spacing) {
+                trailing(isStacked ? .leading : .trailing)
+                    .frame(
+                        maxWidth: isStacked ? .infinity : nil,
+                        alignment: isStacked ? .leading : .trailing
+                    )
+
+                accessory
+            }
+            // Money is measured before the text beside it: a figure that loses
+            // the width fight clips or scales past legibility, where a sentence
+            // only wraps. Moot once stacked — both columns get the full width.
+            .layoutPriority(isStacked ? 0 : 1)
+        }
+    }
+}
+
+extension AppAdaptiveMoneyRow where Accessory == EmptyView {
+    /// The common case: a row that does not end in a disclosure chevron.
+    init(
+        verticalAlignment: VerticalAlignment = .top,
+        spacing: CGFloat = AppSpacing.medium,
+        @ViewBuilder leading: () -> Leading,
+        @ViewBuilder trailing: @escaping (HorizontalAlignment) -> Trailing
+    ) {
+        self.init(
+            verticalAlignment: verticalAlignment,
+            spacing: spacing,
+            leading: leading,
+            trailing: trailing,
+            accessory: { EmptyView() }
+        )
+    }
+}
+
 /// The one empty state: a tinted circle carrying the glyph, a title, an
 /// optional explanation and an optional single call to action. Solid tiles are
 /// reserved for actionable feature icons, never for "nothing here yet".
@@ -742,8 +849,7 @@ struct AppErrorBanner: View {
         Button("retry".localized, action: action)
             .font(.footnote.weight(.bold))
             .foregroundStyle(AppColors.onPrimary)
-            .padding(.horizontal, AppSpacing.medium)
-            .frame(minHeight: 44)
+            .appControlLabelGeometry(minHeight: 44)
             .background(AppColors.primary, in: Capsule())
             .contentShape(Capsule())
     }
@@ -857,9 +963,8 @@ struct AppPrimaryButtonStyle: ButtonStyle {
         configuration.label
             .foregroundStyle(foreground)
             .tint(foreground)
-            .padding(.horizontal, AppSpacing.medium)
+            .appControlLabelGeometry(minHeight: 56)
             .frame(maxWidth: .infinity)
-            .frame(minHeight: 56)
             .background(background, in: shape)
             .contentShape(shape)
             .appPressFeedback(isPressed: configuration.isPressed, reduceMotion: reduceMotion)
@@ -880,6 +985,34 @@ extension ButtonStyle where Self == AppPrimaryButtonStyle {
 // The wrapper is gone; the modifier it wrapped is live and stays.
 
 extension View {
+    /// Geometry for any control whose label can wrap — which, in this app, is
+    /// every control: Uzbek and Russian labels run 1.5–2x their English length,
+    /// so "Cancel request" ships as "Soʻrovni bekor qilish" and wraps to three
+    /// lines at an accessibility text size.
+    ///
+    /// The bug this exists to stop is `.padding(.horizontal, …)` plus
+    /// `.frame(minHeight: …)` and nothing else. That pair looks correct while
+    /// the label is one line and fails the moment it wraps: `minHeight` is only
+    /// a floor, so the control grows to exactly the text's height and the
+    /// glyphs sit flush against the top and bottom of the capsule, while the
+    /// wrapped lines stay leading-aligned inside a centred shape and read as a
+    /// ragged block.
+    ///
+    /// So: centre the lines, let the label report its true wrapped height, and
+    /// pad vertically as well as horizontally. `minHeight` stays as the 44pt
+    /// tap-target floor for the single-line case it was always meant for.
+    func appControlLabelGeometry(
+        minHeight: CGFloat,
+        horizontalPadding: CGFloat = AppSpacing.medium,
+        verticalPadding: CGFloat = AppSpacing.small
+    ) -> some View {
+        multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, horizontalPadding)
+            .padding(.vertical, verticalPadding)
+            .frame(minHeight: minHeight)
+    }
+
     /// The one press response: a 0.985 settle plus a small dim, animated with
     /// `AppMotion.quick` so press and release do not snap between two frames.
     /// Reduce Motion keeps the dim and drops the scale.
