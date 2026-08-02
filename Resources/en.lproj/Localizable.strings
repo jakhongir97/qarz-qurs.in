@@ -1106,7 +1106,7 @@
 "split_remainder_note" = "Leftover %@ is added to one person's share.";
 "expense_paid_by" = "Paid by";
 "pay_amount_capped_remaining" = "Adjusted to the amount still owed.";
-"auth_welcome_requirements" = "MyID is optional when you sign in. Verify once before opening chats, creating groups, or recording and settling debts and expenses — or verify later from Profile.";
+"auth_welcome_requirements" = "Your phone confirms the number. MyID completes secure sign-in and unlocks your profile, contacts, chats, debts, and expenses.";
 "auth_birth_date_input_hint" = "Enter the day, then month, then year: two digits, two digits, four digits.";
 "pair_menu_more" = "More options";
 "pair_menu_mute" = "Mute notifications";

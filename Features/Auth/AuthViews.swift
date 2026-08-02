@@ -27,10 +27,6 @@ struct RequestOTPView: View {
                     Step2PhoneCodeView(viewModel: viewModel)
                         .transition(.authSlide(viewModel.navDirection, reduceMotion: reduceMotion))
                 } else if viewModel.currentStep == 3 {
-                    // No "skip for now" on either identity step: MyID completion is
-                    // the only thing that mints a bearer, so skipping it leaves the
-                    // name and contacts steps calling `auth:sanctum` routes with no
-                    // token. Starting over from the number is the honest exit.
                     AuthMyIDDetailsView(
                         viewModel: viewModel,
                         step: 3,
@@ -68,10 +64,8 @@ struct RequestOTPView: View {
             .onAppear {
                 viewModel.bootstrap(appState: appState)
             }
-            .onChange(of: appState.sessionState) { state in
-                if case .signedOut = state {
-                    viewModel.bootstrap(appState: appState)
-                }
+            .onChange(of: appState.sessionState) { _ in
+                viewModel.bootstrap(appState: appState)
             }
         }
     }
@@ -178,8 +172,7 @@ struct AuthWelcomeView: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Qarz Qurs. \("auth_welcome_value".localized)")
 
-                    // Set the expectation up front: MyID is optional for
-                    // sign-in and requested once when money features need it.
+                    // Set the identity requirement before asking for a phone.
                     // The privacy policy remains reachable before sign-in.
                     //
                     // This block is a SIBLING of the primary-filled card above,

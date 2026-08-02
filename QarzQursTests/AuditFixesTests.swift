@@ -151,29 +151,24 @@ final class AuditFixesTests: XCTestCase {
 
     // MARK: - I2: MyID completion flat identification_status is reconstructed
 
-    /// The real `POST /auth/verify-otp` body, verbatim from
-    /// `VerifyPhoneOtpController::__invoke`. It confirms a phone; it does not sign
-    /// anybody in, and the `{token, user}` shape this used to assert never existed
-    /// on the wire — which is why the confirmation token the MyID session requires
-    /// was thrown away.
-    func testOTPVerificationDecodesPhoneConfirmation() throws {
+    func testOTPVerificationDecodesPhoneFirstSession() throws {
         let json = Data(#"""
         {
-          "data": {
+          "token": "phone-session-token",
+          "user": {
+            "id": 7,
             "phone": "998901234567",
-            "phone_confirmed": true,
-            "phone_confirmation_token": "0123456789abcdef",
-            "expires_at": "2026-07-31T10:00:00+00:00"
+            "identification_status": 1,
+            "requires_identification": true
           }
         }
         """#.utf8)
 
-        let response = try JSONDecoder().decode(APIResponse<OTPVerificationPayload>.self, from: json)
+        let response = try JSONDecoder().decode(OTPVerificationPayload.self, from: json)
 
-        XCTAssertEqual(response.data.phone, "998901234567")
-        XCTAssertEqual(response.data.phoneConfirmed, true)
-        XCTAssertEqual(response.data.phoneConfirmationToken, "0123456789abcdef")
-        XCTAssertEqual(response.data.expiresAt, "2026-07-31T10:00:00+00:00")
+        XCTAssertEqual(response.token, "phone-session-token")
+        XCTAssertEqual(response.user.id, 7)
+        XCTAssertTrue(response.user.requiresIdentityVerification)
     }
 
     func testUserDecodesFlatIdentificationStatus() throws {
@@ -529,24 +524,18 @@ final class AuditFixesTests: XCTestCase {
         XCTAssertEqual(ContactPresentation(contact: explicitlyVerified).displayName, "Chosen name")
     }
 
-    /// `CreateMyIdSessionController` validates `phone_number` and
-    /// `phone_confirmation_token` as `required`, and the route is unauthenticated —
-    /// the pair is the only thing that resolves which user the session is for.
-    /// Sending neither is what made every Continue on the details step a 422.
-    func testMyIDSessionEncodesTheRequiredPhoneConfirmationFields() throws {
+    func testMyIDSessionDoesNotEncodeRemovedPhoneConfirmationFields() throws {
         let request = MyIDSessionRequest(
             acceptedLegalDocuments: [],
             birthDate: "1994-05-17",
-            passData: "AD1234567",
-            phoneNumber: "998901234567",
-            phoneConfirmationToken: "0123456789abcdef"
+            passData: "AD1234567"
         )
         let object = try XCTUnwrap(
             JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any]
         )
 
-        XCTAssertEqual(object["phone_number"] as? String, "998901234567")
-        XCTAssertEqual(object["phone_confirmation_token"] as? String, "0123456789abcdef")
+        XCTAssertNil(object["phone_number"])
+        XCTAssertNil(object["phone_confirmation_token"])
     }
 
     // MARK: - Contract sync: share_amount / planned_amount are the same column

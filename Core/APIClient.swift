@@ -245,10 +245,8 @@ class APIClient: ObservableObject {
         }
         guard (200...299).contains(httpResponse.statusCode) else {
             let payload = serverErrorPayload(response: httpResponse, data: data)
-            // Speculative, and unreachable against wepay @7d7e9f7: there is no
-            // `verified.identity` middleware and no route that answers with this
-            // code, so nothing on the server can raise it today. Kept as the hook a
-            // future server-side gate would land on — not as evidence one exists.
+            // Protected profile, contacts, and money routes use this code to ask
+            // the app for MyID without expiring the phone-authenticated session.
             if payload.code == "identity.verification_required",
                preparedRequest.session.isAuthenticated,
                tokenStore.isCurrentSession(preparedRequest.session) {

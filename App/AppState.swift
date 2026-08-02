@@ -124,10 +124,8 @@ class AppState: ObservableObject {
     /// Profile Verify row and the chat action bars — need to be able to show
     /// that something is in flight rather than appearing simply dead.
     @Published private(set) var isResolvingIdentity = false
-    /// Set only by a `identity.verification_required` 403, which no wepay route
-    /// emits (@7d7e9f7 has no `verified.identity` middleware and no identification
-    /// check on any money route — every one is `auth:sanctum` only). Speculative
-    /// today: it stays false for the whole life of a session.
+    /// Set by an `identity.verification_required` 403 from the backend's
+    /// `identity.verified` middleware.
     @Published private(set) var isIdentityVerificationForcedByServer = false
     @Published private(set) var capabilities = AppCapabilities.unavailable
     @Published private(set) var serverEnums: AppEnumsResponse?
@@ -258,12 +256,7 @@ class AppState: ObservableObject {
         identityAccessState == .verified
     }
 
-    /// The MyID gate, and it is entirely this app's own policy. wepay @7d7e9f7
-    /// protects every money route with `auth:sanctum` alone; the single
-    /// identification check in its whole domain layer is the display-name lock. So
-    /// what this returns decides the gate on its own — nothing downstream will
-    /// re-refuse an unverified account, and nothing downstream will let one through
-    /// either. Loosening it is a product decision, not a backend change.
+    /// The MyID gate mirrors the backend's `identity.verified` route boundary.
     var requiresIdentityVerification: Bool {
         identityAccessState == .required
     }
@@ -392,10 +385,6 @@ class AppState: ObservableObject {
         awaitFreshIdentityResolution {}
     }
 
-    /// Unreachable against the current backend — see
-    /// `isIdentityVerificationForcedByServer`. The MyID gate this app enforces is a
-    /// client policy; this entry point exists for a server boundary that would
-    /// outrank it, not because one is in place.
     func handleServerIdentityVerificationRequired() {
         guard sessionState.isLoggedIn else { return }
         // A 403 from a current authenticated request outranks cached completion
@@ -404,6 +393,15 @@ class AppState: ObservableObject {
         isIdentityVerificationForcedByServer = true
         let pendingAction = actionAwaitingIdentityResolution
         actionAwaitingIdentityResolution = nil
+
+        if case .onboarding = sessionState {
+            actionAfterIdentityVerification = nil
+            identityVerificationRequest = nil
+            markOnboardingStep(3)
+            fetchMe(force: true)
+            return
+        }
+
         presentIdentityVerificationRequest(pendingAction ?? {})
         fetchMe(force: true)
     }
@@ -475,11 +473,8 @@ class AppState: ObservableObject {
             // a cold launch whose `/me` failed). Dropping the tap here is what
             // made Verify, Pay and Create silently do nothing, so it runs.
             //
-            // This used to be justified by "the server enforces it anyway". It does
-            // not: no wepay route checks identification, so nothing downstream will
-            // stop an unverified account here. Running the action is still the right
-            // call — the gate is this app's own policy and a state it cannot read is
-            // not a refusal — but it is a policy decision, not a server backstop.
+            // The backend remains authoritative: if this optimistic action crosses
+            // an identity boundary, its 403 opens the verification flow.
             action()
         }
     }
@@ -1041,7 +1036,15 @@ class AppState: ObservableObject {
         do {
             let user: User = try await apiClient.request(.me)
             guard isCurrentSession(revision: requestRevision, identity: requestSession) else { return }
-            if case .onboarding = sessionState, user.hasStrongMyIDProof {
+            if case let .onboarding(resumeStep, _) = sessionState,
+               resumeStep > 4,
+               user.identityAccessState == .required,
+               !hasTrustedMyIDCompletion {
+                // ponytail: Build 46 could persist post-MyID steps for a phone-only
+                // token. Remove this migration after those installs have aged out.
+                markOnboardingStep(3)
+                updateSessionUser(user)
+            } else if case .onboarding = sessionState, user.hasStrongMyIDProof {
                 applySessionState(.authenticated(user: user))
                 defaults.set(true, forKey: Self.onboardingCompleteKey)
                 clearOnboardingProgress()

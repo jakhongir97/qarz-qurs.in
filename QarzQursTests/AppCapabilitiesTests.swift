@@ -100,6 +100,145 @@ final class AppCapabilitiesTests: XCTestCase {
         )
     }
 
+    @MainActor
+    func testProductionOTPResponseCreatesSessionAndClearsConsumedChallenge() async throws {
+        let challengeKeys = [
+            "auth.pendingChallenge.phone",
+            "auth.pendingChallenge.expiresAt",
+            "auth.pendingChallenge.resendAvailableAt",
+            "auth.verificationInProgress"
+        ]
+        let standard = UserDefaults.standard
+        challengeKeys.forEach { standard.removeObject(forKey: $0) }
+        defer { challengeKeys.forEach { standard.removeObject(forKey: $0) } }
+        standard.set("941281166", forKey: challengeKeys[0])
+        standard.set("2099-01-01T00:00:00Z", forKey: challengeKeys[1])
+        standard.set(Date().addingTimeInterval(30), forKey: challengeKeys[2])
+        standard.set(true, forKey: challengeKeys[3])
+
+        let suiteName = "ProductionOTPContractTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let tokenStore = TestSessionTokenStore(token: nil)
+        let userJSON = #"{"id":7,"phone":"998941281166","identification_status":1,"requires_identification":true}"#
+        let client = APIClient(tokenStore: tokenStore) { request in
+            let path = request.url?.path ?? ""
+            let data: Data
+            if path.hasSuffix("/auth/verify-otp") {
+                data = Data(
+                    #"{"token":"phone-session-token","user":{"id":7,"phone":"998941281166","identification_status":1,"requires_identification":true}}"#.utf8
+                )
+            } else if path.hasSuffix("/me") {
+                XCTAssertEqual(
+                    request.value(forHTTPHeaderField: "Authorization"),
+                    "Bearer phone-session-token"
+                )
+                data = Data(userJSON.utf8)
+            } else if path.hasSuffix("/enums") {
+                data = Data("{}".utf8)
+            } else {
+                XCTFail("Unexpected request: \(path)")
+                data = Data()
+            }
+            let response = try XCTUnwrap(
+                HTTPURLResponse(
+                    url: try XCTUnwrap(request.url),
+                    statusCode: 200,
+                    httpVersion: nil,
+                    headerFields: nil
+                )
+            )
+            return (data, response)
+        }
+        let appState = AppState(
+            apiClient: client,
+            tokenStore: tokenStore,
+            pushManager: TestPushNotificationController(),
+            realtimeService: TestRealtimeController(),
+            defaults: defaults
+        )
+        let subject = AuthViewModel(apiClient: client, tokenStore: tokenStore)
+        subject.phone = "941281166"
+        subject.otpCode = "111111"
+        subject.isPhoneOTPSent = true
+        subject.currentStep = 2
+
+        await subject.verifyOTP(appState: appState)
+
+        XCTAssertNil(subject.errorMessage)
+        XCTAssertEqual(tokenStore.getToken(), "phone-session-token")
+        XCTAssertTrue(appState.isLoggedIn)
+        XCTAssertEqual(appState.onboardingResumeStep, 3)
+        XCTAssertEqual(appState.currentUser?.id, 7)
+        XCTAssertEqual(subject.currentStep, 3)
+        XCTAssertFalse(subject.isPhoneOTPSent)
+        for key in challengeKeys {
+            XCTAssertNil(
+                standard.object(forKey: key),
+                "Must clear \(key) after the server consumes the OTP"
+            )
+        }
+    }
+
+    @MainActor
+    func testIdentityRequirementRepairsOnboardingAndUsesInlineMyID() async throws {
+        let suiteName = "OnboardingIdentityGateTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let tokenStore = TestSessionTokenStore(token: nil)
+        let client = APIClient(tokenStore: tokenStore) { request in
+            let data = request.url?.path.hasSuffix("/me") == true
+                ? Data(#"{"id":7,"phone":"998941281166","identification_status":1,"requires_identification":true}"#.utf8)
+                : Data("{}".utf8)
+            let response = try XCTUnwrap(
+                HTTPURLResponse(
+                    url: try XCTUnwrap(request.url),
+                    statusCode: 200,
+                    httpVersion: nil,
+                    headerFields: nil
+                )
+            )
+            return (data, response)
+        }
+        let appState = AppState(
+            apiClient: client,
+            tokenStore: tokenStore,
+            pushManager: TestPushNotificationController(),
+            realtimeService: TestRealtimeController(),
+            defaults: defaults
+        )
+        let user = User(
+            id: 7,
+            phone: "998941281166",
+            firstName: nil,
+            lastName: nil,
+            role: "user",
+            status: nil,
+            identification: UserIdentificationSnapshot(
+                status: 1,
+                provider: nil,
+                pinfl: nil,
+                dateOfBirth: nil,
+                gender: nil,
+                identifiedAt: nil,
+                requiresIdentification: true
+            )
+        )
+        XCTAssertTrue(
+            appState.beginOnboardingSession(token: "phone-session-token", user: user, resumeStep: 5)
+        )
+
+        _ = await appState.refreshCurrentUser()
+
+        XCTAssertEqual(appState.onboardingResumeStep, 3)
+
+        appState.markOnboardingStep(5)
+        appState.handleServerIdentityVerificationRequired()
+
+        XCTAssertEqual(appState.onboardingResumeStep, 3)
+        XCTAssertNil(appState.identityVerificationRequest)
+    }
+
     func testContactSyncNormalizationMatchesBackendContractAndFormatsDisplay() {
         XCTAssertEqual(ContactPhoneNormalization.normalize("+998 (90) 137-15-00"), "998901371500")
         XCTAssertEqual(ContactPhoneNormalization.normalize("90 137 15 00"), "998901371500")
@@ -1232,6 +1371,94 @@ final class AppCapabilitiesTests: XCTestCase {
 
         XCTAssertNotNil(appState.serverEnums?.users?["status"])
         XCTAssertTrue(appState.capabilities.paymentsDirectEnabled)
+    }
+
+    @MainActor
+    func testOnboardingMyIDRotationContinuesAtProfileSetup() async throws {
+        let suiteName = "OnboardingMyIDRotationTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let tokenStore = TestSessionTokenStore(token: nil)
+        let client = APIClient(tokenStore: tokenStore) { request in
+            let path = request.url?.path ?? ""
+            let statusCode: Int
+            let data: Data
+            if path.hasSuffix("/complete") {
+                XCTAssertEqual(
+                    request.value(forHTTPHeaderField: "Authorization"),
+                    "Bearer phone-token"
+                )
+                statusCode = 200
+                data = Data(
+                    #"{"token":"rotated-token","user":{"id":9,"phone":"998901234567","identification_status":2,"requires_identification":false}}"#.utf8
+                )
+            } else if path.hasSuffix("/me") {
+                XCTAssertEqual(
+                    request.value(forHTTPHeaderField: "Authorization"),
+                    "Bearer rotated-token"
+                )
+                statusCode = 200
+                data = Data(
+                    #"{"id":9,"phone":"998901234567","identification_status":2,"requires_identification":false}"#.utf8
+                )
+            } else if path.hasSuffix("/enums") {
+                statusCode = 200
+                data = Data("{}".utf8)
+            } else {
+                XCTFail("Unexpected request: \(path)")
+                statusCode = 500
+                data = Data()
+            }
+            let response = try XCTUnwrap(
+                HTTPURLResponse(
+                    url: try XCTUnwrap(request.url),
+                    statusCode: statusCode,
+                    httpVersion: nil,
+                    headerFields: nil
+                )
+            )
+            return (data, response)
+        }
+        let appState = AppState(
+            apiClient: client,
+            tokenStore: tokenStore,
+            pushManager: TestPushNotificationController(),
+            realtimeService: TestRealtimeController(),
+            defaults: defaults
+        )
+        let phoneUser = User(
+            id: 9,
+            phone: "998901234567",
+            firstName: nil,
+            lastName: nil,
+            role: "user",
+            status: nil,
+            identification: UserIdentificationSnapshot(
+                status: 1,
+                provider: nil,
+                pinfl: nil,
+                dateOfBirth: nil,
+                gender: nil,
+                identifiedAt: nil,
+                requiresIdentification: true
+            )
+        )
+        XCTAssertTrue(
+            appState.beginOnboardingSession(token: "phone-token", user: phoneUser, resumeStep: 3)
+        )
+        let viewModel = AuthViewModel(apiClient: client, tokenStore: tokenStore)
+        viewModel.currentStep = 4
+        viewModel.myIDCode = "one-time-code"
+        viewModel.myIDVerificationId = "verification-id"
+
+        let succeeded = await viewModel.completeMyID(appState: appState)
+
+        XCTAssertTrue(succeeded)
+        XCTAssertEqual(tokenStore.getToken(), "rotated-token")
+        XCTAssertTrue(appState.isLoggedIn)
+        XCTAssertFalse(appState.isOnboardingComplete)
+        XCTAssertEqual(appState.onboardingResumeStep, 5)
+        XCTAssertEqual(viewModel.currentStep, 5)
     }
 
     @MainActor
@@ -3222,7 +3449,7 @@ final class MyIDPersistenceSecurityTests: XCTestCase {
 }
 
 final class AuthOnboardingResumeTests: XCTestCase {
-    func testResumeKeepsSkippableMyIDAndLaterOnboardingSteps() {
+    func testResumeRestartsVendorStepButKeepsPostVerificationSteps() {
         XCTAssertEqual(AppState.normalizedOnboardingResumeStep(3), 3)
         XCTAssertEqual(
             AppState.normalizedOnboardingResumeStep(4),

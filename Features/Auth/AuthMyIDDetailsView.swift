@@ -174,6 +174,7 @@ struct AuthMyIDDetailsView: View {
                                     .foregroundStyle(OnboardingColors.textPrimary)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
+                            .toggleStyle(.appSwitch)
                             .onChange(of: viewModel.acceptedLegalTerms) { _ in
                                 // iOS 16 fallback; iOS 17+ gets the same tap via
                                 // `.authSelectionFeedback` below.
