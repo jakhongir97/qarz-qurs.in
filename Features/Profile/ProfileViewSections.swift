@@ -161,6 +161,23 @@ struct ProfileAccountSection: View {
                     .foregroundStyle(AppColors.onPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isStaticText)
+
+            // No Verify row. This is the one place the app can tell a suspended
+            // user what is actually wrong — every gated screen just 403s — so it
+            // says so plainly and points at the only thing that can help.
+            case .restricted:
+                VStack(alignment: .leading, spacing: AppSpacing.small) {
+                    Label("account_suspended_title".localized, systemImage: "person.crop.circle.badge.exclamationmark")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(AppColors.onPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Text("account_suspended_body".localized)
+                        .font(.caption)
+                        .foregroundStyle(AppColors.onPrimary.opacity(0.85))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

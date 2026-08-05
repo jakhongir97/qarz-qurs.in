@@ -11,6 +11,23 @@ class PairDetailViewModel: ObservableObject {
     @Published var dueSummary: PairDueSummary?
     @Published var latestConsolidationProposal: ConsolidationProposal?
     @Published private(set) var consolidationProposals: [ConsolidationProposal] = []
+    /// Whether this server will accept a consolidation proposal at all, or `nil`
+    /// before the first answer.
+    ///
+    /// `/enums` publishes no top-level `features` node (`GetEnumsAction.php:37-93`
+    /// emits only `payments.features.direct_enabled`), so nothing on the wire
+    /// states this — while the flag itself is admin-togglable at runtime
+    /// (`config/admin.php:81-84`). Hard-coding it false client-side left the
+    /// propose half dark until a new App Store build even after an operator turned
+    /// the feature on, next to an accept/reject card that is purely data-gated and
+    /// self-enables the moment a proposal arrives.
+    ///
+    /// The list call below is the answer: it is already fired on every refresh,
+    /// and `ListPairObligationConsolidationProposalsAction.php:23` runs the
+    /// feature gate before anything else, so its 200 and its 404 are exactly this
+    /// fact. `nil` keeps the entry point hidden until then rather than letting it
+    /// flash in and out around the first refresh.
+    @Published private(set) var isConsolidationAvailable: Bool?
     @Published var isLoading: Bool = false
     @Published private(set) var isLoadingMoreHistory: Bool = false
     @Published var errorMessage: String?
@@ -31,9 +48,11 @@ class PairDetailViewModel: ObservableObject {
     /// One idempotency key per cash-loan intent, outliving the sheet and the
     /// process so a retry replays instead of writing a second obligation.
     private let idempotencyStore: CashLoanIdempotencyStore
-    private let pageSize = 40
+    /// The machine `code` from the most recent cash-loan refusal. Screens localize
+    /// off `errorMessage`; this is for the few branches where *which* refusal it
+    /// was changes what happens next rather than what is said.
+    private var lastFailureCode: String?
     private let historyPageSize = 50
-    private let maxPages = 20
 
     init(
         pairId: Int,
@@ -530,40 +549,34 @@ class PairDetailViewModel: ObservableObject {
         return merged
     }
 
+    // The three pair-scoped lists are unpaginated. `ListPairExpensesController`,
+    // `ListPairDebtsController:30` and `ListPairBorrowRequestsController:30-39`
+    // each answer a bare `data` array — no `pagination` node, and `page` /
+    // `per_page` are not even read — so driving them through
+    // `PaginationSupport.collectAllPages` bought a second, identical GET the
+    // moment a list reached the page size: with no pagination to consult,
+    // `resolveHasMore` reads "came back full" as "there is more", and the
+    // duplicate rows were then discarded by `appendUnique`. One call each.
+
     private func fetchAllPairExpenses() async throws -> [Expense] {
-        try await PaginationSupport.collectAllPages(pageSize: pageSize, maxPages: maxPages) { page, perPage in
-            let response: ExpenseListResponse = try await apiClient.request(
-                .listPairExpenses(pairId: pairId, page: page, perPage: perPage)
-            )
-            return PaginationSupport.Page(
-                items: response.data,
-                pagination: response.pagination
-            )
-        }
+        let response: ExpenseListResponse = try await apiClient.request(
+            .listPairExpenses(pairId: pairId)
+        )
+        return response.data
     }
 
     private func fetchAllPairDebts() async throws -> [Debt] {
-        try await PaginationSupport.collectAllPages(pageSize: pageSize, maxPages: maxPages) { page, perPage in
-            let response: DebtListResponse = try await apiClient.request(
-                .listPairDebts(pairId: pairId, page: page, perPage: perPage)
-            )
-            return PaginationSupport.Page(
-                items: response.data,
-                pagination: response.pagination
-            )
-        }
+        let response: DebtListResponse = try await apiClient.request(
+            .listPairDebts(pairId: pairId)
+        )
+        return response.data
     }
 
     private func fetchAllBorrowRequests() async throws -> [BorrowRequest] {
-        try await PaginationSupport.collectAllPages(pageSize: pageSize, maxPages: maxPages) { page, perPage in
-            let response: BorrowRequestListResponse = try await apiClient.request(
-                .listBorrowRequests(pairId: pairId, page: page, perPage: perPage)
-            )
-            return PaginationSupport.Page(
-                items: response.data,
-                pagination: response.pagination
-            )
-        }
+        let response: BorrowRequestListResponse = try await apiClient.request(
+            .listBorrowRequests(pairId: pairId)
+        )
+        return response.data
     }
 
     /// The borrower asks. UZS only — `currency_code` is validated with
@@ -679,7 +692,7 @@ class PairDetailViewModel: ObservableObject {
         detail: String?,
         action: CashLoanAvailableAction? = nil
     ) async -> Bool {
-        let trimmedDetail = Self.trimmedReasonDetail(detail)
+        let trimmedDetail = Self.trimmedFreeText(detail)
         guard !reason.requiresDetail || trimmedDetail != nil else {
             errorMessage = "loan_reason_detail_required".localized
             return false
@@ -699,7 +712,7 @@ class PairDetailViewModel: ObservableObject {
         detail: String?,
         action: CashLoanAvailableAction? = nil
     ) async -> Bool {
-        let trimmedDetail = Self.trimmedReasonDetail(detail)
+        let trimmedDetail = Self.trimmedFreeText(detail)
         guard !reason.requiresDetail || trimmedDetail != nil else {
             errorMessage = "loan_reason_detail_required".localized
             return false
@@ -718,7 +731,7 @@ class PairDetailViewModel: ObservableObject {
         reason: String? = nil,
         action: CashLoanAvailableAction? = nil
     ) async -> Bool {
-        let trimmedReason = Self.trimmedReasonDetail(reason)
+        let trimmedReason = Self.trimmedFreeText(reason)
         return await performCashLoanCommand(
             intent: "decline:\(borrowRequestId)",
             endpoint: action?.endpoint ?? .loanDecline(borrowRequestId: borrowRequestId),
@@ -732,7 +745,7 @@ class PairDetailViewModel: ObservableObject {
         reason: String? = nil,
         action: CashLoanAvailableAction? = nil
     ) async -> Bool {
-        let trimmedReason = Self.trimmedReasonDetail(reason)
+        let trimmedReason = Self.trimmedFreeText(reason)
         return await performCashLoanCommand(
             intent: "cancel:\(borrowRequestId)",
             endpoint: action?.endpoint ?? .loanCancel(borrowRequestId: borrowRequestId),
@@ -766,8 +779,8 @@ class PairDetailViewModel: ObservableObject {
                 currencyCode: resolvedCurrency,
                 cashHandedOverOn: cashHandedOverOn,
                 repayment: repayment,
-                title: Self.trimmedReasonDetail(title),
-                note: Self.trimmedReasonDetail(note)
+                title: Self.trimmedFreeText(title),
+                note: Self.trimmedFreeText(note, limit: 2000)
             )
             let response: CashLoanReviewResponse = try await apiClient.request(
                 .cashLoanReview(pairId: pairId),
@@ -783,14 +796,23 @@ class PairDetailViewModel: ObservableObject {
         }
     }
 
-    /// Step 2. On `review_expired` or `review_already_used` the caller must go
-    /// back to step 1 for a fresh token — never retry this call.
+    /// Step 2.
+    ///
+    /// Returns whether the review token is still worth holding on a failure, not
+    /// just whether the call succeeded. The distinction decides between two bad
+    /// outcomes: minting a fresh token after a write that actually landed records
+    /// the same cash twice, while holding a token the server has finished with
+    /// re-presents the same document and earns the same refusal forever, with no
+    /// way out but closing the sheet.
+    ///
+    /// Only the server can tell them apart, and it does — through the code on the
+    /// refusal.
     func commitCashLoanRecord(
         reviewToken: String,
         acceptedDocumentHash: String,
         documentLocale: String? = nil
-    ) async -> Bool {
-        await performCashLoanCommand(
+    ) async -> CashLoanCommitOutcome {
+        let succeeded = await performCashLoanCommand(
             intent: "cash-loan-record:\(reviewToken)",
             endpoint: .cashLoanRecord(pairId: pairId),
             body: CashLoanRecordCommitRequest(
@@ -799,6 +821,31 @@ class PairDetailViewModel: ObservableObject {
             ),
             documentLocale: documentLocale
         )
+        if succeeded { return .committed }
+        return Self.commitOutcome(forFailureCode: lastFailureCode)
+    }
+
+    /// The failure half of `commitCashLoanRecord`, separated so the rule can be
+    /// asserted without a live pair and a network. `nonisolated` because it reads
+    /// nothing but its argument.
+    nonisolated static func commitOutcome(forFailureCode code: String?) -> CashLoanCommitOutcome {
+        isReviewTokenSpent(code) ? .reviewSpent : .retryable
+    }
+
+    /// The review is over as far as the server is concerned, whatever the local
+    /// clock says. `review_not_found`, `review_expired` and `review_already_used`
+    /// are the token's own lifecycle; `agreement_terms_changed` and
+    /// `reviewed_document_missing` mean the document behind it no longer matches,
+    /// which re-reviewing is the only fix for.
+    nonisolated private static func isReviewTokenSpent(_ code: String?) -> Bool {
+        guard let code else { return false }
+        return [
+            "cash_loan.review_not_found",
+            "cash_loan.review_expired",
+            "cash_loan.review_already_used",
+            "cash_loan.reviewed_document_missing",
+            "cash_loan.agreement_terms_changed"
+        ].contains(code)
     }
 
     /// The immutable signed statements, readable by either party. Behind the
@@ -818,12 +865,19 @@ class PairDetailViewModel: ObservableObject {
         }
     }
 
-    private static func trimmedReasonDetail(_ value: String?) -> String? {
+    /// Trims and caps a free-text field, or nil when there is nothing left.
+    ///
+    /// The limit is per-field because the server's is: `reason` on dispute,
+    /// withdraw, decline and cancel is `max:1000`, but the cash-loan record's
+    /// `note` is `max:2000` (`CreatePairCashLoanReviewController.php:53`).
+    /// Truncating a note at 1000 would silently drop half of what the lender
+    /// wrote into a document they are about to sign.
+    private static func trimmedFreeText(_ value: String?, limit: Int = 1000) -> String? {
         guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines),
               !trimmed.isEmpty else {
             return nil
         }
-        return String(trimmed.prefix(1000))
+        return String(trimmed.prefix(limit))
     }
 
     func previewConsolidation(
@@ -915,6 +969,7 @@ class PairDetailViewModel: ObservableObject {
         isLoading = true
         errorMessage = nil
 
+        lastFailureCode = nil
         var headers = [APIClientHeaders.idempotencyKey: idempotencyStore.key(for: intent)]
         if let documentLocale, !documentLocale.isEmpty {
             headers[APIClientHeaders.locale] = documentLocale
@@ -939,9 +994,15 @@ class PairDetailViewModel: ObservableObject {
             if Self.isTerminalCashLoanRefusal(error) {
                 idempotencyStore.clear(for: intent)
             }
+            lastFailureCode = Self.serverCode(of: error)
             errorMessage = ErrorMessageResolver.visibleMessage(for: error)
             return false
         }
+    }
+
+    private static func serverCode(of error: Error) -> String? {
+        guard case APIError.serverError(let payload) = error else { return nil }
+        return payload.code
     }
 
     /// Whether a refusal means "this command is over", so its key may be dropped.
@@ -991,6 +1052,12 @@ class PairDetailViewModel: ObservableObject {
             return response.data
         } catch {
             isLoading = false
+            // Preview and create run the same gate the list does, so a refusal
+            // here retires the entry point too rather than leaving a control that
+            // can only fail.
+            if Self.isConsolidationDisabledRefusal(error) {
+                isConsolidationAvailable = false
+            }
             errorMessage = ErrorMessageResolver.visibleMessage(for: error)
             return nil
         }
@@ -1011,18 +1078,46 @@ class PairDetailViewModel: ObservableObject {
         }
     }
 
+    /// Whether the propose/preview half of consolidation may be offered.
+    ///
+    /// Read this rather than `AppCapabilities.obligationConsolidationEnabled`,
+    /// which no live `/enums` response can ever set.
+    var canProposeConsolidation: Bool {
+        isConsolidationAvailable == true
+    }
+
     private func refreshConsolidationProposalsSnapshot() async {
+        // A feature the operator has switched off does not come back inside one
+        // launch, and the gate runs first, so one 404 is all this route ever has
+        // to cost.
+        guard isConsolidationAvailable != false else { return }
+
         do {
             let response: ConsolidationProposalListResponse = try await apiClient.request(
                 .pairConsolidations(pairId: pairId)
             )
             consolidationProposals = response.data
             latestConsolidationProposal = response.data.first
+            isConsolidationAvailable = true
         } catch {
+            if Self.isConsolidationDisabledRefusal(error) {
+                isConsolidationAvailable = false
+                return
+            }
 #if DEBUG
             print("Failed to refresh pair consolidation proposals: \(error)")
 #endif
         }
+    }
+
+    /// The feature gate's own refusal, told apart from every other 404 by its
+    /// code. `EnsureObligationConsolidationEnabledAction.php:21-25` is the only
+    /// thing on this route that answers `obligation_consolidation.disabled`;
+    /// matching on the status alone would let a deleted pair, or a proxy that
+    /// never reached Laravel, take the feature down for the rest of the session.
+    private static func isConsolidationDisabledRefusal(_ error: Error) -> Bool {
+        guard case APIError.serverError(let payload) = error else { return false }
+        return payload.code == "obligation_consolidation.disabled"
     }
 
     private func upsertConsolidationProposal(_ proposal: ConsolidationProposal) {

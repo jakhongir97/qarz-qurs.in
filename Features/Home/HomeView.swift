@@ -144,6 +144,20 @@ struct HomeView: View {
                 .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
             }
 
+        // Deliberately no Verify action: MyID succeeds for a suspended account
+        // and changes nothing, because the gate is on `status`, not on
+        // identification. Offering the button here is what made the loop.
+        case .accountRestricted:
+            VStack(alignment: .leading, spacing: AppSpacing.medium) {
+                AppSectionHeader(title: "section_direct_messages".localized)
+                AppEmptyState(
+                    systemImage: "person.crop.circle.badge.exclamationmark",
+                    title: "account_suspended_title".localized,
+                    subtitle: "account_suspended_body".localized
+                )
+                .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+            }
+
         case .verified:
             HomeFrequentContactsSection(
                 contacts: frequentContactItems,

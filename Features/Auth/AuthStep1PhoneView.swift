@@ -588,6 +588,17 @@ struct Step2PhoneCodeView: View {
             return
         }
 
+        // Past `expires_at` the server answers with the same 422 a wrong code earns
+        // (`VerifyPhoneOtpAction.php:61-77`), so the step would print "That code is
+        // incorrect" while its own notice below already says the code has expired —
+        // and the wrong one of those would be counted against the attempt limit. The
+        // deadline is known here, and no attempt is spent by not asking.
+        guard !viewModel.isPhoneCodeExpired else {
+            autoSubmittedCode = code
+            viewModel.errorMessage = "auth_code_expired".localized
+            return
+        }
+
         guard !viewModel.isLoading else { return }
 
         autoSubmittedCode = code
@@ -606,6 +617,11 @@ struct Step2PhoneCodeView: View {
     /// digit does not fire a second identical request behind this one.
     private func verifyCode() {
         guard viewModel.otpCode.count == 6, !viewModel.isLoading else { return }
+        // Same reason as the automatic path: an expired code is refused as a wrong one.
+        guard !viewModel.isPhoneCodeExpired else {
+            viewModel.errorMessage = "auth_code_expired".localized
+            return
+        }
         autoSubmittedCode = viewModel.otpCode
         Task {
             await viewModel.verifyOTP(appState: appState)

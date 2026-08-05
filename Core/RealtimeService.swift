@@ -309,6 +309,21 @@ struct ScopeUpdatedEvent: Decodable, Hashable {
 // To re-enable: add the PusherSwift package product back to the app target, add
 // REALTIME_PUSHER to SWIFT_ACTIVE_COMPILATION_CONDITIONS, and set
 // INFOPLIST_KEY_REALTIME_ENABLED = YES. This file needs no edit.
+//
+// One thing DOES need an edit at that point, and it is not in this file:
+// `/api/broadcasting/auth` sits behind the `identity.verified` middleware
+// (`routes/channels.php:8-10`, `bootstrap/app.php:29-32`), so a phone-only
+// session cannot subscribe at all. `AppState` calls `start(userId:token:)` as
+// soon as a session activates, which for a user part-way through onboarding is
+// before MyID — the subscribe would 403 in a retry loop against a gate that
+// cannot open until verification finishes. Gate that call on
+// `identityAccessState == .verified` when the transport comes back.
+//
+// Parity in the meantime is real rather than assumed: `BroadcastScopeUpdateAction`
+// queues an equivalent APNs push for every event and `PushNotificationManager`
+// feeds it into the same `.realtimeScopeUpdated` notification this file would
+// post. The residual gap is a user who denied notifications and stays parked on
+// one screen — they see nothing new until they pull to refresh.
 #if REALTIME_PUSHER
 
 private final class ReverbAuthRequestBuilder: NSObject, AuthRequestBuilderProtocol {

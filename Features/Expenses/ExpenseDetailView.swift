@@ -595,6 +595,16 @@ private struct ExpenseDetailFactsSection: View {
             VStack(spacing: 0) {
                 DetailFactRow(title: "split_type".localized, value: expense.splitType.title)
 
+                // The creator's own words about what this was for. It is on the
+                // wire on every expense payload and the list rows render it, but
+                // this screen — the one place with room for it, and the same text
+                // the acceptance document carries
+                // (BuildObligationAcceptanceDocumentAction.php:172) — dropped it.
+                if let note = cleaned(expense.note) {
+                    Divider()
+                    DetailFactRow(title: "label_note".localized, value: note)
+                }
+
                 // Where the obligations for this expense actually live. Only a
                 // group can own a bundle, and BundleDetailView needs the group
                 // id — a pair-scoped expense can carry no bundle, so the row is

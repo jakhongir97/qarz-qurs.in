@@ -1643,10 +1643,31 @@ final class AppCapabilitiesTests: XCTestCase {
 // dropped them and still exited 0.
 #endif
 
-    func testPrivacyPolicyUsesPublicHTTPSURL() {
-        XCTAssertEqual(ProfileLegalSupport.privacyPolicyURL.scheme, "https")
-        XCTAssertEqual(ProfileLegalSupport.privacyPolicyURL.host, "qarz-qurs.uz")
-        XCTAssertEqual(ProfileLegalSupport.privacyPolicyURL.path, "/privacy")
+    /// The language is passed explicitly rather than read off the host: the URL
+    /// is now resolved from `LocalizationManager.storedLanguage` on every read, so
+    /// asserting the bare `/privacy` path against whatever locale the test machine
+    /// happens to carry would pass on an English simulator and fail on a Russian
+    /// one. `routes/web.php:15-18` serves `/{page}/{locale?}` and both controllers
+    /// `abort_unless(in_array($locale, ['en','ru','uz']))`, so en is the only
+    /// language that may go out without a segment.
+    func testPrivacyPolicyUsesPublicHTTPSURLPerLanguage() {
+        for language in LocalizationManager.Language.allCases {
+            let url = ProfileLegalSupport.pageURL(path: "privacy", language: language)
+            XCTAssertEqual(url.scheme, "https")
+            XCTAssertEqual(url.host, "qarz-qurs.uz")
+            XCTAssertEqual(
+                url.path,
+                language == .english ? "/privacy" : "/privacy/\(language.rawValue)"
+            )
+        }
+
+        for language in LocalizationManager.Language.allCases {
+            let url = ProfileLegalSupport.pageURL(path: "support", language: language)
+            XCTAssertEqual(
+                url.path,
+                language == .english ? "/support" : "/support/\(language.rawValue)"
+            )
+        }
     }
 
     func testProfileTermsPreferCurrentDocumentsForAcceptedUsers() throws {

@@ -393,7 +393,7 @@ struct ActivityView: View {
     private func performCashPaymentRequestAction(
         _ action: CashPaymentRequestUserAction,
         request: CashPaymentRequest,
-        disputeReason: String
+        reason: String
     ) {
         appState.performAfterIdentityVerification {
             Task {
@@ -402,7 +402,7 @@ struct ActivityView: View {
                     action,
                     requestID: request.id,
                     currentUserId: currentUserId,
-                    disputeReason: disputeReason
+                    reason: reason
                 )
                 if let updated {
                     // Acknowledging received cash is the heaviest action here; it

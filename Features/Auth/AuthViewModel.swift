@@ -62,6 +62,21 @@ class AuthViewModel: ObservableObject {
         DateParser.parse(phoneConfirmationExpiresAt)
     }
 
+    /// True once the code on screen has outlived the deadline `request-otp` handed
+    /// back (`RequestPhoneOtpController.php:22-27`, TTL 10 min).
+    ///
+    /// Worth answering locally because the server cannot: an expired code and a wrong
+    /// code produce the identical 422 `auth.otp_invalid`
+    /// (`VerifyPhoneOtpAction.php:61-77`, `:113-119`), so submitting after expiry was
+    /// reported as "that code is incorrect" — underneath the step's own "This code has
+    /// expired" notice — and counted toward the attempt warning, while the server had
+    /// spent no attempt at all (`attempts` is only incremented inside the `$isUsable`
+    /// branch). No known deadline is not expired.
+    var isPhoneCodeExpired: Bool {
+        guard let expiresAt = phoneConfirmationExpiresDate else { return false }
+        return expiresAt <= Date()
+    }
+
     init(
         apiClient: APIClient = .shared,
         tokenStore: SessionTokenStore = TokenManager.shared
@@ -85,6 +100,17 @@ class AuthViewModel: ObservableObject {
         case let .onboarding(resumeStep, _):
             if currentStep != resumeStep {
                 go(to: resumeStep)
+            }
+            // Nothing server-side stops a suspended account from starting another
+            // verification: the session route and the completion route both accept it
+            // (`CompleteMyIdVerificationAction.php:316-322`), so every relaunch that
+            // lands on step 3 can spend another real face scan on a gate that is
+            // reading `status`, not identification. The terminal marker is the only
+            // thing `startMyIDSession` consults and it does not survive a relaunch, so
+            // it is re-derived here.
+            if appState.identityAccessState == .accountRestricted {
+                myIDTerminalFailure = .accountRestricted
+                errorMessage = MyIDTerminalFailure.accountRestricted.messageKey.localized
             }
         case .signedOut:
             // A token rejected mid-onboarding tears the session down and swaps the whole
@@ -556,12 +582,23 @@ class AuthViewModel: ObservableObject {
             }
         } catch {
             isLoading = false
-            // A refused send is the one answer that states the real wait
-            // (`auth.otp_resend_cooldown` / 429 carry `retry_after`). Honour it, so the
-            // resend button is locked for as long as the server actually says and not
-            // for a local minute it invented.
+            // A refused send is the one answer that can state the real wait — the
+            // domain throttles (`auth.otp_resend_cooldown`, `auth.otp_resend_limit`)
+            // send `retry_after` through `bootstrap/app.php:130-134`. Honour it, so
+            // the resend button is locked for as long as the server actually says and
+            // not for a local minute it invented.
             if let advisedWait = AuthRetryAdvice.seconds(from: error) {
                 resendAvailableAt = Date().addingTimeInterval(advisedWait)
+            } else if Self.serverStatus(from: error) == 429 {
+                // One 429 does not: the `auth-otp` per-IP limiter builds its own
+                // response through a closure that takes no parameters
+                // (`AppServiceProvider.php:66-71`), so Laravel's `$headers` — the only
+                // source of `Retry-After` — are dropped and the body has no
+                // `retry_after` either. With no advice, nothing wound the clock, and
+                // the CTA sat enabled through a refusal that lasts up to a minute,
+                // inviting the identical 429 on every tap. Assume the local cooldown
+                // rather than show a live button that cannot work.
+                resendAvailableAt = Date().addingTimeInterval(Self.assumedResendCooldownSeconds)
             }
             errorMessage = ErrorMessageResolver.visibleMessage(for: error)
             Analytics.track("auth_otp_request_failed")
@@ -580,6 +617,16 @@ class AuthViewModel: ObservableObject {
         let code = otpCode.trimmingCharacters(in: .whitespacesAndNewlines)
         guard code.count == 6 else {
             errorMessage = "auth_enter_six_digit_code".localized
+            return
+        }
+
+        // Sending an expired code buys a 422 that is indistinguishable from a wrong
+        // one, so the step would contradict itself: "That code is incorrect" over the
+        // notice already reading "This code has expired". The deadline is known here —
+        // answer it rather than ask.
+        guard !isPhoneCodeExpired else {
+            errorMessage = "auth_code_expired".localized
+            AppHaptics.error()
             return
         }
 
@@ -614,6 +661,12 @@ class AuthViewModel: ObservableObject {
                 return
             }
 
+            // The OTP was accepted, but the account behind it may still be refused
+            // everywhere else: `VerifyPhoneOtpAction.php:88-96` deliberately lets
+            // SUSPENDED sign in, while `IdentitySessionAccess.php:16-29` denies it
+            // verified access whatever MyID says.
+            let isAccountRestricted = refreshedUser.identityAccessState == .accountRestricted
+
             if refreshedUser.identityAccessState == .verified {
                 guard appState.login(token: response.token, user: refreshedUser) else {
                     isLoading = false
@@ -633,8 +686,24 @@ class AuthViewModel: ObservableObject {
             refusedOTPAttempts = 0
             // The step auto-submits on the sixth digit and only buzzed on
             // failure; confirm the accepted code with a matching success tap.
-            AppHaptics.success()
+            if isAccountRestricted {
+                AppHaptics.error()
+            } else {
+                AppHaptics.success()
+            }
             Analytics.track("auth_otp_verified")
+
+            if isAccountRestricted {
+                // The marker, not the step, is what breaks the loop: step 3 is where
+                // this account lands either way (`beginOnboardingSession` above pinned
+                // the resume step at 3, and `normalizedOnboardingResumeStep` has
+                // nothing below it), and `startMyIDSession` refuses while this is set.
+                // Holding the user on step 2 instead would leave a live Verify button
+                // over a spent challenge, whose 422 would replace this line with
+                // "That code is incorrect".
+                myIDTerminalFailure = .accountRestricted
+                errorMessage = MyIDTerminalFailure.accountRestricted.messageKey.localized
+            }
 
             if refreshedUser.identityAccessState != .verified,
                originatingStep == 2,
@@ -672,9 +741,19 @@ class AuthViewModel: ObservableObject {
                 //
                 // Only a code the server actually rejected counts. A dropped
                 // connection or a 500 spends no attempt, and treating it as one would
-                // warn about a limit the user is nowhere near.
-                if Self.serverErrorCode(from: error) == Self.invalidOTPCode {
+                // warn about a limit the user is nowhere near. Nor does a challenge
+                // that expired while this request was in flight: the server answers
+                // that with the same `auth.otp_invalid`, but leaves `attempts`
+                // untouched (`VerifyPhoneOtpAction.php:61-77`).
+                if Self.serverErrorCode(from: error) == Self.invalidOTPCode,
+                   !isPhoneCodeExpired {
                     refusedOTPAttempts += 1
+                }
+                // The per-IP limiter sends no `retry_after` at all — see `requestOTP`.
+                if Self.serverStatus(from: error) == 429 {
+                    resendAvailableAt = Date().addingTimeInterval(
+                        AuthRetryAdvice.seconds(from: error) ?? Self.assumedResendCooldownSeconds
+                    )
                 }
                 errorMessage = ErrorMessageResolver.visibleMessage(for: error)
             }
@@ -690,7 +769,14 @@ class AuthViewModel: ObservableObject {
         guard !isLoading, requiredLegalDocuments.isEmpty else { return }
 
         isLoading = true
-        errorMessage = nil
+        // Step 3 runs this from `.task`, so it is the first thing that touches
+        // `errorMessage` after any navigation onto the step. A terminal §2.5 answer
+        // is not a stale line a background load may clear: nothing on this step can
+        // lift it, and clearing it would leave a restricted account filling in a
+        // passport form with no reason on screen for the refusal waiting at Continue.
+        if myIDTerminalFailure == nil {
+            errorMessage = nil
+        }
 
         do {
             let response: APIResponse<LegalRequiredPayload> = try await apiClient.request(.legalRequired(context: "auth"))
@@ -840,6 +926,28 @@ class AuthViewModel: ObservableObject {
                     errorMessage = "auth_token_missing_verify_again".localized
                     return false
                 }
+
+                // MyID passed and the backend issued the identity-verified token, yet
+                // `allowsVerifiedAccess` still refuses this account
+                // (`IdentitySessionAccess.php:16-29`), so the steps after this one lead
+                // nowhere. Say what actually happened instead of advancing into a
+                // profile screen whose save 403s. `completeMyIdAuth`'s own
+                // `requires_identification` is computed from `identification_status`
+                // alone (`CompleteMyIdAuthController.php:118`) and cannot see this;
+                // only the `/me` above can.
+                if refreshedUser.identityAccessState == .accountRestricted {
+                    isLoading = false
+                    clearSensitiveMyIDState()
+                    Self.setVerificationInProgress(false)
+                    myIDTerminalFailure = .accountRestricted
+                    errorMessage = MyIDTerminalFailure.accountRestricted.messageKey.localized
+                    Analytics.track(
+                        "auth_myid_completed",
+                        properties: ["account_restricted": "true"]
+                    )
+                    return false
+                }
+
                 let hasDisplayName = refreshedUser.displayName?
                     .trimmingCharacters(in: .whitespacesAndNewlines)
                     .isEmpty == false
@@ -875,11 +983,24 @@ class AuthViewModel: ObservableObject {
                 return false
             }
             appState.recordSuccessfulMyIDCompletion()
-            _ = await appState.refreshCurrentUser()
+            let refreshedUser = await appState.refreshCurrentUser()
 
             isLoading = false
             clearSensitiveMyIDState()
             Self.setVerificationInProgress(false)
+
+            // Same refusal as the onboarding branch, reached from a Verify row inside
+            // the app: the scan succeeded and access did not change.
+            if refreshedUser?.identityAccessState == .accountRestricted {
+                myIDTerminalFailure = .accountRestricted
+                errorMessage = MyIDTerminalFailure.accountRestricted.messageKey.localized
+                Analytics.track(
+                    "auth_myid_completed",
+                    properties: ["account_restricted": "true"]
+                )
+                return false
+            }
+
             Analytics.track("auth_myid_completed")
             return true
         } catch {
@@ -916,20 +1037,34 @@ class AuthViewModel: ObservableObject {
     private func applyMyIDCompletionFailure(_ error: Error) {
         let failureCode = AuthServerErrorCode(error: error)
         let rawFailureCode = Self.serverErrorCode(from: error)
-        let isSpentVerification = failureCode == .codeAlreadyUsed
-            || rawFailureCode == Self.verificationAlreadyCompletedCode
+        let status = Self.serverStatus(from: error)
 
         if let terminalFailure = MyIDTerminalFailure(code: failureCode) {
             // The identity behind this phone, or this passport, belongs to somebody
-            // else. The contract is explicit that retrying is not the answer, so the
-            // session is dropped and the step stops offering one.
+            // else — or the account row is missing the identifier that says who it is
+            // (`identity.profile.existing_pinfl_missing`, an operator-only condition).
+            // The contract is explicit that retrying is not the answer, so the session
+            // is dropped and the step stops offering one.
             clearCurrentMyIDSession()
             myIDTerminalFailure = terminalFailure
             errorMessage = terminalFailure.messageKey.localized
-        } else if isSpentVerification {
-            // Two spellings of one dead end, and the same move out of both: the SDK code
-            // was already exchanged, or the verification row itself is no longer PENDING.
-            // Only a brand-new bearer-authenticated MyID session can mint a usable code.
+        } else if rawFailureCode == Self.sessionNotClosedCode {
+            // The one 409 in this family that is about timing rather than about a dead
+            // verification: MyID had not finished closing the session when the code was
+            // presented (`CompleteMyIdVerificationAction.php:336-341`). The handoff's
+            // answer is to wait and re-run the SDK, so the session is deliberately kept
+            // — clearing it here would force a needless new face scan. Step 4's own
+            // "not ready yet, try again" line is exactly that instruction, so it is
+            // reused rather than duplicated.
+            errorMessage = "auth_verification_not_ready".localized
+        } else if Self.isSpentVerification(rawCode: rawFailureCode, status: status) {
+            // Every remaining `identity.verification.*` 409 means the same thing to the
+            // user: this verification cannot be completed, and only a brand-new
+            // bearer-authenticated session can mint a usable code. The narrow pair this
+            // branch used to match (`code_already_used`, `already_completed`) left the
+            // ordinary ones — a scanned document that differs from the typed passport
+            // number (`:524-530`), a code from another session (`:344-350`, `:415-423`)
+            // — in the `else`, with the session still standing.
             //
             // Dropping the session is the load-bearing half. Step 4's error CTA
             // relaunches the SAME `myIDSDKSession` while one is still held
@@ -937,9 +1072,7 @@ class AuthViewModel: ObservableObject {
             // SDK code to the same spent `verificationId` — which earns the identical
             // 409 forever. With the session cleared, retry creates a new session.
             clearCurrentMyIDSession()
-            errorMessage = failureCode == .codeAlreadyUsed
-                ? "auth_myid_code_already_used".localized
-                : "auth_myid_verification_expired".localized
+            errorMessage = Self.spentVerificationMessageKey(rawCode: rawFailureCode).localized
             go(to: 3)
         } else {
             errorMessage = ErrorMessageResolver.visibleMessage(for: error)
@@ -953,17 +1086,64 @@ class AuthViewModel: ObservableObject {
         )
     }
 
+    /// Every refusal that says "this verification is finished with" shares this prefix.
+    /// Matching the family rather than two hand-listed spellings is deliberate: the
+    /// members that actually fire in normal use are the ones that were missing —
+    /// `subject_mismatch` (the scanned document is not the typed passport) and the two
+    /// `session_mismatch` sites — and each new one the backend adds otherwise lands in
+    /// the generic branch with the spent session still held.
+    private static let verificationFamilyPrefix = "identity.verification."
+
     /// `identity.verification.already_completed` — thrown 409 by wepay dev
     /// `app/Domain/Identity/Actions/CompleteMyIdVerificationAction.php:36-40`, and again
     /// under the row lock at :103-107, whenever the `UserIdentityVerification` row is no
-    /// longer PENDING.
-    ///
-    /// It means the same thing to the user as `identity.verification.code_already_used`
-    /// (:196, :340) — this verification is spent — but `AuthServerErrorCode` has no case
-    /// for it, so it fell through to the generic branch and left the session standing.
-    /// `ErrorMessageResolver` already localizes it (`auth_myid_verification_expired`);
-    /// what was missing was the *behaviour*, which is what this constant restores.
+    /// longer PENDING. Named here only to pick its copy; the behaviour comes from the
+    /// family prefix above.
     private static let verificationAlreadyCompletedCode = "identity.verification.already_completed"
+
+    /// `CompleteMyIdVerificationAction.php:336-341` — MyID's session had not reached
+    /// `closed` yet. The handoff's answer is to wait and re-run the SDK against the
+    /// session already in hand, which is why this one code is excluded from the
+    /// clear-and-restart branch.
+    private static let sessionNotClosedCode = "identity.verification.session_not_closed"
+
+    /// `CompleteMyIdVerificationAction.php:524-530` — the scanned document is not the
+    /// passport typed on step 3. An ordinary user error, not a system failure.
+    private static let subjectMismatchCode = "identity.verification.subject_mismatch"
+
+    /// A completion refusal that the same verification id can never satisfy, so the only
+    /// way forward is a new session from step 3.
+    ///
+    /// The 404 arm is `CompleteMyIdAuthController.php:52-61`: a verification bound to a
+    /// different login is reported as an unknown model, which `bootstrap/app.php:100-109`
+    /// renders as `resource_not_found` — a code that means "this row is gone, refresh the
+    /// list" everywhere else in the app and nothing at all on an identity step. It is
+    /// matched on status, and only on this call, so `resource_not_found` keeps its
+    /// global meaning.
+    private static func isSpentVerification(rawCode: String?, status: Int?) -> Bool {
+        if status == 404 { return true }
+        guard let rawCode else { return false }
+        return rawCode.hasPrefix(verificationFamilyPrefix)
+    }
+
+    private static func spentVerificationMessageKey(rawCode: String?) -> String {
+        // The session-identity 409s and the 404 share the fallback: nothing the user
+        // typed is wrong, nothing they can fix in place, and one instruction that works.
+        guard let rawCode else { return "auth_myid_start_over" }
+
+        switch rawCode {
+        case AuthServerErrorCode.codeAlreadyUsed.rawValue:
+            return "auth_myid_code_already_used"
+        case verificationAlreadyCompletedCode:
+            return "auth_myid_verification_expired"
+        case subjectMismatchCode:
+            // The same sentence the SDK's own code 2 produces at `setMyIDSDKError`,
+            // because it is the same mistake caught one step later.
+            return "auth_myid_details_mismatch"
+        default:
+            return "auth_myid_start_over"
+        }
+    }
 
     /// `auth.otp_invalid` — the one refusal that means "those digits were wrong", as
     /// opposed to a cooldown, a rate limit or a transport failure. `AuthServerErrorCode`
@@ -982,6 +1162,17 @@ class AuthViewModel: ObservableObject {
             return nil
         }
         return code
+    }
+
+    /// The HTTP status behind a failure, for the two answers whose *status* is the
+    /// fact worth acting on rather than their code: a 429 that carried no
+    /// `retry_after`, and a 404 on the MyID completion call.
+    private static func serverStatus(from error: Error) -> Int? {
+        guard let apiError = error as? APIError,
+              case .serverError(let payload) = apiError else {
+            return nil
+        }
+        return payload.status
     }
 
     private var isMyIDBirthDateValid: Bool {
@@ -1082,7 +1273,19 @@ class AuthViewModel: ObservableObject {
 
         let normalizedFullName = fullName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !normalizedFullName.isEmpty else { return }
-        
+
+        // `PUT /me/name` sits behind `identity.verified` (`routes/api.php:145,148`),
+        // which a non-ACTIVE account fails on `status` alone
+        // (`IdentitySessionAccess.php:16-29`). A suspended account that has already
+        // passed MyID resumes onboarding here, so without this the one sentence it
+        // gets on the last reachable step is the 403's "Verify your identity with
+        // MyID" — the false explanation this whole state exists to stop repeating.
+        guard appState.accountRestriction == nil else {
+            errorMessage = MyIDTerminalFailure.accountRestricted.messageKey.localized
+            AppHaptics.error()
+            return
+        }
+
         isLoading = true
         errorMessage = nil
 

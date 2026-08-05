@@ -13,11 +13,17 @@ struct CreatePairExpenseView: View {
     private enum Field: Hashable {
         case title
         case amount
+        case note
     }
 
     @State private var draft = CreatePairExpenseDraft()
     @State private var pairUsers: [PairUser] = []
-    @State private var isLoadingParticipants = false
+    /// True from the first frame, because `.task` unconditionally runs the pair
+    /// fetch on appear. Starting false meant the frame before that task ran was
+    /// indistinguishable from a failed fetch, so a brand-new sheet flashed
+    /// "Couldn't load the people in this pair" — now that the Create button is
+    /// blocked on those ids for every split type, not just Custom.
+    @State private var isLoadingParticipants = true
     @State private var showDiscardDialog = false
     @State private var showsOptions = false
     @FocusState private var focusedField: Field?
@@ -41,6 +47,19 @@ struct CreatePairExpenseView: View {
 
     private var customSharesMatchAmount: Bool {
         draft.customSharesMatchAmount(participantIds: participantIds)
+    }
+
+    /// Set only while the typed total cannot be split evenly — the exact condition
+    /// `ExpenseCreationSupport.validateInput:73-80` rejects, which this form used
+    /// to let through to a tap that only painted a red line.
+    private var equalSplitCorrection: EqualSplitCorrection? {
+        draft.equalSplitCorrection(participantIds: participantIds)
+    }
+
+    /// Both ids come from an async `fetchPairParticipants()`. Nothing here can be
+    /// validated or submitted before they land, so the state has to be nameable.
+    private var hasResolvedParticipants: Bool {
+        participantIds.count == 2
     }
 
     private var isFormValid: Bool {
@@ -113,12 +132,54 @@ struct CreatePairExpenseView: View {
                                 )
                             }
 
+                            // Every split type needs both ids: the equal-split
+                            // divisibility test divides by their count, and the
+                            // custom card allocates to them by name. A failed fetch
+                            // used to leave an equal split with nothing but a dead
+                            // Create button — the custom card carried the only
+                            // retry on the screen.
+                            if !isLoadingParticipants, !hasResolvedParticipants, draft.splitType != .custom {
+                                AppErrorBanner(
+                                    message: "error_load_participants".localized,
+                                    onRetry: { Task { await loadPairParticipants() } }
+                                )
+                            }
+
                             if let equalShareText {
                                 Text(equalShareText)
                                     .font(.footnote.weight(.medium))
                                     .foregroundStyle(palette.textSecondary)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .numericMoney(equalShareText)
+                            }
+
+                            // The total does not divide, so there is no per-head
+                            // figure to show. Say so where the preview would have
+                            // been and offer the nearest legal total as one tap,
+                            // exactly as the group sheet does
+                            // (CreateExpenseSections.swift:205-226) — rather than
+                            // leaving the user to work it out from a red banner
+                            // after a tap that never even reached `isLoading`.
+                            if let equalSplitRefusalText {
+                                VStack(alignment: .leading, spacing: AppSpacing.small) {
+                                    Label(equalSplitRefusalText, systemImage: "exclamationmark.circle")
+                                        .font(.footnote.weight(.medium))
+                                        .foregroundStyle(palette.textSecondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                                    if let equalSplitRoundActionTitle {
+                                        Button(action: roundTotalToDivisibleAmount) {
+                                            Text(equalSplitRoundActionTitle)
+                                                .font(.footnote.weight(.semibold))
+                                                .foregroundStyle(AppColors.primary)
+                                                .frame(maxWidth: .infinity, alignment: .leading)
+                                                .frame(minHeight: AppIconSize.medium)
+                                                .contentShape(Rectangle())
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
                             }
 
                             DisclosureGroup(isExpanded: $showsOptions) {
@@ -145,6 +206,21 @@ struct CreatePairExpenseView: View {
                                         title: "label_due_date".localized,
                                         isoDate: $draft.dueDate,
                                         titleColor: palette.textSecondary
+                                    )
+
+                                    // `note` is `nullable|string` on
+                                    // CreatePairExpenseController.php:35 and travels
+                                    // into the acceptance document the counterparty
+                                    // signs, which carries a "Note" line that was
+                                    // blank on every pair expense because the
+                                    // request hard-coded nil. Same field, same
+                                    // place, as the sibling pair debt sheet.
+                                    pairDraftField(
+                                        title: "label_note_optional".localized,
+                                        placeholder: "placeholder_note".localized,
+                                        text: $draft.note,
+                                        multiline: true,
+                                        field: .note
                                     )
                                 }
                                 .padding(.top, AppSpacing.large)
@@ -320,6 +396,7 @@ struct CreatePairExpenseView: View {
                     currencyCode: submission.currencyCode,
                     period: submission.period,
                     dueDate: submission.dueDate,
+                    note: submission.note,
                     paidByUserId: submission.paidByUserId
                 ) {
                     // The currency is only a lasting preference once it has
@@ -368,15 +445,34 @@ struct CreatePairExpenseView: View {
         if draft.amountMinor == nil {
             return "form_reason_enter_amount".localized
         }
-        if draft.splitType == .custom, participantIds.isEmpty {
-            // `customSharesMatchAmount` is false on an empty participant set, so
-            // without this branch a failed pair fetch is reported as "the shares
-            // don't add up" — a rule the user cannot satisfy because the people
-            // they would allocate to never loaded.
+        if !hasResolvedParticipants {
+            // No longer custom-only: an equal split is now blocked on the same
+            // fetch, because its divisibility test divides by the participant
+            // count. Without this branch the shares message would be shown for a
+            // rule the user cannot satisfy — the people never loaded.
             return "error_load_participants".localized
         }
-        if draft.splitType == .custom, !customSharesMatchAmount {
-            return "custom_shares_total_mismatch".localized
+        // Name the fix, not the rule: a total that does not divide has exactly two
+        // ways out, and one of them is a figure the form can state.
+        if let equalSplitCorrection, let amountMinor = draft.amountMinor {
+            return String(
+                format: "form_reason_equal_split_round".localized,
+                MoneyCodec.currencyString(
+                    fromMinorUnits: equalSplitCorrection.nearestMinor(to: amountMinor),
+                    code: draft.currencyCode
+                )
+            )
+        }
+        if draft.splitType == .custom {
+            // A 0 against one person and the whole bill against the other still
+            // sums to the total, so `customSharesMatchAmount` is true while
+            // `isFormValid` refuses that zero share: the mismatch sentence would
+            // be a lie and the branch below would hand back nil, leaving exactly
+            // the silently gray button this line exists to prevent. Same split
+            // the group sheet already makes (CreateExpenseView.swift:482-486).
+            return customSharesMatchAmount
+                ? "custom_share_invalid".localized
+                : "custom_shares_total_mismatch".localized
         }
         return nil
     }
@@ -401,6 +497,11 @@ struct CreatePairExpenseView: View {
               let amountMinor = draft.amountMinor, amountMinor > 0 else {
             return nil
         }
+        // No preview at all for a total the validator will refuse: it used to
+        // promise "each of 2 pays ≈ 22 500 soʻm" for exactly the amounts that
+        // cannot be submitted, so the form looked its most confident at the moment
+        // Create was guaranteed to fail.
+        guard equalSplitCorrection == nil else { return nil }
         let code = MoneyCodec.normalizedCurrencyCode(draft.currencyCode) ?? "UZS"
         let step = MoneyCodec.minorStep(for: code)
         let share = MoneyCodec.currencyString(
@@ -408,6 +509,41 @@ struct CreatePairExpenseView: View {
             code: code
         )
         return String(format: "split_each_pays".localized, 2, share)
+    }
+
+    /// The inline refusal that replaces the preview, naming the two ways out and
+    /// offering one of them as a figure rather than restating the rule.
+    private var equalSplitRefusalText: String? {
+        guard let equalSplitCorrection, let amountMinor = draft.amountMinor else { return nil }
+        return String(
+            format: "split_not_divisible_notice".localized,
+            MoneyCodec.currencyString(fromMinorUnits: amountMinor, code: draft.currencyCode),
+            participantIds.count,
+            MoneyCodec.currencyString(
+                fromMinorUnits: equalSplitCorrection.nearestMinor(to: amountMinor),
+                code: draft.currencyCode
+            )
+        )
+    }
+
+    private var equalSplitRoundActionTitle: String? {
+        guard let equalSplitCorrection, let amountMinor = draft.amountMinor else { return nil }
+        return String(
+            format: "action_round_amount".localized,
+            MoneyCodec.currencyString(
+                fromMinorUnits: equalSplitCorrection.nearestMinor(to: amountMinor),
+                code: draft.currencyCode
+            )
+        )
+    }
+
+    private func roundTotalToDivisibleAmount() {
+        guard let equalSplitCorrection, let amountMinor = draft.amountMinor else { return }
+        draft.amount = MoneyInput.normalizedForDisplay(
+            MoneyCodec.inputString(fromMinorUnits: equalSplitCorrection.nearestMinor(to: amountMinor)),
+            currencyCode: draft.currencyCode
+        )
+        AppHaptics.selection()
     }
 
     private var allocatedSummaryText: String? {
@@ -547,6 +683,7 @@ struct CreatePairExpenseView: View {
         text: Binding<String>,
         keyboard: UIKeyboardType = .default,
         showCurrency: Bool = false,
+        multiline: Bool = false,
         field: Field? = nil
     ) -> some View {
         VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
@@ -569,12 +706,15 @@ struct CreatePairExpenseView: View {
                 text: text,
                 prompt: Text(placeholder).foregroundColor(
                     showCurrency ? AppColors.onPrimary.opacity(0.62) : palette.textSecondary
-                )
+                ),
+                axis: multiline ? .vertical : .horizontal
             )
+                .lineLimit(multiline ? 2...4 : 1...1)
                 .font(showCurrency ? .system(.largeTitle, design: .rounded, weight: .bold) : .body.weight(.medium))
                 .monospacedDigit()
                 .foregroundStyle(showCurrency ? AppColors.onPrimary : Color.primary)
                 .padding(.horizontal, AppSpacing.medium)
+                .padding(.vertical, multiline ? AppSpacing.medium : 0)
                 .frame(minHeight: showCurrency ? 82 : 58)
                 .background(showCurrency ? AppColors.primary : palette.surfaceAlt)
                 .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))

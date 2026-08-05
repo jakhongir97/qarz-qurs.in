@@ -76,12 +76,6 @@ class ActivityViewModel: ObservableObject {
     /// Only the newest server sweep may replace the inbox. A local adoption or
     /// completed action increments this too, invalidating any older response.
     private var cashPaymentInboxRevision: UInt = 0
-    /// Latched the first time the cash-inbox route answers a route-level 404, so a
-    /// missing endpoint costs at most one round trip per launch instead of one per
-    /// appearance, pull-to-refresh and tab return. Belt-and-braces behind
-    /// `ActivityCashRequestInboxAvailability.current`: the availability constant is
-    /// the gate, this is what holds if it is ever mis-set.
-    private var hasObservedCashInboxRouteAbsence = false
     private var nextPageByType: [BalanceType: Int] = Dictionary(
         uniqueKeysWithValues: BalanceType.allCases.map { ($0, 1) }
     )
@@ -375,10 +369,6 @@ class ActivityViewModel: ObservableObject {
     /// from the balance load because the two cards have independent failure
     /// states and the cash route is paginated while `/me/balances` is not.
     func refreshPendingCashPaymentRequests(currentUserId: Int? = nil) async {
-        // One 404 is all this route ever has to cost. Nothing about a missing
-        // route changes within a launch, so re-asking on every appearance only
-        // spends the reader's metered data to learn the same thing again.
-        guard !hasObservedCashInboxRouteAbsence else { return }
         cashPaymentInboxRevision &+= 1
         let refreshRevision = cashPaymentInboxRevision
         cashPaymentErrorMessage = nil
@@ -415,28 +405,17 @@ class ActivityViewModel: ObservableObject {
             return
         } catch {
             guard refreshRevision == cashPaymentInboxRevision else { return }
-            // A 404 here is the route itself being absent, not a vanished item:
-            // `GET /me/cash-payment-requests` is unimplemented on the real
-            // backend. Reporting it as "no longer available. Refresh to see the
-            // latest." blamed the user's data for a missing endpoint and offered
-            // a refresh that can never succeed. The card already states the
-            // truth through `ActivityCashRequestInboxAvailability.localOnly`, so
-            // this stays silent and leaves the locally-adopted rows on screen.
-            if Self.isRouteLevelAbsence(error) {
-                hasObservedCashInboxRouteAbsence = true
-                cashPaymentErrorMessage = nil
-                return
-            }
+            // Every failure is reported and every trigger may retry, including a
+            // 404. `routes/api.php:152-153` registers `GET
+            // /me/cash-payment-requests` and gates it on `identity.verified`,
+            // which refuses with 403 — and `ListCashPaymentRequestsController`
+            // does no route-model binding, so it has no 404 of its own to throw.
+            // A 404 on this path can therefore only be a deploy or proxy fault,
+            // which is exactly the kind that clears itself; the flag that used to
+            // latch on it disabled the receiver's only account-wide view of cash
+            // waiting on them, silently, for the rest of the launch.
             cashPaymentErrorMessage = ErrorMessageResolver.visibleMessage(for: error)
         }
-    }
-
-    /// A 404 from a route the backend does not serve at all, as opposed to a 404
-    /// for a specific missing row. Only meaningful for `.meCashPaymentRequests`,
-    /// which is the one path in the client's set with no server implementation.
-    static func isRouteLevelAbsence(_ error: Error) -> Bool {
-        guard case APIError.serverError(let payload) = error else { return false }
-        return payload.status == 404
     }
 
     /// Binds this card to the app-wide adopted set. Called by the view with the
@@ -567,9 +546,11 @@ class ActivityViewModel: ObservableObject {
         return trimmed?.isEmpty == false ? trimmed : nil
     }
 
-    /// `disputeReason` is the receiver's own words, carried only on `.dispute`.
-    /// Without it the stored reason is always the server's canned sentence and
-    /// the payer never learns anything else.
+    /// `reason` is the actor's own words, carried on `.dispute` and on `.cancel`.
+    /// Both endpoints validate it as `nullable|string|max:255` and store it as the
+    /// row's `failure_reason`, which is the only thing the counterparty is ever
+    /// told — there are no message routes. Without it the stored reason is the
+    /// server's canned sentence for a dispute and blank for a cancel.
     /// Returns the server's own updated row, not just success.
     ///
     /// A confirm can succeed while applying less than the full amount, or
@@ -584,7 +565,7 @@ class ActivityViewModel: ObservableObject {
         _ action: CashPaymentRequestUserAction,
         requestID: Int,
         currentUserId: Int?,
-        disputeReason: String? = nil
+        reason: String? = nil
     ) async -> CashPaymentRequest? {
         guard cashPaymentRequestActionID == nil, !isLoading else { return nil }
         guard let request = pendingCashPaymentRequests.first(where: { $0.id == requestID }),
@@ -607,9 +588,10 @@ class ActivityViewModel: ObservableObject {
             endpoint = .confirmCashPaymentRequest(id: requestID)
         case .dispute:
             endpoint = .disputeCashPaymentRequest(id: requestID)
-            body = CashPaymentRequestDisputeBody(reason: disputeReason)
+            body = CashPaymentRequestDisputeBody(reason: reason)
         case .cancel:
             endpoint = .cancelCashPaymentRequest(id: requestID)
+            body = CashPaymentRequestDisputeBody(reason: reason)
         }
 
         do {

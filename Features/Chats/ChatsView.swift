@@ -106,6 +106,20 @@ struct ChatsView: View {
                     .appScreenGutter(top: true)
                 }
 
+            // No Verify action: MyID completes for a suspended account and the
+            // gate stays shut, because it reads `status` rather than
+            // identification.
+            case .accountRestricted:
+                ScrollView {
+                    AppEmptyState(
+                        systemImage: "person.crop.circle.badge.exclamationmark",
+                        title: "account_suspended_title".localized,
+                        subtitle: "account_suspended_body".localized
+                    )
+                    .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+                    .appScreenGutter(top: true)
+                }
+
             case .verified:
                 ScrollView {
                     LazyVStack(spacing: AppSpacing.large) {

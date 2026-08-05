@@ -12,6 +12,10 @@ class APIClient: ObservableObject {
     private struct PreparedRequest {
         let urlRequest: URLRequest
         let session: SessionIdentitySnapshot
+        /// The id this device put on the wire. Held beside the request because a
+        /// response header is not always there to read it back off: a proxy error
+        /// page carries none, and a request that timed out has no response at all.
+        let correlationID: String
     }
 
     /// Tracks a single shared in-flight GET and the callers awaiting its result.
@@ -173,6 +177,17 @@ class APIClient: ObservableObject {
             request.setValue(value, forHTTPHeaderField: field)
         }
 
+        // Minted here rather than only read back off the response.
+        // `CorrelationId::fromRequest` (`CorrelationId.php:14-22`) prefers an
+        // inbound `X-Correlation-ID` over anything it would generate itself, and
+        // `CorrelateRequests` logs the incoming request under it before the route
+        // runs (`CorrelateRequests.php:22-23,30-33`). So a failure that never
+        // produced a readable response — a timeout, a dropped connection, a proxy
+        // that answered HTML — still has an id that names it in the backend log,
+        // which is the only case the response-header capture could never cover.
+        let correlationID = Self.makeCorrelationID()
+        request.setValue(correlationID, forHTTPHeaderField: APIClientHeaders.correlationID)
+
         if let token = session.token {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
@@ -187,7 +202,20 @@ class APIClient: ObservableObject {
         if let body = body {
             request.httpBody = try JSONEncoder().encode(body)
         }
-        return PreparedRequest(urlRequest: request, session: session)
+        return PreparedRequest(
+            urlRequest: request,
+            session: session,
+            correlationID: correlationID
+        )
+    }
+
+    /// One id per request, in a shape `CorrelationId::normalize`
+    /// (`CorrelationId.php:39-47`) passes through untouched: it strips everything
+    /// outside `[\w.:-]` and truncates at 191 characters, so an underscored UUID
+    /// arrives in the log exactly as it left. The `ios` marker says which side
+    /// minted it, next to the server's own `corr_<uuid>` fallback.
+    private static func makeCorrelationID() -> String {
+        "corr_ios_\(UUID().uuidString.lowercased())"
     }
 
     /// The `Accept-Language` value for the app's selected language, primary first
@@ -313,7 +341,11 @@ class APIClient: ObservableObject {
             throw APIError.unauthorized
         }
         guard (200...299).contains(httpResponse.statusCode) else {
-            let payload = serverErrorPayload(response: httpResponse, data: data)
+            let payload = serverErrorPayload(
+                response: httpResponse,
+                data: data,
+                sentCorrelationID: preparedRequest.correlationID
+            )
             // Protected profile, contacts, and money routes use this code to ask
             // the app for MyID without expiring the phone-authenticated session.
             if payload.code == "identity.verification_required",
@@ -403,7 +435,11 @@ class APIClient: ObservableObject {
     /// Laravel's validation shape, so every code-based lookup silently no-opped on
     /// exactly the responses that carry field errors. Status, code, field errors
     /// and the retry hint now travel together.
-    private func serverErrorPayload(response: HTTPURLResponse, data: Data) -> APIErrorPayload {
+    private func serverErrorPayload(
+        response: HTTPURLResponse,
+        data: Data,
+        sentCorrelationID: String
+    ) -> APIErrorPayload {
         let decoded = try? JSONDecoder().decode(ServerErrorPayload.self, from: data)
         // The throttle answers with the seconds twice: in the body and in the
         // standard header. Prefer the body, fall back to the header, so a proxy
@@ -417,12 +453,16 @@ class APIClient: ObservableObject {
             message: Self.trimmedNonEmpty(decoded?.message),
             fieldErrors: decoded?.errors ?? [:],
             retryAfter: decoded?.retryAfter ?? headerRetryAfter,
-            // Every response carries one and the backend logs are keyed on it.
-            // Carrying it on the failure is what lets a support conversation name
-            // the exact request instead of the approximate minute.
+            // Every response from the app's own middleware carries one and the
+            // backend logs are keyed on it. Carrying it on the failure is what
+            // lets a support conversation name the exact request instead of the
+            // approximate minute. Falling back to the id this client sent covers
+            // the failures that never reached that middleware — a proxy 404, a
+            // gateway 502 — where the response header is absent but the request
+            // log, if there is one, is filed under our value.
             correlationID: Self.trimmedNonEmpty(
                 response.value(forHTTPHeaderField: APIClientHeaders.correlationID)
-            )
+            ) ?? sentCorrelationID
         )
     }
 

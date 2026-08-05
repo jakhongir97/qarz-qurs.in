@@ -286,6 +286,15 @@ struct CreateExpenseView: View {
                             focusedField: $focusedField
                         )
 
+                        // `note` is `nullable|string` on CreateExpenseController.php:140
+                        // and is copied onto the acceptance document participants
+                        // sign (BuildObligationAcceptanceDocumentAction.php:172),
+                        // whose "Note" line was blank on every expense ever created
+                        // here because the request hard-coded nil. It sits outside
+                        // the form card rather than under More options because the
+                        // shared CreateExpenseFormSection owns that disclosure.
+                        CreateExpenseNoteCard(note: $draft.note, palette: palette)
+
                         CreateExpenseParticipantsSection(
                             selectableMembers: selectableMembers,
                             selectedMemberIds: draft.selectedMemberIds,
@@ -414,6 +423,7 @@ struct CreateExpenseView: View {
                     currencyCode: submission.currencyCode,
                     period: submission.period,
                     dueDate: submission.dueDate,
+                    note: submission.note,
                     paidByUserId: submission.paidByUserId
                 ) {
                     // The currency is only a lasting preference once it has
@@ -509,5 +519,49 @@ struct CreateExpenseView: View {
             preferredRaw: preferredPayCurrencyCode,
             supportedRaw: supportedCurrencyCodesStorage
         )
+    }
+}
+
+/// The optional free-text line, in the same chrome the rest of the sheet uses.
+///
+/// It is its own card rather than a row under More options because
+/// `CreateExpenseFormSection` owns that disclosure and takes no note binding; the
+/// pair sheet, which builds its fields inline, does put it under More options.
+private struct CreateExpenseNoteCard: View {
+    @Binding var note: String
+    let palette: ChatPalette
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+            Text("label_note_optional".localized)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(palette.textSecondary)
+                // The field below carries the same name as its accessibility
+                // label, so announcing the caption too would read it twice.
+                .accessibilityHidden(true)
+
+            TextField(
+                "",
+                text: $note,
+                prompt: Text("placeholder_note".localized).foregroundColor(palette.textSecondary),
+                axis: .vertical
+            )
+            .lineLimit(2...4)
+            .font(.body.weight(.medium))
+            .foregroundStyle(.primary)
+            .tint(AppColors.primary)
+            .padding(.horizontal, AppSpacing.medium)
+            .padding(.vertical, AppSpacing.medium)
+            .frame(minHeight: 58)
+            .background(palette.surfaceAlt)
+            .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                    .stroke(palette.border, lineWidth: 0.75)
+            )
+            .accessibilityLabel("label_note_optional".localized)
+        }
+        .padding(AppSpacing.xLarge)
+        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
     }
 }

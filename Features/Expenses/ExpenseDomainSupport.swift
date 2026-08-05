@@ -24,6 +24,13 @@ struct ExpenseCreateInput {
     let currencyCode: String
     let period: String?
     let dueDate: String?
+    /// Free text, `nullable|string` on both create endpoints
+    /// (`CreatePairExpenseController.php:35`, `CreateExpenseController.php:140`).
+    /// It is copied onto the acceptance document participants sign
+    /// (`BuildObligationAcceptanceDocumentAction.php:172`), so it is the only place
+    /// an expense can say what it was actually for beyond its title — the same
+    /// context a debt has carried since its forms offered the field.
+    let note: String?
     let paidByUserId: Int?
 }
 
@@ -39,6 +46,7 @@ enum ExpenseCreationSupport {
         currencyCode: String,
         period: String? = nil,
         dueDate: String? = nil,
+        note: String? = nil,
         paidByUserId: Int? = nil
     ) -> Result<ExpenseCreateInput, DomainMessageError> {
         let normalizedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -112,6 +120,7 @@ enum ExpenseCreationSupport {
                 currencyCode: MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS",
                 period: trimmedOptional(period),
                 dueDate: trimmedOptional(dueDate),
+                note: trimmedOptional(note),
                 paidByUserId: paidByUserId
             )
         )
@@ -128,7 +137,7 @@ enum ExpenseCreationSupport {
             }
             return CreateExpenseCustomRequest(
                 title: input.title,
-                note: nil,
+                note: input.note,
                 plannedAmount: MoneyCodec.decimalString(fromMinorUnits: input.amountMinor),
                 currencyCode: input.currencyCode,
                 splitType: input.splitType.rawValue,
@@ -142,7 +151,7 @@ enum ExpenseCreationSupport {
 
         return CreateExpenseEqualRequest(
             title: input.title,
-            note: nil,
+            note: input.note,
             plannedAmount: MoneyCodec.decimalString(fromMinorUnits: input.amountMinor),
             currencyCode: input.currencyCode,
             splitType: input.splitType.rawValue,
@@ -162,7 +171,7 @@ enum ExpenseCreationSupport {
             return CreatePairExpenseRequest(
                 title: input.title,
                 amount: MoneyCodec.decimalString(fromMinorUnits: input.amountMinor),
-                note: nil,
+                note: input.note,
                 currencyCode: input.currencyCode,
                 splitType: input.splitType.rawValue,
                 period: input.period,
@@ -214,7 +223,7 @@ enum ExpenseCreationSupport {
         return CreatePairExpenseCustomRequest(
             title: input.title,
             amount: MoneyCodec.decimalString(fromMinorUnits: input.amountMinor),
-            note: nil,
+            note: input.note,
             currencyCode: input.currencyCode,
             splitType: input.splitType.rawValue,
             participants: shareParticipants,

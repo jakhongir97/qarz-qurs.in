@@ -264,8 +264,16 @@ enum ErrorMessageResolver {
             return "auth_otp_attempts_exhausted"
         case "auth.otp_invalid":
             return "error_code_otp_invalid"
+        // All four are the same fact to the reader: the code could not be sent.
+        // The last two fire only on a deployment whose SMS driver is explicitly
+        // `null` or `log` (`NullSmsGateway.php:22-26`, `LogSmsGateway.php:21-27`),
+        // which is a 5xx-shaped answer that would otherwise render as "something
+        // went wrong on our side" — advice that hides the one thing the user can
+        // usefully do, which is try again.
         case "auth.otp_delivery_failed",
-             "auth.otp_delivery_unconfigured":
+             "auth.otp_delivery_unconfigured",
+             "auth.sms_not_configured",
+             "auth.sms_driver_unsafe":
             return "error_code_otp_delivery_failed"
         case "auth.phone_invalid",
              "contact.phone_invalid":
@@ -291,12 +299,32 @@ enum ErrorMessageResolver {
              "identity.myid.invalid_json_response",
              "identity.myid.invalid_data_response":
             return "auth_myid_session_failed"
-        // The previous table matched identity.verification.session_mismatch /
-        // .session_binding_invalid / .not_found; the backend never emitted any of
-        // them. These two are the real spellings for "this session is spent".
+        // Every one of these means the verification the app is holding can never
+        // be completed, so the only way forward is a new MyID session. The app
+        // used to relaunch the SDK against the spent id and earn the identical
+        // 409, on the user's own MyID attempt budget.
+        //
+        // `session_mismatch` in particular was documented in this file as a code
+        // "the backend never emitted" — it does, from
+        // `CompleteMyIdVerificationAction.php:344-350` and `:415-423`.
         case "identity.verification.already_completed",
              "identity.verification.code_already_used":
             return "auth_myid_verification_expired"
+        case "identity.verification.session_mismatch",
+             "identity.verification.session_binding_missing":
+            return "auth_myid_start_over"
+        // Not spent — the provider simply has not finished. The handoff's advice
+        // here is wait and re-run the SDK, so this one keeps the same session.
+        case "identity.verification.session_not_closed":
+            return "auth_myid_session_not_closed"
+        // The scanned document is not the passport the user typed. An ordinary
+        // mistake with an ordinary fix, and it already has copy.
+        case "identity.verification.subject_mismatch":
+            return "auth_myid_details_mismatch"
+        // A verified account whose PINFL column is null. Operator-only, and a
+        // retry costs another face scan for nothing.
+        case "identity.profile.existing_pinfl_missing":
+            return "error_code_identity_pinfl_missing"
         case "identity.profile.pinfl_conflict":
             return "error_code_identity_pinfl_conflict"
         case "identity.profile.pinfl_already_linked":

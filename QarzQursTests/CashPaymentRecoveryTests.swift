@@ -304,22 +304,29 @@ final class ActivityCashPaymentRecoveryTests: XCTestCase {
         XCTAssertNil(ActivityCashRequestInboxAvailability.current.limitationNotice)
     }
 
-    /// REL-01: a 404 from the unimplemented listing route must not raise the
-    /// "no longer available — refresh" banner, which blames the reader's data for
-    /// a missing endpoint and offers a retry that can never work.
-    func testRouteLevelAbsenceDoesNotSurfaceAnErrorBanner() async throws {
+    /// This used to assert the opposite — that a 404 stayed silent and latched the
+    /// route off for the launch — on the belief that the route did not exist.
+    /// `routes/api.php:152-153` registers it and gates it on `identity.verified`,
+    /// which refuses with 403, and `ListCashPaymentRequestsController` does no
+    /// route-model binding, so it has no 404 of its own to throw. A 404 here can
+    /// only be a deploy or proxy fault — exactly the kind that clears itself — so
+    /// it has to be reported and the next trigger has to ask again. Latching left
+    /// the receiver's only account-wide view of cash waiting on them silently
+    /// dead for the rest of the launch.
+    func testARouteLevel404IsReportedAndDoesNotStopTheNextRefresh() async throws {
         let stub = CashPaymentRecoveryStub(getStatusCode: 404)
         let viewModel = Self.viewModel(stub: stub)
 
         await viewModel.refreshPendingCashPaymentRequests()
 
-        XCTAssertNil(viewModel.cashPaymentErrorMessage)
-        XCTAssertTrue(ActivityViewModel.isRouteLevelAbsence(
-            APIError.serverError(APIErrorPayload(status: 404))
-        ))
-        XCTAssertFalse(ActivityViewModel.isRouteLevelAbsence(
-            APIError.serverError(APIErrorPayload(status: 409))
-        ))
+        XCTAssertNotNil(viewModel.cashPaymentErrorMessage)
+
+        await viewModel.refreshPendingCashPaymentRequests()
+
+        // Two triggers, two round trips: the failure is not remembered.
+        let requestedPages = await stub.requestedPages()
+        XCTAssertEqual(requestedPages, [1, 1])
+        XCTAssertNotNil(viewModel.cashPaymentErrorMessage)
     }
 
     func testOlderRefreshCannotReplaceANewerLocalAdoption() async throws {

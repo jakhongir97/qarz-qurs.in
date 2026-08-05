@@ -825,6 +825,21 @@ struct AppErrorBanner: View {
                     retryButton(onRetry)
                 }
             }
+
+            // The one string that lets support find this exact request in the
+            // backend logs, which are keyed on it. Selectable because the point
+            // is to be quoted, and small because it is for the rare conversation
+            // rather than the common failure.
+            if let correlationID = serverError?.correlationID {
+                Text(correlationID)
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(AppColors.textSecondary)
+                    .textSelection(.enabled)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .accessibilityLabel("error_reference_label".localized)
+                    .accessibilityValue(correlationID)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(AppSpacing.medium)

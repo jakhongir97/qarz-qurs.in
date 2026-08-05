@@ -130,7 +130,19 @@ class ExpensesViewModel: ObservableObject {
             // A refused accept/reject now also buzzes an error haptic, so the
             // sentence that explains it must be the resolved, localized one —
             // `localizedDescription` here is device-language Foundation prose.
-            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
+            let message = ErrorMessageResolver.visibleMessage(for: error)
+            if ObligationAcceptanceStaleness.requiresDocumentRefetch(APIErrorPayload.from(error)) {
+                // The hash this screen signed with is the one the server just
+                // refused, and for a past-due expense it rotates on its own at
+                // server midnight. Re-reading the detail is the only thing that
+                // replaces it; without this every subsequent tap resends the same
+                // stale value and only pull-to-refresh breaks the loop.
+                await fetchExpenseDetails(expenseId: expenseId)
+            }
+            // The fetch clears `errorMessage` on entry, so the sentence that
+            // explains the tap is restored after it rather than being swallowed by
+            // the repair.
+            errorMessage = message
             return false
         }
     }
@@ -191,6 +203,7 @@ class ExpensesViewModel: ObservableObject {
         currencyCode: String = "UZS",
         period: String? = nil,
         dueDate: String? = nil,
+        note: String? = nil,
         paidByUserId: Int? = nil
     ) async -> Bool {
         let input: ExpenseCreateInput
@@ -205,6 +218,7 @@ class ExpensesViewModel: ObservableObject {
             currencyCode: currencyCode,
             period: period,
             dueDate: dueDate,
+            note: note,
             paidByUserId: paidByUserId
         ) {
         case .success(let resolvedInput):

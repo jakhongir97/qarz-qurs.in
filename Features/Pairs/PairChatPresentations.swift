@@ -21,10 +21,16 @@ private struct PairChatPresentationModifier: ViewModifier {
     @Binding var showCreateExpenseSheet: Bool
     @Binding var showCreateDebtSheet: Bool
     @Binding var showBorrowRequestSheet: Bool
+    @Binding var showCashLoanRecordSheet: Bool
     @Binding var showConsolidationSheet: Bool
     @Binding var detailNavigationTarget: PairChatView.DetailNavigationTarget?
     let presentPendingTargetedPayIfNeeded: () -> Void
     let scheduleRefresh: () -> Void
+
+    /// Set by the borrow sheet's "record it instead" affordance. Two sheets
+    /// cannot be on screen at once, so the switch is remembered here and acted on
+    /// once the first one has finished dismissing.
+    @State private var requestedCashLoanRecord = false
 
     func body(content: Content) -> some View {
         content
@@ -53,8 +59,17 @@ private struct PairChatPresentationModifier: ViewModifier {
                     counterpartyName: counterpartyName
                 )
             }
-            .sheet(isPresented: $showBorrowRequestSheet, onDismiss: scheduleRefresh) {
-                PairBorrowRequestSheet(viewModel: pairDetailViewModel)
+            .sheet(isPresented: $showBorrowRequestSheet, onDismiss: handleBorrowSheetDismissal) {
+                PairBorrowRequestSheet(
+                    viewModel: pairDetailViewModel,
+                    onRecordInstead: { requestedCashLoanRecord = true }
+                )
+            }
+            .sheet(isPresented: $showCashLoanRecordSheet, onDismiss: scheduleRefresh) {
+                CashLoanRecordSheet(
+                    viewModel: pairDetailViewModel,
+                    counterpartyName: counterpartyName
+                )
             }
             .sheet(isPresented: $showConsolidationSheet, onDismiss: scheduleRefresh) {
                 PairConsolidationSheet(viewModel: pairDetailViewModel)
@@ -70,6 +85,20 @@ private struct PairChatPresentationModifier: ViewModifier {
                     pairDetailViewModel: pairDetailViewModel
                 )
             }
+    }
+
+    /// Hands the thread over from "I want to borrow" to "I already gave the cash".
+    ///
+    /// Raising the second sheet inside `onDismiss` itself lands in the same
+    /// runloop turn as the first sheet's teardown and UIKit silently drops the
+    /// presentation, so the flag is consumed on the next turn instead.
+    private func handleBorrowSheetDismissal() {
+        scheduleRefresh()
+        guard requestedCashLoanRecord else { return }
+        requestedCashLoanRecord = false
+        DispatchQueue.main.async {
+            showCashLoanRecordSheet = true
+        }
     }
 }
 
@@ -123,17 +152,201 @@ private struct PairSecondaryButtonStyle: ButtonStyle {
     }
 }
 
+/// Focus targets shared by the two cash-loan create sheets, so the one draft
+/// field below can drive both without being generic over each sheet's own enum.
+enum PairLoanDraftFieldID: Hashable {
+    case title
+    case amount
+    case note
+}
+
+/// The text control both cash-loan create sheets are built from.
+///
+/// Shared rather than copied because the hero amount field carries rules the
+/// endpoints actually enforce: `.decimalPad` on a ru/uz keyboard produces a
+/// comma and the display adds grouping spaces, and both
+/// `CreatePairBorrowRequestController.php` and
+/// `CreatePairCashLoanReviewController.php:40` validate the amount with
+/// `regex:/^\d+(?:\.\d{1,2})?$/`, which takes neither. A second copy of that
+/// pass would drift from this one the first time either endpoint moved.
+struct PairLoanDraftField: View {
+    let title: String
+    let placeholder: String
+    @Binding var text: String
+    var keyboard: UIKeyboardType = .default
+    var showCurrency: Bool = false
+    var currencyCode: String = CreateBorrowRequestRequest.requiredCurrencyCode
+    var multiline: Bool = false
+    var field: PairLoanDraftFieldID? = nil
+    var submitLabel: SubmitLabel = .done
+    var onSubmit: (() -> Void)? = nil
+    @FocusState.Binding var focusedField: PairLoanDraftFieldID?
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+            HStack(spacing: AppSpacing.small) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(palette.textSecondary)
+                    // The field itself carries the label, so the caption must
+                    // not be announced as a separate element.
+                    .accessibilityHidden(true)
+                if showCurrency {
+                    currencyBadge
+                }
+            }
+
+            input
+        }
+    }
+
+    private var currencyBadge: some View {
+        Text(currencyCode)
+            .font(.system(.caption, design: .rounded, weight: .bold))
+            .padding(.horizontal, AppSpacing.xSmall)
+            .padding(.vertical, 2)
+            .background(palette.surfaceAlt)
+            .clipShape(Capsule())
+            // The amount field's own label already names the currency; read
+            // twice it becomes chatter.
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var input: some View {
+        let control = TextField(
+            "",
+            text: $text,
+            prompt: Text(placeholder).foregroundColor(
+                showCurrency ? AppColors.onPrimary.opacity(0.62) : palette.textSecondary
+            ),
+            axis: multiline ? .vertical : .horizontal
+        )
+            .lineLimit(multiline ? 2...4 : 1...1)
+            .font(showCurrency ? .system(.largeTitle, design: .rounded, weight: .bold) : .body.weight(.medium))
+            .monospacedDigit()
+            .foregroundStyle(showCurrency ? AppColors.onPrimary : Color.primary)
+            .padding(.horizontal, AppSpacing.medium)
+            .padding(.vertical, multiline ? AppSpacing.medium : 0)
+            .frame(minHeight: showCurrency ? 82 : 58)
+            .background(showCurrency ? AppColors.primary : palette.surfaceAlt)
+            .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                    .stroke(
+                        showCurrency ? AppColors.primary : palette.border,
+                        lineWidth: AppHairline.width(for: colorScheme)
+                    )
+            )
+            // The global tint equals this field's background on the inverse
+            // amount field; without an explicit override the caret vanishes.
+            .tint(showCurrency ? AppColors.onPrimary : AppColors.primary)
+            .keyboardType(keyboard)
+            // The caption sits in a sibling view, so without this the
+            // placeholder becomes the label and the amount field
+            // announces itself as "0".
+            .accessibilityLabel(
+                showCurrency
+                    ? String(format: "a11y_pay_amount_field".localized, currencyCode)
+                    : title
+            )
+            // The .decimalPad hands a ru/uz keyboard a comma, and the
+            // endpoint's `amount` regex takes neither a comma nor a grouping
+            // space, so every keystroke goes through the one shared pass.
+            .onChange(of: text) { newValue in
+                guard showCurrency else { return }
+                let normalized = MoneyInput.normalizedForDisplay(newValue, currencyCode: currencyCode)
+                if normalized != newValue { text = normalized }
+            }
+            // Re-running it on the currency is the point: "12.34" typed
+            // under USD must not survive a switch to UZS, which cannot
+            // carry tiyin (422 amount.sub_unit_not_allowed).
+            .onChange(of: currencyCode) { newCode in
+                guard showCurrency else { return }
+                let current = text
+                let normalized = MoneyInput.normalizedForDisplay(current, currencyCode: newCode)
+                if normalized != current { text = normalized }
+            }
+
+        if let field {
+            control
+                .focused($focusedField, equals: field)
+                .submitLabel(submitLabel)
+                .onSubmit { onSubmit?() }
+        } else {
+            control
+        }
+    }
+}
+
+/// The way into the lender's flow.
+///
+/// It lives at the top of the borrow sheet because the ask-to-borrow sheet is
+/// the only surface that names cash loans, and "I already gave the cash" is the
+/// commoner of the two local cases — it must not be the one nobody can find.
+private struct PairLoanRecordEntryRow: View {
+    let action: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        Button(action: action) {
+            HStack(alignment: .firstTextBaseline, spacing: AppSpacing.small) {
+                Image(systemName: "banknote.fill")
+                    .foregroundStyle(AppColors.primary)
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("loan_record_switch_prompt".localized)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("loan_record_switch_cta".localized)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(AppColors.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+            .multilineTextAlignment(.leading)
+            .padding(AppSpacing.medium)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                AppColors.surfaceHighlight,
+                in: RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous)
+                    .stroke(AppColors.border, lineWidth: AppHairline.width(for: colorScheme))
+            )
+            // On iOS 26 a background alone establishes no hit region, so the tap
+            // target collapses to the label's own rect.
+            .contentShape(RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("loan_record_switch")
+    }
+}
+
 /// Third sibling of the "Add" menu. It used to be a stock grouped `Form`, so
 /// the app's design language dropped away mid-flow; it now carries the same
 /// warm background, hero amount field, 34pt card and pinned CTA as the
 /// create-expense and create-debt sheets.
 private struct PairBorrowRequestSheet: View {
-    private enum Field: Hashable {
-        case title
-        case amount
-    }
-
     @ObservedObject var viewModel: PairDetailViewModel
+    /// Opens the lender-records-cash flow instead. Two different endpoints, not a
+    /// direction flag: this sheet posts `POST /pairs/{pair}/borrow-requests`,
+    /// which creates a PENDING ask, while the other posts the review → record
+    /// pair (`routes/api.php:310-313`), which creates a signed record of cash
+    /// that has already moved.
+    let onRecordInstead: () -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @State private var title = ""
@@ -146,7 +359,8 @@ private struct PairBorrowRequestSheet: View {
     @State private var repaymentType: CashLoanRepaymentType = .onDemand
     @State private var dueDate = Date()
     @State private var showDiscardDialog = false
-    @FocusState private var focusedField: Field?
+    @State private var pendingSwitchToRecord = false
+    @FocusState private var focusedField: PairLoanDraftFieldID?
 
     private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
 
@@ -200,21 +414,31 @@ private struct PairBorrowRequestSheet: View {
 
                 ScrollView {
                     VStack(spacing: AppSpacing.xxLarge) {
+                        // The lender's flow has no other way in. It is the more
+                        // common local case ("I already gave the cash, record
+                        // it"), so it sits above the form rather than under it.
+                        PairLoanRecordEntryRow(action: switchToRecord)
+
                         VStack(spacing: AppSpacing.large) {
-                            borrowDraftField(
+                            PairLoanDraftField(
                                 title: "label_title".localized,
                                 placeholder: "placeholder_loan".localized,
                                 text: $title,
-                                field: .title
+                                field: .title,
+                                submitLabel: .next,
+                                onSubmit: { focusedField = .amount },
+                                focusedField: $focusedField
                             )
 
-                            borrowDraftField(
+                            PairLoanDraftField(
                                 title: "label_amount".localized,
                                 placeholder: "0",
                                 text: $amount,
                                 keyboard: .decimalPad,
                                 showCurrency: true,
-                                field: .amount
+                                currencyCode: currencyCode,
+                                field: .amount,
+                                focusedField: $focusedField
                             )
 
                             VStack(alignment: .leading, spacing: AppSpacing.small) {
@@ -246,11 +470,12 @@ private struct PairBorrowRequestSheet: View {
                                 }
                             }
 
-                            borrowDraftField(
+                            PairLoanDraftField(
                                 title: "label_note_optional".localized,
                                 placeholder: "placeholder_note".localized,
                                 text: $note,
-                                multiline: true
+                                multiline: true,
+                                focusedField: $focusedField
                             )
                         }
                         .padding(AppSpacing.xLarge)
@@ -336,114 +561,24 @@ private struct PairBorrowRequestSheet: View {
         .appSheetChrome(detents: [.medium, .large])
         .keyboardToolbar()
         .discardChangesDialog(isPresented: $showDiscardDialog) {
-            dismiss()
+            completeExit()
         }
         // A dirty form may only leave through Cancel, which routes into the
         // discard-changes dialog; swipe-down must not silently destroy input.
         .interactiveDismissDisabled(viewModel.isLoading || hasUnsavedChanges)
     }
 
-    private var currencyBadge: some View {
-        Text(currencyCode)
-            .font(.system(.caption, design: .rounded, weight: .bold))
-            .padding(.horizontal, AppSpacing.xSmall)
-            .padding(.vertical, 2)
-            .background(palette.surfaceAlt)
-            .clipShape(Capsule())
-            // The amount field's own label already names the currency; read
-            // twice it becomes chatter.
-            .accessibilityHidden(true)
-    }
-
-    @ViewBuilder
-    private func borrowDraftField(
-        title fieldTitle: String,
-        placeholder: String,
-        text: Binding<String>,
-        keyboard: UIKeyboardType = .default,
-        showCurrency: Bool = false,
-        multiline: Bool = false,
-        field: Field? = nil
-    ) -> some View {
-        VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
-            HStack(spacing: AppSpacing.small) {
-                Text(fieldTitle)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(palette.textSecondary)
-                    // The field itself carries the label, so the caption must
-                    // not be announced as a separate element.
-                    .accessibilityHidden(true)
-                if showCurrency {
-                    currencyBadge
-                }
-            }
-
-            let input = TextField(
-                "",
-                text: text,
-                prompt: Text(placeholder).foregroundColor(
-                    showCurrency ? AppColors.onPrimary.opacity(0.62) : palette.textSecondary
-                ),
-                axis: multiline ? .vertical : .horizontal
-            )
-                .lineLimit(multiline ? 2...4 : 1...1)
-                .font(showCurrency ? .system(.largeTitle, design: .rounded, weight: .bold) : .body.weight(.medium))
-                .monospacedDigit()
-                .foregroundStyle(showCurrency ? AppColors.onPrimary : Color.primary)
-                .padding(.horizontal, AppSpacing.medium)
-                .padding(.vertical, multiline ? AppSpacing.medium : 0)
-                .frame(minHeight: showCurrency ? 82 : 58)
-                .background(showCurrency ? AppColors.primary : palette.surfaceAlt)
-                .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
-                        .stroke(
-                            showCurrency ? AppColors.primary : palette.border,
-                            lineWidth: AppHairline.width(for: colorScheme)
-                        )
-                )
-                // The global tint equals this field's background on the inverse
-                // amount field; without an explicit override the caret vanishes.
-                .tint(showCurrency ? AppColors.onPrimary : AppColors.primary)
-                .keyboardType(keyboard)
-                // The caption sits in a sibling view, so without this the
-                // placeholder becomes the label and the amount field
-                // announces itself as "0".
-                .accessibilityLabel(
-                    showCurrency
-                        ? String(format: "a11y_pay_amount_field".localized, currencyCode)
-                        : fieldTitle
-                )
-                // The .decimalPad hands a ru/uz keyboard a comma, and the
-                // endpoint's `amount` regex takes neither a comma nor a grouping
-                // space, so every keystroke goes through the one shared pass.
-                .onChange(of: text.wrappedValue) { newValue in
-                    guard showCurrency else { return }
-                    let normalized = MoneyInput.normalizedForDisplay(newValue, currencyCode: currencyCode)
-                    if normalized != newValue { text.wrappedValue = normalized }
-                }
-                // Re-running it on the currency is the point: "12.34" typed
-                // under USD must not survive a switch to UZS, which cannot
-                // carry tiyin (422 amount.sub_unit_not_allowed).
-                .onChange(of: currencyCode) { newCode in
-                    guard showCurrency else { return }
-                    let current = text.wrappedValue
-                    let normalized = MoneyInput.normalizedForDisplay(current, currencyCode: newCode)
-                    if normalized != current { text.wrappedValue = normalized }
-                }
-
-            if let field {
-                // Title advances to the amount on Return; the amount is the
-                // last focusable field, so it closes the keyboard.
-                input
-                    .focused($focusedField, equals: field)
-                    .submitLabel(field == .title ? .next : .done)
-                    .onSubmit {
-                        if field == .title { focusedField = .amount }
-                    }
-            } else {
-                input
-            }
+    /// The two sheets share one presentation slot, so this one steps aside and the
+    /// host raises the other once the dismissal has settled. Typed input still
+    /// routes through the discard dialog first — the record form asks for
+    /// different facts and cannot carry this draft over.
+    private func switchToRecord() {
+        guard !viewModel.isLoading else { return }
+        pendingSwitchToRecord = true
+        if hasUnsavedChanges {
+            showDiscardDialog = true
+        } else {
+            completeExit()
         }
     }
 
@@ -454,11 +589,22 @@ private struct PairBorrowRequestSheet: View {
 
     private func handleDismiss() {
         guard !viewModel.isLoading else { return }
+        // Cancel means cancel, even if the discard dialog was raised a moment ago
+        // by the record-instead affordance.
+        pendingSwitchToRecord = false
         if hasUnsavedChanges {
             showDiscardDialog = true
         } else {
             dismiss()
         }
+    }
+
+    private func completeExit() {
+        if pendingSwitchToRecord {
+            pendingSwitchToRecord = false
+            onRecordInstead()
+        }
+        dismiss()
     }
 
     private func createRequest() async {
@@ -1030,6 +1176,7 @@ extension View {
         showCreateExpenseSheet: Binding<Bool>,
         showCreateDebtSheet: Binding<Bool>,
         showBorrowRequestSheet: Binding<Bool>,
+        showCashLoanRecordSheet: Binding<Bool>,
         showConsolidationSheet: Binding<Bool>,
         pairDetailViewModel: PairDetailViewModel,
         detailNavigationTarget: Binding<PairChatView.DetailNavigationTarget?>,
@@ -1052,6 +1199,7 @@ extension View {
                 showCreateExpenseSheet: showCreateExpenseSheet,
                 showCreateDebtSheet: showCreateDebtSheet,
                 showBorrowRequestSheet: showBorrowRequestSheet,
+                showCashLoanRecordSheet: showCashLoanRecordSheet,
                 showConsolidationSheet: showConsolidationSheet,
                 detailNavigationTarget: detailNavigationTarget,
                 presentPendingTargetedPayIfNeeded: presentPendingTargetedPayIfNeeded,

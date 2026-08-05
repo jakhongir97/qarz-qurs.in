@@ -106,6 +106,16 @@ struct PayFlowView: View {
                 onClose: { dismiss() }
             )
 
+        // Same screen, no Verify action. A suspended account can complete MyID
+        // and still be refused, so the button would only spend a real
+        // verification attempt on a gate that does not read identification.
+        case .accountRestricted:
+            PayFlowIdentityGateScreen(
+                isChecking: false,
+                onVerify: nil,
+                onClose: { dismiss() }
+            )
+
         case .verified:
             payFlowContent
         }
@@ -148,9 +158,9 @@ struct PayFlowView: View {
                         }
                     }
                 },
-                onCancelCashRequest: { id in
+                onCancelCashRequest: { id, reason in
                     Task {
-                        if await viewModel.cancelCashPaymentRequest(id: id) {
+                        if await viewModel.cancelCashPaymentRequest(id: id, reason: reason) {
                             AppHaptics.warning()
                         } else {
                             AppHaptics.error()

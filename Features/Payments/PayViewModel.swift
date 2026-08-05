@@ -40,6 +40,18 @@ class PayViewModel: ObservableObject {
     /// `.sheet` presentation, and an idempotency key that dies with the sheet cannot
     /// do the one job it exists for. See `ExecuteIdempotencyStore`.
     private let executeIdempotencyStore = ExecuteIdempotencyStore.shared
+    /// The app-wide owner of the adopted set (`AppState`). Weak: the store outlives
+    /// every view model, never the other way round.
+    ///
+    /// `POST /pay` reserves the obligation the moment it answers, and until this
+    /// existed the only route from that answer into `AppState` was the
+    /// `.cashPaymentRequestsCreated` broadcast — whose one non-test subscriber is
+    /// `ActivityView`, bound in its own `.onAppear`. So a payer who paid from a
+    /// group chat and never opened the Activity tab got no group pending-handover
+    /// card and no Home notice for money they had already committed. Writing
+    /// through here makes the payer's own device the first writer and leaves the
+    /// notification as a refresh hint.
+    private weak var inboxStore: CashPaymentRequestInboxStore?
 
     var reviewedSnapshot: PayReviewedSnapshot? {
         reviewState.reviewedSnapshot
@@ -49,9 +61,22 @@ class PayViewModel: ObservableObject {
         reviewedSnapshot?.preview
     }
 
-    init(scope: ScopeContext, apiClient: APIClient = .shared) {
+    init(
+        scope: ScopeContext,
+        apiClient: APIClient = .shared,
+        inboxStore: CashPaymentRequestInboxStore? = nil
+    ) {
         self.scope = scope
         self.apiClient = apiClient
+        self.inboxStore = inboxStore
+    }
+
+    /// Binds this sheet to the app-wide adopted set. The presenting view calls it
+    /// with the live `AppState`, which is only reachable from the view body — the
+    /// sheet's own `@StateObject` is built in `init`, before the environment
+    /// exists. Idempotent, so re-appearing simply re-binds.
+    func attachInboxStore(_ store: CashPaymentRequestInboxStore?) {
+        inboxStore = store
     }
 
     func invalidateReview() {
@@ -197,11 +222,13 @@ class PayViewModel: ObservableObject {
             // next payment of the same shape must mint its own key rather than
             // resolve to this settled one.
             executeIdempotencyStore.clear(for: requestFingerprint)
-            // `POST /pay` is the ONLY place these pending requests are ever handed to
-            // the client — §10 confirms `GET /me/cash-payment-requests` does not exist,
-            // so nothing can re-fetch them. Broadcast them here or the receiver-facing
-            // inbox has no way to ever be populated.
+            // Straight into the app-wide set first. `GET /me/cash-payment-requests`
+            // does exist now, but only the Activity tab reads it, and the payer's
+            // group card and Home notice must not wait on a tab the payer may
+            // never open for an obligation that is already reserved. The
+            // notification stays as a refresh hint for whoever is listening.
             if let created = response.data.cashPaymentRequests, !created.isEmpty {
+                inboxStore?.adoptCashPaymentRequests(created)
                 NotificationCenter.default.post(
                     name: .cashPaymentRequestsCreated,
                     object: nil,
@@ -242,8 +269,18 @@ class PayViewModel: ObservableObject {
         await mutateCashPaymentRequest(endpoint: .confirmCashPaymentRequest(id: id))
     }
 
-    func cancelCashPaymentRequest(id: Int) async -> Bool {
-        await mutateCashPaymentRequest(endpoint: .cancelCashPaymentRequest(id: id))
+    /// `reason` is the payer's own words for withdrawing the handover.
+    /// `CancelCashPaymentRequestController.php:21-24` validates it as
+    /// `nullable|string|max:255` and `CancelCashPaymentRequestAction.php:48`
+    /// stores it as the row's `failure_reason` — which is the only thing the
+    /// counterparty is ever told, since the app has no message routes. Sending no
+    /// body at all left a receiver who had been told to expect cash looking at a
+    /// cancelled handover with a blank reason.
+    func cancelCashPaymentRequest(id: Int, reason: String? = nil) async -> Bool {
+        await mutateCashPaymentRequest(
+            endpoint: .cancelCashPaymentRequest(id: id),
+            body: CashPaymentRequestDisputeBody(reason: reason)
+        )
     }
 
     /// `reason` is the receiver's own words. The endpoint validates it as
@@ -287,6 +324,10 @@ class PayViewModel: ObservableObject {
     }
 
     private func upsertCashPaymentRequest(_ request: CashPaymentRequest) {
+        // The row keeps its place in the store carrying the terminal status the
+        // server just returned; that is what drops it out of the tab badge and out
+        // of the group and Home notices, which this sheet has just written into.
+        inboxStore?.adoptCashPaymentRequests([request])
         guard let execution else { return }
         var requests = execution.cashPaymentRequests ?? []
         if let index = requests.firstIndex(where: { $0.id == request.id }) {

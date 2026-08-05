@@ -17,6 +17,10 @@ struct PayFlowScreen: View {
     /// Reduce Motion turns the stage advance into a plain cross-fade: the step is
     /// still legible from the progress bar without translating the whole screen.
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Only so the sheet's own view model can be bound to the app-wide adopted
+    /// set of cash requests — `PayViewModel` is a `@StateObject` built in
+    /// `PayFlowView.init`, where the environment does not exist yet.
+    @EnvironmentObject private var appState: AppState
 
     private func stageTransition(_ insertion: Edge, _ removal: Edge) -> AnyTransition {
         guard !reduceMotion else { return .opacity }
@@ -51,7 +55,9 @@ struct PayFlowScreen: View {
     let onRetryTargets: () -> Void
     let onSelectTargetOption: (PayTargetOption) -> Void
     let onConfirmCashRequest: (Int) -> Void
-    let onCancelCashRequest: (Int) -> Void
+    /// Cancel carries a reason for the same reason dispute does: it is the only
+    /// thing the counterparty who was told to expect the cash is ever told.
+    let onCancelCashRequest: (Int, String) -> Void
     let onDisputeCashRequest: (Int, String) -> Void
     let amountText: (Int, String) -> String
     let allocationLabel: (PayAllocation) -> String
@@ -269,6 +275,14 @@ struct PayFlowScreen: View {
                 }
             }
         }
+        // Bound before anything can be executed, so the requests `POST /pay`
+        // opens reach `AppState` from this sheet rather than waiting on the
+        // Activity tab to have appeared and subscribed. A payer who pays from a
+        // group chat and never opens Activity otherwise sees no pending-handover
+        // card and no Home notice for an obligation that is already reserved.
+        .onAppear {
+            viewModel.attachInboxStore(appState)
+        }
         // Money mid-flight must not be swiped away: block interactive dismiss
         // while executing and while a two-sided cash confirmation is pending,
         // matching the create-form convention. The explicit Close/Done
@@ -289,7 +303,7 @@ private struct PayFlowExecutionResultCard: View {
     let counterpartyName: String?
     let isLoading: Bool
     let onConfirm: (Int) -> Void
-    let onCancel: (Int) -> Void
+    let onCancel: (Int, String) -> Void
     let onDispute: (Int, String) -> Void
     let fallbackCurrencyCode: String
     @State private var pendingCashAction: CashPaymentRequestUserAction?
@@ -492,24 +506,27 @@ private struct PayFlowExecutionResultCard: View {
             isPresented: cashActionConfirmationPresented,
             titleVisibility: .visible
         ) {
-            if let action = pendingCashAction {
-                if action == .confirm {
-                    Button(action.title) { performConfirmedCashAction(action) }
-                } else {
-                    Button(action.title, role: .destructive) { performConfirmedCashAction(action) }
-                }
+            Button(CashPaymentRequestUserAction.confirm.title) {
+                performConfirmedCashConfirm()
             }
             Button("cancel".localized, role: .cancel) {}
         } message: {
             Text(confirmationMessageText)
         }
-        // Dispute takes the alert instead, because it is the one action that
-        // wants an answer back from the reader rather than only a confirmation.
+        // Dispute and cancel take alerts instead: both are terminal, and both are
+        // the only channel the other party has for learning why. Confirm keeps the
+        // dialog — it takes no reason and it is not a withdrawal.
         .cashDisputeReasonAlert(
             isPresented: cashDisputePresented,
             message: confirmationMessageText
         ) { reason in
             performConfirmedCashDispute(reason: reason)
+        }
+        .cashCancelReasonAlert(
+            isPresented: cashCancelPresented,
+            message: confirmationMessageText
+        ) { reason in
+            performConfirmedCashCancel(reason: reason)
         }
     }
 
@@ -622,7 +639,7 @@ private struct PayFlowExecutionResultCard: View {
 
     private var cashActionConfirmationPresented: Binding<Bool> {
         Binding(
-            get: { pendingCashAction != nil && pendingCashAction != .dispute && pendingCashRequestID != nil },
+            get: { pendingCashAction == .confirm && pendingCashRequestID != nil },
             set: { isPresented in
                 if !isPresented {
                     pendingCashAction = nil
@@ -644,11 +661,23 @@ private struct PayFlowExecutionResultCard: View {
         )
     }
 
-    private func performConfirmedCashAction(_ action: CashPaymentRequestUserAction) {
+    private var cashCancelPresented: Binding<Bool> {
+        Binding(
+            get: { pendingCashAction == .cancel && pendingCashRequestID != nil },
+            set: { isPresented in
+                if !isPresented {
+                    pendingCashAction = nil
+                    pendingCashRequestID = nil
+                }
+            }
+        )
+    }
+
+    private func performConfirmedCashConfirm() {
         guard let requestID = pendingCashRequestID else { return }
         pendingCashAction = nil
         pendingCashRequestID = nil
-        perform(action, requestID: requestID)
+        onConfirm(requestID)
     }
 
     private func performConfirmedCashDispute(reason: String) {
@@ -658,15 +687,50 @@ private struct PayFlowExecutionResultCard: View {
         onDispute(requestID, reason)
     }
 
-    private func perform(_ action: CashPaymentRequestUserAction, requestID: Int) {
-        switch action {
-        case .confirm:
-            onConfirm(requestID)
-        case .dispute:
-            onDispute(requestID, "")
-        case .cancel:
-            onCancel(requestID)
+    private func performConfirmedCashCancel(reason: String) {
+        guard let requestID = pendingCashRequestID else { return }
+        pendingCashAction = nil
+        pendingCashRequestID = nil
+        onCancel(requestID, reason)
+    }
+}
+
+/// The one rule that says a pay currency is not the payer's to choose.
+///
+/// `PreparePayAmountAction.php:64-79` answers 422
+/// `cash_loan.cross_currency_payment_not_allowed` the moment the resolved source
+/// currency differs from the pay currency and the selection contains a
+/// `BORROW_REQUEST` (`PreviewPayCoreAction::includesCashLoan`, :209-227 resolving
+/// the source currency straight off the open obligations) — on `/pay/preview` and
+/// on `/pay` alike. A principal-only cash loan carries no conversion: it comes
+/// back in the currency it was handed over in, or not at all.
+///
+/// Lives here rather than inside the details stage because two places have to
+/// agree on it: the stage that writes the pin, and `PayFlowLifecycleModifier`,
+/// which must not mistake the pin for a picker tap and persist it as the payer's
+/// standing preference.
+enum PayFlowCashLoanCurrency {
+    static func pinnedPayCurrencyCode(for option: PayTargetOption?) -> String? {
+        guard let option, option.sourceType == .borrowRequest else { return nil }
+        return MoneyCodec.normalizedCurrencyCode(option.currencyCode)
+    }
+
+    /// The same fact for a caller that holds only the raw `/me/balances` feed and
+    /// the form, rather than the already-resolved option.
+    static func pinnedPayCurrencyCode(
+        fixedTarget: PayTarget?,
+        form: PayFlowFormState,
+        targetOptions: [PayTargetOption]
+    ) -> String? {
+        let option: PayTargetOption?
+        if let fixedTarget {
+            option = targetOptions.first { $0.target == fixedTarget }
+        } else if form.mode == .target, let selectedId = form.selectedTargetOptionId {
+            option = targetOptions.first { $0.id == selectedId }
+        } else {
+            option = nil
         }
+        return pinnedPayCurrencyCode(for: option)
     }
 }
 
@@ -704,6 +768,43 @@ private struct PayFlowDetailsStageContent: View {
             return nil
         }
         return filteredTargetOptions.first { $0.id == selectedId }
+    }
+
+    /// The currency a principal-only cash loan has to be repaid in, when the
+    /// obligation being settled is one.
+    ///
+    /// `PreparePayAmountAction.php:64-79` answers 422
+    /// `cash_loan.cross_currency_payment_not_allowed` the moment the resolved
+    /// source currency differs from the pay currency and the selection contains a
+    /// `BORROW_REQUEST` (`PreviewPayCoreAction::includesCashLoan`, :264-282) — on
+    /// `/pay/preview` and on `/pay` alike. A cash loan carries no conversion: it
+    /// comes back in the currency it was handed over in, or not at all.
+    ///
+    /// Nothing the payer does triggers that refusal. `ShowPairAction.php:44`
+    /// publishes `balances_currency_code` from `config('currency.default_code')`
+    /// whatever the pair's obligations are actually denominated in, and the chat
+    /// passes it through as this sheet's default pay currency — so a USD loan
+    /// opens the sheet labelled UZS and is refused before a control is touched.
+    private var cashLoanPayCurrencyCode: String? {
+        PayFlowCashLoanCurrency.pinnedPayCurrencyCode(for: activeTargetOption)
+    }
+
+    /// Points the whole screen at that currency instead of letting the payer reach
+    /// the refusal.
+    ///
+    /// Written into `form.payCurrencySelection` rather than patched onto the
+    /// request body, because the pay currency is one value seen in three places:
+    /// the picker, the suffix on the amount field, and `pay_currency_code`. The
+    /// typed number is interpreted in the pay currency
+    /// (`PreparePayAmountAction.php:78-80`), so rewriting only the wire code would
+    /// book a figure typed under one currency in another — a worse outcome than
+    /// the 422 it avoids.
+    private func pinPayCurrencyToCashLoan() {
+        guard let cashLoanPayCurrencyCode,
+              form.payCurrencySelection != cashLoanPayCurrencyCode else {
+            return
+        }
+        form.payCurrencySelection = cashLoanPayCurrencyCode
     }
 
     /// Outstanding balance to cap the amount field at — only when the payer is
@@ -795,6 +896,13 @@ private struct PayFlowDetailsStageContent: View {
                 highlightsSourceCurrency: highlightsSourceCurrency
             )
             .id(PayFlowScrollAnchor.sourceCurrency)
+        }
+        // Both triggers are needed: a quick-pay sheet has its target from the
+        // first frame but no `/me/balances` row to read the currency off yet, and
+        // a list-mode sheet acquires the target later still.
+        .onAppear(perform: pinPayCurrencyToCashLoan)
+        .onChange(of: activeTargetOption?.id) { _ in
+            pinPayCurrencyToCashLoan()
         }
     }
 }

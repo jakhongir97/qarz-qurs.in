@@ -22,6 +22,12 @@ struct CreateGroupExpenseDraft {
     var currencyCode: String = CurrencyPreferences.defaultSelectionFromDefaults()
     var period: String = ""
     var dueDate: String = ""
+    /// Free-text context, `nullable|string` on `CreateExpenseController.php:140`.
+    /// It travels into the acceptance document participants sign
+    /// (`BuildObligationAcceptanceDocumentAction.php:172`), whose "Note" line was
+    /// blank on every expense this app has ever created because the request
+    /// hard-coded `note: nil` and no form offered the field.
+    var note: String = ""
     var splitType: SplitType = .equal
     var selectedMemberIds: Set<Int> = []
     var customShareInputs: [Int: String] = [:]
@@ -31,6 +37,10 @@ struct CreateGroupExpenseDraft {
 
     var normalizedTitle: String {
         title.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var normalizedNote: String {
+        note.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     var amountMinor: Int? {
@@ -47,6 +57,7 @@ struct CreateGroupExpenseDraft {
         !amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
         !period.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
         !dueDate.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+        !normalizedNote.isEmpty ||
         !selectedMemberIds.isEmpty ||
         !customShareInputs.isEmpty
     }
@@ -172,7 +183,12 @@ struct CreateGroupExpenseDraft {
             partialResult[participantId] = cleaned
         }
 
-        guard splitType != .custom || isFormValid(currentUserId: currentUserId) else {
+        // Every split type, matching the pair draft: the divisibility rule
+        // `ExpenseCreationSupport.validateInput:73-80` enforces applies to an equal
+        // split too, and this is the last gate before a payload the client would
+        // then refuse in front of `isLoading`. The CTA already blocks it, so this
+        // only stops the guard from being the weaker of the two.
+        guard isFormValid(currentUserId: currentUserId) else {
             return nil
         }
 
@@ -189,6 +205,7 @@ struct CreateGroupExpenseDraft {
             currencyCode: MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS",
             period: period.trimmingCharacters(in: .whitespacesAndNewlines),
             dueDate: dueDate.trimmingCharacters(in: .whitespacesAndNewlines),
+            note: normalizedNote,
             paidByUserId: resolvedPayer
         )
     }
@@ -203,6 +220,7 @@ struct CreateGroupExpenseSubmission {
     let currencyCode: String
     let period: String
     let dueDate: String
+    let note: String
     let paidByUserId: Int?
 }
 
@@ -212,6 +230,12 @@ struct CreatePairExpenseDraft {
     var currencyCode: String = CurrencyPreferences.defaultSelectionFromDefaults()
     var period: String = ""
     var dueDate: String = ""
+    /// Free-text context, `nullable|string` on
+    /// `CreatePairExpenseController.php:35`, carried into the acceptance document
+    /// the counterparty signs (`BuildObligationAcceptanceDocumentAction.php:172`).
+    /// The request hard-coded `note: nil`, so that line was blank on every pair
+    /// expense while the sibling debt sheet has offered the field all along.
+    var note: String = ""
     var splitType: SplitType = .equal
     var customShareInputs: [Int: String] = [:]
     /// Who actually paid up front. `nil` means the creator, which is the default
@@ -229,6 +253,10 @@ struct CreatePairExpenseDraft {
         title.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    var normalizedNote: String {
+        note.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     var amountMinor: Int? {
         guard let parsed = MoneyCodec.minorUnits(fromMajorString: amount),
               parsed > 0 else {
@@ -243,7 +271,44 @@ struct CreatePairExpenseDraft {
         !amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
         !period.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
         !dueDate.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+        !normalizedNote.isEmpty ||
         !customShareInputs.isEmpty
+    }
+
+    /// The smallest amount this draft's currency can express, in storage minor
+    /// units (`MoneyCodec.minorStep(for:)`, mirroring `Money::minorStep()`).
+    var minorStep: Int {
+        MoneyCodec.minorStep(for: currencyCode)
+    }
+
+    /// The two totals nearest the typed one that an equal split can actually be
+    /// recorded at, or `nil` when the typed total already divides.
+    ///
+    /// The same test the group draft runs, against the same validator: a pair
+    /// passes both user ids as `participants`, so
+    /// `ExpenseCreationSupport.validateInput:73-80` refuses an indivisible total
+    /// here too — but only *after* the tap, because this form never checked
+    /// divisibility and `ExpensesViewModel.createExpense` refuses before
+    /// `isLoading` is ever set. The CTA therefore appeared to do nothing but paint
+    /// a red line. UZS `minorStep` is 100, so every odd-soʻm bill (45 001, 33 333)
+    /// landed in exactly that dead end.
+    func equalSplitCorrection(participantIds: [Int]) -> EqualSplitCorrection? {
+        guard splitType == .equal, let amountMinor else { return nil }
+        let participantCount = Set(participantIds).count
+        guard participantCount > 1 else { return nil }
+
+        let unit = participantCount * max(minorStep, 1)
+        let remainder = amountMinor % unit
+        guard remainder != 0 else { return nil }
+
+        let lower = amountMinor - remainder
+        let upper = lower + unit
+        return EqualSplitCorrection(
+            // Rounding down is only an offer when something is left to split:
+            // every participant still needs one legal unit.
+            lowerMinor: lower >= unit ? lower : nil,
+            upperMinor: upper
+        )
     }
 
     func customSharesMatchAmount(participantIds: [Int]) -> Bool {
@@ -269,10 +334,20 @@ struct CreatePairExpenseDraft {
             return false
         }
 
-        guard splitType == .custom else { return true }
-
+        // Both ids arrive from an async pair fetch, and until they do there is
+        // nothing to divide by — so the divisibility test below used to be skipped
+        // entirely rather than failed, letting an equal-split payload through with
+        // no participants at all and producing exactly the sub-unit share the test
+        // exists to prevent. A pair is always two people; anything else means the
+        // fetch has not landed (or failed), which is not a state to submit from.
         let uniqueParticipantIds = Array(Set(participantIds)).sorted()
         guard uniqueParticipantIds.count == 2 else { return false }
+
+        // The same rule the create validator enforces, taken here so the CTA
+        // disables instead of accepting a tap it will then refuse.
+        guard equalSplitCorrection(participantIds: uniqueParticipantIds) == nil else { return false }
+
+        guard splitType == .custom else { return true }
 
         for userId in uniqueParticipantIds {
             guard let raw = customShareInputs[userId],
@@ -292,7 +367,11 @@ struct CreatePairExpenseDraft {
         }
 
         let uniqueParticipantIds = Array(Set(participantIds)).sorted()
-        guard splitType != .custom || isFormValid(participantIds: uniqueParticipantIds) else {
+        // Every split type now, not just custom: the divisibility rule and the
+        // "both participants are known" rule apply to an equal split too, and this
+        // is the last gate before a payload the server would take and the client
+        // would refuse.
+        guard isFormValid(participantIds: uniqueParticipantIds) else {
             return nil
         }
 
@@ -312,6 +391,7 @@ struct CreatePairExpenseDraft {
             currencyCode: MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS",
             period: period.trimmingCharacters(in: .whitespacesAndNewlines),
             dueDate: dueDate.trimmingCharacters(in: .whitespacesAndNewlines),
+            note: normalizedNote,
             paidByUserId: paidByUserId
         )
     }
@@ -326,5 +406,6 @@ struct CreatePairExpenseSubmission {
     let currencyCode: String
     let period: String
     let dueDate: String
+    let note: String
     let paidByUserId: Int?
 }

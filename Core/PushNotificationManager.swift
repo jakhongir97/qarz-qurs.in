@@ -23,7 +23,8 @@ final class PushNotificationManager: NSObject, ObservableObject {
     private let syncedTokenKey = "apns_synced_device_token"
     private let syncedEnvironmentKey = "apns_synced_environment"
     private let currentUserIdKey = "session_user_id"
-    private let foregroundPresentationMarkerKey = "qq_foreground_presentation"
+    /// Written by `AppState` (`App/AppState.swift:163`), read here — see `isOnboardingComplete`.
+    private let onboardingCompleteKey = "onboarding_completed"
     private let routeDeduplicationWindow: TimeInterval = 2
     private let tokenSyncLock = NSLock()
     private var inFlightTokenSyncKey: String?
@@ -52,6 +53,23 @@ final class PushNotificationManager: NSObject, ObservableObject {
 
     var isPushPreferenceEnabled: Bool {
         defaults.object(forKey: pushPreferenceKey) as? Bool ?? true
+    }
+
+    /// Everything push waits for a *finished* signup, not merely a token.
+    /// `TokenManager.isLoggedIn` (`Core/TokenManager.swift:54-56`) is `getToken() != nil`,
+    /// so it is true from OTP verify onward — mid-onboarding, before MyID. Two things
+    /// break there: `/me/devices/register` sits behind `identity.verified`
+    /// (`routes/api.php:154-157`) and 403s a session MyID has not minted, and the OS
+    /// permission alert lands over whatever onboarding step was restored, with no
+    /// rationale. iOS asks once per install, so a reflexive "Don't Allow" is permanent.
+    private var isOnboardingComplete: Bool {
+        guard tokenStore.isLoggedIn else { return false }
+        // An install upgraded from a build that never wrote the flag has no value until
+        // the first `AppState.init` seeds it from the token (`App/AppState.swift:1147-1148`),
+        // and `configure()` can run before that. Same seed rule here, so a signed-in
+        // user coming from an older build is not silently cut off from push.
+        guard defaults.object(forKey: onboardingCompleteKey) != nil else { return true }
+        return defaults.bool(forKey: onboardingCompleteKey)
     }
 
     func syncCurrentUserId(_ userId: Int?) {
@@ -88,33 +106,43 @@ final class PushNotificationManager: NSObject, ObservableObject {
         }
     }
 
+    /// A push is a refresh trigger and nothing more; `aps.alert` is presented exactly as
+    /// the server wrote it.
+    ///
+    /// This used to suppress the server banner and schedule a local copy built from
+    /// `data.payload` — which is where `ConfirmCashPaymentRequestAction.php:127-132` puts
+    /// the confirmed `amount` and `currency_code`. `BuildScopePushMessageAction.php:32-52`
+    /// has no arm for `cash_payment.confirmed`, so the server body is the contentless
+    /// `default` ("There is a new update in your account.", `:51`) — and the local copy
+    /// rendered the very sum that default exists to withhold, then left it in Notification
+    /// Center. Money never reaches a lock screen: localized push copy has to come from a
+    /// Notification Service Extension keyed on `data.type` alone, never from `payload`
+    /// values.
+    ///
+    /// `ApnsPushGateway.php:65-72` sets `content-available: 1` on alert pushes, so a
+    /// foregrounded app is handed the same event here *and* in `didReceiveRemoteNotification`
+    /// with byte-identical `data` (one `$at` per event, `BroadcastScopeUpdateAction.php:48`).
+    /// Only the refresh post is deduplicated — the presentation options are returned either
+    /// way. Delivery order is unspecified, and losing that race used to mean no banner, no
+    /// sound and no Notification Center entry at all.
     @MainActor
     func handleForegroundNotification(userInfo: [AnyHashable: Any]) -> UNNotificationPresentationOptions {
-        if isForegroundPresentationNotification(userInfo) {
+        guard let route = ScopeContextResolver.resolvePushRoute(fromUserInfo: userInfo) else {
+            // A payload whose scope we cannot resolve is still a server alert.
             return [.badge, .sound, .banner, .list]
         }
 
-        guard let route = resolveProcessableRoute(
-            fromUserInfo: userInfo,
-            channel: .refresh
-        ) else {
+        // `BroadcastScopeUpdateAction.php:44-47` already drops the actor from the push
+        // recipients, so this is a backstop: no banner for the tap the user just made.
+        guard !isSelfAuthored(route) else {
             return []
         }
 
-        NotificationCenter.default.post(
-            name: .realtimeScopeUpdated,
-            object: route.scopeUpdatedEvent
-        )
-
-        // This is the only path that re-writes push copy, and it runs only while the app is
-        // foregrounded. A backgrounded or locked device renders aps.alert as the server sent it,
-        // so nothing here can localize a lock-screen banner.
-        if let presentation = PushNotificationPresentationResolver.makePresentation(
-            fromUserInfo: userInfo,
-            route: route
-        ) {
-            presentForegroundNotification(presentation, originalUserInfo: userInfo)
-            return []
+        if registerRouteIfNeeded(route, channel: .refresh) {
+            NotificationCenter.default.post(
+                name: .realtimeScopeUpdated,
+                object: route.scopeUpdatedEvent
+            )
         }
 
         return [.badge, .sound, .banner, .list]
@@ -137,12 +165,15 @@ final class PushNotificationManager: NSObject, ObservableObject {
         return .newData
     }
 
+    /// The delegate assignment is unconditional — it is what routes taps and foreground
+    /// deliveries for every session state. Only the permission ask and the device-token
+    /// POST wait for onboarding; `handleSessionActivated()` runs them the moment it finishes.
     func configure() {
         UNUserNotificationCenter.current().delegate = self
 
         Task {
             await refreshAuthorizationStatusFromSystem()
-            guard isPushPreferenceEnabled, tokenStore.isLoggedIn else { return }
+            guard isPushPreferenceEnabled, isOnboardingComplete else { return }
             await enablePushFlow(userInitiated: false)
         }
     }
@@ -178,10 +209,16 @@ final class PushNotificationManager: NSObject, ObservableObject {
         }
     }
 
+    /// The one caller (`AppState.activateSessionServices`) has already established that
+    /// this is a finished signup — it takes `isOnboardingComplete` as a parameter rather
+    /// than reading `sessionState`, precisely because `login()` activates services before
+    /// it applies the new state. It also writes the `onboarding_completed` default four
+    /// statements *after* calling here, so re-reading that flag from this Task would race
+    /// the write, and losing the race costs the only notification prompt iOS ever raises.
     func handleSessionActivated() {
         guard isPushPreferenceEnabled else { return }
         Task {
-            await enablePushFlow(userInitiated: false)
+            await enablePushFlow(userInitiated: false, onboardingKnownComplete: true)
         }
     }
 
@@ -190,7 +227,7 @@ final class PushNotificationManager: NSObject, ObservableObject {
     /// so a user who opened the app without a connection stays unreachable for the
     /// whole session. Returning to the foreground is the cheapest place to retry.
     func handleAppDidBecomeActive() {
-        guard isPushPreferenceEnabled, tokenStore.isLoggedIn else { return }
+        guard isPushPreferenceEnabled, isOnboardingComplete else { return }
         guard let token = defaults.string(forKey: deviceTokenKey), !token.isEmpty else { return }
         guard defaults.string(forKey: syncedTokenKey) != token ||
                 defaults.string(forKey: syncedEnvironmentKey) != appEnvironment else { return }
@@ -245,7 +282,10 @@ final class PushNotificationManager: NSObject, ObservableObject {
         await updateAuthorizationStatus(settings.authorizationStatus)
     }
 
-    private func enablePushFlow(userInitiated: Bool) async {
+    /// `onboardingKnownComplete` is for a caller that already holds the answer and would
+    /// otherwise be reading the `onboarding_completed` default before it is written; see
+    /// `handleSessionActivated()`.
+    private func enablePushFlow(userInitiated: Bool, onboardingKnownComplete: Bool = false) async {
         let settings = await notificationSettings()
         await updateAuthorizationStatus(settings.authorizationStatus)
 
@@ -253,7 +293,10 @@ final class PushNotificationManager: NSObject, ObservableObject {
         case .authorized, .provisional, .ephemeral:
             await registerForRemoteNotifications()
         case .notDetermined:
-            guard userInitiated || tokenStore.isLoggedIn else { return }
+            // `userInitiated` still passes mid-onboarding: that is
+            // `Step4ContactsSyncView`'s rationale sheet, the one place the ask is
+            // explained before iOS raises it.
+            guard userInitiated || onboardingKnownComplete || isOnboardingComplete else { return }
             let granted = await requestAuthorization()
             let latestSettings = await notificationSettings()
             await updateAuthorizationStatus(latestSettings.authorizationStatus)
@@ -278,7 +321,9 @@ final class PushNotificationManager: NSObject, ObservableObject {
 
     private func syncTokenWithBackendIfNeeded(force: Bool) async {
         guard isPushPreferenceEnabled else { return }
-        guard tokenStore.isLoggedIn else { return }
+        // A pre-MyID POST is a guaranteed 403 that repeats on every foreground; the token
+        // stays in defaults and the sync runs on the first foreground after onboarding.
+        guard isOnboardingComplete else { return }
         guard let token = defaults.string(forKey: deviceTokenKey), !token.isEmpty else { return }
 
         let environment = appEnvironment
@@ -314,7 +359,9 @@ final class PushNotificationManager: NSObject, ObservableObject {
     }
 
     private func unregisterTokenFromBackendIfPossible() async {
-        guard tokenStore.isLoggedIn else { return }
+        // Same gate as the register side: nothing was ever registered from a phone-only
+        // session, so the DELETE-equivalent would only be another 403.
+        guard isOnboardingComplete else { return }
         guard let token = defaults.string(forKey: deviceTokenKey), !token.isEmpty else { return }
 
         let body: [String: Any] = [
@@ -494,694 +541,11 @@ final class PushNotificationManager: NSObject, ObservableObject {
         return true
     }
 
-    private func isForegroundPresentationNotification(_ userInfo: [AnyHashable: Any]) -> Bool {
-        switch userInfo[foregroundPresentationMarkerKey] {
-        case let value as Bool:
-            return value
-        case let value as NSNumber:
-            return value.boolValue
-        case let value as String:
-            return ["1", "true", "yes"].contains(value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
-        default:
-            return false
-        }
-    }
-
-    private func presentForegroundNotification(
-        _ presentation: PushNotificationPresentation,
-        originalUserInfo: [AnyHashable: Any]
-    ) {
-        let content = UNMutableNotificationContent()
-        content.title = presentation.title
-        content.body = presentation.body
-        content.sound = .default
-
-        var userInfo = originalUserInfo
-        userInfo[foregroundPresentationMarkerKey] = true
-        content.userInfo = userInfo
-
-        let request = UNNotificationRequest(
-            identifier: "foreground-\(UUID().uuidString)",
-            content: content,
-            trigger: UNTimeIntervalNotificationTrigger(timeInterval: 0.1, repeats: false)
-        )
-        UNUserNotificationCenter.current().add(request)
-    }
-
     @MainActor
     private func pruneExpiredRouteFingerprints(now: Date) {
         let cutoff = now.addingTimeInterval(-routeDeduplicationWindow)
         recentOpenedRouteFingerprints = recentOpenedRouteFingerprints.filter { $0.value >= cutoff }
         recentRefreshRouteFingerprints = recentRefreshRouteFingerprints.filter { $0.value >= cutoff }
-    }
-}
-
-private struct PushNotificationPresentation {
-    let title: String
-    let body: String
-}
-
-private enum PushNotificationPresentationResolver {
-    static func makePresentation(
-        fromUserInfo userInfo: [AnyHashable: Any],
-        route: PushNotificationRoute
-    ) -> PushNotificationPresentation? {
-        let reader = PushNotificationPayloadReader(userInfo: userInfo)
-
-        // The app's own push catalog is translated into all three shipped languages, while the
-        // server's `body`/`message` is a single sentence in whatever language the backend wrote
-        // it in. So whenever the payload carries enough structured material for us to build the
-        // sentence ourselves — synthesizedBody returns nil when it does not — our synthesis wins
-        // and the title is synthesized alongside it, otherwise the banner would pair a localized
-        // body with a foreign-language server title.
-        //
-        // With today's production payload this branch does NOT fire: BuildScopePushMessageAction
-        // sends prose plus `actor_id`/`type` and no actor_name, entity title, scope title or
-        // amount, so synthesis bails and the server sentence below is what users actually see.
-        // Making these pushes localized needs the backend to put actor_name/title/amount inside
-        // `data` (or a Notification Service Extension rewriting aps.alert on arrival); it cannot
-        // be done from this file. Do not re-derive that — this ordering is the client half only.
-        if let body = synthesizedBody(reader: reader, route: route) {
-            return PushNotificationPresentation(
-                title: synthesizedTitle(reader: reader, route: route),
-                body: body
-            )
-        }
-
-        // Fallback: no structured material, so pass the server sentence through. The filler test
-        // is a last-resort filter here rather than the gate that chooses between catalog and
-        // server — it only stops us echoing the backend's placeholder prose ("some activity") at
-        // the user. It recognises the filler in English only, which is all the backend emits.
-        if let explicitBody = reader.firstString([
-            "notification_body",
-            "push_body",
-            "body",
-            "message",
-            "detail"
-        ]),
-           !isGenericActivityText(explicitBody) {
-            return PushNotificationPresentation(
-                title: notificationTitle(reader: reader, route: route),
-                body: explicitBody
-            )
-        }
-
-        return nil
-    }
-
-    private static func synthesizedTitle(
-        reader: PushNotificationPayloadReader,
-        route: PushNotificationRoute
-    ) -> String {
-        let action = actionKind(reader: reader, route: route)
-        let noun = sentenceCased(entityNoun(route: route, reader: reader).localizedName)
-
-        switch action {
-        case .created:
-            return String(format: "push_title_created".localized, noun)
-        case .updated:
-            return String(format: "push_title_updated".localized, noun)
-        case .finalized:
-            return String(format: "push_title_finalized".localized, noun)
-        case .settled:
-            return String(format: "push_title_settled".localized, noun)
-        case .paid:
-            return "push_title_payment_recorded".localized
-        case .accepted:
-            return String(format: "push_title_accepted".localized, noun)
-        case .rejected:
-            return String(format: "push_title_rejected".localized, noun)
-        case .added:
-            return "push_title_member_added".localized
-        case .removed:
-            return "push_title_member_removed".localized
-        case .cancelled:
-            return String(format: "push_title_cancelled".localized, noun)
-        case .disputed:
-            return String(format: "push_title_disputed".localized, noun)
-        case .unknown:
-            return String(format: "push_title_updated".localized, noun)
-        }
-    }
-
-    private static func notificationTitle(
-        reader: PushNotificationPayloadReader,
-        route: PushNotificationRoute
-    ) -> String {
-        if let title = reader.firstString([
-            "notification_title",
-            "push_title",
-            "alert_title"
-        ]),
-           !isGenericActivityText(title) {
-            return title
-        }
-
-        return synthesizedTitle(reader: reader, route: route)
-    }
-
-    private static func synthesizedBody(
-        reader: PushNotificationPayloadReader,
-        route: PushNotificationRoute
-    ) -> String? {
-        let action = actionKind(reader: reader, route: route)
-        let actor = actorName(reader: reader)
-        let noun = entityNoun(route: route, reader: reader)
-        let title = entityTitle(reader: reader)
-        let amount = amountText(reader: reader)
-        let target = title ?? scopeTitle(reader: reader)
-        guard actor != nil || target != nil || amount != nil else {
-            return nil
-        }
-
-        switch action {
-        case .created:
-            return actionBody(
-                actorFormatKey: "push_body_created_by",
-                actor: actor,
-                noun: noun,
-                target: target,
-                amount: amount
-            )
-        case .updated:
-            return actionBody(
-                actorFormatKey: "push_body_updated_by",
-                actor: actor,
-                noun: noun,
-                target: target,
-                amount: amount
-            )
-        case .finalized:
-            return actionBody(
-                actorFormatKey: "push_body_finalized_by",
-                actor: actor,
-                noun: noun,
-                target: target,
-                amount: amount
-            )
-        case .settled:
-            return actionBody(
-                actorFormatKey: "push_body_settled_by",
-                actor: actor,
-                noun: noun,
-                target: target,
-                amount: amount
-            )
-        case .paid:
-            return paymentBody(actor: actor, target: target, amount: amount)
-        case .accepted:
-            return actionBody(
-                actorFormatKey: "push_body_accepted_by",
-                actor: actor,
-                noun: noun,
-                target: target,
-                amount: nil
-            )
-        case .rejected:
-            return actionBody(
-                actorFormatKey: "push_body_rejected_by",
-                actor: actor,
-                noun: noun,
-                target: target,
-                amount: nil
-            )
-        case .added:
-            return membershipBody(
-                actor: actor,
-                scope: scopeTitle(reader: reader) ?? target,
-                actorScopeFormatKey: "push_body_member_added_by_scope",
-                actorFormatKey: "push_body_member_added_by",
-                scopeFormatKey: "push_body_member_added_scope"
-            )
-        case .removed:
-            return membershipBody(
-                actor: actor,
-                scope: scopeTitle(reader: reader) ?? target,
-                actorScopeFormatKey: "push_body_member_removed_by_scope",
-                actorFormatKey: "push_body_member_removed_by",
-                scopeFormatKey: "push_body_member_removed_scope"
-            )
-        case .cancelled:
-            return actionBody(
-                actorFormatKey: "push_body_cancelled_by",
-                actor: actor,
-                noun: noun,
-                target: target,
-                amount: nil
-            )
-        case .disputed:
-            return actionBody(
-                actorFormatKey: "push_body_disputed_by",
-                actor: actor,
-                noun: noun,
-                target: target,
-                amount: amount
-            )
-        case .unknown:
-            guard target != nil || amount != nil else { return nil }
-            return actionBody(
-                actorFormatKey: "push_body_updated_by",
-                actor: actor,
-                noun: noun,
-                target: target,
-                amount: amount
-            )
-        }
-    }
-
-    /// Sentences are built from whole localized formats — never from joined fragments —
-    /// so Russian and Uzbek can reorder the actor, the subject and the verb.
-    private static func actionBody(
-        actorFormatKey: String,
-        actor: String?,
-        noun: PushEntityNoun,
-        target: String?,
-        amount: String?
-    ) -> String {
-        let subject = subjectPhrase(noun: noun, target: target, amount: amount)
-        guard let actor else {
-            // Without an actor the title already carries the verb, so the body is the subject alone.
-            return sentenceCased(subject)
-        }
-        return String(format: actorFormatKey.localized, actor, subject)
-    }
-
-    private static func subjectPhrase(
-        noun: PushEntityNoun,
-        target: String?,
-        amount: String?
-    ) -> String {
-        let name = noun.localizedName
-        switch (target, amount) {
-        case let (target?, amount?):
-            return String(format: "push_subject_title_amount".localized, name, target, amount)
-        case let (target?, nil):
-            return String(format: "push_subject_title".localized, name, target)
-        case let (nil, amount?):
-            return String(format: "push_subject_amount".localized, name, amount)
-        case (nil, nil):
-            return name
-        }
-    }
-
-    private static func paymentBody(
-        actor: String?,
-        target: String?,
-        amount: String?
-    ) -> String? {
-        let subject = paymentSubject(target: target, amount: amount)
-
-        guard let actor else {
-            guard let subject else { return nil }
-            return sentenceCased(subject)
-        }
-        guard let subject else {
-            return String(format: "push_body_paid_by_only".localized, actor)
-        }
-        return String(format: "push_body_paid_by".localized, actor, subject)
-    }
-
-    private static func paymentSubject(target: String?, amount: String?) -> String? {
-        switch (target, amount) {
-        case let (target?, amount?):
-            return String(format: "push_payment_subject_amount_target".localized, amount, target)
-        case let (target?, nil):
-            return String(format: "push_payment_subject_target".localized, target)
-        case let (nil, amount?):
-            return amount
-        case (nil, nil):
-            return nil
-        }
-    }
-
-    private static func membershipBody(
-        actor: String?,
-        scope: String?,
-        actorScopeFormatKey: String,
-        actorFormatKey: String,
-        scopeFormatKey: String
-    ) -> String? {
-        switch (actor, scope) {
-        case let (actor?, scope?):
-            return String(format: actorScopeFormatKey.localized, actor, scope)
-        case let (actor?, nil):
-            return String(format: actorFormatKey.localized, actor)
-        case let (nil, scope?):
-            return String(format: scopeFormatKey.localized, scope)
-        case (nil, nil):
-            return nil
-        }
-    }
-
-    private static func sentenceCased(_ value: String) -> String {
-        guard let first = value.first else { return value }
-        let locale = LocalizationManager.shared.locale
-        return String(first).uppercased(with: locale) + value.dropFirst()
-    }
-
-    private static func actorName(reader: PushNotificationPayloadReader) -> String? {
-        reader.firstString([
-            "actor_name",
-            "actor_full_name",
-            "actor_username",
-            "created_by_name",
-            "creator_name",
-            "user_name",
-            "username"
-        ]) ??
-        reader.firstNestedString(containerKeys: ["actor", "user", "creator"], valueKeys: [
-            "full_name",
-            "name",
-            "username",
-            "display_name"
-        ])
-    }
-
-    private static func entityTitle(reader: PushNotificationPayloadReader) -> String? {
-        reader.firstString([
-            "entity_title",
-            "source_title",
-            "expense_title",
-            "debt_title",
-            "bundle_title",
-            "payment_title"
-        ]) ??
-        reader.firstNestedString(containerKeys: [
-            "entity",
-            "source",
-            "expense",
-            "debt",
-            "bundle",
-            "payment",
-            "activity"
-        ], valueKeys: [
-            "title",
-            "name",
-            "label"
-        ])
-    }
-
-    private static func scopeTitle(reader: PushNotificationPayloadReader) -> String? {
-        reader.firstString([
-            "scope_title",
-            "context_title",
-            "group_title",
-            "pair_title"
-        ]) ??
-        reader.firstNestedString(containerKeys: ["scope", "context", "group", "pair"], valueKeys: [
-            "title",
-            "name",
-            "full_name"
-        ])
-    }
-
-    private static func amountText(reader: PushNotificationPayloadReader) -> String? {
-        let amount = reader.firstAmount([
-            "amount",
-            "total_amount",
-            "paid_amount",
-            "remaining_amount",
-            "payment_amount"
-        ]) ?? reader.firstNestedAmount(containerKeys: ["amounts", "payment", "entity", "source"], valueKeys: [
-            "amount",
-            "total",
-            "paid",
-            "remaining"
-        ])
-
-        guard let amount else { return nil }
-        let currencyCode = reader.firstString([
-            "currency_code",
-            "source_currency_code",
-            "pay_currency_code"
-        ]) ?? reader.firstNestedString(containerKeys: ["amounts", "payment", "entity", "source"], valueKeys: [
-            "currency_code",
-            "source_currency_code",
-            "pay_currency_code"
-        ]) ?? "UZS"
-
-        return MoneyCodec.currencyString(fromMinorUnits: amount, code: currencyCode)
-    }
-
-    private static func entityNoun(
-        route: PushNotificationRoute,
-        reader: PushNotificationPayloadReader
-    ) -> PushEntityNoun {
-        if let entity = route.entity {
-            switch entity.kind {
-            case .expense:
-                return .expense
-            case .debt:
-                return .debt
-            case .expenseBundle:
-                return .bundle
-            case .payment:
-                return .payment
-            case .groupMember:
-                return .member
-            case .unknown(let rawValue):
-                return normalizedNoun(rawValue) ?? .generic
-            }
-        }
-
-        if let raw = reader.firstString(["entity_type", "source_type", "activity_type"]),
-           let noun = normalizedNoun(raw) {
-            return noun
-        }
-
-        return .generic
-    }
-
-    /// Unrecognised server nouns fall back to the generic token rather than being echoed
-    /// verbatim, so a Russian or Uzbek banner never carries an untranslated English word.
-    private static func normalizedNoun(_ rawValue: String) -> PushEntityNoun? {
-        let normalized = rawValue
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: "-", with: "_")
-            .lowercased()
-        guard !normalized.isEmpty else { return nil }
-
-        if normalized.contains("expense_bundle") || normalized == "bundle" {
-            return .bundle
-        }
-        if normalized.contains("expense") {
-            return .expense
-        }
-        if normalized.contains("debt") || normalized.contains("loan") {
-            return .debt
-        }
-        if normalized.contains("payment") || normalized.contains("pay") || normalized.contains("obligation") {
-            return .payment
-        }
-        if normalized.contains("member") || normalized.contains("user") {
-            return .member
-        }
-        return nil
-    }
-
-    private static func actionKind(
-        reader: PushNotificationPayloadReader,
-        route: PushNotificationRoute
-    ) -> PushNotificationActionKind {
-        let actionText = [
-            reader.firstString(["action", "verb", "event", "event_type", "type"]),
-            route.eventType
-        ]
-            .compactMap { $0 }
-            .joined(separator: " ")
-            .replacingOccurrences(of: "-", with: "_")
-            .lowercased()
-
-        if actionText.contains("finaliz") {
-            return .finalized
-        }
-        if actionText.contains("settle") || actionText.contains("closed") || actionText.contains("close") {
-            return .settled
-        }
-        if actionText.contains("paid") || actionText.contains("payment") || actionText.contains("pay_") {
-            return .paid
-        }
-        if actionText.contains("accept") || actionText.contains("approve") {
-            return .accepted
-        }
-        if actionText.contains("reject") || actionText.contains("decline") {
-            return .rejected
-        }
-        if actionText.contains("member_added") || actionText.contains("added_member") || actionText.contains("joined") {
-            return .added
-        }
-        if actionText.contains("member_removed") || actionText.contains("removed_member") || actionText.contains("left") {
-            return .removed
-        }
-        if actionText.contains("cancel") {
-            return .cancelled
-        }
-        if actionText.contains("dispute") {
-            return .disputed
-        }
-        if actionText.contains("creat") || actionText.contains("added") || actionText.contains("new") {
-            return .created
-        }
-        if actionText.contains("updat") || actionText.contains("chang") {
-            return .updated
-        }
-        return .unknown
-    }
-
-    private static func isGenericActivityText(_ value: String) -> Bool {
-        let normalized = value
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
-        guard !normalized.isEmpty else { return true }
-
-        return normalized.contains("some activity") ||
-            normalized.contains("an activity") ||
-            normalized.contains("created activity") ||
-            normalized.contains("created a new activity") ||
-            normalized.contains("created new activity")
-    }
-}
-
-private enum PushEntityNoun {
-    case expense
-    case debt
-    case bundle
-    case payment
-    case member
-    case generic
-
-    var localizedName: String {
-        switch self {
-        case .expense:
-            return "push_noun_expense".localized
-        case .debt:
-            return "push_noun_debt".localized
-        case .bundle:
-            return "push_noun_bundle".localized
-        case .payment:
-            return "push_noun_payment".localized
-        case .member:
-            return "push_noun_member".localized
-        case .generic:
-            return "push_noun_item".localized
-        }
-    }
-}
-
-private enum PushNotificationActionKind {
-    case created
-    case updated
-    case finalized
-    case settled
-    case paid
-    case accepted
-    case rejected
-    case added
-    case removed
-    case cancelled
-    case disputed
-    case unknown
-}
-
-private struct PushNotificationPayloadReader {
-    private let roots: [[String: Any]]
-
-    init(userInfo: [AnyHashable: Any]) {
-        let root = ScopeContextResolver.dictionaryValue(userInfo) ?? [:]
-        var roots = [root]
-
-        if let data = ScopeContextResolver.dictionaryValue(root["data"]) {
-            roots.append(data)
-
-            if let payload = ScopeContextResolver.dictionaryValue(data["payload"]) {
-                roots.append(payload)
-            }
-        }
-
-        if let payload = ScopeContextResolver.dictionaryValue(root["payload"]) {
-            roots.append(payload)
-        }
-
-        self.roots = roots
-    }
-
-    func firstString(_ keys: [String]) -> String? {
-        for root in roots {
-            if let value = firstString(in: root, keys: keys) {
-                return value
-            }
-        }
-        return nil
-    }
-
-    func firstAmount(_ keys: [String]) -> Int? {
-        for root in roots {
-            for key in keys {
-                if let amount = amountValue(root[key]) {
-                    return amount
-                }
-            }
-        }
-        return nil
-    }
-
-    func firstNestedString(containerKeys: [String], valueKeys: [String]) -> String? {
-        for root in roots {
-            for containerKey in containerKeys {
-                guard let container = ScopeContextResolver.dictionaryValue(root[containerKey]) else {
-                    continue
-                }
-                if let value = firstString(in: container, keys: valueKeys) {
-                    return value
-                }
-            }
-        }
-        return nil
-    }
-
-    func firstNestedAmount(containerKeys: [String], valueKeys: [String]) -> Int? {
-        for root in roots {
-            for containerKey in containerKeys {
-                guard let container = ScopeContextResolver.dictionaryValue(root[containerKey]) else {
-                    continue
-                }
-                for valueKey in valueKeys {
-                    if let amount = amountValue(container[valueKey]) {
-                        return amount
-                    }
-                }
-            }
-        }
-        return nil
-    }
-
-    private func firstString(in dictionary: [String: Any], keys: [String]) -> String? {
-        for key in keys {
-            if let value = ScopeContextResolver.stringValue(dictionary[key]) {
-                return value
-            }
-        }
-        return nil
-    }
-
-    private func amountValue(_ value: Any?) -> Int? {
-        switch value {
-        case let value as Int:
-            return value
-        case let value as NSNumber:
-            return value.intValue
-        case let value as Double:
-            return MoneyCodec.minorUnits(fromMajorDecimal: Decimal(value))
-        case let value as String:
-            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { return nil }
-            if trimmed.range(of: #"^-?\d+$"#, options: .regularExpression) != nil {
-                return Int(trimmed)
-            }
-            return MoneyCodec.minorUnits(fromMajorString: trimmed)
-        default:
-            return nil
-        }
     }
 }
 

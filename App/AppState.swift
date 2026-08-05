@@ -101,6 +101,10 @@ enum IdentityProfileState: Equatable {
     case required
     case review
     case verified
+    /// The account is suspended, blocked or deleted. Profile must not offer the
+    /// Verify row here: MyID completes and changes nothing, because the gate is
+    /// reading `status`, not identification (`IdentitySessionAccess.php:16-29`).
+    case restricted
 }
 
 @MainActor
@@ -127,6 +131,12 @@ class AppState: ObservableObject {
     /// Set by an `identity.verification_required` 403 from the backend's
     /// `identity.verified` middleware.
     @Published private(set) var isIdentityVerificationForcedByServer = false
+    /// True when the `/me` that was meant to decide an identity-gated tap failed
+    /// and left no cached answer behind. The tap is not fired blind in that state
+    /// (see `resolveActionAwaitingIdentityState`), so the surfaces that raised it
+    /// need to be able to offer a retry rather than appear dead. Cleared by the
+    /// next `/me` that lands.
+    @Published private(set) var identityCheckFailed = false
     @Published private(set) var capabilities = AppCapabilities.unavailable
     @Published private(set) var serverEnums: AppEnumsResponse?
     /// Cash settlements waiting on **this** user's confirmation. Hoisted here so the tab
@@ -243,6 +253,15 @@ class AppState: ObservableObject {
 
     var identityAccessState: IdentityAccessState {
         guard sessionState.isLoggedIn else { return .unknown }
+        // Outranks both signals below, and deliberately so. A suspended account
+        // earns a 403 from every gated route, which sets the forced flag; MyID is
+        // then offered, succeeds, and sets the trusted-completion flag — which used
+        // to report `.verified` and send the app straight back into the next 403.
+        // Neither flag knows anything about `status`, and `status` is what the gate
+        // actually reads, so it is answered first.
+        if accountRestriction != nil {
+            return .accountRestricted
+        }
         if isIdentityVerificationForcedByServer {
             return .required
         }
@@ -250,6 +269,18 @@ class AppState: ObservableObject {
             return .verified
         }
         return currentUser?.identityAccessState ?? .unknown
+    }
+
+    /// Non-nil while `/me` says this account is not ACTIVE. Terminal for the client:
+    /// nothing in the app can lift it, so the surfaces that would otherwise open MyID
+    /// state the suspension and point at support instead.
+    var accountRestriction: UserStatus? {
+        guard sessionState.isLoggedIn else { return nil }
+        return currentUser?.accountRestriction
+    }
+
+    var isAccountRestricted: Bool {
+        accountRestriction != nil
     }
 
     var isIdentityVerified: Bool {
@@ -265,6 +296,11 @@ class AppState: ObservableObject {
     /// snapshot cannot earn the badge; either rich `/me` proof or this token's
     /// successful MyID-completion response is required.
     var identityProfileState: IdentityProfileState {
+        // Same precedence as the access gate: a restricted account must not be
+        // shown a Verify row, because completing MyID from it changes nothing.
+        if accountRestriction != nil {
+            return .restricted
+        }
         if isIdentityVerificationForcedByServer {
             return .required
         }
@@ -278,6 +314,8 @@ class AppState: ObservableObject {
             return .required
         case .verified:
             return currentUser?.hasStrongMyIDProof == true ? .verified : .review
+        case .accountRestricted:
+            return .restricted
         }
     }
 
@@ -299,6 +337,7 @@ class AppState: ObservableObject {
         serverEnums = nil
         hasTrustedMyIDCompletion = false
         isIdentityVerificationForcedByServer = false
+        identityCheckFailed = false
         isAcceptingLegalDocuments = false
         legalAcceptanceError = nil
         activateSessionServices(for: user, token: token, isOnboardingComplete: true)
@@ -326,6 +365,7 @@ class AppState: ObservableObject {
         serverEnums = nil
         hasTrustedMyIDCompletion = false
         isIdentityVerificationForcedByServer = false
+        identityCheckFailed = false
         isAcceptingLegalDocuments = false
         legalAcceptanceError = nil
         activateSessionServices(for: user, token: token, isOnboardingComplete: false)
@@ -375,10 +415,24 @@ class AppState: ObservableObject {
             // A cold authenticated launch has a token before it has `/me`.
             // Resolve that server state before deciding whether MyID is needed.
             awaitFreshIdentityResolution(action)
+        case .accountRestricted:
+            // Running it would 403, and the 403 handler would answer with MyID —
+            // which this account can pass without gaining anything. The surfaces
+            // read `accountRestriction` and say so instead.
+            break
         }
     }
 
+    /// Dismisses the "could not check" alert. Separate from the internal resets so
+    /// the only writer outside this type is the alert itself.
+    func clearIdentityCheckFailure() {
+        identityCheckFailed = false
+    }
+
     func requestIdentityVerification() {
+        // Nothing to verify: the refusal is the account status, and a fresh `/me`
+        // cannot change it. Opening MyID from here is the loop itself.
+        guard accountRestriction == nil else { return }
         // Profile's Verify row can be rendered from a cached `/me`. Recheck the
         // server even when that cache says required so an already-verified user
         // never starts MyID again.
@@ -387,6 +441,18 @@ class AppState: ObservableObject {
 
     func handleServerIdentityVerificationRequired() {
         guard sessionState.isLoggedIn else { return }
+        // A suspended account 403s on every gated route, and answering each one
+        // with MyID is what makes the loop unbreakable — the SDK run succeeds, the
+        // token is even re-minted (`CompleteMyIdVerificationAction.php:316-322`),
+        // and the next call 403s identically. Re-read `/me` (the status is the only
+        // thing that can end this) and say nothing about identity.
+        if accountRestriction != nil {
+            actionAwaitingIdentityResolution = nil
+            actionAfterIdentityVerification = nil
+            identityVerificationRequest = nil
+            fetchMe(force: true)
+            return
+        }
         // A 403 from a current authenticated request outranks cached completion
         // trust and any stale verified `/me` snapshot.
         hasTrustedMyIDCompletion = false
@@ -460,7 +526,7 @@ class AppState: ObservableObject {
         }
     }
 
-    private func resolveActionAwaitingIdentityState() {
+    private func resolveActionAwaitingIdentityState(afterFailedRefresh: Bool = false) {
         guard let action = actionAwaitingIdentityResolution else { return }
         actionAwaitingIdentityResolution = nil
         switch identityAccessState {
@@ -468,14 +534,31 @@ class AppState: ObservableObject {
             action()
         case .required:
             presentIdentityVerificationRequest(action)
+        case .accountRestricted:
+            // Terminal, and not about identity — see `performAfterIdentityVerification`.
+            break
         case .unknown:
             // No cached decision to fall back on (no `currentUser` at all, e.g.
             // a cold launch whose `/me` failed). Dropping the tap here is what
-            // made Verify, Pay and Create silently do nothing, so it runs.
+            // made Verify, Pay and Create silently do nothing, so it runs —
+            // unless the `/me` that was supposed to decide is the thing that
+            // failed.
             //
-            // The backend remains authoritative: if this optimistic action crosses
-            // an identity boundary, its 403 opens the verification flow.
-            action()
+            // In that case firing is the worse half of the trade: `EnsureIdentityVerified`
+            // (`EnsureIdentityVerified.php:26-32`) answers a mutating call with a 403,
+            // and `handleServerIdentityVerificationRequired` clears the parked intent
+            // before the action runs — so completing MyID does not resume what the user
+            // asked for, and the write is lost anyway. The `.unknown` surfaces already
+            // carry a retry (`ChatsView.swift:78-93`), and this flag lets the rest say
+            // the check failed rather than sit on a spinner. Tapping again re-runs
+            // `awaitFreshIdentityResolution`, which is the retry.
+            if afterFailedRefresh {
+                identityCheckFailed = true
+            } else {
+                // The backend remains authoritative: if this optimistic action
+                // crosses an identity boundary, its 403 opens the verification flow.
+                action()
+            }
         }
     }
 
@@ -903,6 +986,7 @@ class AppState: ObservableObject {
         actionAwaitingIdentityResolution = nil
         hasTrustedMyIDCompletion = false
         isIdentityVerificationForcedByServer = false
+        identityCheckFailed = false
         capabilities = .unavailable
         serverEnums = nil
         pendingCashPaymentRequestCount = 0
@@ -1056,13 +1140,20 @@ class AppState: ObservableObject {
             } else {
                 updateSessionUser(user)
             }
+            identityCheckFailed = false
             if user.identityAccessState != .unknown {
                 isIdentityVerificationForcedByServer = false
             }
             // Keep a successful completion trusted until `/me` confirms the same
             // verified status. A lagging unverified read must not make the user
             // repeat MyID; an actual protected-route 403 invalidates it instead.
-            if user.identityAccessState == .verified {
+            //
+            // A restricted account is the exception, and the reason this branch had
+            // to grow one: its `/me` can never say verified, so the trust stood
+            // forever and reported `.verified` for an account every gated route
+            // refuses. The completion did happen — it simply bought nothing.
+            if user.identityAccessState == .verified
+                || user.identityAccessState == .accountRestricted {
                 hasTrustedMyIDCompletion = false
             }
             lastMeRefreshAt = Date()
@@ -1091,7 +1182,10 @@ class AppState: ObservableObject {
                 // action with no sheet, no error and no spinner, and the guard
                 // in `awaitFreshIdentityResolution` then swallowed every further
                 // tap until the request finally timed out.
-                resolveActionAwaitingIdentityState()
+                //
+                // The one state with no previous decision to read is `.unknown`,
+                // and the flag says the failure is why — see the `.unknown` branch.
+                resolveActionAwaitingIdentityState(afterFailedRefresh: true)
             }
 #if DEBUG
             print("Failed to fetch user: \(error)")

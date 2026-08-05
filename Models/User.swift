@@ -281,6 +281,12 @@ enum AuthServerErrorCode: String, CaseIterable {
     case phoneConfirmationRequired = "auth.phone_confirmation_required"
     case pinflConflict = "identity.profile.pinfl_conflict"
     case pinflAlreadyLinked = "identity.profile.pinfl_already_linked"
+    /// 409 from `CompleteMyIdVerificationAction.php:542-551` — a VERIFIED account
+    /// whose `pinfl` column is null. An operator-only condition (current code cannot
+    /// create it: VERIFIED is assigned at `:227`, after the `:286-292` null guard),
+    /// so it belongs with the terminal answers rather than with a live retry that
+    /// would spend another face scan on a state no scan can change.
+    case existingPinflMissing = "identity.profile.existing_pinfl_missing"
     case codeAlreadyUsed = "identity.verification.code_already_used"
 
     /// Reads the code straight off the transport's typed payload.
@@ -323,16 +329,26 @@ enum AuthRetryAdvice {
 }
 
 /// The §2.5 answers the contract says must not be retried: the phone, or the passport,
-/// already belongs to a different verified person. Another attempt cannot change that,
-/// so the step stops offering one instead of burning MyID attempts on a dead end.
+/// already belongs to a different verified person; the account row is missing the
+/// identifier that proves who it is; or the account itself is not active. Another
+/// attempt cannot change any of them, so the step stops offering one instead of
+/// burning MyID attempts on a dead end.
 enum MyIDTerminalFailure: String {
     case pinflConflict
     case pinflAlreadyLinked
+    case existingPinflMissing
+    /// Not a MyID answer at all: MyID succeeds and the backend even mints the
+    /// identity-verified token, but a non-ACTIVE `status` keeps every gated route
+    /// closed (`IdentitySessionAccess.php:16-29`). Carried here because this is the
+    /// switch `startMyIDSession` already consults before opening the SDK — without
+    /// it the same account can start a new verification on every launch.
+    case accountRestricted
 
     init?(code: AuthServerErrorCode?) {
         switch code {
         case .pinflConflict: self = .pinflConflict
         case .pinflAlreadyLinked: self = .pinflAlreadyLinked
+        case .existingPinflMissing: self = .existingPinflMissing
         default: return nil
         }
     }
@@ -341,6 +357,12 @@ enum MyIDTerminalFailure: String {
         switch self {
         case .pinflConflict: "auth_myid_pinfl_conflict"
         case .pinflAlreadyLinked: "auth_myid_pinfl_already_linked"
+        case .existingPinflMissing: "error_code_identity_pinfl_missing"
+        // The existing `auth.user_inactive` sentence, reused deliberately: it is
+        // already in all three `.lproj`, and it says "not active" rather than
+        // "suspended", which is the honest wording for a check that also covers
+        // BLOCKED and DELETED (`UserStatusEnum`).
+        case .accountRestricted: "error_code_user_inactive"
         }
     }
 }
@@ -399,6 +421,10 @@ enum IdentityAccessState: Equatable {
     case unknown
     case required
     case verified
+    /// The account itself is refused, whatever its identification says. Terminal:
+    /// no client-side step can lift it, so MyID must not be offered here — see
+    /// `User.accountRestriction`.
+    case accountRestricted
 }
 
 struct User: Codable, Identifiable, Hashable {
@@ -578,11 +604,34 @@ struct User: Codable, Identifiable, Hashable {
         return chosen.isEmpty ? fullName.trimmingCharacters(in: .whitespacesAndNewlines) : chosen
     }
 
+    /// The account-level refusal behind a non-ACTIVE `status`, or nil while the
+    /// account is usable.
+    ///
+    /// `/me` ships the real status on both of its branches (`MeController.php:40`
+    /// redacted, `:74` full), and it is the value the route gate actually reads:
+    /// `IdentitySessionAccess::allowsVerifiedAccess` (`IdentitySessionAccess.php:16-29`)
+    /// demands `UserStatusEnum::ACTIVE` before it looks at identification at all.
+    var accountRestriction: UserStatus? {
+        guard let status, status != .active else { return nil }
+        return status
+    }
+
     /// The backend route gate is status-based. Prefer its explicit
     /// `requires_identification` answer when it denies access, otherwise use the
     /// status value the middleware itself checks. A compact auth response with no
     /// identity fields is unknown, not silently unverified.
     var identityAccessState: IdentityAccessState {
+        // A SUSPENDED account signs in (`VerifyPhoneOtpAction.php:88-96`) and can
+        // even complete MyID and be handed an identity-verified token
+        // (`CompleteMyIdVerificationAction.php:316-322`), but `allowsVerifiedAccess`
+        // still refuses it, so `/me` reports `requires_identification: true`
+        // forever. Reading only that flag turned the refusal into a loop: every
+        // gated call 403s, each 403 reopens MyID, MyID succeeds, nothing changes —
+        // while the one sentence on screen ("Verify your identity with MyID") is
+        // not the reason. The status is the reason, and it is terminal here.
+        if accountRestriction != nil {
+            return .accountRestricted
+        }
         guard let identification else { return .unknown }
         if identification.requiresIdentification == true {
             return .required

@@ -261,8 +261,23 @@ class DebtsViewModel: ObservableObject {
             return true
         } catch {
             isLoading = false
-            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
-            errorPayload = APIErrorPayload.from(error)
+            let message = ErrorMessageResolver.visibleMessage(for: error)
+            let payload = APIErrorPayload.from(error)
+            if ObligationAcceptanceStaleness.requiresDocumentRefetch(payload) {
+                // The refused hash is the one this screen is still holding, and
+                // for an overdue obligation it rotates on its own at server
+                // midnight. Re-reading the detail is the only thing that replaces
+                // it; without this the next tap resends the value that just 409'd,
+                // and the sole escape was pull-to-refresh.
+                await fetchDebtDetails(debtId: debtId)
+            }
+            // `fetchDebtDetails` clears the failure on entry, so the sentence that
+            // explains the tap is restored after it — the refetch is repair work,
+            // not a second thing for the reader to read. If the refetch failed too,
+            // the decision's own refusal is still the truer answer to what was
+            // tapped, and the next tap re-runs both.
+            errorMessage = message
+            errorPayload = payload
             return false
         }
     }

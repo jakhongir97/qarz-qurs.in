@@ -200,6 +200,17 @@ struct GroupDetailChatTimelineContent: View {
     /// Used only when a handover row omits its own `currency_code`; never a default
     /// that could put a figure in the wrong currency.
     var fallbackCurrencyCode: String? = nil
+    /// Handovers in this group awaiting **this** user's confirmation. Sourced from
+    /// `GET /me/cash-payment-requests`, the only route that reaches a receiver at
+    /// all — see `GroupDetailIncomingCashHandoverCard`.
+    var incomingCashHandovers: [CashPaymentRequest] = []
+    /// Who handed the cash over, resolved through the group's member list. Best
+    /// effort: a row with no name still renders, it just says less.
+    var incomingCashCounterpartyNames: [Int: String] = [:]
+    /// The third argument is the dispute reason — empty for a confirm, and empty
+    /// for a dispute the receiver chose not to explain.
+    var onIncomingCashAction: ((CashPaymentRequestUserAction, CashPaymentRequest, String) -> Void)? = nil
+    var incomingCashActionRequestId: Int? = nil
 
     var body: some View {
         VStack(spacing: AppSpacing.large) {
@@ -212,6 +223,19 @@ struct GroupDetailChatTimelineContent: View {
                     message: loadErrorMessage,
                     onRetry: onRetry,
                     serverError: loadErrorPayload
+                )
+            }
+
+            // Above the payer's own card: money waiting on the reader's decision
+            // outranks a reminder that someone else has yet to make theirs.
+            if !incomingCashHandovers.isEmpty {
+                GroupDetailIncomingCashHandoverCard(
+                    requests: incomingCashHandovers,
+                    fallbackCurrencyCode: fallbackCurrencyCode,
+                    currentUserId: currentUserId,
+                    counterpartyNames: incomingCashCounterpartyNames,
+                    onAction: onIncomingCashAction,
+                    actionRequestId: incomingCashActionRequestId
                 )
             }
 
@@ -391,10 +415,12 @@ struct GroupDetailCashHandoverStatusCard: View {
                 .foregroundStyle(palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            // The 24 hours is this device's own retention rule, not a server deadline:
-            // `cash_payment_requests.expires_at` is never populated and there is no list
-            // route, so the app can only vouch for what it saw itself and drops the row
-            // after the assumed handover window rather than claiming "pending" forever.
+            // No client-side expiry claim belongs here any more:
+            // `cash_payment_requests.expires_at` is never populated
+            // (`ExecutePayCoreAction.php:297-309` omits it and no scheduler sweeps
+            // it), and `GET /me/cash-payment-requests` now restores the account's
+            // PENDING rows, so the app no longer has to vouch only for what this
+            // device happened to see.
             Text("group_cash_handover_pending_hint".localized)
                 .font(.footnote)
                 .foregroundStyle(palette.textSecondary)
@@ -473,6 +499,282 @@ struct GroupDetailCashHandoverStatusCard: View {
                 if !isPresented { requestPendingCancelConfirmation = nil }
             }
         )
+    }
+
+    private func amountText(for request: CashPaymentRequest) -> String? {
+        guard let amount = request.amount else { return nil }
+        guard let code = MoneyCodec.normalizedCurrencyCode(request.currencyCode)
+            ?? MoneyCodec.normalizedCurrencyCode(fallbackCurrencyCode) else {
+            return nil
+        }
+        return MoneyCodec.currencyString(fromMinorUnits: amount, code: code)
+    }
+}
+
+/// The receiver's half of a group cash handover — the half that did not exist.
+///
+/// A group `POST /pay` settles nothing on its own: it opens one PENDING
+/// `cash_payment_request` per creditor and reserves the obligation
+/// (`PreviewPayCoreAction.php:322-328`), and only
+/// `POST /cash-payment-requests/{id}/confirm|dispute` (`routes/api.php:364-369`)
+/// closes it. But the rows are echoed to the **payer** alone
+/// (`ExecutePayCoreAction.php:392-395`), and unlike pair scope there is no group
+/// history route to re-emit them the way `GetPairHistoryAction.php:243-259` does.
+/// So the group thread showed only the payer's own outgoing card, the receiver had
+/// no surface anywhere that could reach either verb, and a group handover could
+/// never be settled — the cash was gone and the debt stayed reserved with nobody
+/// able to close it.
+///
+/// Which verbs a given reader gets is `CashPaymentRequestActionSupport`'s answer,
+/// exactly as in the pair thread and the Activity inbox. Deriving it here as
+/// "receiver, so confirm and dispute" would be a fourth copy of a money rule that
+/// already has one home.
+struct GroupDetailIncomingCashHandoverCard: View {
+    let requests: [CashPaymentRequest]
+    var fallbackCurrencyCode: String? = nil
+    var currentUserId: Int? = nil
+    var counterpartyNames: [Int: String] = [:]
+    /// Nil leaves the card read-only, which is still better than absent: it at
+    /// least tells the receiver that cash is waiting on them.
+    var onAction: ((CashPaymentRequestUserAction, CashPaymentRequest, String) -> Void)? = nil
+    /// The row whose confirm or dispute is in flight, so the pill that was
+    /// pressed is the one that spins and the rest stop inviting a second tap.
+    var actionRequestId: Int? = nil
+
+    @State private var pendingAction: CashPaymentRequestUserAction?
+    @State private var pendingRequest: CashPaymentRequest?
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        VStack(alignment: .leading, spacing: AppSpacing.small) {
+            Label {
+                Text("group_cash_handover_incoming_title".localized)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+            } icon: {
+                Image(systemName: "banknote.fill")
+                    .font(.subheadline)
+                    .foregroundStyle(AppColors.primary)
+            }
+
+            ForEach(requests) { request in
+                VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+                    // Who handed it over leads: "Cash payment" alone cannot tell
+                    // two handovers in the same group apart, and the reader is
+                    // about to swear one of them happened.
+                    Text(headline(for: request))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    // Same width rule as the payer's card below: the date is the
+                    // first thing to lose the row, and at an accessibility size it
+                    // lost all of it.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: AppSpacing.small) {
+                            amountLabel(for: request)
+                                .layoutPriority(1)
+
+                            Spacer(minLength: 0)
+
+                            dateLabel(for: request, palette: palette)
+                        }
+
+                        VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+                            amountLabel(for: request)
+                            dateLabel(for: request, palette: palette)
+                        }
+                    }
+
+                    let actions = availableActions(for: request)
+                    if !actions.isEmpty {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: AppSpacing.small) {
+                                actionButtons(actions, for: request, expand: false)
+                            }
+
+                            VStack(spacing: AppSpacing.small) {
+                                actionButtons(actions, for: request, expand: true)
+                            }
+                        }
+                        .padding(.top, AppSpacing.xSmall)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            Text("activity_cash_receiver_hint".localized)
+                .font(.footnote)
+                .foregroundStyle(palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(AppSpacing.medium)
+        .appSurface(cornerRadius: AppRadius.small, shadow: .none)
+        // Never `.combine`: the confirm and dispute controls inside are the point
+        // of the card and must stay individually reachable.
+        .accessibilityElement(children: .contain)
+        .confirmationDialog(
+            pendingAction?.confirmationTitle ?? "",
+            isPresented: confirmationPresented,
+            titleVisibility: .visible
+        ) {
+            if let action = pendingAction {
+                Button(action.title, role: action == .confirm ? nil : .destructive) {
+                    performConfirmedAction(action)
+                }
+            }
+            Button("cancel".localized, role: .cancel) { clearPending() }
+        } message: {
+            Text(confirmationMessageText)
+        }
+        // Dispute is terminal and has no appeal, so it is the one action that
+        // asks the receiver for their own words before it fires.
+        .cashDisputeReasonAlert(
+            isPresented: disputePresented,
+            message: confirmationMessageText
+        ) { reason in
+            performConfirmedDispute(reason: reason)
+        }
+    }
+
+    @ViewBuilder
+    private func actionButtons(
+        _ actions: [CashPaymentRequestUserAction],
+        for request: CashPaymentRequest,
+        expand: Bool
+    ) -> some View {
+        ForEach(actions) { action in
+            let isPerforming = actionRequestId == request.id
+            Button {
+                pendingAction = action
+                pendingRequest = request
+            } label: {
+                HStack(spacing: AppSpacing.xSmall) {
+                    if isPerforming {
+                        ProgressView()
+                            .controlSize(.small)
+                            .tint(action == .confirm ? AppColors.onPrimary : AppColors.textPrimary)
+                    }
+
+                    Text(action.title)
+                        .font(.subheadline.bold())
+                        .foregroundStyle(action == .confirm ? AppColors.onPrimary : AppColors.textPrimary)
+                }
+                .appControlLabelGeometry(minHeight: 44, horizontalPadding: AppSpacing.large)
+                .frame(maxWidth: expand ? .infinity : nil)
+                .background(action == .confirm ? AppColors.primary : AppColors.secondaryBackground)
+                .clipShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            // A disabled pill that renders exactly like an enabled one turns a
+            // blocked tap into a bug report on a money action.
+            .disabled(onAction == nil || actionRequestId != nil)
+            .opacity(actionRequestId != nil && !isPerforming ? 0.4 : 1)
+            .animation(AppMotion.standard, value: actionRequestId)
+            .accessibilityIdentifier("group_cash_request_\(action.rawValue)")
+        }
+    }
+
+    @ViewBuilder
+    private func amountLabel(for request: CashPaymentRequest) -> some View {
+        if let amountText = amountText(for: request) {
+            Text(amountText)
+                .font(.subheadline.weight(.bold))
+                .monospacedDigit()
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+    }
+
+    @ViewBuilder
+    private func dateLabel(for request: CashPaymentRequest, palette: ChatPalette) -> some View {
+        if let dateLabel = DateParser.shortDateLabel(from: request.requestedAt ?? request.createdAt) {
+            Text(dateLabel)
+                .font(.caption)
+                .foregroundStyle(palette.textSecondary)
+                .lineLimit(1)
+        }
+    }
+
+    private func availableActions(for request: CashPaymentRequest) -> [CashPaymentRequestUserAction] {
+        CashPaymentRequestActionSupport.availableActions(
+            for: request,
+            currentUserId: currentUserId
+        )
+    }
+
+    private func headline(for request: CashPaymentRequest) -> String {
+        guard let name = counterpartyNames[request.id]?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+              !name.isEmpty else {
+            return "type_cash_payment".localized
+        }
+        return String(format: "activity_cash_from_named".localized, name)
+    }
+
+    /// The figure the receiver is being asked to swear to, at the precision the
+    /// row carries it — a terminal action must never be taken against a sum the
+    /// reader cannot see, and one group can hold several handovers at once.
+    private var confirmationMessageText: String {
+        guard let action = pendingAction else { return "" }
+        guard let request = pendingRequest else { return action.confirmationMessage }
+
+        let amount = PayFlowComponentSupport.cashRequestAmountText(
+            request,
+            fallbackCurrencyCode: request.currencyCode ?? fallbackCurrencyCode ?? "UZS"
+        )
+
+        guard action == .confirm else {
+            return action.confirmationMessage(amountText: amount)
+        }
+
+        switch (amount, counterpartyNames[request.id]) {
+        case let (amount?, name?):
+            return String(format: "cash_request_confirm_message_detail".localized, amount, name)
+        case let (amount?, nil):
+            return String(format: "cash_request_confirm_message_amount".localized, amount)
+        default:
+            return action.confirmationMessage
+        }
+    }
+
+    private var confirmationPresented: Binding<Bool> {
+        Binding(
+            get: { pendingAction != nil && pendingAction != .dispute && pendingRequest != nil },
+            set: { isPresented in
+                if !isPresented { clearPending() }
+            }
+        )
+    }
+
+    private var disputePresented: Binding<Bool> {
+        Binding(
+            get: { pendingAction == .dispute && pendingRequest != nil },
+            set: { isPresented in
+                if !isPresented { clearPending() }
+            }
+        )
+    }
+
+    private func performConfirmedAction(_ action: CashPaymentRequestUserAction) {
+        guard let request = pendingRequest else { return }
+        clearPending()
+        onAction?(action, request, "")
+    }
+
+    private func performConfirmedDispute(reason: String) {
+        guard let request = pendingRequest else { return }
+        clearPending()
+        onAction?(.dispute, request, reason)
+    }
+
+    private func clearPending() {
+        pendingAction = nil
+        pendingRequest = nil
     }
 
     private func amountText(for request: CashPaymentRequest) -> String? {

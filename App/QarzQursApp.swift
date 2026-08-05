@@ -297,8 +297,10 @@ private struct RootView: View {
         // that fired before the view subscribed during cold launch.
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             authenticatePendingRequestIfPossible()
-            // Retries a device-token sync that failed earlier in this session; it is
-            // a no-op unless the stored token is still unsynced.
+            // Retries a device-token sync that failed earlier in this session, and
+            // is the first foreground after MyID that can run one at all — a
+            // phone-only session is refused by `identity.verified`. A no-op unless
+            // onboarding is finished and the stored token is still unsynced.
             PushNotificationManager.shared.handleAppDidBecomeActive()
         }
         .onChange(of: appState.isOnboardingComplete) { isOnboardingComplete in

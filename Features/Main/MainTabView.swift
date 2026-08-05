@@ -105,6 +105,33 @@ struct MainTabView: View {
             // (e.g. right after confirming a cash settlement inside Activity).
             appState.refreshPendingCashPaymentRequestCount()
         }
+        // The one surface for "we could not find out whether you may do that".
+        //
+        // A protected tap on a cold launch whose `/me` failed is deliberately not
+        // fired: `EnsureIdentityVerified` would answer the mutating call with a
+        // 403, and the 403 handler clears the parked intent before it runs, so
+        // the user's action is lost either way. Not firing it is right — but not
+        // firing it *silently* is a dead button, which is what the four call
+        // sites (`UsersViewModel`, `ContactsView`, `GroupDetailView`,
+        // `ActivityView`) would otherwise show. This says what happened and
+        // offers the only thing that helps, once, for all of them.
+        .alert(
+            "identity_check_failed_title".localized,
+            isPresented: Binding(
+                get: { appState.identityCheckFailed },
+                set: { if !$0 { appState.clearIdentityCheckFailure() } }
+            )
+        ) {
+            Button("retry".localized) {
+                appState.clearIdentityCheckFailure()
+                appState.fetchMe(force: true)
+            }
+            Button("cancel".localized, role: .cancel) {
+                appState.clearIdentityCheckFailure()
+            }
+        } message: {
+            Text("identity_check_failed_body".localized)
+        }
     }
 
     private func activateChatTabIfNeeded() {

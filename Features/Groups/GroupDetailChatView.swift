@@ -25,6 +25,12 @@ struct GroupDetailChatView: View {
     @StateObject private var expensesViewModel: ExpensesViewModel
     @StateObject private var bundlesViewModel: BundlesViewModel
     @StateObject private var payViewModel: PayViewModel
+    /// The account-wide pending-cash inbox, reused whole rather than
+    /// re-implemented: it already owns the pagination, the single-404 latch, the
+    /// counterparty-name resolution and the write-through to `AppState`, so the
+    /// group thread and the Activity tab stay two views of one set instead of two
+    /// caches that agree only by luck. See `refreshCashHandoverInbox`.
+    @StateObject private var cashInboxViewModel: ActivityViewModel
     @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -66,6 +72,7 @@ struct GroupDetailChatView: View {
         _expensesViewModel = StateObject(wrappedValue: ExpensesViewModel(scope: .group(groupId)))
         _bundlesViewModel = StateObject(wrappedValue: BundlesViewModel(groupId: groupId))
         _payViewModel = StateObject(wrappedValue: PayViewModel(scope: .group(groupId)))
+        _cashInboxViewModel = StateObject(wrappedValue: ActivityViewModel())
     }
 
     private var groupTitle: String {
@@ -171,7 +178,11 @@ struct GroupDetailChatView: View {
                 currentUserId: currentUserId,
                 onCancelCashHandover: cancelCashHandover,
                 cancellingCashHandoverId: cancellingCashHandoverId,
-                fallbackCurrencyCode: viewModel.group?.balancesCurrencyCode
+                fallbackCurrencyCode: viewModel.group?.balancesCurrencyCode,
+                incomingCashHandovers: incomingCashHandovers,
+                incomingCashCounterpartyNames: cashInboxViewModel.cashRequestCounterpartyNames,
+                onIncomingCashAction: performIncomingCashAction(_:request:reason:),
+                incomingCashActionRequestId: cashInboxViewModel.cashPaymentRequestActionID
             )
         } bottomBar: {
             if isArchived {
@@ -363,6 +374,23 @@ struct GroupDetailChatView: View {
     /// was meant to settle.
     private var pendingCashHandovers: [CashPaymentRequest] {
         appState.pendingOutgoingCashPaymentRequests(in: scopeContext)
+    }
+
+    /// Handovers in this group that are waiting on **this** user.
+    ///
+    /// Filtered to the group because a `CashPaymentRequest` carries only
+    /// `scope_type`/`scope_id` — that is the finest grain the row supports, and
+    /// the thread must not offer to confirm a handover that belongs to some other
+    /// conversation. The receiver test is `receiver_id`, matching
+    /// `ListUserCashPaymentRequestsAction.php:26-39`, which returns payer-side rows
+    /// on the same route; those belong to the outgoing card above, not this one.
+    private var incomingCashHandovers: [CashPaymentRequest] {
+        guard let currentUserId else { return [] }
+        return cashInboxViewModel.pendingCashPaymentRequests.filter { request in
+            request.receiverId == currentUserId
+                && request.scopeType == .group
+                && request.scopeId == groupId
+        }
     }
 
     private var chatItems: [MoneyChatTimelineItem] {
@@ -619,9 +647,10 @@ struct GroupDetailChatView: View {
 
             if success {
                 AppHaptics.warning()
-                // The group card is fed only by the locally-adopted set — there is
-                // no listing route to refetch from — so the cancelled row has to be
-                // dropped here or it would stay on screen claiming to be pending.
+                // Dropped locally as well as refetched: `POST /cash-payment-requests/{id}/cancel`
+                // answers with the terminal row, but `payViewModel` writes it only
+                // into its own execution snapshot, so nothing would remove it from
+                // the adopted set before the inbox refresh below lands.
                 appState.dropCashPaymentRequest(id: request.id)
                 await refreshGroupDetailsNow()
             } else {
@@ -631,12 +660,62 @@ struct GroupDetailChatView: View {
         }
     }
 
+    /// Confirm or dispute a handover addressed to this user.
+    ///
+    /// Routed through the inbox view model rather than `payViewModel` so the row
+    /// leaves the card, the store keeps it carrying the server's terminal status,
+    /// and the tab badge drops it — `payViewModel.mutateCashPaymentRequest` only
+    /// updates its own `execution` snapshot, which in group scope is the payer's.
+    private func performIncomingCashAction(
+        _ action: CashPaymentRequestUserAction,
+        request: CashPaymentRequest,
+        reason: String
+    ) {
+        guard cashInboxViewModel.cashPaymentRequestActionID == nil else { return }
+        let trimmedReason = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        Task {
+            let updated = await cashInboxViewModel.performCashPaymentRequestAction(
+                action,
+                requestID: request.id,
+                currentUserId: currentUserId,
+                reason: trimmedReason.isEmpty ? nil : trimmedReason
+            )
+            if updated == nil {
+                actionFailureMessage = cashInboxViewModel.cashPaymentErrorMessage
+                    ?? ErrorMessageResolver.fallbackMessage
+                return
+            }
+            // A confirm is the only event that moves this group's ledger, so the
+            // balances behind the thread are stale the moment it lands.
+            await refreshGroupDetailsNow()
+        }
+    }
+
     private func refreshGroupDetailsNow() async {
         await MoneyChatPresentationSupport.refreshContentAndPayTargets(
             fetchContent: { await viewModel.fetchGroupDetails() },
             fetchTargetOptions: { await payViewModel.fetchTargetOptions(forceRefresh: true) }
         )
+        await refreshCashHandoverInbox()
         didCompleteInitialLoad = true
+    }
+
+    /// Pulls the account-wide pending-cash inbox so this thread can show the rows
+    /// addressed to the reader.
+    ///
+    /// `GET /me/cash-payment-requests` (`routes/api.php:152-153`) is the only route
+    /// that reaches a receiver at all: `ListUserCashPaymentRequestsAction.php:26-39`
+    /// returns every PENDING row where the caller is payer **or** receiver, while
+    /// `POST /pay` echoes rows to the payer alone
+    /// (`ExecutePayCoreAction.php:392-395`) and there is no group history route to
+    /// re-emit them the way pair history does. Without this call the group thread
+    /// can only ever show handovers this device opened itself.
+    ///
+    /// `attachInboxStore` is idempotent and re-flushes on each call, which is what
+    /// keeps the tab badge and both cards on this screen reading one set.
+    private func refreshCashHandoverInbox() async {
+        cashInboxViewModel.attachInboxStore(appState)
+        await cashInboxViewModel.refreshPendingCashPaymentRequests(currentUserId: currentUserId)
     }
 
     private func presentPendingTargetedPayIfNeeded() {

@@ -113,7 +113,15 @@ enum ProfileVersionSupport {
 }
 
 enum ProfileLegalSupport {
-    static let privacyPolicyURL = URL(string: "https://qarz-qurs.uz/privacy")!
+    private static let baseURLString = "https://qarz-qurs.uz"
+
+    /// Computed on every read, never a `static let`: a `let` is resolved once per
+    /// process, and the language switcher in Profile is two rows above these
+    /// links — a reader who switches to Russian and taps Privacy in the same
+    /// visit would still open the English page.
+    static var privacyPolicyURL: URL {
+        pageURL(path: "privacy")
+    }
 
     /// The one support destination in the app. Several dead ends already tell the
     /// user to "contact support" — the §2.5 MyID wall most bluntly, since Back is
@@ -121,7 +129,30 @@ enum ProfileLegalSupport {
     /// until now the product shipped no email, phone number, Telegram handle or
     /// in-app entry to act on it. This is the address declared to App Review
     /// (`AppStore/Submission.md`), so it is the one that has to work.
-    static let supportURL = URL(string: "https://qarz-qurs.uz/support")!
+    static var supportURL: URL {
+        pageURL(path: "support")
+    }
+
+    /// `routes/web.php:15-18` serves both pages as `/{page}/{locale?}`, and both
+    /// controllers `abort_unless(in_array($locale, ['en','ru','uz']))` — anything
+    /// else is a 404, so the segment is only ever appended for a language the
+    /// server actually renders. English is left as the bare path, which is what
+    /// the route already defaults to.
+    ///
+    /// Takes the language explicitly so all three can be asserted without moving
+    /// the host's own locale.
+    static func pageURL(
+        path: String,
+        language: LocalizationManager.Language = LocalizationManager.storedLanguage
+    ) -> URL {
+        let base = "\(baseURLString)/\(path)"
+        switch language {
+        case .english:
+            return URL(string: base)!
+        case .russian, .uzbek:
+            return URL(string: "\(base)/\(language.rawValue)")!
+        }
+    }
 
     static func documents(from payload: LegalRequiredPayload) -> [LegalDocument] {
         payload.currentRequiredDocuments ?? payload.requiredDocuments

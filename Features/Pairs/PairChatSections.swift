@@ -106,6 +106,7 @@ struct PairChatActionBar: View {
     let onCreateExpense: () -> Void
     let onCreateDebt: () -> Void
     let onBorrowRequest: () -> Void
+    let onRecordCashLoan: () -> Void
     let canConsolidate: Bool
     let onConsolidate: () -> Void
     let onPay: () -> Void
@@ -142,6 +143,18 @@ struct PairChatActionBar: View {
                 systemImage: "hand.raised.fill",
                 isPrimary: false,
                 action: onBorrowRequest
+            ),
+            // The lender's half of the same story, and in this market the more
+            // common one: the cash is already gone and someone wants it written
+            // down. It sits beside the borrower's request rather than inside it,
+            // because a lender who has already handed the money over will not
+            // think to open a screen called "ask to borrow".
+            MoneyChatTransactionAction(
+                id: "cash-loan-record",
+                title: "loan_record_sheet_title".localized,
+                systemImage: "banknote.fill",
+                isPrimary: false,
+                action: onRecordCashLoan
             )
         ]
 
@@ -261,7 +274,8 @@ struct PairChatTimelineContent: View {
                                 onOpen: { onOpenHistoryItem(item) },
                                 payRequest: targetedPayRequestForHistoryItem(item),
                                 payTitle: payTitleForHistoryItem(item),
-                                currentUserName: currentUserName
+                                currentUserName: currentUserName,
+                                agreementEvidenceRequestId: agreementEvidenceRequestId(for: item)
                             )
                         }
                     }
@@ -362,6 +376,26 @@ struct PairChatTimelineContent: View {
             return true
         }
         return !pinnedBorrowRequests.contains { $0.id == item.id }
+    }
+
+    /// The loan whose signed statements this timeline row can open, or nil.
+    ///
+    /// The history payload has no `agreement_evidence_href` of its own —
+    /// `BuildBorrowRequestDataAction.php:110-121` emits it only on the detailed
+    /// shape, which `GetPairHistoryAction` does not build — so the flag is read
+    /// off the matching borrow request instead. The list endpoint asks for the
+    /// detailed shape for every row (`ListPairBorrowRequestsController.php:31-35`),
+    /// so the href is present for all six evidence-bearing statuses. Without this
+    /// lookup a settled or withdrawn loan, which is exactly the one someone comes
+    /// back to read, would have no way in at all: those statuses are terminal, so
+    /// they leave the pinned section and live only here.
+    private func agreementEvidenceRequestId(for item: PairHistoryItem) -> Int? {
+        guard item.normalizedType == "borrow_request",
+              let request = borrowRequests.first(where: { $0.id == item.id }),
+              request.agreementEvidenceHref != nil else {
+            return nil
+        }
+        return request.id
     }
 }
 
@@ -586,8 +620,15 @@ private struct PairHistoryItemCard: View {
     /// The sharer's own name, so a shared receipt names two real people instead
     /// of leaking the thread's "you" sentinel into proof.
     var currentUserName: String? = nil
+    /// The borrow request whose signed statements this row can open, when the
+    /// server says evidence exists for it. Only ever set on `borrow_request`
+    /// rows, which is also the only kind `canOpenDetail` is false for
+    /// (`Pair.swift:339-343`) — so the link below is never nested inside the
+    /// card's own tap target.
+    var agreementEvidenceRequestId: Int? = nil
     @Environment(\.moneyChatInlinePay) private var inlinePay
     @Environment(\.colorScheme) private var colorScheme
+    @State private var isShowingAgreementEvidence = false
     @State private var pendingCashAction: CashPaymentRequestUserAction?
     /// The cash action this row put in flight, so the pill that was tapped is
     /// the one that spins. `isUpdatingCashRequest` is the chat-wide flag and
@@ -673,6 +714,14 @@ private struct PairHistoryItemCard: View {
         // refresh — so the spinner stops with it.
         .onChange(of: isUpdatingCashRequest) { isUpdating in
             if !isUpdating { performingCashAction = nil }
+        }
+        // Deliberately not behind `performAfterIdentityVerification`: the
+        // agreements route is gated by `identity.session`, not `identity.verified`
+        // — see `CashLoanEvidenceView`.
+        .sheet(isPresented: $isShowingAgreementEvidence) {
+            if let agreementEvidenceRequestId {
+                CashLoanEvidenceView(borrowRequestId: agreementEvidenceRequestId)
+            }
         }
     }
 
@@ -809,6 +858,11 @@ private struct PairHistoryItemCard: View {
                             }
                         }
                         .padding(.top, AppSpacing.xSmall)
+                    }
+
+                    if agreementEvidenceRequestId != nil {
+                        CashLoanEvidenceLink { isShowingAgreementEvidence = true }
+                            .padding(.top, AppSpacing.xSmall)
                     }
 
                     // Byline last, the way a chat message is read: who, then when.
@@ -1466,9 +1520,16 @@ private struct PairBorrowRequestCard: View {
     /// accessibility step. Capped because this card has no avatar to match and a
     /// tile taking three lines of height at AX5 would own the row.
     @ScaledMetric(relativeTo: .body) private var glyphDiameter: CGFloat = 28
+    @State private var isShowingAgreementEvidence = false
 
     var body: some View {
         card
+            // Deliberately not behind `performAfterIdentityVerification`: the
+            // agreements route is gated by `identity.session`, not
+            // `identity.verified` — see `CashLoanEvidenceView`.
+            .sheet(isPresented: $isShowingAgreementEvidence) {
+                CashLoanEvidenceView(borrowRequestId: request.id)
+            }
     }
 
     private var card: some View {
@@ -1582,6 +1643,16 @@ private struct PairBorrowRequestCard: View {
                         actionButtons(actions, expand: true)
                     }
                 }
+            }
+
+            // The server advertises the link on every payload that has evidence
+            // behind it — `BuildBorrowRequestDataAction.php:110-121` sets
+            // `agreement_evidence_href` for all six evidence-bearing statuses,
+            // including AWAITING_BORROWER_RECEIPT, where only the lender has
+            // signed. The presence of the href is the whole test; the client
+            // never re-derives it from the status.
+            if request.agreementEvidenceHref != nil {
+                CashLoanEvidenceLink { isShowingAgreementEvidence = true }
             }
         }
         .padding(AppSpacing.cardInset)

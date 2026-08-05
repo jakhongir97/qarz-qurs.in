@@ -532,6 +532,15 @@ struct OverdueMetadata: Codable, Hashable {
     let dueDate: String?
     let daysOverdue: Int?
     let label: String?
+    /// Decoded and deliberately unread, both of them.
+    ///
+    /// `OverdueBucket.php:47,54,73-74` derives each purely from `bucket`, which the
+    /// overdue banner already renders, so neither carries a fact the reader cannot
+    /// see. And no endpoint consumes either one: there is no "send formal notice"
+    /// and no "build evidence package" route anywhere in `routes/api.php`, so a
+    /// control driven off these would be a button with nothing behind it. They stay
+    /// decoded only so the payload keeps round-tripping if the server ever backs
+    /// them with an action.
     let formalNoticeAvailable: Bool?
     let evidencePackageRecommended: Bool?
 
@@ -970,27 +979,84 @@ struct ParticipantDecisionRequest: Encodable, Hashable {
     let decision: ParticipantDecisionValue
     let acceptedObligationTerms: Bool?
     let acceptedObligationDocumentHash: String?
+    /// Acceptance evidence, written onto the immutable snapshot row beside the
+    /// signature (`RecordObligationAcceptanceSnapshotAction.php:73-77`).
+    ///
+    /// The four participant-decision controllers read all three from the **body
+    /// only** — `DecidePairExpenseParticipantController.php:33-35,47-49` and its
+    /// three twins validate `device_id|nullable|string|max:255`,
+    /// `app_version|max:50`, `locale|max:12` and pass `$validated[...] ?? null`
+    /// straight into `acceptanceMetadata`. Unlike the cash-loan controllers there
+    /// is no `X-Device-ID`/`X-App-Version` header fallback, so every acceptance
+    /// this app has recorded stored three nulls next to a legally binding consent.
+    ///
+    /// They sit outside the hashed document
+    /// (`BuildObligationAcceptanceDocumentAction.php:188-197` hashes the document
+    /// payload, which these are not part of), so adding them cannot move
+    /// `content_hash`.
+    let deviceId: String?
+    let appVersion: String?
+    let locale: String?
 
     enum CodingKeys: String, CodingKey {
-        case decision
+        case decision, locale
         case acceptedObligationTerms = "accepted_obligation_terms"
         case acceptedObligationDocumentHash = "accepted_obligation_document_hash"
+        case deviceId = "device_id"
+        case appVersion = "app_version"
     }
 
     static func accept(documentHash: String) -> ParticipantDecisionRequest {
         ParticipantDecisionRequest(
             decision: .accept,
             acceptedObligationTerms: true,
-            acceptedObligationDocumentHash: documentHash
+            acceptedObligationDocumentHash: documentHash,
+            deviceId: APIClientHeaders.deviceIDValue,
+            appVersion: APIClientHeaders.appVersionValue,
+            // The same value `X-Locale` carries, so the evidence row and the
+            // request log `CorrelateRequests.php:141-145` writes agree on one
+            // string instead of disagreeing about what the signer was reading.
+            locale: APIClientHeaders.localeValue()
         )
     }
 
     static func reject() -> ParticipantDecisionRequest {
+        // A rejection records no acceptance snapshot, but it travels through the
+        // same controller and the same request log; sending the evidence keeps one
+        // shape for both decisions rather than two.
         ParticipantDecisionRequest(
             decision: .reject,
             acceptedObligationTerms: nil,
-            acceptedObligationDocumentHash: nil
+            acceptedObligationDocumentHash: nil,
+            deviceId: APIClientHeaders.deviceIDValue,
+            appVersion: APIClientHeaders.appVersionValue,
+            locale: APIClientHeaders.localeValue()
         )
+    }
+}
+
+/// The refusals that mean "the document you signed is not the document the server
+/// is now serving", and the only ones a refetch can clear.
+///
+/// `BuildObligationAcceptanceDocumentAction.php:169` puts an `overdue` block
+/// **inside** the hashed payload and `OverdueBucket.php:40` derives its
+/// `days_overdue` from `now()`, so for any past-due obligation the digest changes
+/// at server UTC midnight (`config/app.php:74` — 05:00 Asia/Tashkent). A screen
+/// that loaded its document the evening before therefore holds a hash that
+/// `DecideDebtParticipantAction.php:206-223` and
+/// `DecideExpenseParticipantAction.php:114-116` answer 409 to, and nothing in the
+/// failure path replaced it: every subsequent tap resent the same stale value, so
+/// the only escape was pull-to-refresh or leaving the screen.
+enum ObligationAcceptanceStaleness {
+    static let codes: Set<String> = [
+        "obligation_acceptance.document_hash_mismatch",
+        "obligation_acceptance.document_hash_required",
+        "obligation_acceptance.document_hash_missing"
+    ]
+
+    static func requiresDocumentRefetch(_ payload: APIErrorPayload?) -> Bool {
+        guard let code = payload?.code else { return false }
+        return codes.contains(code)
     }
 }
 

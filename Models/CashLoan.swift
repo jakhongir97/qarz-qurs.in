@@ -737,3 +737,18 @@ struct CashLoanAgreement: Decodable, Hashable, Identifiable {
         locale = try container.decodeIfPresent(String.self, forKey: .locale)
     }
 }
+
+/// What a lender's commit attempt means for the review token it used.
+///
+/// A bare success flag cannot distinguish "the write may have landed, hold the
+/// token so a retry replays it" from "the server is finished with this token,
+/// re-review or the sheet is stuck" — and choosing wrong either records the same
+/// cash twice or dead-ends the user on a document that will never be accepted.
+enum CashLoanCommitOutcome {
+    case committed
+    /// Retry with the same token: it reproduces the same `Idempotency-Key`, so a
+    /// write that already landed replays instead of duplicating.
+    case retryable
+    /// The token is spent or its document no longer matches. Go back to step 1.
+    case reviewSpent
+}

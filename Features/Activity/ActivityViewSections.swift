@@ -48,8 +48,10 @@ struct ActivityPendingCashSection: View {
     /// `ActivityCashRequestInboxAvailability.emptyStateNotice`. Separate copy
     /// because an empty inbox here means something different from a short one.
     var emptyStateNotice: String? = nil
-    /// The third argument is the dispute reason — empty for every other action,
-    /// and empty for a dispute the receiver chose not to explain.
+    /// The third argument is the actor's own reason. Carried by dispute and by
+    /// cancel — the two terminal actions, and the only two the endpoints accept a
+    /// `reason` on — and empty when confirming, or when the actor chose to say
+    /// nothing.
     let onAction: (CashPaymentRequestUserAction, CashPaymentRequest, String) -> Void
     @State private var pendingAction: CashPaymentRequestUserAction?
     @State private var pendingRequest: CashPaymentRequest?
@@ -173,10 +175,8 @@ struct ActivityPendingCashSection: View {
                 isPresented: confirmationPresented,
                 titleVisibility: .visible
             ) {
-                if let action = pendingAction {
-                    Button(action.title, role: action == .confirm ? nil : .destructive) {
-                        performConfirmedAction(action)
-                    }
+                Button(CashPaymentRequestUserAction.confirm.title) {
+                    performConfirmedAction(.confirm)
                 }
                 Button("cancel".localized, role: .cancel) {}
             } message: {
@@ -189,6 +189,14 @@ struct ActivityPendingCashSection: View {
                 message: confirmationMessageText
             ) { reason in
                 performConfirmedDispute(reason: reason)
+            }
+            // Cancel is terminal too, and the reason is the only thing the
+            // counterparty who was told to expect the cash will ever be told.
+            .cashCancelReasonAlert(
+                isPresented: cancelPresented,
+                message: confirmationMessageText
+            ) { reason in
+                performConfirmedCancel(reason: reason)
             }
         }
     }
@@ -224,9 +232,11 @@ struct ActivityPendingCashSection: View {
         }
     }
 
+    /// Confirm keeps the plain dialog: it takes no `reason` server-side, and it
+    /// is the one action here that is not a withdrawal.
     private var confirmationPresented: Binding<Bool> {
         Binding(
-            get: { pendingAction != nil && pendingAction != .dispute && pendingRequest != nil },
+            get: { pendingAction == .confirm && pendingRequest != nil },
             set: { presented in
                 if !presented {
                     pendingAction = nil
@@ -248,6 +258,18 @@ struct ActivityPendingCashSection: View {
         )
     }
 
+    private var cancelPresented: Binding<Bool> {
+        Binding(
+            get: { pendingAction == .cancel && pendingRequest != nil },
+            set: { presented in
+                if !presented {
+                    pendingAction = nil
+                    pendingRequest = nil
+                }
+            }
+        )
+    }
+
     private func performConfirmedAction(_ action: CashPaymentRequestUserAction) {
         guard let request = pendingRequest else { return }
         pendingAction = nil
@@ -257,11 +279,22 @@ struct ActivityPendingCashSection: View {
     }
 
     private func performConfirmedDispute(reason: String) {
+        performConfirmedReasonedAction(.dispute, reason: reason)
+    }
+
+    private func performConfirmedCancel(reason: String) {
+        performConfirmedReasonedAction(.cancel, reason: reason)
+    }
+
+    private func performConfirmedReasonedAction(
+        _ action: CashPaymentRequestUserAction,
+        reason: String
+    ) {
         guard let request = pendingRequest else { return }
         pendingAction = nil
         pendingRequest = nil
-        performingAction = .dispute
-        onAction(.dispute, request, reason)
+        performingAction = action
+        onAction(action, request, reason)
     }
 }
 

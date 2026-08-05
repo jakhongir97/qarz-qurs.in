@@ -57,6 +57,19 @@ private struct PayFlowLifecycleModifier: ViewModifier {
                 // are denominated elsewhere. Only a move AWAY from the forced value is
                 // a real preference.
                 guard newValue != MoneyCodec.normalizedCurrencyCode(defaultPayCurrencyCode) else { return }
+                // Nor is the cash-loan pin a user choice. When the target is a
+                // BORROW_REQUEST, `PayFlowDetailsStageContent` writes the
+                // obligation's own currency into the form because the server
+                // refuses any other one for it — and that write arrives here
+                // byte-identical to a picker tap. Persisting it would leave the
+                // next sheet that has no forced default labelled in a currency
+                // the payer never picked, and the typed number is interpreted in
+                // whatever the label says.
+                guard newValue != PayFlowCashLoanCurrency.pinnedPayCurrencyCode(
+                    fixedTarget: fixedTarget,
+                    form: form,
+                    targetOptions: targetOptions
+                ) else { return }
                 preferredPayCurrencyCode = newValue
             }
             .onChange(of: form.sourceCurrencySelection) { _ in

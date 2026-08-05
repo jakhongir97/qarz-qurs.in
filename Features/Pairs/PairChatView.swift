@@ -37,6 +37,9 @@ struct PairChatView: View {
     @State private var showCreateExpenseSheet = false
     @State private var showCreateDebtSheet = false
     @State private var showBorrowRequestSheet = false
+    /// The lender-records-cash-already-given flow. Reached from the borrow
+    /// sheet, which is the only surface that names cash loans at all.
+    @State private var showCashLoanRecordSheet = false
     @State private var showConsolidationSheet = false
     @State private var detailNavigationTarget: DetailNavigationTarget?
     @State private var didConsumeInitialPushRoute = false
@@ -278,6 +281,14 @@ struct PairChatView: View {
                         showBorrowRequestSheet = true
                     }
                 },
+                // Same gate as the others: `POST .../cash-loan-records/review`
+                // 403s `identity.verification_required` for an unverified lender
+                // (`CreatePairCashLoanReviewAction.php:94-100`).
+                onRecordCashLoan: {
+                    appState.performAfterIdentityVerification {
+                        showCashLoanRecordSheet = true
+                    }
+                },
                 canConsolidate: canCurrentUserConsolidate,
                 onConsolidate: {
                     appState.performAfterIdentityVerification {
@@ -309,6 +320,7 @@ struct PairChatView: View {
             showCreateExpenseSheet: $showCreateExpenseSheet,
             showCreateDebtSheet: $showCreateDebtSheet,
             showBorrowRequestSheet: $showBorrowRequestSheet,
+            showCashLoanRecordSheet: $showCashLoanRecordSheet,
             showConsolidationSheet: $showConsolidationSheet,
             pairDetailViewModel: viewModel,
             detailNavigationTarget: $detailNavigationTarget,
@@ -791,6 +803,7 @@ struct PairChatView: View {
                 showCreateExpenseSheet,
                 showCreateDebtSheet,
                 showBorrowRequestSheet,
+                showCashLoanRecordSheet,
                 showConsolidationSheet
             ]
         )
