@@ -896,7 +896,18 @@ struct PairChatView: View {
     }
 
     private var canCurrentUserConsolidate: Bool {
-        appState.capabilities.obligationConsolidationEnabled
+        // The server's own answer, not `/enums`. `GetEnumsAction.php:37-93`
+        // publishes no top-level `features` node, so
+        // `capabilities.obligationConsolidationEnabled` is hard-coded false and
+        // cannot ever become true — while the backend flag is admin-togglable at
+        // runtime (`config/admin.php:81-84`). That left the propose half dark
+        // until a new App Store build even after an operator enabled it, beside
+        // an accept/reject card that is purely data-gated and self-enables the
+        // moment a proposal arrives. `PairDetailViewModel` records this from the
+        // list call it already makes every refresh: 200 means available, 404
+        // `obligation_consolidation.disabled` means not. Nil until the first
+        // answer, so the entry point stays hidden rather than flashing in and out.
+        (viewModel.isConsolidationAvailable ?? appState.capabilities.obligationConsolidationEnabled)
             && pairNetAmount < 0
             && (openItemCount > 0 || !viewModel.historyItems.isEmpty)
     }
