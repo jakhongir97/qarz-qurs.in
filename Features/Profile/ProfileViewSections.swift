@@ -6,7 +6,26 @@ import UserNotifications
 struct ProfileAccountSection: View {
     let presentation: ProfileAccountPresentation
     let identityState: IdentityProfileState
+    /// The verified identity behind the badge, for the passport-expiry warning.
+    var identification: UserIdentificationSnapshot? = nil
     let requestIdentityVerification: () -> Void
+
+    /// Warns before the gate closes, and states it plainly once it has.
+    ///
+    /// Nil when there is no known expiry — `passport_expires_on` is nullable and
+    /// a null must never be read as expired, or every account the provider gave
+    /// no date for would be told to re-verify.
+    private var passportNotice: String? {
+        guard let identification else { return nil }
+        if identification.passportHasExpired() {
+            return "identity_passport_expired".localized
+        }
+        guard identification.passportExpiresSoon(),
+              let expiry = identification.passportExpiryDate else {
+            return nil
+        }
+        return String(format: "identity_passport_expiring_soon".localized, AppDateFormat.receipt(expiry))
+    }
     // Inside a List a NavigationLink row paints the system disclosure chevron on
     // top of the inverse hero, beside the pencil that already says "edit". The
     // push is driven by state so the card keeps exactly one edit affordance.
@@ -80,14 +99,29 @@ struct ProfileAccountSection: View {
 
             switch identityState {
             case .verified:
-                Label("profile_identity_verified".localized, systemImage: "checkmark.shield.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(AppColors.primary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, AppSpacing.medium)
-                    .padding(.vertical, AppSpacing.small)
-                    .background(AppColors.onPrimary, in: Capsule())
-                    .accessibilityAddTraits(.isStaticText)
+                VStack(alignment: .leading, spacing: AppSpacing.small) {
+                    Label("profile_identity_verified".localized, systemImage: "checkmark.shield.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(AppColors.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, AppSpacing.medium)
+                        .padding(.vertical, AppSpacing.small)
+                        .background(AppColors.onPrimary, in: Capsule())
+                        .accessibilityAddTraits(.isStaticText)
+
+                    // The verification is only good while the passport behind it
+                    // is. `identity.verified` re-checks the expiry on every
+                    // request, so on the day it passes every money screen starts
+                    // answering 403 — mid-session, with no warning unless one is
+                    // given here first.
+                    if let passportNotice {
+                        Label(passportNotice, systemImage: "exclamationmark.triangle.fill")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(AppColors.onPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityAddTraits(.isStaticText)
+                    }
+                }
             case .required:
                 Button(action: requestIdentityVerification) {
                     HStack(spacing: AppSpacing.medium) {

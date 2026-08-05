@@ -465,7 +465,10 @@ struct User: Codable, Identifiable, Hashable {
                 dateOfBirth: nil,
                 gender: nil,
                 identifiedAt: nil,
-                requiresIdentification: requires ?? nil
+                requiresIdentification: requires ?? nil,
+                // The flat MyID-completion shape carries no expiry; the `/me`
+                // refresh that follows supplies it.
+                passportExpiresOn: nil
             )
         } else {
             identification = nil
@@ -853,13 +856,78 @@ struct UserIdentificationSnapshot: Codable, Hashable {
     let gender: String?
     let identifiedAt: String?
     let requiresIdentification: Bool?
+    /// When the MyID passport behind this verification expires.
+    ///
+    /// This is a live gate, not a profile detail. The `identity.verified`
+    /// middleware re-evaluates it on every request, so on the day it passes,
+    /// `requires_identification` flips back to `true` and every money endpoint
+    /// starts answering `403 identity.verification_required` — mid-session, on a
+    /// screen that worked a minute ago.
+    ///
+    /// `nil` means "no known expiry", **not** expired. Treating a null as expired
+    /// would lock out every account the provider gave no date for.
+    let passportExpiresOn: String?
 
     enum CodingKeys: String, CodingKey {
         case status, provider, pinfl, gender
         case dateOfBirth = "date_of_birth"
         case identifiedAt = "identified_at"
         case requiresIdentification = "requires_identification"
+        case passportExpiresOn = "passport_expires_on"
     }
+
+    /// Spelled out so `passportExpiresOn` can default: it is absent from the flat
+    /// MyID-completion shape and from every fixture that predates it, and neither
+    /// of those is a caller that should have to say "no expiry" out loud.
+    init(
+        status: Int?,
+        provider: String?,
+        pinfl: String?,
+        dateOfBirth: String?,
+        gender: String?,
+        identifiedAt: String?,
+        requiresIdentification: Bool?,
+        passportExpiresOn: String? = nil
+    ) {
+        self.status = status
+        self.provider = provider
+        self.pinfl = pinfl
+        self.dateOfBirth = dateOfBirth
+        self.gender = gender
+        self.identifiedAt = identifiedAt
+        self.requiresIdentification = requiresIdentification
+        self.passportExpiresOn = passportExpiresOn
+    }
+
+    /// The expiry as a date, or nil when there is none to know.
+    var passportExpiryDate: Date? {
+        guard let passportExpiresOn else { return nil }
+        return Self.dateFormatter.date(from: passportExpiresOn)
+    }
+
+    /// Already past. The gate is closed and MyID has to be run again.
+    func passportHasExpired(asOf now: Date = Date()) -> Bool {
+        guard let expiry = passportExpiryDate else { return false }
+        return expiry < Calendar.current.startOfDay(for: now)
+    }
+
+    /// Close enough that the user should be told before the gate closes on them,
+    /// rather than on the morning it does.
+    func passportExpiresSoon(asOf now: Date = Date(), within days: Int = 30) -> Bool {
+        guard let expiry = passportExpiryDate, !passportHasExpired(asOf: now) else { return false }
+        guard let threshold = Calendar.current.date(byAdding: .day, value: days, to: now) else {
+            return false
+        }
+        return expiry <= threshold
+    }
+
+    private static let dateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
 }
 
 struct UserLegalSnapshot: Codable, Hashable {

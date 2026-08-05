@@ -2,6 +2,7 @@ import SwiftUI
 
 struct CreatePairExpenseView: View {
     @ObservedObject var viewModel: ExpensesViewModel
+    @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage(AppPreferenceKey.preferredPayCurrencyCode)
@@ -22,6 +23,17 @@ struct CreatePairExpenseView: View {
     @FocusState private var focusedField: Field?
 
     private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
+
+    private var participantNamesById: [Int: String] {
+        Dictionary(
+            pairUsers.compactMap { user in
+                guard let name = user.fullName?.trimmingCharacters(in: .whitespacesAndNewlines),
+                      !name.isEmpty else { return nil }
+                return (user.id, name)
+            },
+            uniquingKeysWith: { current, _ in current }
+        )
+    }
 
     private var participantIds: [Int] {
         Array(Set(pairUsers.map(\.id))).sorted()
@@ -84,6 +96,21 @@ struct CreatePairExpenseView: View {
                                 .background(palette.surfaceAlt)
                                 .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
                                 .pairSelectionFeedback(draft.splitType)
+                            }
+
+                            // Who actually handed over the money. The backend
+                            // makes the payer the creditor of every obligation
+                            // and names them in the signed acceptance document,
+                            // and nothing can change it afterwards — so it has to
+                            // be asked here, not defaulted to whoever is typing.
+                            if participantIds.count > 1 {
+                                CreateExpensePayerPicker(
+                                    participantIds: participantIds,
+                                    participantNamesById: participantNamesById,
+                                    currentUserId: appState.currentUser?.id,
+                                    paidByUserId: $draft.paidByUserId,
+                                    palette: palette
+                                )
                             }
 
                             if let equalShareText {
@@ -247,7 +274,9 @@ struct CreatePairExpenseView: View {
         .appSheetChrome(detents: [.large])
         .keyboardToolbar()
         .task {
-            guard draft.splitType == .custom || pairUsers.isEmpty else { return }
+            // Loaded unconditionally now: the payer picker needs both names, and
+            // it is offered on an equal split too.
+            guard pairUsers.isEmpty else { return }
             await loadPairParticipants()
         }
         .onChange(of: draft.splitType) { newValue in
@@ -290,7 +319,8 @@ struct CreatePairExpenseView: View {
                     customSharesByUserId: submission.customSharesByUserId,
                     currencyCode: submission.currencyCode,
                     period: submission.period,
-                    dueDate: submission.dueDate
+                    dueDate: submission.dueDate,
+                    paidByUserId: submission.paidByUserId
                 ) {
                     // The currency is only a lasting preference once it has
                     // actually been used to create something; mid-edit

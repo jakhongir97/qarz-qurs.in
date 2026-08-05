@@ -72,6 +72,7 @@ struct ProfileView: View {
                 ProfileAccountSection(
                     presentation: accountPresentation,
                     identityState: appState.identityProfileState,
+                    identification: appState.currentUser?.identification,
                     requestIdentityVerification: appState.requestIdentityVerification
                 )
                     // `.insetGrouped` already lays its own horizontal margin on

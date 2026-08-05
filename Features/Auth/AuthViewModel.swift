@@ -222,6 +222,16 @@ class AuthViewModel: ObservableObject {
             isPhoneOTPSent = false
             // The refusals belonged to the challenge this edit just abandoned.
             refusedOTPAttempts = 0
+            // So did the cooldown. `RequestPhoneOtpAction.php:64-116` keys both
+            // the 60-second cooldown and the hourly cap strictly on the
+            // normalized phone, so a different number has an entirely separate
+            // window — but this was the one field the edit never cleared, and it
+            // is the field the Send button is gated on. Correcting a typo left
+            // Send reading "Resend code in 47 s" for a number the server would
+            // have accepted immediately, and once the hourly cap tripped on the
+            // wrong number the right one was locked out for up to 59 minutes with
+            // no recovery short of a force-quit.
+            resendAvailableAt = nil
         }
         phone = normalized
     }
@@ -890,6 +900,10 @@ class AuthViewModel: ObservableObject {
         otpCode = ""
         isPhoneOTPSent = false
         refusedOTPAttempts = 0
+        // Same reason as `setPhoneDigits`: the cooldown belonged to the number
+        // being abandoned, and this path exists precisely to change it.
+        resendAvailableAt = nil
+        phoneConfirmationExpiresAt = nil
         Self.setVerificationInProgress(false)
         Self.clearStoredPhoneChallenge()
         Analytics.track("auth_verification_restarted")

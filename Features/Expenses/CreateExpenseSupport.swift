@@ -214,6 +214,16 @@ struct CreatePairExpenseDraft {
     var dueDate: String = ""
     var splitType: SplitType = .equal
     var customShareInputs: [Int: String] = [:]
+    /// Who actually paid up front. `nil` means the creator, which is the default
+    /// `CreatePairExpenseAction.php:62` applies (`$paidByUserId ??= $actorId`).
+    ///
+    /// This has to be askable, not assumed. The payer becomes the creditor of
+    /// every obligation the expense creates and the creditor named in the signed
+    /// acceptance document, and **no endpoint accepts a correction** — there is
+    /// no `paid_by_user_id` on update or finalize. So when Bek pays and Aziz
+    /// records it, an unasked default silently produces "Bek owes Aziz" and
+    /// serves Bek a document naming Aziz as his creditor, permanently.
+    var paidByUserId: Int? = nil
 
     var normalizedTitle: String {
         title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -301,7 +311,8 @@ struct CreatePairExpenseDraft {
             customSharesByUserId: splitType == .custom ? filteredCustomShares : [Int: String](),
             currencyCode: MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS",
             period: period.trimmingCharacters(in: .whitespacesAndNewlines),
-            dueDate: dueDate.trimmingCharacters(in: .whitespacesAndNewlines)
+            dueDate: dueDate.trimmingCharacters(in: .whitespacesAndNewlines),
+            paidByUserId: paidByUserId
         )
     }
 }
@@ -315,4 +326,5 @@ struct CreatePairExpenseSubmission {
     let currencyCode: String
     let period: String
     let dueDate: String
+    let paidByUserId: Int?
 }

@@ -398,26 +398,35 @@ struct ActivityView: View {
         appState.performAfterIdentityVerification {
             Task {
                 let counterpartyName = viewModel.cashRequestCounterpartyNames[request.id]
-                let succeeded = await viewModel.performCashPaymentRequestAction(
+                let updated = await viewModel.performCashPaymentRequestAction(
                     action,
                     requestID: request.id,
                     currentUserId: currentUserId,
                     disputeReason: disputeReason
                 )
-                if succeeded {
+                if let updated {
                     // Acknowledging received cash is the heaviest action here; it
                     // must resolve into a visible "settled", not into the row
                     // silently leaving the card.
+                    //
+                    // Built from the server's returned row, never from the row
+                    // that was on screen: the confirm may have applied less than
+                    // was asked, or nothing at all, and only the response says so.
                     if action == .confirm {
                         withAnimation(reduceMotion ? nil : AppMotion.standard) {
                             settledCashConfirmation = ActivitySettledCashConfirmation(
-                                id: request.id,
+                                id: updated.id,
                                 amountText: PayFlowComponentSupport.cashRequestAmountText(
-                                    request,
-                                    fallbackCurrencyCode: request.currencyCode ?? "UZS"
+                                    updated,
+                                    fallbackCurrencyCode: updated.currencyCode ?? "UZS"
                                 ),
-                                spokenAmountText: ActivityCashAmountSpeech.spokenAmountText(for: request),
-                                counterpartyName: counterpartyName
+                                spokenAmountText: ActivityCashAmountSpeech.spokenAmountText(for: updated),
+                                counterpartyName: counterpartyName,
+                                shortfallText: PayFlowComponentSupport.cashRequestShortfallText(
+                                    updated,
+                                    fallbackCurrencyCode: updated.currencyCode ?? "UZS"
+                                ),
+                                appliedNothing: updated.confirmedPaymentId == nil
                             )
                         }
                     }

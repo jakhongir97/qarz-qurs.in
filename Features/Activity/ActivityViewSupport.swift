@@ -157,6 +157,19 @@ struct ActivitySettledCashConfirmation: Identifiable, Equatable {
     /// `ActivityCashAmountSpeech`. Nil exactly when `amountText` is.
     var spokenAmountText: String? = nil
     let counterpartyName: String?
+    /// The part of the request the ledger could not apply, when the obligation
+    /// shrank while the request was pending. Non-nil means this was **not** a
+    /// full settlement and the headline must not claim it was.
+    var shortfallText: String? = nil
+    /// True when `confirmed_payment_id` came back null — the confirm succeeded
+    /// but nothing at all could be applied.
+    var appliedNothing: Bool = false
+
+    var headline: String {
+        if appliedNothing { return "cash_nothing_applied_title".localized }
+        if shortfallText != nil { return "cash_partial_recorded_title".localized }
+        return "cash_marked_settled".localized
+    }
 }
 
 /// The spoken form of a cash request's amount.
@@ -352,13 +365,15 @@ enum ActivityCashRequestInboxAvailability {
     /// A listing endpoint backs the inbox, so the card speaks for the account.
     case serverListed
 
-    /// `.localOnly` because `GET /me/cash-payment-requests` does not exist on the
-    /// real backend: `wepay` (dev, 7d7e9f7) `routes/api.php` carries only the
-    /// per-request `confirm`, `cancel` and `dispute` routes — there is no listing
-    /// route on any path. Claiming `.serverListed` made the tab 404 on every
-    /// appearance and report it as "no longer available". Flip back to
-    /// `.serverListed` the day the route ships.
-    static let current: ActivityCashRequestInboxAvailability = .localOnly
+    /// `.serverListed` since wepay `dev@6b42a6e` shipped the listing route.
+    /// `routes/api.php:152-153` registers `GET /me/cash-payment-requests`, and
+    /// `ListUserCashPaymentRequestsAction.php:26-39` returns every PENDING row
+    /// where the caller is payer **or receiver** — the receiver's inbox, which
+    /// no other endpoint provides. While this was pinned to `.localOnly` the
+    /// only rows the app ever saw were the ones the payer's own device had just
+    /// created, so a receiver had no account-wide way to find a confirmation
+    /// waiting on them.
+    static let current: ActivityCashRequestInboxAvailability = .serverListed
 
     /// The caveat a card with rows in it carries. Not an error and not a retry:
     /// nothing the reader can do makes the missing endpoint appear, but they can

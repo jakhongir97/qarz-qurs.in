@@ -757,25 +757,30 @@ class AppState: ObservableObject {
         refreshPendingCashPaymentRequestCount()
     }
 
-    /// Drops anything a persisted blob must never keep asserting: rows that already reached
-    /// a terminal status, and pending rows past the handover window. This also keeps
-    /// the last persisted snapshot honest while the device is offline.
+    /// Drops rows a persisted blob must never keep asserting: anything that has
+    /// already reached a terminal status, and anything the server has actually
+    /// dated as expired.
+    ///
+    /// There used to be a 24-hour client-side window here as well, and it was
+    /// wrong in the one direction that costs money. `expires_at` is created
+    /// nullable and **nothing ever writes it** — `ExecutePayCoreAction.php:297-309`
+    /// omits it and no scheduler sweeps it — so the fallback branch always
+    /// decided, and any pending request older than a day was dropped. A PENDING
+    /// row is actionable indefinitely and keeps its obligation reserved
+    /// (`PreviewPayCoreAction.php:322-328`), so dropping it took the receiver's
+    /// only confirm path and the payer's only cancel button off the screen while
+    /// the money stayed reserved server-side.
+    ///
+    /// The `expiresAt` check stays: if the column is ever populated, honouring it
+    /// is correct. Guessing in its absence is not.
     nonisolated static func prunedCashPaymentRequests(
         _ requests: [CashPaymentRequest],
-        now: Date,
-        window: TimeInterval = 24 * 60 * 60
+        now: Date
     ) -> [CashPaymentRequest] {
         requests.filter { request in
             guard request.status == .pending else { return false }
-            if let expiresAt = DateParser.parse(request.expiresAt) {
-                return now < expiresAt
-            }
-            guard let requestedAt = DateParser.parse(request.requestedAt ?? request.createdAt) else {
-                // Undated rows cannot be aged out, so they are kept for this session only
-                // and never written to disk (see `persistAdoptedCashPaymentRequests`).
-                return true
-            }
-            return now.timeIntervalSince(requestedAt) < window
+            guard let expiresAt = DateParser.parse(request.expiresAt) else { return true }
+            return now < expiresAt
         }
     }
 

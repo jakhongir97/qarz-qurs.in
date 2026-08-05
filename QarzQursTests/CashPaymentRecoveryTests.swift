@@ -150,30 +150,37 @@ final class CashPaymentRecoveryDecodingTests: XCTestCase {
         XCTAssertEqual(restored.requestedAt, original.requestedAt)
     }
 
-    /// With no read route the client can never learn a handover was confirmed or
-    /// cancelled elsewhere, so a persisted blob that never ages out would claim
-    /// "awaiting confirmation" forever.
-    func testPruningDropsTerminalAndExpiredRequests() throws {
-        let now = Date(timeIntervalSince1970: 1_800_000_000)
+    /// A terminal row must never keep claiming "awaiting confirmation", and a row
+    /// the server has actually dated as expired must go — but age alone is not
+    /// expiry.
+    ///
+    /// `expires_at` is never written by the backend and nothing sweeps it
+    /// (`ListUserCashPaymentRequestsAction.php:14-19` says so in prose), so a
+    /// PENDING row stays actionable indefinitely while its obligation stays
+    /// reserved. The 24-hour client-side window that used to live here therefore
+    /// deleted live rows: a receiver who did not open the app for a day lost the
+    /// only confirm path, and the payer lost the Cancel button, while the money
+    /// stayed reserved server-side.
+    func testPruningDropsTerminalRowsButKeepsUndatedPendingOnes() throws {
         let fresh = try decodedRequest(
             #"{"id":1,"status":1,"amount":"5.00","currency_code":"UZS","requested_at":"2026-07-27T10:00:00Z"}"#
         )
-        let stale = try decodedRequest(
+        let old = try decodedRequest(
             #"{"id":2,"status":1,"amount":"5.00","currency_code":"UZS","requested_at":"2020-01-01T10:00:00Z"}"#
         )
         let confirmed = try decodedRequest(
             #"{"id":3,"status":2,"amount":"5.00","currency_code":"UZS","requested_at":"2026-07-27T10:00:00Z"}"#
         )
-
-        let kept = AppState.prunedCashPaymentRequests(
-            [fresh, stale, confirmed],
-            now: try XCTUnwrap(DateParser.parse("2026-07-27T12:00:00Z"))
+        let expired = try decodedRequest(
+            #"{"id":4,"status":1,"amount":"5.00","currency_code":"UZS","requested_at":"2026-07-27T10:00:00Z","expires_at":"2026-07-27T11:00:00Z"}"#
         )
-        XCTAssertEqual(kept.map(\.id), [1])
 
-        // A pending row whose own requested_at is far in the past is dropped whatever
-        // "now" happens to be, so the window cannot be defeated by a stale clock.
-        XCTAssertTrue(AppState.prunedCashPaymentRequests([stale], now: now).isEmpty)
+        let now = try XCTUnwrap(DateParser.parse("2026-07-27T12:00:00Z"))
+        let kept = AppState.prunedCashPaymentRequests([fresh, old, confirmed, expired], now: now)
+
+        // The years-old pending row survives: nothing about its age says the
+        // server stopped accepting a confirmation for it.
+        XCTAssertEqual(kept.map(\.id).sorted(), [1, 2])
     }
 
     private func decodedRequest(_ json: String) throws -> CashPaymentRequest {
@@ -286,13 +293,15 @@ final class ActivityCashPaymentRecoveryTests: XCTestCase {
         let mutations = await stub.mutations()
         XCTAssertTrue(mutations.isEmpty)
 
-        // `GET /me/cash-payment-requests` is absent from the real backend
-        // (wepay dev 7d7e9f7 serves only confirm/cancel/dispute per request), so
-        // the inbox may only claim what this device opened. Both notices must be
-        // present — a card that lists a partial set has to say so.
-        XCTAssertEqual(ActivityCashRequestInboxAvailability.current, .localOnly)
-        XCTAssertNotNil(ActivityCashRequestInboxAvailability.current.limitationNotice)
-        XCTAssertNotNil(ActivityCashRequestInboxAvailability.current.emptyStateNotice)
+        // `GET /me/cash-payment-requests` shipped in wepay `dev@6b42a6e`
+        // (`routes/api.php:152-153`), and it is the only account-wide source of
+        // the rows where this user is the *receiver* — the ones with a
+        // confirmation waiting on them. While this was pinned to `.localOnly`
+        // the inbox showed only what the payer's own device had just created.
+        XCTAssertEqual(ActivityCashRequestInboxAvailability.current, .serverListed)
+        // A server-listed inbox speaks for the whole account, so it carries no
+        // "this is only part of the picture" caveat.
+        XCTAssertNil(ActivityCashRequestInboxAvailability.current.limitationNotice)
     }
 
     /// REL-01: a 404 from the unimplemented listing route must not raise the
@@ -393,7 +402,7 @@ final class ActivityCashPaymentRecoveryTests: XCTestCase {
         )
         await refresh.value
 
-        XCTAssertTrue(confirmed)
+        XCTAssertNotNil(confirmed)
         XCTAssertTrue(viewModel.pendingCashPaymentRequests.isEmpty)
     }
 
@@ -427,7 +436,7 @@ final class ActivityCashPaymentRecoveryTests: XCTestCase {
             requestID: 41,
             currentUserId: 20
         )
-        XCTAssertFalse(refused)
+        XCTAssertNil(refused)
         XCTAssertEqual(viewModel.pendingCashPaymentRequests.map(\.id), [41, 42])
         XCTAssertNotNil(viewModel.cashPaymentErrorMessage)
         let refusedMutations = await stub.mutations()
@@ -439,7 +448,7 @@ final class ActivityCashPaymentRecoveryTests: XCTestCase {
             currentUserId: 20
         )
 
-        XCTAssertTrue(confirmed)
+        XCTAssertNotNil(confirmed)
         XCTAssertEqual(viewModel.pendingCashPaymentRequests.map(\.id), [41])
         XCTAssertNil(viewModel.cashPaymentRequestActionID)
         XCTAssertNil(viewModel.cashPaymentErrorMessage)
@@ -483,7 +492,7 @@ final class ActivityCashPaymentRecoveryTests: XCTestCase {
             currentUserId: 20
         )
 
-        XCTAssertTrue(confirmed)
+        XCTAssertNotNil(confirmed)
         XCTAssertTrue(viewModel.pendingCashPaymentRequests.isEmpty)
         XCTAssertEqual(store.adoptedBatches.count, 2)
         let writtenBack = try XCTUnwrap(store.allAdopted.last)

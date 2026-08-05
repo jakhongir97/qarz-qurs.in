@@ -570,20 +570,30 @@ class ActivityViewModel: ObservableObject {
     /// `disputeReason` is the receiver's own words, carried only on `.dispute`.
     /// Without it the stored reason is always the server's canned sentence and
     /// the payer never learns anything else.
+    /// Returns the server's own updated row, not just success.
+    ///
+    /// A confirm can succeed while applying less than the full amount, or
+    /// nothing at all: `ConfirmCashPaymentRequestAction.php:72-113` clamps each
+    /// allocation to the obligation's current remaining, reports the difference
+    /// as `shortfall_amount`, and still saves CONFIRMED with a 200 — with
+    /// `confirmed_payment_id` null when nothing could be applied. Discarding the
+    /// response and announcing the *requested* amount as settled is how a
+    /// receiver ends up told they were paid in full when they were not.
+    @discardableResult
     func performCashPaymentRequestAction(
         _ action: CashPaymentRequestUserAction,
         requestID: Int,
         currentUserId: Int?,
         disputeReason: String? = nil
-    ) async -> Bool {
-        guard cashPaymentRequestActionID == nil, !isLoading else { return false }
+    ) async -> CashPaymentRequest? {
+        guard cashPaymentRequestActionID == nil, !isLoading else { return nil }
         guard let request = pendingCashPaymentRequests.first(where: { $0.id == requestID }),
               CashPaymentRequestActionSupport.availableActions(
                   for: request,
                   currentUserId: currentUserId
               ).contains(action) else {
             cashPaymentErrorMessage = "cash_request_action_unavailable".localized
-            return false
+            return nil
         }
 
         cashPaymentRequestActionID = requestID
@@ -618,12 +628,12 @@ class ActivityViewModel: ObservableObject {
             inboxStore?.adoptCashPaymentRequests([response.data])
             Analytics.track("cash_payment_request_updated")
             AppHaptics.success()
-            return true
+            return response.data
         } catch {
             cashPaymentErrorMessage = ErrorMessageResolver.visibleMessage(for: error)
             Analytics.track("cash_payment_request_update_failed")
             AppHaptics.error()
-            return false
+            return nil
         }
     }
 

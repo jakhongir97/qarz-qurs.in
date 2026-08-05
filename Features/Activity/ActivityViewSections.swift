@@ -278,9 +278,11 @@ struct ActivitySettledCashCard: View {
         let palette = ChatPalette(colorScheme: colorScheme)
 
         HStack(alignment: .top, spacing: AppSpacing.medium) {
-            Image(systemName: "checkmark.circle.fill")
+            // A partial or nil-applied confirm is not a settlement, and must not
+            // wear a settlement's tick.
+            Image(systemName: isFullSettlement ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
                 .font(.title3.weight(.bold))
-                .foregroundStyle(AppColors.primary)
+                .foregroundStyle(isFullSettlement ? AppColors.primary : AppColors.warning)
                 .settleBounce(didSettle)
                 .accessibilityHidden(true)
 
@@ -290,10 +292,20 @@ struct ActivitySettledCashCard: View {
                     .foregroundStyle(.primary)
                     .fixedSize(horizontal: false, vertical: true)
 
-                Text("activity_cash_settled_desc".localized)
+                Text(bodyText)
                     .font(.subheadline)
                     .foregroundStyle(AppColors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+
+                // The one fact the receiver cannot afford to miss: part of what
+                // they just confirmed could not be applied, so the remainder is
+                // still owed.
+                if let shortfallText = confirmation.shortfallText {
+                    Text(shortfallText)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(AppColors.warning)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             Spacer(minLength: 0)
@@ -311,10 +323,25 @@ struct ActivitySettledCashCard: View {
         // grouping VoiceOver splits into two numbers — on the card that reports a
         // completed cash handover, of all places.
         .accessibilityLabel(
-            "\(headline(amountText: confirmation.spokenAmountText ?? confirmation.amountText)), "
-                + "activity_cash_settled_desc".localized
+            [
+                headline(amountText: confirmation.spokenAmountText ?? confirmation.amountText),
+                bodyText,
+                confirmation.shortfallText
+            ]
+            .compactMap { $0 }
+            .joined(separator: ", ")
         )
         .onAppear { didSettle = true }
+    }
+
+    private var isFullSettlement: Bool {
+        confirmation.shortfallText == nil && !confirmation.appliedNothing
+    }
+
+    private var bodyText: String {
+        if confirmation.appliedNothing { return "cash_nothing_applied_body".localized }
+        if confirmation.shortfallText != nil { return "cash_partial_recorded_body".localized }
+        return "activity_cash_settled_desc".localized
     }
 
     private var headline: String {
@@ -322,7 +349,7 @@ struct ActivitySettledCashCard: View {
     }
 
     private func headline(amountText: String?) -> String {
-        let title = "label_settled".localized
+        let title = confirmation.headline
         switch (amountText, confirmation.counterpartyName) {
         case let (amount?, name?):
             return "\(title) · \(amount) · \(name)"
