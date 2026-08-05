@@ -128,6 +128,33 @@ final class ContractRemainderTests: XCTestCase {
         )
     }
 
+    // MARK: - MyID session lifecycle
+
+    /// An upstream MyID failure arrives after the SDK has already completed a scan
+    /// and spent its one-time code, so the session cannot be relaunched — the
+    /// vendor refuses it immediately with error 103. Only `session_not_closed`
+    /// keeps its session, because there the instruction is to wait rather than to
+    /// start over.
+    func testUpstreamMyIDFailuresRetireTheSDKSession() {
+        for code in [
+            "identity.myid.request_failed",
+            "identity.myid.connection_failed",
+            "identity.myid.inconsistent_profile",
+            "identity.myid.invalid_pinfl"
+        ] {
+            XCTAssertTrue(
+                AuthViewModel.completionFailureRetiresSession(rawCode: code),
+                code
+            )
+        }
+
+        XCTAssertFalse(
+            AuthViewModel.completionFailureRetiresSession(
+                rawCode: "identity.verification.session_not_closed"
+            )
+        )
+    }
+
     // MARK: - Helpers
 
     private static func user(status: Int, requiresIdentification: Bool) throws -> User {

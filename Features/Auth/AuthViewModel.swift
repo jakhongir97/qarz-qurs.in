@@ -1075,7 +1075,24 @@ class AuthViewModel: ObservableObject {
             errorMessage = Self.spentVerificationMessageKey(rawCode: rawFailureCode).localized
             go(to: 3)
         } else {
+            // Everything else — most often the `identity.myid.*` family, where the
+            // backend's own call to MyID failed and MyID's status is passed
+            // straight through (`MyIdGateway.php:267-284`).
+            //
+            // The message stays generic, because for an upstream fault it is the
+            // truthful one. The SESSION does not: by the time any of this runs the
+            // SDK has already completed a scan and handed over its one-time code,
+            // which spends the MyID session whatever the server then made of it.
+            // Relaunching into it — which is exactly what step 4's retry CTA does
+            // while a session is still held (`AuthVerifyOTPView:218-227`) — returns
+            // vendor error 103 in under a tenth of a second, so the user taps
+            // "try again" and watches it fail instantly, forever, with no camera.
+            //
+            // `session_not_closed` is handled above and deliberately keeps its
+            // session: there the answer is to wait, not to start over.
+            clearCurrentMyIDSession()
             errorMessage = ErrorMessageResolver.visibleMessage(for: error)
+            go(to: 3)
         }
 
         Analytics.track(
@@ -1084,6 +1101,17 @@ class AuthViewModel: ObservableObject {
             // "unmapped" bucket, which is where this one hid.
             properties: ["failure_code": failureCode?.rawValue ?? rawFailureCode ?? "unmapped"]
         )
+    }
+
+    /// Whether a completion failure leaves the SDK session unusable.
+    ///
+    /// Everything except `session_not_closed` does: the scan has already happened
+    /// and its code has already been presented, so the MyID session is spent
+    /// regardless of what the server made of it. Exposed for the test that pins
+    /// this, since getting it wrong produces a retry button that fails in 76ms
+    /// with no camera and no way forward.
+    nonisolated static func completionFailureRetiresSession(rawCode: String?) -> Bool {
+        rawCode != sessionNotClosedCode
     }
 
     /// Every refusal that says "this verification is finished with" shares this prefix.
