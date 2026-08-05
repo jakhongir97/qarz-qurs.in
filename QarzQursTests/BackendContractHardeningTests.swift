@@ -6,7 +6,6 @@ final class BackendContractHardeningTests: XCTestCase {
         let mappings: [(code: String, key: String)] = [
             ("auth.otp_delivery_failed", "error_code_otp_delivery_failed"),
             ("auth.otp_delivery_unconfigured", "error_code_otp_delivery_failed"),
-            ("borrow_request.decision.invalid", "error_code_decision_invalid"),
             ("debt.participant_decision_invalid", "error_code_decision_invalid"),
             ("debt.split_type_invalid", "error_code_split_type_invalid"),
             ("expense.invalid_scope_type", "error_code_scope_invalid"),
@@ -29,7 +28,7 @@ final class BackendContractHardeningTests: XCTestCase {
             ("validation_error", "error_status_invalid")
         ]
 
-        XCTAssertEqual(mappings.count, 23)
+        XCTAssertEqual(mappings.count, 22)
         for mapping in mappings {
             XCTAssertEqual(
                 ErrorMessageResolver.readableMessage(forServerCode: mapping.code),

@@ -113,35 +113,16 @@
 "title_borrow_requests" = "Borrow requests";
 "title_consolidation_proposal" = "Consolidation proposal";
 "type_cash_payment" = "Cash payment";
-"borrow_action_accept" = "Accept Request";
-"borrow_action_reject" = "Reject Request";
-"borrow_action_start_cash" = "Start Cash Handover";
-"borrow_action_mark_cash_handed_over" = "Mark Cash Handed Over";
-"borrow_action_confirm_receipt" = "Confirm Receipt";
-"borrow_action_dispute_receipt" = "Dispute Receipt";
-"borrow_action_cancel_cash" = "Cancel Cash Handover";
 "label_borrower" = "Borrower";
 "label_lender" = "Lender";
 "borrow_participants" = "%@ borrows from %@";
-"borrow_status_pending" = "Pending";
-"borrow_status_rejected" = "Rejected";
 "expense_partially_accepted" = "Partially accepted";
 "expense_approval_pending" = "Approval pending";
 "expense_rejected" = "Rejected";
 "debt_partially_accepted" = "Partially accepted";
 "debt_approval_pending" = "Approval pending";
 "debt_rejected" = "Rejected";
-"borrow_status_awaiting_disbursement" = "Awaiting disbursement";
-"borrow_status_disbursement_in_progress" = "Disbursement in progress";
-"borrow_status_retry_available" = "Retry available";
-"borrow_status_funded" = "Funded";
-"borrow_status_settled" = "Settled";
-"borrow_status_cancelled" = "Cancelled";
-"borrow_status_disputed" = "Disputed";
-"cash_status_started" = "Started";
 "cash_status_handed_over" = "Handed over";
-"cash_status_succeeded" = "Succeeded";
-"cash_status_failed" = "Failed";
 "cash_status_cancelled" = "Cancelled";
 "cash_status_disputed" = "Disputed";
 "due_date_value" = "Due: %@";
@@ -870,7 +851,6 @@
 "desc_consolidate_plain" = "All open debts you owe in this chat will be combined into a single amount.";
 "consolidation_debt_count_replaced" = "%d debts will be combined into one";
 "pair_debt_direction" = "You will owe your partner this amount.";
-"cash_attempt_status_plain" = "Cash handover: %@";
 "consolidation_agreement_reference" = "Agreement reference";
 "consolidation_direction_you_owe" = "You will owe the combined amount";
 "consolidation_direction_owed_to_you" = "The combined amount will be owed to you";
@@ -1047,21 +1027,9 @@
 "consolidation_accept_unavailable" = "This proposal can’t be accepted right now. Refresh the chat and try again.";
 "borrow_request_send_button" = "Send Request";
 "borrow_request_partner_accepts_note" = "Your partner has to accept before any cash changes hands.";
-"borrow_confirm_accept_title" = "Accept this request?";
-"borrow_confirm_accept_message" = "You agree to lend this amount. The cash handover starts next.";
-"borrow_confirm_reject_title" = "Reject this request?";
-"borrow_confirm_reject_message" = "The request is closed and can’t be reopened.";
-"borrow_confirm_handover_title" = "Mark the cash as handed over?";
 /* %d is PairBorrowHandoverClock.timeoutHours. The old copy stopped at "given the
    cash" and hid the sweep to DISPUTED, i.e. the one fact worth knowing before
    real money leaves the lender's hands. */
-"borrow_confirm_handover_message_timeout" = "Confirm this only after you have actually given the cash. The borrower then has %d hours to confirm they received it — if they don’t, the request becomes disputed and no debt is recorded.";
-"borrow_confirm_receipt_title" = "Confirm you received the cash?";
-"borrow_confirm_receipt_message" = "This closes the handover and records the money as received.";
-"borrow_confirm_dispute_title" = "Dispute this handover?";
-"borrow_confirm_dispute_message" = "Use this only if you never received the cash.";
-"borrow_confirm_cancel_title" = "Cancel the cash handover?";
-"borrow_confirm_cancel_message" = "The handover stops. You can start it again later.";
 "planned_amount_format" = "Planned Amount (%@)";
 "remaining_label" = "Remaining";
 "payment_direction_format" = "%1$@ → %2$@";
@@ -1247,9 +1215,6 @@
 
 /* Server error codes — cash handover and borrow requests */
 "error_code_cash_payment_state" = "This cash payment was already handled. Refresh to see the current state.";
-"error_code_borrow_request_state" = "This request has moved on. Refresh to see its current state.";
-"error_code_borrow_cash_already_handed_over" = "The cash was already marked as handed over. The borrower has to confirm or dispute it.";
-"error_code_online_transfer_unavailable" = "Online transfer isn’t available yet. Hand the cash over instead.";
 "error_code_acceptance_document_outdated" = "The agreement text changed. Open it again and accept the new version.";
 
 /* Server error codes — obligation consolidation */
@@ -1301,12 +1266,6 @@
    after config/borrow_requests.php → cash_handover_timeout_hours, and a swept
    handover writes NO obligation. Both sides need the deadline in words.
    deadline/window: %@ is the formatted deadline, %d the window in hours. */
-"borrow_handover_deadline" = "The borrower must confirm by %@. After that the request becomes disputed and no debt is recorded.";
-"borrow_handover_deadline_you" = "Confirm you received the cash by %@. After that the request becomes disputed and no debt is recorded.";
-"borrow_handover_window" = "The borrower has %d hours from the handover to confirm. If they don’t, the request becomes disputed and no debt is recorded.";
-"borrow_handover_window_you" = "You have %d hours from the handover to confirm you received the cash. If you don’t, the request becomes disputed and no debt is recorded.";
-"borrow_disputed_no_debt" = "The cash receipt was never confirmed, so no debt was recorded for this request. If the money did change hands, record it as a new debt.";
-
 /* Timeline status for obligation_consolidation history rows (wire codes 1–5) */
 "consolidation_status_pending" = "Waiting for an answer";
 "consolidation_status_accepted" = "Accepted";
@@ -1468,3 +1427,79 @@
 "cash_request_dispute_reason_placeholder" = "Why? (optional)";
 "cash_request_dispute_reason_hint" = "Whatever you write here is shown to the person who paid. Leave it empty to dispute without saying why.";
 "pay_cash_failure_reason" = "Reason given: %@";
+
+/* MARK: - Cash loans (backend dev@f12525a) */
+"loan_state_requested" = "Requested";
+"loan_state_declined" = "Declined";
+"loan_state_awaiting_borrower_receipt" = "Waiting for receipt confirmation";
+"loan_state_receipt_confirmation_expired" = "Confirmation window closed";
+"loan_state_active" = "Active loan";
+"loan_state_settled" = "Settled";
+"loan_state_cancelled" = "Cancelled";
+"loan_state_disputed" = "Disputed";
+"loan_state_expired_unconfirmed" = "Unconfirmed";
+"loan_state_withdrawn_by_lender" = "Withdrawn by lender";
+"loan_action_cancel_request" = "Withdraw Request";
+"loan_action_accept_and_handover_cash" = "Accept and Hand Over Cash";
+"loan_action_decline" = "Decline";
+"loan_action_confirm_cash_receipt" = "Confirm I Received the Cash";
+"loan_action_dispute_cash_receipt" = "Dispute";
+"loan_action_withdraw_cash_handover" = "Withdraw Handover";
+"loan_dispute_reason_cash_not_received" = "I never received the cash";
+"loan_dispute_reason_amount_wrong" = "The amount is wrong";
+"loan_dispute_reason_other" = "Another reason";
+"loan_withdraw_reason_recorded_in_error" = "I recorded this by mistake";
+"loan_withdraw_reason_cash_not_handed_over" = "I never handed over the cash";
+"loan_withdraw_reason_wrong_terms" = "The terms are wrong";
+"loan_withdraw_reason_duplicate_record" = "This is a duplicate";
+"loan_withdraw_reason_other" = "Another reason";
+"loan_reason_detail_required" = "Tell us what happened. This is required when you choose another reason.";
+"loan_reason_detail_placeholder" = "What happened?";
+"loan_dispute_explanation" = "Disputing tells the lender you disagree. It does not close the loan — you can still confirm later if the cash turns up.";
+"loan_withdraw_explanation" = "Withdrawing takes the handover back. The borrower can no longer confirm it, and no debt is recorded.";
+"loan_decline_confirm_message" = "The request is closed. Your partner can send a new one.";
+"loan_cancel_confirm_message" = "Your request is withdrawn. You can ask again at any time.";
+"loan_label_repayment" = "Repayment";
+"loan_label_handed_over_on" = "Cash handed over";
+"loan_repayment_on_demand" = "On demand";
+"loan_repayment_fixed_date" = "By a date";
+"loan_repayment_due_on" = "Due %@";
+"loan_receipt_deadline" = "The borrower should confirm by %@.";
+"loan_receipt_deadline_you" = "Confirm you received the cash by %@.";
+"loan_receipt_expired_still_confirmable" = "The confirmation window has closed and no debt has been recorded yet. The borrower can still confirm, or you can withdraw the handover.";
+"loan_receipt_expired_still_confirmable_you" = "The confirmation window has closed and no debt has been recorded yet. You can still confirm you received the cash. Do not record it again as a new debt.";
+"loan_disputed_still_resolvable" = "This handover is disputed. No debt has been recorded. It can still be confirmed or withdrawn.";
+"loan_review_expires_in" = "These terms expire in %@";
+"loan_review_expired_redo" = "These terms have expired. Go back and review them again.";
+"loan_memo_non_binding" = "Note — not part of the terms";
+"loan_document_language_note" = "This agreement is available in Uzbek and English only, and is shown here in English.";
+"loan_document_unavailable" = "The agreement could not be loaded. Pull to refresh and try again.";
+"loan_record_review_cta" = "Review Terms";
+"loan_record_commit_cta" = "Record This Loan";
+"loan_evidence_title" = "Signed agreement";
+"loan_evidence_role_lender" = "Lender";
+"loan_evidence_role_borrower" = "Borrower";
+"loan_evidence_accepted_at" = "Signed %@";
+"loan_evidence_lender_only_yet" = "Only the lender has signed so far.";
+"cash_status_receipt_confirmed" = "Receipt confirmed";
+"cash_status_expired_unconfirmed" = "Unconfirmed";
+"cash_status_withdrawn" = "Withdrawn";
+"error_code_cash_loan_state" = "This loan has already moved on. Refresh to see where it stands now.";
+"error_code_cash_loan_document_stale" = "The agreement changed while you were reading it. Open it again and re-read the terms before accepting.";
+"error_code_cash_loan_review_expired" = "These terms have expired. Review them again to continue.";
+"error_code_cash_loan_lender_acceptance_missing" = "The lender has not signed this handover yet.";
+"error_code_cash_loan_party_ineligible" = "One of you needs to finish MyID verification before this loan can be recorded.";
+"error_code_cash_loan_terms_expired" = "These repayment terms are no longer valid. Start again with new terms.";
+"error_code_cash_loan_uzs_only" = "Cash loans can only be recorded in som.";
+"error_code_cash_loan_due_date" = "Check the repayment date. It cannot be in the past or before the cash was handed over.";
+"error_code_cash_loan_handover_date_future" = "The handover date cannot be in the future.";
+"error_code_cash_loan_original_currency" = "A cash loan has to be repaid in the currency it was given in.";
+"error_code_cash_loan_agreements_unavailable" = "There is no signed agreement to show yet.";
+"error_code_cash_loan_agreements_integrity" = "The signed agreement could not be verified. Contact support and quote this screen.";
+"cash_partial_recorded_title" = "Partly recorded";
+"cash_partial_recorded_body" = "The debt had already shrunk, so only part of this could be applied.";
+"cash_nothing_applied_title" = "Nothing left to apply";
+"cash_nothing_applied_body" = "This debt was already settled by the time you confirmed, so nothing was recorded.";
+"cash_marked_settled" = "Settled";
+"identity_passport_expiring_soon" = "Your passport expires on %@. Re-verify with MyID before then to keep using the app.";
+"identity_passport_expired" = "Your passport has expired. Verify again with MyID to keep recording money.";

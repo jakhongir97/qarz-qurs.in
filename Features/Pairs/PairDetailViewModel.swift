@@ -28,6 +28,9 @@ class PairDetailViewModel: ObservableObject {
     let realtimeRefreshDebounceNanoseconds: UInt64
     var onRealtimeRefreshOverride: ((ScopeUpdatedEvent) async -> Void)?
     private let apiClient: APIClient
+    /// One idempotency key per cash-loan intent, outliving the sheet and the
+    /// process so a retry replays instead of writing a second obligation.
+    private let idempotencyStore: CashLoanIdempotencyStore
     private let pageSize = 40
     private let historyPageSize = 50
     private let maxPages = 20
@@ -35,8 +38,10 @@ class PairDetailViewModel: ObservableObject {
     init(
         pairId: Int,
         apiClient: APIClient = .shared,
+        idempotencyStore: CashLoanIdempotencyStore = .shared,
         realtimeRefreshDebounceNanoseconds: UInt64 = 300_000_000
     ) {
+        self.idempotencyStore = idempotencyStore
         self.pairId = pairId
         self.apiClient = apiClient
         self.realtimeRefreshDebounceNanoseconds = realtimeRefreshDebounceNanoseconds
@@ -449,27 +454,36 @@ class PairDetailViewModel: ObservableObject {
         )
         var embeddedRequests = historyItems.compactMap(\.borrowRequest)
 
+        // History rows are built with `includeDetails: false`
+        // (`BuildBorrowRequestDataAction.php:83-85`), so they carry no
+        // `available_actions`, no `action_document` and no `cash_handover` — the
+        // three things a card needs before it can offer anything. A cached detail
+        // for the same revision is reused rather than refetched.
         for index in embeddedRequests.indices {
             let request = embeddedRequests[index]
-            guard request.status == 4,
-                  request.latestDisbursement == nil,
+            guard request.availableActions.isEmpty,
                   let cached = existingById[request.id],
                   cached.updatedAt == request.updatedAt,
-                  cached.latestDisbursement != nil else {
+                  !cached.availableActions.isEmpty else {
                 continue
             }
             embeddedRequests[index] = cached
         }
 
+        // Only unresolved records can have actions, so a settled or declined loan
+        // is never fetched again just to be told it has none.
         let requestIDsNeedingDetail = embeddedRequests
-            .filter { $0.status == 4 && $0.latestDisbursement == nil }
+            .filter { request in
+                guard request.availableActions.isEmpty else { return false }
+                guard let state = request.loanState else { return true }
+                return !state.isTerminal
+            }
             .map(\.id)
             .uniquedPreservingOrder()
         guard !requestIDsNeedingDetail.isEmpty else {
             return embeddedRequests
         }
 
-        // ponytail: History omits latest_disbursement; hydrate only active cash attempts until it embeds that field.
         let apiClient = apiClient
         let pairId = pairId
         let detailedById = await withTaskGroup(
@@ -485,7 +499,7 @@ class PairDetailViewModel: ObservableObject {
                         return (id, response.data)
                     } catch {
 #if DEBUG
-                        print("Failed to hydrate active borrow request \(id): \(error)")
+                        print("Failed to hydrate cash loan \(id): \(error)")
 #endif
                         return (id, nil)
                     }
@@ -552,9 +566,17 @@ class PairDetailViewModel: ObservableObject {
         }
     }
 
-    func createBorrowRequest(title: String, amount: String, note: String?, currencyCode: String) async -> Bool {
+    /// The borrower asks. UZS only — `currency_code` is validated with
+    /// `Rule::in(['UZS'])`, so the currency is not a choice and is not taken as a
+    /// parameter.
+    func createBorrowRequest(
+        title: String,
+        amount: String,
+        note: String?,
+        repayment: CashLoanRepaymentInput
+    ) async -> Bool {
         let normalizedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let resolvedCurrencyCode = MoneyCodec.normalizedCurrencyCode(currencyCode) ?? "UZS"
+        let resolvedCurrencyCode = CreateBorrowRequestRequest.requiredCurrencyCode
         // `amount` arrives as *display* text: grouped with spaces, and on a ru/uz
         // .decimalPad the separator the user gets is a comma. The endpoint
         // validates it with `regex:/^\d+(?:\.\d{1,2})?$/`, which both of those
@@ -573,57 +595,235 @@ class PairDetailViewModel: ObservableObject {
 
         isLoading = true
         errorMessage = nil
+        // Creating a borrow request is a cash-loan command like any other and
+        // carries a key: two taps on a slow connection would otherwise open two
+        // requests for the same money.
+        let intent = "create-borrow-request:\(pairId):\(normalizedTitle):\(amountMinor):\(repayment.type.rawValue):\(repayment.dueDate ?? "")"
         do {
             let request = CreateBorrowRequestRequest(
                 title: normalizedTitle,
                 amount: MoneyCodec.decimalString(fromMinorUnits: amountMinor),
                 note: note?.trimmingCharacters(in: .whitespacesAndNewlines),
+                repayment: repayment,
                 currencyCode: resolvedCurrencyCode
             )
-            let response: BorrowRequestPayloadResponse = try await apiClient.request(
+            let response: CashLoanCommandResponse = try await apiClient.request(
                 .createBorrowRequest(pairId: pairId),
                 method: "POST",
-                body: request
+                body: request,
+                headers: [APIClientHeaders.idempotencyKey: idempotencyStore.key(for: intent)]
             )
-            borrowRequests.insert(response.data, at: 0)
+            idempotencyStore.clear(for: intent)
+            upsertBorrowRequest(response.data)
             _ = try? await refreshPairHistorySnapshot()
             isLoading = false
             return true
         } catch {
             isLoading = false
+            if Self.isTerminalCashLoanRefusal(error) {
+                idempotencyStore.clear(for: intent)
+            }
             errorMessage = ErrorMessageResolver.visibleMessage(for: error)
             return false
         }
     }
 
-    func decideBorrowRequest(id: Int, decision: BorrowRequestDecisionValue) async -> Bool {
-        await mutateBorrowRequest(
-            endpoint: .borrowRequestDecision(pairId: pairId, borrowRequestId: id),
-            body: BorrowRequestDecisionRequest(decision: decision)
+    // MARK: - Cash-loan commands
+    //
+    // Every one of these carries an `Idempotency-Key` header, which the server
+    // reads from the header alone and rejects unless it is a UUID
+    // (`CashLoanIdempotency.php:26-37`). The key is keyed on the *intent*, not
+    // the attempt: a retry after a timeout must reuse it, or two taps of Confirm
+    // receipt write two obligations against one handover of cash.
+    //
+    // The endpoint always comes from the server's own `available_actions[].href`
+    // when one is available, and falls back to a locally built route only if the
+    // href is unusable. The server, not this file, decides who may act.
+
+    /// The lender accepts the borrower's terms and declares the cash handed over,
+    /// in one atomic command. Requires the hash of the document just displayed.
+    func handOverCash(
+        borrowRequestId: Int,
+        acceptedDocumentHash: String,
+        action: CashLoanAvailableAction? = nil,
+        documentLocale: String? = nil
+    ) async -> Bool {
+        await performCashLoanCommand(
+            intent: "handover:\(borrowRequestId):\(acceptedDocumentHash)",
+            endpoint: action?.endpoint ?? .loanHandover(borrowRequestId: borrowRequestId),
+            body: CashLoanAcceptanceRequest(acceptedDocumentHash: acceptedDocumentHash),
+            documentLocale: documentLocale
         )
     }
 
-    func startBorrowRequestCashDisbursement(id: Int) async -> Bool {
-        await mutateBorrowRequest(
-            endpoint: .borrowRequestDisbursements(pairId: pairId, borrowRequestId: id),
-            body: BorrowRequestDisbursementRequest(method: .cash)
+    /// The borrower confirms receipt. This is the only event in the whole system
+    /// that creates the obligation.
+    func confirmCashReceipt(
+        cashHandoverId: Int,
+        acceptedDocumentHash: String,
+        action: CashLoanAvailableAction? = nil,
+        documentLocale: String? = nil
+    ) async -> Bool {
+        await performCashLoanCommand(
+            intent: "confirm-receipt:\(cashHandoverId):\(acceptedDocumentHash)",
+            endpoint: action?.endpoint ?? .cashHandoverConfirmReceipt(cashHandoverId: cashHandoverId),
+            body: CashLoanAcceptanceRequest(acceptedDocumentHash: acceptedDocumentHash),
+            documentLocale: documentLocale
         )
     }
 
-    func markBorrowRequestCashHandedOver(id: Int) async -> Bool {
-        await mutateBorrowRequest(endpoint: .borrowRequestCashHandover(pairId: pairId, borrowRequestId: id))
+    /// The borrower disputes. Not terminal — confirm stays available afterwards.
+    func disputeCashHandover(
+        cashHandoverId: Int,
+        reason: CashHandoverDisputeReason,
+        detail: String?,
+        action: CashLoanAvailableAction? = nil
+    ) async -> Bool {
+        let trimmedDetail = Self.trimmedReasonDetail(detail)
+        guard !reason.requiresDetail || trimmedDetail != nil else {
+            errorMessage = "loan_reason_detail_required".localized
+            return false
+        }
+        return await performCashLoanCommand(
+            intent: "dispute:\(cashHandoverId):\(reason.rawValue):\(trimmedDetail ?? "")",
+            endpoint: action?.endpoint ?? .cashHandoverDispute(cashHandoverId: cashHandoverId),
+            body: CashLoanReasonRequest(reasonCode: reason.rawValue, reason: trimmedDetail)
+        )
     }
 
-    func confirmBorrowRequestCashReceipt(id: Int) async -> Bool {
-        await mutateBorrowRequest(endpoint: .borrowRequestCashReceipt(pairId: pairId, borrowRequestId: id))
+    /// The lender takes the handover back. Available in every unresolved state,
+    /// including disputed and expired.
+    func withdrawCashHandover(
+        cashHandoverId: Int,
+        reason: CashHandoverWithdrawReason,
+        detail: String?,
+        action: CashLoanAvailableAction? = nil
+    ) async -> Bool {
+        let trimmedDetail = Self.trimmedReasonDetail(detail)
+        guard !reason.requiresDetail || trimmedDetail != nil else {
+            errorMessage = "loan_reason_detail_required".localized
+            return false
+        }
+        return await performCashLoanCommand(
+            intent: "withdraw:\(cashHandoverId):\(reason.rawValue):\(trimmedDetail ?? "")",
+            endpoint: action?.endpoint ?? .cashHandoverWithdraw(cashHandoverId: cashHandoverId),
+            body: CashLoanReasonRequest(reasonCode: reason.rawValue, reason: trimmedDetail)
+        )
     }
 
-    func disputeBorrowRequestCashReceipt(id: Int) async -> Bool {
-        await mutateBorrowRequest(endpoint: .borrowRequestCashDispute(pairId: pairId, borrowRequestId: id))
+    /// Lender only, and only while the request is PENDING. Takes a free-text
+    /// reason and no `reason_code`.
+    func declineLoanRequest(
+        borrowRequestId: Int,
+        reason: String? = nil,
+        action: CashLoanAvailableAction? = nil
+    ) async -> Bool {
+        let trimmedReason = Self.trimmedReasonDetail(reason)
+        return await performCashLoanCommand(
+            intent: "decline:\(borrowRequestId)",
+            endpoint: action?.endpoint ?? .loanDecline(borrowRequestId: borrowRequestId),
+            body: CashLoanPlainReasonRequest(reason: trimmedReason)
+        )
     }
 
-    func cancelBorrowRequestDisbursement(id: Int) async -> Bool {
-        await mutateBorrowRequest(endpoint: .cancelBorrowRequestDisbursement(pairId: pairId, borrowRequestId: id))
+    /// The borrower who created the request withdraws it, while it is PENDING.
+    func cancelLoanRequest(
+        borrowRequestId: Int,
+        reason: String? = nil,
+        action: CashLoanAvailableAction? = nil
+    ) async -> Bool {
+        let trimmedReason = Self.trimmedReasonDetail(reason)
+        return await performCashLoanCommand(
+            intent: "cancel:\(borrowRequestId)",
+            endpoint: action?.endpoint ?? .loanCancel(borrowRequestId: borrowRequestId),
+            body: CashLoanPlainReasonRequest(reason: trimmedReason)
+        )
+    }
+
+    /// Step 1 of the lender-records-cash-already-given path. Creates nothing
+    /// durable but a 15-minute review token, and is the one cash-loan write that
+    /// takes no `Idempotency-Key`.
+    func reviewCashLoanRecord(
+        principalAmount: String,
+        cashHandedOverOn: String,
+        repayment: CashLoanRepaymentInput,
+        title: String?,
+        note: String?
+    ) async -> CashLoanReviewResponse? {
+        let resolvedCurrency = CreateBorrowRequestRequest.requiredCurrencyCode
+        let sanitizedAmount = MoneyInput.sanitize(principalAmount, currencyCode: resolvedCurrency)
+        guard let amountMinor = MoneyCodec.minorUnits(fromMajorString: sanitizedAmount),
+              amountMinor > 0 else {
+            errorMessage = "enter_title_and_valid_amount".localized
+            return nil
+        }
+
+        isLoading = true
+        errorMessage = nil
+        do {
+            let request = CashLoanReviewRequest(
+                principalAmount: MoneyCodec.decimalString(fromMinorUnits: amountMinor),
+                currencyCode: resolvedCurrency,
+                cashHandedOverOn: cashHandedOverOn,
+                repayment: repayment,
+                title: Self.trimmedReasonDetail(title),
+                note: Self.trimmedReasonDetail(note)
+            )
+            let response: CashLoanReviewResponse = try await apiClient.request(
+                .cashLoanReview(pairId: pairId),
+                method: "POST",
+                body: request
+            )
+            isLoading = false
+            return response
+        } catch {
+            isLoading = false
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
+            return nil
+        }
+    }
+
+    /// Step 2. On `review_expired` or `review_already_used` the caller must go
+    /// back to step 1 for a fresh token — never retry this call.
+    func commitCashLoanRecord(
+        reviewToken: String,
+        acceptedDocumentHash: String,
+        documentLocale: String? = nil
+    ) async -> Bool {
+        await performCashLoanCommand(
+            intent: "cash-loan-record:\(reviewToken)",
+            endpoint: .cashLoanRecord(pairId: pairId),
+            body: CashLoanRecordCommitRequest(
+                reviewToken: reviewToken,
+                acceptedDocumentHash: acceptedDocumentHash
+            ),
+            documentLocale: documentLocale
+        )
+    }
+
+    /// The immutable signed statements, readable by either party. Behind the
+    /// narrower `identity.session` gate, so this must NOT be hidden behind the
+    /// app's own identity-verified check: a suspended or re-verifying user is
+    /// exactly who needs to read what they signed.
+    func loadCashLoanAgreements(borrowRequestId: Int) async -> [CashLoanAgreement]? {
+        errorMessage = nil
+        do {
+            let response: CashLoanAgreementsResponse = try await apiClient.request(
+                .loanAgreements(borrowRequestId: borrowRequestId)
+            )
+            return response.data.agreements
+        } catch {
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
+            return nil
+        }
+    }
+
+    private static func trimmedReasonDetail(_ value: String?) -> String? {
+        guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty else {
+            return nil
+        }
+        return String(trimmed.prefix(1000))
     }
 
     func previewConsolidation(
@@ -689,16 +889,45 @@ class PairDetailViewModel: ObservableObject {
         }
     }
 
-    private func mutateBorrowRequest(endpoint: APIEndpoints.Path, body: Encodable? = nil) async -> Bool {
+    /// Issues one cash-loan command.
+    ///
+    /// Three things here are contract, not style:
+    ///
+    /// 1. **The idempotency key is minted per intent and survives the failure.**
+    ///    It is cleared only once the command has definitively resolved — a 2xx,
+    ///    or a refusal that retrying cannot change. A network timeout keeps it, so
+    ///    the retry replays rather than double-writes.
+    /// 2. **`X-Locale` is pinned to the locale the document was rendered under**,
+    ///    when the caller knows it. The `content_hash` being posted covers exactly
+    ///    one language, and if the user switched the app language between reading
+    ///    the document and tapping accept, the standing header would no longer
+    ///    match the hash — a 409 on the one screen where a retry loop is worst.
+    /// 3. **A 200 is a success.** Creates answer 201 first and 200 on replay, so
+    ///    `idempotent_replay` is information, not an error.
+    @discardableResult
+    private func performCashLoanCommand(
+        intent: String,
+        endpoint: APIEndpoints.Path,
+        body: Encodable,
+        documentLocale: String? = nil
+    ) async -> Bool {
         guard !isLoading else { return false }
         isLoading = true
         errorMessage = nil
+
+        var headers = [APIClientHeaders.idempotencyKey: idempotencyStore.key(for: intent)]
+        if let documentLocale, !documentLocale.isEmpty {
+            headers[APIClientHeaders.locale] = documentLocale
+        }
+
         do {
-            let response: BorrowRequestPayloadResponse = try await apiClient.request(
+            let response: CashLoanCommandResponse = try await apiClient.request(
                 endpoint,
                 method: "POST",
-                body: body
+                body: body,
+                headers: headers
             )
+            idempotencyStore.clear(for: intent)
             upsertBorrowRequest(response.data)
             if (try? await refreshPairHistorySnapshot()) == nil {
                 _ = await refreshPairSnapshot()
@@ -707,7 +936,30 @@ class PairDetailViewModel: ObservableObject {
             return true
         } catch {
             isLoading = false
+            if Self.isTerminalCashLoanRefusal(error) {
+                idempotencyStore.clear(for: intent)
+            }
             errorMessage = ErrorMessageResolver.visibleMessage(for: error)
+            return false
+        }
+    }
+
+    /// Whether a refusal means "this command is over", so its key may be dropped.
+    ///
+    /// Retrying will not change a 403, a 404 or a validation error. It also will
+    /// not change a state conflict — except `idempotency_key_reused`, which says
+    /// the key is bound to a *different* payload and so is the one 409 where the
+    /// key must be released for the next distinct attempt.
+    ///
+    /// Everything else — transport failures, 429s, 5xx — keeps the key, because
+    /// the write may have landed and the retry must be allowed to replay it.
+    private static func isTerminalCashLoanRefusal(_ error: Error) -> Bool {
+        guard case APIError.serverError(let payload) = error else { return false }
+        if payload.code == "cash_loan.idempotency_key_reused" { return true }
+        switch payload.status {
+        case 403, 404, 409, 422:
+            return true
+        default:
             return false
         }
     }

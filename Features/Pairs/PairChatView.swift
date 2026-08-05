@@ -45,13 +45,12 @@ struct PairChatView: View {
     @State private var bottomScrollSignal = 0
     @State private var actionErrorMessage: String?
     @State private var showArchiveConfirmation = false
-    /// When this device marked a borrow request's cash as handed over, keyed by
-    /// request id. `latest_disbursement.handed_over_at` is now decoded and takes
-    /// precedence (`PairBorrowRequestCard.resolvedHandoverMoment`), so this is a
-    /// same-session bridge only: it dates the deadline on the lender's own screen
-    /// between the handover call and the refresh that brings the timestamp back.
-    /// Session-only on purpose: a convenience over the payload, never a substitute.
-    @State private var localHandoverTimes: [Int: Date] = [:]
+    /// The cash-loan action awaiting whatever it still needs from the user. Each
+    /// is its own state so the wrong sheet can never be presented for an action.
+    @State private var pendingAcceptance: CashLoanAcceptanceContext?
+    @State private var pendingDisputeContext: CashLoanCommandContext?
+    @State private var pendingWithdrawContext: CashLoanCommandContext?
+    @State private var pendingPlainAction: CashLoanCommandContext?
 
     private let chatBottomAnchorId = "pair-chat-bottom-anchor"
 
@@ -96,6 +95,112 @@ struct PairChatView: View {
     }
 
     var body: some View {
+        withCashLoanPresentations(chatBody)
+    }
+
+    /// The cash-loan sheets live in their own layer.
+    ///
+    /// Not organisational: folding four more `item:`-driven presentations into
+    /// `chatBody` pushes that single expression past the Swift type-checker's
+    /// budget and the whole file stops compiling.
+    private func withCashLoanPresentations(_ content: some View) -> some View {
+        content
+        .sheet(item: $pendingAcceptance) { context in
+            CashLoanAcceptanceSheet(
+                document: context.document,
+                confirmTitle: context.code.title,
+                onConfirm: { hash in submitAcceptance(context, hash: hash) },
+                onCancel: { pendingAcceptance = nil }
+            )
+        }
+        .sheet(item: $pendingDisputeContext) { context in
+            CashLoanReasonSheet<CashHandoverDisputeReason>(
+                title: "loan_action_dispute_cash_receipt".localized,
+                explanation: "loan_dispute_explanation".localized,
+                confirmTitle: "loan_action_dispute_cash_receipt".localized,
+                isDestructive: true,
+                onConfirm: { reason, detail in
+                    pendingDisputeContext = nil
+                    guard let handoverId = context.request.cashHandoverId else {
+                        actionErrorMessage = ErrorMessageResolver.fallbackMessage
+                        return
+                    }
+                    runCashLoanCommand(isForward: false) {
+                        await viewModel.disputeCashHandover(
+                            cashHandoverId: handoverId,
+                            reason: reason,
+                            detail: detail,
+                            action: context.action
+                        )
+                    }
+                },
+                onCancel: { pendingDisputeContext = nil }
+            )
+        }
+        .sheet(item: $pendingWithdrawContext) { context in
+            CashLoanReasonSheet<CashHandoverWithdrawReason>(
+                title: "loan_action_withdraw_cash_handover".localized,
+                explanation: "loan_withdraw_explanation".localized,
+                confirmTitle: "loan_action_withdraw_cash_handover".localized,
+                isDestructive: true,
+                onConfirm: { reason, detail in
+                    pendingWithdrawContext = nil
+                    guard let handoverId = context.request.cashHandoverId else {
+                        actionErrorMessage = ErrorMessageResolver.fallbackMessage
+                        return
+                    }
+                    runCashLoanCommand(isForward: false) {
+                        await viewModel.withdrawCashHandover(
+                            cashHandoverId: handoverId,
+                            reason: reason,
+                            detail: detail,
+                            action: context.action
+                        )
+                    }
+                },
+                onCancel: { pendingWithdrawContext = nil }
+            )
+        }
+        // Decline and cancel take neither a document nor a reason code, so they
+        // get the lightweight confirmation the other two would drown out.
+        .confirmationDialog(
+            pendingPlainAction?.action.known?.title ?? "",
+            isPresented: Binding(
+                get: { pendingPlainAction != nil },
+                set: { if !$0 { pendingPlainAction = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            if let context = pendingPlainAction, let code = context.action.known {
+                Button(code.title, role: .destructive) {
+                    pendingPlainAction = nil
+                    runCashLoanCommand(isForward: false) {
+                        switch code {
+                        case .decline:
+                            return await viewModel.declineLoanRequest(
+                                borrowRequestId: context.request.id,
+                                action: context.action
+                            )
+                        case .cancelRequest:
+                            return await viewModel.cancelLoanRequest(
+                                borrowRequestId: context.request.id,
+                                action: context.action
+                            )
+                        default:
+                            return false
+                        }
+                    }
+                }
+            }
+            Button("cancel".localized, role: .cancel) { pendingPlainAction = nil }
+        } message: {
+            Text(pendingPlainAction?.action.known == .decline
+                 ? "loan_decline_confirm_message".localized
+                 : "loan_cancel_confirm_message".localized)
+        }
+    }
+
+    private var chatBody: some View {
         MoneyChatScreenScaffold(
             title: titleText,
             isInitialLoading: timelineItemCount == 0 && !didCompleteInitialLoad,
@@ -146,7 +251,6 @@ struct PairChatView: View {
                 payTitleForHistoryItem: payTitle(forHistoryItem:),
                 currentUserName: appState.currentUser?.fullName,
                 performBorrowAction: performBorrowAction(_:for:),
-                localHandoverTimes: localHandoverTimes,
                 performConsolidationDecision: performConsolidationDecision(_:for:),
                 isUpdatingCashRequest: payViewModel.isLoading,
                 performCashRequestAction: performCashRequestAction(_:for:disputeReason:),
@@ -501,45 +605,86 @@ struct PairChatView: View {
         }
     }
 
-    private func performBorrowAction(_ action: PairBorrowRequestAction, for request: BorrowRequest) {
-        Task {
-            let success: Bool
-            switch action {
-            case .accept:
-                success = await viewModel.decideBorrowRequest(id: request.id, decision: .accept)
-            case .reject:
-                success = await viewModel.decideBorrowRequest(id: request.id, decision: .reject)
-            case .startCash:
-                success = await viewModel.startBorrowRequestCashDisbursement(id: request.id)
-            case .markCashHandedOver:
-                success = await viewModel.markBorrowRequestCashHandedOver(id: request.id)
-            case .confirmReceipt:
-                success = await viewModel.confirmBorrowRequestCashReceipt(id: request.id)
-            case .disputeReceipt:
-                success = await viewModel.disputeBorrowRequestCashReceipt(id: request.id)
-            case .cancelDisbursement:
-                success = await viewModel.cancelBorrowRequestDisbursement(id: request.id)
+    /// Routes a server-advertised action to whatever it needs before it can be
+    /// sent: a signed document, a reason code, or nothing at all.
+    ///
+    /// The action object itself is carried through so the command is issued
+    /// against the server's own href — including the `cash_handover` id, which
+    /// this view never has to know how to find.
+    private func performBorrowAction(_ action: CashLoanAvailableAction, for request: BorrowRequest) {
+        guard let code = action.known else { return }
+
+        switch code {
+        case .acceptAndHandoverCash, .confirmCashReceipt:
+            // Both require the hash of a document the user has actually read, so
+            // neither can fire from the card.
+            guard let document = request.actionDocument else {
+                actionErrorMessage = "loan_document_unavailable".localized
+                return
             }
+            pendingAcceptance = CashLoanAcceptanceContext(
+                request: request,
+                action: action,
+                code: code,
+                document: document
+            )
+        case .disputeCashReceipt:
+            pendingDisputeContext = CashLoanCommandContext(request: request, action: action)
+        case .withdrawCashHandover:
+            pendingWithdrawContext = CashLoanCommandContext(request: request, action: action)
+        case .decline, .cancelRequest:
+            pendingPlainAction = CashLoanCommandContext(request: request, action: action)
+        }
+    }
 
+    private func runCashLoanCommand(
+        isForward: Bool,
+        _ work: @escaping () async -> Bool
+    ) {
+        Task {
+            let success = await work()
             if success {
-                if action == .markCashHandedOver {
-                    // The server starts the confirmation timeout at this
-                    // moment; remember it so the row can show a real deadline
-                    // instead of the duration-only warning.
-                    localHandoverTimes[request.id] = Date()
-                }
-
-                switch action {
-                case .accept, .startCash, .markCashHandedOver, .confirmReceipt:
-                    AppHaptics.success()
-                case .reject, .disputeReceipt, .cancelDisbursement:
-                    AppHaptics.warning()
-                }
+                isForward ? AppHaptics.success() : AppHaptics.warning()
                 await refreshPairDetailsNow()
             } else {
                 AppHaptics.error()
                 actionErrorMessage = viewModel.errorMessage ?? ErrorMessageResolver.fallbackMessage
             }
+        }
+    }
+
+    private func submitAcceptance(_ context: CashLoanAcceptanceContext, hash: String) {
+        pendingAcceptance = nil
+        // Pin the locale the document was rendered under. If the user switched
+        // the app language between opening this sheet and tapping accept, the
+        // standing header would no longer describe the text they signed and the
+        // server would answer 409 on a hash that is otherwise perfectly valid.
+        let locale = context.document.displayLocale
+        switch context.code {
+        case .acceptAndHandoverCash:
+            runCashLoanCommand(isForward: true) {
+                await viewModel.handOverCash(
+                    borrowRequestId: context.request.id,
+                    acceptedDocumentHash: hash,
+                    action: context.action,
+                    documentLocale: locale
+                )
+            }
+        case .confirmCashReceipt:
+            guard let handoverId = context.request.cashHandoverId else {
+                actionErrorMessage = ErrorMessageResolver.fallbackMessage
+                return
+            }
+            runCashLoanCommand(isForward: true) {
+                await viewModel.confirmCashReceipt(
+                    cashHandoverId: handoverId,
+                    acceptedDocumentHash: hash,
+                    action: context.action,
+                    documentLocale: locale
+                )
+            }
+        default:
+            break
         }
     }
 

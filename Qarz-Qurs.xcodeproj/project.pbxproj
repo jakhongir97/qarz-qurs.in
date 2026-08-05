@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		0038E949C308B316AB1CB05F /* User.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DB9171974E74B4C455ECA56 /* User.swift */; };
+		F6347C25244A49FD812BA4ED /* CashLoan.swift in Sources */ = {isa = PBXBuildFile; fileRef = D823A612A3894D5E86C1E73D /* CashLoan.swift */; };
 		006075DB86A82A7115E66C7A /* Obligation.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFAD9CEC10D038102F2FEAD1 /* Obligation.swift */; };
 		00CAE8F628A0876661A58EB3 /* MoneyChatViewRuntimeSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E23CBF667FE9066285E8F0B /* MoneyChatViewRuntimeSupport.swift */; };
 		0322D37DCD98BB37C36EA9FB /* CreateDebtSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D71745223040CE4BBF22ED9 /* CreateDebtSections.swift */; };
@@ -84,6 +85,7 @@
 		6CB54A10ED83FC8F29C2C7A5 /* MeBalanceTotals.swift in Sources */ = {isa = PBXBuildFile; fileRef = 542084B6367164E066408427 /* MeBalanceTotals.swift */; };
 		6D1AE772F93F1A9FCD6FC840 /* PayFlowSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A422970D4D336BF701077D88 /* PayFlowSupport.swift */; };
 		6D1DFE9CA084F40819C84851 /* DebtDetailSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63B4B170D88F7886E2BD7E82 /* DebtDetailSections.swift */; };
+		EA79F21BE7044DED8360D3DF /* APIClientHeaders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EF6B1B43068499187806D24 /* APIClientHeaders.swift */; };
 		6E8FB53020892859A88FA970 /* AppLockManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A36215C39F58B10EDEF46B0 /* AppLockManager.swift */; };
 		6E9F68D5F1EAD18421EA906E /* SessionTokenStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36494E1289AAC41364A1A649 /* SessionTokenStore.swift */; };
 		702FCBB0EA9EECB261CB25F6 /* ProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDF758CFE4DB771F22A26623 /* ProfileView.swift */; };
@@ -188,6 +190,8 @@
 		F287266AED880A09D992B32E /* MoneyChatParticipantSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04B3F15458532C771DFA9846 /* MoneyChatParticipantSupport.swift */; };
 		F599AC736567DCABEA5DFB4C /* PayFlowInputCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5401B3248DDCDD2CAFCE20E8 /* PayFlowInputCards.swift */; };
 		F76E053A6F23A09C7890C2BE /* UsersViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F37C364E847A2F89351F110 /* UsersViewModel.swift */; };
+		9B394E5D11674CDDA67EC219 /* CashLoanAcceptanceSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06D13015E85042D3BBFE114B /* CashLoanAcceptanceSheet.swift */; };
+		85C7336A24B847B8890FD6B2 /* CashLoanReasonSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E9EF45ED48049578261A181 /* CashLoanReasonSheet.swift */; };
 		F7D477BFA9574BA33237612F /* PairChatSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E8501673D23AB77A68E5DE5 /* PairChatSections.swift */; };
 		FA023DBD96465FF3C5E0CC8A /* GroupDetailViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB9E2F18AB0D6B6EF1CB1D71 /* GroupDetailViewModel.swift */; };
 		FBAB37F4BB9387A2E1FA8FDD /* MoneyChatPresentationSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5104E04B31E1670CE96E8CFE /* MoneyChatPresentationSupport.swift */; };
@@ -217,6 +221,8 @@
 		0D6E1C5F9A4B83D27C1E640A /* AuthMyIDDetailsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthMyIDDetailsView.swift; sourceTree = "<group>"; };
 		0E257FF7E9073A298102B6F3 /* AuthFieldLabel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthFieldLabel.swift; sourceTree = "<group>"; };
 		0E84792C94A686E4D3D644D7 /* AuthViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthViews.swift; sourceTree = "<group>"; };
+		06D13015E85042D3BBFE114B /* CashLoanAcceptanceSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CashLoanAcceptanceSheet.swift; sourceTree = "<group>"; };
+		1E9EF45ED48049578261A181 /* CashLoanReasonSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CashLoanReasonSheet.swift; sourceTree = "<group>"; };
 		0E8501673D23AB77A68E5DE5 /* PairChatSections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairChatSections.swift; sourceTree = "<group>"; };
 		0F6B30474B615DB4F64DFA8F /* PayFlowComponentSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PayFlowComponentSupport.swift; sourceTree = "<group>"; };
 		105D572EE0529C06B4FCFE33 /* PairDetailViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairDetailViewModel.swift; sourceTree = "<group>"; };
@@ -231,6 +237,7 @@
 		24197F3E3603864E3C346FDF /* BalanceListViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BalanceListViewModel.swift; sourceTree = "<group>"; };
 		250F0E95AB3D7ABCC5D8F9A2 /* AuthScaffold.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthScaffold.swift; sourceTree = "<group>"; };
 		2722F020FA7A59EB754BFB55 /* ContactsViewSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactsViewSupport.swift; sourceTree = "<group>"; };
+		5EF6B1B43068499187806D24 /* APIClientHeaders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClientHeaders.swift; sourceTree = "<group>"; };
 		2A36215C39F58B10EDEF46B0 /* AppLockManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLockManager.swift; sourceTree = "<group>"; };
 		2ACA19310A4C6722C6CCC315 /* BalanceSectionHeader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BalanceSectionHeader.swift; sourceTree = "<group>"; };
 		2AD6D1BA82EA6F3C6FF3948F /* GroupDetailChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupDetailChatView.swift; sourceTree = "<group>"; };
@@ -357,6 +364,7 @@
 		BE2304144577D0F52E083198 /* GroupDetailSections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupDetailSections.swift; sourceTree = "<group>"; };
 		BE6D8FAD4A5A5DA07675CC11 /* CreateDebtView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CreateDebtView.swift; sourceTree = "<group>"; };
 		BEC52F265B9C9AFDB619CE28 /* BalanceListRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BalanceListRow.swift; sourceTree = "<group>"; };
+		D823A612A3894D5E86C1E73D /* CashLoan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CashLoan.swift; sourceTree = "<group>"; };
 		BFAD9CEC10D038102F2FEAD1 /* Obligation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Obligation.swift; sourceTree = "<group>"; };
 		BFAF3BD53CFD68F473211496 /* MoneyChatParticipantCollectionSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoneyChatParticipantCollectionSupport.swift; sourceTree = "<group>"; };
 		C10000000000000000000003 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.stringsdict; name = en; path = en.lproj/Localizable.stringsdict; sourceTree = "<group>"; };
@@ -471,6 +479,7 @@
 				3B700EB963068DE5EB10FE0D /* MeBalanceItem.swift */,
 				8B5AF7549A52DF6B4CD967A2 /* MeBalanceModels.swift */,
 				542084B6367164E066408427 /* MeBalanceTotals.swift */,
+				D823A612A3894D5E86C1E73D /* CashLoan.swift */,
 				BFAD9CEC10D038102F2FEAD1 /* Obligation.swift */,
 				754629681BA4AD87DD5BEF5D /* Pair.swift */,
 				DF045DB2E5A4F9B97A0DB4A5 /* PayExecutionModels.swift */,
@@ -500,6 +509,8 @@
 				B68B98ECEF0C4062334B8DCC /* CreatePairDebtView.swift */,
 				7B82EA84067D42D0D341DD62 /* CreatePairExpenseView.swift */,
 				A14A225DE970446A1AE5C0C6 /* PairChatPresentations.swift */,
+				06D13015E85042D3BBFE114B /* CashLoanAcceptanceSheet.swift */,
+				1E9EF45ED48049578261A181 /* CashLoanReasonSheet.swift */,
 				0E8501673D23AB77A68E5DE5 /* PairChatSections.swift */,
 				84248D9C297AC4F2DDCA9341 /* PairChatView.swift */,
 				105D572EE0529C06B4FCFE33 /* PairDetailViewModel.swift */,
@@ -547,6 +558,7 @@
 			children = (
 				3817ADCFD62DE914EC12546C /* APIClient.swift */,
 				927F8EF89FA11A34C26F0E15 /* APIEndpoints.swift */,
+				5EF6B1B43068499187806D24 /* APIClientHeaders.swift */,
 				2A36215C39F58B10EDEF46B0 /* AppLockManager.swift */,
 				E7F3F6C79CD8F9481C79895D /* AppPreferences.swift */,
 				18DD45966610D12AA858F644 /* CurrencyDisplaySupport.swift */,
@@ -928,6 +940,7 @@
 				51793389BD27AAA4C544DA5E /* ActivityViewSupport.swift in Sources */,
 				7B88D130072F804C0EDF47D8 /* AddMembersView.swift in Sources */,
 				B9A98D0B5B42A1AC556B9F5F /* AppEnumsModels.swift in Sources */,
+				EA79F21BE7044DED8360D3DF /* APIClientHeaders.swift in Sources */,
 				6E8FB53020892859A88FA970 /* AppLockManager.swift in Sources */,
 				07E5A654259861DEF08B8C46 /* AppPreferences.swift in Sources */,
 				CA6C14795070D3B950F4AD38 /* AppState.swift in Sources */,
@@ -1052,11 +1065,14 @@
 				644DC8DCE44D9DEAD096F8F4 /* MoneyConversationSummarySheet.swift in Sources */,
 				921F80284436F2293A4C2472 /* MoneyConversationSummarySupport.swift in Sources */,
 				B51EB7915ACFD0A2CC41DF36 /* OTPRow.swift in Sources */,
+				F6347C25244A49FD812BA4ED /* CashLoan.swift in Sources */,
 				006075DB86A82A7115E66C7A /* Obligation.swift in Sources */,
 				BD517F81437D737766C5BFF5 /* ObligationProjectionSupport.swift in Sources */,
 				D88090FE9C9EC41D89FDE6D1 /* PaginationSupport.swift in Sources */,
 				BBF30A90AF44FE6DB3F3CF51 /* Pair.swift in Sources */,
 				60CD46B184B162CB95A23B07 /* PairChatPresentations.swift in Sources */,
+				9B394E5D11674CDDA67EC219 /* CashLoanAcceptanceSheet.swift in Sources */,
+				85C7336A24B847B8890FD6B2 /* CashLoanReasonSheet.swift in Sources */,
 				F7D477BFA9574BA33237612F /* PairChatSections.swift in Sources */,
 				ED2B25E9BCD9F320B91AA273 /* PairChatView.swift in Sources */,
 				FE3119AF89B8DA0B45FC9902 /* PairDetailViewModel.swift in Sources */,

@@ -105,6 +105,46 @@ struct APIEndpoints {
         return host.hasPrefix("127.")
     }
 
+    /// Turns an `available_actions[].href` into a path this client can request.
+    ///
+    /// The server builds those hrefs with the `/api` prefix already on them
+    /// (`'/api/cash-handovers/'.$id.'/confirm-receipt'`), while `baseURL` ends in
+    /// `/api` — concatenating the two would produce `/api/api/…`. Exactly one
+    /// prefix is stripped.
+    ///
+    /// Anything that is not a plain absolute path on this host is refused rather
+    /// than sanitized. An href is data from the network, and the one thing this
+    /// function must never do is let that data redirect a *money command* at
+    /// another origin, so a scheme, an authority or a `..` segment returns nil
+    /// and the caller falls back to a path it constructed itself.
+    static func relativeAPIPath(fromServerHref href: String) -> String? {
+        let trimmed = href.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              trimmed.hasPrefix("/"),
+              !trimmed.hasPrefix("//"),
+              !trimmed.contains("://") else {
+            return nil
+        }
+
+        // Split the query off before inspecting segments, then reattach it.
+        let parts = trimmed.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
+        let rawPath = String(parts[0])
+        let query = parts.count > 1 ? "?" + String(parts[1]) : ""
+
+        let segments = rawPath.split(separator: "/", omittingEmptySubsequences: true)
+        guard !segments.isEmpty, !segments.contains("."), !segments.contains("..") else {
+            return nil
+        }
+
+        var remaining = segments
+        if remaining.first == "api" {
+            remaining.removeFirst()
+        }
+        guard !remaining.isEmpty else { return nil }
+
+        return "/" + remaining.joined(separator: "/") + query
+    }
+
     private static func normalizedEndpointPath(_ value: String) -> String? {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
@@ -213,12 +253,38 @@ struct APIEndpoints {
         case listBorrowRequests(pairId: Int, page: Int? = nil, perPage: Int? = nil)
         case createBorrowRequest(pairId: Int)
         case borrowRequest(pairId: Int, borrowRequestId: Int)
-        case borrowRequestDecision(pairId: Int, borrowRequestId: Int)
-        case borrowRequestDisbursements(pairId: Int, borrowRequestId: Int)
-        case cancelBorrowRequestDisbursement(pairId: Int, borrowRequestId: Int)
-        case borrowRequestCashHandover(pairId: Int, borrowRequestId: Int)
-        case borrowRequestCashReceipt(pairId: Int, borrowRequestId: Int)
-        case borrowRequestCashDispute(pairId: Int, borrowRequestId: Int)
+
+        // MARK: Cash loans
+        //
+        // Only creation and reading are pair-scoped. Every command lives at the
+        // top level and is addressed by the entity it acts on, which for the
+        // three handover commands is the `cash_handover` id — NOT the borrow
+        // request's (`routes/api.php:334-345`). The previous surface
+        // (`.../decision`, `.../disbursements`, `.../cash/*`) was deleted
+        // server-side and every one of those paths is now a 404.
+
+        /// Lender pre-contract. The only cash-loan write that takes no
+        /// `Idempotency-Key` — it mints a 15-minute review token and nothing durable.
+        case cashLoanReview(pairId: Int)
+        /// Lender commits the reviewed terms into a real record.
+        case cashLoanRecord(pairId: Int)
+        /// Lender accepts the borrower's terms and declares the cash handed over,
+        /// atomically.
+        case loanHandover(borrowRequestId: Int)
+        case loanDecline(borrowRequestId: Int)
+        case loanCancel(borrowRequestId: Int)
+        /// Signed bilateral evidence. Behind the narrower `identity.session` gate,
+        /// so a suspended or re-KYC'd participant can still read what they signed.
+        case loanAgreements(borrowRequestId: Int)
+        /// Borrower confirms receipt. The single event that creates the obligation.
+        case cashHandoverConfirmReceipt(cashHandoverId: Int)
+        case cashHandoverDispute(cashHandoverId: Int)
+        case cashHandoverWithdraw(cashHandoverId: Int)
+
+        /// A path the server itself advertised in `available_actions[].href`.
+        /// Preferred over rebuilding a URL: the server already decided which
+        /// commands this viewer may issue against this record, and on which id.
+        case serverAdvertised(path: String)
         case pairConsolidationPreview(pairId: Int)
         case pairConsolidations(pairId: Int)
         case pairConsolidation(pairId: Int, proposalId: Int)
@@ -311,12 +377,16 @@ struct APIEndpoints {
             case .listBorrowRequests(let pairId, _, _): return "/pairs/\(pairId)/borrow-requests"
             case .createBorrowRequest(let pairId): return "/pairs/\(pairId)/borrow-requests"
             case .borrowRequest(let pairId, let borrowRequestId): return "/pairs/\(pairId)/borrow-requests/\(borrowRequestId)"
-            case .borrowRequestDecision(let pairId, let borrowRequestId): return "/pairs/\(pairId)/borrow-requests/\(borrowRequestId)/decision"
-            case .borrowRequestDisbursements(let pairId, let borrowRequestId): return "/pairs/\(pairId)/borrow-requests/\(borrowRequestId)/disbursements"
-            case .cancelBorrowRequestDisbursement(let pairId, let borrowRequestId): return "/pairs/\(pairId)/borrow-requests/\(borrowRequestId)/disbursements/cancel"
-            case .borrowRequestCashHandover(let pairId, let borrowRequestId): return "/pairs/\(pairId)/borrow-requests/\(borrowRequestId)/cash/handover"
-            case .borrowRequestCashReceipt(let pairId, let borrowRequestId): return "/pairs/\(pairId)/borrow-requests/\(borrowRequestId)/cash/receipt"
-            case .borrowRequestCashDispute(let pairId, let borrowRequestId): return "/pairs/\(pairId)/borrow-requests/\(borrowRequestId)/cash/dispute"
+            case .cashLoanReview(let pairId): return "/pairs/\(pairId)/cash-loan-records/review"
+            case .cashLoanRecord(let pairId): return "/pairs/\(pairId)/cash-loan-records"
+            case .loanHandover(let borrowRequestId): return "/loan-requests/\(borrowRequestId)/handover"
+            case .loanDecline(let borrowRequestId): return "/loan-requests/\(borrowRequestId)/decline"
+            case .loanCancel(let borrowRequestId): return "/loan-requests/\(borrowRequestId)/cancel"
+            case .loanAgreements(let borrowRequestId): return "/loan-requests/\(borrowRequestId)/agreements"
+            case .cashHandoverConfirmReceipt(let cashHandoverId): return "/cash-handovers/\(cashHandoverId)/confirm-receipt"
+            case .cashHandoverDispute(let cashHandoverId): return "/cash-handovers/\(cashHandoverId)/dispute"
+            case .cashHandoverWithdraw(let cashHandoverId): return "/cash-handovers/\(cashHandoverId)/withdraw"
+            case .serverAdvertised(let path): return path
             case .pairConsolidationPreview(let pairId): return "/pairs/\(pairId)/obligation-consolidations/preview"
             case .pairConsolidations(let pairId): return "/pairs/\(pairId)/obligation-consolidations"
             case .pairConsolidation(let pairId, let proposalId): return "/pairs/\(pairId)/obligation-consolidations/\(proposalId)"

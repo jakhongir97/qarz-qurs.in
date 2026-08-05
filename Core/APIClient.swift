@@ -60,9 +60,17 @@ class APIClient: ObservableObject {
     ///   - endpoint: The API endpoint path.
     ///   - method: HTTP method (default is "GET").
     ///   - body: Optional Encodable body.
+    ///   - headers: Per-request headers, applied over the standing set. This is
+    ///     how a cash-loan command carries its `Idempotency-Key`
+    ///     (`APIClientHeaders`), which the server reads from the header alone.
     /// - Returns: Decoded response of type T.
-    func request<T: Decodable>(_ endpoint: APIEndpoints.Path, method: String = "GET", body: Encodable? = nil) async throws -> T {
-        try await performRequest(endpoint, method: method, body: body)
+    func request<T: Decodable>(
+        _ endpoint: APIEndpoints.Path,
+        method: String = "GET",
+        body: Encodable? = nil,
+        headers: [String: String] = [:]
+    ) async throws -> T {
+        try await performRequest(endpoint, method: method, body: body, headers: headers)
     }
 
     /// Performs a request to the specified endpoint expecting a Decodable response.
@@ -71,17 +79,27 @@ class APIClient: ObservableObject {
     ///   - method: HTTP method (default is "GET").
     ///   - body: Dictionary body.
     /// - Returns: Decoded response of type T.
-    func request<T: Decodable>(_ endpoint: APIEndpoints.Path, method: String = "GET", body: [String: Any]) async throws -> T {
-        try await performRequest(endpoint, method: method, body: AnyEncodable(body))
+    func request<T: Decodable>(
+        _ endpoint: APIEndpoints.Path,
+        method: String = "GET",
+        body: [String: Any],
+        headers: [String: String] = [:]
+    ) async throws -> T {
+        try await performRequest(endpoint, method: method, body: AnyEncodable(body), headers: headers)
     }
-    
+
     /// Performs a request expecting no response body (Void).
     /// - Parameters:
     ///   - endpoint: The API endpoint path.
     ///   - method: HTTP method (default is "POST").
     ///   - body: Optional Encodable body.
-    func requestVoid(_ endpoint: APIEndpoints.Path, method: String = "POST", body: Encodable? = nil) async throws {
-         try await performRequestVoid(endpoint, method: method, body: body)
+    func requestVoid(
+        _ endpoint: APIEndpoints.Path,
+        method: String = "POST",
+        body: Encodable? = nil,
+        headers: [String: String] = [:]
+    ) async throws {
+         try await performRequestVoid(endpoint, method: method, body: body, headers: headers)
     }
 
     /// Performs a request expecting no response body (Void).
@@ -89,19 +107,34 @@ class APIClient: ObservableObject {
     ///   - endpoint: The API endpoint path.
     ///   - method: HTTP method (default is "POST").
     ///   - body: Dictionary body.
-    func requestVoid(_ endpoint: APIEndpoints.Path, method: String = "POST", body: [String: Any]) async throws {
-         try await performRequestVoid(endpoint, method: method, body: AnyEncodable(body))
+    func requestVoid(
+        _ endpoint: APIEndpoints.Path,
+        method: String = "POST",
+        body: [String: Any],
+        headers: [String: String] = [:]
+    ) async throws {
+         try await performRequestVoid(endpoint, method: method, body: AnyEncodable(body), headers: headers)
     }
 
     /// Performs a request and returns the raw response bytes.
     /// Useful for binary responses (CSV/PDF) or flexible payload parsing.
-    func requestData(_ endpoint: APIEndpoints.Path, method: String = "GET", body: Encodable? = nil) async throws -> Data {
-        try await performRequestData(endpoint, method: method, body: body)
+    func requestData(
+        _ endpoint: APIEndpoints.Path,
+        method: String = "GET",
+        body: Encodable? = nil,
+        headers: [String: String] = [:]
+    ) async throws -> Data {
+        try await performRequestData(endpoint, method: method, body: body, headers: headers)
     }
 
     /// Performs a request and returns raw response bytes.
-    func requestData(_ endpoint: APIEndpoints.Path, method: String = "GET", body: [String: Any]) async throws -> Data {
-        try await performRequestData(endpoint, method: method, body: AnyEncodable(body))
+    func requestData(
+        _ endpoint: APIEndpoints.Path,
+        method: String = "GET",
+        body: [String: Any],
+        headers: [String: String] = [:]
+    ) async throws -> Data {
+        try await performRequestData(endpoint, method: method, body: AnyEncodable(body), headers: headers)
     }
 
     // MARK: - Private Helpers
@@ -113,7 +146,12 @@ class APIClient: ObservableObject {
     ///   - body: Optional Encodable body.
     /// - Returns: Configured URLRequest.
     /// - Throws: APIError.invalidURL or encoding errors.
-    private func prepareRequest(_ endpoint: APIEndpoints.Path, method: String, body: Encodable?) throws -> PreparedRequest {
+    private func prepareRequest(
+        _ endpoint: APIEndpoints.Path,
+        method: String,
+        body: Encodable?,
+        headers: [String: String] = [:]
+    ) throws -> PreparedRequest {
         guard let url = endpoint.url else {
             throw APIError.invalidURL
         }
@@ -128,10 +166,24 @@ class APIClient: ObservableObject {
         // family the user can read, never to the device language.
         request.setValue(Self.acceptLanguageHeader(), forHTTPHeaderField: "Accept-Language")
 
+        // `X-Locale` and the client-attribution set. Sent on every request rather
+        // than only on the cash-loan routes that read them, so no call site can
+        // omit the one header whose absence costs a 409 on an acceptance.
+        for (field, value) in APIClientHeaders.standingHeaders() {
+            request.setValue(value, forHTTPHeaderField: field)
+        }
+
         if let token = session.token {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
-        
+
+        // Last, so a caller can deliberately override any of the above — pinning
+        // `X-Locale` to the locale a document was actually rendered under, for
+        // instance, even if the user switched language between the two calls.
+        for (field, value) in headers {
+            request.setValue(value, forHTTPHeaderField: field)
+        }
+
         if let body = body {
             request.httpBody = try JSONEncoder().encode(body)
         }
@@ -156,9 +208,14 @@ class APIClient: ObservableObject {
         }
     }
 
-    private func performRequest<T: Decodable>(_ endpoint: APIEndpoints.Path, method: String, body: Encodable?) async throws -> T {
-        let data = try await performRequestData(endpoint, method: method, body: body)
-        
+    private func performRequest<T: Decodable>(
+        _ endpoint: APIEndpoints.Path,
+        method: String,
+        body: Encodable?,
+        headers: [String: String] = [:]
+    ) async throws -> T {
+        let data = try await performRequestData(endpoint, method: method, body: body, headers: headers)
+
         do {
             return try JSONDecoder().decode(T.self, from: data)
         } catch {
@@ -167,17 +224,29 @@ class APIClient: ObservableObject {
         }
     }
 
-    private func performRequestVoid(_ endpoint: APIEndpoints.Path, method: String, body: Encodable?) async throws {
-        _ = try await performRequestData(endpoint, method: method, body: body, isVoid: true)
+    private func performRequestVoid(
+        _ endpoint: APIEndpoints.Path,
+        method: String,
+        body: Encodable?,
+        headers: [String: String] = [:]
+    ) async throws {
+        _ = try await performRequestData(
+            endpoint,
+            method: method,
+            body: body,
+            headers: headers,
+            isVoid: true
+        )
     }
 
     private func performRequestData(
         _ endpoint: APIEndpoints.Path,
         method: String,
         body: Encodable?,
+        headers: [String: String] = [:],
         isVoid: Bool = false
     ) async throws -> Data {
-        let request = try prepareRequest(endpoint, method: method, body: body)
+        let request = try prepareRequest(endpoint, method: method, body: body, headers: headers)
         return try await loadRequestData(request, isVoid: isVoid)
     }
 
@@ -269,7 +338,13 @@ class APIClient: ObservableObject {
         }
 
         let authorization = request.value(forHTTPHeaderField: "Authorization") ?? ""
-        return "GET \(url) auth:\(authorization.hashValue)"
+        // `X-Locale` changes the body, not just its presentation: an acceptance
+        // document is rendered in one language and its `content_hash` covers that
+        // language. Two GETs of the same URL under different locales are two
+        // different responses and must not share an in-flight entry, or the
+        // second caller would accept a hash for text it never displayed.
+        let locale = request.value(forHTTPHeaderField: APIClientHeaders.locale) ?? ""
+        return "GET \(url) auth:\(authorization.hashValue) locale:\(locale)"
     }
 
     /// Awaits the shared in-flight GET for `key`, creating it if needed. Deduplicates
@@ -341,7 +416,13 @@ class APIClient: ObservableObject {
             code: Self.trimmedNonEmpty(decoded?.code),
             message: Self.trimmedNonEmpty(decoded?.message),
             fieldErrors: decoded?.errors ?? [:],
-            retryAfter: decoded?.retryAfter ?? headerRetryAfter
+            retryAfter: decoded?.retryAfter ?? headerRetryAfter,
+            // Every response carries one and the backend logs are keyed on it.
+            // Carrying it on the failure is what lets a support conversation name
+            // the exact request instead of the approximate minute.
+            correlationID: Self.trimmedNonEmpty(
+                response.value(forHTTPHeaderField: APIClientHeaders.correlationID)
+            )
         )
     }
 
@@ -766,6 +847,9 @@ struct APIErrorPayload: Equatable {
     /// When the response landed, so a countdown is anchored to the moment the
     /// server measured from rather than to whenever a view happens to appear.
     let receivedAt: Date
+    /// The `X-Correlation-ID` the server stamped on this response. Backend logs
+    /// are keyed on it, so it is the one value worth quoting in a bug report.
+    let correlationID: String?
 
     init(
         status: Int,
@@ -773,7 +857,8 @@ struct APIErrorPayload: Equatable {
         message: String? = nil,
         fieldErrors: [String: [String]] = [:],
         retryAfter: Int? = nil,
-        receivedAt: Date = Date()
+        receivedAt: Date = Date(),
+        correlationID: String? = nil
     ) {
         self.status = status
         self.code = code
@@ -781,6 +866,7 @@ struct APIErrorPayload: Equatable {
         self.fieldErrors = fieldErrors
         self.retryAfter = retryAfter
         self.receivedAt = receivedAt
+        self.correlationID = correlationID
     }
 
     var recovery: APIErrorRecovery {

@@ -113,35 +113,16 @@
 "title_borrow_requests" = "Qarz soʻrovlari";
 "title_consolidation_proposal" = "Birlashtirish taklifi";
 "type_cash_payment" = "Naqd toʻlov";
-"borrow_action_accept" = "Soʻrovni qabul qilish";
-"borrow_action_reject" = "Soʻrovni rad etish";
-"borrow_action_start_cash" = "Naqd pul topshirishni boshlash";
-"borrow_action_mark_cash_handed_over" = "Naqd pul topshirildi deb belgilash";
-"borrow_action_confirm_receipt" = "Qabul qilinganini tasdiqlash";
-"borrow_action_dispute_receipt" = "Qabulni nizolash";
-"borrow_action_cancel_cash" = "Naqd pul topshirishni bekor qilish";
 "label_borrower" = "Qarz oluvchi";
 "label_lender" = "Qarz beruvchi";
 "borrow_participants" = "%@ %@dan qarz oladi";
-"borrow_status_pending" = "Kutilmoqda";
-"borrow_status_rejected" = "Rad etilgan";
 "expense_partially_accepted" = "Qisman qabul qilingan";
 "expense_approval_pending" = "Tasdiqlash kutilmoqda";
 "expense_rejected" = "Rad etilgan";
 "debt_partially_accepted" = "Qisman qabul qilingan";
 "debt_approval_pending" = "Tasdiqlash kutilmoqda";
 "debt_rejected" = "Rad etilgan";
-"borrow_status_awaiting_disbursement" = "Pul topshirilishi kutilmoqda";
-"borrow_status_disbursement_in_progress" = "Pul topshirilmoqda";
-"borrow_status_retry_available" = "Qayta urinish mumkin";
-"borrow_status_funded" = "Mablagʻ berilgan";
-"borrow_status_settled" = "Hisob-kitob qilingan";
-"borrow_status_cancelled" = "Bekor qilingan";
-"borrow_status_disputed" = "Nizolangan";
-"cash_status_started" = "Boshlangan";
 "cash_status_handed_over" = "Topshirilgan";
-"cash_status_succeeded" = "Muvaffaqiyatli";
-"cash_status_failed" = "Muvaffaqiyatsiz";
 "cash_status_cancelled" = "Bekor qilingan";
 "cash_status_disputed" = "Nizolangan";
 "due_date_value" = "Muddat: %@";
@@ -870,7 +851,6 @@
 "desc_consolidate_plain" = "Bu chatdagi barcha ochiq qarzlaringiz bitta summaga birlashtiriladi.";
 "consolidation_debt_count_replaced" = "%d ta qarz bittaga birlashtiriladi";
 "pair_debt_direction" = "Bu summani suhbatdoshingizga siz qarz boʻlasiz.";
-"cash_attempt_status_plain" = "Naqd pul topshirish: %@";
 "consolidation_agreement_reference" = "Kelishuv identifikatori";
 "consolidation_direction_you_owe" = "Birlashtirilgan summani siz qarz boʻlasiz";
 "consolidation_direction_owed_to_you" = "Birlashtirilgan summa sizga qarz boʻladi";
@@ -1047,21 +1027,9 @@
 "consolidation_accept_unavailable" = "Hozir bu taklifni qabul qilib boʻlmaydi. Chatni yangilab, qayta urinib koʻring.";
 "borrow_request_send_button" = "Soʻrov yuborish";
 "borrow_request_partner_accepts_note" = "Naqd pul qoʻldan qoʻlga oʻtishidan oldin sherigingiz soʻrovni qabul qilishi kerak.";
-"borrow_confirm_accept_title" = "Bu soʻrov qabul qilinsinmi?";
-"borrow_confirm_accept_message" = "Siz bu summani qarzga berishga rozilik bildirasiz. Keyin naqd pul topshirish boshlanadi.";
-"borrow_confirm_reject_title" = "Bu soʻrov rad etilsinmi?";
-"borrow_confirm_reject_message" = "Soʻrov yopiladi va uni qayta ochib boʻlmaydi.";
-"borrow_confirm_handover_title" = "Naqd pul topshirildi deb belgilansinmi?";
 /* %d is PairBorrowHandoverClock.timeoutHours. The old copy stopped at "given the
    cash" and hid the sweep to DISPUTED, i.e. the one fact worth knowing before
    real money leaves the lender's hands. */
-"borrow_confirm_handover_message_timeout" = "Buni faqat naqd pulni haqiqatan berganingizdan keyin tasdiqlang. Shundan keyin qarz oluvchida qabul qilganini tasdiqlash uchun %d soat boʻladi. Tasdiqlamasa, soʻrov nizolangan holatga oʻtadi va qarz yozib qoʻyilmaydi.";
-"borrow_confirm_receipt_title" = "Naqd pulni olganingiz tasdiqlansinmi?";
-"borrow_confirm_receipt_message" = "Bu topshirishni yakunlaydi va pul olingan deb qayd etiladi.";
-"borrow_confirm_dispute_title" = "Bu topshirish nizolansinmi?";
-"borrow_confirm_dispute_message" = "Buni faqat naqd pulni olmagan boʻlsangiz ishlating.";
-"borrow_confirm_cancel_title" = "Naqd pul topshirish bekor qilinsinmi?";
-"borrow_confirm_cancel_message" = "Topshirish toʻxtaydi. Keyinroq uni qaytadan boshlash mumkin.";
 "planned_amount_format" = "Rejalashtirilgan summa (%@)";
 "remaining_label" = "Qolgan";
 "payment_direction_format" = "%1$@ → %2$@";
@@ -1247,9 +1215,6 @@
 
 /* Server error codes — cash handover and borrow requests */
 "error_code_cash_payment_state" = "Bu naqd toʻlov allaqachon koʻrib chiqilgan. Joriy holatni koʻrish uchun yangilang.";
-"error_code_borrow_request_state" = "Bu soʻrovning holati oʻzgardi. Joriy holatni koʻrish uchun yangilang.";
-"error_code_borrow_cash_already_handed_over" = "Naqd pul allaqachon topshirilgan deb belgilangan. Uni qarz oluvchi tasdiqlashi yoki eʼtiroz bildirishi kerak.";
-"error_code_online_transfer_unavailable" = "Onlayn oʻtkazma hozircha mavjud emas. Naqd pulni topshiring.";
 "error_code_acceptance_document_outdated" = "Kelishuv matni oʻzgardi. Uni qayta ochib, yangi versiyasini qabul qiling.";
 
 /* Server error codes — obligation consolidation */
@@ -1301,12 +1266,6 @@
    after config/borrow_requests.php → cash_handover_timeout_hours, and a swept
    handover writes NO obligation. Both sides need the deadline in words.
    deadline/window: %@ is the formatted deadline, %d the window in hours. */
-"borrow_handover_deadline" = "Qarz oluvchi %@ gacha tasdiqlashi kerak. Undan keyin soʻrov nizolangan boʻladi va qarz yozib qoʻyilmaydi.";
-"borrow_handover_deadline_you" = "Naqd pulni olganingizni %@ gacha tasdiqlang. Undan keyin soʻrov nizolangan boʻladi va qarz yozib qoʻyilmaydi.";
-"borrow_handover_window" = "Qarz oluvchida pul topshirilgan paytdan boshlab tasdiqlash uchun %d soat bor. Tasdiqlamasa, soʻrov nizolangan boʻladi va qarz yozib qoʻyilmaydi.";
-"borrow_handover_window_you" = "Naqd pulni olganingizni tasdiqlash uchun pul topshirilgan paytdan boshlab %d soat bor. Tasdiqlamasangiz, soʻrov nizolangan boʻladi va qarz yozib qoʻyilmaydi.";
-"borrow_disputed_no_debt" = "Naqd pul olingani tasdiqlanmadi, shuning uchun bu soʻrov boʻyicha qarz yozilmadi. Agar pul haqiqatan berilgan boʻlsa, uni yangi qarz sifatida qayd eting.";
-
 /* Timeline status for obligation_consolidation history rows (wire codes 1–5) */
 "consolidation_status_pending" = "Javob kutilmoqda";
 "consolidation_status_accepted" = "Qabul qilingan";
@@ -1470,3 +1429,79 @@
 "cash_request_dispute_reason_placeholder" = "Nima uchun? (ixtiyoriy)";
 "cash_request_dispute_reason_hint" = "Bu yerga yozganingiz pul bergan odamga koʻrsatiladi. Sababni aytmasdan e'tiroz bildirish uchun boʻsh qoldiring.";
 "pay_cash_failure_reason" = "Koʻrsatilgan sabab: %@";
+
+/* MARK: - Cash loans (backend dev@f12525a) */
+"loan_state_requested" = "So‘ralgan";
+"loan_state_declined" = "Rad etilgan";
+"loan_state_awaiting_borrower_receipt" = "Olinganini tasdiqlash kutilmoqda";
+"loan_state_receipt_confirmation_expired" = "Tasdiqlash muddati tugadi";
+"loan_state_active" = "Faol qarz";
+"loan_state_settled" = "Yopilgan";
+"loan_state_cancelled" = "Bekor qilingan";
+"loan_state_disputed" = "Nizoli";
+"loan_state_expired_unconfirmed" = "Tasdiqlanmagan";
+"loan_state_withdrawn_by_lender" = "Qarz beruvchi qaytarib oldi";
+"loan_action_cancel_request" = "So‘rovni qaytarib olish";
+"loan_action_accept_and_handover_cash" = "Qabul qilib, naqd pulni topshirish";
+"loan_action_decline" = "Rad etish";
+"loan_action_confirm_cash_receipt" = "Naqd pulni olganimni tasdiqlayman";
+"loan_action_dispute_cash_receipt" = "Nizo ochish";
+"loan_action_withdraw_cash_handover" = "Topshirishni qaytarib olish";
+"loan_dispute_reason_cash_not_received" = "Men naqd pulni olmadim";
+"loan_dispute_reason_amount_wrong" = "Summa noto‘g‘ri";
+"loan_dispute_reason_other" = "Boshqa sabab";
+"loan_withdraw_reason_recorded_in_error" = "Buni xato bilan yozdim";
+"loan_withdraw_reason_cash_not_handed_over" = "Men naqd pulni topshirmadim";
+"loan_withdraw_reason_wrong_terms" = "Shartlar noto‘g‘ri";
+"loan_withdraw_reason_duplicate_record" = "Bu takroriy yozuv";
+"loan_withdraw_reason_other" = "Boshqa sabab";
+"loan_reason_detail_required" = "Nima bo‘lganini yozing. Boshqa sabab tanlanganda bu majburiy.";
+"loan_reason_detail_placeholder" = "Nima bo‘ldi?";
+"loan_dispute_explanation" = "Nizo qarz beruvchiga rozi emasligingizni bildiradi. Bu qarzni yopmaydi — pul topilsa, keyinroq ham tasdiqlashingiz mumkin.";
+"loan_withdraw_explanation" = "Qaytarib olish topshirishni bekor qiladi. Qarz oluvchi endi uni tasdiqlay olmaydi va qarz yozilmaydi.";
+"loan_decline_confirm_message" = "So‘rov yopildi. Sherigingiz yangisini yuborishi mumkin.";
+"loan_cancel_confirm_message" = "So‘rovingiz qaytarib olindi. Istalgan vaqtda yana so‘rashingiz mumkin.";
+"loan_label_repayment" = "Qaytarish";
+"loan_label_handed_over_on" = "Naqd pul topshirilgan";
+"loan_repayment_on_demand" = "Talab qilinganda";
+"loan_repayment_fixed_date" = "Belgilangan sanaga";
+"loan_repayment_due_on" = "Muddati: %@";
+"loan_receipt_deadline" = "Qarz oluvchi %@ gacha tasdiqlashi kerak.";
+"loan_receipt_deadline_you" = "Naqd pulni olganingizni %@ gacha tasdiqlang.";
+"loan_receipt_expired_still_confirmable" = "Tasdiqlash muddati tugadi va hali qarz yozilmadi. Qarz oluvchi hamon tasdiqlashi, siz esa topshirishni qaytarib olishingiz mumkin.";
+"loan_receipt_expired_still_confirmable_you" = "Tasdiqlash muddati tugadi va hali qarz yozilmadi. Siz hamon naqd pulni olganingizni tasdiqlashingiz mumkin. Uni yangi qarz sifatida qayta yozmang.";
+"loan_disputed_still_resolvable" = "Bu topshirish nizoli. Qarz yozilmadi. Uni hamon tasdiqlash yoki qaytarib olish mumkin.";
+"loan_review_expires_in" = "Shartlar muddati %@ dan keyin tugaydi";
+"loan_review_expired_redo" = "Shartlar muddati tugadi. Orqaga qaytib, ularni qayta ko‘rib chiqing.";
+"loan_memo_non_binding" = "Izoh — shartlarning bir qismi emas";
+"loan_document_language_note" = "Bu shartnoma faqat o‘zbek va ingliz tillarida mavjud va bu yerda ingliz tilida ko‘rsatilgan.";
+"loan_document_unavailable" = "Shartnomani yuklab bo‘lmadi. Ekranni yangilab, qayta urinib ko‘ring.";
+"loan_record_review_cta" = "Shartlarni ko‘rib chiqish";
+"loan_record_commit_cta" = "Bu qarzni yozib qo‘yish";
+"loan_evidence_title" = "Imzolangan shartnoma";
+"loan_evidence_role_lender" = "Qarz beruvchi";
+"loan_evidence_role_borrower" = "Qarz oluvchi";
+"loan_evidence_accepted_at" = "%@ da imzolangan";
+"loan_evidence_lender_only_yet" = "Hozircha faqat qarz beruvchi imzolagan.";
+"cash_status_receipt_confirmed" = "Olingani tasdiqlandi";
+"cash_status_expired_unconfirmed" = "Tasdiqlanmagan";
+"cash_status_withdrawn" = "Qaytarib olingan";
+"error_code_cash_loan_state" = "Bu qarz holati allaqachon o‘zgargan. Hozirgi holatni ko‘rish uchun yangilang.";
+"error_code_cash_loan_document_stale" = "Siz o‘qiyotganingizda shartnoma o‘zgardi. Uni qayta oching va qabul qilishdan oldin shartlarni qayta o‘qing.";
+"error_code_cash_loan_review_expired" = "Bu shartlar muddati tugadi. Davom etish uchun ularni qayta ko‘rib chiqing.";
+"error_code_cash_loan_lender_acceptance_missing" = "Qarz beruvchi bu topshirishni hali imzolamagan.";
+"error_code_cash_loan_party_ineligible" = "Bu qarzni yozishdan oldin biringiz MyID tekshiruvini yakunlashi kerak.";
+"error_code_cash_loan_terms_expired" = "Bu qaytarish shartlari endi amal qilmaydi. Yangi shartlar bilan qaytadan boshlang.";
+"error_code_cash_loan_uzs_only" = "Naqd qarzlarni faqat so‘mda yozib qo‘yish mumkin.";
+"error_code_cash_loan_due_date" = "Qaytarish sanasini tekshiring. U o‘tmishda yoki naqd pul topshirilgan sanadan oldin bo‘lishi mumkin emas.";
+"error_code_cash_loan_handover_date_future" = "Topshirish sanasi kelajakda bo‘lishi mumkin emas.";
+"error_code_cash_loan_original_currency" = "Naqd qarz berilgan valyutada qaytarilishi kerak.";
+"error_code_cash_loan_agreements_unavailable" = "Hozircha ko‘rsatiladigan imzolangan shartnoma yo‘q.";
+"error_code_cash_loan_agreements_integrity" = "Imzolangan shartnomani tekshirib bo‘lmadi. Qo‘llab-quvvatlash xizmatiga murojaat qiling va shu ekranni ayting.";
+"cash_partial_recorded_title" = "Qisman yozildi";
+"cash_partial_recorded_body" = "Qarz allaqachon kamaygan edi, shuning uchun faqat bir qismi qo‘llanildi.";
+"cash_nothing_applied_title" = "Qo‘llash uchun hech narsa qolmagan";
+"cash_nothing_applied_body" = "Siz tasdiqlaganingizda qarz allaqachon yopilgan edi, shuning uchun hech narsa yozilmadi.";
+"cash_marked_settled" = "Yopilgan";
+"identity_passport_expiring_soon" = "Pasportingiz muddati %@ da tugaydi. Ilovadan foydalanishda davom etish uchun undan oldin MyID orqali qayta tasdiqlang.";
+"identity_passport_expired" = "Pasportingiz muddati tugagan. Pul yozishda davom etish uchun MyID orqali qayta tasdiqlang.";

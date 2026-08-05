@@ -197,11 +197,7 @@ struct PairChatTimelineContent: View {
     var payTitleForHistoryItem: (PairHistoryItem) -> String? = { _ in nil }
     /// The reader's own name, for shared receipts.
     var currentUserName: String? = nil
-    let performBorrowAction: (PairBorrowRequestAction, BorrowRequest) -> Void
-    /// Cash handovers this device performed this session, keyed by request id.
-    /// The payload has no handover timestamp the client decodes, so this is the
-    /// only source for an exact "confirm by" deadline on the lender's own row.
-    var localHandoverTimes: [Int: Date] = [:]
+    let performBorrowAction: (CashLoanAvailableAction, BorrowRequest) -> Void
     let performConsolidationDecision: (ConsolidationDecisionValue, ConsolidationProposal) -> Void
     let isUpdatingCashRequest: Bool
     let performCashRequestAction: (CashPaymentRequestUserAction, CashPaymentRequest, String) -> Void
@@ -317,7 +313,6 @@ struct PairChatTimelineContent: View {
                     PairBorrowRequestsSection(
                         requests: pinnedBorrowRequests,
                         currentUserId: currentUserId,
-                        localHandoverTimes: localHandoverTimes,
                         performAction: performBorrowAction
                     )
                 }
@@ -370,106 +365,30 @@ struct PairChatTimelineContent: View {
     }
 }
 
-/// The borrow-request statuses that are over: 2 REJECTED, 6 FUNDED, 7 SETTLED,
-/// 8 CANCELLED, 9 DISPUTED (wepay `BorrowRequestStatusEnum`).
+/// Whether a cash loan is over.
 ///
-/// One list, read both by the card's action menu and by the timeline's pinning
-/// rule, because those two must never disagree about whether a request is still
-/// live — a card offering Accept on a request the timeline has already filed
-/// away as finished is the worst of both.
+/// Read both by the timeline's pinning rule and by the "everything is settled"
+/// summary, because those two must never disagree about whether a record is
+/// still live. The authority is the `state` string; the status integers are the
+/// fallback for a payload too old to carry one.
+///
+/// `DISPUTED` and `EXPIRED_UNCONFIRMED` are deliberately **not** terminal.
+/// `CashHandoverState.php:26-34` keeps both open on purpose: the borrower can
+/// still confirm receipt and the lender can still withdraw. Filing either away
+/// as finished is what leaves handed-over cash off the ledger with no visible
+/// way back.
 enum PairBorrowRequestStatusRules {
-    static let terminalStatuses: Set<Int> = [2, 6, 7, 8, 9]
+    /// 2 DECLINED, 7 SETTLED, 8 CANCELLED, 11 WITHDRAWN_BY_LENDER.
+    /// 6 FUNDED is an *active* loan and is not in this set.
+    static let terminalStatuses: Set<Int> = [2, 7, 8, 11]
 
     static func isTerminal(_ status: Int) -> Bool {
         terminalStatuses.contains(status)
     }
-}
 
-enum PairBorrowRequestAction: String, CaseIterable, Identifiable {
-    case accept
-    case reject
-    case startCash
-    case markCashHandedOver
-    case confirmReceipt
-    case disputeReceipt
-    case cancelDisbursement
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .accept: return "borrow_action_accept".localized
-        case .reject: return "borrow_action_reject".localized
-        case .startCash: return "borrow_action_start_cash".localized
-        case .markCashHandedOver: return "borrow_action_mark_cash_handed_over".localized
-        case .confirmReceipt: return "borrow_action_confirm_receipt".localized
-        case .disputeReceipt: return "borrow_action_dispute_receipt".localized
-        case .cancelDisbursement: return "borrow_action_cancel_cash".localized
-        }
-    }
-
-    var systemImage: String {
-        switch self {
-        case .accept: return "checkmark.circle.fill"
-        case .reject: return "xmark.circle.fill"
-        case .startCash: return "banknote.fill"
-        case .markCashHandedOver: return "hand.point.up.left.fill"
-        case .confirmReceipt: return "checkmark.seal.fill"
-        case .disputeReceipt: return "exclamationmark.triangle.fill"
-        case .cancelDisbursement: return "arrow.uturn.backward.circle.fill"
-        }
-    }
-
-    /// The forward move of the handshake, rendered as the filled capsule.
-    var isPrimary: Bool {
-        switch self {
-        case .accept, .startCash, .markCashHandedOver, .confirmReceipt:
-            return true
-        case .reject, .disputeReceipt, .cancelDisbursement:
-            return false
-        }
-    }
-
-    var isDestructive: Bool {
-        switch self {
-        case .reject, .disputeReceipt, .cancelDisbursement:
-            return true
-        case .accept, .startCash, .markCashHandedOver, .confirmReceipt:
-            return false
-        }
-    }
-
-    /// Every borrow decision moves real money or ends a live request, so it
-    /// gets the same confirmation the cash-payment actions already get.
-    /// Starting a handover is the one recoverable step (it can be cancelled),
-    /// so it stays a single tap.
-    var confirmation: (title: String, message: String)? {
-        switch self {
-        case .startCash:
-            return nil
-        case .accept:
-            return ("borrow_confirm_accept_title".localized, "borrow_confirm_accept_message".localized)
-        case .reject:
-            return ("borrow_confirm_reject_title".localized, "borrow_confirm_reject_message".localized)
-        case .markCashHandedOver:
-            // Handing cash over starts a clock the lender cannot see anywhere
-            // else: if the borrower never confirms, the request is swept to
-            // DISPUTED and nothing is written to the ledger. Say that before
-            // the money leaves their hands, not after.
-            return (
-                "borrow_confirm_handover_title".localized,
-                String(
-                    format: "borrow_confirm_handover_message_timeout".localized,
-                    PairBorrowHandoverClock.timeoutHours
-                )
-            )
-        case .confirmReceipt:
-            return ("borrow_confirm_receipt_title".localized, "borrow_confirm_receipt_message".localized)
-        case .disputeReceipt:
-            return ("borrow_confirm_dispute_title".localized, "borrow_confirm_dispute_message".localized)
-        case .cancelDisbursement:
-            return ("borrow_confirm_cancel_title".localized, "borrow_confirm_cancel_message".localized)
-        }
+    static func isTerminal(_ request: BorrowRequest) -> Bool {
+        if let state = request.loanState { return state.isTerminal }
+        return isTerminal(request.status)
     }
 }
 
@@ -485,32 +404,42 @@ enum PairBorrowRequestAction: String, CaseIterable, Identifiable {
 /// The numeric code is the fact. An unmapped code yields nil so the row simply
 /// omits the status instead of showing a stale English word or a bare "6".
 enum PairTimelineStatusCopy {
-    /// `borrow_requests.status` — wepay `BorrowRequestStatusEnum`.
+    /// The cash-loan `state` string, which is what the contract says to render
+    /// (§11.8: "prefer `state` for copy; use `status` for logic"). It also
+    /// carries `receipt_confirmation_expired`, a state with no numeric status at
+    /// all — the deadline has passed but the 15-minute sweep has not run yet.
+    static func cashLoanState(_ state: String?) -> String? {
+        CashLoanState(rawValue: state ?? "")?.title
+    }
+
+    /// `borrow_requests.status` — wepay `BorrowRequestStatusEnum`. The fallback
+    /// for a row whose `state` this build does not recognise. Note the gaps:
+    /// there is no 3 and no 5 in the current enum.
     static func borrowRequest(_ status: Int?) -> String? {
         switch status {
-        case 1: return "borrow_status_pending".localized
-        case 2: return "borrow_status_rejected".localized
-        case 3: return "borrow_status_awaiting_disbursement".localized
-        case 4: return "borrow_status_disbursement_in_progress".localized
-        case 5: return "borrow_status_retry_available".localized
-        case 6: return "borrow_status_funded".localized
-        case 7: return "borrow_status_settled".localized
-        case 8: return "borrow_status_cancelled".localized
-        case 9: return "borrow_status_disputed".localized
+        case 1: return "loan_state_requested".localized
+        case 2: return "loan_state_declined".localized
+        case 4: return "loan_state_awaiting_borrower_receipt".localized
+        case 6: return "loan_state_active".localized
+        case 7: return "loan_state_settled".localized
+        case 8: return "loan_state_cancelled".localized
+        case 9: return "loan_state_disputed".localized
+        case 10: return "loan_state_expired_unconfirmed".localized
+        case 11: return "loan_state_withdrawn_by_lender".localized
         default: return nil
         }
     }
 
-    /// `borrow_requests.disbursement_status` — wepay
-    /// `BorrowRequestDisbursementStatusEnum`.
-    static func disbursement(_ status: Int?) -> String? {
+    /// `borrow_requests.cash_handover_status` — wepay `CashHandoverStatusEnum`.
+    /// Note the gaps: only 2, 3, 6, 7 and 8 exist. The old 1/4/5 belonged to the
+    /// disbursement table, which the cash-loan migration dropped.
+    static func cashHandover(_ status: Int?) -> String? {
         switch status {
-        case 1: return "cash_status_started".localized
         case 2: return "cash_status_handed_over".localized
-        case 3: return "cash_status_succeeded".localized
-        case 4: return "cash_status_failed".localized
-        case 5: return "cash_status_cancelled".localized
+        case 3: return "cash_status_receipt_confirmed".localized
         case 6: return "cash_status_disputed".localized
+        case 7: return "cash_status_expired_unconfirmed".localized
+        case 8: return "cash_status_withdrawn".localized
         default: return nil
         }
     }
@@ -567,55 +496,48 @@ enum PairTimelineStatusCopy {
 /// disbursement may only start from APPROVED_AWAITING_DISBURSEMENT or
 /// FAILED_RETRYABLE). Real cash leaves the lender's hands with no in-app
 /// recovery for either side, which is exactly why the timeline has to say so.
+/// What the receipt window has to say about a handover.
+///
+/// The deadline is no longer guessed. `cash_handover.receipt_confirmation_expires_at`
+/// is on the wire and non-null (`BuildBorrowRequestDataAction.php:103`), computed
+/// per record from `config/borrow_requests.php:6` — which now defaults to **72**
+/// hours, not the 24 this file used to assume. Reading the server's own value
+/// also means both devices show the same instant regardless of which one
+/// declared the handover.
+///
+/// What happens at the deadline changed too. The sweep
+/// (`ExpireStaleCashHandoversAction.php:63-69`) moves the record to
+/// `EXPIRED_UNCONFIRMED`, **not** to disputed, and creates no obligation — but it
+/// does not close anything: `ConfirmCashHandoverReceiptAction.php:151-157` still
+/// accepts a late confirm and still writes the obligation, flagging it
+/// `late_confirmation`. So the copy here must not tell anyone the loan is over,
+/// and above all must not tell them to record the money again as a new debt.
 enum PairBorrowHandoverClock {
-    /// An ASSUMPTION, and unavoidably so.
-    ///
-    /// The real window is `config/borrow_requests.php:6` →
-    /// `cash_handover_timeout_hours`, an env var
-    /// (`BORROW_REQUEST_CASH_HANDOVER_TIMEOUT_HOURS`) defaulting to 24. No payload
-    /// carries it: `routes/console.php:12-16` reads the config straight into
-    /// `ExpireStaleCashHandoversAction` and nothing on the disbursement or borrow
-    /// request echoes the number back. So 24 is the client's best guess at what
-    /// the deployment is configured for, and this constant is the single place to
-    /// change if that ever diverges.
-    ///
-    /// What it is counting down to is not cosmetic: at the cutoff
-    /// `ExpireStaleCashHandoversAction.php:70-79` flips BOTH the disbursement and
-    /// the borrow request to DISPUTED, and no obligation is ever written — the
-    /// lender's cash is gone with no debt recorded, and neither side can restart
-    /// the disbursement.
-    static let timeoutHours = 24
-
-    static func deadline(from handedOverAt: Date?) -> Date? {
-        guard let handedOverAt else { return nil }
-        return Calendar.current.date(byAdding: .hour, value: timeoutHours, to: handedOverAt)
+    /// The exact wall-clock deadline for this record, as the server set it.
+    static func deadline(for handover: CashHandover?) -> Date? {
+        handover?.receiptDeadline
     }
 
-    /// The exact wall-clock deadline, for the rows where the handover moment is
-    /// known. That moment is `latest_disbursement.handed_over_at`
-    /// (`BuildBorrowRequestDataAction.php:78`), so both parties date the same
-    /// deadline; a handover this device performed in this session is only the
-    /// fallback. See `PairBorrowRequestCard.resolvedHandoverMoment`.
-    ///
     /// The borrower is the one who has to act, so they are addressed directly;
     /// the lender is told who they are waiting on.
-    static func deadlineText(handedOverAt: Date?, isBorrower: Bool) -> String? {
-        guard let deadline = deadline(from: handedOverAt) else { return nil }
-        let key = isBorrower ? "borrow_handover_deadline_you" : "borrow_handover_deadline"
+    static func deadlineText(for handover: CashHandover?, isBorrower: Bool) -> String? {
+        guard let deadline = deadline(for: handover) else { return nil }
+        let key = isBorrower ? "loan_receipt_deadline_you" : "loan_receipt_deadline"
         return String(format: key.localized, AppDateFormat.receipt(deadline))
     }
 
-    /// Duration-only wording for a handover this device did not witness: the
-    /// window is still a fact worth stating even without its start.
-    static func windowText(isBorrower: Bool) -> String {
-        let key = isBorrower ? "borrow_handover_window_you" : "borrow_handover_window"
-        return String(format: key.localized, timeoutHours)
+    /// After the window closes. Both actions stay live, and the one thing the
+    /// reader must not do is create a second record for the same cash.
+    static func expiredText(isBorrower: Bool) -> String {
+        let key = isBorrower
+            ? "loan_receipt_expired_still_confirmable_you"
+            : "loan_receipt_expired_still_confirmable"
+        return key.localized
     }
 
-    /// Both routes into DISPUTED — the borrower's dispute and the timeout sweep
-    /// — skip obligation creation, so the row can state this unconditionally.
-    static var noDebtRecordedText: String {
-        "borrow_disputed_no_debt".localized
+    /// A dispute is the two sides disagreeing, not the end of the loan.
+    static var disputedText: String {
+        "loan_disputed_still_resolvable".localized
     }
 }
 
@@ -1513,9 +1435,7 @@ private struct PairHistoryItemCard: View {
 private struct PairBorrowRequestsSection: View {
     let requests: [BorrowRequest]
     let currentUserId: Int?
-    /// Handover moments this device performed, keyed by borrow-request id.
-    var localHandoverTimes: [Int: Date] = [:]
-    let performAction: (PairBorrowRequestAction, BorrowRequest) -> Void
+    let performAction: (CashLoanAvailableAction, BorrowRequest) -> Void
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -1529,7 +1449,6 @@ private struct PairBorrowRequestsSection: View {
                 PairBorrowRequestCard(
                     request: request,
                     currentUserId: currentUserId,
-                    handedOverAt: localHandoverTimes[request.id],
                     performAction: performAction
                 )
             }
@@ -1540,13 +1459,8 @@ private struct PairBorrowRequestsSection: View {
 private struct PairBorrowRequestCard: View {
     let request: BorrowRequest
     let currentUserId: Int?
-    /// When this device handed the cash over, if it was this device that did.
-    /// Only a fallback now that `latest_disbursement.handed_over_at` is decoded —
-    /// see `resolvedHandoverMoment`.
-    var handedOverAt: Date? = nil
-    let performAction: (PairBorrowRequestAction, BorrowRequest) -> Void
+    let performAction: (CashLoanAvailableAction, BorrowRequest) -> Void
     @Environment(\.colorScheme) private var colorScheme
-    @State private var pendingAction: PairBorrowRequestAction?
     /// Same scaling rule as the timeline card's tile: a frozen box under a
     /// symbol that scales with Dynamic Type crops the glyph at the first
     /// accessibility step. Capped because this card has no avatar to match and a
@@ -1555,22 +1469,6 @@ private struct PairBorrowRequestCard: View {
 
     var body: some View {
         card
-            .confirmationDialog(
-                pendingAction?.confirmation?.title ?? "",
-                isPresented: confirmationPresented,
-                titleVisibility: .visible
-            ) {
-                if let action = pendingAction {
-                    if action.isDestructive {
-                        Button(action.title, role: .destructive) { performConfirmedAction(action) }
-                    } else {
-                        Button(action.title) { performConfirmedAction(action) }
-                    }
-                }
-                Button("cancel".localized, role: .cancel) {}
-            } message: {
-                Text(pendingAction?.confirmation?.message ?? "")
-            }
     }
 
     private var card: some View {
@@ -1648,29 +1546,26 @@ private struct PairBorrowRequestCard: View {
                 }
             }
 
-            if let disbursementStatusTitle {
-                // The status word alone carries the meaning; the disbursement
-                // row ID is a database internal that reads as broken.
-                Text(String(
-                    format: "cash_attempt_status_plain".localized,
-                    disbursementStatusTitle
-                ))
+            // Repayment terms. On-demand and a fixed date are materially
+            // different promises and the amount alone does not say which was
+            // agreed.
+            if let repaymentLine {
+                Text(repaymentLine)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
-            // The handover clock. Between "cash handed over" and the borrower's
-            // confirmation the lender is holding all the risk, and at the end of
-            // the window the server records nothing at all — neither side gets a
-            // second attempt. That is not something a user can infer from a
-            // status word, so it is spelled out on the row.
+            // The receipt window. Between the handover and the borrower's
+            // confirmation the lender is holding all the risk, and no obligation
+            // exists yet — a fact no status word conveys, so it is spelled out.
             if let handoverNotice {
                 Label(
                     handoverNotice.text,
-                    systemImage: handoverNotice.isTerminal ? "exclamationmark.triangle.fill" : "clock.fill"
+                    systemImage: handoverNotice.isWarning ? "exclamationmark.triangle.fill" : "clock.fill"
                 )
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(handoverNotice.isTerminal ? AppColors.error : AppColors.warning)
+                    .foregroundStyle(handoverNotice.isWarning ? AppColors.error : AppColors.warning)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -1694,40 +1589,30 @@ private struct PairBorrowRequestCard: View {
     }
 
     @ViewBuilder
-    private func actionButtons(_ actions: [PairBorrowRequestAction], expand: Bool) -> some View {
-        ForEach(actions) { action in
+    private func actionButtons(
+        _ actions: [(action: CashLoanAvailableAction, code: CashLoanActionCode)],
+        expand: Bool
+    ) -> some View {
+        ForEach(actions, id: \.action.id) { entry in
             Button {
-                if action.confirmation == nil {
-                    performAction(action, request)
-                } else {
-                    pendingAction = action
-                }
+                // Everything here either signs a document or needs a reason from
+                // a fixed list, so the tap opens the sheet that collects it
+                // rather than firing the command. Only the two that take neither
+                // get the lightweight confirmation dialog.
+                performAction(entry.action, request)
             } label: {
-                Text(action.title)
+                Text(entry.code.title)
                     .font(.subheadline.bold())
                     .multilineTextAlignment(.center)
-                    .foregroundStyle(action.isPrimary ? AppColors.onPrimary : AppColors.textPrimary)
+                    .foregroundStyle(entry.code.isPrimary ? AppColors.onPrimary : AppColors.textPrimary)
                     .appControlLabelGeometry(minHeight: 44, horizontalPadding: AppSpacing.large)
                     .frame(maxWidth: expand ? .infinity : nil)
-                    .background(action.isPrimary ? AppColors.primary : AppColors.secondaryBackground)
+                    .background(entry.code.isPrimary ? AppColors.primary : AppColors.secondaryBackground)
                     .clipShape(Capsule())
             }
             .buttonStyle(.plain)
+            .accessibilityIdentifier("loan_action_\(entry.code.rawValue)")
         }
-    }
-
-    private var confirmationPresented: Binding<Bool> {
-        Binding(
-            get: { pendingAction != nil },
-            set: { isPresented in
-                if !isPresented { pendingAction = nil }
-            }
-        )
-    }
-
-    private func performConfirmedAction(_ action: PairBorrowRequestAction) {
-        pendingAction = nil
-        performAction(action, request)
     }
 
     private var participantLine: String {
@@ -1737,105 +1622,95 @@ private struct PairBorrowRequestCard: View {
     }
 
     private var statusTitle: String? {
-        PairTimelineStatusCopy.borrowRequest(request.status)
+        PairTimelineStatusCopy.cashLoanState(request.state)
+            ?? PairTimelineStatusCopy.borrowRequest(request.status)
     }
 
-    private var disbursementStatusTitle: String? {
-        PairTimelineStatusCopy.disbursement(request.latestDisbursement?.status)
-    }
-
-    /// When the cash was handed over, and therefore when the 24h receipt window
-    /// started.
-    ///
-    /// `latest_disbursement.handed_over_at` comes from the server
-    /// (`BuildBorrowRequestDataAction.php:78`) and so is the same instant on both
-    /// devices — which is the whole point: the BORROWER is the only party who can
-    /// confirm receipt and stop `ExpireStaleCashHandoversAction` from flipping
-    /// both the disbursement and the request to DISPUTED, yet before this the
-    /// borrower's device had no handover timestamp at all and could only be shown
-    /// the duration-only wording. The session-local `handedOverAt` stays as a
-    /// fallback for the lender's own device on a payload that predates the key.
-    private var resolvedHandoverMoment: Date? {
-        DateParser.parse(request.latestDisbursement?.handedOverAt) ?? handedOverAt
-    }
-
-    /// What the handover clock has to say about this request, and whether it is
-    /// still running (a warning) or already over (a statement of loss).
-    private var handoverNotice: (text: String, isTerminal: Bool)? {
-        // 9 = DISPUTED. Both ways in — the borrower's dispute and the server's
-        // timeout sweep — end without an obligation, and neither side can
-        // restart the disbursement from here.
-        if request.status == 9 {
-            return (PairBorrowHandoverClock.noDebtRecordedText, true)
-        }
-
-        // 4 = DISBURSEMENT_IN_PROGRESS with a disbursement at 2 =
-        // CASH_HANDED_OVER: the money is gone and the window is open.
-        guard request.status == 4, request.latestDisbursement?.status == 2 else {
+    /// "Repayable on demand" or "Due <date>", from the server's terms.
+    private var repaymentLine: String? {
+        guard let repayment = request.repayment,
+              let type = CashLoanRepaymentType(rawValue: repayment.type) else {
             return nil
         }
+        switch type {
+        case .onDemand:
+            return "loan_repayment_on_demand".localized
+        case .fixedDate:
+            guard let dueDate = DateParser.parse(repayment.dueDate) else {
+                return "loan_repayment_fixed_date".localized
+            }
+            return String(format: "loan_repayment_due_on".localized, AppDateFormat.receipt(dueDate))
+        }
+    }
 
-        let isBorrower = canActAsBorrower
-        let text = PairBorrowHandoverClock.deadlineText(
-            handedOverAt: resolvedHandoverMoment,
-            isBorrower: isBorrower
-        ) ?? PairBorrowHandoverClock.windowText(isBorrower: isBorrower)
-        return (text, false)
+    /// What the receipt window has to say, and whether it is a warning about a
+    /// running clock or a statement about one that has run out.
+    ///
+    /// Nothing here is terminal. In every branch below the borrower can still
+    /// confirm and the lender can still withdraw, and the server keeps
+    /// advertising both — so the copy states the situation without implying the
+    /// record is closed, and never suggests recording the cash again.
+    private var handoverNotice: (text: String, isWarning: Bool)? {
+        switch request.loanState {
+        case .disputed:
+            return (PairBorrowHandoverClock.disputedText, true)
+        case .expiredUnconfirmed, .receiptConfirmationExpired:
+            return (PairBorrowHandoverClock.expiredText(isBorrower: canActAsBorrower), true)
+        case .awaitingBorrowerReceipt:
+            guard let text = PairBorrowHandoverClock.deadlineText(
+                for: request.cashHandover,
+                isBorrower: canActAsBorrower
+            ) else {
+                return nil
+            }
+            return (text, false)
+        default:
+            return nil
+        }
     }
 
     private var statusColor: Color {
-        switch request.status {
-        case 1, 3, 4, 5:
+        switch request.loanState {
+        case .requested, .awaitingBorrowerReceipt:
             return AppColors.warning
-        case 6, 7:
-            return AppColors.success
-        case 2, 8, 9:
+        // Cash is out and the record is unresolved past its window, or contested.
+        // Neither is merely "pending" and neither is closed.
+        case .receiptConfirmationExpired, .expiredUnconfirmed, .disputed:
             return AppColors.error
-        default:
+        case .active, .settled:
+            return AppColors.success
+        case .declined, .cancelled, .withdrawnByLender:
+            return .secondary
+        case .none:
             return .secondary
         }
     }
 
-    private var availableActions: [PairBorrowRequestAction] {
-        if request.status == 1 {
-            return canActAsLender ? [.accept, .reject] : []
-        }
-
-        guard !PairBorrowRequestStatusRules.isTerminal(request.status) else {
-            return []
-        }
-
-        if request.status == 3 || request.status == 5 {
-            return canActAsLender ? [.startCash] : []
-        }
-
-        guard request.status == 4 else { return [] }
-
-        switch request.latestDisbursement?.status {
-        case 1:
-            return canActAsLender ? [.markCashHandedOver, .cancelDisbursement] : []
-        case 2:
-            return canActAsBorrower ? [.confirmReceipt, .disputeReceipt] : []
-        case 4, 5:
-            return canActAsLender ? [.startCash] : []
-        default:
-            return []
-        }
+    /// The buttons, exactly as the server listed them.
+    ///
+    /// This deliberately derives nothing. `BuildBorrowRequestDataAction.php:113-185`
+    /// already knows things no client can infer from the status integer: that a
+    /// second dispute is refused, that a request predating the rewrite carries no
+    /// terms document and so cannot be accepted at all, and that confirm and
+    /// withdraw both stay live through DISPUTED and EXPIRED_UNCONFIRMED. An empty
+    /// list here means the server offered nothing — which on a history row means
+    /// "not loaded yet", not "nothing is possible", so the card waits for the
+    /// detail rather than declaring the record closed.
+    private var availableActions: [(action: CashLoanAvailableAction, code: CashLoanActionCode)] {
+        request.renderableActions
     }
 
-    // Fail closed. Every one of these endpoints checks the actor server-side
-    // (`Only the lender can mark cash as handed over.` → 403), so an unknown
-    // viewer or an unnamed participant is not permission to act: offering the
-    // button only buys a 403 the UI has to report as a generic failure, on the
-    // one screen where the user most needs to trust what it shows them.
+    // Still used to decide who the *copy* addresses — the borrower is told to act,
+    // the lender is told who they are waiting on. Never used to decide whether a
+    // button appears; that is the server's answer above.
     private var canActAsBorrower: Bool {
-        guard let currentUserId, let borrowerId = request.borrower?.id else { return false }
-        return borrowerId == currentUserId
+        guard let currentUserId else { return false }
+        return (request.borrowerId ?? request.borrower?.id) == currentUserId
     }
 
     private var canActAsLender: Bool {
-        guard let currentUserId, let lenderId = request.lender?.id else { return false }
-        return lenderId == currentUserId
+        guard let currentUserId else { return false }
+        return (request.lenderId ?? request.lender?.id) == currentUserId
     }
 }
 

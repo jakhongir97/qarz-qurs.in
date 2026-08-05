@@ -1010,27 +1010,79 @@ struct ExpenseParticipantDecisionResult: Decodable, Equatable {
     }
 }
 
+/// A cash loan, in either direction of initiation.
+///
+/// The wire name is still `borrow_request` — the route is
+/// `/pairs/{pair}/borrow-requests` — but the record now covers both the borrower
+/// asking and the lender recording cash already handed over, told apart by
+/// `kind`. Built by `BuildBorrowRequestDataAction.php:38-207`, which is the only
+/// serializer for this entity in the backend.
+///
+/// Two shapes arrive. The detail responses call it with `includeDetails: true`
+/// and a `viewerId`, so they carry `cash_handover`, `available_actions`,
+/// `action_document`, `agreement_evidence_href` and `obligation`. Pair-history
+/// rows call it without details and carry none of those — hence the defaults
+/// below, and hence why a screen holding a history row must open the detail
+/// before it can offer any action.
 struct BorrowRequest: Codable, Identifiable, Hashable {
     let id: Int
     let pairId: Int?
+    let creatorId: Int?
+    let borrowerId: Int?
+    let lenderId: Int?
     let title: String
     let note: String?
     let status: Int
+    /// The string to render. `status` is what logic branches on.
+    let state: String?
+    /// `borrow_request` (the borrower asked) or `cash_loan_record` (the lender
+    /// recorded cash already given). A record has no decline and no cancel.
+    let kind: String?
+    let initiationType: Int?
+    let loanTermsType: Int?
     let amount: Int
     let currencyCode: String?
+    let repayment: CashLoanRepaymentTerms?
+    let terms: CashLoanEconomicSummary?
     let borrower: PairUser?
     let lender: PairUser?
-    let latestDisbursement: BorrowRequestDisbursement?
+    /// Single object or nil — never a list.
+    let cashHandover: CashHandover?
+    /// What this viewer may do, decided server-side. Empty on history rows,
+    /// which is not the same as "nothing is possible".
+    let availableActions: [CashLoanAvailableAction]
+    /// Present when an acceptance is due from this viewer.
+    let actionDocument: CashLoanAcceptanceDocument?
+    /// Nil until there is signed evidence to read.
+    let agreementEvidenceHref: String?
+    /// Nil until the borrower confirms receipt. That confirmation is the only
+    /// event that creates it.
     let obligation: ObligationSnapshot?
+    let acceptedAt: String?
+    let declinedAt: String?
+    let fundedAt: String?
+    let settledAt: String?
     let createdAt: String?
     let updatedAt: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, title, note, status, borrower, lender, obligation
+        case id, title, note, status, state, kind, borrower, lender, obligation, repayment, terms
         case pairId = "pair_id"
+        case creatorId = "creator_id"
+        case borrowerId = "borrower_id"
+        case lenderId = "lender_id"
+        case initiationType = "initiation_type"
+        case loanTermsType = "loan_terms_type"
         case amount
         case currencyCode = "currency_code"
-        case latestDisbursement = "latest_disbursement"
+        case cashHandover = "cash_handover"
+        case availableActions = "available_actions"
+        case actionDocument = "action_document"
+        case agreementEvidenceHref = "agreement_evidence_href"
+        case acceptedAt = "accepted_at"
+        case declinedAt = "declined_at"
+        case fundedAt = "funded_at"
+        case settledAt = "settled_at"
         case createdAt = "created_at"
         case updatedAt = "updated_at"
     }
@@ -1039,72 +1091,60 @@ struct BorrowRequest: Codable, Identifiable, Hashable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(Int.self, forKey: .id)
         pairId = try container.decodeIfPresent(Int.self, forKey: .pairId)
+        creatorId = try container.decodeIfPresent(Int.self, forKey: .creatorId)
+        borrowerId = try container.decodeIfPresent(Int.self, forKey: .borrowerId)
+        lenderId = try container.decodeIfPresent(Int.self, forKey: .lenderId)
         title = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
         note = try container.decodeIfPresent(String.self, forKey: .note)
         status = try container.decodeFlexibleIntIfPresent(forKey: .status) ?? 0
+        state = try container.decodeIfPresent(String.self, forKey: .state)
+        kind = try container.decodeIfPresent(String.self, forKey: .kind)
+        initiationType = try container.decodeFlexibleIntIfPresent(forKey: .initiationType)
+        loanTermsType = try container.decodeFlexibleIntIfPresent(forKey: .loanTermsType)
         amount = try container.decodeMinorUnitsIfPresent(forKey: .amount) ?? 0
         currencyCode = MoneyCodec.normalizedCurrencyCode(try container.decodeIfPresent(String.self, forKey: .currencyCode))
+        repayment = try container.decodeIfPresent(CashLoanRepaymentTerms.self, forKey: .repayment)
+        terms = try container.decodeIfPresent(CashLoanEconomicSummary.self, forKey: .terms)
         borrower = try container.decodeIfPresent(PairUser.self, forKey: .borrower)
         lender = try container.decodeIfPresent(PairUser.self, forKey: .lender)
-        latestDisbursement = try container.decodeIfPresent(BorrowRequestDisbursement.self, forKey: .latestDisbursement)
+        cashHandover = try container.decodeIfPresent(CashHandover.self, forKey: .cashHandover)
+        availableActions = try container.decodeIfPresent(
+            [CashLoanAvailableAction].self,
+            forKey: .availableActions
+        ) ?? []
+        actionDocument = try container.decodeIfPresent(
+            CashLoanAcceptanceDocument.self,
+            forKey: .actionDocument
+        )
+        agreementEvidenceHref = try container.decodeIfPresent(String.self, forKey: .agreementEvidenceHref)
         obligation = try container.decodeIfPresent(ObligationSnapshot.self, forKey: .obligation)
+        acceptedAt = try container.decodeIfPresent(String.self, forKey: .acceptedAt)
+        declinedAt = try container.decodeIfPresent(String.self, forKey: .declinedAt)
+        fundedAt = try container.decodeIfPresent(String.self, forKey: .fundedAt)
+        settledAt = try container.decodeIfPresent(String.self, forKey: .settledAt)
         createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
         updatedAt = try container.decodeIfPresent(String.self, forKey: .updatedAt)
     }
-}
 
-/// `latest_disbursement`, exactly as `BuildBorrowRequestDataAction.php:69-82`
-/// builds it: `{id, method, status, provider, provider_reference, failure_reason,
-/// started_at, handed_over_at, completed_at, failed_at}` — every timestamp an
-/// `toIso8601String()`. It is the ONLY place the disbursement is serialized.
-///
-/// This used to decode `created_at`/`updated_at`, which that payload has never
-/// contained, and declared nothing else — so the model read two keys that are
-/// always absent and dropped all eight that are present. The casualty was
-/// `handed_over_at`: without it the 24h cash-receipt deadline could only be dated
-/// on the device that performed the handover, i.e. the LENDER's, while the
-/// borrower — the only party who can stop the timeout — was shown a
-/// duration-only warning with no clock. See `PairBorrowHandoverClock`.
-struct BorrowRequestDisbursement: Codable, Identifiable, Hashable {
-    let id: Int
-    let method: Int?
-    let status: Int?
-    let provider: String?
-    let providerReference: String?
-    /// Server prose. `ExpireStaleCashHandoversAction.php:72` writes the timeout
-    /// sentence here in English, so it is diagnostic only and must not be shown
-    /// to a ru/uz reader as-is (contract §1).
-    let failureReason: String?
-    let startedAt: String?
-    /// When the lender declared the cash handed over. The 24h receipt window runs
-    /// from here.
-    let handedOverAt: String?
-    let completedAt: String?
-    let failedAt: String?
+    /// The parsed `state`, or nil for a value this build does not know. Callers
+    /// fall back to neutral copy rather than guessing from `status`.
+    var loanState: CashLoanState? { state.flatMap(CashLoanState.init(rawValue:)) }
 
-    enum CodingKeys: String, CodingKey {
-        case id, method, status, provider
-        case providerReference = "provider_reference"
-        case failureReason = "failure_reason"
-        case startedAt = "started_at"
-        case handedOverAt = "handed_over_at"
-        case completedAt = "completed_at"
-        case failedAt = "failed_at"
+    var loanKind: CashLoanKind? { kind.flatMap(CashLoanKind.init(rawValue:)) }
+
+    /// Actions this build knows how to perform, in the order the server listed
+    /// them. An unrecognised code is dropped rather than rendered as a button
+    /// that would do nothing.
+    var renderableActions: [(action: CashLoanAvailableAction, code: CashLoanActionCode)] {
+        availableActions.compactMap { action in
+            guard let code = action.known else { return nil }
+            return (action, code)
+        }
     }
 
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        id = try container.decode(Int.self, forKey: .id)
-        method = try container.decodeIfPresent(Int.self, forKey: .method)
-        status = try container.decodeIfPresent(Int.self, forKey: .status)
-        provider = try container.decodeIfPresent(String.self, forKey: .provider)
-        providerReference = try container.decodeIfPresent(String.self, forKey: .providerReference)
-        failureReason = try container.decodeIfPresent(String.self, forKey: .failureReason)
-        startedAt = try container.decodeIfPresent(String.self, forKey: .startedAt)
-        handedOverAt = try container.decodeIfPresent(String.self, forKey: .handedOverAt)
-        completedAt = try container.decodeIfPresent(String.self, forKey: .completedAt)
-        failedAt = try container.decodeIfPresent(String.self, forKey: .failedAt)
-    }
+    /// Resolves the id the three handover commands are addressed by. Nil when
+    /// there is no handover yet, in which case none of them is offerable.
+    var cashHandoverId: Int? { cashHandover?.id }
 }
 
 struct BorrowRequestListResponse: Decodable {
@@ -1135,34 +1175,38 @@ struct BorrowRequestPayloadResponse: Decodable {
     }
 }
 
+/// `CreatePairBorrowRequestController.php:32-50`. `currency_code` is required
+/// and must be `UZS`; `repayment` is a required object; and `due_date`,
+/// `interest`, `interest_rate`, `apr`, `fee` and `penalty` are **prohibited** at
+/// the top level — the loan is principal-only by design and sending any of them
+/// is a 422, not a silently ignored field.
 struct CreateBorrowRequestRequest: Encodable, Hashable {
+    static let requiredCurrencyCode = "UZS"
+
     let title: String
     let amount: String
     let note: String?
     let currencyCode: String
+    let repayment: CashLoanRepaymentInput
+
+    init(
+        title: String,
+        amount: String,
+        note: String?,
+        repayment: CashLoanRepaymentInput,
+        currencyCode: String = CreateBorrowRequestRequest.requiredCurrencyCode
+    ) {
+        self.title = title
+        self.amount = amount
+        self.note = note
+        self.currencyCode = currencyCode
+        self.repayment = repayment
+    }
 
     enum CodingKeys: String, CodingKey {
-        case title, amount, note
+        case title, amount, note, repayment
         case currencyCode = "currency_code"
     }
-}
-
-enum BorrowRequestDecisionValue: String, Codable, Hashable {
-    case accept
-    case reject
-}
-
-struct BorrowRequestDecisionRequest: Encodable, Hashable {
-    let decision: BorrowRequestDecisionValue
-}
-
-enum BorrowRequestDisbursementMethod: Int, Codable, Hashable {
-    case cash = 1
-    case onlineTransfer = 2
-}
-
-struct BorrowRequestDisbursementRequest: Encodable, Hashable {
-    let method: BorrowRequestDisbursementMethod
 }
 
 struct ConsolidationPreviewRequest: Encodable, Hashable {
@@ -1360,7 +1404,10 @@ struct ConsolidationDecisionRequest: Encodable, Hashable {
     }
 }
 
-private extension KeyedDecodingContainer {
+// Internal rather than fileprivate: the cash-loan models decode the same
+// loosely-typed integers (`status`, `initiation_type`) and must tolerate the
+// same string/double variants.
+extension KeyedDecodingContainer {
     func decodeFlexibleIntIfPresent(forKey key: Key) throws -> Int? {
         if let value = try decodeIfPresent(Int.self, forKey: key) {
             return value

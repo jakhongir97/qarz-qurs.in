@@ -337,13 +337,13 @@ enum ErrorMessageResolver {
             return "error_code_group_owner_only"
         case "group.owner_required":
             return "error_code_group_owner_required"
-        case "borrow_request.decision.forbidden",
-             "borrow_request.disbursement.forbidden",
-             "borrow_request.disbursement_cancel.forbidden",
-             "borrow_request.cash_handover.forbidden":
+        case "cash_loan.handover_forbidden",
+             "cash_loan.withdrawal_forbidden",
+             "cash_loan.decline_forbidden":
             return "error_code_lender_only"
-        case "borrow_request.cash_receipt.forbidden",
-             "borrow_request.cash_receipt_dispute.forbidden":
+        case "cash_loan.receipt_forbidden",
+             "cash_loan.dispute_forbidden",
+             "cash_loan.cancel_forbidden":
             return "error_code_borrower_only"
         case "cash_payment.cancel.forbidden":
             return "error_code_payer_only"
@@ -426,8 +426,7 @@ enum ErrorMessageResolver {
              "expense.participant_decision_closed",
              "expense.participant_decision_locked":
             return "error_code_decision_closed"
-        case "borrow_request.decision.invalid",
-             "debt.participant_decision_invalid",
+        case "debt.participant_decision_invalid",
              "expense.participant_decision_invalid",
              "obligation_consolidation.decision_invalid":
             return "error_code_decision_invalid"
@@ -480,6 +479,7 @@ enum ErrorMessageResolver {
              "debt.per_member_amount_invalid",
              "pair.debt.invalid_amount",
              "borrow_request.amount_invalid",
+             "cash_loan.principal_invalid",
              "payment.amount_invalid",
              "obligation.payment_amount_invalid",
              "obligation_consolidation.amount_invalid",
@@ -552,24 +552,58 @@ enum ErrorMessageResolver {
              "cash_payment.confirm.no_allocations":
             return "error_code_cash_payment_state"
 
-        // MARK: Borrow requests
-        case "borrow_request.decision.invalid_state",
-             "borrow_request.disbursement.invalid_state",
-             "borrow_request.disbursement.already_active",
-             "borrow_request.disbursement_cancel.invalid_state",
-             "borrow_request.disbursement_cancel.invalid_disbursement",
-             "borrow_request.disbursement_cancel.missing_disbursement",
-             "borrow_request.cash_handover.invalid_state",
-             "borrow_request.cash_handover.invalid_disbursement",
-             "borrow_request.cash_receipt.invalid_state",
-             "borrow_request.cash_receipt.invalid_disbursement",
-             "borrow_request.cash_receipt_dispute.invalid_state",
-             "borrow_request.cash_receipt_dispute.invalid_disbursement":
-            return "error_code_borrow_request_state"
-        case "borrow_request.disbursement_cancel.cash_already_handed_over":
-            return "error_code_borrow_cash_already_handed_over"
-        case "borrow_request.disbursement.online_transfer_unavailable":
-            return "error_code_online_transfer_unavailable"
+        // MARK: Cash loans
+        //
+        // Every one of these is a refusal the user can act on, so none may fall
+        // through to the generic "something went wrong" — on a screen about
+        // money that has already changed hands, a generic message is the
+        // difference between retrying and giving up.
+        case "cash_loan.invalid_state",
+             "cash_loan.already_resolved",
+             "cash_loan.handover_already_recorded",
+             "cash_loan.obligation_conflict":
+            return "error_code_cash_loan_state"
+        // The document signed and the document stored no longer agree. Always
+        // recoverable, and always by refetching rather than retrying.
+        case "cash_loan.document_hash_mismatch",
+             "cash_loan.document_integrity_failed",
+             "cash_loan.agreement_terms_changed",
+             "cash_loan.reviewed_document_missing":
+            return "error_code_cash_loan_document_stale"
+        case "cash_loan.review_expired",
+             "cash_loan.review_already_used",
+             "cash_loan.review_not_found":
+            return "error_code_cash_loan_review_expired"
+        case "cash_loan.idempotency_key_reused":
+            return "error_code_duplicate_request"
+        case "cash_loan.lender_acceptance_missing":
+            return "error_code_cash_loan_lender_acceptance_missing"
+        // A party is not ACTIVE + VERIFIED. Nothing the actor can fix by
+        // retrying, and the counterparty is the one who has to act.
+        case "cash_loan.party_ineligible",
+             "cash_loan.lender_ineligible",
+             "cash_loan.borrower_ineligible":
+            return "error_code_cash_loan_party_ineligible"
+        case "cash_loan.repayment_terms_expired":
+            return "error_code_cash_loan_terms_expired"
+        case "cash_loan.currency_unsupported":
+            return "error_code_cash_loan_uzs_only"
+        case "cash_loan.due_date_required",
+             "cash_loan.due_date_not_allowed",
+             "cash_loan.due_date_past",
+             "cash_loan.due_date_before_handover":
+            return "error_code_cash_loan_due_date"
+        case "cash_loan.handover_date_future":
+            return "error_code_cash_loan_handover_date_future"
+        case "cash_loan.dispute_reason_required":
+            return "loan_reason_detail_required"
+        case "cash_loan.cross_currency_payment_not_allowed":
+            return "error_code_cash_loan_original_currency"
+        case "cash_loan.agreements_not_available",
+             "cash_loan.agreements_incomplete":
+            return "error_code_cash_loan_agreements_unavailable"
+        case "cash_loan.agreements_integrity_failed":
+            return "error_code_cash_loan_agreements_integrity"
 
         // MARK: Obligation acceptance documents
         case "obligation_acceptance.document_hash_mismatch",

@@ -108,35 +108,16 @@
 "title_borrow_requests" = "Запросы займа";
 "title_consolidation_proposal" = "Предложение об объединении";
 "type_cash_payment" = "Оплата наличными";
-"borrow_action_accept" = "Принять запрос";
-"borrow_action_reject" = "Отклонить запрос";
-"borrow_action_start_cash" = "Начать передачу наличных";
-"borrow_action_mark_cash_handed_over" = "Отметить наличные переданными";
-"borrow_action_confirm_receipt" = "Подтвердить получение";
-"borrow_action_dispute_receipt" = "Оспорить получение";
-"borrow_action_cancel_cash" = "Отменить передачу наличных";
 "label_borrower" = "Заёмщик";
 "label_lender" = "Кредитор";
 "borrow_participants" = "%@ занимает у %@";
-"borrow_status_pending" = "Ожидает";
-"borrow_status_rejected" = "Отклонено";
 "expense_partially_accepted" = "Частично принято";
 "expense_approval_pending" = "Ожидает подтверждения";
 "expense_rejected" = "Отклонено";
 "debt_partially_accepted" = "Частично принято";
 "debt_approval_pending" = "Ожидает подтверждения";
 "debt_rejected" = "Отклонено";
-"borrow_status_awaiting_disbursement" = "Ожидает выдачи";
-"borrow_status_disbursement_in_progress" = "Выдача выполняется";
-"borrow_status_retry_available" = "Можно повторить";
-"borrow_status_funded" = "Средства выданы";
-"borrow_status_settled" = "Погашено";
-"borrow_status_cancelled" = "Отменено";
-"borrow_status_disputed" = "Оспорено";
-"cash_status_started" = "Начато";
 "cash_status_handed_over" = "Передано";
-"cash_status_succeeded" = "Успешно";
-"cash_status_failed" = "Ошибка";
 "cash_status_cancelled" = "Отменено";
 "cash_status_disputed" = "Оспорено";
 "due_date_value" = "Срок: %@";
@@ -654,7 +635,6 @@
 "desc_consolidate_plain" = "Все ваши открытые долги в этом чате будут объединены в одну сумму.";
 "consolidation_debt_count_replaced" = "Долгов будет объединено: %d";
 "pair_debt_direction" = "Вы будете должны эту сумму собеседнику.";
-"cash_attempt_status_plain" = "Передача наличных: %@";
 "consolidation_agreement_reference" = "Код соглашения";
 "consolidation_direction_you_owe" = "Объединённую сумму будете должны вы";
 "consolidation_direction_owed_to_you" = "Объединённую сумму будут должны вам";
@@ -831,21 +811,9 @@
 "consolidation_accept_unavailable" = "Сейчас это предложение принять нельзя. Обновите чат и попробуйте снова.";
 "borrow_request_send_button" = "Отправить запрос";
 "borrow_request_partner_accepts_note" = "Партнёр должен принять запрос — только после этого передаются наличные.";
-"borrow_confirm_accept_title" = "Принять этот запрос?";
-"borrow_confirm_accept_message" = "Вы соглашаетесь одолжить эту сумму. Далее начнётся передача наличных.";
-"borrow_confirm_reject_title" = "Отклонить этот запрос?";
-"borrow_confirm_reject_message" = "Запрос будет закрыт, и открыть его снова нельзя.";
-"borrow_confirm_handover_title" = "Отметить наличные переданными?";
 /* %d is PairBorrowHandoverClock.timeoutHours. The old copy stopped at "given the
    cash" and hid the sweep to DISPUTED, i.e. the one fact worth knowing before
    real money leaves the lender's hands. */
-"borrow_confirm_handover_message_timeout" = "Подтверждайте только после того, как действительно передали наличные. После этого у заёмщика есть %d ч, чтобы подтвердить получение. Если он не подтвердит, заявка станет оспоренной и долг не будет записан.";
-"borrow_confirm_receipt_title" = "Подтвердить, что вы получили наличные?";
-"borrow_confirm_receipt_message" = "Это завершит передачу и зафиксирует деньги как полученные.";
-"borrow_confirm_dispute_title" = "Оспорить эту передачу?";
-"borrow_confirm_dispute_message" = "Используйте это, только если вы не получали наличные.";
-"borrow_confirm_cancel_title" = "Отменить передачу наличных?";
-"borrow_confirm_cancel_message" = "Передача остановится. Позже её можно начать заново.";
 "planned_amount_format" = "Плановая сумма (%@)";
 "remaining_label" = "Осталось";
 "payment_direction_format" = "%1$@ → %2$@";
@@ -1031,9 +999,6 @@
 
 /* Server error codes — cash handover and borrow requests */
 "error_code_cash_payment_state" = "Этот наличный платёж уже обработан. Обновите, чтобы увидеть текущее состояние.";
-"error_code_borrow_request_state" = "Статус этого запроса изменился. Обновите, чтобы увидеть текущее состояние.";
-"error_code_borrow_cash_already_handed_over" = "Наличные уже отмечены как переданные. Их должен подтвердить или оспорить получатель.";
-"error_code_online_transfer_unavailable" = "Онлайн-перевод пока недоступен. Передайте наличные.";
 "error_code_acceptance_document_outdated" = "Текст соглашения изменился. Откройте его заново и примите новую версию.";
 
 /* Server error codes — obligation consolidation */
@@ -1085,12 +1050,6 @@
    after config/borrow_requests.php → cash_handover_timeout_hours, and a swept
    handover writes NO obligation. Both sides need the deadline in words.
    deadline/window: %@ is the formatted deadline, %d the window in hours. */
-"borrow_handover_deadline" = "Заёмщик должен подтвердить до %@. После этого заявка станет оспоренной и долг не будет записан.";
-"borrow_handover_deadline_you" = "Подтвердите получение наличных до %@. После этого заявка станет оспоренной и долг не будет записан.";
-"borrow_handover_window" = "У заёмщика есть %d ч с момента передачи, чтобы подтвердить. Если он не подтвердит, заявка станет оспоренной и долг не будет записан.";
-"borrow_handover_window_you" = "У вас есть %d ч с момента передачи, чтобы подтвердить получение наличных. Если не подтвердить, заявка станет оспоренной и долг не будет записан.";
-"borrow_disputed_no_debt" = "Получение наличных не подтвердили, поэтому по этой заявке долг не записан. Если деньги действительно передали, оформите новый долг.";
-
 /* Timeline status for obligation_consolidation history rows (wire codes 1–5) */
 "consolidation_status_pending" = "Ожидает ответа";
 "consolidation_status_accepted" = "Принято";
@@ -1254,3 +1213,79 @@
 "cash_request_dispute_reason_placeholder" = "Почему? (необязательно)";
 "cash_request_dispute_reason_hint" = "То, что вы напишете, увидит тот, кто платил. Оставьте пустым, чтобы оспорить без объяснения.";
 "pay_cash_failure_reason" = "Указанная причина: %@";
+
+/* MARK: - Cash loans (backend dev@f12525a) */
+"loan_state_requested" = "Запрошено";
+"loan_state_declined" = "Отклонено";
+"loan_state_awaiting_borrower_receipt" = "Ждём подтверждения получения";
+"loan_state_receipt_confirmation_expired" = "Срок подтверждения истёк";
+"loan_state_active" = "Активный заём";
+"loan_state_settled" = "Погашено";
+"loan_state_cancelled" = "Отменено";
+"loan_state_disputed" = "Спор";
+"loan_state_expired_unconfirmed" = "Не подтверждено";
+"loan_state_withdrawn_by_lender" = "Отозвано кредитором";
+"loan_action_cancel_request" = "Отозвать запрос";
+"loan_action_accept_and_handover_cash" = "Принять и передать наличные";
+"loan_action_decline" = "Отклонить";
+"loan_action_confirm_cash_receipt" = "Подтвердить получение наличных";
+"loan_action_dispute_cash_receipt" = "Оспорить";
+"loan_action_withdraw_cash_handover" = "Отозвать передачу";
+"loan_dispute_reason_cash_not_received" = "Я не получил наличные";
+"loan_dispute_reason_amount_wrong" = "Сумма неверна";
+"loan_dispute_reason_other" = "Другая причина";
+"loan_withdraw_reason_recorded_in_error" = "Я записал это по ошибке";
+"loan_withdraw_reason_cash_not_handed_over" = "Я не передавал наличные";
+"loan_withdraw_reason_wrong_terms" = "Условия неверны";
+"loan_withdraw_reason_duplicate_record" = "Это дубликат";
+"loan_withdraw_reason_other" = "Другая причина";
+"loan_reason_detail_required" = "Опишите, что произошло. Это обязательно, если выбрана другая причина.";
+"loan_reason_detail_placeholder" = "Что произошло?";
+"loan_dispute_explanation" = "Спор сообщает кредитору о вашем несогласии. Заём при этом не закрывается — вы сможете подтвердить получение позже.";
+"loan_withdraw_explanation" = "Отзыв отменяет передачу. Заёмщик больше не сможет её подтвердить, и долг не будет записан.";
+"loan_decline_confirm_message" = "Запрос закрыт. Партнёр может отправить новый.";
+"loan_cancel_confirm_message" = "Ваш запрос отозван. Вы можете попросить снова в любое время.";
+"loan_label_repayment" = "Возврат";
+"loan_label_handed_over_on" = "Наличные переданы";
+"loan_repayment_on_demand" = "По требованию";
+"loan_repayment_fixed_date" = "К дате";
+"loan_repayment_due_on" = "Срок: %@";
+"loan_receipt_deadline" = "Заёмщику следует подтвердить до %@.";
+"loan_receipt_deadline_you" = "Подтвердите получение наличных до %@.";
+"loan_receipt_expired_still_confirmable" = "Срок подтверждения истёк, долг ещё не записан. Заёмщик всё ещё может подтвердить, а вы — отозвать передачу.";
+"loan_receipt_expired_still_confirmable_you" = "Срок подтверждения истёк, долг ещё не записан. Вы всё ещё можете подтвердить получение наличных. Не записывайте их повторно как новый долг.";
+"loan_disputed_still_resolvable" = "Передача оспорена. Долг не записан. Её всё ещё можно подтвердить или отозвать.";
+"loan_review_expires_in" = "Условия истекают через %@";
+"loan_review_expired_redo" = "Срок условий истёк. Вернитесь и просмотрите их заново.";
+"loan_memo_non_binding" = "Примечание — не является частью условий";
+"loan_document_language_note" = "Это соглашение доступно только на узбекском и английском языках и показано здесь на английском.";
+"loan_document_unavailable" = "Не удалось загрузить соглашение. Обновите экран и попробуйте снова.";
+"loan_record_review_cta" = "Просмотреть условия";
+"loan_record_commit_cta" = "Записать заём";
+"loan_evidence_title" = "Подписанное соглашение";
+"loan_evidence_role_lender" = "Кредитор";
+"loan_evidence_role_borrower" = "Заёмщик";
+"loan_evidence_accepted_at" = "Подписано %@";
+"loan_evidence_lender_only_yet" = "Пока подписал только кредитор.";
+"cash_status_receipt_confirmed" = "Получение подтверждено";
+"cash_status_expired_unconfirmed" = "Не подтверждено";
+"cash_status_withdrawn" = "Отозвано";
+"error_code_cash_loan_state" = "Статус займа уже изменился. Обновите, чтобы увидеть текущее состояние.";
+"error_code_cash_loan_document_stale" = "Соглашение изменилось, пока вы его читали. Откройте его снова и перечитайте условия перед принятием.";
+"error_code_cash_loan_review_expired" = "Срок этих условий истёк. Просмотрите их заново, чтобы продолжить.";
+"error_code_cash_loan_lender_acceptance_missing" = "Кредитор ещё не подписал эту передачу.";
+"error_code_cash_loan_party_ineligible" = "Одному из вас нужно пройти проверку MyID, прежде чем записать этот заём.";
+"error_code_cash_loan_terms_expired" = "Эти условия возврата больше не действуют. Начните заново с новыми условиями.";
+"error_code_cash_loan_uzs_only" = "Наличные займы можно записывать только в сумах.";
+"error_code_cash_loan_due_date" = "Проверьте дату возврата. Она не может быть в прошлом или раньше передачи наличных.";
+"error_code_cash_loan_handover_date_future" = "Дата передачи не может быть в будущем.";
+"error_code_cash_loan_original_currency" = "Наличный заём нужно возвращать в той валюте, в которой он был выдан.";
+"error_code_cash_loan_agreements_unavailable" = "Подписанного соглашения пока нет.";
+"error_code_cash_loan_agreements_integrity" = "Не удалось проверить подписанное соглашение. Обратитесь в поддержку и укажите этот экран.";
+"cash_partial_recorded_title" = "Записано частично";
+"cash_partial_recorded_body" = "Долг уже уменьшился, поэтому удалось применить только часть.";
+"cash_nothing_applied_title" = "Применять нечего";
+"cash_nothing_applied_body" = "К моменту подтверждения долг уже был погашен, поэтому ничего не записано.";
+"cash_marked_settled" = "Погашено";
+"identity_passport_expiring_soon" = "Срок действия паспорта истекает %@. Пройдите проверку MyID заранее, чтобы продолжить пользоваться приложением.";
+"identity_passport_expired" = "Срок действия паспорта истёк. Пройдите проверку MyID заново, чтобы продолжить записывать деньги.";

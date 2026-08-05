@@ -136,20 +136,19 @@ private struct PairBorrowRequestSheet: View {
     @ObservedObject var viewModel: PairDetailViewModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
-    @AppStorage(AppPreferenceKey.supportedCurrencyCodes)
-    private var supportedCurrencyCodesStorage = AppPreferenceDefaults.supportedCurrencyCodes
     @State private var title = ""
     @State private var amount = ""
     @State private var note = ""
-    @State private var currencyCode = "UZS"
+    /// Not a choice. `CreatePairBorrowRequestController.php:36` validates
+    /// `currency_code` with `Rule::in(['UZS'])`, so every other code the global
+    /// currency list offers is a guaranteed 422.
+    private let currencyCode = CreateBorrowRequestRequest.requiredCurrencyCode
+    @State private var repaymentType: CashLoanRepaymentType = .onDemand
+    @State private var dueDate = Date()
     @State private var showDiscardDialog = false
     @FocusState private var focusedField: Field?
 
     private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
-
-    private var currencyOptions: [String] {
-        PayFlowCurrencySupport.currencyOptions(from: supportedCurrencyCodesStorage)
-    }
 
     private var normalizedTitle: String {
         title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -164,9 +163,20 @@ private struct PairBorrowRequestSheet: View {
     }
 
     // An amount that cannot be parsed is not a valid request; gating the CTA
-    // on it keeps the failure message off the common path.
+    // on it keeps the failure message off the common path. The repayment terms
+    // are gated for the same reason: `repayment` is required and a fixed date
+    // must not be in the past, so both are refused here rather than by a 422.
     private var isFormValid: Bool {
-        !normalizedTitle.isEmpty && amountMinor != nil
+        guard !normalizedTitle.isEmpty, amountMinor != nil else { return false }
+        guard repaymentType == .fixedDate else { return true }
+        return Calendar.current.startOfDay(for: dueDate) >= Calendar.current.startOfDay(for: Date())
+    }
+
+    private var repaymentInput: CashLoanRepaymentInput {
+        CashLoanRepaymentInput(
+            type: repaymentType,
+            dueDate: repaymentType == .fixedDate ? CashLoanRepaymentInput.wireDate(dueDate) : nil
+        )
     }
 
     private var hasUnsavedChanges: Bool {
@@ -208,15 +218,32 @@ private struct PairBorrowRequestSheet: View {
                             )
 
                             VStack(alignment: .leading, spacing: AppSpacing.small) {
-                                Text("label_currency".localized)
+                                Text("loan_label_repayment".localized)
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(palette.textSecondary)
 
-                                currencyPicker
-                                    .padding(AppSpacing.xSmall)
-                                    .background(palette.surfaceAlt)
-                                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
-                                    .pairSelectionFeedback(currencyCode)
+                                Picker("loan_label_repayment".localized, selection: $repaymentType) {
+                                    ForEach(CashLoanRepaymentType.allCases, id: \.self) { type in
+                                        Text(type.title).tag(type)
+                                    }
+                                }
+                                .pickerStyle(.segmented)
+                                .padding(AppSpacing.xSmall)
+                                .background(palette.surfaceAlt)
+                                .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
+                                .pairSelectionFeedback(repaymentType)
+                                .accessibilityIdentifier("loan_repayment_type")
+
+                                if repaymentType == .fixedDate {
+                                    DatePicker(
+                                        "label_due_date".localized,
+                                        selection: $dueDate,
+                                        in: Date()...,
+                                        displayedComponents: .date
+                                    )
+                                    .datePickerStyle(.compact)
+                                    .accessibilityIdentifier("loan_due_date")
+                                }
                             }
 
                             borrowDraftField(
@@ -296,9 +323,6 @@ private struct PairBorrowRequestSheet: View {
                 // not open accusing the user of something they have not done
                 // yet. Same rule, same reason, as CreatePairDebtView.
                 viewModel.errorMessage = nil
-                if !currencyOptions.contains(currencyCode) {
-                    currencyCode = currencyOptions.first ?? "UZS"
-                }
             }
         }
         // ...and a stale validation error must stop accusing a field the user
@@ -317,25 +341,6 @@ private struct PairBorrowRequestSheet: View {
         // A dirty form may only leave through Cancel, which routes into the
         // discard-changes dialog; swipe-down must not silently destroy input.
         .interactiveDismissDisabled(viewModel.isLoading || hasUnsavedChanges)
-    }
-
-    @ViewBuilder
-    private var currencyPicker: some View {
-        if currencyOptions.count <= 3 {
-            Picker("label_currency".localized, selection: $currencyCode) {
-                ForEach(currencyOptions, id: \.self) { code in
-                    Text(code).tag(code)
-                }
-            }
-            .pickerStyle(.segmented)
-        } else {
-            Picker("label_currency".localized, selection: $currencyCode) {
-                ForEach(currencyOptions, id: \.self) { code in
-                    Text(code).tag(code)
-                }
-            }
-            .pickerStyle(.menu)
-        }
     }
 
     private var currencyBadge: some View {
@@ -461,7 +466,7 @@ private struct PairBorrowRequestSheet: View {
             title: title,
             amount: amount,
             note: note,
-            currencyCode: currencyCode
+            repayment: repaymentInput
         )
         if success {
             AppHaptics.success()

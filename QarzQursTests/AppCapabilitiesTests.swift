@@ -3606,33 +3606,45 @@ private actor SuspendedDataLoader {
 /// borrow-request rows carry no label at all.
 final class PairTimelineStatusCopyTests: XCTestCase {
     func testPairTimelineStatusCopyMapsEveryBorrowRequestCodeAndNilsUnknownOnes() {
-        // wepay `BorrowRequestStatusEnum`: PENDING(1) … DISPUTED(9).
-        let mapped = (1...9).map { PairTimelineStatusCopy.borrowRequest($0) }
+        // wepay `BorrowRequestStatusEnum` after the cash-loan rewrite. The set
+        // is NOT contiguous: 3 and 5 were removed, 10 and 11 added.
+        let codes = [1, 2, 4, 6, 7, 8, 9, 10, 11]
+        let mapped = codes.map { PairTimelineStatusCopy.borrowRequest($0) }
         for (offset, label) in mapped.enumerated() {
-            XCTAssertFalse((label ?? "").isEmpty, "borrow_requests.status \(offset + 1)")
+            XCTAssertFalse((label ?? "").isEmpty, "borrow_requests.status \(codes[offset])")
         }
-        // Nine states that collapse into fewer words are nine states the reader
-        // cannot tell apart on the screen that reports them.
-        XCTAssertEqual(Set(mapped.compactMap { $0 }).count, 9)
+        // States that collapse into fewer words are states the reader cannot
+        // tell apart on the screen that reports them.
+        XCTAssertEqual(Set(mapped.compactMap { $0 }).count, codes.count)
 
         // Outside the enum there is no honest word, so the row omits the status
         // rather than printing "Unknown" or a bare code.
         XCTAssertNil(PairTimelineStatusCopy.borrowRequest(0))
-        XCTAssertNil(PairTimelineStatusCopy.borrowRequest(10))
+        // 3 and 5 were removed from `BorrowRequestStatusEnum` by the cash-loan
+        // rewrite; 10 and 11 were added and must NOT be nil, or an expired or
+        // withdrawn loan renders no status at all.
+        XCTAssertNil(PairTimelineStatusCopy.borrowRequest(3))
+        XCTAssertNil(PairTimelineStatusCopy.borrowRequest(5))
+        XCTAssertNotNil(PairTimelineStatusCopy.borrowRequest(10))
+        XCTAssertNotNil(PairTimelineStatusCopy.borrowRequest(11))
         XCTAssertNil(PairTimelineStatusCopy.borrowRequest(nil))
     }
 
-    func testPairTimelineStatusCopyMapsEveryDisbursementCodeAndNilsUnknownOnes() {
-        // wepay `BorrowRequestDisbursementStatusEnum`: STARTED(1) … DISPUTED(6).
-        let mapped = (1...6).map { PairTimelineStatusCopy.disbursement($0) }
+    func testPairTimelineStatusCopyMapsEveryCashHandoverCodeAndNilsUnknownOnes() {
+        // wepay `CashHandoverStatusEnum` — note the gaps: 2, 3, 6, 7, 8 only.
+        // The old 1/4/5 belonged to `borrow_request_disbursements`, a table the
+        // cash-loan migration dropped.
+        let codes = [2, 3, 6, 7, 8]
+        let mapped = codes.map { PairTimelineStatusCopy.cashHandover($0) }
         for (offset, label) in mapped.enumerated() {
-            XCTAssertFalse((label ?? "").isEmpty, "disbursement_status \(offset + 1)")
+            XCTAssertFalse((label ?? "").isEmpty, "cash_handover_status \(codes[offset])")
         }
-        XCTAssertEqual(Set(mapped.compactMap { $0 }).count, 6)
+        XCTAssertEqual(Set(mapped.compactMap { $0 }).count, codes.count)
 
-        XCTAssertNil(PairTimelineStatusCopy.disbursement(nil))
-        XCTAssertNil(PairTimelineStatusCopy.disbursement(0))
-        XCTAssertNil(PairTimelineStatusCopy.disbursement(7))
+        XCTAssertNil(PairTimelineStatusCopy.cashHandover(nil))
+        XCTAssertNil(PairTimelineStatusCopy.cashHandover(0))
+        XCTAssertNil(PairTimelineStatusCopy.cashHandover(1))
+        XCTAssertNil(PairTimelineStatusCopy.cashHandover(9))
     }
 
     func testPairTimelineStatusNeverEchoesServerStatusLabel() throws {
@@ -3656,7 +3668,7 @@ final class PairTimelineStatusCopyTests: XCTestCase {
         XCTAssertNil(borrowRequest.statusLabel)
         XCTAssertEqual(
             PairTimelineStatusCopy.historyItem(borrowRequest),
-            "borrow_status_disbursement_in_progress".localized
+            "loan_state_awaiting_borrower_receipt".localized
         )
         XCTAssertNotEqual(PairTimelineStatusCopy.historyItem(borrowRequest), "unknown".localized)
     }
@@ -3687,44 +3699,58 @@ final class PairTimelineStatusCopyTests: XCTestCase {
     }
 }
 
-/// `BORROW_REQUEST_CASH_HANDOVER_TIMEOUT_HOURS`: after it elapses
-/// `ExpireStaleCashHandoversAction` sweeps the handover into DISPUTED and NOTHING
-/// is recorded — real cash out of the lender's hands with no in-app recovery.
+/// The receipt window is no longer a client-side guess.
+///
+/// `cash_handover.receipt_confirmation_expires_at` is on the wire and non-null
+/// (`BuildBorrowRequestDataAction.php:103`), computed per record from
+/// `config/borrow_requests.php:6` — which defaults to **72** hours, not the 24
+/// this app used to assume. Reading the server's own instant is also what makes
+/// both devices agree: the borrower, who never performed the handover, has no
+/// local timestamp to date a deadline from.
 final class PairBorrowHandoverClockTests: XCTestCase {
-    func testBorrowHandoverClockDeadlineIsHandoverPlusServerWindow() throws {
-        XCTAssertEqual(PairBorrowHandoverClock.timeoutHours, 24)
-
-        let handedOverAt = try XCTUnwrap(
-            ISO8601DateFormatter().date(from: "2026-07-21T10:00:00Z")
+    private func handover(expiresAt: String?) throws -> CashHandover {
+        let expiry = expiresAt.map { #""receipt_confirmation_expires_at":"\#($0)","# } ?? ""
+        return try JSONDecoder().decode(
+            CashHandover.self,
+            from: Data(#"{"id":12,"status":2,\#(expiry)"handed_over_at":"2026-08-04T10:00:00Z"}"#.utf8)
         )
-        XCTAssertEqual(
-            PairBorrowHandoverClock.deadline(from: handedOverAt),
-            handedOverAt.addingTimeInterval(TimeInterval(24 * 3600))
-        )
-        XCTAssertNotNil(PairBorrowHandoverClock.deadlineText(handedOverAt: handedOverAt, isBorrower: true))
-
-        // No known handover moment: the row has to fall back to `windowText`
-        // rather than invent a wall-clock deadline.
-        XCTAssertNil(PairBorrowHandoverClock.deadline(from: nil))
-        XCTAssertNil(PairBorrowHandoverClock.deadlineText(handedOverAt: nil, isBorrower: true))
-        XCTAssertNil(PairBorrowHandoverClock.deadlineText(handedOverAt: nil, isBorrower: false))
     }
 
-    func testBorrowHandoverClockCopyDiffersByRoleAndStatesNoDebt() {
-        let borrower = PairBorrowHandoverClock.windowText(isBorrower: true)
-        let lender = PairBorrowHandoverClock.windowText(isBorrower: false)
+    func testDeadlineComesFromTheServerNotAClientConstant() throws {
+        let handover = try handover(expiresAt: "2026-08-07T10:00:00Z")
+        let deadline = try XCTUnwrap(PairBorrowHandoverClock.deadline(for: handover))
+
+        // 72 hours after the handover, as the server computed it — the value a
+        // client-side 24-hour constant would have got wrong by two days.
+        let handedOverAt = try XCTUnwrap(DateParser.parse(handover.handedOverAt))
+        XCTAssertEqual(deadline.timeIntervalSince(handedOverAt), 72 * 3600, accuracy: 1)
+
+        XCTAssertNotNil(PairBorrowHandoverClock.deadlineText(for: handover, isBorrower: true))
+    }
+
+    func testNoDeadlineIsInventedWhenTheServerSendsNone() throws {
+        let handover = try handover(expiresAt: nil)
+        XCTAssertNil(PairBorrowHandoverClock.deadline(for: handover))
+        XCTAssertNil(PairBorrowHandoverClock.deadlineText(for: handover, isBorrower: true))
+        XCTAssertNil(PairBorrowHandoverClock.deadline(for: nil))
+    }
+
+    func testExpiryCopyDiffersByRoleAndNeverTellsAnyoneToRecordTheDebtAgain() {
+        let borrower = PairBorrowHandoverClock.expiredText(isBorrower: true)
+        let lender = PairBorrowHandoverClock.expiredText(isBorrower: false)
 
         // The borrower is the one who has to act; the lender is told who they are
-        // waiting on. One sentence for both would address the wrong person half
-        // the time.
+        // waiting on. One sentence for both addresses the wrong person half the time.
         XCTAssertNotEqual(borrower, lender)
-        XCTAssertTrue(borrower.contains("24"), borrower)
-        XCTAssertTrue(lender.contains("24"), lender)
+        XCTAssertFalse(borrower.isEmpty)
+        XCTAssertFalse(lender.isEmpty)
 
-        let noDebt = PairBorrowHandoverClock.noDebtRecordedText
-        XCTAssertFalse(noDebt.isEmpty)
-        XCTAssertNotEqual(noDebt, borrower)
-        XCTAssertNotEqual(noDebt, lender)
+        // The old copy told the reader to "record it as a new debt", which
+        // double-counts the moment either party confirms the original. A late
+        // confirm still creates the obligation
+        // (`ConfirmCashHandoverReceiptAction.php:151-157`).
+        XCTAssertFalse(PairBorrowHandoverClock.disputedText.isEmpty)
+        XCTAssertNotEqual(PairBorrowHandoverClock.disputedText, borrower)
     }
 }
 
@@ -4301,58 +4327,158 @@ final class MoneyChatWireContractTests: XCTestCase {
         )
     }
 
-    // MARK: - Cash handover deadline
+    // MARK: - Cash handover
 
-    /// `BuildBorrowRequestDataAction.php:69-82` is the only place a disbursement
-    /// is serialized, and it sends none of `created_at`/`updated_at` — the two
-    /// keys this model used to read, to the exclusion of all eight it does send.
-    func testLatestDisbursementDecodesTheKeysTheBackendActuallySends() throws {
+    /// `BuildBorrowRequestDataAction.php:38-207` is the only serializer for this
+    /// entity. `latest_disbursement` is gone — the whole
+    /// `borrow_request_disbursements` table was dropped by the cash-loan
+    /// migration — and `cash_handover` replaced it as a single object or null.
+    ///
+    /// The three fields below are the ones the UI cannot function without:
+    /// `state` drives every word on the card, `available_actions` drives every
+    /// button, and `cash_handover.id` is what the three handover commands are
+    /// addressed by. Decoding the loan while silently dropping any of them is
+    /// exactly the failure that left a borrower with no Confirm button while the
+    /// lender's cash was already gone.
+    func testBorrowRequestDecodesTheCurrentCashLoanPayload() throws {
         let request = try JSONDecoder().decode(
             BorrowRequest.self,
             from: Data(
-                #"{"id":5,"pair_id":7,"title":"Loan","status":4,"amount":"500000.00","currency_code":"UZS","latest_disbursement":{"id":31,"method":2,"status":2,"provider":null,"provider_reference":"ref-1","failure_reason":null,"started_at":"2026-07-26T09:00:00Z","handed_over_at":"2026-07-26T10:00:00Z","completed_at":null,"failed_at":null}}"#.utf8
+                #"""
+                {"id":31,"pair_id":9,"creator_id":44,"borrower_id":44,"lender_id":45,
+                 "title":"Rent top-up","note":null,"amount":"500000.00","currency_code":"UZS",
+                 "status":4,"state":"awaiting_borrower_receipt","kind":"borrow_request",
+                 "initiation_type":1,"loan_terms_type":1,
+                 "repayment":{"type":"fixed_date","due_date":"2026-09-30"},
+                 "terms":{"principal_only":true,"interest_free":true,"fees":false,"penalties":false,"late_increase_allowed":false},
+                 "cash_handover":{"id":12,"status":2,"failure_reason":null,
+                   "handed_over_at":"2026-08-04T10:00:00Z","declared_handover_on":"2026-08-04",
+                   "receipt_confirmation_expires_at":"2026-08-07T10:00:00Z",
+                   "completed_at":null,"failed_at":null,"withdrawn_at":null},
+                 "available_actions":[
+                   {"code":"confirm_cash_receipt","method":"POST","href":"/api/cash-handovers/12/confirm-receipt"},
+                   {"code":"dispute_cash_receipt","method":"POST","href":"/api/cash-handovers/12/dispute"}],
+                 "action_document":{"document_type":"cash_loan_borrower_receipt_confirmation",
+                   "version":"2026-07-30","display_locale":"uz","content_hash":"abc123",
+                   "title":"Naqd pulni olish","acceptance_text":"...","checkbox_label":"...","legal_note":"..."},
+                 "agreement_evidence_href":"/api/loan-requests/31/agreements",
+                 "obligation":null}
+                """#.utf8
             )
         )
 
-        let disbursement = try XCTUnwrap(request.latestDisbursement)
-        XCTAssertEqual(disbursement.id, 31)
-        XCTAssertEqual(disbursement.status, 2)
-        XCTAssertEqual(disbursement.providerReference, "ref-1")
-        XCTAssertEqual(disbursement.startedAt, "2026-07-26T09:00:00Z")
-        XCTAssertEqual(disbursement.handedOverAt, "2026-07-26T10:00:00Z")
-        XCTAssertNil(disbursement.completedAt)
-        XCTAssertNil(disbursement.failedAt)
+        XCTAssertEqual(request.loanState, .awaitingBorrowerReceipt)
+        XCTAssertEqual(request.loanKind, .borrowRequest)
+        XCTAssertEqual(request.lenderId, 45)
+        XCTAssertEqual(request.repayment?.dueDate, "2026-09-30")
+
+        // A single object, never a list, and its id — not the request's — is what
+        // the confirm/dispute/withdraw routes take.
+        let handover = try XCTUnwrap(request.cashHandover)
+        XCTAssertEqual(handover.id, 12)
+        XCTAssertEqual(request.cashHandoverId, 12)
+        XCTAssertNotEqual(request.cashHandoverId, request.id)
+        XCTAssertEqual(handover.statusValue, .cashHandedOver)
+        XCTAssertNotNil(handover.receiptDeadline)
+
+        XCTAssertEqual(request.availableActions.count, 2)
+        XCTAssertEqual(request.renderableActions.map(\.code), [.confirmCashReceipt, .disputeCashReceipt])
+        XCTAssertEqual(request.actionDocument?.contentHash, "abc123")
+        XCTAssertNil(request.obligation)
     }
 
-    /// The new link, and the only one that was missing: payload string → Date →
-    /// deadline. `PairBorrowHandoverClockTests` already pins the arithmetic; what
-    /// matters here is that `handed_over_at` off the wire is a usable handover
-    /// instant, so the BORROWER's device — which never performed the handover and
-    /// so held no local timestamp — can finally date the deadline it has to beat.
-    /// The clock is parsed through `DateParser`, which accepts every ISO-8601
-    /// shape Laravel's `toIso8601String()` emits.
-    func testWireHandoverTimestampFeedsTheDeadlineOnTheBorrowersDeviceToo() throws {
-        let disbursement = try JSONDecoder().decode(
-            BorrowRequestDisbursement.self,
+    /// History rows are built with `includeDetails: false`, so they carry no
+    /// actions at all. An empty list must not be read as "this loan is finished".
+    func testHistoryShapedBorrowRequestHasNoActionsButKeepsItsState() throws {
+        let request = try JSONDecoder().decode(
+            BorrowRequest.self,
             from: Data(
-                #"{"id":31,"method":2,"status":2,"handed_over_at":"2026-07-26T10:00:00Z"}"#.utf8
+                #"{"id":31,"pair_id":9,"title":"Loan","status":4,"state":"awaiting_borrower_receipt","amount":"500000.00","currency_code":"UZS"}"#.utf8
             )
         )
 
-        let handedOverAt = try XCTUnwrap(DateParser.parse(disbursement.handedOverAt))
-        XCTAssertNotNil(PairBorrowHandoverClock.deadline(from: handedOverAt))
-        XCTAssertNotNil(
-            PairBorrowHandoverClock.deadlineText(handedOverAt: handedOverAt, isBorrower: true)
-        )
+        XCTAssertTrue(request.availableActions.isEmpty)
+        XCTAssertNil(request.cashHandover)
+        XCTAssertEqual(request.loanState, .awaitingBorrowerReceipt)
+        XCTAssertFalse(try XCTUnwrap(request.loanState).isTerminal)
+    }
 
-        // A disbursement that has not reached the handover step yet dates
-        // nothing, and must not borrow another row's clock.
-        let started = try JSONDecoder().decode(
-            BorrowRequestDisbursement.self,
-            from: Data(#"{"id":32,"method":2,"status":1,"started_at":"2026-07-26T09:00:00Z"}"#.utf8)
+    /// The href the server advertises already carries `/api`, and `baseURL` ends
+    /// in `/api`. Stacking them would 404 every command.
+    func testServerAdvertisedHrefStripsExactlyOneAPIPrefix() {
+        XCTAssertEqual(
+            APIEndpoints.relativeAPIPath(fromServerHref: "/api/cash-handovers/12/confirm-receipt"),
+            "/cash-handovers/12/confirm-receipt"
         )
-        XCTAssertNil(started.handedOverAt)
-        XCTAssertNil(PairBorrowHandoverClock.deadline(from: DateParser.parse(started.handedOverAt)))
+        XCTAssertEqual(
+            APIEndpoints.relativeAPIPath(fromServerHref: "/loan-requests/31/agreements"),
+            "/loan-requests/31/agreements"
+        )
+        // An href is data off the network. It may not redirect a money command
+        // at another origin, or climb out of the API namespace.
+        XCTAssertNil(APIEndpoints.relativeAPIPath(fromServerHref: "https://evil.example/api/x"))
+        XCTAssertNil(APIEndpoints.relativeAPIPath(fromServerHref: "//evil.example/x"))
+        XCTAssertNil(APIEndpoints.relativeAPIPath(fromServerHref: "/api/../../etc/passwd"))
+        XCTAssertNil(APIEndpoints.relativeAPIPath(fromServerHref: "relative/path"))
+        XCTAssertNil(APIEndpoints.relativeAPIPath(fromServerHref: ""))
+    }
+
+    /// DISPUTED and EXPIRED_UNCONFIRMED stay open on purpose
+    /// (`CashHandoverState.php:26-34`): the borrower can still confirm and the
+    /// lender can still withdraw. Filing either away as finished is what strands
+    /// handed-over cash off the ledger.
+    func testDisputedAndExpiredCashLoansAreNotTerminal() {
+        XCTAssertFalse(CashLoanState.disputed.isTerminal)
+        XCTAssertFalse(CashLoanState.expiredUnconfirmed.isTerminal)
+        XCTAssertFalse(CashLoanState.receiptConfirmationExpired.isTerminal)
+        XCTAssertFalse(CashLoanState.active.isTerminal)
+
+        XCTAssertTrue(CashLoanState.settled.isTerminal)
+        XCTAssertTrue(CashLoanState.declined.isTerminal)
+        XCTAssertTrue(CashLoanState.cancelled.isTerminal)
+        XCTAssertTrue(CashLoanState.withdrawnByLender.isTerminal)
+
+        // 6 = FUNDED is an active loan, not a finished one.
+        XCTAssertFalse(PairBorrowRequestStatusRules.isTerminal(6))
+        XCTAssertFalse(PairBorrowRequestStatusRules.isTerminal(9))
+        XCTAssertFalse(PairBorrowRequestStatusRules.isTerminal(10))
+    }
+
+    /// `repayment.due_date` is `prohibited_unless:repayment.type,fixed_date`, so
+    /// the key must be absent — not null — on an on-demand loan.
+    func testOnDemandRepaymentOmitsDueDateEntirely() throws {
+        let onDemand = CashLoanRepaymentInput(type: .onDemand, dueDate: "2026-09-30")
+        let encoded = try JSONSerialization.jsonObject(
+            with: JSONEncoder().encode(onDemand)
+        ) as? [String: Any]
+        XCTAssertEqual(encoded?["type"] as? String, "on_demand")
+        XCTAssertFalse(encoded?.keys.contains("due_date") ?? true)
+
+        let fixed = CashLoanRepaymentInput(type: .fixedDate, dueDate: "2026-09-30")
+        let encodedFixed = try JSONSerialization.jsonObject(
+            with: JSONEncoder().encode(fixed)
+        ) as? [String: Any]
+        XCTAssertEqual(encodedFixed?["due_date"] as? String, "2026-09-30")
+    }
+
+    /// The create payload must carry `repayment` and must never carry any of the
+    /// six prohibited top-level keys.
+    func testCreateBorrowRequestPayloadMatchesTheValidator() throws {
+        let request = CreateBorrowRequestRequest(
+            title: "Rent top-up",
+            amount: "500000.00",
+            note: nil,
+            repayment: CashLoanRepaymentInput(type: .fixedDate, dueDate: "2026-09-30")
+        )
+        let object = try JSONSerialization.jsonObject(
+            with: JSONEncoder().encode(request)
+        ) as? [String: Any]
+
+        XCTAssertEqual(object?["currency_code"] as? String, "UZS")
+        XCTAssertNotNil(object?["repayment"])
+        for prohibited in ["due_date", "interest", "interest_rate", "apr", "fee", "penalty"] {
+            XCTAssertFalse(object?.keys.contains(prohibited) ?? true, prohibited)
+        }
     }
 
     private static func debtBubble(_ debt: Debt, displayAmount: Int?) -> MoneyChatItemPresentation {
@@ -4407,8 +4533,7 @@ final class BackendFieldParityTests: XCTestCase {
                 {
                   "borrow_requests": {
                     "status": [{"key":"PENDING","value":1}],
-                    "disbursement_method": [{"key":"CASH","value":1}],
-                    "disbursement_status": [{"key":"STARTED","value":1}]
+                    "cash_handover_status": [{"key":"CASH_HANDED_OVER","value":2}]
                   },
                   "debts": {
                     "mode": [{"key":"COLLECT_ONLY","value":1}],
@@ -4454,8 +4579,10 @@ final class BackendFieldParityTests: XCTestCase {
         )
 
         XCTAssertNotNil(response.borrowRequests?["status"])
-        XCTAssertNotNil(response.borrowRequests?["disbursement_method"])
-        XCTAssertNotNil(response.borrowRequests?["disbursement_status"])
+        // `disbursement_method`/`disbursement_status` were removed with the
+        // disbursements table; `cash_handover_status` replaced them.
+        XCTAssertNotNil(response.borrowRequests?["cash_handover_status"])
+        XCTAssertNil(response.borrowRequests?["disbursement_status"])
         XCTAssertNotNil(response.debts?["mode"])
         XCTAssertNotNil(response.debts?["status"])
         XCTAssertNotNil(response.debts?["participant_status"])
