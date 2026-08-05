@@ -270,7 +270,23 @@ private struct RootView: View {
             )
             .environmentObject(appState)
         }
+        // The hero needs one target rect, not a subscription to the logo's
+        // geometry for the life of the app.
+        //
+        // Left open, this is a loop: Home publishes the logo's global frame from a
+        // GeometryReader, this writes root `@State`, that re-evaluates the root
+        // body, which re-lays out Home, which republishes — and every settle of the
+        // nav bar during launch goes round again. AttributeGraph reports it as a
+        // cycle, and the frames it is churning through are all the same rect the
+        // animation already has.
+        //
+        // So: only while the overlay is still on screen, only once the rect is big
+        // enough for `LaunchAnimationView` to use (it discards anything under 1pt
+        // either way), and only when it actually differs.
         .onPreferenceChange(ToolbarLogoFrameKey.self) { frame in
+            guard showLaunch else { return }
+            guard let frame, frame.width > 1, frame.height > 1 else { return }
+            guard toolbarLogoFrame != frame else { return }
             toolbarLogoFrame = frame
         }
         .onAppear {

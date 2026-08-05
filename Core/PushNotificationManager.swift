@@ -62,6 +62,11 @@ final class PushNotificationManager: NSObject, ObservableObject {
     /// (`routes/api.php:154-157`) and 403s a session MyID has not minted, and the OS
     /// permission alert lands over whatever onboarding step was restored, with no
     /// rationale. iOS asks once per install, so a reflexive "Don't Allow" is permanent.
+    /// Whether `/me` has answered successfully since this process started. Not
+    /// persisted on purpose — it is a statement about this launch, and a stale
+    /// `true` restored from disk would be exactly the wrong answer.
+    private var hasValidatedSessionThisLaunch = false
+
     private var isOnboardingComplete: Bool {
         guard tokenStore.isLoggedIn else { return false }
         // An install upgraded from a build that never wrote the flag has no value until
@@ -72,11 +77,24 @@ final class PushNotificationManager: NSObject, ObservableObject {
         return defaults.bool(forKey: onboardingCompleteKey)
     }
 
+    /// Called with a real id the moment `/me` comes back, and with nil whenever the
+    /// session ends. That makes it the only signal in reach here that the stored
+    /// token is not merely present but *accepted*, which is a different thing: a
+    /// token from a previous install-life sits in the Keychain looking exactly like
+    /// a live one until the server rejects it.
+    ///
+    /// Passing an id therefore also releases the device-token POST that `configure()`
+    /// deliberately holds back at launch.
     func syncCurrentUserId(_ userId: Int?) {
         if let userId {
             defaults.set(userId, forKey: currentUserIdKey)
+            let wasWaiting = !hasValidatedSessionThisLaunch
+            hasValidatedSessionThisLaunch = true
+            guard wasWaiting, isPushPreferenceEnabled, isOnboardingComplete else { return }
+            Task { await enablePushFlow(userInitiated: false) }
         } else {
             defaults.removeObject(forKey: currentUserIdKey)
+            hasValidatedSessionThisLaunch = false
         }
     }
 
@@ -174,6 +192,16 @@ final class PushNotificationManager: NSObject, ObservableObject {
         Task {
             await refreshAuthorizationStatusFromSystem()
             guard isPushPreferenceEnabled, isOnboardingComplete else { return }
+            // A stored token is not a live session. On a cold launch the Keychain
+            // still holds whatever the last run left, and the first thing that
+            // learns otherwise is `/me` — so firing the device-token POST here
+            // raced it and lost, 401ing beside the 401 that was already tearing
+            // the session down ("Failed to sync APNs token: staleSession").
+            //
+            // `syncCurrentUserId` runs it instead, the moment `/me` answers. That
+            // is a wait of one request on a good session and nothing at all on a
+            // dead one.
+            guard hasValidatedSessionThisLaunch else { return }
             await enablePushFlow(userInitiated: false)
         }
     }
@@ -228,6 +256,9 @@ final class PushNotificationManager: NSObject, ObservableObject {
     /// whole session. Returning to the foreground is the cheapest place to retry.
     func handleAppDidBecomeActive() {
         guard isPushPreferenceEnabled, isOnboardingComplete else { return }
+        // Same reason as `configure()`: a foreground retry on a token the server
+        // has already stopped accepting only reproduces the 401.
+        guard hasValidatedSessionThisLaunch else { return }
         guard let token = defaults.string(forKey: deviceTokenKey), !token.isEmpty else { return }
         guard defaults.string(forKey: syncedTokenKey) != token ||
                 defaults.string(forKey: syncedEnvironmentKey) != appEnvironment else { return }
