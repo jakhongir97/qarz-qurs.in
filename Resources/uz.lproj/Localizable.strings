@@ -1495,3 +1495,14 @@
 "group_cash_handover_incoming_title" = "Sizga topshirilgan naqd pul";
 "identity_check_failed_title" = "Hisobingizni tekshirib bo‘lmadi";
 "identity_check_failed_body" = "Nimalarga ruxsatingiz borligini tasdiqlash uchun serverga ulanib bo‘lmadi. Aloqani tekshirib, qayta urinib ko‘ring.";
+"loan_evidence_case_title" = "Nima bo‘ldi";
+"loan_evidence_case_awaiting" = "Naqd pul topshirilgani e’lon qilingan va qarz oluvchining tasdiqlashini kutmoqda.";
+"loan_evidence_case_expired" = "Tasdiqlash muddati javobsiz tugadi. Qarz yozilmadi, uni hamon tasdiqlash yoki qaytarib olish mumkin.";
+"loan_evidence_case_disputed" = "Qarz oluvchi bu naqd pulni olganini rad etdi. Qarz yozilmadi.";
+"loan_evidence_case_withdrawn" = "Qarz beruvchi bu topshirishni qaytarib oldi. Qarz yozilmadi.";
+"loan_evidence_case_unknown" = "Bu yozuv ilovaning ushbu versiyasi tanimaydigan holatda.";
+"loan_evidence_case_deadline" = "Tasdiqlash muddati";
+"loan_evidence_case_resolved_at" = "Hal qilingan";
+"loan_evidence_case_reason" = "Sabab";
+"loan_record_already_recorded_title" = "Allaqachon yozilgan";
+"loan_record_already_recorded" = "Bu qarz oldingi urinishda allaqachon yozilgan edi, shuning uchun yangi hech narsa qo‘shilmadi. U suhbatda bir marta ko‘rinadi.";

@@ -18,6 +18,10 @@ private struct PairChatPresentationModifier: ViewModifier {
     @Binding var selectedSummary: ChatSummaryItem?
     @Binding var targetedPayRequest: MoneyChatTargetedPayRequest?
     @Binding var showPaySheet: Bool
+    /// Set when a commit turned out to be a replay of an earlier write, so the
+    /// lender is told the loan was already on file rather than that they just
+    /// recorded it.
+    @State private var loanRecordReplayNotice: String?
     @Binding var showCreateExpenseSheet: Bool
     @Binding var showCreateDebtSheet: Bool
     @Binding var showBorrowRequestSheet: Bool
@@ -67,9 +71,27 @@ private struct PairChatPresentationModifier: ViewModifier {
             }
             .sheet(isPresented: $showCashLoanRecordSheet, onDismiss: scheduleRefresh) {
                 CashLoanRecordSheet(
+                    onCommitted: { wasReplay in
+                        // Only worth a word when it was a replay. A first write
+                        // needs no announcement — the record appears in the thread.
+                        loanRecordReplayNotice = wasReplay
+                            ? "loan_record_already_recorded".localized
+                            : nil
+                    },
                     viewModel: pairDetailViewModel,
                     counterpartyName: counterpartyName
                 )
+            }
+            .alert(
+                "loan_record_already_recorded_title".localized,
+                isPresented: Binding(
+                    get: { loanRecordReplayNotice != nil },
+                    set: { if !$0 { loanRecordReplayNotice = nil } }
+                )
+            ) {
+                Button("ok".localized, role: .cancel) { loanRecordReplayNotice = nil }
+            } message: {
+                Text(loanRecordReplayNotice ?? "")
             }
             .sheet(isPresented: $showConsolidationSheet, onDismiss: scheduleRefresh) {
                 PairConsolidationSheet(viewModel: pairDetailViewModel)

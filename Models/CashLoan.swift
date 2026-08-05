@@ -678,22 +678,123 @@ struct CashLoanAgreementsResponse: Decodable {
     struct Payload: Decodable {
         let borrowRequestId: Int?
         let status: Int?
+        /// `bilateral_activated_cash_loan` or `unilateral_cash_handover_record`.
+        let evidenceType: String?
+        /// True only in FUNDED and SETTLED, where both parties have signed.
+        let bilateral: Bool
         let agreements: [CashLoanAgreement]
+        /// Present exactly when `bilateral` is false: the lender's declaration
+        /// plus what became of it. Null on a bilateral record.
+        let unresolvedCase: CashLoanEvidenceCase?
 
         enum CodingKeys: String, CodingKey {
-            case status, agreements
+            case status, agreements, bilateral
             case borrowRequestId = "borrow_request_id"
+            case evidenceType = "evidence_type"
+            case unresolvedCase = "case"
         }
 
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             borrowRequestId = try container.decodeIfPresent(Int.self, forKey: .borrowRequestId)
             status = try container.decodeFlexibleIntIfPresent(forKey: .status)
+            evidenceType = try container.decodeIfPresent(String.self, forKey: .evidenceType)
+            bilateral = try container.decodeIfPresent(Bool.self, forKey: .bilateral) ?? false
             agreements = try container.decodeIfPresent([CashLoanAgreement].self, forKey: .agreements) ?? []
+            unresolvedCase = try container.decodeIfPresent(CashLoanEvidenceCase.self, forKey: .unresolvedCase)
         }
     }
 
     let data: Payload
+}
+
+/// The lender's side of a loan the borrower never confirmed — and what ended it.
+///
+/// Four of the six evidence-bearing states are one-sided
+/// (`GetCashLoanAgreementEvidenceAction.php:155-198`): the cash was declared
+/// handed over and then disputed, swept unconfirmed, withdrawn, or is still
+/// waiting. Without this block the screen can only show the lender's signature
+/// and no account of what happened to it, which is the half a reader in a
+/// disagreement most needs.
+struct CashLoanEvidenceCase: Decodable, Hashable {
+    let state: String?
+    let cashHandoverId: Int?
+    let declaredHandoverOn: String?
+    let reportedAt: String?
+    let receiptConfirmationExpiresAt: String?
+    let resolution: CashLoanEvidenceResolution?
+
+    enum CodingKeys: String, CodingKey {
+        case state, resolution
+        case cashHandoverId = "cash_handover_id"
+        case declaredHandoverOn = "declared_handover_on"
+        case reportedAt = "reported_at"
+        case receiptConfirmationExpiresAt = "receipt_confirmation_expires_at"
+    }
+
+    /// `disputed_by_borrower` here, not the `disputed` the request payload uses —
+    /// the two vocabularies are separate and this one names who acted.
+    var caseState: CashLoanEvidenceCaseState? {
+        state.flatMap(CashLoanEvidenceCaseState.init(rawValue:))
+    }
+}
+
+enum CashLoanEvidenceCaseState: String, Hashable {
+    case awaitingBorrowerReceipt = "awaiting_borrower_receipt"
+    case expiredUnconfirmed = "expired_unconfirmed"
+    case disputedByBorrower = "disputed_by_borrower"
+    case withdrawnByLender = "withdrawn_by_lender"
+    case unknown
+
+    var title: String {
+        switch self {
+        case .awaitingBorrowerReceipt: return "loan_evidence_case_awaiting".localized
+        case .expiredUnconfirmed: return "loan_evidence_case_expired".localized
+        case .disputedByBorrower: return "loan_evidence_case_disputed".localized
+        case .withdrawnByLender: return "loan_evidence_case_withdrawn".localized
+        case .unknown: return "loan_evidence_case_unknown".localized
+        }
+    }
+}
+
+struct CashLoanEvidenceResolution: Decodable, Hashable {
+    /// The broadcast event name, e.g. `borrow_request.cash_receipt_disputed`.
+    let type: String?
+    let actorUserId: Int?
+    let reasonCode: String?
+    /// Free text. **Only safe to render when `reasonCode` is present**: the server
+    /// falls back to `cash_handover.failure_reason` when the event carries no
+    /// reason of its own (`GetCashLoanAgreementEvidenceAction.php:194`), and that
+    /// field holds the sweep's own English sentence
+    /// (`ExpireStaleCashHandoversAction.php:72`) — server prose, which contract §1
+    /// forbids showing. Read `displayableReason` rather than this.
+    let reason: String?
+    let at: String?
+
+    enum CodingKeys: String, CodingKey {
+        case type, reason, at
+        case actorUserId = "actor_user_id"
+        case reasonCode = "reason_code"
+    }
+
+    /// The reason only when it is the user's own words. An expiry has no
+    /// `reason_code`, so its `reason` is the server's English timeout sentence and
+    /// is withheld in favour of the app's own localized copy for that state.
+    var displayableReason: String? {
+        guard reasonCode != nil else { return nil }
+        guard let trimmed = reason?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty else { return nil }
+        return trimmed
+    }
+
+    /// The app's own label for the code, so a dispute reason reads in the user's
+    /// language rather than as a wire token.
+    var localizedReasonCode: String? {
+        guard let reasonCode else { return nil }
+        if let dispute = CashHandoverDisputeReason(rawValue: reasonCode) { return dispute.title }
+        if let withdraw = CashHandoverWithdrawReason(rawValue: reasonCode) { return withdraw.title }
+        return nil
+    }
 }
 
 /// One party's signed statement. Only the lender's exists until the borrower

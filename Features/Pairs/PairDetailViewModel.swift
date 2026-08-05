@@ -52,6 +52,14 @@ class PairDetailViewModel: ObservableObject {
     /// off `errorMessage`; this is for the few branches where *which* refusal it
     /// was changes what happens next rather than what is said.
     private var lastFailureCode: String?
+    /// Whether the last cash-loan command was a replay rather than a fresh write.
+    ///
+    /// Creates answer 201 the first time and 200 on a replay, with
+    /// `idempotent_replay` at the top level saying which. Both are successes, but
+    /// only one of them recorded anything just now — telling a user their loan was
+    /// "recorded" when the server merely replayed a write from a previous tap
+    /// invites them to wonder whether they have made two.
+    @Published private(set) var lastCommandWasReplay = false
     private let historyPageSize = 50
 
     init(
@@ -608,6 +616,7 @@ class PairDetailViewModel: ObservableObject {
 
         isLoading = true
         errorMessage = nil
+        lastCommandWasReplay = false
         // Creating a borrow request is a cash-loan command like any other and
         // carries a key: two taps on a slow connection would otherwise open two
         // requests for the same money.
@@ -627,6 +636,7 @@ class PairDetailViewModel: ObservableObject {
                 headers: [APIClientHeaders.idempotencyKey: idempotencyStore.key(for: intent)]
             )
             idempotencyStore.clear(for: intent)
+            lastCommandWasReplay = response.idempotentReplay
             upsertBorrowRequest(response.data)
             _ = try? await refreshPairHistorySnapshot()
             isLoading = false
@@ -852,13 +862,17 @@ class PairDetailViewModel: ObservableObject {
     /// narrower `identity.session` gate, so this must NOT be hidden behind the
     /// app's own identity-verified check: a suspended or re-verifying user is
     /// exactly who needs to read what they signed.
-    func loadCashLoanAgreements(borrowRequestId: Int) async -> [CashLoanAgreement]? {
+    /// Returns the whole payload, not just the signatures. In four of the six
+    /// evidence-bearing states only the lender has signed, and the `case` block is
+    /// the only account of what became of their declaration — which is precisely
+    /// what a reader in a disagreement opened this screen for.
+    func loadCashLoanAgreements(borrowRequestId: Int) async -> CashLoanAgreementsResponse.Payload? {
         errorMessage = nil
         do {
             let response: CashLoanAgreementsResponse = try await apiClient.request(
                 .loanAgreements(borrowRequestId: borrowRequestId)
             )
-            return response.data.agreements
+            return response.data
         } catch {
             errorMessage = ErrorMessageResolver.visibleMessage(for: error)
             return nil
@@ -970,6 +984,7 @@ class PairDetailViewModel: ObservableObject {
         errorMessage = nil
 
         lastFailureCode = nil
+        lastCommandWasReplay = false
         var headers = [APIClientHeaders.idempotencyKey: idempotencyStore.key(for: intent)]
         if let documentLocale, !documentLocale.isEmpty {
             headers[APIClientHeaders.locale] = documentLocale
@@ -983,6 +998,7 @@ class PairDetailViewModel: ObservableObject {
                 headers: headers
             )
             idempotencyStore.clear(for: intent)
+            lastCommandWasReplay = response.idempotentReplay
             upsertBorrowRequest(response.data)
             if (try? await refreshPairHistorySnapshot()) == nil {
                 _ = await refreshPairSnapshot()

@@ -15,6 +15,10 @@ import SwiftUI
 /// AWAITING_BORROWER_RECEIPT and only the borrower's confirmation creates the
 /// obligation, which is why the footer says so rather than congratulating anyone.
 struct CashLoanRecordSheet: View {
+    /// Called on a successful commit with whether the server replayed an earlier
+    /// write rather than making a new one. Optional so the sheet stays usable
+    /// from a caller that has nowhere to say it.
+    var onCommitted: ((Bool) -> Void)? = nil
     @ObservedObject var viewModel: PairDetailViewModel
     /// The borrower's display name, when the pair snapshot has landed.
     var counterpartyName: String?
@@ -424,6 +428,11 @@ struct CashLoanRecordSheet: View {
         switch outcome {
         case .committed:
             AppHaptics.success()
+            // A replay is a success that recorded nothing just now — the write
+            // landed on an earlier attempt whose response was lost. Saying
+            // "recorded" for both leaves a lender who tapped twice wondering
+            // whether they have created two loans.
+            onCommitted?(viewModel.lastCommandWasReplay)
             dismiss()
 
         // The server is finished with this token, or the document behind it no

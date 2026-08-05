@@ -1493,3 +1493,14 @@
 "group_cash_handover_incoming_title" = "Cash handed to you";
 "identity_check_failed_title" = "Couldn’t check your account";
 "identity_check_failed_body" = "We couldn’t reach the server to confirm what you’re allowed to do. Check your connection and try again.";
+"loan_evidence_case_title" = "What happened";
+"loan_evidence_case_awaiting" = "The cash was declared handed over and is waiting for the borrower to confirm.";
+"loan_evidence_case_expired" = "The confirmation window closed without an answer. No debt was recorded, and it can still be confirmed or withdrawn.";
+"loan_evidence_case_disputed" = "The borrower disputed receiving this cash. No debt was recorded.";
+"loan_evidence_case_withdrawn" = "The lender withdrew this handover. No debt was recorded.";
+"loan_evidence_case_unknown" = "This record is in a state this version of the app does not recognise.";
+"loan_evidence_case_deadline" = "Confirm by";
+"loan_evidence_case_resolved_at" = "Resolved";
+"loan_evidence_case_reason" = "Reason";
+"loan_record_already_recorded_title" = "Already recorded";
+"loan_record_already_recorded" = "This loan was already on file from an earlier attempt, so nothing new was recorded. It appears once in your thread.";

@@ -1279,3 +1279,14 @@
 "group_cash_handover_incoming_title" = "Наличные переданы вам";
 "identity_check_failed_title" = "Не удалось проверить аккаунт";
 "identity_check_failed_body" = "Не удалось связаться с сервером, чтобы подтвердить ваши права. Проверьте соединение и попробуйте снова.";
+"loan_evidence_case_title" = "Что произошло";
+"loan_evidence_case_awaiting" = "Наличные заявлены как переданные и ждут подтверждения заёмщика.";
+"loan_evidence_case_expired" = "Срок подтверждения истёк без ответа. Долг не записан, его ещё можно подтвердить или отозвать.";
+"loan_evidence_case_disputed" = "Заёмщик оспорил получение этих наличных. Долг не записан.";
+"loan_evidence_case_withdrawn" = "Кредитор отозвал эту передачу. Долг не записан.";
+"loan_evidence_case_unknown" = "Эта запись в состоянии, которое эта версия приложения не распознаёт.";
+"loan_evidence_case_deadline" = "Подтвердить до";
+"loan_evidence_case_resolved_at" = "Разрешено";
+"loan_evidence_case_reason" = "Причина";
+"loan_record_already_recorded_title" = "Уже записано";
+"loan_record_already_recorded" = "Этот заём уже был записан при более ранней попытке, поэтому ничего нового не добавлено. В переписке он появляется один раз.";

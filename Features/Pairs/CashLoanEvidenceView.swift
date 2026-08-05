@@ -26,6 +26,9 @@ struct CashLoanEvidenceView: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var agreements: [CashLoanAgreement] = []
+    /// What became of a one-sided declaration. Nil on a bilateral record, where
+    /// the two signatures are the whole story.
+    @State private var evidenceCase: CashLoanEvidenceCase?
     @State private var errorMessage: String?
     @State private var errorPayload: APIErrorPayload?
     @State private var isLoading = false
@@ -89,6 +92,10 @@ struct CashLoanEvidenceView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+
+            if let evidenceCase {
+                CashLoanEvidenceCaseCard(evidenceCase: evidenceCase)
+            }
         }
     }
 
@@ -126,6 +133,7 @@ struct CashLoanEvidenceView: View {
                 .loanAgreements(borrowRequestId: borrowRequestId)
             )
             agreements = response.data.agreements
+            evidenceCase = response.data.unresolvedCase
             hasLoaded = true
         } catch {
             // A cancelled load is not a failure and must not replace the
@@ -370,5 +378,81 @@ private struct CashLoanEvidenceAgreementCard: View {
             return language.displayName
         }
         return code.uppercased()
+    }
+}
+
+
+/// What happened to a declaration only one party signed.
+///
+/// The signatures above say what was agreed; this says how it ended — who acted,
+/// when, and in their own words where the server has them. For an expiry nobody
+/// acted at all, and the server's `reason` there is its own English timeout
+/// sentence, so the card states the fact in the reader's language instead of
+/// quoting prose contract §1 forbids showing.
+private struct CashLoanEvidenceCaseCard: View {
+    let evidenceCase: CashLoanEvidenceCase
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let palette = ChatPalette(colorScheme: colorScheme)
+
+        VStack(alignment: .leading, spacing: AppSpacing.small) {
+            Text("loan_evidence_case_title".localized)
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(.primary)
+
+            Text((evidenceCase.caseState ?? .unknown).title)
+                .font(.subheadline)
+                .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if let handedOverOn = DateParser.parse(evidenceCase.declaredHandoverOn) {
+                row("loan_label_handed_over_on".localized, AppDateFormat.receipt(handedOverOn))
+            }
+
+            if let deadline = DateParser.parse(evidenceCase.receiptConfirmationExpiresAt) {
+                row("loan_evidence_case_deadline".localized, AppDateFormat.receipt(deadline))
+            }
+
+            if let resolution = evidenceCase.resolution {
+                if let at = DateParser.parse(resolution.at) {
+                    row("loan_evidence_case_resolved_at".localized, AppDateFormat.receipt(at))
+                }
+
+                if let code = resolution.localizedReasonCode {
+                    row("loan_evidence_case_reason".localized, code)
+                }
+
+                // Only ever the actor's own typed words — see `displayableReason`.
+                if let detail = resolution.displayableReason {
+                    Text(detail)
+                        .font(.footnote)
+                        .foregroundStyle(palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(AppSpacing.cardInset)
+        .appSurface(
+            cornerRadius: AppRadius.small,
+            shadow: .subtle,
+            fill: palette.surface,
+            border: palette.border
+        )
+        .accessibilityElement(children: .combine)
+    }
+
+    private func row(_ label: String, _ value: String) -> some View {
+        AppAdaptiveMoneyRow(verticalAlignment: .firstTextBaseline, spacing: AppSpacing.small) {
+            Text(label)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        } trailing: { _ in
+            Text(value)
+                .font(.footnote.weight(.semibold))
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
