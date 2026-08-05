@@ -1090,9 +1090,17 @@ class AuthViewModel: ObservableObject {
             //
             // `session_not_closed` is handled above and deliberately keeps its
             // session: there the answer is to wait, not to start over.
+            //
+            // Deliberately does NOT navigate. Step 3's `.task` clears
+            // `errorMessage` on arrival (`loadRequiredLegalDocuments`, and rightly
+            // so — a stale line over a passport form is worse), so jumping there
+            // threw the user back a screen with nothing to read and no idea what
+            // had gone wrong. The reason belongs on the step that failed.
+            //
+            // Retry already handles the rebuild: with no session held,
+            // `AuthVerifyOTPView.handlePrimaryAction` routes to step 3 itself.
             clearCurrentMyIDSession()
             errorMessage = ErrorMessageResolver.visibleMessage(for: error)
-            go(to: 3)
         }
 
         Analytics.track(
