@@ -11,6 +11,7 @@ struct VerifyOTPView: View {
     var totalSteps = 2
     var onVerified: () -> Void = {}
     var onCancel: () -> Void = {}
+    var onSkip: (() -> Void)? = nil
     @EnvironmentObject var appState: AppState
     @StateObject private var myIDSDKBridge = MyIDSDKBridge()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -193,6 +194,18 @@ struct VerifyOTPView: View {
                         metrics: metrics,
                         action: openSupport
                     )
+                } else if let onSkip {
+                    // Not offered on a §2.5 terminal refusal: that wall means this
+                    // phone belongs to a different verified person, and dropping
+                    // such an account into the app would be answering an identity
+                    // conflict by ignoring it. Support is the only move there.
+                    AuthSecondaryButton(
+                        title: "skip_for_now".localized,
+                        metrics: metrics,
+                        action: onSkip
+                    )
+                    .disabled(isBusy)
+                    .opacity(isBusy ? 0.55 : 1)
                 }
             }
         }

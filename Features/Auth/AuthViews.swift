@@ -31,7 +31,8 @@ struct RequestOTPView: View {
                         viewModel: viewModel,
                         step: 3,
                         totalSteps: 6,
-                        onRestart: viewModel.restartVerificationFromPhone
+                        onRestart: viewModel.restartVerificationFromPhone,
+                        onSkip: { viewModel.skipMyIDForNow(appState: appState) }
                     )
                     .transition(.authSlide(viewModel.navDirection, reduceMotion: reduceMotion))
                 } else if viewModel.currentStep == 4 {
@@ -41,7 +42,8 @@ struct RequestOTPView: View {
                         totalSteps: 6,
                         // Close, on the §2.5 wall that says to use a different
                         // number, is the one control that stays live there.
-                        onCancel: viewModel.restartVerificationFromPhone
+                        onCancel: viewModel.restartVerificationFromPhone,
+                        onSkip: { viewModel.skipMyIDForNow(appState: appState) }
                     )
                     .transition(.authSlide(viewModel.navDirection, reduceMotion: reduceMotion))
                 } else if viewModel.currentStep == 5 {

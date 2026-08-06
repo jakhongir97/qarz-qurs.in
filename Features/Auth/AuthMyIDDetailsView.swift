@@ -15,6 +15,7 @@ struct AuthMyIDDetailsView: View {
     /// Send Code there spent another SMS from the hourly allowance. When this is
     /// wired the chevron asks first and then really does start over.
     var onRestart: (() -> Void)? = nil
+    var onSkip: (() -> Void)? = nil
     @FocusState private var focusedField: MyIDDetailsField?
     @State private var birthDateText = ""
     @State private var birthDateDigits = ""
@@ -229,13 +230,31 @@ struct AuthMyIDDetailsView: View {
                 await viewModel.loadRequiredLegalDocuments()
             }
         } bottom: { metrics in
-            AuthPrimaryButton(
-                title: "continue".localized,
-                isLoading: viewModel.isLoading,
-                isEnabled: viewModel.canStartMyIDSession,
-                metrics: metrics,
-                action: startMyID
-            )
+            VStack(spacing: AppSpacing.small) {
+                AuthPrimaryButton(
+                    title: "continue".localized,
+                    isLoading: viewModel.isLoading,
+                    isEnabled: viewModel.canStartMyIDSession,
+                    metrics: metrics,
+                    action: startMyID
+                )
+
+                // Identity is what unlocks acting on money, not what unlocks the
+                // app. Someone who does not have their passport to hand should be
+                // able to arrive and verify later rather than be turned away at
+                // the door — `skipMyIDForNow` completes onboarding on the
+                // phone-only token and every gated action raises the verify
+                // prompt at the moment it is actually needed.
+                if let onSkip {
+                    AuthSecondaryButton(
+                        title: "skip_for_now".localized,
+                        metrics: metrics,
+                        action: onSkip
+                    )
+                    .disabled(viewModel.isLoading)
+                    .opacity(viewModel.isLoading ? 0.55 : 1)
+                }
+            }
         }
         .onAppear {
             syncInputFields()

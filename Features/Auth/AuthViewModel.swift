@@ -943,6 +943,54 @@ class AuthViewModel: ObservableObject {
         acceptedLegalTerms = true
     }
 
+    /// Leaves identity for later and drops the person into the app on the
+    /// phone-only token `verify-otp` already minted.
+    ///
+    /// This existed before, was removed in `78befcf`, and is back because the
+    /// reason it went is only half true now. The commit's note — "MyID completion
+    /// is the only thing that mints a bearer" — was never right about the token
+    /// (`verify-otp` mints one, handoff §2.2); what it was right about is where
+    /// the old version went. It jumped to **step 5**, and both remaining steps
+    /// call routes inside the server's `identity.verified` group — `PUT /me/name`
+    /// and `/contacts/sync` — so skipping produced two screens that could only
+    /// 403. This one skips those steps entirely and completes onboarding instead.
+    ///
+    /// What the person gets is a real but narrow session. A phone-only token
+    /// reaches `/me`, `/enums`, `/logout`, `DELETE /me` and the MyID routes, and
+    /// nothing else (`routes/api.php:121-159`) — so Home, Chats and Activity are
+    /// empty and every money action raises the identity gate that
+    /// `performAfterIdentityVerification` already owns. That is the honest
+    /// shape of "later", not a degraded one: the alternative was a wall.
+    func skipMyIDForNow(appState: AppState) {
+        guard case .onboarding = appState.sessionState else { return }
+        guard let token = tokenStore.getToken(), !token.isEmpty else {
+            // No token means `verify-otp` never landed, so there is nothing to
+            // carry into the app. Starting from the number is the only exit.
+            errorMessage = "auth_token_missing_verify_again".localized
+            return
+        }
+
+        errorMessage = nil
+        myIDTerminalFailure = nil
+        clearSensitiveMyIDState()
+        requiredLegalDocuments = []
+        acceptedLegalTerms = false
+        Self.setVerificationInProgress(false)
+
+        guard let user = appState.currentUser else {
+            errorMessage = "auth_token_missing_verify_again".localized
+            return
+        }
+        guard appState.login(token: token, user: user) else {
+            errorMessage = "auth_secure_storage_failed".localized
+            return
+        }
+        // The contacts step is one of the two being skipped, so record that it
+        // did not run — otherwise the reminder never fires for these users.
+        appState.setContactsSyncStatus(synced: false)
+        Analytics.track("auth_myid_skipped")
+    }
+
     func startMyIDSession() async {
         guard !isLoading else { return }
         // The §2.5 refusals are terminal — this PINFL belongs to somebody else —
