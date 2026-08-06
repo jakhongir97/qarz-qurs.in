@@ -29,6 +29,34 @@ struct PushPermissionPrimerSheet: View {
     ]
 
     var body: some View {
+        // Scrollable, and never at a fixed height.
+        //
+        // This shipped as a plain VStack at a `.medium` detent with
+        // `interactiveDismissDisabled`, and the three together are a trap: raised
+        // while a keyboard is up, the medium detent's usable height collapses,
+        // both buttons fall below the fold, nothing scrolls, and the swipe that
+        // would normally rescue the user is disabled. The sheet cannot be
+        // answered and cannot be dismissed.
+        //
+        // Dismissal stays disabled — the answer decides whether iOS is asked at
+        // all, and iOS asks once per install — so reachability has to come from
+        // the layout instead: the content scrolls, and `.large` is offered so it
+        // can be dragged up.
+        ScrollView {
+            content
+        }
+        .appBoundedScroll()
+        // The presenting screen may still own a first responder. Its keyboard
+        // would otherwise sit over this sheet, which is exactly how the trap
+        // above was reached.
+        .task { dismissKeyboard() }
+        .interactiveDismissDisabled()
+        .appSheetChrome(detents: [.medium, .large])
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("push_rationale_sheet")
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: AppSpacing.xLarge) {
             VStack(alignment: .leading, spacing: AppSpacing.small) {
                 Image(systemName: "bell.badge.fill")
@@ -81,13 +109,5 @@ struct PushPermissionPrimerSheet: View {
         }
         .padding(AppSpacing.xxLarge)
         .frame(maxWidth: .infinity, alignment: .leading)
-        // Neither button may be bypassed by a swipe-down: the answer decides
-        // whether the OS is asked at all, and a dismissed sheet has no answer —
-        // it would also leave the presenting flag out of step with the condition
-        // that raised it, so the primer would simply never come back.
-        .interactiveDismissDisabled()
-        .appSheetChrome(detents: [.medium])
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("push_rationale_sheet")
     }
 }

@@ -168,9 +168,24 @@ private struct RootView: View {
         guard !appState.requiresLegalAcceptance else { return false }
         guard appState.identityVerificationRequest == nil else { return false }
 
-        if let resumeStep = appState.onboardingResumeStep {
-            return resumeStep <= 3
-        }
+        // NEVER during onboarding. Every one of the six steps is a form with a
+        // keyboard — 1 phone, 2 SMS code, 3 the MyID passport and birth date,
+        // 4 the MyID code, 5 the display name, 6 contacts sync — and a sheet over
+        // any of them covers the field the person is typing into. `resumeStep <= 3`
+        // put it over step 3, which is precisely the "prompt on a MyID screen"
+        // this whole change exists to stop (handoff §0.0 ask 6): the gate moved
+        // off MyID so the ask could happen at a better moment, not so it could
+        // happen at the same bad one with a sheet in front of it.
+        //
+        // Step 6 is worse than it looks, too: contacts sync raises its own system
+        // permission alert, and two permission asks back to back is how both get
+        // declined.
+        //
+        // So the moment is the first frame of the app itself — signed in, nothing
+        // half-filled, the rationale in front of the person before iOS asks its
+        // once-per-install question. A returning `login()` lands here directly,
+        // which is the case that used to get the raw alert with no rationale at all.
+        guard appState.onboardingResumeStep == nil else { return false }
         return appState.shouldShowMainTabs
     }
 
