@@ -43,16 +43,24 @@ struct CreateGroupView: View {
         case description
     }
 
-    /// `CreateGroupRequest` validates `'title' => ['required', 'string', 'min:1', 'max:120']`
-    /// (wepay dev, app/Http/Requests/Api/Groups/CreateGroupRequest.php:20). Its 422 is a
-    /// plain Laravel validation body with no `code`, so `ErrorMessageResolver` has
-    /// nothing to key off and a 121-character name comes back as the generic
-    /// "something went wrong" sentence — with the typed name still sitting in the
-    /// field, unexplained. The field stops at the limit instead of letting the
-    /// request be made.
-    private static let titleCharacterLimit = 120
-
     private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
+
+    /// Both fields are screened server-side — `CreateGroupRequest.php:19-21`
+    /// says so in as many words ("Both fields are read by every other member, so
+    /// both are screened") — and the refusal arrives as
+    /// `errors.title[0]` / `errors.description[0]`, never as a top-level code.
+    private func contentNotice(for text: String, field: String) -> ComposerContentNotice? {
+        ComposerContentCheck.notice(
+            for: text,
+            field: field,
+            refusedFields: viewModel.objectionableFields
+        )
+    }
+
+    private func clearContentRefusals() {
+        guard !viewModel.objectionableFields.isEmpty else { return }
+        viewModel.objectionableFields = []
+    }
 
     private var isFormValid: Bool {
         !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -85,11 +93,23 @@ struct CreateGroupView: View {
             ScrollView {
                 VStack(spacing: AppSpacing.xxLarge) {
                     VStack(alignment: .leading, spacing: AppSpacing.large) {
+                        // Truncating at the backend's own ceiling keeps the rule
+                        // where the person can feel it: typing simply stops, rather
+                        // than a submitted form bouncing back with an unreadable
+                        // 422. Paste is covered too, since it comes through the
+                        // clamped binding like every keystroke does.
                         formField(
                             title: "label_group_name".localized,
                             text: $title,
                             placeholder: "placeholder_group_name_hint".localized,
-                            axis: .horizontal
+                            axis: .horizontal,
+                            // A group name is `max:120`, not the 255 every other
+                            // title in the app gets (`CreateGroupRequest.php:20`).
+                            characterLimit: CreateDebtFieldLimits.groupTitle,
+                            contentNotice: contentNotice(
+                                for: title,
+                                field: ComposerContentCheck.Field.title
+                            )
                         )
                         .focused($focusedField, equals: .title)
                         // A group name is a proper noun, not prose: autocorrect
@@ -101,20 +121,20 @@ struct CreateGroupView: View {
                         // dismissing the keyboard mid-form.
                         .submitLabel(.next)
                         .onSubmit { focusedField = .description }
-                        // Truncating at the backend's own ceiling keeps the rule
-                        // where the person can feel it: typing simply stops, rather
-                        // than a submitted form bouncing back with an unreadable
-                        // 422. Paste is covered too, since it comes through here.
-                        .onChange(of: title) { newValue in
-                            guard newValue.count > Self.titleCharacterLimit else { return }
-                            title = String(newValue.prefix(Self.titleCharacterLimit))
-                        }
 
                         formField(
                             title: "label_description_optional".localized,
                             text: $description,
                             placeholder: "placeholder_group_description_hint".localized,
-                            axis: .vertical
+                            axis: .vertical,
+                            // `description` is `max:2000` (`CreateGroupRequest.php:21`)
+                            // — the same ceiling a `note` gets, under a different
+                            // wire key. It carried no clamp at all.
+                            characterLimit: CreateDebtFieldLimits.groupDescription,
+                            contentNotice: contentNotice(
+                                for: description,
+                                field: ComposerContentCheck.Field.description
+                            )
                         )
                         .focused($focusedField, equals: .description)
                     }
@@ -220,11 +240,16 @@ struct CreateGroupView: View {
         .discardChangesDialog(isPresented: $showDiscardDialog) {
             dismiss()
         }
+        // A content refusal describes the exact text that was submitted; one
+        // keystroke later it accuses a field the user has already corrected.
+        .onChange(of: title) { _ in clearContentRefusals() }
+        .onChange(of: description) { _ in clearContentRefusals() }
         .onAppear {
             // The shared GroupsViewModel also carries list-refresh failures;
             // an unrelated stale error must not sit under an untouched form.
             if !isDebugSeeded {
                 viewModel.errorMessage = nil
+                viewModel.objectionableFields = []
             }
         }
         // Presentation-safe autofocus: yield once so the field is in the hierarchy
@@ -243,7 +268,9 @@ struct CreateGroupView: View {
         title: String,
         text: Binding<String>,
         placeholder: String,
-        axis: Axis
+        axis: Axis,
+        characterLimit: Int? = nil,
+        contentNotice: ComposerContentNotice? = nil
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
@@ -254,7 +281,7 @@ struct CreateGroupView: View {
             // must never read as filled while the CTA sits disabled.
             TextField(
                 "",
-                text: text,
+                text: text.composerClamped(to: characterLimit),
                 prompt: Text(placeholder).foregroundColor(OnboardingColors.textTertiary),
                 axis: axis
             )
@@ -269,6 +296,24 @@ struct CreateGroupView: View {
                 RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
                     .stroke(palette.border, lineWidth: 0.75)
             )
+
+            if let counterText = ComposerTextClamp.counterText(
+                for: text.wrappedValue,
+                limit: characterLimit
+            ) {
+                Text(counterText)
+                    .font(.footnote.weight(.medium))
+                    .monospacedDigit()
+                    .foregroundStyle(palette.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    // A live hint on a field the user is already reading;
+                    // VoiceOver gets the cap through the field's own value.
+                    .accessibilityHidden(true)
+            }
+
+            if let contentNotice {
+                ComposerContentNoticeLabel(notice: contentNotice)
+            }
         }
     }
 

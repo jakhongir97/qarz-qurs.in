@@ -100,7 +100,12 @@ final class ContractRemainderTests: XCTestCase {
             ("auth.sms_not_configured", "error_code_otp_delivery_failed"),
             ("auth.sms_driver_unsafe", "error_code_otp_delivery_failed"),
             ("identity.verification.session_mismatch", "auth_myid_start_over"),
-            ("identity.verification.session_binding_missing", "auth_myid_start_over"),
+            // Split off `session_mismatch` deliberately. Of the three server
+            // throw sites for this code, two are unreachable defensive guards
+            // and the reachable one is in the MyID gateway, firing on a
+            // malformed upstream response (handoff §0.0 ask 8) — so the session
+            // is not spent and "start over" cost a MyID attempt for nothing.
+            ("identity.verification.session_binding_missing", "auth_myid_upstream_retry"),
             ("identity.verification.session_not_closed", "auth_myid_session_not_closed"),
             ("identity.verification.subject_mismatch", "auth_myid_details_mismatch"),
             ("identity.profile.existing_pinfl_missing", "error_code_identity_pinfl_missing")

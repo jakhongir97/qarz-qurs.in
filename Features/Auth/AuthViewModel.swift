@@ -22,6 +22,26 @@ class AuthViewModel: ObservableObject {
     @Published var myIDPassData: String = ""
     @Published var requiredLegalDocuments: [LegalDocument] = []
     @Published var acceptedLegalTerms: Bool = false
+
+    /// The agreement the welcome screen shows, before a phone number is typed.
+    ///
+    /// Deliberately a second list rather than a reuse of `requiredLegalDocuments`:
+    /// this one may hold `BundledLegalTerms.document`, whose `content_hash` is a
+    /// placeholder the server would refuse (`size:64`,
+    /// `AcceptLegalDocumentsController.php:30`), and only the step-3 list is ever
+    /// mapped into a request body. Keeping them apart is what makes the offline
+    /// fallback safe to render.
+    @Published private(set) var preAuthLegalDocuments: [LegalDocument] = []
+    @Published private(set) var preAuthLegalSource: PreAuthLegalSource = .pending
+    @Published private(set) var isLoadingPreAuthLegalDocuments: Bool = false
+    /// The welcome gate's tick. Bound by `AuthWelcomeView`, which is why it is a
+    /// plain `var` while everything server-derived beside it is `private(set)`.
+    @Published var hasAcceptedPreAuthLegalTerms: Bool = false
+    /// True when step 3's toggle arrived already on because the welcome gate had
+    /// collected the same document set, so the step can say why rather than look
+    /// pre-checked by the app.
+    @Published private(set) var legalTermsAcceptedBeforeSignIn: Bool = false
+
     @Published var fullName: String = ""
     @Published var isLoading: Bool = false
     @Published var errorMessage: String?
@@ -142,6 +162,11 @@ class AuthViewModel: ObservableObject {
             myIDPassData = ""
             requiredLegalDocuments = []
             acceptedLegalTerms = false
+            // The welcome gate is about to be shown again, and a gate that comes
+            // back pre-ticked is not a gate. The persisted acceptance survives —
+            // it is the record of what was agreed, not the state of this control.
+            hasAcceptedPreAuthLegalTerms = false
+            legalTermsAcceptedBeforeSignIn = false
             fullName = ""
             errorMessage = nil
             myIDTerminalFailure = nil
@@ -784,14 +809,138 @@ class AuthViewModel: ObservableObject {
             // accepted the active app terms, so `required_documents` is empty. MyID
             // still records fresh consent against this verification; the backend
             // supplies the complete agreement in `current_required_documents`.
-            let documents = response.data.currentRequiredDocuments ?? response.data.requiredDocuments
+            // That preference is one rule with three call sites, so it is read off
+            // `ProfileLegalSupport` rather than re-spelled here.
+            let documents = ProfileLegalSupport.documents(from: response.data)
             requiredLegalDocuments = documents
             acceptedLegalTerms = response.data.acceptanceRequired == false && documents.isEmpty
+            redeemPreAuthLegalAcceptance(against: documents)
             isLoading = false
         } catch {
             isLoading = false
             errorMessage = ErrorMessageResolver.visibleMessage(for: error)
         }
+    }
+
+    // MARK: - Pre-authentication legal gate
+
+    /// Loads the agreement for the welcome screen, unauthenticated.
+    ///
+    /// `GET /legal/required` is registered outside `auth:sanctum`
+    /// (`routes/api.php:20-21`) and resolves any bearer by hand while staying
+    /// usable without one (`ListRequiredLegalDocumentsController.php:33-53`), so a
+    /// signed-out call is legal and answers with `required_documents` and no
+    /// `current_required_documents`. `APIClient` attaches no `Authorization`
+    /// without a token, and its 401 handler only tears a session down when the
+    /// request carried one — a token-less call here cannot log anybody out.
+    ///
+    /// Runs on its own `isLoadingPreAuthLegalDocuments` rather than on `isLoading`:
+    /// `isLoading` gates the Send Code button on step 1 and the Continue button on
+    /// step 3, and a welcome-screen fetch has no business disabling either.
+    func loadPreAuthLegalDocuments() async {
+        guard !isLoadingPreAuthLegalDocuments else { return }
+        // Only a server answer is final. A bundled list is re-tried on the next
+        // appearance, because the network that failed may since have come back.
+        guard preAuthLegalSource != .server else { return }
+
+        isLoadingPreAuthLegalDocuments = true
+
+        do {
+            let response: APIResponse<LegalRequiredPayload> = try await apiClient.request(
+                .legalRequired(context: "auth")
+            )
+            let documents = ProfileLegalSupport.documents(from: response.data)
+            if documents.isEmpty {
+                // `acceptance_required` is literally "the required list is not
+                // empty" on this branch (`ListRequiredLegalDocumentsController.php:47`),
+                // and `config/legal.php:6-12` always requires one document in the
+                // `auth` context — so an empty answer is a misconfiguration, not
+                // permission to skip the gate.
+                applyBundledLegalTerms()
+            } else {
+                applyPreAuthLegalDocuments(documents, source: .server)
+            }
+        } catch {
+            // Deliberately no error line and no retry button. The gate's job is to
+            // present the agreement, and a reviewer on a bad hotel network who gets
+            // past it without seeing one is an automatic re-rejection under 1.2 —
+            // so the offline copy is shown and the tick is still demanded.
+            applyBundledLegalTerms()
+            Analytics.track("auth_pre_auth_legal_fallback")
+        }
+
+        isLoadingPreAuthLegalDocuments = false
+    }
+
+    private func applyBundledLegalTerms() {
+        applyPreAuthLegalDocuments([BundledLegalTerms.document], source: .bundled)
+    }
+
+    private func applyPreAuthLegalDocuments(
+        _ documents: [LegalDocument],
+        source: PreAuthLegalSource
+    ) {
+        // A bundled list is retried on the next appearance, so the text on screen
+        // can be replaced while a tick is already standing — and a tick that
+        // survives the swap would have the user agreeing to a document they were
+        // never shown. `LegalDocument.id` is code + version + hash, so it changes
+        // on exactly the substitutions that matter.
+        if documents.map(\.id) != preAuthLegalDocuments.map(\.id) {
+            hasAcceptedPreAuthLegalTerms = false
+        }
+        preAuthLegalDocuments = documents
+        preAuthLegalSource = source
+    }
+
+    /// Records the welcome tick so it outlives the SMS round trip.
+    ///
+    /// Called as the welcome CTA hands off to step 1, not on every toggle: the
+    /// stored record is evidence of an agreement, and writing one for a box that
+    /// is being ticked and unticked would make it evidence of nothing.
+    func confirmPreAuthLegalAcceptance() {
+        guard hasAcceptedPreAuthLegalTerms, !preAuthLegalDocuments.isEmpty else { return }
+        PreAuthLegalAcceptanceStore.save(
+            preAuthLegalDocuments.map { PreAuthLegalAcceptance(document: $0) }
+        )
+        Analytics.track(
+            "auth_pre_auth_legal_accepted",
+            properties: ["source": preAuthLegalSource.rawValue]
+        )
+    }
+
+    /// Carries the welcome tick onto step 3, where a token finally exists.
+    ///
+    /// The acceptance itself is recorded by `POST /auth/myid/session`, which takes
+    /// `accepted_legal_documents` with a phone-only bearer
+    /// (`CreateMyIdSessionController.php:26-29`) — `POST /legal/acceptances` cannot
+    /// be used here at all, since it sits inside the `identity.verified` group
+    /// (`routes/api.php:79-81`) and that token does not exist until MyID has
+    /// already finished. So the redemption is exactly this: turn the step's toggle
+    /// on, and let `startMyIDSession` post the SERVER's own documents. The stored
+    /// hashes are never sent; they only decide whether the earlier tick still
+    /// stands for what is now on screen.
+    private func redeemPreAuthLegalAcceptance(against documents: [LegalDocument]) {
+        guard !documents.isEmpty else {
+            legalTermsAcceptedBeforeSignIn = false
+            return
+        }
+
+        let stored = PreAuthLegalAcceptanceStore.load()
+        guard !stored.isEmpty else {
+            legalTermsAcceptedBeforeSignIn = false
+            return
+        }
+
+        // Every required document has to be covered. A partial match means the
+        // server is asking for something the welcome screen never showed, and a
+        // tick the user never made cannot be inferred from one they did.
+        let isFullyCovered = documents.allSatisfy { document in
+            stored.contains { $0.vouchesFor(document) }
+        }
+
+        legalTermsAcceptedBeforeSignIn = isFullyCovered
+        guard isFullyCovered else { return }
+        acceptedLegalTerms = true
     }
 
     func startMyIDSession() async {
@@ -857,6 +1006,14 @@ class AuthViewModel: ObservableObject {
             myIDSDKSession = response.data.sdk
             myIDCode = ""
             isLoading = false
+            // The session request carried `accepted_legal_documents` and the backend
+            // has already written the acceptance rows against this verification
+            // (`CreateMyIdSessionController.php:52-59,71-79`, echoed back in
+            // `data.legal.accepted_documents`). The on-device record has done its
+            // job; keeping it would only pre-tick a later step against a version
+            // the server may have moved past.
+            PreAuthLegalAcceptanceStore.clear()
+            legalTermsAcceptedBeforeSignIn = false
             Analytics.track(
                 "auth_myid_session_created",
                 properties: myIDSDKDiagnosticProperties()
@@ -1018,6 +1175,9 @@ class AuthViewModel: ObservableObject {
         clearSensitiveMyIDState()
         requiredLegalDocuments = []
         acceptedLegalTerms = false
+        // The document set is being refetched, so the claim that step 3's toggle
+        // came from the welcome gate has nothing to point at until it is.
+        legalTermsAcceptedBeforeSignIn = false
         otpCode = ""
         isPhoneOTPSent = false
         refusedOTPAttempts = 0
@@ -1057,6 +1217,27 @@ class AuthViewModel: ObservableObject {
             // "not ready yet, try again" line is exactly that instruction, so it is
             // reused rather than duplicated.
             errorMessage = "auth_verification_not_ready".localized
+        } else if rawFailureCode == Self.sessionBindingMissingCode {
+            // The other member of this family that is not about a dead verification,
+            // and the one that used to cost the most. Its three server throw sites are
+            // all guards over state this client cannot produce:
+            // `CompleteMyIdAuthController.php:44-50` needs a non-numeric stored
+            // `auth_token_id`; `CompleteMyIdVerificationAction.php:506-512` needs an
+            // empty stored `subject_fingerprint`; `MyIdGateway.php:110-116` needs an
+            // empty `provider_session_id`, which `MyIDSDKSessionPolicy.launchFailure`
+            // already refuses to launch the SDK against
+            // (`Models/User.swift:257-258`). Whichever fires, it describes MyID's own
+            // answer, not anything the user did.
+            //
+            // So the session is deliberately KEPT and the step stays put. The server
+            // message for this code literally reads "Start a new MyID verification
+            // session", and obeying it spent a real face scan to recover from an
+            // upstream fault (handoff §0.0 ask 8). The copy comes from
+            // `ErrorMessageResolver`, which maps this code to `auth_myid_upstream_retry`
+            // — reading it here rather than restating it is what stops the two halves
+            // drifting apart again, which is exactly how the old "start over" line
+            // survived the resolver being fixed.
+            errorMessage = ErrorMessageResolver.visibleMessage(for: error)
         } else if Self.isSpentVerification(rawCode: rawFailureCode, status: status) {
             // Every remaining `identity.verification.*` 409 means the same thing to the
             // user: this verification cannot be completed, and only a brand-new
@@ -1113,14 +1294,29 @@ class AuthViewModel: ObservableObject {
 
     /// Whether a completion failure leaves the SDK session unusable.
     ///
-    /// Everything except `session_not_closed` does: the scan has already happened
-    /// and its code has already been presented, so the MyID session is spent
-    /// regardless of what the server made of it. Exposed for the test that pins
-    /// this, since getting it wrong produces a retry button that fails in 76ms
-    /// with no camera and no way forward.
+    /// Almost everything does: the scan has already happened and its code has
+    /// already been presented, so the MyID session is spent regardless of what the
+    /// server made of it. Exposed for the test that pins this, since getting it
+    /// wrong produces a retry button that fails in 76ms with no camera and no way
+    /// forward — and getting it wrong the other way spends a whole face scan to
+    /// recover from somebody else's malformed response. `retainedFailureCodes` is
+    /// the single list both this and `isSpentVerification` read.
     nonisolated static func completionFailureRetiresSession(rawCode: String?) -> Bool {
-        rawCode != sessionNotClosedCode
+        guard let rawCode else { return true }
+        return !retainedFailureCodes.contains(rawCode)
     }
+
+    /// The two refusals that leave the MyID session usable, so neither the retry
+    /// path nor the copy may treat them as spent.
+    ///
+    /// `session_not_closed` is a timing answer — wait and re-run the SDK.
+    /// `session_binding_missing` is an upstream fault: the only reachable throw
+    /// site is `MyIdGateway.php:110-116`, where MyID answered without a session
+    /// identifier. Neither consumed anything on this device.
+    private static let retainedFailureCodes: Set<String> = [
+        sessionNotClosedCode,
+        sessionBindingMissingCode
+    ]
 
     /// Every refusal that says "this verification is finished with" shares this prefix.
     /// Matching the family rather than two hand-listed spellings is deliberate: the
@@ -1143,6 +1339,15 @@ class AuthViewModel: ObservableObject {
     /// clear-and-restart branch.
     private static let sessionNotClosedCode = "identity.verification.session_not_closed"
 
+    /// `MyIdGateway.php:110-116` — MyID's answer carried no session identifier, so
+    /// the backend refused to go on. Two sibling throw sites exist
+    /// (`CompleteMyIdAuthController.php:44-50`, `CompleteMyIdVerificationAction.php:506-512`)
+    /// but both guard state this client never produces. It spells "start a new MyID
+    /// session" in its server message, which is the one instruction that is wrong:
+    /// nothing local is spent, and acting on it cost a real face scan (handoff §0.0
+    /// ask 8). Excluded from the spent family for that reason.
+    private static let sessionBindingMissingCode = "identity.verification.session_binding_missing"
+
     /// `CompleteMyIdVerificationAction.php:524-530` — the scanned document is not the
     /// passport typed on step 3. An ordinary user error, not a system failure.
     private static let subjectMismatchCode = "identity.verification.subject_mismatch"
@@ -1156,9 +1361,14 @@ class AuthViewModel: ObservableObject {
     /// list" everywhere else in the app and nothing at all on an identity step. It is
     /// matched on status, and only on this call, so `resource_not_found` keeps its
     /// global meaning.
+    ///
+    /// `retainedFailureCodes` is subtracted first. Both members are 409s inside the
+    /// family prefix, so a bare prefix match swept them in and answered a timing
+    /// hiccup and an upstream fault with "start MyID again" — a new face scan for a
+    /// session that was never spent.
     private static func isSpentVerification(rawCode: String?, status: Int?) -> Bool {
         if status == 404 { return true }
-        guard let rawCode else { return false }
+        guard let rawCode, !retainedFailureCodes.contains(rawCode) else { return false }
         return rawCode.hasPrefix(verificationFamilyPrefix)
     }
 

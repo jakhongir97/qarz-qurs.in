@@ -310,9 +310,16 @@ enum ErrorMessageResolver {
         case "identity.verification.already_completed",
              "identity.verification.code_already_used":
             return "auth_myid_verification_expired"
-        case "identity.verification.session_mismatch",
-             "identity.verification.session_binding_missing":
+        case "identity.verification.session_mismatch":
             return "auth_myid_start_over"
+        // Named a token-binding problem and told the user to start over, which
+        // was wrong on both counts. Of the three server throw sites, two are
+        // unreachable defensive guards; the one that fires lives in the MyID
+        // gateway and answers a MALFORMED UPSTREAM RESPONSE (handoff §0.0 ask 8).
+        // Nothing about the user's session is spent, so "start a new session"
+        // spent a MyID attempt to fix a fault that was never local.
+        case "identity.verification.session_binding_missing":
+            return "auth_myid_upstream_retry"
         // Not spent — the provider simply has not finished. The handoff's advice
         // here is wait and re-run the SDK, so this one keeps the same session.
         case "identity.verification.session_not_closed":
@@ -672,8 +679,66 @@ enum ErrorMessageResolver {
              "debt.participant_not_member":
             return "error_code_debt_member_left_group"
 
+        // MARK: Moderation (App Store Review 1.2)
+        //
+        // `moderation.objectionable_content` is deliberately ABSENT from this
+        // table. It is only ever a FIELD error inside `errors.<field>[0]` — there
+        // is no response whose top-level `code` is that string (handoff §0.0) —
+        // so it is resolved by `objectionableFieldMessage(in:)` below, against
+        // the field that was actually rejected. Adding it here would produce a
+        // sentence that names no field, on a form with several.
+        case "moderation.user_blocked":
+            return "error_code_moderation_user_blocked"
+        case "moderation.block_self":
+            return "error_code_moderation_block_self"
+        case "moderation.block_not_found":
+            return "error_code_moderation_block_not_found"
+        case "moderation.report_already_submitted":
+            return "error_code_moderation_already_reported"
+        case "moderation.report_rate_limited":
+            return "error_code_moderation_report_rate_limited"
+
         default:
             return nil
         }
+    }
+
+    /// The server `code` on a thrown API error, or nil when the error is not a
+    /// server refusal.
+    ///
+    /// Callers that need to branch on a specific refusal — "already reported" is
+    /// really a success, `block_not_found` means converge on the server — should
+    /// ask through here rather than re-pattern-matching `APIError.serverError`,
+    /// which is how the trimming and the optional-unwrapping drift.
+    static func serverCode(for error: Error) -> String? {
+        guard let apiError = error as? APIError,
+              case .serverError(let payload) = apiError,
+              let code = payload.code?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !code.isEmpty else {
+            return nil
+        }
+        return code
+    }
+
+    /// The message for a free-text field the content filter refused.
+    ///
+    /// The refusal never arrives as a top-level code: the envelope is always
+    /// `422 validation_error` with `errors.<field>[0] == "moderation.objectionable_content"`
+    /// (handoff §0.0, "two corrections"). A form with a title AND a note has to
+    /// say *which* one was rejected, so this returns the offending field names
+    /// rather than a sentence, and the form decides where to put the error.
+    ///
+    /// The server never echoes the matched term — doing so would be both a slur
+    /// amplifier and a probe oracle for mapping the wordlist — so neither does
+    /// this.
+    static func objectionableFields(in error: Error) -> [String] {
+        guard let apiError = error as? APIError,
+              case .serverError(let payload) = apiError else {
+            return []
+        }
+        return payload.fieldErrors
+            .filter { $0.value.contains("moderation.objectionable_content") }
+            .map(\.key)
+            .sorted()
     }
 }

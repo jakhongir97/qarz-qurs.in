@@ -38,6 +38,50 @@ private struct DebtStatusSymbolModifier<V: Equatable>: ViewModifier {
     }
 }
 
+extension Binding where Value == String {
+    /// The clamped binding every composer field writes through.
+    ///
+    /// It lives on `Binding` rather than inside one view because five field
+    /// components need it and two of them used to carry their own copy; a paste
+    /// arrives through the setter like everything else, which is the whole
+    /// reason the clamp is here and not on submit.
+    func composerClamped(to limit: Int?) -> Binding<String> {
+        guard let limit else { return self }
+        return Binding(
+            get: { wrappedValue },
+            set: { wrappedValue = ComposerTextClamp.clamped($0, to: limit) }
+        )
+    }
+}
+
+/// One field's content notice, in the app's single error grammar: colour on the
+/// icon, the sentence in near-black body ink (`AppErrorBanner` sets the rule).
+///
+/// The advisory case is deliberately NOT red. It is the client's guess, the
+/// submit button beside it is still enabled, and dressing a guess as a failure
+/// is how a user stops believing the ones that are real.
+struct ComposerContentNoticeLabel: View {
+    let notice: ComposerContentNotice
+
+    var body: some View {
+        Label {
+            Text(notice.message)
+                .font(.footnote)
+                .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } icon: {
+            Image(systemName: notice == .refused
+                  ? "exclamationmark.triangle.fill"
+                  : "exclamationmark.circle")
+                .font(.footnote)
+                .foregroundStyle(notice == .refused ? AppColors.error : AppColors.warning)
+        }
+        // Icon plus sentence is one statement, not two stops.
+        .accessibilityElement(children: .combine)
+    }
+}
+
 struct CreateDebtDraftField: View {
     let title: String
     let placeholder: String
@@ -47,33 +91,26 @@ struct CreateDebtDraftField: View {
     var focusedField: FocusState<CreateDebtView.FocusField?>.Binding
     let focusValue: CreateDebtView.FocusField
     var submitLabel: SubmitLabel = .return
-    /// Both create endpoints cap `title` and `period` at `max:255`
-    /// (`CreateDebtRequest.php:45-47`). Without a client clamp the only thing that
-    /// refused an over-long title was the server, after a finished form was
-    /// submitted — a pinned "Check the details" banner naming a field the form
-    /// never said had a limit.
+    /// The endpoint's own `max:` for this field, from `CreateDebtFieldLimits`.
+    /// Without a client clamp the only thing that refused an over-long value was
+    /// the server, after a finished form was submitted — a pinned "Check the
+    /// details" banner naming a field the form never said had a limit.
     var characterLimit: Int? = nil
     var caption: String? = nil
     /// A note is prose, not a line of metadata, so it grows like the borrow-request
     /// sheet's own note control does.
     var multiline: Bool = false
+    /// Set when the client's wordlist suspects this field, or when the server
+    /// refused it by name. Never disables the CTA (handoff §13.8.2).
+    var contentNotice: ComposerContentNotice? = nil
     var onSubmit: (() -> Void)? = nil
 
-    /// A counter on a five-character title is chrome; it earns its place only as
-    /// the cap comes into view.
-    private static let counterVisibleFrom = 200
-
     private var clampedText: Binding<String> {
-        guard let characterLimit else { return $text }
-        return Binding(
-            get: { text },
-            set: { text = String($0.prefix(characterLimit)) }
-        )
+        $text.composerClamped(to: characterLimit)
     }
 
     private var counterText: String? {
-        guard let characterLimit, text.count >= Self.counterVisibleFrom else { return nil }
-        return "\(text.count)/\(characterLimit)"
+        ComposerTextClamp.counterText(for: text, limit: characterLimit)
     }
 
     var body: some View {
@@ -129,6 +166,10 @@ struct CreateDebtDraftField: View {
                             .accessibilityHidden(true)
                     }
                 }
+            }
+
+            if let contentNotice {
+                ComposerContentNoticeLabel(notice: contentNotice)
             }
         }
     }

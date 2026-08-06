@@ -1396,16 +1396,32 @@ extension View {
     }
 
     /// The shared long-press vocabulary for any money row or bubble: Pay, View
-    /// details, Copy amount, Share, and a role-gated destructive verb — each shown
-    /// only when its handler is supplied. The system lifts the source row as the
-    /// preview, so the real card floats on long-press. Trust-critical confirms stay
-    /// visible on the card; this carries only the non-blocking shortcuts.
+    /// details, Copy amount, Share, Report, Block, and a role-gated destructive
+    /// verb — each shown only when its handler is supplied. The system lifts the
+    /// source row as the preview, so the real card floats on long-press.
+    /// Trust-critical confirms stay visible on the card; this carries only the
+    /// non-blocking shortcuts.
+    ///
+    /// `onReport` / `onBlock` are App Store Review guideline 1.2 precaution B3:
+    /// the flag has to be reachable from the content itself, not only from a
+    /// profile screen two taps up the hierarchy. They are two independent slots
+    /// rather than an extra use of `destructiveTitle`/`onDestructive` for three
+    /// reasons, all of which bit the first draft: that slot's glyph is hard-coded
+    /// `"trash"`, it is a single slot where a bubble needs report AND block at
+    /// once, and `role: .destructive` is wrong for Report — a red Report stacked
+    /// on a red Block reads as two deletions. Reporting destroys nothing of the
+    /// reader's, and Messages and Mail both keep their flag actions plain.
+    ///
+    /// Every parameter stays defaulted so the eleven existing call sites are
+    /// untouched by the addition.
     func appMoneyContextMenu(
         onPay: (() -> Void)? = nil,
         payTitle: String? = nil,
         onDetails: (() -> Void)? = nil,
         copyAmount: String? = nil,
         shareText: String? = nil,
+        onReport: (() -> Void)? = nil,
+        onBlock: (() -> Void)? = nil,
         destructiveTitle: String? = nil,
         onDestructive: (() -> Void)? = nil
     ) -> some View {
@@ -1436,6 +1452,33 @@ extension View {
             if let shareText {
                 ShareLink(item: shareText) {
                     Label("share_action".localized, systemImage: "square.and.arrow.up")
+                }
+            }
+            // The safety verbs sit below the everyday ones, behind a rule, so a
+            // long-press aimed at Copy cannot land on Block. The rule is
+            // suppressed when nothing precedes them — a menu that opens on a
+            // separator reads as a rendering fault.
+            if (onReport != nil || onBlock != nil),
+               onPay != nil || onDetails != nil || copyAmount != nil || shareText != nil {
+                Divider()
+            }
+            if let onReport {
+                // A selection tick, not a success buzz: this opens the report
+                // sheet, it does not file anything. The outcome haptic belongs
+                // to the submit, where the server has actually answered.
+                Button {
+                    AppHaptics.selection()
+                    onReport()
+                } label: {
+                    Label("report_action".localized, systemImage: "flag")
+                }
+            }
+            if let onBlock {
+                Button(role: .destructive) {
+                    AppHaptics.selection()
+                    onBlock()
+                } label: {
+                    Label("block_action".localized, systemImage: "hand.raised")
                 }
             }
             if let onDestructive, let destructiveTitle {

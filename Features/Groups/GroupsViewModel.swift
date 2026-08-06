@@ -13,6 +13,13 @@ class GroupsViewModel: ObservableObject {
     /// only the sentence would keep offering Retry on a 403 the server will
     /// refuse forever and on a 429 whose window has not run out.
     @Published private(set) var errorPayload: APIErrorPayload?
+    /// Wire field names the server's content filter refused on the last write.
+    ///
+    /// `CreateGroupRequest` screens `title` and `description` alike ("Both fields
+    /// are read by every other member, so both are screened"), and the refusal
+    /// carries no top-level `code` — only `errors.<field>[0]` (handoff §0.3 S5).
+    /// Without the field map the form names neither of the two.
+    @Published var objectionableFields: Set<String> = []
     @Published private(set) var hasLoaded = false
 
     private typealias CachePayload = SessionScopedListCachePayload<AppGroup>
@@ -131,6 +138,7 @@ class GroupsViewModel: ObservableObject {
         isLoading = true
         errorMessage = nil
         errorPayload = nil
+        objectionableFields = []
 
         do {
             let body: [String: String] = [
@@ -160,6 +168,7 @@ class GroupsViewModel: ObservableObject {
             isLoading = false
             errorMessage = ErrorMessageResolver.visibleMessage(for: error)
             errorPayload = APIErrorPayload.from(error)
+            objectionableFields = Set(ErrorMessageResolver.objectionableFields(in: error))
             return nil
         }
     }

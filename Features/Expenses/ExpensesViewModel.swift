@@ -7,6 +7,14 @@ class ExpensesViewModel: ObservableObject {
     @Published var selectedExpense: Expense?
     @Published var isLoading: Bool = false
     @Published var errorMessage: String?
+    /// Wire field names the server's content filter refused on the last write.
+    ///
+    /// `moderation.objectionable_content` never arrives as a top-level `code` —
+    /// it is only ever `errors.<field>[0]` (handoff §0.3 S5) — so the flat banner
+    /// collapses it to "check the details" and the composer needs the field map
+    /// to say whether it was the title, the period or the note. Settable, like
+    /// `errorMessage`, because the sheet clears it as soon as the draft changes.
+    @Published var objectionableFields: Set<String> = []
     @Published private(set) var participantOverridesByExpenseId: [Int: [Int]] = [:]
     /// True once a detail payload for this screen has actually been decoded.
     /// A pushed detail screen can be SEEDED with a list row that carries no
@@ -206,6 +214,11 @@ class ExpensesViewModel: ObservableObject {
         note: String? = nil,
         paidByUserId: Int? = nil
     ) async -> Bool {
+        // Cleared before the local validator runs, not just before the request:
+        // a client-side refusal must not leave the previous server verdict
+        // painting a field it says nothing about.
+        objectionableFields = []
+
         let input: ExpenseCreateInput
         switch ExpenseCreationSupport.validateInput(
             scope: scope,
@@ -277,6 +290,7 @@ class ExpensesViewModel: ObservableObject {
             // generic line, because by design it only trusts errors it can type.
             errorMessage = (error as? DomainMessageError)?.message
                 ?? ErrorMessageResolver.visibleMessage(for: error)
+            objectionableFields = Set(ErrorMessageResolver.objectionableFields(in: error))
             return false
         }
     }

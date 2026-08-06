@@ -31,6 +31,14 @@ class PairDetailViewModel: ObservableObject {
     @Published var isLoading: Bool = false
     @Published private(set) var isLoadingMoreHistory: Bool = false
     @Published var errorMessage: String?
+    /// Wire field names the server's content filter refused on the last command.
+    ///
+    /// The cash-loan sheets carry a `title`, a `note` and a `reason`, and the
+    /// refusal never arrives as a top-level `code` — only as
+    /// `errors.<field>[0] == "moderation.objectionable_content"` (handoff §0.3
+    /// S5). The flat banner therefore says "check the details" about three
+    /// fields at once unless the sheet is handed the map.
+    @Published var objectionableFields: Set<String> = []
 
     let pairId: Int
     private var realtimeObserver: RealtimeScopeObserver?
@@ -596,7 +604,12 @@ class PairDetailViewModel: ObservableObject {
         note: String?,
         repayment: CashLoanRepaymentInput
     ) async -> Bool {
-        let normalizedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        objectionableFields = []
+        // `title` is `max:255` (`CreatePairBorrowRequestController.php:41`) and
+        // the composer clamps nothing, so the cap is applied here — before the
+        // idempotency intent is built from it, or a retry would key on a
+        // different string than the write it is retrying.
+        let normalizedTitle = Self.trimmedFreeText(title, limit: CreateDebtFieldLimits.title) ?? ""
         let resolvedCurrencyCode = CreateBorrowRequestRequest.requiredCurrencyCode
         // `amount` arrives as *display* text: grouped with spaces, and on a ru/uz
         // .decimalPad the separator the user gets is a comma. The endpoint
@@ -625,7 +638,11 @@ class PairDetailViewModel: ObservableObject {
             let request = CreateBorrowRequestRequest(
                 title: normalizedTitle,
                 amount: MoneyCodec.decimalString(fromMinorUnits: amountMinor),
-                note: note?.trimmingCharacters(in: .whitespacesAndNewlines),
+                // The one cash-loan write that used to trim without capping.
+                // `note` is `max:2000` (`CreatePairBorrowRequestController.php:43`)
+                // and this composer has no clamp of its own, so an over-long
+                // note reached the server as a 422 naming no field.
+                note: Self.trimmedFreeText(note, limit: CreateDebtFieldLimits.note),
                 repayment: repayment,
                 currencyCode: resolvedCurrencyCode
             )
@@ -647,6 +664,7 @@ class PairDetailViewModel: ObservableObject {
                 idempotencyStore.clear(for: intent)
             }
             errorMessage = ErrorMessageResolver.visibleMessage(for: error)
+            objectionableFields = Set(ErrorMessageResolver.objectionableFields(in: error))
             return false
         }
     }
@@ -773,6 +791,7 @@ class PairDetailViewModel: ObservableObject {
         title: String?,
         note: String?
     ) async -> CashLoanReviewResponse? {
+        objectionableFields = []
         let resolvedCurrency = CreateBorrowRequestRequest.requiredCurrencyCode
         let sanitizedAmount = MoneyInput.sanitize(principalAmount, currencyCode: resolvedCurrency)
         guard let amountMinor = MoneyCodec.minorUnits(fromMajorString: sanitizedAmount),
@@ -789,8 +808,11 @@ class PairDetailViewModel: ObservableObject {
                 currencyCode: resolvedCurrency,
                 cashHandedOverOn: cashHandedOverOn,
                 repayment: repayment,
-                title: Self.trimmedFreeText(title),
-                note: Self.trimmedFreeText(note, limit: 2000)
+                // `title` is `max:255` here, not the 1000 the reasons get; it
+                // used to ride the default and was saved only by the field's own
+                // clamp (`CreatePairCashLoanReviewController.php:60`).
+                title: Self.trimmedFreeText(title, limit: CreateDebtFieldLimits.title),
+                note: Self.trimmedFreeText(note, limit: CreateDebtFieldLimits.note)
             )
             let response: CashLoanReviewResponse = try await apiClient.request(
                 .cashLoanReview(pairId: pairId),
@@ -802,6 +824,7 @@ class PairDetailViewModel: ObservableObject {
         } catch {
             isLoading = false
             errorMessage = ErrorMessageResolver.visibleMessage(for: error)
+            objectionableFields = Set(ErrorMessageResolver.objectionableFields(in: error))
             return nil
         }
     }
@@ -882,16 +905,26 @@ class PairDetailViewModel: ObservableObject {
     /// Trims and caps a free-text field, or nil when there is nothing left.
     ///
     /// The limit is per-field because the server's is: `reason` on dispute,
-    /// withdraw, decline and cancel is `max:1000`, but the cash-loan record's
-    /// `note` is `max:2000` (`CreatePairCashLoanReviewController.php:53`).
+    /// withdraw, decline and cancel is `max:1000`
+    /// (`DisputeCashHandoverController.php:38`), a `title` is `max:255` and a
+    /// `note` is `max:2000` (`CreatePairCashLoanReviewController.php:60-61`).
     /// Truncating a note at 1000 would silently drop half of what the lender
-    /// wrote into a document they are about to sign.
-    private static func trimmedFreeText(_ value: String?, limit: Int = 1000) -> String? {
+    /// wrote into a document they are about to sign — which is exactly what the
+    /// old default did to the `title` call below, harmlessly only because the
+    /// field itself already stopped at 255.
+    ///
+    /// The cut goes through `ComposerTextClamp`, so what is sent is measured the
+    /// way Laravel's `max:` measures it (`mb_strlen`, i.e. code points) rather
+    /// than in Swift `Character`s, which disagree on emoji.
+    private static func trimmedFreeText(
+        _ value: String?,
+        limit: Int = CreateDebtFieldLimits.reason
+    ) -> String? {
         guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines),
               !trimmed.isEmpty else {
             return nil
         }
-        return String(trimmed.prefix(limit))
+        return ComposerTextClamp.clamped(trimmed, to: limit)
     }
 
     func previewConsolidation(
@@ -982,6 +1015,7 @@ class PairDetailViewModel: ObservableObject {
         guard !isLoading else { return false }
         isLoading = true
         errorMessage = nil
+        objectionableFields = []
 
         lastFailureCode = nil
         lastCommandWasReplay = false
@@ -1012,6 +1046,10 @@ class PairDetailViewModel: ObservableObject {
             }
             lastFailureCode = Self.serverCode(of: error)
             errorMessage = ErrorMessageResolver.visibleMessage(for: error)
+            // Dispute and withdraw both send a screened `reason`
+            // (`DisputeCashHandoverController.php:40`), so this funnel carries
+            // the field map too.
+            objectionableFields = Set(ErrorMessageResolver.objectionableFields(in: error))
             return false
         }
     }

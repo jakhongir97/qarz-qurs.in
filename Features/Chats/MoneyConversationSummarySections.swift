@@ -65,6 +65,58 @@ struct ChatItemSummaryValueSection: View {
     }
 }
 
+/// The visible flag: App Store Review guideline 1.2, precaution B3.
+///
+/// It is a section of its own, and NOT a third button inside
+/// `ChatItemSummaryActionsSection`, because that section's only host wraps it in
+/// `ChatItemSummarySupport.shouldShowActions` (`MoneyConversationSummarySupport`
+/// `:82-88`) — `canFinalize || canPay`. A settled, rejected, cancelled or
+/// creditor-side item satisfies neither, so a Report button placed there would be
+/// invisible on exactly the items an abuse report is about, and a reviewer
+/// filming a settled thread would find nothing. This one is unconditional and
+/// belongs in the sheet's scrolled body.
+///
+/// The long-press menu carries the same verb (`appMoneyContextMenu(onReport:)`),
+/// but a context menu is discoverable to the developer who wrote it and invisible
+/// to a reviewer following a script. This is the control they will film.
+struct ChatItemSummaryReportSection: View {
+    let summary: ChatSummaryItem
+    /// `pair` unless the sheet was raised from a group thread. It only tags the
+    /// report for the moderator (`StoreContentReportController.php:28`); the
+    /// server defaults it to `pair` when absent.
+    var context: ReportContext = .pair
+    /// Set by a host that already holds the numeric record id. Left nil, the id
+    /// is recovered from `summary.id`, which is minted as `"debt-18"` /
+    /// `"expense-18"` / `"bundle-18"` by the three factories in
+    /// `MoneyChatPresentationSupport.swift` (`:56`, `:108`, `:151`) — every
+    /// `ChatSummaryItem` in the app comes from one of them, so the parse is total
+    /// today and the override is here for the day it stops being.
+    var target: ReportContentTarget? = nil
+
+    private var resolvedTarget: ReportContentTarget? {
+        target ?? ReportContentTarget(
+            moneyChatItemID: summary.id,
+            context: context,
+            subject: summary.title
+        )
+    }
+
+    @ViewBuilder
+    var body: some View {
+        if let resolvedTarget {
+            VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+                ReportContentButton(target: resolvedTarget)
+
+                Text("report_item_hint".localized)
+                    .font(.footnote)
+                    .foregroundStyle(AppColors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
 /// Pay and Finalize are the reason the sheet exists, so they are full-width
 /// primary buttons pinned above the safe area — not plain text rows buried at
 /// the bottom of a settings form.

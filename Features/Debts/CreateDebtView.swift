@@ -203,6 +203,7 @@ struct CreateDebtView: View {
                             creditorCandidates: members,
                             currentUserId: appState.currentUser?.id,
                             creditorDisplayName: creditorDisplayName,
+                            refusedContentFields: viewModel.objectionableFields,
                             focusedField: $focusedField
                         ) {
                             showMemberSelection = true
@@ -338,6 +339,12 @@ struct CreateDebtView: View {
         // A per-draft currency choice is not a settings change; the Profile
         // row stays authoritative over the global preference.
         .onChange(of: draft) { _ in
+            // The content refusal is per-field and per-text: once the user has
+            // touched the form it no longer describes what is on screen, and a
+            // red notice under a rewritten note is worse than none.
+            if !viewModel.objectionableFields.isEmpty {
+                viewModel.objectionableFields = []
+            }
             // A stale validation error must stop accusing a form the user has
             // already corrected.
             guard viewModel.errorMessage != nil else { return }
@@ -347,6 +354,7 @@ struct CreateDebtView: View {
             // errorMessage is shared with the chat-scoped view model, so a
             // failed list fetch must not greet a brand-new form.
             viewModel.errorMessage = nil
+            viewModel.objectionableFields = []
             ensureValidCurrency()
             guard autoFocusTitleField else { return }
             // The form arrives in a sheet: focus claimed during the presentation

@@ -58,6 +58,23 @@ struct CreateBundleView: View {
         focusedField == field ? 1.5 : AppHairline.width(for: colorScheme)
     }
 
+    /// Both fields are read by everyone in the group, so both are screened. The
+    /// label says "Description" but the wire key is `note`
+    /// (`CreateExpenseBundleController.php:32`), and the server's refusal is
+    /// keyed on the wire name — matching on the label would silently never fire.
+    private func contentNotice(for text: String, field: String) -> ComposerContentNotice? {
+        ComposerContentCheck.notice(
+            for: text,
+            field: field,
+            refusedFields: viewModel.objectionableFields
+        )
+    }
+
+    private func clearContentRefusals() {
+        guard !viewModel.objectionableFields.isEmpty else { return }
+        viewModel.objectionableFields = []
+    }
+
     init(
         viewModel: BundlesViewModel,
         onCreated: ((ExpenseBundle) -> Void)? = nil,
@@ -102,7 +119,16 @@ struct CreateBundleView: View {
                                 // Placeholders sit at tertiary strength with an
                                 // explicit "e.g." so a suggestive empty field can
                                 // never be mistaken for a completed one.
-                                TextField("", text: $title, prompt: Text("placeholder_bundle_title_hint".localized).foregroundColor(OnboardingColors.textTertiary))
+                                // `title` is `max:255`
+                                // (`CreateExpenseBundleController.php:31`); the
+                                // field carried no clamp of any kind, so a long
+                                // name reached the server and came back as an
+                                // unattributed 422 on a finished form.
+                                TextField(
+                                    "",
+                                    text: $title.composerClamped(to: CreateDebtFieldLimits.title),
+                                    prompt: Text("placeholder_bundle_title_hint".localized).foregroundColor(OnboardingColors.textTertiary)
+                                )
                                     .font(.title3.weight(.semibold))
                                     .foregroundStyle(.primary)
                                     .padding(.horizontal, AppSpacing.medium)
@@ -118,6 +144,13 @@ struct CreateBundleView: View {
                                     )
                                     .focused($focusedField, equals: .title)
                                     .autocorrectionDisabled()
+
+                                if let notice = contentNotice(
+                                    for: title,
+                                    field: ComposerContentCheck.Field.title
+                                ) {
+                                    ComposerContentNoticeLabel(notice: notice)
+                                }
                             }
 
                             VStack(alignment: .leading, spacing: 8) {
@@ -125,9 +158,14 @@ struct CreateBundleView: View {
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(palette.textSecondary)
 
+                                // The wire key is `note`, `max:2000`
+                                // (`CreateExpenseBundleController.php:32`) — and
+                                // it is sent as `""` rather than omitted when
+                                // empty, so the clamp is the only thing standing
+                                // between a pasted essay and a 422.
                                 TextField(
                                     "",
-                                    text: $note,
+                                    text: $note.composerClamped(to: CreateDebtFieldLimits.note),
                                     prompt: Text("placeholder_note".localized).foregroundColor(OnboardingColors.textTertiary),
                                     axis: .vertical
                                 )
@@ -146,6 +184,25 @@ struct CreateBundleView: View {
                                             )
                                     )
                                     .focused($focusedField, equals: .note)
+
+                                if let counterText = ComposerTextClamp.counterText(
+                                    for: note,
+                                    limit: CreateDebtFieldLimits.note
+                                ) {
+                                    Text(counterText)
+                                        .font(.footnote.weight(.medium))
+                                        .monospacedDigit()
+                                        .foregroundStyle(palette.textSecondary)
+                                        .frame(maxWidth: .infinity, alignment: .trailing)
+                                        .accessibilityHidden(true)
+                                }
+
+                                if let notice = contentNotice(
+                                    for: note,
+                                    field: ComposerContentCheck.Field.note
+                                ) {
+                                    ComposerContentNoticeLabel(notice: notice)
+                                }
                             }
                         }
                         .padding(AppSpacing.xLarge)
@@ -221,6 +278,10 @@ struct CreateBundleView: View {
         // A dirty form may only leave through Cancel, which routes into the
         // discard-changes dialog; swipe-down must not silently drop input.
         .interactiveDismissDisabled(viewModel.isLoading || hasUnsavedChanges)
+        // A content refusal describes the exact text that was submitted; one
+        // keystroke later it accuses a field the user has already corrected.
+        .onChange(of: title) { _ in clearContentRefusals() }
+        .onChange(of: note) { _ in clearContentRefusals() }
         // Presentation-safe autofocus: yield once so the field is in the
         // hierarchy and the sheet has settled, replacing a fragile asyncAfter
         // delay (matches the shared .autoFocus beat used by the other create sheets).

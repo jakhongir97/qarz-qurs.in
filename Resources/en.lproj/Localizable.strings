@@ -1504,3 +1504,126 @@
 "loan_evidence_case_reason" = "Reason";
 "loan_record_already_recorded_title" = "Already recorded";
 "loan_record_already_recorded" = "This loan was already on file from an earlier attempt, so nothing new was recorded. It appears once in your thread.";
+
+/* MARK: - App Store Review 1.2 — user-generated content (2026-08-06) */
+
+/* Blocked-author masking. The server swaps a blocked person's title/note for the
+   wire sentinel "[content_hidden_blocked]" and sets content_hidden beside it
+   (handoff §13.8); BlockedContentMasking masks the surfaces the server misses
+   from the local blocked-id set. These are what the reader actually sees, so
+   none of them may read like an error — the record, the amount and the date are
+   all intact and only the words are hidden. user_number_fallback takes the
+   numeric id of a block whose /me/blocks row carried no name at all. */
+"content_hidden_blocked" = "Content hidden";
+"blocked_user_name_placeholder" = "Blocked user";
+"user_number_fallback" = "User #%d";
+
+/* Report reasons — the seven ReportReason cases GET /reports/reasons ships today
+   (Models/Moderation.swift:16-44). Rendered from here rather than from the
+   payload's own `label`, because X-Locale knows only uz and en, so a Russian
+   reader would otherwise be handed a server label in a language they did not
+   choose. An unknown reason still falls back to the server's label. */
+"report_reason_spam" = "Spam or unwanted content";
+"report_reason_harassment" = "Harassment or bullying";
+"report_reason_hate_speech" = "Hate speech";
+"report_reason_sexual_content" = "Sexual content";
+"report_reason_violence" = "Violence or threats";
+"report_reason_fraud" = "Fraud or a scam";
+"report_reason_other" = "Something else";
+
+/* Report flow — App Store Review 1.2 precaution B3, a mechanism for users to flag
+   objectionable content. report_details_required_footer / _optional_footer take
+   %d = ModerationFieldLimits.reportDetails (2000, the server's max:2000);
+   report_received_sla takes %d = the review window in hours the server itself
+   quotes back in the receipt. report_screening_warning is advisory only — Submit
+   stays live, because a report that QUOTES the slur is the useful one. */
+"report_action" = "Report";
+"report_user_action" = "Report user";
+"report_item_action" = "Report this record";
+"report_item_hint" = "Flag a title, note or amount that is abusive, false or unsafe.";
+"report_state_reported" = "Reported";
+"report_sheet_title" = "Report content";
+"report_sheet_explanation" = "A moderator reviews every report. We keep a copy of the text exactly as it is now, so a later edit cannot hide it.";
+"report_subject_label" = "You are reporting";
+"report_reason_section_title" = "Why are you reporting this?";
+"report_details_placeholder" = "What should the reviewer know?";
+"report_details_required_footer" = "Required for this reason. Up to %d characters.";
+"report_details_optional_footer" = "Optional. Up to %d characters.";
+"report_screening_warning" = "Some of this wording may be refused. If you are quoting the other person, send it anyway — a reviewer needs to see it.";
+"report_submit_action" = "Send report";
+"report_submitting_status" = "Sending report";
+"report_received_title" = "Report received";
+"report_received_sla" = "A moderator will review it within %d hours.";
+"report_received_message" = "A moderator will review it shortly.";
+"report_already_reported_title" = "You already reported this";
+"report_already_reported_message" = "It is already in the review queue, so there is nothing more to send.";
+
+/* Block flow — precaution B4, a mechanism to block abusive users. This is a debt
+   ledger, so every one of these lines has to answer the money question before it
+   is asked: a user who suspects that blocking might quietly cancel what they are
+   owed will simply never use the control. block_effect_keeps_balances is the
+   server's own `changes_balances: false` in words. block_user_confirm_title takes
+   %@ = the other person's name. */
+"pair_safety_section_title" = "Safety";
+"block_action" = "Block";
+"block_user_action" = "Block user";
+"unblock_user_action" = "Unblock";
+"block_user_confirm_title" = "Block %@?";
+"block_effect_hides_text" = "Their notes and record titles will be hidden from you.";
+"block_effect_hides_conversation" = "Your conversation moves to a collapsed Blocked section in Chats.";
+"block_effect_prevents_new_records" = "Neither of you can create new debts or expenses with the other.";
+"block_effect_keeps_balances" = "Your balances do not change. Money already owed stays owed, and you can still settle it.";
+"block_user_failed_title" = "Couldn't block";
+"block_active_footnote" = "You blocked this person. Their text is hidden; your balances are unchanged and can still be settled.";
+
+/* Chats — a blocked thread is PARTITIONED into a collapsed section, never filtered
+   away, because the obligation inside it is still settleable. accessibility_* are
+   the disclosure's VoiceOver value and are deliberately generic. */
+"chats_blocked_section_title" = "Blocked";
+"chats_blocked_section_subtitle" = "Text is hidden. Balances are unchanged and still settleable.";
+"chats_blocked_section_hint" = "Shows or hides conversations with blocked people.";
+"chats_blocked_row_indicator" = "Blocked";
+"accessibility_expanded" = "Expanded";
+"accessibility_collapsed" = "Collapsed";
+
+/* Profile → Blocked users. Apple asks for the undo beside the block, so the list
+   is reachable without opening the thread of the person you blocked.
+   blocked_users_blocked_at takes %@ = the formatted block date. */
+"blocked_users_title" = "Blocked users";
+"blocked_users_subtitle" = "See and undo the people you blocked";
+"blocked_users_loading" = "Loading blocked users…";
+"blocked_users_empty_title" = "No blocked users";
+"blocked_users_empty_subtitle" = "You can block someone from their profile inside a chat.";
+"blocked_users_blocked_at" = "Blocked %@";
+
+/* Composer content screening — precaution B2, a method for filtering objectionable
+   content. The advisory is the client's own guess before submit and never blocks
+   the button; the refusal is the server's verdict on one named field, arriving as
+   moderation.objectionable_content inside errors.<field>[0]. */
+"moderation_field_advisory" = "This may read as offensive. You can edit it, or send it as is.";
+"moderation_field_refused" = "This wasn’t accepted. Reword it and try again.";
+
+/* Pre-sign-in terms gate — precaution B1, the EULA with its zero-tolerance clause,
+   agreed to BEFORE an account exists rather than at MyID. auth_welcome_terms_offline
+   is shown when /legal/required cannot be reached and the copy bundled with the
+   app stands in, so an unreachable backend can never skip the gate. */
+"auth_welcome_agreement_title" = "Before you start";
+"auth_welcome_terms_offline" = "These terms could not be downloaded, so the copy stored in the app is shown. The current version published online applies.";
+"auth_full_terms_hint" = "Opens the full agreement in the app";
+"auth_legal_accepted_before_signin" = "You accepted these terms before signing in. They are recorded when identity verification starts.";
+
+/* Server error codes — moderation. Every one is localized off `code`, never off
+   the server's English `message`. moderation.objectionable_content has no entry
+   here on purpose: it is only ever a FIELD error, and is answered by
+   moderation_field_refused above against the field that was actually rejected. */
+"error_code_moderation_user_blocked" = "New records can’t be created between you and this person. Amounts already recorded stay on the ledger and can still be settled.";
+"error_code_moderation_block_self" = "You can’t block yourself.";
+"error_code_moderation_block_not_found" = "You haven’t blocked this person, so there’s nothing to undo.";
+"error_code_moderation_already_reported" = "You already reported this. It is in the review queue, so there is nothing more to send.";
+"error_code_moderation_report_rate_limited" = "You have sent a lot of reports in the past hour. Wait a while, then send this one again.";
+
+/* identity.verification.session_binding_missing. The one throw site that fires
+   answers a MALFORMED UPSTREAM RESPONSE from the MyID gateway, not a spent or
+   mis-bound local session — so the copy must not send the user to start over and
+   burn a fresh MyID attempt on a fault that was never theirs. */
+"auth_myid_upstream_retry" = "MyID returned an incomplete answer. Nothing was used up — try again.";

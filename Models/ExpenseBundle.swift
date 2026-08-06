@@ -13,6 +13,15 @@ struct Expense: Codable, Identifiable, Hashable {
     let title: String
     let note: String?
     let period: String?
+    /// `content_hidden` (handoff §13.8): the server replaced this expense's
+    /// authored text with the sentinel because `creator_id` is someone the reader
+    /// blocked. Stamped by `BlockedContentPresenter::maskPayload`
+    /// (wepay app/Domain/Moderation/Support/BlockedContentPresenter.php:54-70) on
+    /// list (`ListGroupExpensesAction.php:93`), show
+    /// (`ShowExpenseCoreAction.php:115-120`) and the rows nested in a bundle
+    /// (`ShowExpenseBundleAction.php:107`). Absent on the create/finalize
+    /// responses, so a missing key reads as "nothing hidden", not as a failure.
+    let contentHidden: Bool
     let dueDate: String?
     let overdue: OverdueMetadata?
     let acceptanceDocument: ObligationAcceptanceDocument?
@@ -43,6 +52,7 @@ struct Expense: Codable, Identifiable, Hashable {
 
     enum CodingKeys: String, CodingKey {
         case id, title, note, period, status, participants, obligations, overdue
+        case contentHidden = "content_hidden"
         case dueDate = "due_date"
         case acceptanceDocument = "acceptance_document"
         case legalizationRequested = "legalization_requested"
@@ -74,9 +84,39 @@ struct Expense: Codable, Identifiable, Hashable {
         creatorId = try container.decodeIfPresent(Int.self, forKey: .creatorId) ?? 0
         paidByUserId = try container.decodeIfPresent(Int.self, forKey: .paidByUserId)
         bundleId = try container.decodeIfPresent(Int.self, forKey: .bundleId)
-        title = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
-        note = try container.decodeIfPresent(String.self, forKey: .note)
-        period = try container.decodeIfPresent(String.self, forKey: .period)
+        contentHidden = Self.decodeFlag(from: container, forKey: .contentHidden) ?? false
+        // Every word on an expense is the creator's: `creator_id` is the only
+        // author id the server ever masks these three against
+        // (ListGroupExpensesAction.php:93, ShowExpenseCoreAction.php:118).
+        // `paid_by_user_id` is deliberately NOT consulted — the person who
+        // fronted the money did not necessarily type the title, and masking on
+        // their block would hide a third party's words.
+        //
+        // `period` is masked here even though the server does not: handoff
+        // §13.8.1 leak (c) says it is user-authored free text that is masked only
+        // on `/pairs/{pair}/history`, so on every list and show endpoint the
+        // client's own blocked-id set is the only thing standing in front of it.
+        let author = creatorId > 0 ? creatorId : nil
+        let rawTitle = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
+        title = rawTitle.isEmpty
+            ? rawTitle
+            : (
+                BlockedContentMasking.maskAuthored(
+                    rawTitle,
+                    authorId: author,
+                    serverFlagged: contentHidden
+                ) ?? rawTitle
+            )
+        note = BlockedContentMasking.maskAuthored(
+            try container.decodeIfPresent(String.self, forKey: .note),
+            authorId: author,
+            serverFlagged: contentHidden
+        )
+        period = BlockedContentMasking.maskAuthored(
+            try container.decodeIfPresent(String.self, forKey: .period),
+            authorId: author,
+            serverFlagged: contentHidden
+        )
         dueDate = try container.decodeIfPresent(String.self, forKey: .dueDate)
         overdue = try container.decodeIfPresent(OverdueMetadata.self, forKey: .overdue)
         acceptanceDocument = try container.decodeIfPresent(ObligationAcceptanceDocument.self, forKey: .acceptanceDocument)
@@ -105,6 +145,11 @@ struct Expense: Codable, Identifiable, Hashable {
         try container.encode(title, forKey: .title)
         try container.encodeIfPresent(note, forKey: .note)
         try container.encodeIfPresent(period, forKey: .period)
+        // Round-tripped so a cached expense reloads knowing its text was
+        // withheld. The three fields above are already the masked values by the
+        // time they get here — re-decoding them re-masks idempotently, and the
+        // authoritative copy is the next fetch, not the cache.
+        try container.encode(contentHidden, forKey: .contentHidden)
         try container.encodeIfPresent(dueDate, forKey: .dueDate)
         try container.encodeIfPresent(overdue, forKey: .overdue)
         try container.encodeIfPresent(acceptanceDocument, forKey: .acceptanceDocument)
@@ -373,11 +418,12 @@ struct ExpenseParticipant: Codable, Identifiable, Hashable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let userContainer = try? container.nestedContainer(keyedBy: UserKeys.self, forKey: .user)
 
-        userId =
+        let decodedUserId =
             (try? container.decode(Int.self, forKey: .userId)) ??
             (try? container.decode(Int.self, forKey: .id)) ??
             (try? userContainer?.decode(Int.self, forKey: .id)) ??
             0
+        userId = decodedUserId
 
         let directFullName = try container.decodeIfPresent(String.self, forKey: .fullName)
         let nestedFullName = try userContainer?.decodeIfPresent(String.self, forKey: .fullName)
@@ -387,10 +433,19 @@ struct ExpenseParticipant: Codable, Identifiable, Hashable {
         let nestedLastName = try userContainer?.decodeIfPresent(String.self, forKey: .lastName)
         let plainName = try container.decodeIfPresent(String.self, forKey: .name)
 
-        fullName = Self.composeFullName(
-            preferredFullName: directFullName ?? nestedFullName ?? plainName,
-            firstName: directFirstName ?? nestedFirstName,
-            lastName: directLastName ?? nestedLastName
+        // Masked against this participant's OWN id — a person's name is authored
+        // by nobody else. No expense endpoint masks participant names server-side
+        // (`ShowExpenseCoreAction.php:118` masks only `title`/`note` on the
+        // expense itself), so the client's blocked-id set is the whole defence
+        // for the split table, the per-person obligation rows and the
+        // debtor→creditor sentence on the detail screen.
+        fullName = BlockedContentMasking.maskAuthoredName(
+            Self.composeFullName(
+                preferredFullName: directFullName ?? nestedFullName ?? plainName,
+                firstName: directFirstName ?? nestedFirstName,
+                lastName: directLastName ?? nestedLastName
+            ),
+            authorId: decodedUserId > 0 ? decodedUserId : nil
         )
         // The live create validators and GET show both name this column
         // `share_amount`, while the integration handoff documents `planned_amount`
@@ -467,14 +522,61 @@ struct ExpenseBundle: Codable, Identifiable, Hashable {
     let createdAt: String
     let expenses: [Expense]?
     let summary: BundleSummary?
-    
+    /// `content_hidden` for the bundle's own `title`/`note`, stamped against
+    /// `creator_id` (wepay ShowExpenseBundleAction.php:81-90 and
+    /// ListGroupExpenseBundlesAction.php:49-59).
+    ///
+    /// It says nothing about the expenses nested under `expenses`: the show
+    /// action masks each of those separately against its own creator (`:91,107`),
+    /// because "the bundle and each expense inside it are authored
+    /// independently". Each `Expense` therefore carries its own flag.
+    let contentHidden: Bool
+
     enum CodingKeys: String, CodingKey {
         case id, title, note, status, expenses, summary
+        case contentHidden = "content_hidden"
         case groupId = "group_id"
         case creatorId = "creator_id"
         case finalizedAt = "finalized_at"
         case settledAt = "settled_at"
         case createdAt = "created_at"
+    }
+
+    /// Hand-written only so the bundle's own two authored strings are masked at
+    /// the boundary where they enter the app; every other field decodes exactly
+    /// as the synthesized initializer did. `encode(to:)` stays synthesized —
+    /// nothing builds a request body from a bundle.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(Int.self, forKey: .id)
+        groupId = try container.decode(Int.self, forKey: .groupId)
+        let decodedCreatorId = try container.decode(Int.self, forKey: .creatorId)
+        creatorId = decodedCreatorId
+        contentHidden = (try? container.decode(Bool.self, forKey: .contentHidden)) ?? false
+
+        let author = decodedCreatorId > 0 ? decodedCreatorId : nil
+        let rawTitle = try container.decode(String.self, forKey: .title)
+        title = rawTitle.isEmpty
+            ? rawTitle
+            : (
+                BlockedContentMasking.maskAuthored(
+                    rawTitle,
+                    authorId: author,
+                    serverFlagged: contentHidden
+                ) ?? rawTitle
+            )
+        note = BlockedContentMasking.maskAuthored(
+            try container.decodeIfPresent(String.self, forKey: .note),
+            authorId: author,
+            serverFlagged: contentHidden
+        )
+
+        status = try container.decode(BundleStatus.self, forKey: .status)
+        finalizedAt = try container.decodeIfPresent(String.self, forKey: .finalizedAt)
+        settledAt = try container.decodeIfPresent(String.self, forKey: .settledAt)
+        createdAt = try container.decode(String.self, forKey: .createdAt)
+        expenses = try container.decodeIfPresent([Expense].self, forKey: .expenses)
+        summary = try container.decodeIfPresent(BundleSummary.self, forKey: .summary)
     }
 }
 

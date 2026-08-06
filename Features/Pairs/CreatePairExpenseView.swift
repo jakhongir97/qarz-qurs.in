@@ -86,6 +86,12 @@ struct CreatePairExpenseView: View {
                                 title: "title".localized,
                                 placeholder: "placeholder_dinner".localized,
                                 text: $draft.title,
+                                // `max:255` (`CreatePairExpenseController.php:36`).
+                                characterLimit: CreateDebtFieldLimits.title,
+                                contentNotice: contentNotice(
+                                    for: draft.title,
+                                    field: ComposerContentCheck.Field.title
+                                ),
                                 field: .title
                             )
 
@@ -199,7 +205,13 @@ struct CreatePairExpenseView: View {
                                     pairDraftField(
                                         title: "label_period".localized,
                                         placeholder: "placeholder_period".localized,
-                                        text: $draft.period
+                                        text: $draft.period,
+                                        // `max:255` (`CreatePairExpenseController.php:39`).
+                                        characterLimit: CreateDebtFieldLimits.period,
+                                        contentNotice: contentNotice(
+                                            for: draft.period,
+                                            field: ComposerContentCheck.Field.period
+                                        )
                                     )
 
                                     AppDueDateField(
@@ -208,18 +220,26 @@ struct CreatePairExpenseView: View {
                                         titleColor: palette.textSecondary
                                     )
 
-                                    // `note` is `nullable|string` on
-                                    // CreatePairExpenseController.php:35 and travels
-                                    // into the acceptance document the counterparty
-                                    // signs, which carries a "Note" line that was
-                                    // blank on every pair expense because the
-                                    // request hard-coded nil. Same field, same
-                                    // place, as the sibling pair debt sheet.
+                                    // `note` is `max:2000`
+                                    // (`CreatePairExpenseController.php:38`) and
+                                    // travels into the acceptance document the
+                                    // counterparty signs, which carries a "Note"
+                                    // line that was blank on every pair expense
+                                    // because the request hard-coded nil. Same
+                                    // field, same place, as the sibling pair debt
+                                    // sheet. The cap is new: this was
+                                    // `nullable|string` with no ceiling until the
+                                    // content-safety release.
                                     pairDraftField(
                                         title: "label_note_optional".localized,
                                         placeholder: "placeholder_note".localized,
                                         text: $draft.note,
+                                        characterLimit: CreateDebtFieldLimits.note,
                                         multiline: true,
+                                        contentNotice: contentNotice(
+                                            for: draft.note,
+                                            field: ComposerContentCheck.Field.note
+                                        ),
                                         field: .note
                                     )
                                 }
@@ -365,11 +385,17 @@ struct CreatePairExpenseView: View {
         .onChange(of: preferredPayCurrencyCode) { _ in
             ensureValidCurrency()
         }
+        // A content refusal names the exact text that was sent; one keystroke
+        // later it accuses a field the user has already corrected.
+        .onChange(of: draft.title) { _ in clearContentRefusals() }
+        .onChange(of: draft.period) { _ in clearContentRefusals() }
+        .onChange(of: draft.note) { _ in clearContentRefusals() }
         .onAppear {
             // errorMessage is shared with the chat-scoped view model, so a
             // failed list fetch must not greet a brand-new form — all the more
             // now that the banner rides pinned above the Create button.
             viewModel.errorMessage = nil
+            viewModel.objectionableFields = []
             ensureValidCurrency()
         }
         .discardChangesDialog(isPresented: $showDiscardDialog) {
@@ -676,6 +702,21 @@ struct CreatePairExpenseView: View {
         return "user_default_name".localized
     }
 
+    private func clearContentRefusals() {
+        guard !viewModel.objectionableFields.isEmpty else { return }
+        viewModel.objectionableFields = []
+    }
+
+    /// Title, period and note all land on the acceptance document the other
+    /// person signs, so all three are screened and each carries its own notice.
+    private func contentNotice(for text: String, field: String) -> ComposerContentNotice? {
+        ComposerContentCheck.notice(
+            for: text,
+            field: field,
+            refusedFields: viewModel.objectionableFields
+        )
+    }
+
     @ViewBuilder
     private func pairDraftField(
         title: String,
@@ -683,9 +724,21 @@ struct CreatePairExpenseView: View {
         text: Binding<String>,
         keyboard: UIKeyboardType = .default,
         showCurrency: Bool = false,
+        /// The endpoint's own `max:` for this field, from `CreateDebtFieldLimits`.
+        /// This copy of the component shipped with no clamp machinery at all
+        /// while its pair-debt twin had it, so the same field was stopped at the
+        /// cap on one sheet and bounced back as a 422 on the other.
+        characterLimit: Int? = nil,
         multiline: Bool = false,
+        contentNotice: ComposerContentNotice? = nil,
         field: Field? = nil
     ) -> some View {
+        let clampedText = text.composerClamped(to: characterLimit)
+        let counterText = ComposerTextClamp.counterText(
+            for: text.wrappedValue,
+            limit: characterLimit
+        )
+
         VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
             HStack(spacing: AppSpacing.small) {
                 // The caption is a plain label; the live currency is carried by
@@ -703,7 +756,7 @@ struct CreatePairExpenseView: View {
 
             let input = TextField(
                 "",
-                text: text,
+                text: clampedText,
                 prompt: Text(placeholder).foregroundColor(
                     showCurrency ? AppColors.onPrimary.opacity(0.62) : palette.textSecondary
                 ),
@@ -770,6 +823,21 @@ struct CreatePairExpenseView: View {
                     }
             } else {
                 input
+            }
+
+            if let counterText {
+                Text(counterText)
+                    .font(.footnote.weight(.medium))
+                    .monospacedDigit()
+                    .foregroundStyle(palette.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    // A live hint on a field the user is already reading;
+                    // VoiceOver gets the cap through the field's own value.
+                    .accessibilityHidden(true)
+            }
+
+            if let contentNotice {
+                ComposerContentNoticeLabel(notice: contentNotice)
             }
         }
     }

@@ -17,6 +17,13 @@ class BundlesViewModel: ObservableObject {
     /// meant the obligations call cleared (and then overwrote) the bundle
     /// diagnosis the unavailable state was about to show.
     @Published var obligationsError: String?
+    /// Wire field names the server's content filter refused on the last write.
+    ///
+    /// A bundle carries both a name (`title`) and a description (`note`), and the
+    /// refusal arrives only as `errors.<field>[0] == "moderation.objectionable_content"`
+    /// with no top-level `code` (handoff §0.3 S5) — so without the field map the
+    /// form can only say "check the details" about two fields at once.
+    @Published var objectionableFields: Set<String> = []
 
     let groupId: Int
     private let apiClient: APIClient
@@ -42,6 +49,7 @@ class BundlesViewModel: ObservableObject {
     func createBundle(title: String, note: String?) async -> ExpenseBundle? {
         isLoading = true
         errorMessage = nil
+        objectionableFields = []
         do {
             let requestBody = CreateBundleRequest(title: title, note: note ?? "")
             let response: BundleResponse = try await apiClient.request(.createBundle(groupId: groupId), method: "POST", body: requestBody)
@@ -51,6 +59,7 @@ class BundlesViewModel: ObservableObject {
         } catch {
             isLoading = false
             errorMessage = ErrorMessageResolver.visibleMessage(for: error)
+            objectionableFields = Set(ErrorMessageResolver.objectionableFields(in: error))
             return nil
         }
     }

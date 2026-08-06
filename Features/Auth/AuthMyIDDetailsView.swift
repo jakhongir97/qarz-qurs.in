@@ -188,6 +188,29 @@ struct AuthMyIDDetailsView: View {
                             // Only a loaded document set is consentable.
                             .disabled(legalConsentState != .documents)
                             .opacity(legalConsentState == .documents ? 1 : 0.55)
+
+                            // The toggle arrives on when the welcome gate already
+                            // collected this exact document set
+                            // (`AuthViewModel.redeemPreAuthLegalAcceptance`). Left
+                            // unexplained that reads as the app having ticked a
+                            // legal box on the user's behalf, which is the opposite
+                            // of what the pre-sign-in gate exists to prove. It stays
+                            // a live control — untick and Continue refuses, exactly
+                            // as it does for a tick made here.
+                            if viewModel.legalTermsAcceptedBeforeSignIn,
+                               legalConsentState == .documents {
+                                HStack(alignment: .firstTextBaseline, spacing: AppSpacing.xSmall) {
+                                    Image(systemName: "checkmark.seal.fill")
+                                        .foregroundStyle(AppColors.primary)
+                                        .accessibilityHidden(true)
+
+                                    Text("auth_legal_accepted_before_signin".localized)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(OnboardingColors.textSecondary)
+                            }
                         }
                     }
                 }
@@ -325,7 +348,13 @@ struct AuthMyIDDetailsView: View {
     }
 }
 
-private struct MyIDLegalDocumentSummary: View {
+/// Internal rather than `private` because the pre-authentication gate on the
+/// welcome screen renders the same agreement, and App Review's 1.2 letter asks
+/// for the full text in the app rather than in Safari. Copying it a fourth time
+/// (`QarzQursApp.LegalDocumentReviewCard`, `ProfileLegalDocumentCard`, this one)
+/// would have meant three of the four surfaces that render a `LegalDocument`
+/// carrying the sheet fix and the English-only notice, and one silently not.
+struct MyIDLegalDocumentSummary: View {
     let document: LegalDocument
     @State private var showsFullTerms = false
 
@@ -380,9 +409,15 @@ private struct MyIDLegalDocumentSummary: View {
                     }
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(AppColors.primary)
+                    .frame(minHeight: 44)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                // "Full terms" alone does not say where it goes, and the privacy
+                // link two rows away on the welcome screen opens Safari. Naming
+                // the difference is the whole point on a 1.2 review: the
+                // agreement is readable without leaving the app.
+                .accessibilityHint("auth_full_terms_hint".localized)
                 .sheet(isPresented: $showsFullTerms) {
                     fullTermsSheet(body: body)
                 }

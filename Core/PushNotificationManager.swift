@@ -11,6 +11,16 @@ final class PushNotificationManager: NSObject, ObservableObject {
     }
 
     @Published private(set) var authorizationStatus: UNAuthorizationStatus = .notDetermined
+    /// False until the system has actually been asked. `authorizationStatus` starts at
+    /// `.notDetermined` because it has to start somewhere, and a UI that treats that
+    /// initial value as an answer flashes the permission rationale at people who
+    /// granted the permission months ago.
+    @Published private(set) var hasResolvedAuthorizationStatus = false
+    /// Whether the app has already put the reason for notifications on screen and
+    /// been given an answer. Persisted, because the thing it guards — the OS alert —
+    /// is itself once per install; re-offering the rationale on every launch after a
+    /// "Not now" would be the nag the rationale exists to avoid.
+    @Published private(set) var hasAnsweredPushRationale: Bool
 
     private let tokenStore: SessionTokenStore
     private let apiClient: APIClient
@@ -23,8 +33,8 @@ final class PushNotificationManager: NSObject, ObservableObject {
     private let syncedTokenKey = "apns_synced_device_token"
     private let syncedEnvironmentKey = "apns_synced_environment"
     private let currentUserIdKey = "session_user_id"
-    /// Written by `AppState` (`App/AppState.swift:163`), read here — see `isOnboardingComplete`.
-    private let onboardingCompleteKey = "onboarding_completed"
+    /// `static` so the stored flag above can be seeded before `super.init()`.
+    private static let pushRationaleAnsweredKey = "push_rationale_answered"
     private let routeDeduplicationWindow: TimeInterval = 2
     private let tokenSyncLock = NSLock()
     private var inFlightTokenSyncKey: String?
@@ -45,6 +55,7 @@ final class PushNotificationManager: NSObject, ObservableObject {
             appEnvironment,
             bundle: bundle
         )
+        self.hasAnsweredPushRationale = defaults.bool(forKey: Self.pushRationaleAnsweredKey)
         super.init()
         if defaults.object(forKey: pushPreferenceKey) == nil {
             defaults.set(true, forKey: pushPreferenceKey)
@@ -55,26 +66,41 @@ final class PushNotificationManager: NSObject, ObservableObject {
         defaults.object(forKey: pushPreferenceKey) as? Bool ?? true
     }
 
-    /// Everything push waits for a *finished* signup, not merely a token.
-    /// `TokenManager.isLoggedIn` (`Core/TokenManager.swift:54-56`) is `getToken() != nil`,
-    /// so it is true from OTP verify onward — mid-onboarding, before MyID. Two things
-    /// break there: `/me/devices/register` sits behind `identity.verified`
-    /// (`routes/api.php:154-157`) and 403s a session MyID has not minted, and the OS
-    /// permission alert lands over whatever onboarding step was restored, with no
-    /// rationale. iOS asks once per install, so a reflexive "Don't Allow" is permanent.
     /// Whether `/me` has answered successfully since this process started. Not
     /// persisted on purpose — it is a statement about this launch, and a stale
     /// `true` restored from disk would be exactly the wrong answer.
     private var hasValidatedSessionThisLaunch = false
 
-    private var isOnboardingComplete: Bool {
-        guard tokenStore.isLoggedIn else { return false }
-        // An install upgraded from a build that never wrote the flag has no value until
-        // the first `AppState.init` seeds it from the token (`App/AppState.swift:1147-1148`),
-        // and `configure()` can run before that. Same seed rule here, so a signed-in
-        // user coming from an older build is not silently cut off from push.
-        guard defaults.object(forKey: onboardingCompleteKey) != nil else { return true }
-        return defaults.bool(forKey: onboardingCompleteKey)
+    /// The one gate the device-token calls need: a token the server has just
+    /// accepted, whoever is holding it.
+    ///
+    /// It used to be a *finished signup*, because `POST /me/devices/register` sat
+    /// behind `identity.verified` and 403'd a session MyID had not minted. Both
+    /// device routes are now plain `auth:sanctum` (`routes/api.php:148-159`,
+    /// handoff §0.0 ask 6 and §2.6) — in the backend's words, "a device token is
+    /// not a money fact, and nothing downstream of it reads identity" — so the
+    /// token goes up the moment `verify-otp` returns one, and push no longer has
+    /// to wait behind MyID to exist at all.
+    ///
+    /// `tokenStore.isLoggedIn` (`Core/TokenManager.swift:54-56`) is only
+    /// `getToken() != nil`, and the Keychain still holds whatever the last run left
+    /// — which is what 401'd beside the `/me` that was already tearing the session
+    /// down — so it is paired with the launch latch above rather than trusted alone.
+    private var hasLiveSession: Bool {
+        tokenStore.isLoggedIn && hasValidatedSessionThisLaunch
+    }
+
+    /// True while iOS has no answer on file and the app has not yet explained what
+    /// it would be asking for. The one condition the rationale is presented on.
+    ///
+    /// iOS raises its notification alert exactly once per install, so the alert must
+    /// never be the first the user hears of it. Everything else about push is
+    /// recoverable; this is not.
+    var needsPushPermissionRationale: Bool {
+        hasResolvedAuthorizationStatus
+            && authorizationStatus == .notDetermined
+            && !hasAnsweredPushRationale
+            && isPushPreferenceEnabled
     }
 
     /// Called with a real id the moment `/me` comes back, and with nil whenever the
@@ -84,13 +110,16 @@ final class PushNotificationManager: NSObject, ObservableObject {
     /// a live one until the server rejects it.
     ///
     /// Passing an id therefore also releases the device-token POST that `configure()`
-    /// deliberately holds back at launch.
+    /// deliberately holds back at launch — for a phone-only session too, now that
+    /// the device routes no longer sit behind `identity.verified`. Nothing here can
+    /// raise the OS alert: `enablePushFlow` only registers a permission that has
+    /// already been granted (see its `.notDetermined` arm).
     func syncCurrentUserId(_ userId: Int?) {
         if let userId {
             defaults.set(userId, forKey: currentUserIdKey)
             let wasWaiting = !hasValidatedSessionThisLaunch
             hasValidatedSessionThisLaunch = true
-            guard wasWaiting, isPushPreferenceEnabled, isOnboardingComplete else { return }
+            guard wasWaiting, isPushPreferenceEnabled else { return }
             Task { await enablePushFlow(userInitiated: false) }
         } else {
             defaults.removeObject(forKey: currentUserIdKey)
@@ -184,14 +213,14 @@ final class PushNotificationManager: NSObject, ObservableObject {
     }
 
     /// The delegate assignment is unconditional — it is what routes taps and foreground
-    /// deliveries for every session state. Only the permission ask and the device-token
-    /// POST wait for onboarding; `handleSessionActivated()` runs them the moment it finishes.
+    /// deliveries for every session state. The device-token POST waits only for a live
+    /// session; the permission alert waits for the rationale, wherever that is shown.
     func configure() {
         UNUserNotificationCenter.current().delegate = self
 
         Task {
             await refreshAuthorizationStatusFromSystem()
-            guard isPushPreferenceEnabled, isOnboardingComplete else { return }
+            guard isPushPreferenceEnabled else { return }
             // A stored token is not a live session. On a cold launch the Keychain
             // still holds whatever the last run left, and the first thing that
             // learns otherwise is `/me` — so firing the device-token POST here
@@ -201,7 +230,7 @@ final class PushNotificationManager: NSObject, ObservableObject {
             // `syncCurrentUserId` runs it instead, the moment `/me` answers. That
             // is a wait of one request on a good session and nothing at all on a
             // dead one.
-            guard hasValidatedSessionThisLaunch else { return }
+            guard hasLiveSession else { return }
             await enablePushFlow(userInitiated: false)
         }
     }
@@ -237,16 +266,29 @@ final class PushNotificationManager: NSObject, ObservableObject {
         }
     }
 
-    /// The one caller (`AppState.activateSessionServices`) has already established that
-    /// this is a finished signup — it takes `isOnboardingComplete` as a parameter rather
-    /// than reading `sessionState`, precisely because `login()` activates services before
-    /// it applies the new state. It also writes the `onboarding_completed` default four
-    /// statements *after* calling here, so re-reading that flag from this Task would race
-    /// the write, and losing the race costs the only notification prompt iOS ever raises.
+    /// The answer to the rationale, from whichever surface showed it.
+    ///
+    /// "Not now" is a real answer, not a deferral: the stored preference goes off, so
+    /// nothing later in the session raises a system alert, and Profile ▸ Notifications
+    /// is where it can be turned on later. "Turn on" is the app's only sanctioned route
+    /// to the OS alert — `userInitiated` is what `enablePushFlow`'s `.notDetermined`
+    /// arm requires, and it requires it precisely so the alert can never arrive
+    /// unexplained.
+    @MainActor
+    func recordPushRationaleAnswer(enabled: Bool) {
+        hasAnsweredPushRationale = true
+        defaults.set(true, forKey: Self.pushRationaleAnsweredKey)
+        setPushPreference(enabled, userInitiated: enabled)
+    }
+
+    /// Registers this device with APNs and the backend for a session that has just
+    /// come alive. Deliberately not a permission ask: it runs for a phone-only
+    /// onboarding session too, and `enablePushFlow` will only act on a permission
+    /// iOS has already granted.
     func handleSessionActivated() {
         guard isPushPreferenceEnabled else { return }
         Task {
-            await enablePushFlow(userInitiated: false, onboardingKnownComplete: true)
+            await enablePushFlow(userInitiated: false)
         }
     }
 
@@ -255,10 +297,9 @@ final class PushNotificationManager: NSObject, ObservableObject {
     /// so a user who opened the app without a connection stays unreachable for the
     /// whole session. Returning to the foreground is the cheapest place to retry.
     func handleAppDidBecomeActive() {
-        guard isPushPreferenceEnabled, isOnboardingComplete else { return }
         // Same reason as `configure()`: a foreground retry on a token the server
         // has already stopped accepting only reproduces the 401.
-        guard hasValidatedSessionThisLaunch else { return }
+        guard isPushPreferenceEnabled, hasLiveSession else { return }
         guard let token = defaults.string(forKey: deviceTokenKey), !token.isEmpty else { return }
         guard defaults.string(forKey: syncedTokenKey) != token ||
                 defaults.string(forKey: syncedEnvironmentKey) != appEnvironment else { return }
@@ -313,10 +354,7 @@ final class PushNotificationManager: NSObject, ObservableObject {
         await updateAuthorizationStatus(settings.authorizationStatus)
     }
 
-    /// `onboardingKnownComplete` is for a caller that already holds the answer and would
-    /// otherwise be reading the `onboarding_completed` default before it is written; see
-    /// `handleSessionActivated()`.
-    private func enablePushFlow(userInitiated: Bool, onboardingKnownComplete: Bool = false) async {
+    private func enablePushFlow(userInitiated: Bool) async {
         let settings = await notificationSettings()
         await updateAuthorizationStatus(settings.authorizationStatus)
 
@@ -324,10 +362,14 @@ final class PushNotificationManager: NSObject, ObservableObject {
         case .authorized, .provisional, .ephemeral:
             await registerForRemoteNotifications()
         case .notDetermined:
-            // `userInitiated` still passes mid-onboarding: that is
-            // `Step4ContactsSyncView`'s rationale sheet, the one place the ask is
-            // explained before iOS raises it.
-            guard userInitiated || onboardingKnownComplete || isOnboardingComplete else { return }
+            // The single narrowest rule in this file, and the one that replaced
+            // "wait until onboarding finishes": iOS raises this alert once per
+            // install, so it may only ever follow a screen that said what it is
+            // for. `userInitiated` *is* that screen — the root primer, the Profile
+            // switch — and nothing session-shaped may stand in for it. Deferring to
+            // the end of onboarding was the old approximation, and it put the alert
+            // over a restored MyID step with nothing said.
+            guard userInitiated else { return }
             let granted = await requestAuthorization()
             let latestSettings = await notificationSettings()
             await updateAuthorizationStatus(latestSettings.authorizationStatus)
@@ -352,9 +394,10 @@ final class PushNotificationManager: NSObject, ObservableObject {
 
     private func syncTokenWithBackendIfNeeded(force: Bool) async {
         guard isPushPreferenceEnabled else { return }
-        // A pre-MyID POST is a guaranteed 403 that repeats on every foreground; the token
-        // stays in defaults and the sync runs on the first foreground after onboarding.
-        guard isOnboardingComplete else { return }
+        // A live session is the whole requirement now — see `hasLiveSession`. This
+        // used to also demand a finished signup, which is what deferred push setup
+        // to the end of onboarding in the first place.
+        guard hasLiveSession else { return }
         guard let token = defaults.string(forKey: deviceTokenKey), !token.isEmpty else { return }
 
         let environment = appEnvironment
@@ -390,9 +433,10 @@ final class PushNotificationManager: NSObject, ObservableObject {
     }
 
     private func unregisterTokenFromBackendIfPossible() async {
-        // Same gate as the register side: nothing was ever registered from a phone-only
-        // session, so the DELETE-equivalent would only be another 403.
-        guard isOnboardingComplete else { return }
+        // Same gate as the register side, and it has to stay the same one: a
+        // phone-only session can now have registered, so it must be able to
+        // unregister. Both routes are `auth:sanctum` (`routes/api.php:156-159`).
+        guard hasLiveSession else { return }
         guard let token = defaults.string(forKey: deviceTokenKey), !token.isEmpty else { return }
 
         let body: [String: Any] = [
@@ -443,6 +487,10 @@ final class PushNotificationManager: NSObject, ObservableObject {
     private func updateAuthorizationStatus(_ status: UNAuthorizationStatus) async {
         await MainActor.run {
             self.authorizationStatus = status
+            // Every path into this method has just read the real setting, so this is
+            // the one place that can honestly say the initial `.notDetermined` is no
+            // longer a placeholder.
+            self.hasResolvedAuthorizationStatus = true
         }
     }
 

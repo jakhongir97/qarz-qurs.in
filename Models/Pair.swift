@@ -26,9 +26,24 @@ struct Pair: Codable, Identifiable, Hashable {
     let currentUserObligations: PairCurrentUserObligations?
     let createdAt: String?
     let updatedAt: String?
+    /// `is_blocked` on a `GET /pairs` row (handoff §13.8).
+    ///
+    /// `ListPairsAction.php:64,70-76` computes it from the viewer's block set and
+    /// replaces `other.full_name` with the sentinel in the same breath — but it
+    /// deliberately KEEPS the row: dropping it would strand an outstanding
+    /// obligation with no screen left to settle it from, and contract rule 14 is
+    /// that a block hides words, never money. So this is a *presentation* signal
+    /// only. The Chats list reads it to move the row into a collapsed "Blocked"
+    /// section; nothing may filter on it.
+    ///
+    /// Every other pair payload (`GET /pairs/{id}`, the `pair` block of
+    /// `/pairs/{id}/history`) omits the key, so an absent flag reads as "not
+    /// blocked" rather than failing the decode.
+    let isBlocked: Bool
 
     enum CodingKeys: String, CodingKey {
         case id, other, users
+        case isBlocked = "is_blocked"
         case userMinId = "user_min_id"
         case userMaxId = "user_max_id"
         case balancesCurrencyCode = "balances_currency_code"
@@ -74,6 +89,30 @@ struct Pair: Codable, Identifiable, Hashable {
         currentUserTakesByCurrency = topLevelTakesByCurrency ?? currentUserObligations?.takesByCurrency
         createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
         updatedAt = try container.decodeIfPresent(String.self, forKey: .updatedAt)
+        isBlocked = Self.decodeFlag(from: container, forKey: .isBlocked) ?? false
+    }
+
+    /// Tolerant like every other flag in this app: `is_blocked` leaves the server
+    /// as a PHP bool (`ListPairsAction.php:76`), but a serializer that renders it
+    /// as 0/1 or "true" must cost one collapsed section, not the whole pair list.
+    private static func decodeFlag(
+        from container: KeyedDecodingContainer<CodingKeys>,
+        forKey key: CodingKeys
+    ) -> Bool? {
+        if let value = try? container.decode(Bool.self, forKey: key) {
+            return value
+        }
+        if let value = try? container.decode(Int.self, forKey: key) {
+            return value != 0
+        }
+        if let value = try? container.decode(String.self, forKey: key) {
+            switch value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+            case "1", "true", "yes": return true
+            case "0", "false", "no": return false
+            default: return nil
+            }
+        }
+        return nil
     }
 }
 
@@ -116,6 +155,28 @@ struct PairUser: Codable, Hashable, Identifiable {
     enum CodingKeys: String, CodingKey {
         case id
         case fullName = "full_name"
+    }
+
+    /// The name is masked against this user's own id — nobody else authored it.
+    ///
+    /// `GET /pairs` already substitutes the sentinel here
+    /// (`ListPairsAction.php:70-73`), so the sentinel branch of
+    /// `BlockedContentMasking` covers that endpoint even before the block set has
+    /// been refreshed. Every OTHER payload that nests a `PairUser` sends the name
+    /// verbatim — including the borrow-request rows of handoff §13.8.1, the one
+    /// leak that exposes the *name* rather than only the text and carries no
+    /// `content_hidden` flag at all — which is what the local blocked-id set is
+    /// for. Masking in the initializer means the pair partner is hidden on every
+    /// surface that reads a `PairUser` at once, instead of on the subset of the
+    /// ~20 name render sites somebody remembers to patch.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let decodedId = try container.decode(Int.self, forKey: .id)
+        id = decodedId
+        fullName = BlockedContentMasking.maskAuthoredName(
+            try container.decodeIfPresent(String.self, forKey: .fullName),
+            authorId: decodedId
+        )
     }
 }
 
@@ -282,6 +343,23 @@ struct PairHistoryItem: Decodable, Identifiable, Hashable {
     /// consolidation rows send `requester_id` instead and cash rows send
     /// `payer_id`, so it stays nil there.
     let creatorId: Int?
+    /// `requester_id` — the author of a consolidation row's `title` and `period`.
+    /// Consolidation rows carry no `creator_id` at all
+    /// (`GetPairHistoryAction.php:286-287` sends `requester_id`/`reviewer_id`
+    /// instead), so without this the one row type that summarizes every other
+    /// debt in the thread had no id to mask its text against on the client side.
+    /// nil on every other row type.
+    let requesterId: Int?
+    /// `content_hidden` (handoff §13.8): the server withheld at least one
+    /// authored field on this row.
+    ///
+    /// Row-level, never per-field. `GetPairHistoryAction.php:139-156` runs each
+    /// author rule in `AUTHORED_TEXT` (`:44-58`) and ORs the per-call flags
+    /// together, precisely because a row can carry text from both parties — a
+    /// consolidation's `title` is the requester's while its `rejection_reason` is
+    /// the reviewer's. So this says "something here is hidden", which is why it
+    /// is only ever passed as the second signal beside an author id.
+    let contentHidden: Bool
     /// Absolute participant ids, the fallback when `direction` is absent.
     /// Debt rows: `creditor_id` = `recipient_id` (`:162`), `debtor_id` = the
     /// first participant (`:164`). Consolidation rows: `:218-219`. `debtor_id`
@@ -342,6 +420,14 @@ struct PairHistoryItem: Decodable, Identifiable, Hashable {
             normalizedType == "obligation_consolidation"
     }
 
+    /// Whoever typed this row's `title`, as the server's own masking rules define
+    /// it: expense/debt/borrow rows are attributed to `creator_id`, consolidation
+    /// rows to `requester_id` (`GetPairHistoryAction.php:44-58`). Cash rows author
+    /// no title and stay nil. Exposed so the timeline can attribute the parts of a
+    /// card that are composed rather than decoded — the borrow direction sentence,
+    /// the byline and the avatar — without re-deriving the rule.
+    var authorId: Int? { creatorId ?? requesterId }
+
     private enum CodingKeys: String, CodingKey {
         case type
         case id
@@ -356,6 +442,8 @@ struct PairHistoryItem: Decodable, Identifiable, Hashable {
         case direction
         case mode
         case creatorId = "creator_id"
+        case requesterId = "requester_id"
+        case contentHidden = "content_hidden"
         case creditorId = "creditor_id"
         case debtorId = "debtor_id"
         case targetAmount = "target_amount"
@@ -375,7 +463,7 @@ struct PairHistoryItem: Decodable, Identifiable, Hashable {
         eventAt = try container.decode(String.self, forKey: .eventAt)
         detailUrl = try container.decodeIfPresent(String.self, forKey: .detailUrl)
         // Cash-payment history entries currently have no title; the UI supplies a type-based fallback.
-        title = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
+        let rawTitle = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
         amount = try container.decodeMinorUnitsIfPresent(forKey: .amount)
         currencyCode = MoneyCodec.normalizedCurrencyCode(
             try container.decodeIfPresent(String.self, forKey: .currencyCode)
@@ -389,6 +477,21 @@ struct PairHistoryItem: Decodable, Identifiable, Hashable {
         // not know must cost the reader one direction line, not the whole row.
         mode = try? container.decodeIfPresent(DebtMode.self, forKey: .mode)
         creatorId = Self.decodeIdentityIfPresent(from: container, forKey: .creatorId)
+        requesterId = Self.decodeIdentityIfPresent(from: container, forKey: .requesterId)
+        contentHidden = Self.decodeFlexibleBoolIfPresent(from: container, forKey: .contentHidden) ?? false
+        // Masked against whoever typed it, with the server's own row flag as the
+        // second signal (handoff §13.8). An EMPTY title is left alone: it carries
+        // no words to hide, and redacting it would replace the type-word fallback
+        // the timeline draws for cash rows with a redaction notice.
+        title = rawTitle.isEmpty
+            ? rawTitle
+            : (
+                BlockedContentMasking.maskAuthored(
+                    rawTitle,
+                    authorId: creatorId ?? requesterId,
+                    serverFlagged: contentHidden
+                ) ?? rawTitle
+            )
         creditorId = Self.decodeIdentityIfPresent(from: container, forKey: .creditorId)
         debtorId = Self.decodeIdentityIfPresent(from: container, forKey: .debtorId)
         // `target_amount_minor` is already minor units; `target_amount` goes

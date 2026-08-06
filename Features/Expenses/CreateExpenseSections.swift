@@ -4,8 +4,16 @@ struct CreateExpenseFormSection: View {
     @Binding var draft: CreateGroupExpenseDraft
     let palette: ChatPalette
     let currencyOptions: [String]
+    /// Wire field names the server's content filter refused on the last submit.
+    /// The refusal only ever arrives inside `errors.<field>[0]`, so a card with a
+    /// title and a period can only name the guilty one by keying off the map.
+    var refusedContentFields: Set<String> = []
     var focusedField: FocusState<CreateExpenseView.FocusField?>.Binding
     @State private var showsOptions = false
+
+    private func contentNotice(for text: String, field: String) -> ComposerContentNotice? {
+        ComposerContentCheck.notice(for: text, field: field, refusedFields: refusedContentFields)
+    }
 
     var body: some View {
         VStack(spacing: AppSpacing.large) {
@@ -16,7 +24,14 @@ struct CreateExpenseFormSection: View {
                 currencyCode: draft.currencyCode,
                 palette: palette,
                 focusedField: focusedField,
-                isTitleField: true
+                isTitleField: true,
+                // `max:255` (`CreateExpenseController.php:150`). The sibling debt
+                // form has clamped this since it was written; this one never did.
+                characterLimit: CreateDebtFieldLimits.title,
+                contentNotice: contentNotice(
+                    for: draft.title,
+                    field: ComposerContentCheck.Field.title
+                )
             )
 
             CreateExpenseDraftField(
@@ -58,7 +73,12 @@ struct CreateExpenseFormSection: View {
                         currencyCode: draft.currencyCode,
                         palette: palette,
                         focusedField: focusedField,
-                        caption: "caption_period_hint".localized
+                        caption: "caption_period_hint".localized,
+                        characterLimit: CreateDebtFieldLimits.period,
+                        contentNotice: contentNotice(
+                            for: draft.period,
+                            field: ComposerContentCheck.Field.period
+                        )
                     )
 
                     AppDueDateField(

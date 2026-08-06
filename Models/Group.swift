@@ -30,9 +30,20 @@ struct AppGroup: Codable, Identifiable, Hashable {
     let currentUserObligations: GroupCurrentUserObligations?
     let createdAt: String?
     let members: [GroupMember]? // Optional summary
+    /// `content_hidden` (handoff §13.8), decoded ahead of the server.
+    ///
+    /// No group endpoint stamps it today — `ShowGroupController.php:26-47` and
+    /// the list action build their payloads without going through
+    /// `BlockedContentPresenter::maskPayload` at all, unlike every debt, expense
+    /// and bundle action. So a group's `title`/`description` reach the client
+    /// verbatim and the mask below is entirely the client's own. The key is read
+    /// anyway because rule 13 says render the flag wherever it appears, and this
+    /// is the model that would otherwise ignore it when the gap closes.
+    let contentHidden: Bool
 
     enum CodingKeys: String, CodingKey {
         case id, title, description, status, members
+        case contentHidden = "content_hidden"
         case ownerId = "owner_id"
         case balancesCurrencyCode = "balances_currency_code"
         case currentUserOwesSum = "current_user_owes_sum"
@@ -46,10 +57,30 @@ struct AppGroup: Codable, Identifiable, Hashable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(Int.self, forKey: .id)
-        title = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
-        description = try container.decodeIfPresent(String.self, forKey: .description)
         status = try container.decodeIfPresent(GroupStatus.self, forKey: .status) ?? .active
-        ownerId = try container.decodeIfPresent(Int.self, forKey: .ownerId) ?? 0
+        let decodedOwnerId = try container.decodeIfPresent(Int.self, forKey: .ownerId) ?? 0
+        ownerId = decodedOwnerId
+        contentHidden = (try? container.decode(Bool.self, forKey: .contentHidden)) ?? false
+        // A group's name and blurb are typed by whoever created it, so `owner_id`
+        // is the author id both are masked against. Membership is deliberately
+        // not consulted: blocking one member must not blank a group the two of
+        // you share with eight other people.
+        let author = decodedOwnerId > 0 ? decodedOwnerId : nil
+        let rawTitle = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
+        title = rawTitle.isEmpty
+            ? rawTitle
+            : (
+                BlockedContentMasking.maskAuthored(
+                    rawTitle,
+                    authorId: author,
+                    serverFlagged: contentHidden
+                ) ?? rawTitle
+            )
+        description = BlockedContentMasking.maskAuthored(
+            try container.decodeIfPresent(String.self, forKey: .description),
+            authorId: author,
+            serverFlagged: contentHidden
+        )
         currentUserObligations = try container.decodeIfPresent(GroupCurrentUserObligations.self, forKey: .currentUserObligations)
         currentUserOwesSum = try container.decodeMinorUnitsIfPresent(forKey: .currentUserOwesSum)
             ?? currentUserObligations?.owes
@@ -186,12 +217,32 @@ struct GroupMember: Codable, Identifiable, Hashable {
         let nestedFirstName = try userContainer?.decodeIfPresent(String.self, forKey: .firstName)
         let nestedLastName = try userContainer?.decodeIfPresent(String.self, forKey: .lastName)
 
-        firstName = Self.cleanNamePart(directFirstName) ?? Self.cleanNamePart(nestedFirstName)
-        lastName = Self.cleanNamePart(directLastName) ?? Self.cleanNamePart(nestedLastName)
-        fullName = Self.composeFullName(
-            preferredFullName: directFullName ?? nestedFullName,
-            firstName: firstName,
-            lastName: lastName
+        // A member's name is masked against that member's own id (handoff §13.8);
+        // no group endpoint masks it server-side — `ShowGroupController.php:41-47`
+        // emits `$m->user?->full_name` raw — so the local blocked-id set is the
+        // whole defence for the member list, the avatar initials, the group chat
+        // bubbles and the lender picker.
+        //
+        // The two NAME PARTS have to go with it. `resolvedFullName` recomposes
+        // from `firstName`/`lastName` and prefers the composition whenever it has
+        // more words than `fullName` (`composeFullName`, `preferredWordCount`) —
+        // so masking `full_name` alone would produce a one-word placeholder that
+        // loses to a two-word real name and hands the blocked person's name
+        // straight back to the screen.
+        let hidden = BlockedContentMasking.isAuthorBlocked(userId > 0 ? userId : nil)
+            || BlockedContentMasking.isSentinel(directFullName ?? nestedFullName)
+
+        let cleanedFirstName = Self.cleanNamePart(directFirstName) ?? Self.cleanNamePart(nestedFirstName)
+        let cleanedLastName = Self.cleanNamePart(directLastName) ?? Self.cleanNamePart(nestedLastName)
+        firstName = hidden ? nil : cleanedFirstName
+        lastName = hidden ? nil : cleanedLastName
+        fullName = BlockedContentMasking.maskName(
+            Self.composeFullName(
+                preferredFullName: directFullName ?? nestedFullName,
+                firstName: cleanedFirstName,
+                lastName: cleanedLastName
+            ),
+            isAuthorBlocked: hidden
         )
 
         role = (try? container.decode(GroupRole.self, forKey: .role)) ?? .member

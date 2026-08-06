@@ -196,10 +196,15 @@ struct ActivityView: View {
         .toolbar {
             // No longer gated on `capabilities.activityCSVExportEnabled`: the
             // file is written from the pages already on screen, so it works
-            // whatever the server says — and `/enums` says nothing at all, which
-            // had kept this button permanently hidden. What does gate it is
-            // having something to export; an Export that can only answer
-            // "nothing to export" is a button that lies about being available.
+            // whatever the server says — and no server says anything. `/enums`
+            // now carries a top-level `features` node
+            // (`GetEnumsAction.php:108-115`), but it names only
+            // `payments.direct_enabled` and `obligation_consolidation.enabled`;
+            // `activity_export.csv_enabled` appears in neither the node nor the
+            // deprecated alias, so it resolves to false forever and had kept this
+            // button permanently hidden. What does gate it is having something to
+            // export; an Export that can only answer "nothing to export" is a
+            // button that lies about being available.
             if !viewModel.obligations.isEmpty {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     ActivityExportToolbarButton(

@@ -41,20 +41,52 @@ struct CashLoanRecordSheet: View {
     /// `currency_code` with `Rule::in(['UZS'])`.
     private let currencyCode = CreateBorrowRequestRequest.requiredCurrencyCode
 
-    private static let titleLimit = 255
-    /// The endpoint takes `max:2000` (`CreatePairCashLoanReviewController.php:53`)
-    /// but `PairDetailViewModel.reviewCashLoanRecord` sends both free-text fields
-    /// through `trimmedReasonDetail`, which cuts at 1000
-    /// (`PairDetailViewModel.swift:830-836`). Capping at what is actually sent
-    /// keeps the field from accepting a paragraph the document then renders
-    /// half of.
-    /// `CreatePairCashLoanReviewController.php:53` allows 2000 here, unlike the
-    /// 1000 the dispute and withdraw reasons get. The note ends up inside a
-    /// document the lender signs, so silently halving it would drop terms the
-    /// user believed they had recorded.
-    private static let noteLimit = 2000
-
     private var palette: ChatPalette { ChatPalette(colorScheme: colorScheme) }
+
+    /// Both free-text fields land inside the document the lender signs and the
+    /// borrower reads, so both are screened
+    /// (`CreatePairCashLoanReviewController.php:60-61`, `new NotObjectionable`).
+    private func contentNotice(for text: String, field: String) -> ComposerContentNotice? {
+        ComposerContentCheck.notice(
+            for: text,
+            field: field,
+            refusedFields: viewModel.objectionableFields
+        )
+    }
+
+    /// A refusal describes the exact text that was sent; a keystroke later it is
+    /// accusing a field the lender has already rewritten.
+    private func clearContentRefusals() {
+        guard !viewModel.objectionableFields.isEmpty else { return }
+        viewModel.objectionableFields = []
+    }
+
+    @ViewBuilder
+    private func fieldFooter(for text: String, limit: Int, field: String) -> some View {
+        let counterText = ComposerTextClamp.counterText(for: text, limit: limit)
+        let notice = contentNotice(for: text, field: field)
+
+        // Nothing at all rather than an empty container: the card is a spaced
+        // VStack, so a zero-height child still opens a gap under the field.
+        if counterText != nil || notice != nil {
+            VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
+                if let counterText {
+                    Text(counterText)
+                        .font(.footnote.weight(.medium))
+                        .monospacedDigit()
+                        .foregroundStyle(palette.textSecondary)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        // A live hint on a field the user is already reading;
+                        // VoiceOver gets the cap through the field's own value.
+                        .accessibilityHidden(true)
+                }
+
+                if let notice {
+                    ComposerContentNoticeLabel(notice: notice)
+                }
+            }
+        }
+    }
 
     // MARK: - Body
 
@@ -97,6 +129,7 @@ struct CashLoanRecordSheet: View {
                 // accusing the user of a failure that happened elsewhere. Same
                 // rule, same reason, as PairBorrowRequestSheet.
                 viewModel.errorMessage = nil
+                viewModel.objectionableFields = []
             }
         }
         // Any change to the terms invalidates the minted token: the document the
@@ -114,21 +147,24 @@ struct CashLoanRecordSheet: View {
         }
         .onChange(of: repaymentType) { _ in invalidateReview() }
         .onChange(of: dueDate) { _ in invalidateReview() }
-        // `title` is `max:255` (`CreatePairCashLoanReviewController.php:52`); the
-        // note's cap is the transport's, see `noteLimit`. Stopping at the cap
-        // keeps a pasted paragraph from becoming a 422, or a silent truncation,
-        // after the user has already filled the rest of the form.
+        // `title` is `max:255` and `note` is `max:2000`
+        // (`CreatePairCashLoanReviewController.php:60-61`) — the same two caps
+        // every other composer holds, which is why they now come from the one
+        // limits namespace instead of two locals whose doc comment had drifted
+        // into contradicting itself. Stopping at the cap keeps a pasted
+        // paragraph from becoming a 422, or a silent truncation, after the user
+        // has already filled the rest of the form.
         .onChange(of: title) { newValue in
-            if newValue.count > Self.titleLimit {
-                title = String(newValue.prefix(Self.titleLimit))
-            }
+            let clamped = ComposerTextClamp.clamped(newValue, to: CreateDebtFieldLimits.title)
+            if clamped != newValue { title = clamped }
             invalidateReview()
+            clearContentRefusals()
         }
         .onChange(of: note) { newValue in
-            if newValue.count > Self.noteLimit {
-                note = String(newValue.prefix(Self.noteLimit))
-            }
+            let clamped = ComposerTextClamp.clamped(newValue, to: CreateDebtFieldLimits.note)
+            if clamped != newValue { note = clamped }
             invalidateReview()
+            clearContentRefusals()
         }
         .sheet(isPresented: $isShowingDocument) {
             documentStep
@@ -232,6 +268,16 @@ struct CashLoanRecordSheet: View {
                 focusedField: $focusedField
             )
 
+            // The counter and the notice ride as siblings rather than inside
+            // `PairLoanDraftField`: that component is shared with the borrow
+            // sheet and belongs to the pair-chat presentation file, so the two
+            // screens are not made to agree here by editing it.
+            fieldFooter(
+                for: title,
+                limit: CreateDebtFieldLimits.title,
+                field: ComposerContentCheck.Field.title
+            )
+
             PairLoanDraftField(
                 title: "label_note_optional".localized,
                 placeholder: "placeholder_note".localized,
@@ -244,6 +290,12 @@ struct CashLoanRecordSheet: View {
                 // inserts a newline and the sheet appears to ignore the tap.
                 submitLabel: .`return`,
                 focusedField: $focusedField
+            )
+
+            fieldFooter(
+                for: note,
+                limit: CreateDebtFieldLimits.note,
+                field: ComposerContentCheck.Field.note
             )
         }
         .padding(AppSpacing.xLarge)

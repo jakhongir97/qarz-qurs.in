@@ -111,7 +111,15 @@ enum APIEnumValue: Decodable, Hashable {
             }
         case .object(let values):
             for (key, value) in values {
-                if let normalized = MoneyCodec.normalizedCurrencyCode(key),
+                // A map KEY counts as a currency only when it is not one of the
+                // envelope's own field names. `EnumHelpers::toArray` ships every
+                // enum row as `{"value": …, "key": …, "label": …}`, and `"key"`
+                // upper-cases to `KEY` — three letters, which is the entire test
+                // `isCurrencyCode` applies. So the currency picker was picking up
+                // a phantom `KEY` from every enum row in the payload, not just
+                // from `shared.currency_code`.
+                if !APIEnumValue.structuralFieldNames.contains(key.lowercased()),
+                   let normalized = MoneyCodec.normalizedCurrencyCode(key),
                    APIEnumValue.isCurrencyCode(normalized) {
                     result.insert(normalized)
                 }
@@ -138,6 +146,14 @@ enum APIEnumValue: Decodable, Hashable {
     private static func isCurrencyCode(_ value: String) -> Bool {
         value.range(of: "^[A-Z]{3}$", options: .regularExpression) != nil
     }
+
+    /// The keys an enum envelope uses for its own structure, which must never be
+    /// mistaken for the data inside it. Kept as a set rather than folded into
+    /// `isCurrencyCode` because the two ask different questions: "does this look
+    /// like a currency" and "is this a field name".
+    fileprivate static let structuralFieldNames: Set<String> = [
+        "key", "value", "label", "code", "name", "id", "title", "type"
+    ]
 
     private var isPrimitive: Bool {
         switch self {
@@ -178,61 +194,38 @@ enum APIEnumValue: Decodable, Hashable {
     }
 }
 
-/// Verified against dev @93c693a (`app/Domain/Shared/Actions/GetEnumsAction.php`):
-/// `/enums` emits no top-level `features` node at all, and its `payments.features`
-/// node carries exactly one key — `direct_enabled`. `cash_payment_recovery_enabled`,
-/// `obligation_consolidation.enabled` and `activity_export.csv_enabled` appear
-/// nowhere in the source. The decoding below stays — it is the shape the
-/// contract promises, and it is what will arrive when the server catches up —
-/// but nothing may hide a working surface behind a flag the server never sends.
-/// The Activity CSV export used to do exactly that and was invisible in
-/// production as a result.
-///
-/// So the default for an absent flag is decided per capability, by whether the
-/// server actually enforces anything:
-///   - `direct_enabled` is really sent and really enforced
-///     (`EnsurePaymentFeatureEnabledAction` throws 503), so absence fails closed.
-///   - cash payment recovery is enforced nowhere: `routes/api.php` registers
-///     confirm/cancel/dispute on `/cash-payment-requests/{id}` with no feature
-///     middleware, and the surface it guards on the client only re-displays
-///     requests the app already holds. Absence therefore means "available", not
-///     "off" — pinning it off left the Activity badge permanently at zero while
-///     the inbox below it listed rows.
-///   - obligation consolidation IS enforced, and enforced everywhere it matters:
-///     `EnsureObligationConsolidationEnabledAction` throws a 404
-///     `obligation_consolidation.disabled` (already localized as
-///     `error_code_consolidation_disabled`) from the preview builder, the list, the
-///     show and the decision — and propose inherits it, because
-///     `CreatePairObligationConsolidationProposalAction` runs through that same
-///     preview builder. Since the server never sends the flag and always answers for
-///     itself, pinning the client copy off gated nothing and instead made the
-///     PROPOSE half unreachable: accept/reject arrives on an existing proposal and
-///     was fine, so consolidation could only ever be answered, never started. The
-///     server's own 404 is the real gate, and it needs no coordinated release.
-struct AppCapabilities: Decodable, Equatable {
-    let paymentsDirectEnabled: Bool
-    let cashPaymentRecoveryEnabled: Bool
-    let obligationConsolidationEnabled: Bool
-    let activityCSVExportEnabled: Bool
+// MARK: - Runtime feature flags (the `/enums` wire shape)
 
-    /// No usable `/enums` answer. `direct_enabled` is really sent, so its absence here
-    /// is a fault and fails closed.
-    ///
-    /// `cashPaymentRecoveryEnabled` stays ON: the server gates it NOWHERE —
-    /// confirm/cancel/dispute on `/cash-payment-requests/{id}` carry no feature
-    /// middleware — so an absent flag means "available".
-    ///
-    /// `obligationConsolidationEnabled` stays OFF, and that is a fact rather than a
-    /// guess: the server's own default is off (`config/obligations.php:20`,
-    /// `OBLIGATION_CONSOLIDATION_ENABLED` defaults false) and
-    /// `EnsureObligationConsolidationEnabledAction` refuses with a 404. Defaulting it
-    /// on would light up a propose entry point that can only ever fail.
-    static let unavailable = AppCapabilities(
-        paymentsDirectEnabled: false,
-        cashPaymentRecoveryEnabled: true,
-        obligationConsolidationEnabled: false,
-        activityCSVExportEnabled: false
-    )
+/// The top-level `features` node on `GET /enums`, exactly as it arrives.
+///
+/// Verified against dev @892c3bc, `app/Domain/Shared/Actions/GetEnumsAction.php:98-115`,
+/// which emits it unconditionally on every response:
+///
+/// ```json
+/// "features": {
+///   "payments": { "direct_enabled": true },
+///   "obligation_consolidation": { "enabled": false }
+/// }
+/// ```
+///
+/// Both flags resolve through `FeatureFlagResolver::enabled()`, which reads the
+/// `feature_flags` table behind a one-minute cache and falls back to config
+/// (`config/payments.php`, `config/obligations.php:20-23`). An operator flipping a
+/// switch in the admin panel therefore changes the answer about a minute later,
+/// mid-session, with no release on either side — nothing here may be decided at build
+/// time. Handoff §15.1 is explicit that **any capability added later appears under
+/// `features` and nowhere else**; `payments.features.*` is a frozen deprecated alias.
+///
+/// Every leaf is `Bool?` and every node optional on purpose. This type is decoded
+/// inside the same `apiClient.request(.enums)` that carries the 76-entry currency
+/// catalogue (`AppState.fetchCapabilities`), so a single thrown key would blank the
+/// currency picker along with the flags. `init(from:)` below degrades every malformed
+/// shape to `nil` rather than throwing, and unknown keys are ignored outright — a
+/// shipped build must survive a node that has grown a third flag.
+struct AppFeatureFlags: Decodable, Equatable {
+    let payments: PaymentFlags?
+    let obligationConsolidation: ToggleFlag?
+    let activityExport: ActivityExportFlags?
 
     private enum CodingKeys: String, CodingKey {
         case payments
@@ -240,7 +233,10 @@ struct AppCapabilities: Decodable, Equatable {
         case activityExport = "activity_export"
     }
 
-    private struct PaymentFeatures: Decodable {
+    /// `features.payments`. `direct_enabled` is `GetEnumsAction.php:110`;
+    /// `cash_payment_recovery_enabled` is sent by no server on either path — see
+    /// `AppCapabilities` for why it still defaults ON.
+    struct PaymentFlags: Decodable, Equatable {
         let directEnabled: Bool?
         let cashPaymentRecoveryEnabled: Bool?
 
@@ -250,17 +246,113 @@ struct AppCapabilities: Decodable, Equatable {
         }
     }
 
-    private struct ToggleFeature: Decodable {
+    /// The bare `{ "enabled": … }` shape that `features.obligation_consolidation`
+    /// uses (`GetEnumsAction.php:112-114`).
+    struct ToggleFlag: Decodable, Equatable {
         let enabled: Bool?
     }
 
-    private struct ActivityExportFeatures: Decodable {
+    /// `features.activity_export`. Not emitted by dev @892c3bc; kept because the
+    /// contract names the shape and an absent node costs nothing to decode.
+    struct ActivityExportFlags: Decodable, Equatable {
         let csvEnabled: Bool?
 
         private enum CodingKeys: String, CodingKey {
             case csvEnabled = "csv_enabled"
         }
     }
+
+    init(from decoder: Decoder) throws {
+        // `"features": null` never reaches here — the synthesized `decodeIfPresent`
+        // on `AppEnumsResponse` already answers nil for it. `"features": 3` and
+        // `"features": []` do reach here, and `container(keyedBy:)` throws on both.
+        // That throw would propagate straight out of `apiClient.request(.enums)` and
+        // take `serverEnums`, `capabilities` AND `currencyCodes` down in one go
+        // (`AppState.fetchCapabilities` catches at the request, not per node), so it
+        // is swallowed: an unreadable node means "no flags stated", which the
+        // resolver turns into the deprecated alias and then per-capability defaults.
+        guard let container = try? decoder.container(keyedBy: CodingKeys.self) else {
+            payments = nil
+            obligationConsolidation = nil
+            activityExport = nil
+            return
+        }
+
+        // Per-node `try?` for the same reason one level down: a `direct_enabled` that
+        // ever arrives as `"true"` must cost only `features.payments`, not the node
+        // and not the currency list. `try?` flattens the double optional.
+        payments = try? container.decodeIfPresent(PaymentFlags.self, forKey: .payments)
+        obligationConsolidation = try? container.decodeIfPresent(ToggleFlag.self, forKey: .obligationConsolidation)
+        activityExport = try? container.decodeIfPresent(ActivityExportFlags.self, forKey: .activityExport)
+    }
+}
+
+// MARK: - Resolved capabilities
+
+/// Every runtime capability resolved to a definite answer — what the UI actually
+/// gates on. Built only by `AppEnumsResponse.resolvedCapabilities`, which owns the
+/// precedence rule (`features` node → deprecated alias → default, flag by flag).
+///
+/// The default for an absent flag is decided per capability, by whether the server
+/// enforces anything:
+///   - `direct_enabled` is really sent (on both the node and the alias) and really
+///     enforced — `EnsurePaymentFeatureEnabledAction::ensureDirectPaymentsEnabled()`
+///     throws 503 `payments.direct.disabled` — so absence fails closed.
+///   - cash payment recovery is enforced nowhere: `routes/api.php` registers
+///     confirm/cancel/dispute on `/cash-payment-requests/{id}` with no feature
+///     middleware, `GetEnumsAction` names no such key under either path, and the
+///     surface it guards on the client only re-displays requests the app already
+///     holds. Absence therefore means "available", not "off" — pinning it off left
+///     the Activity badge permanently at zero while the inbox below it listed rows.
+///   - obligation consolidation is now stated on the wire, at
+///     `features.obligation_consolidation.enabled` (`GetEnumsAction.php:112-114`).
+///     That flag is the primary signal and it replaces the old inference. It is also
+///     still enforced per request: `EnsureObligationConsolidationEnabledAction`
+///     throws a 404 `obligation_consolidation.disabled` (localized as
+///     `error_code_consolidation_disabled`) from the preview builder, the list, the
+///     show and the decision, and propose inherits it because
+///     `CreatePairObligationConsolidationProposalAction` runs through the same
+///     preview builder. That 404 stays wired as a veto rather than as the source of
+///     truth: `capabilities` is only re-read at login and on `/me`, while the
+///     server's answer can change within a minute of an admin toggle.
+///   - activity CSV export is stated by no server and gated by no route. Its only
+///     client surface stopped reading this flag (`ActivityView`) because a flag
+///     nobody sends had kept the Export button permanently hidden.
+struct AppCapabilities: Equatable {
+    let paymentsDirectEnabled: Bool
+    let cashPaymentRecoveryEnabled: Bool
+    let obligationConsolidationEnabled: Bool
+    let activityCSVExportEnabled: Bool
+
+    /// No usable `/enums` answer: the pre-login value, and where a failed or
+    /// superseded refresh lands (`AppState.fetchCapabilities`). Every launch starts
+    /// here — `capabilities` is not persisted — so this is what the first frame after
+    /// a cold launch renders against.
+    ///
+    /// `paymentsDirectEnabled` OFF: the flag is really sent on both paths, so not
+    /// having it is a fault, and the route answers 503 regardless.
+    ///
+    /// `cashPaymentRecoveryEnabled` ON: the server gates it NOWHERE —
+    /// confirm/cancel/dispute on `/cash-payment-requests/{id}` carry no feature
+    /// middleware — so an absent flag means "available".
+    ///
+    /// `obligationConsolidationEnabled` OFF, and that is a fact rather than a guess:
+    /// the server's own default is off (`config/obligations.php:22`,
+    /// `OBLIGATION_CONSOLIDATION_ENABLED` defaults false; `config/admin.php:89-94`
+    /// registers the admin flag with `'default' => false`) and
+    /// `EnsureObligationConsolidationEnabledAction` refuses with a 404. Defaulting it
+    /// on would light up a propose entry point that can only ever fail.
+    ///
+    /// Read this as a floor, not as an answer. A pair screen that has already seen a
+    /// 200 from the consolidation list must not be re-hidden by one transient
+    /// `/enums` failure, which is the second reason the 404 handling in
+    /// `PairDetailViewModel` survives the migration to the flag.
+    static let unavailable = AppCapabilities(
+        paymentsDirectEnabled: false,
+        cashPaymentRecoveryEnabled: true,
+        obligationConsolidationEnabled: false,
+        activityCSVExportEnabled: false
+    )
 
     init(
         paymentsDirectEnabled: Bool,
@@ -272,30 +364,6 @@ struct AppCapabilities: Decodable, Equatable {
         self.cashPaymentRecoveryEnabled = cashPaymentRecoveryEnabled
         self.obligationConsolidationEnabled = obligationConsolidationEnabled
         self.activityCSVExportEnabled = activityCSVExportEnabled
-    }
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        let paymentFeatures = try container.decodeIfPresent(PaymentFeatures.self, forKey: .payments)
-        paymentsDirectEnabled = paymentFeatures?.directEnabled ?? false
-        // Absent means available here — see the type comment. An explicit `false`
-        // from a future server still switches the surface off.
-        cashPaymentRecoveryEnabled = paymentFeatures?.cashPaymentRecoveryEnabled ?? true
-        // Absent means UNavailable here — the opposite of the line above, and
-        // deliberately so. Cash recovery is gated nowhere server-side, but
-        // consolidation is: the server's own default is off
-        // (`config/obligations.php:20`, OBLIGATION_CONSOLIDATION_ENABLED defaults
-        // false) and `EnsureObligationConsolidationEnabledAction` answers 404, so
-        // defaulting it on would only buy the user a propose flow that always
-        // fails. An explicit `true` from an admin-toggled server does switch it on.
-        //
-        // Nothing here may start expecting a PARTIAL top-level `features` node:
-        // `paymentsDirectEnabled` is read out of `features.payments.direct_enabled`
-        // above, and a node arriving with only the consolidation toggle would
-        // silently take direct payments down with it.
-        obligationConsolidationEnabled = try container.decodeIfPresent(ToggleFeature.self, forKey: .obligationConsolidation)?.enabled ?? false
-        let activityExport = try container.decodeIfPresent(ActivityExportFeatures.self, forKey: .activityExport)
-        activityCSVExportEnabled = activityExport?.csvEnabled ?? false
     }
 }
 
@@ -309,7 +377,10 @@ struct AppEnumsResponse: Decodable {
     let expenseBundles: [String: APIEnumValue]?
     let payments: [String: APIEnumValue]?
     let users: [String: APIEnumValue]?
-    let features: AppCapabilities?
+    /// The top-level capability node. Optional because a server older than
+    /// `GetEnumsAction.php:108` omits it entirely, and the app must still run — see
+    /// `resolvedCapabilities` for what fills the gap.
+    let features: AppFeatureFlags?
 
     enum CodingKeys: String, CodingKey {
         case shared, debts, expenses, groups, payments, users, features
@@ -320,31 +391,54 @@ struct AppEnumsResponse: Decodable {
 }
 
 extension AppEnumsResponse {
+    /// Precedence, per handoff §15.1: the top-level `features` node first, the
+    /// deprecated `payments.features.*` alias second, the per-capability default last.
+    ///
+    /// Resolved flag by flag rather than "whole node wins", deliberately. The node and
+    /// the alias are two independent JSON paths that a deploy can move apart:
+    /// `GetEnumsAction.php:89-93` and `:108-111` happen to call the same
+    /// `directPaymentsEnabled()` today, but under whole-node precedence a `features`
+    /// node that ever arrived without `features.payments` would silently resolve
+    /// `paymentsDirectEnabled` to false — and all nine `PayFlowView` presentations in
+    /// the app would then render `PayFlowUnavailableScreen` with no error, no retry
+    /// and no log. Falling through to the alias per flag makes that unreachable, and
+    /// costs nothing while both paths agree.
     var resolvedCapabilities: AppCapabilities {
-        if let features {
-            return features
-        }
-
-        guard case .object(let paymentFeatures) = payments?["features"],
-              let directEnabled = paymentFeatures["direct_enabled"]?.boolValue else {
-            return .unavailable
-        }
-
-        // This is the branch every live response takes: dev @93c693a sends
-        // `payments.features.direct_enabled` and nothing else, so the other three
-        // flags are decided here, not by the server.
-        //
-        // Cash recovery is on: nothing server-side gates it. Consolidation is off
-        // because the server's own default is off (`config/obligations.php:20`) and
-        // `EnsureObligationConsolidationEnabledAction` answers 404 — turning it on
-        // here would only buy the user an entry point that always fails. Accept and
-        // reject stay reachable regardless; it is propose/preview that this gates.
-        return AppCapabilities(
-            paymentsDirectEnabled: directEnabled,
-            cashPaymentRecoveryEnabled: true,
-            obligationConsolidationEnabled: false,
-            activityCSVExportEnabled: false
+        AppCapabilities(
+            paymentsDirectEnabled: features?.payments?.directEnabled
+                ?? legacyPaymentFeatures?["direct_enabled"]?.boolValue
+                ?? false,
+            cashPaymentRecoveryEnabled: features?.payments?.cashPaymentRecoveryEnabled
+                ?? legacyPaymentFeatures?["cash_payment_recovery_enabled"]?.boolValue
+                ?? true,
+            // No alias has ever existed for these two, and none ever will: they are
+            // `features`-only, which is the entire point of the node (handoff §15.1 —
+            // "any capability added later will appear under `features` and nowhere
+            // else"). Consolidation used to be inferred from whether
+            // `/pairs/{id}/obligation-consolidations` answered 200 or 404
+            // `obligation_consolidation.disabled`; this line is what retires that as
+            // the primary signal. `PairDetailViewModel` keeps the 404 as a veto only.
+            obligationConsolidationEnabled: features?.obligationConsolidation?.enabled ?? false,
+            activityCSVExportEnabled: features?.activityExport?.csvEnabled ?? false
         )
+    }
+
+    /// The `payments.features` object — the DEPRECATED ALIAS path.
+    ///
+    /// Still emitted at `GetEnumsAction.php:89-93`, carrying the same value as
+    /// `features.payments.direct_enabled` and kept there in so many words "because
+    /// clients already read this path". It is a read-only fallback for servers older
+    /// than the `features` node, and for a `features` node that arrives partial. Never
+    /// add a capability here — new flags live under `features` only.
+    ///
+    /// Typed loosely because `payments` is an enum family (`[String: APIEnumValue]`),
+    /// not a feature struct: the same dictionary also carries `mode`, `method` and
+    /// `cash_request_status`.
+    private var legacyPaymentFeatures: [String: APIEnumValue]? {
+        guard case .object(let paymentFeatures) = payments?["features"] else {
+            return nil
+        }
+        return paymentFeatures
     }
 
     var currencyCodes: [String] {

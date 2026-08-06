@@ -1,0 +1,471 @@
+import XCTest
+@testable import Qarz_Qurs
+
+// MARK: - The content filter must not reject ordinary Uzbek
+
+/// The client filter is a port of `app/Domain/Moderation/Actions/ScreenTextAction.php`
+/// (wepay dev@892c3bc), and every case below is one the server's own audit found
+/// and fixed. They are asserted here because the failure mode is silent and
+/// asymmetric: a missed slur is caught by the report queue, whereas a rejected
+/// note is a user who cannot record real money (handoff §13.8.2).
+final class ObjectionableTextScreeningTests: XCTestCase {
+
+    /// The headline false positive. `kishi` ("person") is the unit an Uzbek bill
+    /// is split by and `-si` is a productive possessive, so "taxi, per person"
+    /// spells an obscenity ACROSS THE GAP once the spaces are removed. Any
+    /// implementation that searches the space-stripped string rejects the single
+    /// commonest phrase in an Uzbek expense app.
+    func testOrdinaryUzbekPhrasesAreNotRejected() {
+        let clean = [
+            "Taksi kishi boshiga",
+            "kishi boshiga 20000",
+            "Dinner, 4 kishi",
+            "50000 so'm qarz",
+            // `o'lasan` ("you will die") had to be dropped from the wordlist: the
+            // apostrophe is invisible to the matcher, so the entry could only
+            // ever have matched `olasan` — "you take / you collect", about the
+            // most common verb form there is in a debt app.
+            "olasan",
+            "Pulni olasan",
+            // "I will get a haircut" — the same letters as the threat, which is
+            // why the threat is matched as a phrase with its object attached.
+            "soch oldiraman",
+            // `padar` ("father") and `harom` ("illicit") are ordinary words; only
+            // the insults built from them are listed.
+            "padarim uchun pul",
+            "harom emas",
+        ]
+
+        for text in clean {
+            XCTAssertNil(
+                ObjectionableTextScreening.firstMatch(in: text),
+                "\(text) is ordinary Uzbek and must not be flagged"
+            )
+        }
+    }
+
+    /// The substitution map rewrites digits to letters so `s3x` is caught, which
+    /// means a bare amount folds to a Russian obscenity: `3847` → `ebat`. This
+    /// app is made of amounts, so purely numeric tokens never reach the wordlist.
+    func testAmountsAreNeverScreened() {
+        for amount in ["3847", "50000", "1000000", "3847 so'm", "Qarz 3847"] {
+            XCTAssertNil(
+                ObjectionableTextScreening.firstMatch(in: amount),
+                "\(amount) is an amount and must never be screened"
+            )
+        }
+    }
+
+    /// The Scunthorpe class. Whole-token matching is what makes it impossible:
+    /// `assess` does not equal `ass`, and an unanchored search would also turn
+    /// `therapist` into a hit.
+    func testEnglishWordsContainingListedTermsSurvive() {
+        for text in ["therapist", "assess", "Scunthorpe", "coffee", "blades", "grape here"] {
+            XCTAssertNil(
+                ObjectionableTextScreening.firstMatch(in: text),
+                "\(text) must not be flagged"
+            )
+        }
+    }
+
+    func testObviousProfanityIsFlagged() {
+        for text in ["fuck", "сука", "SUKA", "Qanjiq", "killyourself"] {
+            XCTAssertNotNil(
+                ObjectionableTextScreening.firstMatch(in: text),
+                "\(text) must be flagged"
+            )
+        }
+    }
+
+    /// Evasion the normaliser is specifically built to survive: leet
+    /// substitution, repeated letters, and separators between the characters.
+    func testEvasionsAreNormalisedBeforeMatching() {
+        for text in ["s3x", "fuuck", "sssuuukkkaaa", "f u c k", "f.u.c.k"] {
+            XCTAssertNotNil(
+                ObjectionableTextScreening.firstMatch(in: text),
+                "\(text) is an evasion of a listed term and must be flagged"
+            )
+        }
+    }
+
+    /// Russian and Uzbek are agglutinative, so stems match as a TOKEN PREFIX.
+    /// The prefix anchor is the safety property — `siktirgan` starts with
+    /// `siktir`, while `Taksi kishi` merely contains those letters across a gap.
+    func testAgglutinatedFormsMatchTheirStem() {
+        for text in ["siktirgan", "ебанутый", "ёбаный"] {
+            XCTAssertNotNil(
+                ObjectionableTextScreening.firstMatch(in: text),
+                "\(text) must match its stem"
+            )
+        }
+    }
+
+    /// Threats whose Latin spelling collides with an ordinary verb are carried as
+    /// phrases, so the object pronoun is what disambiguates them. Both halves of
+    /// this pair must hold or the entry is worthless.
+    func testThreatPhrasesNeedTheirObject() {
+        XCTAssertNotNil(ObjectionableTextScreening.firstMatch(in: "seni o'ldiraman"))
+        XCTAssertNil(ObjectionableTextScreening.firstMatch(in: "soch oldiraman"))
+    }
+
+    /// The turned comma is folded away, so the two spellings of the same Uzbek
+    /// word must screen identically. If they diverge, the wordlist has an entry
+    /// that only matches one keyboard.
+    func testUzbekTurnedCommaVariantsFoldTogether() {
+        let variants = ["ko'toq", "koʻtoq", "ko`toq", "kotoq"]
+        let verdicts = Set(variants.map { ObjectionableTextScreening.firstMatch(in: $0) != nil })
+        XCTAssertEqual(verdicts.count, 1, "apostrophe variants must fold to one verdict")
+    }
+
+    func testEmptyAndWhitespaceTextIsClean() {
+        for text in ["", "   ", "\n\t"] {
+            XCTAssertNil(ObjectionableTextScreening.firstMatch(in: text))
+        }
+    }
+}
+
+// MARK: - A block hides words, never money
+
+final class BlockedContentMaskingTests: XCTestCase {
+
+    override func tearDown() {
+        BlockedContentMasking.Registry.replace(with: [])
+        super.tearDown()
+    }
+
+    /// Contract rule 13: the wire sentinel must never reach a label. It exists so
+    /// a client too old to know `content_hidden` still renders something neutral
+    /// instead of the slur — it is a machine string, not copy.
+    func testTheServerSentinelIsNeverRenderedVerbatim() {
+        BlockedContentMasking.Registry.replace(with: [])
+
+        let masked = BlockedContentMasking.maskAuthored(
+            BlockedContentMasking.sentinel,
+            authorId: 99
+        )
+
+        XCTAssertNotEqual(masked, BlockedContentMasking.sentinel)
+        XCTAssertEqual(masked, BlockedContentMasking.placeholder)
+    }
+
+    /// `GET /me/balances` masks by substituting the sentinel and does NOT stamp
+    /// `content_hidden` (`ListCurrentUserBalanceItemsAction.php:207-218`), so
+    /// sentinel detection is load-bearing on its own, not a fallback.
+    func testSentinelAloneMasksWithoutTheFlagOrABlockedId() {
+        BlockedContentMasking.Registry.replace(with: [])
+
+        XCTAssertEqual(
+            BlockedContentMasking.maskAuthored(BlockedContentMasking.sentinel, authorId: nil),
+            BlockedContentMasking.placeholder
+        )
+    }
+
+    /// The local blocked-id set is what covers the four surfaces the server does
+    /// not mask (handoff §13.8.1), the worst of which leaks the blocked user's
+    /// name with no flag at all.
+    func testLocalBlockedSetMasksTextTheServerLeftUnmasked() {
+        BlockedContentMasking.Registry.replace(with: [45])
+
+        XCTAssertEqual(
+            BlockedContentMasking.maskAuthored("Rent top-up", authorId: 45),
+            BlockedContentMasking.placeholder
+        )
+        XCTAssertEqual(
+            BlockedContentMasking.maskAuthored("Rent top-up", authorId: 44),
+            "Rent top-up"
+        )
+    }
+
+    /// A name masks to its own placeholder rather than the text one, so a row
+    /// still reads as a person instead of as a redacted note.
+    func testNamesMaskToThePersonPlaceholder() {
+        BlockedContentMasking.Registry.replace(with: [45])
+
+        XCTAssertEqual(
+            BlockedContentMasking.maskAuthoredName("Aziza Karimova", authorId: 45),
+            BlockedContentMasking.blockedPersonPlaceholder
+        )
+        XCTAssertNotEqual(
+            BlockedContentMasking.blockedPersonPlaceholder,
+            BlockedContentMasking.placeholder
+        )
+    }
+
+    /// An absent note is not hidden content. Turning nil into the placeholder
+    /// would put "Content from a blocked user" under every record that simply
+    /// has no note.
+    func testNilStaysNil() {
+        BlockedContentMasking.Registry.replace(with: [45])
+        XCTAssertNil(BlockedContentMasking.maskAuthored(nil, authorId: 45))
+        XCTAssertNil(BlockedContentMasking.maskAuthoredName(nil, authorId: 45))
+    }
+
+    /// The registry is read from `Decodable` initialisers, which run off the main
+    /// actor. This asserts the mirror is actually writable and readable from a
+    /// background context — if it ever becomes main-actor-isolated, masking
+    /// silently stops happening at decode time.
+    func testRegistryIsReadableOffTheMainActor() async {
+        BlockedContentMasking.Registry.replace(with: [7])
+
+        let seen = await Task.detached { BlockedContentMasking.Registry.contains(7) }.value
+        XCTAssertTrue(seen)
+    }
+}
+
+// MARK: - The store and the registry must never disagree
+
+/// `ModerationStore` publishes `blockedUserIds` for the UI, but every mask reads
+/// `BlockedContentMasking.Registry`. Only `applyBlockedIds` writes both, so any
+/// method that assigns `blockedUserIds` directly leaves masking reading a set
+/// that is not the one the app believes it has — a failure with no visible
+/// symptom until a blocked user's words appear on screen.
+@MainActor
+final class ModerationStoreRegistryMirrorTests: XCTestCase {
+
+    private var suiteName = ""
+    private var defaults: UserDefaults!
+
+    override func setUp() {
+        super.setUp()
+        suiteName = "ModerationStoreTests.\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+    }
+
+    override func tearDown() {
+        defaults.removePersistentDomain(forName: suiteName)
+        BlockedContentMasking.Registry.replace(with: [])
+        super.tearDown()
+    }
+
+    /// The bug this exists for: `activate` restored the persisted set into
+    /// `blockedUserIds` with a direct assignment, so the registry stayed empty
+    /// for the whole of launch. The persisted set was read, published, and
+    /// consulted by nothing — and the first frame after a relaunch rendered
+    /// exactly the text the user had blocked.
+    func testActivateMirrorsThePersistedSetIntoTheRegistry() {
+        defaults.set([45, 51], forKey: "moderation_blocked_user_ids_v1_44")
+        BlockedContentMasking.Registry.replace(with: [])
+
+        let store = ModerationStore(defaults: defaults)
+        store.activate(userId: 44)
+
+        XCTAssertEqual(store.blockedUserIds, [45, 51])
+        XCTAssertTrue(BlockedContentMasking.Registry.contains(45))
+        XCTAssertTrue(BlockedContentMasking.Registry.contains(51))
+    }
+
+    /// The registry is process-wide, so a set left behind at sign-out would have
+    /// the NEXT account masking against the previous account's blocked ids.
+    func testResetClearsTheRegistry() {
+        defaults.set([45], forKey: "moderation_blocked_user_ids_v1_44")
+        let store = ModerationStore(defaults: defaults)
+        store.activate(userId: 44)
+        XCTAssertTrue(BlockedContentMasking.Registry.contains(45))
+
+        store.reset()
+
+        XCTAssertTrue(store.blockedUserIds.isEmpty)
+        XCTAssertFalse(BlockedContentMasking.Registry.contains(45))
+    }
+
+    /// Signing out must not throw the departing account's blocks away: the same
+    /// person signing back in should be masked from the first frame, not from
+    /// the first `GET /me/blocks`.
+    func testResetLeavesThePersistedSetOnDiskForTheNextSignIn() {
+        defaults.set([45], forKey: "moderation_blocked_user_ids_v1_44")
+        let store = ModerationStore(defaults: defaults)
+        store.activate(userId: 44)
+        store.reset()
+
+        store.activate(userId: 44)
+
+        XCTAssertEqual(store.blockedUserIds, [45])
+        XCTAssertTrue(BlockedContentMasking.Registry.contains(45))
+    }
+
+    /// Switching accounts must not carry one account's blocks into another's.
+    func testSwitchingAccountsDoesNotInheritTheOtherAccountsBlocks() {
+        defaults.set([45], forKey: "moderation_blocked_user_ids_v1_44")
+        let store = ModerationStore(defaults: defaults)
+        store.activate(userId: 44)
+
+        store.activate(userId: 99)
+
+        XCTAssertTrue(store.blockedUserIds.isEmpty)
+        XCTAssertFalse(BlockedContentMasking.Registry.contains(45))
+    }
+}
+
+// MARK: - Moderation payload decoding
+
+final class ModerationDecodingTests: XCTestCase {
+
+    /// The exact shape of `ListReportReasonsController.php`. The picker is
+    /// populated from this and never hardcoded, because the reason list, the
+    /// reportable types, WHICH reasons demand details, and the review SLA are all
+    /// server-owned and arrive together.
+    func testReportReasonsDecodeFromTheServerShape() throws {
+        let json = Data(#"{"data":{"reasons":[{"value":"spam","key":"SPAM","label":"Spam or unwanted content"},{"value":"other","key":"OTHER","label":"Something else"}],"reportable_types":[{"value":"debt","key":"DEBT","label":"Debt"}],"details_required_for":["other"],"review_sla_hours":24}}"#.utf8)
+
+        let decoded = try JSONDecoder().decode(APIResponse<ReportReasonsPayload>.self, from: json)
+
+        XCTAssertEqual(decoded.data.reasons.count, 2)
+        XCTAssertEqual(decoded.data.reviewSLAHours, 24)
+        XCTAssertTrue(decoded.data.requiresDetails(for: "other"))
+        XCTAssertFalse(decoded.data.requiresDetails(for: "spam"))
+    }
+
+    /// `details_required_for` is read, never assumed. Hardcoding "other" means a
+    /// server that later demands details for `fraud` produces a 422 the user
+    /// cannot fix from a form that never showed the field.
+    func testDetailsRequirementIsReadFromThePayloadNotAssumed() throws {
+        let json = Data(#"{"data":{"reasons":[{"value":"fraud","key":"FRAUD","label":"Fraud"}],"reportable_types":[],"details_required_for":["fraud"],"review_sla_hours":24}}"#.utf8)
+
+        let decoded = try JSONDecoder().decode(APIResponse<ReportReasonsPayload>.self, from: json)
+
+        XCTAssertTrue(decoded.data.requiresDetails(for: "fraud"))
+        XCTAssertFalse(decoded.data.requiresDetails(for: "other"))
+    }
+
+    /// A reason the server adds later must still render — from its own `label` —
+    /// rather than failing the decode and leaving an empty picker on the one
+    /// screen App Review will film.
+    func testUnknownReasonsStillRender() throws {
+        let json = Data(#"{"data":{"reasons":[{"value":"impersonation","key":"IMPERSONATION","label":"Impersonation"}],"reportable_types":[],"details_required_for":[],"review_sla_hours":24}}"#.utf8)
+
+        let decoded = try JSONDecoder().decode(APIResponse<ReportReasonsPayload>.self, from: json)
+        let option = try XCTUnwrap(decoded.data.reasons.first)
+
+        XCTAssertNil(option.known)
+        XCTAssertEqual(option.displayLabel, "Impersonation")
+    }
+
+    /// A Report button that opens an empty sheet is the same failure as no Report
+    /// button at all, so the picker has a compile-time floor.
+    func testOfflineFallbackCarriesEveryKnownReason() {
+        let fallback = ReportReasonsPayload.offlineFallback
+
+        XCTAssertEqual(fallback.reasons.count, ReportReason.allCases.count)
+        XCTAssertTrue(fallback.requiresDetails(for: ReportReason.other.rawValue))
+    }
+
+    /// `StoreUserBlockController.php` states the effects in the response so the
+    /// confirmation dialog is rendered from the server's promise rather than
+    /// invented copy. `changes_balances: false` is the one that matters —
+    /// blocking someone you owe money to does not erase the debt.
+    func testBlockResponseCarriesTheEffects() throws {
+        let json = Data(#"{"data":{"user_id":45,"reason":"harassment","blocked_at":"2026-08-06T10:00:00+00:00","effects":{"hides_authored_text":true,"hides_conversation":true,"prevents_new_obligations":true,"changes_balances":false}}}"#.utf8)
+
+        let decoded = try JSONDecoder().decode(APIResponse<UserBlock>.self, from: json)
+
+        XCTAssertEqual(decoded.data.userId, 45)
+        XCTAssertEqual(decoded.data.effects?.changesBalances, false)
+        XCTAssertEqual(decoded.data.effects?.preventsNewObligations, true)
+    }
+
+    /// The list shape from `ListUserBlocksController.php`, which embeds the
+    /// blocked user's names. This is the one place a blocked person's name is
+    /// wanted rather than masked — an unblock list of anonymous rows is unusable.
+    func testBlockListRowsResolveADisplayableName() throws {
+        let json = Data(#"{"data":[{"user_id":45,"display_name":"Aziza","full_name":"Aziza Karimova","phone":"998901234567","reason":null,"blocked_at":"2026-08-06T10:00:00+00:00"}],"total":1}"#.utf8)
+
+        struct Response: Decodable { let data: [UserBlock] }
+        let decoded = try JSONDecoder().decode(Response.self, from: json)
+        let row = try XCTUnwrap(decoded.data.first)
+
+        XCTAssertEqual(row.userId, 45)
+        XCTAssertFalse(row.resolvedDisplayName.isEmpty)
+    }
+
+    /// `full_name` is `trim()`ed server-side and can arrive empty, which must not
+    /// produce a blank row with no way to tell who is being unblocked.
+    func testBlockRowWithNoNameFallsBackToTheId() throws {
+        let json = Data(#"{"data":[{"user_id":45,"display_name":null,"full_name":"","reason":null,"blocked_at":null}],"total":1}"#.utf8)
+
+        struct Response: Decodable { let data: [UserBlock] }
+        let decoded = try JSONDecoder().decode(Response.self, from: json)
+        let row = try XCTUnwrap(decoded.data.first)
+
+        XCTAssertFalse(row.resolvedDisplayName.isEmpty)
+        XCTAssertTrue(row.resolvedDisplayName.contains("45"))
+    }
+}
+
+// MARK: - The content filter's refusal is a FIELD error, never a top-level code
+
+final class ObjectionableContentErrorTests: XCTestCase {
+
+    /// Handoff §0.0, "two corrections": there is no response whose top-level
+    /// `code` is `moderation.objectionable_content`. The envelope is always
+    /// `422 validation_error` with `errors.<field>[0]`. Branching on the
+    /// top-level code means the refusal is never recognised at all.
+    func testObjectionableContentArrivesOnTheFieldNotTheCode() {
+        let error = APIError.serverError(
+            APIErrorPayload(
+                status: 422,
+                code: "validation_error",
+                message: "Validation error.",
+                fieldErrors: ["note": ["moderation.objectionable_content"]]
+            )
+        )
+
+        XCTAssertEqual(ErrorMessageResolver.serverCode(for: error), "validation_error")
+        XCTAssertEqual(ErrorMessageResolver.objectionableFields(in: error), ["note"])
+    }
+
+    /// A form carrying both a title and a note has to say WHICH one was rejected.
+    func testEveryRejectedFieldIsNamed() {
+        let error = APIError.serverError(
+            APIErrorPayload(
+                status: 422,
+                code: "validation_error",
+                fieldErrors: [
+                    "title": ["moderation.objectionable_content"],
+                    "note": ["moderation.objectionable_content"],
+                    "amount": ["The amount must be a number."]
+                ]
+            )
+        )
+
+        XCTAssertEqual(ErrorMessageResolver.objectionableFields(in: error), ["note", "title"])
+    }
+
+    /// An ordinary validation failure must not be read as a content refusal, or
+    /// every mistyped amount tells the user their words were objectionable.
+    func testOrdinaryValidationErrorsAreNotContentRefusals() {
+        let error = APIError.serverError(
+            APIErrorPayload(
+                status: 422,
+                code: "validation_error",
+                fieldErrors: ["amount": ["The amount must be a number."]]
+            )
+        )
+
+        XCTAssertTrue(ErrorMessageResolver.objectionableFields(in: error).isEmpty)
+    }
+
+    /// "You already reported this" is a success from the reporter's point of
+    /// view — the item is in the queue. Surfacing it as an error invites a
+    /// second, pointless submission (handoff §13.7).
+    func testAlreadyReportedIsRecognisedByItsCode() {
+        let error = APIError.serverError(
+            APIErrorPayload(status: 409, code: "moderation.report_already_submitted")
+        )
+
+        XCTAssertEqual(
+            ErrorMessageResolver.serverCode(for: error),
+            "moderation.report_already_submitted"
+        )
+    }
+
+    /// `throttle:moderation-reports` used to drop `Retry-After`, which is why the
+    /// client assumed 60 seconds. It now sends both the header and `retry_after`,
+    /// so the countdown is read (handoff §0.0 ask 3).
+    func testReportThrottleCarriesTheServersOwnWait() {
+        let error = APIError.serverError(
+            APIErrorPayload(status: 429, code: "moderation.report_rate_limited", retryAfter: 900)
+        )
+
+        XCTAssertEqual(AuthRetryAdvice.seconds(from: error), 900)
+    }
+}

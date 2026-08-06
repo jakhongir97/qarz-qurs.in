@@ -181,6 +181,11 @@ class AppState: ObservableObject {
     private var lastMeRefreshAt: Date?
     private var activatedPushUserId: Int?
     private var activatedPushToken: String?
+    /// One `GET /me/blocks` per verified session, not one per `/me`. `/me` re-runs on
+    /// a 6-second throttle and on every foreground; the blocked list changes only
+    /// when this user blocks or unblocks, and `ModerationStore` refreshes itself on
+    /// both of those.
+    private var moderationBlocksRefreshedForUserId: Int?
     private var realtimeStartedUserId: Int?
     private var realtimeStartedToken: String?
     private var actionAfterIdentityVerification: (@MainActor () -> Void)?
@@ -340,7 +345,7 @@ class AppState: ObservableObject {
         identityCheckFailed = false
         isAcceptingLegalDocuments = false
         legalAcceptanceError = nil
-        activateSessionServices(for: user, token: token, isOnboardingComplete: true)
+        activateSessionServices(for: user, token: token)
         resetSessionScopedCaches()
         applySessionState(.authenticated(user: user))
         lastMeRefreshAt = Date()
@@ -368,7 +373,7 @@ class AppState: ObservableObject {
         identityCheckFailed = false
         isAcceptingLegalDocuments = false
         legalAcceptanceError = nil
-        activateSessionServices(for: user, token: token, isOnboardingComplete: false)
+        activateSessionServices(for: user, token: token)
         resetSessionScopedCaches()
         applySessionState(.onboarding(resumeStep: normalizedStep, user: user))
         lastMeRefreshAt = Date()
@@ -486,6 +491,10 @@ class AppState: ObservableObject {
     func recordSuccessfulMyIDCompletion() {
         isIdentityVerificationForcedByServer = false
         hasTrustedMyIDCompletion = true
+        // The moment `/me/blocks` stops answering 403. Waiting for the next `/me`
+        // would leave the first verified frames rendering against nothing but the
+        // persisted set — right when a returning user on a new device has none.
+        refreshModerationBlocksIfVerified()
     }
 
     func cancelIdentityVerification() {
@@ -952,6 +961,14 @@ class AppState: ObservableObject {
         currentUser = newState.currentUser
         if let userId = newState.currentUser?.id, userId != previousUserId {
             restoreAdoptedCashPaymentRequests(for: userId)
+            // Blocked ids come back from disk here rather than after the first
+            // `GET /me/blocks`, so the very first frame this account renders is
+            // already masked. Waiting on the network would show one frame of
+            // exactly the content the user blocked.
+            ModerationStore.shared.activate(userId: userId)
+            // A different account has a different blocked list, so the once-per-
+            // session latch below has to travel with the id, not with the launch.
+            moderationBlocksRefreshedForUserId = nil
         }
     }
 
@@ -965,6 +982,14 @@ class AppState: ObservableObject {
         // purge is what keeps a second account from ever replaying the first
         // account's execute. See `ExecuteIdempotencyStore`.
         ExecuteIdempotencyStore.shared.clearAll()
+        // The mirror of `applySessionState`'s `activate(userId:)`. Without it the
+        // next account decodes its very first response against the previous
+        // account's blocked set — `BlockedContentMasking.Registry` is a process-wide
+        // singleton read off the main actor, so nothing else would clear it.
+        // The persisted per-user set stays on disk on purpose; `reset()` only drops
+        // the live one.
+        ModerationStore.shared.reset()
+        moderationBlocksRefreshedForUserId = nil
         tokenStore.clearToken()
         resetSessionScopedCaches()
         purgeExportedLedgerFiles()
@@ -1024,13 +1049,16 @@ class AppState: ObservableObject {
         defaults.removeObject(forKey: Self.onboardingStepKey)
     }
 
-    /// `isOnboardingComplete` is passed in rather than read off `sessionState`
-    /// because `login` and `beginOnboardingSession` both activate services BEFORE
-    /// they apply the new state — reading it here would see the previous session.
+    /// Push registration no longer waits for a finished signup. `POST
+    /// /me/devices/register` came off `identity.verified` (`routes/api.php:148-159`,
+    /// handoff §2.6), so an onboarding session registers its device like any other —
+    /// and `PushNotificationManager` can no longer raise the OS alert from here at
+    /// all: its `.notDetermined` arm requires an explicit rationale answer, which is
+    /// what `RootView`'s primer supplies. What used to gate this call was that alert,
+    /// not the request.
     private func activateSessionServices(
         for user: User,
-        token explicitToken: String? = nil,
-        isOnboardingComplete: Bool? = nil
+        token explicitToken: String? = nil
     ) {
         pushManager.syncCurrentUserId(user.id)
         startRealtime(for: user, token: explicitToken)
@@ -1041,16 +1069,6 @@ class AppState: ObservableObject {
             return
         }
 
-        // The OS notification alert belongs to a finished signup. This used to fire
-        // the instant a session existed — mid-flow, before the next step had even
-        // slid in, with no rationale and nothing that ever asks again — so a
-        // reflexive "Don't Allow" killed the app's only out-of-app signal for good.
-        // The user id and realtime wiring above still run for an onboarding session;
-        // only the permission prompt waits.
-        guard isOnboardingComplete ?? sessionState.isOnboardingComplete else {
-            return
-        }
-
         guard activatedPushUserId != user.id || activatedPushToken != token else {
             return
         }
@@ -1058,6 +1076,20 @@ class AppState: ObservableObject {
         activatedPushUserId = user.id
         activatedPushToken = token
         pushManager.handleSessionActivated()
+    }
+
+    /// Pulls the blocked list once this session can actually read it.
+    ///
+    /// `GET /me/blocks` is inside the `identity.verified` group
+    /// (`routes/api.php:183-188`), so firing it on a phone-only session buys a 403
+    /// and an error string in `ModerationStore.blocksErrorMessage` that no screen can
+    /// act on. Masking is not blocked on this either way — `activate(userId:)` has
+    /// already restored the persisted set — so waiting for the gate costs nothing.
+    private func refreshModerationBlocksIfVerified() {
+        guard let userId = currentUser?.id, isIdentityVerified else { return }
+        guard moderationBlocksRefreshedForUserId != userId else { return }
+        moderationBlocksRefreshedForUserId = userId
+        Task { await ModerationStore.shared.refreshBlocks() }
     }
 
     private func startRealtime(for user: User, token explicitToken: String? = nil) {
@@ -1166,6 +1198,7 @@ class AppState: ObservableObject {
             }
 
             activateSessionServices(for: user)
+            refreshModerationBlocksIfVerified()
             await fetchCapabilities(expectedRevision: requestRevision)
         } catch {
             guard sessionRevision == requestRevision else { return }

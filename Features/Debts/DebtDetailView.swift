@@ -16,6 +16,13 @@ struct DebtDetailView: View {
         viewModel.isLoading && viewModel.selectedDebt == nil
     }
 
+    /// Tags the report for the moderator. The server defaults it to `pair`, so
+    /// this only has to be right for the group case.
+    private var reportContext: ReportContext {
+        if case .group = scope { return .group }
+        return .pair
+    }
+
     private var snapshot: DebtDetailSnapshot? {
         guard let debt = viewModel.selectedDebt else { return nil }
         return DebtDetailSnapshot.make(debt: debt, currentUserId: appState.currentUser?.id)
@@ -58,6 +65,27 @@ struct DebtDetailView: View {
                             onNextStep: handleNextStep,
                             onDeleteDraft: { showDeleteConfirmation = true }
                         )
+
+                        // The visible flag, on the screen a pair-thread tap
+                        // actually lands on.
+                        //
+                        // `ChatItemSummarySheet` carries one too, but it is only
+                        // ever raised from `MoneyChatInteractiveBubble`, which a
+                        // 1:1 thread never renders while `/pairs/{id}/history`
+                        // is working — so in the direct conversations App Review
+                        // opens first, THIS is the report control a tester can
+                        // find without knowing to long-press.
+                        ReportContentButton(
+                            target: ReportContentTarget(
+                                reportableType: .debt,
+                                reportableId: debtId,
+                                context: reportContext,
+                                subject: snapshot.title
+                            )
+                        )
+                        .appScreenGutter()
+                        .padding(.top, AppSpacing.large)
+                        .padding(.bottom, AppSpacing.medium)
                     }
                 }
                 // A read/detail screen should only bounce when it actually

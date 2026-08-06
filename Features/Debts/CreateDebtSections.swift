@@ -11,6 +11,11 @@ struct CreateDebtFormSection: View {
     /// The chosen creditor's name, or `nil` when it is the author — which is what
     /// keeps the direction sentence saying "…will owe you" on the common path.
     var creditorDisplayName: String? = nil
+    /// Wire field names the server's content filter refused on the last submit.
+    /// A 422 for `moderation.objectionable_content` arrives only inside
+    /// `errors.<field>[0]`, so a form carrying a title, a period and a note can
+    /// only say which of the three was rejected by keying off the field map.
+    var refusedContentFields: Set<String> = []
     var focusedField: FocusState<CreateDebtView.FocusField?>.Binding
     let onSelectLenders: () -> Void
     @State private var showsOptions = false
@@ -67,6 +72,13 @@ struct CreateDebtFormSection: View {
         CreateDebtDirectionCopy.symbol(for: .theyOweMe)
     }
 
+    /// The title, period and note all reach the counterparty — they are copied
+    /// verbatim into the acceptance document — so all three are screened, and
+    /// each carries its own notice rather than one banner for the card.
+    private func contentNotice(for text: String, field: String) -> ComposerContentNotice? {
+        ComposerContentCheck.notice(for: text, field: field, refusedFields: refusedContentFields)
+    }
+
     var body: some View {
         VStack(spacing: AppSpacing.large) {
             CreateDebtDraftField(
@@ -80,6 +92,10 @@ struct CreateDebtFormSection: View {
                 // `title` is `max:255` server-side; without the clamp the only
                 // thing that said so was a 422 on a finished form.
                 characterLimit: CreateDebtFieldLimits.title,
+                contentNotice: contentNotice(
+                    for: draft.title,
+                    field: ComposerContentCheck.Field.title
+                ),
                 onSubmit: { focusedField.wrappedValue = .amount }
             )
 
@@ -203,6 +219,10 @@ struct CreateDebtFormSection: View {
                         submitLabel: .next,
                         characterLimit: CreateDebtFieldLimits.period,
                         caption: "caption_period_hint".localized,
+                        contentNotice: contentNotice(
+                            for: draft.period,
+                            field: ComposerContentCheck.Field.period
+                        ),
                         onSubmit: { focusedField.wrappedValue = .note }
                     )
 
@@ -225,7 +245,16 @@ struct CreateDebtFormSection: View {
                         focusedField: focusedField,
                         focusValue: .note,
                         submitLabel: .done,
-                        multiline: true
+                        // `note` is `max:2000` since the content-safety release
+                        // (`CreateDebtRequest.php:47`). It was unbounded here, so
+                        // a pasted paragraph reached the server and came back as
+                        // a field-less "Check the details" on a finished form.
+                        characterLimit: CreateDebtFieldLimits.note,
+                        multiline: true,
+                        contentNotice: contentNotice(
+                            for: draft.note,
+                            field: ComposerContentCheck.Field.note
+                        )
                     )
                 }
                 .padding(.top, AppSpacing.large)

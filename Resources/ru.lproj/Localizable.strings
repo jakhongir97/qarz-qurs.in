@@ -1290,3 +1290,126 @@
 "loan_evidence_case_reason" = "Причина";
 "loan_record_already_recorded_title" = "Уже записано";
 "loan_record_already_recorded" = "Этот заём уже был записан при более ранней попытке, поэтому ничего нового не добавлено. В переписке он появляется один раз.";
+
+/* MARK: - App Store Review 1.2 — user-generated content (2026-08-06) */
+
+/* Blocked-author masking. The server swaps a blocked person's title/note for the
+   wire sentinel "[content_hidden_blocked]" and sets content_hidden beside it
+   (handoff §13.8); BlockedContentMasking masks the surfaces the server misses
+   from the local blocked-id set. These are what the reader actually sees, so
+   none of them may read like an error — the record, the amount and the date are
+   all intact and only the words are hidden. user_number_fallback takes the
+   numeric id of a block whose /me/blocks row carried no name at all. */
+"content_hidden_blocked" = "Содержимое скрыто";
+"blocked_user_name_placeholder" = "Заблокированный пользователь";
+"user_number_fallback" = "Пользователь №%d";
+
+/* Report reasons — the seven ReportReason cases GET /reports/reasons ships today
+   (Models/Moderation.swift:16-44). Rendered from here rather than from the
+   payload's own `label`, because X-Locale knows only uz and en, so a Russian
+   reader would otherwise be handed a server label in a language they did not
+   choose. An unknown reason still falls back to the server's label. */
+"report_reason_spam" = "Спам или нежелательный контент";
+"report_reason_harassment" = "Преследование или травля";
+"report_reason_hate_speech" = "Разжигание ненависти";
+"report_reason_sexual_content" = "Материалы сексуального характера";
+"report_reason_violence" = "Насилие или угрозы";
+"report_reason_fraud" = "Мошенничество или обман";
+"report_reason_other" = "Другая причина";
+
+/* Report flow — App Store Review 1.2 precaution B3, a mechanism for users to flag
+   objectionable content. report_details_required_footer / _optional_footer take
+   %d = ModerationFieldLimits.reportDetails (2000, the server's max:2000);
+   report_received_sla takes %d = the review window in hours the server itself
+   quotes back in the receipt. report_screening_warning is advisory only — Submit
+   stays live, because a report that QUOTES the slur is the useful one. */
+"report_action" = "Пожаловаться";
+"report_user_action" = "Пожаловаться на пользователя";
+"report_item_action" = "Пожаловаться на запись";
+"report_item_hint" = "Сообщите о названии, заметке или сумме, которые оскорбительны, лживы или опасны.";
+"report_state_reported" = "Жалоба отправлена";
+"report_sheet_title" = "Жалоба на контент";
+"report_sheet_explanation" = "Модератор рассматривает каждую жалобу. Мы сохраняем копию текста в его нынешнем виде — последующая правка не скроет его.";
+"report_subject_label" = "Вы жалуетесь на";
+"report_reason_section_title" = "Почему вы жалуетесь?";
+"report_details_placeholder" = "Что важно знать модератору?";
+"report_details_required_footer" = "Обязательно для этой причины. До %d символов.";
+"report_details_optional_footer" = "Необязательно. До %d символов.";
+"report_screening_warning" = "Часть этих слов может быть отклонена. Если вы цитируете собеседника, всё равно отправляйте — модератору нужно это увидеть.";
+"report_submit_action" = "Отправить жалобу";
+"report_submitting_status" = "Жалоба отправляется";
+"report_received_title" = "Жалоба принята";
+"report_received_sla" = "Модератор рассмотрит её в течение %d часов.";
+"report_received_message" = "Модератор рассмотрит её в ближайшее время.";
+"report_already_reported_title" = "Вы уже пожаловались на это";
+"report_already_reported_message" = "Она уже в очереди на рассмотрение — отправлять больше ничего не нужно.";
+
+/* Block flow — precaution B4, a mechanism to block abusive users. This is a debt
+   ledger, so every one of these lines has to answer the money question before it
+   is asked: a user who suspects that blocking might quietly cancel what they are
+   owed will simply never use the control. block_effect_keeps_balances is the
+   server's own `changes_balances: false` in words. block_user_confirm_title takes
+   %@ = the other person's name. */
+"pair_safety_section_title" = "Безопасность";
+"block_action" = "Заблокировать";
+"block_user_action" = "Заблокировать пользователя";
+"unblock_user_action" = "Разблокировать";
+"block_user_confirm_title" = "Заблокировать %@?";
+"block_effect_hides_text" = "Заметки и названия записей этого человека будут скрыты от вас.";
+"block_effect_hides_conversation" = "Ваш чат перейдёт в свёрнутый раздел «Заблокированные» в Чатах.";
+"block_effect_prevents_new_records" = "Ни вы, ни этот человек больше не сможете создавать новые долги и расходы друг с другом.";
+"block_effect_keeps_balances" = "Балансы не меняются. Уже существующий долг остаётся, и вы по-прежнему можете его погасить.";
+"block_user_failed_title" = "Не удалось заблокировать";
+"block_active_footnote" = "Вы заблокировали этого человека. Его текст скрыт; балансы не изменились, и их по-прежнему можно погасить.";
+
+/* Chats — a blocked thread is PARTITIONED into a collapsed section, never filtered
+   away, because the obligation inside it is still settleable. accessibility_* are
+   the disclosure's VoiceOver value and are deliberately generic. */
+"chats_blocked_section_title" = "Заблокированные";
+"chats_blocked_section_subtitle" = "Текст скрыт. Балансы не изменились, их по-прежнему можно погасить.";
+"chats_blocked_section_hint" = "Показывает или скрывает чаты с заблокированными людьми.";
+"chats_blocked_row_indicator" = "Заблокировано";
+"accessibility_expanded" = "Развёрнуто";
+"accessibility_collapsed" = "Свёрнуто";
+
+/* Profile → Blocked users. Apple asks for the undo beside the block, so the list
+   is reachable without opening the thread of the person you blocked.
+   blocked_users_blocked_at takes %@ = the formatted block date. */
+"blocked_users_title" = "Заблокированные пользователи";
+"blocked_users_subtitle" = "Просмотр и снятие блокировок";
+"blocked_users_loading" = "Загрузка заблокированных…";
+"blocked_users_empty_title" = "Нет заблокированных пользователей";
+"blocked_users_empty_subtitle" = "Заблокировать человека можно в его профиле внутри чата.";
+"blocked_users_blocked_at" = "Заблокирован %@";
+
+/* Composer content screening — precaution B2, a method for filtering objectionable
+   content. The advisory is the client's own guess before submit and never blocks
+   the button; the refusal is the server's verdict on one named field, arriving as
+   moderation.objectionable_content inside errors.<field>[0]. */
+"moderation_field_advisory" = "Это может быть воспринято как оскорбление. Измените текст или отправьте как есть.";
+"moderation_field_refused" = "Это не принято. Перефразируйте текст и попробуйте снова.";
+
+/* Pre-sign-in terms gate — precaution B1, the EULA with its zero-tolerance clause,
+   agreed to BEFORE an account exists rather than at MyID. auth_welcome_terms_offline
+   is shown when /legal/required cannot be reached and the copy bundled with the
+   app stands in, so an unreachable backend can never skip the gate. */
+"auth_welcome_agreement_title" = "Перед началом";
+"auth_welcome_terms_offline" = "Не удалось загрузить условия, поэтому показана копия, сохранённая в приложении. Действует текущая версия, опубликованная онлайн.";
+"auth_full_terms_hint" = "Открывает полный текст соглашения в приложении";
+"auth_legal_accepted_before_signin" = "Вы приняли эти условия до входа. Они будут записаны при запуске проверки личности.";
+
+/* Server error codes — moderation. Every one is localized off `code`, never off
+   the server's English `message`. moderation.objectionable_content has no entry
+   here on purpose: it is only ever a FIELD error, and is answered by
+   moderation_field_refused above against the field that was actually rejected. */
+"error_code_moderation_user_blocked" = "Новые записи между вами и этим человеком создавать нельзя. Уже записанные суммы остаются в реестре, и их по-прежнему можно погасить.";
+"error_code_moderation_block_self" = "Вы не можете заблокировать самого себя.";
+"error_code_moderation_block_not_found" = "Вы не блокировали этого человека — снимать нечего.";
+"error_code_moderation_already_reported" = "Вы уже пожаловались на это. Жалоба в очереди на рассмотрение — отправлять больше ничего не нужно.";
+"error_code_moderation_report_rate_limited" = "За последний час вы отправили слишком много жалоб. Подождите немного и отправьте эту снова.";
+
+/* identity.verification.session_binding_missing. The one throw site that fires
+   answers a MALFORMED UPSTREAM RESPONSE from the MyID gateway, not a spent or
+   mis-bound local session — so the copy must not send the user to start over and
+   burn a fresh MyID attempt on a fault that was never theirs. */
+"auth_myid_upstream_retry" = "MyID вернул неполный ответ. Ничего не израсходовано — повторите попытку.";

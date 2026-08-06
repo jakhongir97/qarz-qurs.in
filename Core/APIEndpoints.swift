@@ -202,6 +202,27 @@ struct APIEndpoints {
         case registerDevice
         case unregisterDevice
         case acceptInvite
+
+        // MARK: Moderation (App Store Review 1.2)
+        //
+        // Build 47 was rejected under guideline 1.2 for shipping none of the five
+        // precautions Apple requires of an app carrying user-authored text. These
+        // five routes are three of them: flag content, block an author, and see
+        // who you have blocked so you can undo it.
+
+        /// The reason picker, the reportable-type list, which reasons demand
+        /// free-text details, and the review SLA — all four in one payload, all
+        /// four server-owned. Handoff §13.7: populate from this, never hardcode.
+        case reportReasons
+        case reports
+        case blocks
+        /// `POST /me/blocks` is idempotent: blocking twice returns 201 and leaves
+        /// one row, so the tap needs no local guard against a double press.
+        case createBlock
+        /// Unblocking someone never blocked is `404 moderation.block_not_found`,
+        /// not a silent success — the list is the source of truth for what is
+        /// removable.
+        case deleteBlock(userId: Int)
         case groups(page: Int? = nil, perPage: Int? = nil)
         case group(id: Int)
         case groupMembers(groupId: Int)
@@ -329,6 +350,10 @@ struct APIEndpoints {
             case .registerDevice: return "/me/devices/register"
             case .unregisterDevice: return "/me/devices/unregister"
             case .acceptInvite: return "/invites/accept"
+            case .reportReasons: return "/reports/reasons"
+            case .reports: return "/reports"
+            case .blocks, .createBlock: return "/me/blocks"
+            case .deleteBlock(let userId): return "/me/blocks/\(userId)"
             case .groups(_, _): return "/groups"
             case .group(let id): return "/groups/\(id)"
             case .groupMembers(let groupId): return "/groups/\(groupId)/members"

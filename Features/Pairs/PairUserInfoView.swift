@@ -18,6 +18,43 @@ struct PairUserInfoView: View {
     let currentUserId: Int?
     let displayCurrencyCode: String?
 
+    /// The viewer's own blocks. Observed rather than read once so the card flips
+    /// between Block and Unblock on the same frame the command lands, and so a
+    /// block made from anywhere else in the app is reflected here.
+    @ObservedObject private var moderation = ModerationStore.shared
+    @State private var isConfirmingBlock = false
+    @State private var isSubmittingBlock = false
+    @State private var moderationErrorMessage: String?
+    /// What the server said the block did, from the 201 (`effects`). Kept so the
+    /// card's own copy is answerable to the payload and not only to the
+    /// pre-block defaults — see `footnoteText`.
+    @State private var lastBlockEffects: UserBlockEffects?
+
+    /// Who this screen is about, as a user id.
+    ///
+    /// The screen has never held one — it renders `pair.other.full_name` and a
+    /// pile of money and nothing else — but every safety control is addressed to
+    /// a user id, so it is resolved here and the whole card is hidden when it
+    /// cannot be. A dead Block button is the same failure the phone/status rows
+    /// were removed for at :184-188.
+    private var otherUserId: Int? {
+        BlockedPairSupport.counterpartyUserId(in: pair, currentUserId: currentUserId)
+    }
+
+    /// Whether *the viewer* has blocked this person — deliberately not
+    /// `pair.is_blocked`.
+    ///
+    /// The server's flag is symmetric (`UserBlockRegistry.php:35-55` returns ids
+    /// blocked in either direction), so it is also true when the other party did
+    /// the blocking. Offering "Unblock" then would be a lie: `DELETE /me/blocks/{user}`
+    /// only removes the viewer's own row and would answer
+    /// `404 moderation.block_not_found`, leaving the thread just as suppressed.
+    /// The verb therefore reads from the viewer's own set, and only that.
+    private var isBlockedByViewer: Bool {
+        guard let otherUserId else { return false }
+        return moderation.isBlocked(otherUserId)
+    }
+
     private var otherUserName: String {
         if let name = pair?.other?.fullName?.trimmingCharacters(in: .whitespacesAndNewlines),
            !name.isEmpty {
@@ -248,6 +285,16 @@ struct PairUserInfoView: View {
                     .padding(AppSpacing.large)
                     .frame(maxWidth: .infinity)
                     .chatCardStyle(cornerRadius: AppRadius.medium)
+
+                    // App Store Review guideline 1.2 requires a way to flag
+                    // content and a way to block its author, both reachable from
+                    // the person the content is about. This screen is the only
+                    // place in the app that is *about a counterparty*, so it is
+                    // where both live. It is last on purpose: the card is
+                    // destructive, and a debt screen must open on the money.
+                    if let otherUserId {
+                        safetyCard(otherUserId: otherUserId)
+                    }
                 }
                 .appScreenGutter(top: true)
                 .padding(.bottom, AppSpacing.xLarge)
@@ -258,6 +305,187 @@ struct PairUserInfoView: View {
         // internal "Direct Profile" entity label never reaches the user.
         .navigationTitle(otherUserName)
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    // MARK: - Safety controls (App Store Review 1.2)
+
+    /// Red for Block, no role for Unblock. Restoring somebody destroys nothing,
+    /// and a red Unblock would read as a second way to hurt them.
+    private var blockButtonRole: ButtonRole? {
+        if isBlockedByViewer { return nil }
+        return .destructive
+    }
+
+    /// The sentence under the two controls.
+    ///
+    /// It is the money promise in both states, and it is re-derived from the
+    /// server's own `effects` rather than frozen: handoff §13.8 makes `effects`
+    /// the authority on what a block does, so if a future server ever answers
+    /// `changes_balances: true` this card must stop printing a promise it can no
+    /// longer keep and print what the server actually said instead.
+    private var footnoteText: String {
+        guard BlockedUserEffectsCopy.keepsBalances(lastBlockEffects) else {
+            return BlockedUserEffectsCopy.message(for: lastBlockEffects)
+        }
+        return isBlockedByViewer
+            ? "block_active_footnote".localized
+            : "block_effect_keeps_balances".localized
+    }
+
+    /// Report and Block, in that order.
+    ///
+    /// Report leads and is not red: it destroys nothing of the reader's, and a
+    /// red Report stacked on a red Block reads as two deletions. Block is last,
+    /// red, and behind a confirmation — the same grammar `ProfileDeleteAccountRow`
+    /// uses for the other irreversible-feeling verb in the app.
+    private func safetyCard(otherUserId: Int) -> some View {
+        VStack(alignment: .leading, spacing: AppSpacing.small) {
+            Text("pair_safety_section_title".localized)
+                .font(.caption.weight(.bold))
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            if let moderationErrorMessage, !moderationErrorMessage.isEmpty {
+                AppErrorBanner(message: moderationErrorMessage)
+            }
+
+            // The shared control, not a local button: it carries its own sheet
+            // and its own "already reported" state, so the profile report and
+            // the bubble report cannot drift apart. `context: .profile` because
+            // the reader is standing on a person, not in a thread.
+            ReportContentButton(
+                target: ReportContentTarget(
+                    reportableType: .user,
+                    reportableId: otherUserId,
+                    context: .profile,
+                    subject: otherUserName
+                ),
+                title: "report_user_action".localized
+            )
+
+            // No rule between the two: `ReportContentButton` already draws its
+            // own bordered box, and a divider under a boxed control reads as a
+            // second edge. The weight difference carries the hierarchy — Report
+            // is the encouraged action and wears an affordance, Block is bare
+            // red text.
+            //
+            // `.buttonStyle(.plain)` opts out of SwiftUI's role tinting, so the
+            // ink is set explicitly here exactly as `DebtDetailSections.swift:50-64`
+            // documents; `.plain` is here for the full-width layout, not the
+            // colour. Unblock is not destructive and stays in primary ink.
+            Button(role: blockButtonRole) {
+                if isBlockedByViewer {
+                    performUnblock(otherUserId)
+                } else {
+                    isConfirmingBlock = true
+                }
+            } label: {
+                HStack(spacing: AppSpacing.small) {
+                    Label(
+                        isBlockedByViewer
+                            ? "unblock_user_action".localized
+                            : "block_user_action".localized,
+                        systemImage: isBlockedByViewer ? "hand.raised.slash" : "hand.raised"
+                    )
+                    .font(.headline.weight(.semibold))
+                    .foregroundStyle(isBlockedByViewer ? AppColors.textPrimary : AppColors.error)
+
+                    if isSubmittingBlock {
+                        ProgressView()
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .frame(minHeight: AppIconSize.control)
+            }
+            .buttonStyle(.plain)
+            .disabled(isSubmittingBlock)
+            .accessibilityIdentifier("pair_block_user")
+
+            // The money promise, on screen BEFORE the tap rather than only
+            // inside the dialog. This is a debt ledger: a user who suspects that
+            // blocking a counterparty might quietly cancel what they are owed
+            // will simply never use the control, which is the same outcome as
+            // not shipping it. `changes_balances: false` is the server's own
+            // word (StoreUserBlockController.php:42).
+            Text(footnoteText)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(AppSpacing.large)
+        .frame(maxWidth: .infinity)
+        .chatCardStyle(cornerRadius: AppRadius.medium)
+        .confirmationDialog(
+            String(format: "block_user_confirm_title".localized, otherUserName),
+            isPresented: $isConfirmingBlock,
+            titleVisibility: .visible
+        ) {
+            Button("block_user_action".localized, role: .destructive) {
+                performBlock(otherUserId)
+            }
+            Button("cancel".localized, role: .cancel) { }
+        } message: {
+            // Handoff §13.8: "Render the confirmation dialog from `effects`."
+            // There is no `effects` payload yet at this point — it arrives with
+            // the 201 — so this states the same four facts from the server's
+            // documented defaults. See `BlockedUserEffectsCopy`.
+            Text(BlockedUserEffectsCopy.message(for: nil))
+        }
+    }
+
+    /// `@MainActor` so the `Task` below inherits the main actor: the in-flight
+    /// flag and the error sentence are `@State`, and resuming a nonisolated task
+    /// after the `await` would write both off the main thread.
+    @MainActor
+    private func performBlock(_ userId: Int) {
+        guard !isSubmittingBlock else { return }
+        isSubmittingBlock = true
+        moderationErrorMessage = nil
+
+        Task {
+            let outcome = await moderation.block(userId: userId)
+            isSubmittingBlock = false
+
+            switch outcome {
+            case .blocked(let block):
+                lastBlockEffects = block.effects
+                // A reversing/withdrawing action, so the warning notification
+                // rather than the success one — the same split `PairChatView`
+                // uses for its cash-loan commands.
+                AppHaptics.warning()
+            case .unblocked:
+                break
+            case .failed(let message):
+                AppHaptics.error()
+                moderationErrorMessage = message
+            }
+        }
+    }
+
+    @MainActor
+    private func performUnblock(_ userId: Int) {
+        guard !isSubmittingBlock else { return }
+        isSubmittingBlock = true
+        moderationErrorMessage = nil
+
+        Task {
+            let outcome = await moderation.unblock(userId: userId)
+            isSubmittingBlock = false
+
+            switch outcome {
+            case .unblocked:
+                // The stale `effects` go with the block they described; leaving
+                // them would let a re-block inherit the previous answer.
+                lastBlockEffects = nil
+                AppHaptics.success()
+            case .blocked:
+                break
+            case .failed(let message):
+                AppHaptics.error()
+                moderationErrorMessage = message
+            }
+        }
     }
 
     private func currencyMetricsSection(_ code: String, showsCode: Bool = true) -> some View {

@@ -12,6 +12,35 @@ struct MoneyChatInteractiveBubble<Request, ItemID>: View {
     @Binding var selectedSummary: ChatSummaryItem?
     @Environment(\.moneyChatInlinePay) private var inlinePay
     @EnvironmentObject private var appState: AppState
+    @State private var reportTarget: ReportContentTarget?
+
+    /// What a long-press on this card would report.
+    ///
+    /// Recovered from `presentation.id` (`"debt-18"` / `"expense-18"` /
+    /// `"bundle-18"`) rather than threaded down as a numeric id, which would
+    /// mean a new argument at every construction site of every presentation.
+    private var reportContentTarget: ReportContentTarget? {
+        ReportContentTarget(
+            moneyChatItemID: presentation.id,
+            subject: presentation.title
+        )
+    }
+
+    // There is deliberately NO Block verb on this bubble.
+    //
+    // The obvious source for one is `presentation.participantTags`, and it is
+    // the wrong source: the tags are the people a record is SPLIT BETWEEN, not
+    // the person who authored it. `MoneyChatParticipantCollectionSupport` builds
+    // them from the participant roster, the pair-chat factories do not populate
+    // them at all, and the group ones exclude the author — so a tag-derived
+    // Block would be absent in a pair thread and would block the wrong person in
+    // a group.
+    //
+    // Blocking is reachable from three places where the target IS explicit: the
+    // pair timeline row (which carries `item.authorId`), the counterparty
+    // profile sheet, and Profile → Blocked users. Guideline 1.2 asks for a block
+    // mechanism, not for one on every surface — and a verb that blocks somebody
+    // other than the person you long-pressed is worse than no verb.
 
     /// A proof-grade receipt for the Share action: both names, amount, the exact
     /// date+time, and the confirmation status, instead of the old bare
@@ -30,8 +59,19 @@ struct MoneyChatInteractiveBubble<Request, ItemID>: View {
         return targetedPayRequest as? MoneyChatTargetedPayRequest
     }
 
-    @ViewBuilder
     var body: some View {
+        card
+            // Attached out here rather than on either branch: the two branches
+            // are the same card with and without an inline Pay control, and a
+            // sheet declared twice would be torn down and rebuilt whenever the
+            // thread gains or loses that affordance mid-scroll.
+            .sheet(item: $reportTarget) { target in
+                ReportContentSheet(target: target)
+            }
+    }
+
+    @ViewBuilder
+    private var card: some View {
         if let inlinePay, let inlinePayRequest, let payTitle = presentation.payTitle {
             // The card's Pay control settles in one tap. The card itself is no
             // longer a Button — a Button cannot host another one — so the body
@@ -51,7 +91,8 @@ struct MoneyChatInteractiveBubble<Request, ItemID>: View {
                 payTitle: payTitle,
                 onDetails: openSummary,
                 copyAmount: presentation.amount,
-                shareText: shareReceipt
+                shareText: shareReceipt,
+                onReport: reportContentTarget.map { target in { reportTarget = target } }
             )
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isButton)
@@ -68,7 +109,8 @@ struct MoneyChatInteractiveBubble<Request, ItemID>: View {
             .appMoneyContextMenu(
                 onDetails: openSummary,
                 copyAmount: presentation.amount,
-                shareText: shareReceipt
+                shareText: shareReceipt,
+                onReport: reportContentTarget.map { target in { reportTarget = target } }
             )
             // The card is a plain-styled Button, so VoiceOver otherwise reads
             // the concatenated content and stops — never revealing that the
@@ -94,12 +136,31 @@ struct MoneyChatInteractiveBubble<Request, ItemID>: View {
 struct MoneyChatNavigationBubble<Destination: View>: View {
     let presentation: MoneyChatItemPresentation
     let destination: Destination
+    @State private var reportTarget: ReportContentTarget?
+
+    /// Expense-bundle cards render through here, and a bundle carries a
+    /// user-authored `title` and `note` like any other record — so without this
+    /// it was the one UGC surface in the app with no flag path at all. Nothing
+    /// else on this bubble needed a long-press menu, which is exactly why it was
+    /// missed.
+    private var reportContentTarget: ReportContentTarget? {
+        ReportContentTarget(
+            moneyChatItemID: presentation.id,
+            subject: presentation.title
+        )
+    }
 
     var body: some View {
         NavigationLink(destination: destination) {
             MoneyChatBubble(presentation: presentation)
         }
         .buttonStyle(.plain)
+        .appMoneyContextMenu(
+            onReport: reportContentTarget.map { target in { reportTarget = target } }
+        )
+        .sheet(item: $reportTarget) { target in
+            ReportContentSheet(target: target)
+        }
         .accessibilityHint("chat_item_details_hint".localized)
     }
 }

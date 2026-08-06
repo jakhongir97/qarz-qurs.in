@@ -38,11 +38,29 @@ struct MeBalanceItem: Decodable, Hashable, Identifiable {
     /// `ObligationOverduePresentation` maps the `bucket` token to app copy so
     /// ru/uz readers never get "31-60 days overdue" in English.
     let overdue: OverdueMetadata?
+    /// `content_hidden` (handoff §13.8): something on this row is a blocked
+    /// user's words.
+    ///
+    /// `/me/balances` is called out by name in the handoff's masking table, and
+    /// it is the one endpoint that masks WITHOUT stamping the flag today: wepay
+    /// app/Domain/Users/Actions/ListCurrentUserBalanceItemsAction.php:201-216
+    /// substitutes `BlockedContentPresenter::SENTINEL` into `counterparty.full_name`
+    /// and runs `source_title` through `mask()`, but the item array it builds
+    /// (`:224-251`) has no `content_hidden` key at all. So this reads as false on
+    /// every live response and the sentinel branch of `BlockedContentMasking` is
+    /// what actually fires. It is decoded anyway because rule 13 says render the
+    /// flag wherever it appears, and because the day the server adds it this row
+    /// must not be the one that ignores it.
+    ///
+    /// The totals are computed BEFORE masking server-side and are untouched here:
+    /// a block hides words, never money.
+    let contentHidden: Bool
 
     enum CodingKeys: String, CodingKey {
         case obligationId = "obligation_id"
         case balanceType = "type"
         case title
+        case contentHidden = "content_hidden"
         case source
         case scope
         case counterparty
@@ -100,14 +118,16 @@ struct MeBalanceItem: Decodable, Hashable, Identifiable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         obligationId = Self.decodeIntIfPresent(from: container, forKey: .obligationId)
         balanceType = try container.decodeIfPresent(BalanceType.self, forKey: .balanceType)
-        title = try container.decodeIfPresent(String.self, forKey: .title)
+        contentHidden = (try? container.decode(Bool.self, forKey: .contentHidden)) ?? false
+        let rawTitle = try container.decodeIfPresent(String.self, forKey: .title)
 
         let sourceContainer = try? container.nestedContainer(keyedBy: SourceKeys.self, forKey: .source)
         let sourceCurrencyFromSourceContainer: String?
+        let rawSourceTitle: String?
         if let sourceContainer {
             sourceType = MeBalanceItem.decodeSourceType(from: sourceContainer)
             sourceId = Self.decodeIntIfPresent(from: sourceContainer, forKey: .id)
-            sourceTitle = try sourceContainer.decodeIfPresent(String.self, forKey: .title)
+            rawSourceTitle = try sourceContainer.decodeIfPresent(String.self, forKey: .title)
             sourceCurrencyFromSourceContainer = Self.decodeCurrencyCodeIfPresent(
                 from: sourceContainer,
                 forKey: .currencyCode
@@ -115,29 +135,80 @@ struct MeBalanceItem: Decodable, Hashable, Identifiable {
         } else {
             sourceType = try container.decodeIfPresent(ObligationSourceType.self, forKey: .sourceType)
             sourceId = Self.decodeIntIfPresent(from: container, forKey: .sourceId)
-            sourceTitle = nil
+            rawSourceTitle = nil
             sourceCurrencyFromSourceContainer = nil
         }
 
         let scopeContainer = try? container.nestedContainer(keyedBy: ScopeKeys.self, forKey: .scope)
+        let rawScopeTitle: String?
         if let scopeContainer {
             scopeType = MeBalanceItem.decodeScopeType(from: scopeContainer)
             scopeId = Self.decodeIntIfPresent(from: scopeContainer, forKey: .id)
-            scopeTitle = try scopeContainer.decodeIfPresent(String.self, forKey: .title)
+            rawScopeTitle = try scopeContainer.decodeIfPresent(String.self, forKey: .title)
         } else {
             scopeType = try container.decodeIfPresent(ScopeType.self, forKey: .scopeTypeRaw)
             scopeId = Self.decodeIntIfPresent(from: container, forKey: .scopeIdRaw)
-            scopeTitle = nil
+            rawScopeTitle = nil
         }
 
         let counterpartyContainer = try? container.nestedContainer(keyedBy: CounterpartyKeys.self, forKey: .counterparty)
+        let decodedCounterpartyUserId: Int?
         if let counterpartyContainer {
-            counterpartyUserId = Self.decodeIntIfPresent(from: counterpartyContainer, forKey: .userId)
-            counterpartyFullName = try counterpartyContainer.decodeIfPresent(String.self, forKey: .fullName)
+            decodedCounterpartyUserId = Self.decodeIntIfPresent(from: counterpartyContainer, forKey: .userId)
+            counterpartyUserId = decodedCounterpartyUserId
+            counterpartyFullName = BlockedContentMasking.maskAuthoredName(
+                try counterpartyContainer.decodeIfPresent(String.self, forKey: .fullName),
+                authorId: decodedCounterpartyUserId,
+                serverFlagged: contentHidden
+            )
         } else {
+            decodedCounterpartyUserId = nil
             counterpartyUserId = nil
             counterpartyFullName = nil
         }
+
+        // The three authored strings, masked last because they need the
+        // counterparty's id.
+        //
+        // The server already substitutes the sentinel into all of them
+        // (ListCurrentUserBalanceItemsAction.php:201-224), so the primary job
+        // here is contract rule 13: `"[content_hidden_blocked]"` must never reach
+        // a label, and this feed is the app's most-read screen — the home balance
+        // list, its search index, the pay-target picker and the activity detail
+        // line all read these strings.
+        //
+        // Titles here are masked by the SENTINEL ALONE — never by the local
+        // blocked-id set — and that is the whole point.
+        //
+        // `ListCurrentUserBalanceItemsAction.php:210-217` masks `source_title`
+        // against `source_author_id`, the true author, and its own comment says
+        // why: "the title is suppressed when whoever *authored* it is blocked,
+        // which in a group is not necessarily the counterparty." The row does
+        // not carry that id, so the closest thing the client has is the
+        // counterparty — and applying it here would blank titles the VIEWER
+        // wrote, on every row they share with a blocked person. That is the
+        // app's most-read screen turning into "Content from a blocked user"
+        // against the user's own words.
+        //
+        // The server already got this exactly right; the client's job is only to
+        // stop the sentinel reaching a label. This endpoint sends no
+        // `content_hidden`, so the sentinel is the only signal — and it is
+        // sufficient.
+        title = BlockedContentMasking.maskAuthored(rawTitle, authorId: nil)
+        sourceTitle = BlockedContentMasking.maskAuthored(rawSourceTitle, authorId: nil)
+        // `scope.title` is the ONE field on this row that is the counterparty by
+        // construction, and only in a PAIR scope (`:219-222` sets it to the
+        // already-masked counterparty name). So the local set is legitimate here
+        // and nowhere else on this row: it makes the block instant instead of
+        // waiting a refetch. A GROUP scope's title belongs to the group, is
+        // authored by nobody on this row, and the server never masks it —
+        // blocking one member must not blank the whole group.
+        scopeTitle = scopeType == .pair
+            ? BlockedContentMasking.maskAuthoredName(
+                rawScopeTitle,
+                authorId: decodedCounterpartyUserId
+            )
+            : rawScopeTitle
 
         let amountsContainer = try? container.nestedContainer(keyedBy: AmountsKeys.self, forKey: .amounts)
         let amountsCurrencyCode: String?

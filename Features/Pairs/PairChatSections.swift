@@ -629,6 +629,9 @@ private struct PairHistoryItemCard: View {
     @Environment(\.moneyChatInlinePay) private var inlinePay
     @Environment(\.colorScheme) private var colorScheme
     @State private var isShowingAgreementEvidence = false
+    @State private var reportTarget: ReportContentTarget?
+    @State private var blockCandidateId: Int?
+    @State private var blockErrorMessage: String?
     @State private var pendingCashAction: CashPaymentRequestUserAction?
     /// The cash action this row put in flight, so the pill that was tapped is
     /// the one that spins. `isUpdatingCashRequest` is the chat-wide flag and
@@ -637,6 +640,29 @@ private struct PairHistoryItemCard: View {
     // The initials scale with the byline they sit beside; a frozen circle
     // clips two characters at the first Dynamic Type step.
     @ScaledMetric(relativeTo: .body) private var avatarDiameter: CGFloat = 28
+
+    /// What a long-press on this timeline row would flag.
+    ///
+    /// Nil for the two history types with no `ReportableTypeEnum` case —
+    /// consolidations and cash-payment requests — so those rows carry no Report
+    /// verb rather than offering one that only earns a 422.
+    private var reportTargetForItem: ReportContentTarget? {
+        guard let reportableType = ReportableType(pairHistoryType: item.type) else { return nil }
+        return ReportContentTarget(
+            reportableType: reportableType,
+            reportableId: item.id,
+            context: .pair,
+            subject: item.title.isEmpty ? nil : item.title
+        )
+    }
+
+    /// The author of this row, when that is somebody other than the reader and
+    /// they are not blocked already.
+    private var blockableAuthorId: Int? {
+        guard let authorId = item.authorId, authorId != currentUserId else { return nil }
+        guard !ModerationStore.shared.isBlocked(authorId) else { return nil }
+        return authorId
+    }
 
     var body: some View {
         // Same sender grammar as MoneyChatBubble: a face on the side that is
@@ -677,15 +703,70 @@ private struct PairHistoryItemCard: View {
             // NOT copied here — the cash rows already own the card's button
             // slot, and a second competing settle CTA is a design change, not a
             // bug fix.
+            // Report and Block belong on THIS card, not only on the interactive
+            // bubble: as the comment above says, that bubble renders only in the
+            // fallback branch, so wiring them there alone would leave the 1:1
+            // pair thread — the screen an App Review tester opens first — with no
+            // flag and no block at all.
             .appMoneyContextMenu(
                 onPay: inlinePayAction,
                 payTitle: payTitle,
                 onDetails: item.canOpenDetail ? onOpen : nil,
                 copyAmount: copyableAmount,
-                shareText: shareReceiptText
+                shareText: shareReceiptText,
+                onReport: reportTargetForItem.map { target in { reportTarget = target } },
+                onBlock: blockableAuthorId.map { authorId in { blockCandidateId = authorId } }
             )
         }
         .frame(maxWidth: .infinity, alignment: sender.isOutgoing ? .trailing : .leading)
+        .sheet(item: $reportTarget) { target in
+            ReportContentSheet(target: target)
+        }
+        .confirmationDialog(
+            blockCandidateId.map { _ in
+                String(
+                    format: "block_user_confirm_title".localized,
+                    counterpartyName ?? "user_default_name".localized
+                )
+            } ?? "",
+            isPresented: Binding(
+                get: { blockCandidateId != nil },
+                set: { if !$0 { blockCandidateId = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            if let blockCandidateId {
+                Button("block_user_action".localized, role: .destructive) {
+                    self.blockCandidateId = nil
+                    Task {
+                        // The outcome is read, not discarded. `block` rolls the
+                        // optimistic id back out on failure, so swallowing the
+                        // result would un-hide the content with nothing on
+                        // screen to say the block never happened.
+                        if case .failed(let message) = await ModerationStore.shared.block(userId: blockCandidateId) {
+                            blockErrorMessage = message
+                        }
+                    }
+                }
+            }
+            Button("cancel".localized, role: .cancel) { blockCandidateId = nil }
+        } message: {
+            // The four facts the server states in the block response, said before
+            // the tap rather than after it. The last one is the one a debt ledger
+            // has to make explicitly: the money does not move.
+            Text(BlockedUserEffectsCopy.message(for: nil))
+        }
+        .alert(
+            "block_user_failed_title".localized,
+            isPresented: Binding(
+                get: { blockErrorMessage != nil },
+                set: { if !$0 { blockErrorMessage = nil } }
+            )
+        ) {
+            Button("button_ok".localized, role: .cancel) { blockErrorMessage = nil }
+        } message: {
+            Text(blockErrorMessage ?? "")
+        }
         .confirmationDialog(
             pendingCashAction?.confirmationTitle ?? "",
             isPresented: cashActionConfirmationPresented,

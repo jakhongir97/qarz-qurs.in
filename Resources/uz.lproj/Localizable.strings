@@ -1506,3 +1506,126 @@
 "loan_evidence_case_reason" = "Sabab";
 "loan_record_already_recorded_title" = "Allaqachon yozilgan";
 "loan_record_already_recorded" = "Bu qarz oldingi urinishda allaqachon yozilgan edi, shuning uchun yangi hech narsa qo‘shilmadi. U suhbatda bir marta ko‘rinadi.";
+
+/* MARK: - App Store Review 1.2 — user-generated content (2026-08-06) */
+
+/* Blocked-author masking. The server swaps a blocked person's title/note for the
+   wire sentinel "[content_hidden_blocked]" and sets content_hidden beside it
+   (handoff §13.8); BlockedContentMasking masks the surfaces the server misses
+   from the local blocked-id set. These are what the reader actually sees, so
+   none of them may read like an error — the record, the amount and the date are
+   all intact and only the words are hidden. user_number_fallback takes the
+   numeric id of a block whose /me/blocks row carried no name at all. */
+"content_hidden_blocked" = "Kontent yashirilgan";
+"blocked_user_name_placeholder" = "Bloklangan foydalanuvchi";
+"user_number_fallback" = "Foydalanuvchi #%d";
+
+/* Report reasons — the seven ReportReason cases GET /reports/reasons ships today
+   (Models/Moderation.swift:16-44). Rendered from here rather than from the
+   payload's own `label`, because X-Locale knows only uz and en, so a Russian
+   reader would otherwise be handed a server label in a language they did not
+   choose. An unknown reason still falls back to the server's label. */
+"report_reason_spam" = "Spam yoki keraksiz kontent";
+"report_reason_harassment" = "Taʼqib yoki haqorat";
+"report_reason_hate_speech" = "Nafrat nutqi";
+"report_reason_sexual_content" = "Jinsiy mazmundagi kontent";
+"report_reason_violence" = "Zoʻravonlik yoki tahdid";
+"report_reason_fraud" = "Firibgarlik yoki aldov";
+"report_reason_other" = "Boshqa sabab";
+
+/* Report flow — App Store Review 1.2 precaution B3, a mechanism for users to flag
+   objectionable content. report_details_required_footer / _optional_footer take
+   %d = ModerationFieldLimits.reportDetails (2000, the server's max:2000);
+   report_received_sla takes %d = the review window in hours the server itself
+   quotes back in the receipt. report_screening_warning is advisory only — Submit
+   stays live, because a report that QUOTES the slur is the useful one. */
+"report_action" = "Shikoyat qilish";
+"report_user_action" = "Foydalanuvchi ustidan shikoyat qilish";
+"report_item_action" = "Ushbu yozuv haqida shikoyat qilish";
+"report_item_hint" = "Haqoratli, yolgʻon yoki xavfli sarlavha, izoh yoki summa haqida xabar bering.";
+"report_state_reported" = "Shikoyat yuborildi";
+"report_sheet_title" = "Kontent haqida shikoyat";
+"report_sheet_explanation" = "Har bir shikoyatni moderator koʻrib chiqadi. Matnning hozirgi nusxasini saqlab qolamiz — keyingi tahrir uni yashira olmaydi.";
+"report_subject_label" = "Siz shikoyat qilyapsiz";
+"report_reason_section_title" = "Nima uchun shikoyat qilyapsiz?";
+"report_details_placeholder" = "Moderator nimani bilishi kerak?";
+"report_details_required_footer" = "Bu sabab uchun majburiy. %d belgigacha.";
+"report_details_optional_footer" = "Ixtiyoriy. %d belgigacha.";
+"report_screening_warning" = "Bu soʻzlarning baʼzilari rad etilishi mumkin. Agar suhbatdoshni iqtibos keltirayotgan boʻlsangiz, baribir yuboring — moderator buni koʻrishi kerak.";
+"report_submit_action" = "Shikoyatni yuborish";
+"report_submitting_status" = "Shikoyat yuborilmoqda";
+"report_received_title" = "Shikoyat qabul qilindi";
+"report_received_sla" = "Moderator uni %d soat ichida koʻrib chiqadi.";
+"report_received_message" = "Moderator uni tez orada koʻrib chiqadi.";
+"report_already_reported_title" = "Siz bunga allaqachon shikoyat qilgansiz";
+"report_already_reported_message" = "U allaqachon koʻrib chiqish navbatida — boshqa hech narsa yuborish shart emas.";
+
+/* Block flow — precaution B4, a mechanism to block abusive users. This is a debt
+   ledger, so every one of these lines has to answer the money question before it
+   is asked: a user who suspects that blocking might quietly cancel what they are
+   owed will simply never use the control. block_effect_keeps_balances is the
+   server's own `changes_balances: false` in words. block_user_confirm_title takes
+   %@ = the other person's name. */
+"pair_safety_section_title" = "Xavfsizlik";
+"block_action" = "Bloklash";
+"block_user_action" = "Foydalanuvchini bloklash";
+"unblock_user_action" = "Blokdan chiqarish";
+"block_user_confirm_title" = "%@ bloklansinmi?";
+"block_effect_hides_text" = "Ularning izohlari va yozuv nomlari sizdan yashiriladi.";
+"block_effect_hides_conversation" = "Suhbatingiz Chatlardagi yigʻilgan «Bloklangan» boʻlimiga oʻtadi.";
+"block_effect_prevents_new_records" = "Bundan keyin ikkalangiz ham bir-biringiz bilan yangi qarz yoki xarajat yarata olmaysiz.";
+"block_effect_keeps_balances" = "Balanslaringiz oʻzgarmaydi. Mavjud qarz saqlanib qoladi va uni hamon hisob-kitob qila olasiz.";
+"block_user_failed_title" = "Bloklab boʻlmadi";
+"block_active_footnote" = "Siz bu foydalanuvchini bloklagansiz. Uning matni yashirilgan; balanslaringiz oʻzgarmagan va ularni hisob-kitob qilish mumkin.";
+
+/* Chats — a blocked thread is PARTITIONED into a collapsed section, never filtered
+   away, because the obligation inside it is still settleable. accessibility_* are
+   the disclosure's VoiceOver value and are deliberately generic. */
+"chats_blocked_section_title" = "Bloklangan";
+"chats_blocked_section_subtitle" = "Matn yashirilgan. Balanslar oʻzgarmagan va ularni hisob-kitob qilish mumkin.";
+"chats_blocked_section_hint" = "Bloklangan foydalanuvchilar bilan suhbatlarni koʻrsatadi yoki yashiradi.";
+"chats_blocked_row_indicator" = "Bloklangan";
+"accessibility_expanded" = "Yoyilgan";
+"accessibility_collapsed" = "Yigʻilgan";
+
+/* Profile → Blocked users. Apple asks for the undo beside the block, so the list
+   is reachable without opening the thread of the person you blocked.
+   blocked_users_blocked_at takes %@ = the formatted block date. */
+"blocked_users_title" = "Bloklangan foydalanuvchilar";
+"blocked_users_subtitle" = "Bloklaganlaringizni koʻring va blokdan chiqaring";
+"blocked_users_loading" = "Bloklanganlar yuklanmoqda…";
+"blocked_users_empty_title" = "Bloklangan foydalanuvchilar yoʻq";
+"blocked_users_empty_subtitle" = "Foydalanuvchini suhbat ichidagi profilidan bloklashingiz mumkin.";
+"blocked_users_blocked_at" = "%@ bloklangan";
+
+/* Composer content screening — precaution B2, a method for filtering objectionable
+   content. The advisory is the client's own guess before submit and never blocks
+   the button; the refusal is the server's verdict on one named field, arriving as
+   moderation.objectionable_content inside errors.<field>[0]. */
+"moderation_field_advisory" = "Bu haqoratli deb qabul qilinishi mumkin. Matnni tahrirlang yoki shundayligicha yuboring.";
+"moderation_field_refused" = "Bu qabul qilinmadi. Matnni boshqacha yozib, qayta urinib koʻring.";
+
+/* Pre-sign-in terms gate — precaution B1, the EULA with its zero-tolerance clause,
+   agreed to BEFORE an account exists rather than at MyID. auth_welcome_terms_offline
+   is shown when /legal/required cannot be reached and the copy bundled with the
+   app stands in, so an unreachable backend can never skip the gate. */
+"auth_welcome_agreement_title" = "Boshlashdan oldin";
+"auth_welcome_terms_offline" = "Shartlarni yuklab boʻlmadi, shuning uchun ilovada saqlangan nusxa koʻrsatilmoqda. Onlayn eʼlon qilingan joriy versiya amal qiladi.";
+"auth_full_terms_hint" = "Shartnomaning toʻliq matnini ilovada ochadi";
+"auth_legal_accepted_before_signin" = "Siz bu shartlarni kirishdan oldin qabul qilgansiz. Ular shaxsni tasdiqlash boshlanganda yozib olinadi.";
+
+/* Server error codes — moderation. Every one is localized off `code`, never off
+   the server's English `message`. moderation.objectionable_content has no entry
+   here on purpose: it is only ever a FIELD error, and is answered by
+   moderation_field_refused above against the field that was actually rejected. */
+"error_code_moderation_user_blocked" = "Siz bilan bu odam oʻrtasida yangi yozuv yaratib boʻlmaydi. Allaqachon yozilgan summalar hisobda qoladi va ularni hisob-kitob qilish mumkin.";
+"error_code_moderation_block_self" = "Oʻzingizni bloklay olmaysiz.";
+"error_code_moderation_block_not_found" = "Siz bu odamni bloklamagansiz — bekor qiladigan narsa yoʻq.";
+"error_code_moderation_already_reported" = "Siz bunga allaqachon shikoyat qilgansiz. U koʻrib chiqish navbatida — boshqa hech narsa yuborish shart emas.";
+"error_code_moderation_report_rate_limited" = "Soʻnggi bir soatda juda koʻp shikoyat yubordingiz. Biroz kutib, buni qayta yuboring.";
+
+/* identity.verification.session_binding_missing. The one throw site that fires
+   answers a MALFORMED UPSTREAM RESPONSE from the MyID gateway, not a spent or
+   mis-bound local session — so the copy must not send the user to start over and
+   burn a fresh MyID attempt on a fault that was never theirs. */
+"auth_myid_upstream_retry" = "MyID toʻliq boʻlmagan javob qaytardi. Hech narsa sarflanmadi — qayta urinib koʻring.";

@@ -17,6 +17,24 @@ struct CreateExpenseDraftField: View {
     /// One line saying what the field is for. Period and Due date sit next to
     /// each other under More Options with nothing telling them apart.
     var caption: String? = nil
+    /// The endpoint's own `max:` for this field, from `CreateDebtFieldLimits`.
+    ///
+    /// This component had no clamp of any kind while its debt-sheet twin had one,
+    /// so the same 255-character title was stopped at the field on one screen and
+    /// bounced back as an unattributed 422 on the other. The amount field passes
+    /// nil: it is money, and `MoneyInput` already holds its ceiling.
+    var characterLimit: Int? = nil
+    /// The client's advisory content warning, or the server's refusal of this
+    /// exact field. Never gates the CTA (handoff §13.8.2).
+    var contentNotice: ComposerContentNotice? = nil
+
+    private var clampedText: Binding<String> {
+        $text.composerClamped(to: characterLimit)
+    }
+
+    private var counterText: String? {
+        ComposerTextClamp.counterText(for: text, limit: characterLimit)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -33,7 +51,7 @@ struct CreateExpenseDraftField: View {
             }
 
             if isTitleField {
-                TextField("", text: $text, prompt: Text(placeholder).foregroundColor(palette.textSecondary))
+                TextField("", text: clampedText, prompt: Text(placeholder).foregroundColor(palette.textSecondary))
                     .modifier(
                         CreateExpenseFieldChrome(
                             palette: palette,
@@ -50,7 +68,7 @@ struct CreateExpenseDraftField: View {
             } else {
                 TextField(
                     "",
-                    text: $text,
+                    text: clampedText,
                     prompt: Text(placeholder).foregroundColor(
                         showCurrency ? AppColors.onPrimary.opacity(0.62) : palette.textSecondary
                     )
@@ -99,12 +117,32 @@ struct CreateExpenseDraftField: View {
                     }
             }
 
-            if let caption {
-                Text(caption)
-                    .font(.footnote)
-                    .foregroundStyle(palette.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            if caption != nil || counterText != nil {
+                HStack(alignment: .firstTextBaseline, spacing: AppSpacing.small) {
+                    if let caption {
+                        Text(caption)
+                            .font(.footnote)
+                            .foregroundStyle(palette.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        Spacer(minLength: 0)
+                    }
+
+                    if let counterText {
+                        Text(counterText)
+                            .font(.footnote.weight(.medium))
+                            .monospacedDigit()
+                            .foregroundStyle(palette.textSecondary)
+                            // A live hint on a field the user is already reading;
+                            // VoiceOver gets the cap through the field's own value.
+                            .accessibilityHidden(true)
+                    }
+                }
+            }
+
+            if let contentNotice {
+                ComposerContentNoticeLabel(notice: contentNotice)
             }
         }
     }

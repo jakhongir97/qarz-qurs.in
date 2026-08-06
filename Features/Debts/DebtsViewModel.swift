@@ -15,6 +15,15 @@ class DebtsViewModel: ObservableObject {
     /// sentence (a validation refusal, a wrong-scope guard) has no status, so it
     /// clears the payload and keeps the plain Retry.
     @Published private(set) var errorPayload: APIErrorPayload?
+    /// Wire field names the server's content filter refused on the last write.
+    ///
+    /// The refusal has no top-level `code`: it is only ever
+    /// `errors.<field>[0] == "moderation.objectionable_content"` (handoff §0.3
+    /// S5), so the flat banner can say nothing more useful than "check the
+    /// details" and the form has to be handed the field map to put the sentence
+    /// under the control that earned it. Settable, like `errorMessage`, because
+    /// the composer clears it the moment the draft changes.
+    @Published var objectionableFields: Set<String> = []
     @Published private var draftAmountFallbackByDebtId: [Int: Int] = [:]
 
     let scope: ScopeContext
@@ -33,6 +42,7 @@ class DebtsViewModel: ObservableObject {
     func clearError() {
         errorMessage = nil
         errorPayload = nil
+        objectionableFields = []
     }
 
     func fetchDebts() async {
@@ -101,6 +111,11 @@ class DebtsViewModel: ObservableObject {
         period: String? = nil,
         dueDate: String? = nil
     ) async -> Bool {
+        // Cleared before the local guards, not just before the request: a local
+        // refusal ("this scope has no group") must not leave the previous
+        // server verdict painting a field it says nothing about.
+        objectionableFields = []
+
         guard case .group(let groupId) = scope else {
             errorMessage = "group_debt_only_in_groups".localized
             errorPayload = nil
@@ -146,6 +161,7 @@ class DebtsViewModel: ObservableObject {
             isLoading = false
             errorMessage = ErrorMessageResolver.visibleMessage(for: error)
             errorPayload = APIErrorPayload.from(error)
+            objectionableFields = Set(ErrorMessageResolver.objectionableFields(in: error))
             return false
         }
     }
@@ -163,6 +179,8 @@ class DebtsViewModel: ObservableObject {
         period: String? = nil,
         dueDate: String? = nil
     ) async -> Bool {
+        objectionableFields = []
+
         guard case .pair(let pairId) = scope else {
             errorMessage = "pair_debt_only_in_pairs".localized
             errorPayload = nil
@@ -205,6 +223,7 @@ class DebtsViewModel: ObservableObject {
             isLoading = false
             errorMessage = ErrorMessageResolver.visibleMessage(for: error)
             errorPayload = APIErrorPayload.from(error)
+            objectionableFields = Set(ErrorMessageResolver.objectionableFields(in: error))
             return false
         }
     }

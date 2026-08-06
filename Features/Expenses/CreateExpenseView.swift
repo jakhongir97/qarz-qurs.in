@@ -283,6 +283,7 @@ struct CreateExpenseView: View {
                             draft: $draft,
                             palette: palette,
                             currencyOptions: currencyOptions,
+                            refusedContentFields: viewModel.objectionableFields,
                             focusedField: $focusedField
                         )
 
@@ -293,7 +294,15 @@ struct CreateExpenseView: View {
                         // here because the request hard-coded nil. It sits outside
                         // the form card rather than under More options because the
                         // shared CreateExpenseFormSection owns that disclosure.
-                        CreateExpenseNoteCard(note: $draft.note, palette: palette)
+                        CreateExpenseNoteCard(
+                            note: $draft.note,
+                            palette: palette,
+                            contentNotice: ComposerContentCheck.notice(
+                                for: draft.note,
+                                field: ComposerContentCheck.Field.note,
+                                refusedFields: viewModel.objectionableFields
+                            )
+                        )
 
                         CreateExpenseParticipantsSection(
                             selectableMembers: selectableMembers,
@@ -386,6 +395,7 @@ struct CreateExpenseView: View {
                 // something the user has not done yet. Clear it BEFORE the member
                 // fetch, which may legitimately set one of its own.
                 viewModel.errorMessage = nil
+                viewModel.objectionableFields = []
                 await loadMembersIfNeeded()
                 ensureValidCurrency()
                 guard autoFocusTitleField else { return }
@@ -399,12 +409,22 @@ struct CreateExpenseView: View {
         .onChange(of: preferredPayCurrencyCode) { _ in
             ensureValidCurrency()
         }
+        // A content refusal describes the exact text that was submitted; one
+        // keystroke later it is accusing a field the user has already corrected.
+        .onChange(of: draft.title) { _ in clearContentRefusals() }
+        .onChange(of: draft.period) { _ in clearContentRefusals() }
+        .onChange(of: draft.note) { _ in clearContentRefusals() }
         .discardChangesDialog(isPresented: $showDiscardDialog) {
             dismiss()
         }
         // A dirty form must not be lost to a stray swipe-down: block the
         // gesture so the only exit is Cancel, which runs the discard dialog.
         .interactiveDismissDisabled(viewModel.isLoading || hasUnsavedChanges)
+    }
+
+    private func clearContentRefusals() {
+        guard !viewModel.objectionableFields.isEmpty else { return }
+        viewModel.objectionableFields = []
     }
 
     private var submitButton: some View {
@@ -530,6 +550,12 @@ struct CreateExpenseView: View {
 private struct CreateExpenseNoteCard: View {
     @Binding var note: String
     let palette: ChatPalette
+    /// The client's advisory warning, or the server's refusal of `note` itself.
+    var contentNotice: ComposerContentNotice? = nil
+
+    private var counterText: String? {
+        ComposerTextClamp.counterText(for: note, limit: CreateDebtFieldLimits.note)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
@@ -540,9 +566,12 @@ private struct CreateExpenseNoteCard: View {
                 // label, so announcing the caption too would read it twice.
                 .accessibilityHidden(true)
 
+            // `note` is `max:2000` (`CreateExpenseController.php:151`); this was
+            // a raw binding with no clamp, so a pasted paragraph reached the
+            // server and came back as a 422 that named no field at all.
             TextField(
                 "",
-                text: $note,
+                text: $note.composerClamped(to: CreateDebtFieldLimits.note),
                 prompt: Text("placeholder_note".localized).foregroundColor(palette.textSecondary),
                 axis: .vertical
             )
@@ -560,6 +589,21 @@ private struct CreateExpenseNoteCard: View {
                     .stroke(palette.border, lineWidth: 0.75)
             )
             .accessibilityLabel("label_note_optional".localized)
+
+            if let counterText {
+                Text(counterText)
+                    .font(.footnote.weight(.medium))
+                    .monospacedDigit()
+                    .foregroundStyle(palette.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    // A live hint on a field the user is already reading;
+                    // VoiceOver gets the cap through the field's own value.
+                    .accessibilityHidden(true)
+            }
+
+            if let contentNotice {
+                ComposerContentNoticeLabel(notice: contentNotice)
+            }
         }
         .padding(AppSpacing.xLarge)
         .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)

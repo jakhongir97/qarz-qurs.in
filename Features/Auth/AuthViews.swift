@@ -16,7 +16,7 @@ struct RequestOTPView: View {
         NavigationStack {
             ZStack {
                 if showsWelcome {
-                    AuthWelcomeView {
+                    AuthWelcomeView(viewModel: viewModel) {
                         hasSeenWelcome = true
                     }
                     .transition(.authSlide(.forward, reduceMotion: reduceMotion))
@@ -119,9 +119,16 @@ struct IdentityVerificationFlowView: View {
     }
 }
 
-/// The first thing a new user sees: what Qarz Qurs is and why it is worth a
-/// phone number — before any field, consent, or identity step.
+/// The first thing a new user sees: what Qarz Qurs is, why it is worth a phone
+/// number, and the agreement that has to be accepted before any of it starts.
+///
+/// The agreement is here, and not one screen further on, because App Review
+/// guideline 1.2 asks for it "before registering or logging in" and build 47 was
+/// rejected for collecting it at onboarding step 3 — after the number and after
+/// the SMS code. `onContinue` is therefore gated on the tick rather than being
+/// the passive "by continuing you agree" the screen used to imply.
 struct AuthWelcomeView: View {
+    @ObservedObject var viewModel: AuthViewModel
     let onContinue: () -> Void
     @ObservedObject private var localization = LocalizationManager.shared
 
@@ -140,87 +147,119 @@ struct AuthWelcomeView: View {
                 safeAreaTop: geo.safeAreaInsets.top,
                 safeAreaBottom: geo.safeAreaInsets.bottom
             )
+            // The CTA is pinned outside the scroll view, so what is left under it
+            // is the page's visible height. Used as a MINIMUM, not a height: the
+            // two Spacers still center a short page exactly as before, while the
+            // agreement card — or one large Dynamic Type step — grows past it and
+            // scrolls instead of clipping the tick off the bottom of the screen.
+            let bottomSlotHeight = metrics.buttonHeight
+                + AppSpacing.small
+                + AppSpacing.xSmall
+                + metrics.safeAreaBottom
+            let contentMinHeight = max(metrics.size.height - bottomSlotHeight, 0)
 
             ZStack {
                 ChatBackground()
 
-                VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
-                    HStack {
-                        Spacer()
-                        AuthLanguageMenu()
-                    }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
+                        HStack {
+                            Spacer()
+                            AuthLanguageMenu()
+                        }
 
-                    Spacer(minLength: 0)
+                        Spacer(minLength: 0)
 
-                    VStack(alignment: .leading, spacing: metrics.isCondensed ? AppSpacing.large : AppSpacing.xLarge) {
-                        QarzQursLogo(size: metrics.isCondensed ? 34 : 40, variant: .lockup)
-                            .foregroundStyle(AppColors.onPrimary)
+                        VStack(alignment: .leading, spacing: metrics.isCondensed ? AppSpacing.large : AppSpacing.xLarge) {
+                            QarzQursLogo(size: metrics.isCondensed ? 34 : 40, variant: .lockup)
+                                .foregroundStyle(AppColors.onPrimary)
 
-                        Text("auth_welcome_value".localized)
-                            .font(.system(.title3, design: .rounded, weight: .semibold))
-                            .foregroundStyle(AppColors.onPrimary)
-                            .lineSpacing(2)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .padding(.horizontal, metrics.cardPaddingHorizontal)
-                    .padding(.vertical, metrics.isCondensed ? AppSpacing.xLarge : AppSpacing.xxLarge)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(
-                        RoundedRectangle(cornerRadius: metrics.cardRadius, style: .continuous)
-                            .fill(AppColors.primary)
-                    )
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Qarz Qurs. \("auth_welcome_value".localized)")
-
-                    // Set the identity requirement before asking for a phone.
-                    // The privacy policy remains reachable before sign-in.
-                    //
-                    // This block is a SIBLING of the primary-filled card above,
-                    // so it sits on AppColors.background, not on the accent
-                    // fill. It must use on-page ink: onPrimary here was the
-                    // inverse ink for the card and rendered at ~1.05:1 in light
-                    // mode and at exactly 1:1 in dark mode (onPrimary dark and
-                    // background dark are both #151311), i.e. invisible.
-                    VStack(alignment: .leading, spacing: AppSpacing.small) {
-                        HStack(alignment: .firstTextBaseline, spacing: AppSpacing.xSmall) {
-                            Image(systemName: "person.text.rectangle")
-                                .accessibilityHidden(true)
-
-                            Text("auth_welcome_requirements".localized)
+                            Text("auth_welcome_value".localized)
+                                .font(.system(.title3, design: .rounded, weight: .semibold))
+                                .foregroundStyle(AppColors.onPrimary)
+                                .lineSpacing(2)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(AppColors.textSecondary)
+                        .padding(.horizontal, metrics.cardPaddingHorizontal)
+                        .padding(.vertical, metrics.isCondensed ? AppSpacing.xLarge : AppSpacing.xxLarge)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(
+                            RoundedRectangle(cornerRadius: metrics.cardRadius, style: .continuous)
+                                .fill(AppColors.primary)
+                        )
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Qarz Qurs. \("auth_welcome_value".localized)")
 
-                        Link(destination: Self.privacyPolicyURL) {
-                            HStack(spacing: AppSpacing.xSmall) {
-                                Text("privacy_policy".localized)
-                                Image(systemName: "arrow.up.right")
-                                    .font(.caption2.weight(.bold))
+                        // Set the identity requirement before asking for a phone.
+                        // The privacy policy remains reachable before sign-in.
+                        //
+                        // This block is a SIBLING of the primary-filled card above,
+                        // so it sits on AppColors.background, not on the accent
+                        // fill. It must use on-page ink: onPrimary here was the
+                        // inverse ink for the card and rendered at ~1.05:1 in light
+                        // mode and at exactly 1:1 in dark mode (onPrimary dark and
+                        // background dark are both #151311), i.e. invisible.
+                        VStack(alignment: .leading, spacing: AppSpacing.small) {
+                            HStack(alignment: .firstTextBaseline, spacing: AppSpacing.xSmall) {
+                                Image(systemName: "person.text.rectangle")
+                                    .accessibilityHidden(true)
+
+                                Text("auth_welcome_requirements".localized)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(AppColors.primary)
-                            .frame(minHeight: 44)
-                            .contentShape(Rectangle())
-                        }
-                        .accessibilityHint("privacy_policy_link_hint".localized)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(AppColors.textSecondary)
 
-                    Spacer(minLength: 0)
+                            Link(destination: Self.privacyPolicyURL) {
+                                HStack(spacing: AppSpacing.xSmall) {
+                                    Text("privacy_policy".localized)
+                                    Image(systemName: "arrow.up.right")
+                                        .font(.caption2.weight(.bold))
+                                }
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(AppColors.primary)
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                            }
+                            .accessibilityHint("privacy_policy_link_hint".localized)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                        // The gate itself, on a surface card so the agreement reads
+                        // as a document rather than as more welcome copy.
+                        AuthWelcomeConsentCard(viewModel: viewModel, metrics: metrics)
+
+                        Spacer(minLength: 0)
+                    }
+                    .frame(maxWidth: metrics.contentWidth)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, metrics.horizontalPadding)
+                    .padding(.top, metrics.contentTopInset)
+                    .padding(.bottom, AppSpacing.large)
+                    .frame(minHeight: contentMinHeight)
                 }
-                .frame(maxWidth: metrics.contentWidth)
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, metrics.horizontalPadding)
-                .padding(.top, metrics.contentTopInset)
+                .appBoundedScroll()
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 AuthPrimaryButton(
                     title: "auth_get_started".localized,
-                    isLoading: false,
-                    isEnabled: true,
+                    isLoading: viewModel.isLoadingPreAuthLegalDocuments,
+                    // Was hard-coded `true`. Apple's 1.2 letter asks for the
+                    // agreement to be presented before registering, and a gate the
+                    // primary button can walk past is not one.
+                    isEnabled: viewModel.hasAcceptedPreAuthLegalTerms
+                        && !viewModel.isLoadingPreAuthLegalDocuments,
                     metrics: metrics,
-                    action: onContinue
+                    action: continueToPhoneEntry
+                )
+                // A disabled pill with no label change is silent about why. The
+                // sighted reader has the unticked box a few points above it; this
+                // is the same sentence for a VoiceOver reader, and it goes away
+                // once the box answers for itself.
+                .accessibilityHint(
+                    viewModel.hasAcceptedPreAuthLegalTerms
+                        ? ""
+                        : "auth_accept_required_terms".localized
                 )
                 .frame(maxWidth: metrics.contentWidth)
                 .frame(maxWidth: .infinity)
@@ -228,7 +267,22 @@ struct AuthWelcomeView: View {
                 .padding(.top, AppSpacing.small)
                 .padding(.bottom, AppSpacing.xSmall)
             }
+            .task {
+                await viewModel.loadPreAuthLegalDocuments()
+            }
         }
+    }
+
+    /// Writes the acceptance down before handing off to the phone field.
+    ///
+    /// Recorded here rather than on every toggle: the record is evidence of an
+    /// agreement, and one written for a box being ticked and unticked is evidence
+    /// of nothing. `verify-otp` cannot carry it and `POST /legal/acceptances` is
+    /// behind the MyID gate, so it waits on device until step 3 can replay it
+    /// through `POST /auth/myid/session` — see `PreAuthLegalAcceptance`.
+    private func continueToPhoneEntry() {
+        viewModel.confirmPreAuthLegalAcceptance()
+        onContinue()
     }
 }
 

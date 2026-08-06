@@ -486,6 +486,26 @@ struct ProfileSecuritySection: View {
 
 struct ProfileLegalSection: View {
     var body: some View {
+        // Blocked users leads the section rather than trailing it. Handoff §13.8
+        // requires that "Unblock must exist in the UI" and names Profile as its
+        // home, and an App Review tester following a 1.2 script looks for it here
+        // first — a safety control found after three legal links reads as an
+        // afterthought. It shares the Legal & Privacy section because the section
+        // list lives in `ProfileView` and a section of its own cannot be added
+        // from here; privacy is the closest true heading it has.
+        //
+        // The glyph is deliberately not `hand.raised.fill`: the privacy-policy
+        // row below already wears it, and one section showing the same icon twice
+        // makes both rows harder to find.
+        NavigationLink(destination: BlockedUsersView()) {
+            SettingsLabelRow(
+                icon: "person.crop.circle.badge.xmark",
+                title: "blocked_users_title".localized,
+                subtitle: "blocked_users_subtitle".localized
+            )
+        }
+        .accessibilityIdentifier("profile_blocked_users_row")
+
         // The terms are accepted behind a full-screen blocking gate and were then
         // unreachable for the rest of the account's life: `requiresLegalAcceptance`
         // is the only thing that ever rendered them, and it is false the moment the

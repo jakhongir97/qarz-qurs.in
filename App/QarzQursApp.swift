@@ -60,10 +60,12 @@ private struct RootView: View {
     @StateObject private var localizationManager = LocalizationManager.shared
     @StateObject private var appState = AppState()
     @StateObject private var appLockManager = AppLockManager.shared
+    @StateObject private var pushNotificationManager = PushNotificationManager.shared
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showLaunch = true
     @State private var toolbarLogoFrame: CGRect? = nil
+    @State private var showsPushPermissionPrimer = false
 
     init() {
         // The launch-argument overrides exist only for the screenshot rig and UI
@@ -135,7 +137,51 @@ private struct RootView: View {
             && !showLaunch
     }
 
+    /// The reason for notifications, put on screen before iOS raises its own alert.
+    ///
+    /// `POST /me/devices/register` used to sit behind `identity.verified`, so push
+    /// setup — and therefore the OS prompt — was deferred to the very end of signup,
+    /// where it landed over a restored MyID step with nothing said. The route is now
+    /// plain phone-authenticated (`routes/api.php:148-159`, handoff §2.6), so the ask
+    /// can happen at the first moment a token exists, which is where it makes sense
+    /// to the person answering it. iOS asks once per install; there is no second try.
+    ///
+    /// Onboarding is offered the primer at step 3 — the screen `verify-otp` lands on,
+    /// before MyID rather than after it. Steps 4-6 are left alone: step 4 presents the
+    /// MyID SDK's own full-screen flow, and a sheet raised over it would either lose
+    /// the presentation or block it. A finished session is offered it too, because the
+    /// signup sheet is the only other place that asks and a returning `login()` never
+    /// reaches that step.
+    private var isPushPermissionPrimerWarranted: Bool {
 #if DEBUG
+        // The screenshot rig (`Scripts/capture_ui_state_screenshots.py:221`) and the
+        // UI tests drive a seeded session on a simulator that has never answered the
+        // notification alert, so the primer is warranted on every single frame they
+        // capture. Compiled out of Release alongside the arguments themselves.
+        guard !isPushPermissionPrimerSuppressedForDebugHarness else { return false }
+#endif
+        guard pushNotificationManager.needsPushPermissionRationale else { return false }
+        guard appState.isLoggedIn else { return false }
+        // Each of these owns the window while it is up, and a sheet raised behind one
+        // is a sheet the user cannot see, cannot answer, and cannot get back.
+        guard !showLaunch, !shouldProtectAuthenticatedContent else { return false }
+        guard !appState.requiresLegalAcceptance else { return false }
+        guard appState.identityVerificationRequest == nil else { return false }
+
+        if let resumeStep = appState.onboardingResumeStep {
+            return resumeStep <= 3
+        }
+        return appState.shouldShowMainTabs
+    }
+
+#if DEBUG
+    private var isPushPermissionPrimerSuppressedForDebugHarness: Bool {
+        let arguments = ProcessInfo.processInfo.arguments
+        return arguments.contains("-ui-state-debug")
+            || arguments.contains("-force-main-tabs-debug")
+            || arguments.contains("-skip-launch-animation")
+    }
+
     private var debugUIStateRoute: DebugUIStateRoute? {
         let arguments = ProcessInfo.processInfo.arguments
         guard let index = arguments.firstIndex(of: "-ui-state-debug") else {
@@ -193,6 +239,16 @@ private struct RootView: View {
                 .opacity(shouldProtectAuthenticatedContent ? 0 : 1)
                 .allowsHitTesting(!shouldProtectAuthenticatedContent)
                 .accessibilityHidden(shouldProtectAuthenticatedContent)
+                // Deliberately attached here rather than to the ZStack: the MyID
+                // sheet below already claims the root's one `.sheet`, and two
+                // presentations on the same view is how one of them silently
+                // stops appearing.
+                .sheet(isPresented: $showsPushPermissionPrimer) {
+                    PushPermissionPrimerSheet(
+                        onEnable: { answerPushPermissionPrimer(enabled: true) },
+                        onDecline: { answerPushPermissionPrimer(enabled: false) }
+                    )
+                }
 
             if shouldProtectAuthenticatedContent {
                 AppLockView(
@@ -297,6 +353,14 @@ private struct RootView: View {
                 isFaceIDEnabled: isFaceIDEnabled
             )
             authenticatePendingRequestIfPossible()
+            syncPushPermissionPrimer()
+        }
+        // Both directions are wanted. Rising presents the primer at the first moment
+        // it can be answered; falling dismisses it the instant the answer lands, and
+        // also retracts it if the launch overlay, the app lock or the legal gate takes
+        // the window back before anyone touched it.
+        .onChange(of: isPushPermissionPrimerWarranted) { _ in
+            syncPushPermissionPrimer()
         }
         .onChange(of: scenePhase) { phase in
             appLockManager.handleScenePhaseChange(
@@ -313,11 +377,16 @@ private struct RootView: View {
         // that fired before the view subscribed during cold launch.
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             authenticatePendingRequestIfPossible()
-            // Retries a device-token sync that failed earlier in this session, and
-            // is the first foreground after MyID that can run one at all — a
-            // phone-only session is refused by `identity.verified`. A no-op unless
-            // onboarding is finished and the stored token is still unsynced.
+            // Retries a device-token sync that failed earlier in this session
+            // (offline at launch, a 5xx). A no-op unless `/me` has proved the
+            // session live and the stored token is still unsynced — onboarding no
+            // longer enters into it, since the device routes came off the MyID gate.
             PushNotificationManager.shared.handleAppDidBecomeActive()
+            // The permission can be granted or revoked in Settings while the app is
+            // backgrounded, and that trip back is only a reactivation. Re-reading it
+            // here is what keeps the primer from offering an ask iOS has an answer
+            // to — and what lets Profile's row tell the truth on return.
+            PushNotificationManager.shared.refreshAuthorizationStatus()
         }
         .onChange(of: appState.isOnboardingComplete) { isOnboardingComplete in
             appLockManager.handleSessionChange(
@@ -345,6 +414,29 @@ private struct RootView: View {
             guard isFaceIDEnabled else { return }
             await appLockManager.authenticateIfRequested()
         }
+    }
+
+    private func syncPushPermissionPrimer() {
+        let warranted = isPushPermissionPrimerWarranted
+        guard showsPushPermissionPrimer != warranted else { return }
+        showsPushPermissionPrimer = warranted
+    }
+
+    /// Records the answer and, for "Turn on", hands the ask to iOS. Everything the
+    /// answer changes — the stored preference, `hasAnsweredPushRationale`, the
+    /// authorization status — feeds `isPushPermissionPrimerWarranted`, so the sheet
+    /// closes itself; setting `showsPushPermissionPrimer` here as well only keeps the
+    /// dismissal from waiting on the async status read.
+    private func answerPushPermissionPrimer(enabled: Bool) {
+        showsPushPermissionPrimer = false
+        pushNotificationManager.recordPushRationaleAnswer(enabled: enabled)
+        Analytics.track(
+            "push_rationale_answered",
+            properties: [
+                "enabled": enabled ? "true" : "false",
+                "onboarding": appState.onboardingResumeStep != nil ? "true" : "false"
+            ]
+        )
     }
 
     /// The escape hatch for a device that can evaluate no authentication policy:

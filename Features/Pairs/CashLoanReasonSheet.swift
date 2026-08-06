@@ -21,7 +21,22 @@ struct CashLoanReasonSheet<Reason: CashLoanReasonCode>: View {
     @State private var detail: String = ""
     @FocusState private var detailFocused: Bool
 
-    private static var detailLimit: Int { 1000 }
+    /// `max:1000` (`DisputeCashHandoverController.php:38`,
+    /// `WithdrawCashHandoverController.php:44`), from the one limits namespace so
+    /// this sheet cannot drift away from the value the view model truncates to.
+    private static var detailLimit: Int { CreateDebtFieldLimits.reason }
+
+    /// The reason is screened server-side (`new NotObjectionable` on both
+    /// controllers), so the composer warns before the round trip.
+    ///
+    /// Advisory only, and advisory only here in a stronger sense than elsewhere:
+    /// this sheet has no view model and hands its text back through `onConfirm`,
+    /// so the server's own refusal surfaces on the chat screen behind it rather
+    /// than under this field. Blocking submit on the client guess would therefore
+    /// be the only gate there is — exactly what handoff §13.8.2 forbids.
+    private var contentNotice: ComposerContentNotice? {
+        ObjectionableTextScreening.isObjectionable(detail) ? .advisory : nil
+    }
 
     var body: some View {
         NavigationStack {
@@ -63,12 +78,20 @@ struct CashLoanReasonSheet<Reason: CashLoanReasonCode>: View {
                             .accessibilityIdentifier("loan_reason_detail")
                             // The server caps `reason` at 1000 characters, so the
                             // field stops there rather than letting a long
-                            // explanation come back as a validation error.
+                            // explanation come back as a validation error. The
+                            // cut counts code points, which is what Laravel's
+                            // `max:` counts.
                             .onChange(of: detail) { newValue in
-                                if newValue.count > Self.detailLimit {
-                                    detail = String(newValue.prefix(Self.detailLimit))
-                                }
+                                let clamped = ComposerTextClamp.clamped(
+                                    newValue,
+                                    to: Self.detailLimit
+                                )
+                                if clamped != newValue { detail = clamped }
                             }
+
+                        if let contentNotice {
+                            ComposerContentNoticeLabel(notice: contentNotice)
+                        }
                     } footer: {
                         Text("loan_reason_detail_required".localized)
                     }

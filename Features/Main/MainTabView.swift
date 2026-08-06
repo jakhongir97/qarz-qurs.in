@@ -89,11 +89,22 @@ struct MainTabView: View {
         .onChange(of: appState.pendingChatNavigation?.id) { _ in
             activateChatTabIfNeeded()
         }
-        // Was keyed off `capabilities.cashPaymentRecoveryEnabled`, which `/enums`
-        // never sends (verified in GetEnumsAction.php) — a constant cannot change,
-        // so that observer never fired once. What genuinely arrives late is the
-        // identity the count is computed against: `/me` lands after login, and
-        // "requests awaiting *my* confirmation" is unanswerable until it does.
+        // Was keyed off `capabilities.cashPaymentRecoveryEnabled`, and stays
+        // unkeyed even now that `/enums` publishes a top-level `features` node
+        // (`GetEnumsAction.php:108-115`): that node carries `payments.direct_enabled`
+        // and `obligation_consolidation.enabled` and nothing else, no server sends
+        // `cash_payment_recovery_enabled` on either the node or the deprecated alias,
+        // and an absent flag resolves to `true` — the same value `.unavailable`
+        // already holds. So the observer would still never fire once.
+        //
+        // The rule this leaves behind, for whoever gates the next surface: the two
+        // flags the server DOES send can now change mid-session (an admin toggle
+        // reaches the client on the next `/me`-driven `fetchCapabilities`), so a
+        // surface keyed off one of those needs its own `.onChange`. This one is not.
+        //
+        // What genuinely arrives late here is the identity the count is computed
+        // against: `/me` lands after login, and "requests awaiting *my* confirmation"
+        // is unanswerable until it does.
         .onChange(of: appState.currentUser?.id) { _ in
             appState.refreshPendingCashPaymentRequestCount()
         }

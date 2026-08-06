@@ -452,7 +452,42 @@ struct CashPaymentRequest: Codable, Identifiable, Hashable {
         idempotencyKey = try container.decodeIfPresent(String.self, forKey: .idempotencyKey)
         allocations = try container.decodeIfPresent([CashPaymentRequestAllocation].self, forKey: .allocations)
         confirmedPaymentId = try container.decodeIfPresent(Int.self, forKey: .confirmedPaymentId)
-        failureReason = try container.decodeIfPresent(String.self, forKey: .failureReason)
+        // `failure_reason` is the app's ONLY free-text field with neither
+        // server-side profanity screening nor server-side block masking — handoff
+        // §13.8.1, leak (b). `CashPaymentRequestFormatter::format` (wepay
+        // app/Domain/Payments/Support/CashPaymentRequestFormatter.php:34) emits it
+        // verbatim, and `GetPairHistoryAction`'s `AUTHORED_TEXT` map (`:44-58`)
+        // has no `cash_payment_request` entry at all, so the pair timeline renders
+        // a blocked person's sentence in full today. There is no `reason` key on
+        // this model and never was: the dispute reason reaches the client here.
+        //
+        // Who typed it is decidable from `status`, so this attributes rather than
+        // guesses: dispute writes the RECEIVER's sentence
+        // (DisputeCashPaymentRequestAction.php:48), cancel writes the PAYER's
+        // (CancelCashPaymentRequestAction.php:48). On a confirm the string is not
+        // a person's text at all but the server's own shortfall statement
+        // (ConfirmCashPaymentRequestAction.php:106-109) — a money fact, and rule
+        // 14 is that a block hides words, never money — so it is attributed to
+        // nobody and only the sentinel could suppress it. When the status is
+        // unreadable the two counterparties cannot be told apart, and free text
+        // here can only have come from one of them, so either one being blocked
+        // is enough.
+        let decodedFailureReason = try container.decodeIfPresent(String.self, forKey: .failureReason)
+        let reasonAuthorId: Int?
+        switch status {
+        case .some(.disputed):
+            reasonAuthorId = receiverId
+        case .some(.cancelled):
+            reasonAuthorId = payerId
+        case .some(.confirmed), .some(.expired), .some(.pending):
+            reasonAuthorId = nil
+        case .none:
+            reasonAuthorId = BlockedContentMasking.isAuthorBlocked(payerId) ? payerId : receiverId
+        }
+        failureReason = BlockedContentMasking.maskAuthored(
+            decodedFailureReason,
+            authorId: reasonAuthorId
+        )
         scopeType = try container.decodeIfPresent(PayScopeType.self, forKey: .scopeType)
         scopeId = try container.decodeIfPresent(Int.self, forKey: .scopeId)
         let decodedCreatedAt = try container.decodeIfPresent(String.self, forKey: .createdAt)

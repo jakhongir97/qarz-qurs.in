@@ -119,6 +119,10 @@ struct CreatePairDebtView: View {
                                 // (`CreatePairDebtController.php:53`); without the
                                 // clamp only the server said so, after submit.
                                 characterLimit: CreateDebtFieldLimits.title,
+                                contentNotice: contentNotice(
+                                    for: draft.title,
+                                    field: ComposerContentCheck.Field.title
+                                ),
                                 field: .title
                             )
 
@@ -191,6 +195,10 @@ struct CreatePairDebtView: View {
                                         text: $draft.period,
                                         characterLimit: CreateDebtFieldLimits.period,
                                         caption: "caption_period_hint".localized,
+                                        contentNotice: contentNotice(
+                                            for: draft.period,
+                                            field: ComposerContentCheck.Field.period
+                                        ),
                                         field: .period
                                     )
 
@@ -209,7 +217,15 @@ struct CreatePairDebtView: View {
                                         title: "label_note_optional".localized,
                                         placeholder: "placeholder_note".localized,
                                         text: $draft.note,
+                                        // `max:2000` since the content-safety
+                                        // release (`CreatePairDebtController.php:51`);
+                                        // it was unbounded here.
+                                        characterLimit: CreateDebtFieldLimits.note,
                                         multiline: true,
+                                        contentNotice: contentNotice(
+                                            for: draft.note,
+                                            field: ComposerContentCheck.Field.note
+                                        ),
                                         field: .note
                                     )
                                 }
@@ -298,10 +314,15 @@ struct CreatePairDebtView: View {
         // already corrected.
         .onChange(of: draft.title) { _ in clearStaleError() }
         .onChange(of: draft.amount) { _ in clearStaleError() }
+        // The period and the note are screened too, and a refusal keyed on one of
+        // them must stop pointing at text that has since been rewritten.
+        .onChange(of: draft.period) { _ in clearStaleError() }
+        .onChange(of: draft.note) { _ in clearStaleError() }
         .onAppear {
             // errorMessage is shared with the chat-scoped view model, so a
             // failed list fetch must not greet a brand-new form.
             viewModel.errorMessage = nil
+            viewModel.objectionableFields = []
             ensureValidCurrency()
         }
         .discardChangesDialog(isPresented: $showDiscardDialog) {
@@ -373,6 +394,11 @@ struct CreatePairDebtView: View {
     }
 
     private func clearStaleError() {
+        // The content refusal is a statement about the exact text that was sent;
+        // one keystroke later it accuses a field the user has already corrected.
+        if !viewModel.objectionableFields.isEmpty {
+            viewModel.objectionableFields = []
+        }
         guard viewModel.errorMessage != nil else { return }
         viewModel.errorMessage = nil
     }
@@ -488,8 +514,16 @@ struct CreatePairDebtView: View {
             .accessibilityHidden(true)
     }
 
-    /// A counter on a short title is chrome; it earns its place near the cap only.
-    private static let fieldCounterVisibleFrom = 200
+    /// The screened free-text fields on this sheet. All three are copied verbatim
+    /// into the acceptance document the counterparty signs, so all three reach
+    /// another person and all three are screened.
+    private func contentNotice(for text: String, field: String) -> ComposerContentNotice? {
+        ComposerContentCheck.notice(
+            for: text,
+            field: field,
+            refusedFields: viewModel.objectionableFields
+        )
+    }
 
     @ViewBuilder
     private func pairDraftField(
@@ -498,23 +532,24 @@ struct CreatePairDebtView: View {
         text: Binding<String>,
         keyboard: UIKeyboardType = .default,
         showCurrency: Bool = false,
-        /// The endpoint's own `max:` for this field. `nil` leaves it uncapped —
-        /// `note` is `nullable|string` server-side and genuinely has no ceiling.
+        /// The endpoint's own `max:` for this field, from `CreateDebtFieldLimits`.
+        /// `nil` leaves it uncapped, which now applies only to the amount field —
+        /// `note` gained a `max:2000` in the content-safety release.
         characterLimit: Int? = nil,
         caption: String? = nil,
         multiline: Bool = false,
+        contentNotice: ComposerContentNotice? = nil,
         field: Field? = nil
     ) -> some View {
-        let clampedText: Binding<String> = characterLimit.map { limit in
-            Binding(
-                get: { text.wrappedValue },
-                set: { text.wrappedValue = String($0.prefix(limit)) }
-            )
-        } ?? text
-        let counterText: String? = characterLimit.flatMap { limit in
-            guard text.wrappedValue.count >= Self.fieldCounterVisibleFrom else { return nil }
-            return "\(text.wrappedValue.count)/\(limit)"
-        }
+        // The clamp and the counter used to be a verbatim copy of
+        // `CreateDebtDraftField`'s, threshold constant and all. They are one
+        // namespace now: two copies is how a note ends up capped on the group
+        // sheet and unbounded on the pair sheet that sits beside it in the menu.
+        let clampedText = text.composerClamped(to: characterLimit)
+        let counterText = ComposerTextClamp.counterText(
+            for: text.wrappedValue,
+            limit: characterLimit
+        )
 
         VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
             HStack(spacing: AppSpacing.small) {
@@ -629,6 +664,10 @@ struct CreatePairDebtView: View {
                             .accessibilityHidden(true)
                     }
                 }
+            }
+
+            if let contentNotice {
+                ComposerContentNoticeLabel(notice: contentNotice)
             }
         }
     }

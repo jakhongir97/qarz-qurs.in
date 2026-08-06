@@ -15,7 +15,20 @@ struct ChatsConversationSection: View {
     let emptyAction: () -> Void
     let emptySecondaryAction: () -> Void
 
-    @Namespace private var zoomNamespace
+    /// The rows a blocked counterparty is on, split out of the main list.
+    ///
+    /// Handoff §13.8 is explicit that `GET /pairs` keeps sending these rows and
+    /// that the client must "move it into a collapsed 'Blocked' section" rather
+    /// than filter them: a debt is settled from its thread, so hiding the thread
+    /// would strand real money with no way to clear it. The split is by
+    /// partition, never by `filter`.
+    private var blockedItems: [ChatsConversationRowItem] {
+        items.filter(\.isBlocked)
+    }
+
+    private var activeItems: [ChatsConversationRowItem] {
+        items.filter { !$0.isBlocked }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
@@ -63,39 +76,65 @@ struct ChatsConversationSection: View {
                     secondaryAction: emptySecondaryAction
                 )
                 .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
-            } else {
-                LazyVStack(spacing: 0) {
-                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                        NavigationLink(
-                            destination: destinationView(for: item.destination)
-                                .modifier(ChatZoomDestination(id: item.id, namespace: zoomNamespace))
-                        ) {
-                            ChatsConversationRow(item: item)
-                        }
-                        .buttonStyle(.plain)
-                        // The tapped row expands into the chat on iOS 18, tying the
-                        // directory to the thread's context-card hero.
-                        .modifier(ChatZoomSource(id: item.id, namespace: zoomNamespace))
-                        // A long-press lifts the row and copies its balance without
-                        // opening the thread — the common glance-and-copy action,
-                        // plus the client-local mute/archive verbs for pair chats.
-                        .modifier(ChatsRowContextMenu(item: item))
+            } else if !activeItems.isEmpty {
+                ChatsConversationRowList(items: activeItems)
+                    .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+            }
 
-                        if index < items.count - 1 {
-                            // Derived from the row's own metrics so the rule
-                            // underlines the title column instead of cutting
-                            // into the avatar at a magic 78pt.
-                            AppRowSeparator(
-                                leadingInset: AppRowSeparator.textColumnInset(
-                                    rowPadding: AppSpacing.large,
-                                    glyphSize: ChatsConversationRow.avatarBaseSize,
-                                    gap: AppSpacing.medium
-                                )
-                            )
-                        }
-                    }
+            // Below the live conversations, always — a blocked thread is not an
+            // error state and must not take the empty card's place. When every
+            // thread is blocked the list above renders nothing and this section
+            // is the whole screen, which is the honest picture.
+            if !blockedItems.isEmpty {
+                ChatsBlockedConversationSection(items: blockedItems)
+            }
+        }
+    }
+}
+
+/// The rows themselves, shared by the active list and the Blocked section so the
+/// two cannot drift in row anatomy, separator inset or long-press verbs.
+///
+/// It owns its own zoom namespace: `matchedTransitionSource` and
+/// `navigationTransition(.zoom(sourceID:in:))` have to name the same namespace,
+/// and a namespace declared on the parent and threaded into two sibling lists
+/// would pair a source in one with a destination in the other the moment two rows
+/// shared an id.
+private struct ChatsConversationRowList: View {
+    let items: [ChatsConversationRowItem]
+
+    @Namespace private var zoomNamespace
+
+    var body: some View {
+        LazyVStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                NavigationLink(
+                    destination: destinationView(for: item.destination)
+                        .modifier(ChatZoomDestination(id: item.id, namespace: zoomNamespace))
+                ) {
+                    ChatsConversationRow(item: item)
                 }
-                .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
+                .buttonStyle(.plain)
+                // The tapped row expands into the chat on iOS 18, tying the
+                // directory to the thread's context-card hero.
+                .modifier(ChatZoomSource(id: item.id, namespace: zoomNamespace))
+                // A long-press lifts the row and copies its balance without
+                // opening the thread — the common glance-and-copy action,
+                // plus the client-local mute/archive verbs for pair chats.
+                .modifier(ChatsRowContextMenu(item: item))
+
+                if index < items.count - 1 {
+                    // Derived from the row's own metrics so the rule
+                    // underlines the title column instead of cutting
+                    // into the avatar at a magic 78pt.
+                    AppRowSeparator(
+                        leadingInset: AppRowSeparator.textColumnInset(
+                            rowPadding: AppSpacing.large,
+                            glyphSize: ChatsConversationRow.avatarBaseSize,
+                            gap: AppSpacing.medium
+                        )
+                    )
+                }
             }
         }
     }
@@ -108,6 +147,91 @@ struct ChatsConversationSection: View {
         case .group(let groupId):
             GroupDetailChatView(groupId: groupId)
         }
+    }
+}
+
+/// Threads with a blocked counterparty: present, collapsed, and still openable.
+///
+/// This is the one place the block feature touches money, so it is the one place
+/// it must not. Handoff §13.8 keeps `GET /pairs` sending the row with
+/// `is_blocked: true` precisely so "an outstanding obligation" does not become
+/// "unreachable and unsettleable", and the app's answer to that is a section that
+/// is folded away by default but one tap from the thread, with the balances
+/// intact inside it. Deleting the rows — or even hiding the amounts — would make
+/// blocking a way to lose track of a debt, and a user who fears that will not use
+/// the safety control at all.
+private struct ChatsBlockedConversationSection: View {
+    let items: [ChatsConversationRowItem]
+
+    /// Collapsed on open. The user asked not to see these people; the section
+    /// exists so the money stays reachable, not so it stays in their face.
+    @State private var isExpanded = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                AppHaptics.selection()
+                // A hand-rolled disclosure has to gate its own motion; the
+                // `DisclosureGroup`s elsewhere in the app get this from the
+                // framework.
+                withAnimation(reduceMotion ? nil : AppMotion.standard) {
+                    isExpanded.toggle()
+                }
+            } label: {
+                HStack(spacing: AppSpacing.medium) {
+                    Image(systemName: "hand.raised.fill")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(AppColors.textSecondary)
+                        .frame(width: AppIconSize.small, height: AppIconSize.small)
+                        .background(AppColors.secondaryBackground)
+                        .clipShape(RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
+                        .accessibilityHidden(true)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("chats_blocked_section_title".localized)
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(.primary)
+
+                        // The subtitle is the section's whole argument: the
+                        // conversation is muted, the ledger is not.
+                        Text("chats_blocked_section_subtitle".localized)
+                            .font(.footnote)
+                            .foregroundStyle(AppColors.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    Spacer(minLength: AppSpacing.small)
+
+                    Text("\(items.count)")
+                        .font(.footnote.weight(.bold))
+                        .monospacedDigit()
+                        .foregroundStyle(AppColors.textSecondary)
+
+                    Image(systemName: "chevron.down")
+                        .font(.footnote.weight(.bold))
+                        .foregroundStyle(AppColors.textSecondary)
+                        .rotationEffect(.degrees(isExpanded ? 0 : -90))
+                        .accessibilityHidden(true)
+                }
+                .padding(AppSpacing.large)
+                .frame(minHeight: AppIconSize.control)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityValue(
+                (isExpanded ? "accessibility_expanded" : "accessibility_collapsed").localized
+            )
+            .accessibilityHint("chats_blocked_section_hint".localized)
+            .accessibilityIdentifier("chats_blocked_section_toggle")
+
+            if isExpanded {
+                AppRowSeparator(leadingInset: 0)
+                ChatsConversationRowList(items: items)
+            }
+        }
+        .appSurface(cornerRadius: AppRadius.large, shadow: .subtle)
     }
 }
 
@@ -250,6 +374,18 @@ private struct ChatsConversationRow: View {
                             .foregroundStyle(AppColors.textSecondary)
                             .accessibilityHidden(true)
                     }
+
+                    // The row keeps its glyph inside the collapsed section: the
+                    // section header is scrolled away once a long list is open,
+                    // and the title itself is already the masked placeholder,
+                    // which on its own reads as a bug rather than as a choice
+                    // the user made.
+                    if item.isBlocked {
+                        Image(systemName: "hand.raised.fill")
+                            .font(.caption)
+                            .foregroundStyle(AppColors.textSecondary)
+                            .accessibilityHidden(true)
+                    }
                 }
 
                 Label(item.subtitle, systemImage: item.balancePolarity.systemImage)
@@ -342,6 +478,9 @@ private struct ChatsConversationRow: View {
         }
         if item.isMuted {
             parts.append("pair_menu_mute".localized)
+        }
+        if item.isBlocked {
+            parts.append("chats_blocked_row_indicator".localized)
         }
         return parts.joined(separator: ", ")
     }

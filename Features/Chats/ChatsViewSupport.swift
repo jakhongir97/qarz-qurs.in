@@ -68,6 +68,15 @@ struct ChatsConversationRowItem: Identifiable {
     // Client-local "don't nudge me" flag for pair chats (groups have no local
     // mute). Drives the muted glyph and the Unmute/Mute menu label.
     var isMuted: Bool = false
+    // The other member of a 1:1 thread; nil for groups, and nil for a pair whose
+    // payload never named them. Carried on the row so the block state can be
+    // re-derived from the live local set rather than frozen at fetch time.
+    var counterpartyUserId: Int? = nil
+    /// Blocked in either direction — the row moves to the collapsed Blocked
+    /// section and is NEVER dropped. Handoff §13.8: "The row is NOT removed —
+    /// otherwise an outstanding obligation would be unreachable and
+    /// unsettleable."
+    var isBlocked: Bool = false
 }
 
 enum ChatsListSupport {
@@ -83,6 +92,15 @@ enum ChatsListSupport {
         )
         let summary = pairSummary(for: pair, cachedBalance: cachedBalance)
         let lastActivity = pair.updatedAt ?? pair.createdAt
+        // `displayName` is already masked upstream when the counterparty is
+        // blocked (`ListPairsAction.php:72-74` sends the sentinel in
+        // `other.full_name`, and the model layer maps it to the localized
+        // placeholder), so nothing here re-masks it. This resolves the id and
+        // the suppression flag only.
+        let counterpartyUserId = BlockedPairSupport.counterpartyUserId(
+            in: pair,
+            currentUserId: currentUserId
+        )
         return ChatsConversationRowItem(
             id: "pair-\(pair.id)",
             destination: .pair(pair.id),
@@ -96,7 +114,16 @@ enum ChatsListSupport {
             amountText: summary.amountText,
             directionText: summary.directionText,
             isUnsettled: summary.polarity != .settled,
-            isMuted: isMuted
+            isMuted: isMuted,
+            counterpartyUserId: counterpartyUserId,
+            // Two signals. The server's own flag survives a relaunch and covers
+            // the case where the OTHER party did the blocking; the local set
+            // makes the move to the Blocked section land on the frame of the
+            // tap, before `/pairs` has been asked again.
+            isBlocked: BlockedPairSupport.isSuppressed(
+                serverFlag: pair.isBlocked,
+                counterpartyUserId: counterpartyUserId
+            )
         )
     }
 
@@ -180,6 +207,11 @@ enum ChatsListSupport {
     /// receivables they can take no action on, so it is not clearable by design.
     /// Anything that needs an actionable figure wants
     /// `pendingCashPaymentRequestCount` instead.
+    ///
+    /// Blocked pairs are deliberately still counted. A block hides words, never
+    /// money (handoff §13.8): the obligation is open, it is still settleable from
+    /// the thread the Blocked section keeps reachable, and dropping it from the
+    /// badge would be the app quietly telling the user they owe less than they do.
     static func unsettledChatCount(
         pairs: [Pair],
         groups: [AppGroup],

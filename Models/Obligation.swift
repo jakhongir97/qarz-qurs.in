@@ -82,9 +82,25 @@ struct Debt: Codable, Identifiable, Hashable {
     /// `i_owe_them` debt the creator is the debtor.
     let creditorId: Int?
     let debtorId: Int?
+    /// User-authored, and therefore masked at decode time against `creatorId` —
+    /// see the block in `init(from:)`.
     let title: String
     let note: String?
     let period: String?
+    /// At least one authored field on this debt is withheld from this viewer.
+    ///
+    /// Handoff §13.8: masking is per-author, not per-row, so this says
+    /// *something* here is hidden — never that everything is. On a debt the two
+    /// masked fields share one author, so in practice it covers `title`, `note`
+    /// and `period` together.
+    ///
+    /// Both signals are folded in. The server's `content_hidden` is stamped
+    /// `true` **and** `false` by `BlockedContentPresenter::maskPayload` (:56-70),
+    /// so its absence means an older deployment rather than a clean row; and this
+    /// client's own blocked-id set is what covers the surfaces handoff §13.8.1
+    /// lists as still leaking — `period` among them, which is masked nowhere on
+    /// the server except `/pairs/{pair}/history`.
+    let contentHidden: Bool
     let dueDate: String?
     let overdue: OverdueMetadata?
     let acceptanceDocument: ObligationAcceptanceDocument?
@@ -126,6 +142,7 @@ struct Debt: Codable, Identifiable, Hashable {
         case id, title, note, period, status, mode, participants, obligations, overdue, direction
         case acceptanceDocument = "acceptance_document"
         case legalizationRequested = "legalization_requested"
+        case contentHidden = "content_hidden"
         case dueDate = "due_date"
         case scopeType = "scope_type"
         case scopeId = "scope_id"
@@ -162,9 +179,45 @@ struct Debt: Codable, Identifiable, Hashable {
         creditorId = try container.decodeIfPresent(Int.self, forKey: .creditorId)
             ?? container.decodeIfPresent(Int.self, forKey: .borrowerId)
         debtorId = try container.decodeIfPresent(Int.self, forKey: .debtorId)
-        title = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
-        note = try container.decodeIfPresent(String.self, forKey: .note)
-        period = try container.decodeIfPresent(String.self, forKey: .period)
+        // Blocked-author masking, done here rather than at the ~100 places a
+        // debt title reaches a `Text`. `title` and `note` are the only two the
+        // server masks — `ListPairDebtsAction.php:50-81`, `ShowDebtAction.php:92`
+        // and `ListGroupDebtsAction.php:51-72` each call
+        // `maskPayload(..., $debt->creator_id, ['title', 'note'])`, so the author
+        // of all three fields is the debt's creator. `period` is user-authored
+        // too and is masked on NO debt endpoint (handoff §13.8.1, row 3), which
+        // is exactly why the local blocked-id set has to decide it here.
+        //
+        // Amounts, dates, status, currency and every id are untouched: a block
+        // hides words, never money (contract rule 14).
+        let rawTitle = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
+        let rawNote = try container.decodeIfPresent(String.self, forKey: .note)
+        let rawPeriod = try container.decodeIfPresent(String.self, forKey: .period)
+        // The sentinel counts as a third signal: a build that reaches a server
+        // older than the `content_hidden` stamp still sees `"[content_hidden_blocked]"`
+        // in the field itself and must not print it.
+        let hidden = (Self.decodeFlag(from: container, forKey: .contentHidden) ?? false)
+            || BlockedContentMasking.isAuthorBlocked(creatorId)
+            || BlockedContentMasking.isSentinel(rawTitle)
+            || BlockedContentMasking.isSentinel(rawNote)
+            || BlockedContentMasking.isSentinel(rawPeriod)
+        contentHidden = hidden
+        // An EMPTY title is left alone, the same rule `PairHistoryItem` follows:
+        // it carries no words to hide, and redacting it would replace the
+        // type-word fallback the detail and chat screens draw for a titleless
+        // row (`item.title.isEmpty ? fallbackTitle : item.title`) with a
+        // redaction notice.
+        title = rawTitle.isEmpty
+            ? rawTitle
+            : (
+                BlockedContentMasking.maskAuthored(
+                    rawTitle,
+                    authorId: creatorId,
+                    serverFlagged: hidden
+                ) ?? rawTitle
+            )
+        note = BlockedContentMasking.maskAuthored(rawNote, authorId: creatorId, serverFlagged: hidden)
+        period = BlockedContentMasking.maskAuthored(rawPeriod, authorId: creatorId, serverFlagged: hidden)
         dueDate = try container.decodeIfPresent(String.self, forKey: .dueDate)
         overdue = try container.decodeIfPresent(OverdueMetadata.self, forKey: .overdue)
         acceptanceDocument = try container.decodeIfPresent(ObligationAcceptanceDocument.self, forKey: .acceptanceDocument)
@@ -190,9 +243,24 @@ struct Debt: Codable, Identifiable, Hashable {
         try container.encodeIfPresent(direction, forKey: .direction)
         try container.encodeIfPresent(creditorId, forKey: .creditorId)
         try container.encodeIfPresent(debtorId, forKey: .debtorId)
-        try container.encode(title, forKey: .title)
-        try container.encodeIfPresent(note, forKey: .note)
-        try container.encodeIfPresent(period, forKey: .period)
+        // Never re-emit a redaction as if it were the user's own words.
+        //
+        // Once masked, `title`/`note`/`period` hold the LOCALIZED placeholder, so
+        // encoding them verbatim would write one reader's Russian "Content
+        // hidden" into a payload indistinguishable from a real title. Writing the
+        // machine sentinel instead keeps the round trip honest and idempotent:
+        // re-decoding it masks again, in whatever language that reader uses.
+        //
+        // Belt and braces rather than a live fix — nothing re-POSTs a decoded
+        // `Debt`. `APIClient.swift:203` is the only encoder of a request body and
+        // every debt write goes through a dedicated `Encodable` request struct;
+        // the two persistence writers (`AppState.swift:887`,
+        // `PayDomainSupport.swift:258`) store cash-payment rows and idempotency
+        // entries, not debts.
+        try container.encode(contentHidden ? BlockedContentMasking.sentinel : title, forKey: .title)
+        try container.encodeIfPresent(Self.encodableAuthoredText(note, hidden: contentHidden), forKey: .note)
+        try container.encodeIfPresent(Self.encodableAuthoredText(period, hidden: contentHidden), forKey: .period)
+        try container.encode(contentHidden, forKey: .contentHidden)
         try container.encodeIfPresent(dueDate, forKey: .dueDate)
         try container.encodeIfPresent(overdue, forKey: .overdue)
         try container.encodeIfPresent(acceptanceDocument, forKey: .acceptanceDocument)
@@ -211,6 +279,15 @@ struct Debt: Codable, Identifiable, Hashable {
         try container.encodeIfPresent(createdAt, forKey: .createdAt)
         try container.encodeIfPresent(participants, forKey: .participants)
         try container.encodeIfPresent(obligations, forKey: .obligations)
+    }
+
+    /// The wire form of an authored field on an already-masked row: the stable
+    /// machine sentinel, never the reader's localized placeholder. Nil stays nil —
+    /// an absent note is not hidden content, the same rule
+    /// `BlockedContentPresenter::mask` (:38-44) follows server-side.
+    private static func encodableAuthoredText(_ value: String?, hidden: Bool) -> String? {
+        guard let value else { return nil }
+        return hidden ? BlockedContentMasking.sentinel : value
     }
 
     /// Tolerant boolean read, the twin of `Expense.decodeFlag`: the API states the
@@ -262,6 +339,29 @@ struct DebtParticipant: Codable, Identifiable, Hashable {
         case fullName = "full_name"
         case plannedAmount = "planned_amount"
         case status
+    }
+
+    /// Hand-written only so the name can be masked against **this participant's
+    /// own id** — nobody else authored it.
+    ///
+    /// `ShowDebtAction.php:115-121` sends `participants[].full_name` straight off
+    /// the user row: the row-level `maskPayload` call below it lists only
+    /// `['title','note']` and is keyed to the debt's creator, so a blocked
+    /// co-participant's name arrives verbatim on the one screen that lists
+    /// everyone. Masking per person keeps the rest of the roster readable —
+    /// blocking one member must not blank the others — and leaves `user_id`,
+    /// `planned_amount` and `status` alone, because a block hides words, never
+    /// money (contract rule 14).
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let decodedUserId = try container.decode(Int.self, forKey: .userId)
+        userId = decodedUserId
+        fullName = BlockedContentMasking.maskAuthoredName(
+            try container.decodeIfPresent(String.self, forKey: .fullName),
+            authorId: decodedUserId
+        )
+        plannedAmount = try container.decodeIfPresent(String.self, forKey: .plannedAmount)
+        status = try container.decode(ParticipantStatus.self, forKey: .status)
     }
 }
 
@@ -626,8 +726,14 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
         let sourceType: Int?
         let sourceTypeLabel: String?
         let sourceId: Int?
-        let title: String?
-        let period: String?
+        /// The title and period of the obligation being folded in — both written
+        /// by one of the two parties, and both listed in handoff §13.8.1 (row 4)
+        /// as leaking verbatim. A source item names no author of its own, so the
+        /// decision is made one level up, in `ObligationAcceptanceDocument`'s
+        /// initializer; `private(set)` is what lets it be applied there without
+        /// exposing a setter to the rest of the app.
+        private(set) var title: String?
+        private(set) var period: String?
         let dueDate: String?
         let originalAmount: String?
         let originalAmountMinor: Int?
@@ -655,6 +761,17 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
             case convertedAmount = "converted_amount"
             case convertedAmountMinor = "converted_amount_minor"
             case fxRate = "fx_rate"
+        }
+
+        /// Withholds the two authored strings, leaving every amount, currency,
+        /// FX rate and date exactly as sent. `maskAuthored` still runs its own
+        /// sentinel check, so a server that starts masking these later is
+        /// handled by the same call.
+        fileprivate func maskingSourceText(hidden: Bool) -> SourceItem {
+            var copy = self
+            copy.title = BlockedContentMasking.maskAuthored(title, authorId: nil, serverFlagged: hidden)
+            copy.period = BlockedContentMasking.maskAuthored(period, authorId: nil, serverFlagged: hidden)
+            return copy
         }
     }
 
@@ -693,6 +810,15 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
     let targetAmountMinor: Int?
     let sourceTotals: [SourceTotal]?
     let sourceItems: [SourceItem]?
+    /// Whether this document's authored text is withheld from the viewer.
+    ///
+    /// Derived entirely on the client: unlike a debt or a consolidation row, the
+    /// document blob carries no `content_hidden` key, because
+    /// `BuildObligationAcceptanceDocumentAction::withHash` hashes the payload it
+    /// built and `FormatObligationConsolidationProposalAction.php:53` embeds it
+    /// untouched — no `maskPayload` call ever reaches inside it. See
+    /// `init(from:)` for why the decision is taken against both parties.
+    let contentHidden: Bool
 
     enum CodingKeys: String, CodingKey {
         case version, title, summary, amount, overdue, body, expense, debt
@@ -738,7 +864,6 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
         participantUserId = try container.decodeIfPresent(Int.self, forKey: .participantUserId)
         creditorId = try container.decodeIfPresent(Int.self, forKey: .creditorId)
         debtorId = try container.decodeIfPresent(Int.self, forKey: .debtorId)
-        summary = Self.decodeSummary(from: container)
         amount = try container.decodeIfPresent(String.self, forKey: .amount)
         amountMinor = try container.decodeIfPresent(Int.self, forKey: .amountMinor)
         currencyCode = try container.decodeIfPresent(String.self, forKey: .currencyCode)
@@ -761,7 +886,61 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
         targetAmount = try container.decodeIfPresent(String.self, forKey: .targetAmount)
         targetAmountMinor = try container.decodeIfPresent(Int.self, forKey: .targetAmountMinor)
         sourceTotals = try container.decodeIfPresent([SourceTotal].self, forKey: .sourceTotals)
-        sourceItems = try container.decodeIfPresent([SourceItem].self, forKey: .sourceItems)
+
+        // Masked against BOTH parties, because the document never names the
+        // author of any single line.
+        //
+        // `summary` is built by `BuildObligationAcceptanceDocumentAction::basePayload`
+        // (:170-176) from `title`, `note`, `period`, `creditor_name` and
+        // `debtor_name` — one party's words plus BOTH parties' names, in one
+        // blob, with no per-field attribution. A consent document is a two-party
+        // artifact, so the only people who could have written any of it are the
+        // two it names; hiding it when either is blocked is the only rule that
+        // does not require attribution the payload does not carry. Ids the
+        // document might state are all consulted, and the viewer's own id among
+        // them costs nothing: the server refuses a self-block
+        // (`422 moderation.block_self`, handoff §13.8), so it is never in the set.
+        //
+        // Why masking this CLIENT-side is safe, and why the server deliberately
+        // does not: `content_hash` is a SHA-256 over this exact text
+        // (`BuildObligationAcceptanceDocumentAction::withHash`), so masking it
+        // server-side would invalidate every signature the client echoes back —
+        // handoff §13.8.1, last paragraph. The client only ever *carries* that
+        // hash: `contentHash` is decoded as a field and handed straight to
+        // `ParticipantDecisionRequest.acceptedObligationDocumentHash` /
+        // `ConsolidationDecisionRequest.acceptedConsolidationDocumentHash`
+        // (`DebtDetailView.swift:201`, `ExpenseDetailView.swift:56`,
+        // `PairChatView.swift:756`, `CashLoanAcceptanceSheet.swift:173`), and the
+        // app links no hashing library at all — there is no `import CryptoKit`
+        // anywhere in the target. Nothing recomputes a hash over `summary`, so
+        // redacting it for display cannot break an acceptance. `contentHash`
+        // itself is never touched.
+        let hidden = Self.authoredTextHidden(
+            partyIds: [
+                creditorId,
+                debtorId,
+                participantUserId,
+                requesterId,
+                reviewerId,
+                debt?.creatorId,
+                debt?.recipientId,
+                expense?.creatorId,
+                expense?.paidByUserId,
+            ]
+        )
+        contentHidden = hidden
+        summary = Self.decodeSummary(from: container, hidden: hidden)
+        // handoff §13.8.1 row 4: `acceptance_document.source_items[].title` is
+        // one of the four surfaces the server still returns verbatim. The local
+        // `hidden` rather than `self.contentHidden` because a closure may not
+        // capture `self` before every stored property is assigned.
+        sourceItems = try container.decodeIfPresent([SourceItem].self, forKey: .sourceItems)?
+            .map { $0.maskingSourceText(hidden: hidden) }
+    }
+
+    /// True when any party this document names is blocked by the viewer.
+    private static func authoredTextHidden(partyIds: [Int?]) -> Bool {
+        partyIds.contains { BlockedContentMasking.isAuthorBlocked($0) }
     }
 
     func encode(to encoder: Encoder) throws {
@@ -777,6 +956,12 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
         try container.encodeIfPresent(participantUserId, forKey: .participantUserId)
         try container.encodeIfPresent(creditorId, forKey: .creditorId)
         try container.encodeIfPresent(debtorId, forKey: .debtorId)
+        // Round-trip only, and deliberately not sentinel-restored the way
+        // `Debt.encode` does it: `summary` is re-emitted as the flat `[String]`
+        // list this type decodes into, which is already not the object the hash
+        // was taken over, so this blob was never a re-submittable document. What
+        // the client actually returns is `contentHash`, a plain string it copies
+        // and never recomputes — see `init(from:)`.
         try container.encodeIfPresent(summary, forKey: .summary)
         try container.encodeIfPresent(amount, forKey: .amount)
         try container.encodeIfPresent(amountMinor, forKey: .amountMinor)
@@ -863,14 +1048,20 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
     }
 
     private static func decodeSummary(
-        from container: KeyedDecodingContainer<CodingKeys>
+        from container: KeyedDecodingContainer<CodingKeys>,
+        hidden: Bool
     ) -> [String]? {
         guard container.contains(.summary),
               (try? container.decodeNil(forKey: .summary)) != true else {
             return nil
         }
         if let summary = try? container.decode([String].self, forKey: .summary) {
-            return summary
+            // A pre-composed list gives no key to tell an authored line from a
+            // date, so when the document is withheld the whole list goes. The
+            // line COUNT is kept so the card keeps its shape instead of
+            // collapsing to a single mystery bullet.
+            guard hidden else { return summary }
+            return summary.map { _ in BlockedContentMasking.placeholder }
         }
         guard let decoder = try? container.superDecoder(forKey: .summary),
               let object = try? decoder.container(keyedBy: AcceptanceSummaryCodingKey.self) else {
@@ -881,7 +1072,7 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
             .sorted(by: summaryKeyPrecedes)
             .compactMap { key -> String? in
                 guard let value = decodeSummaryScalar(from: object, forKey: key) else { return nil }
-                return summaryLine(forKey: key.stringValue, value: value)
+                return summaryLine(forKey: key.stringValue, value: value, hidden: hidden)
             }
         return lines.isEmpty ? nil : lines
     }
@@ -915,7 +1106,8 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
     /// the BARE value rather than being dropped, because `title` and `note` are
     /// user-entered free text carrying the actual meaning of the obligation — a
     /// blank consent document is worse than an unlabelled line.
-    private static func summaryLine(forKey key: String, value: String) -> String {
+    private static func summaryLine(forKey key: String, value rawValue: String, hidden: Bool) -> String {
+        let value = maskedSummaryValue(forKey: key, rawValue, hidden: hidden)
         switch key {
         case "title":
             return labelledSummaryLine("label_title", value)
@@ -937,6 +1129,34 @@ struct ObligationAcceptanceDocument: Codable, Hashable {
             return String(format: "meta_items_count".localized, count)
         default:
             return value
+        }
+    }
+
+    /// Which summary values are somebody's words and which are facts about the
+    /// row. `due_date` and `source_items_count` survive a block untouched, the
+    /// same way every amount, status and currency does: a block hides words,
+    /// never money or the dates attached to it (contract rule 14). The two name
+    /// keys take the person placeholder so the line still reads as a person
+    /// rather than as a redacted note.
+    private static func maskedSummaryValue(forKey key: String, _ value: String, hidden: Bool) -> String {
+        switch key {
+        case "due_date", "source_items_count":
+            return value
+        case "creditor_name", "debtor_name":
+            return BlockedContentMasking.maskAuthoredName(
+                value,
+                authorId: nil,
+                serverFlagged: hidden
+            ) ?? value
+        default:
+            // `title`, `note`, `period` — and any key a later server adds, which
+            // `summaryLine` renders as the BARE value, so treating an unknown key
+            // as authored is the only safe default.
+            return BlockedContentMasking.maskAuthored(
+                value,
+                authorId: nil,
+                serverFlagged: hidden
+            ) ?? value
         }
     }
 
@@ -1096,8 +1316,19 @@ struct BorrowRequest: Codable, Identifiable, Hashable {
     let creatorId: Int?
     let borrowerId: Int?
     let lenderId: Int?
+    /// User-authored. Masked at decode time from the local blocked-id set alone —
+    /// see `init(from:)`, and handoff §13.8.1 row 1.
     let title: String
     let note: String?
+    /// At least one authored field on this request is withheld from the viewer.
+    ///
+    /// Locally derived: unlike a debt or a consolidation row this payload has no
+    /// `content_hidden` key to decode, because `BuildBorrowRequestDataAction`
+    /// never calls `BlockedContentPresenter::maskPayload` at all. Handoff §13.8's
+    /// per-author rule still holds — this says *something* here is hidden, not
+    /// everything, since the two parties' names are decided separately from the
+    /// text.
+    let contentHidden: Bool
     let status: Int
     /// The string to render. `status` is what logic branches on.
     let state: String?
@@ -1160,19 +1391,55 @@ struct BorrowRequest: Codable, Identifiable, Hashable {
         creatorId = try container.decodeIfPresent(Int.self, forKey: .creatorId)
         borrowerId = try container.decodeIfPresent(Int.self, forKey: .borrowerId)
         lenderId = try container.decodeIfPresent(Int.self, forKey: .lenderId)
-        title = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
-        note = try container.decodeIfPresent(String.self, forKey: .note)
         status = try container.decodeFlexibleIntIfPresent(forKey: .status) ?? 0
         state = try container.decodeIfPresent(String.self, forKey: .state)
         kind = try container.decodeIfPresent(String.self, forKey: .kind)
+
+        // The worst of the four §13.8.1 leaks, and the only one that exposes a
+        // NAME. `BuildBorrowRequestDataAction::execute` builds this payload by
+        // hand and never touches `BlockedContentPresenter`: `title`, `note`,
+        // `borrower.full_name` and `lender.full_name` all arrive verbatim and
+        // there is no `content_hidden` flag to fall back on. The local blocked-id
+        // set is the whole defence here.
+        //
+        // Who wrote `title`/`note`: `creator_id` when the payload states it, and
+        // it always does on the live serializer. The fallback covers a history
+        // row from an older deployment that omitted it — a `borrow_request` is
+        // written by the borrower asking for money, a `cash_loan_record` by the
+        // lender recording cash already handed over
+        // (`BorrowRequestInitiationTypeEnum::apiValue`, mirrored by
+        // `CashLoanKind` in Models/CashLoan.swift:445-451).
+        let textAuthorId = creatorId
+            ?? (kind.flatMap(CashLoanKind.init(rawValue:)) == .cashLoanRecord ? lenderId : borrowerId)
+        // An EMPTY title stays empty: `PairChatSections` draws the source-type
+        // word for a titleless request (`request.title.isEmpty ? … : …`), and a
+        // redaction notice in that slot would claim words were hidden that were
+        // never typed.
+        let rawTitle = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
+        title = rawTitle.isEmpty
+            ? rawTitle
+            : (BlockedContentMasking.maskAuthored(rawTitle, authorId: textAuthorId) ?? rawTitle)
+        note = BlockedContentMasking.maskAuthored(
+            try container.decodeIfPresent(String.self, forKey: .note),
+            authorId: textAuthorId
+        )
         initiationType = try container.decodeFlexibleIntIfPresent(forKey: .initiationType)
         loanTermsType = try container.decodeFlexibleIntIfPresent(forKey: .loanTermsType)
         amount = try container.decodeMinorUnitsIfPresent(forKey: .amount) ?? 0
         currencyCode = MoneyCodec.normalizedCurrencyCode(try container.decodeIfPresent(String.self, forKey: .currencyCode))
         repayment = try container.decodeIfPresent(CashLoanRepaymentTerms.self, forKey: .repayment)
         terms = try container.decodeIfPresent(CashLoanEconomicSummary.self, forKey: .terms)
+        // Names mask PER PERSON, and that decision lives one level down:
+        // `PairUser.init(from:)` (Models/Pair.swift) masks `full_name` against
+        // the user's own id, which is exactly the rule here — blocking the
+        // borrower must not blank the lender. The nested objects carry
+        // `'id' => borrower_id` / `lender_id` (`BuildBorrowRequestDataAction`),
+        // so the id it masks against is the right one.
         borrower = try container.decodeIfPresent(PairUser.self, forKey: .borrower)
         lender = try container.decodeIfPresent(PairUser.self, forKey: .lender)
+        contentHidden = BlockedContentMasking.isAuthorBlocked(textAuthorId)
+            || BlockedContentMasking.isAuthorBlocked(borrowerId ?? borrower?.id)
+            || BlockedContentMasking.isAuthorBlocked(lenderId ?? lender?.id)
         cashHandover = try container.decodeIfPresent(CashHandover.self, forKey: .cashHandover)
         availableActions = try container.decodeIfPresent(
             [CashLoanAvailableAction].self,
@@ -1296,6 +1563,20 @@ struct ConsolidationProposal: Decodable, Identifiable, Hashable {
     let creditorId: Int?
     let status: Int?
     let statusLabel: String?
+    /// The requester's words: `title` and `period` are theirs, and
+    /// `rejectionReason` is the reviewer's. Each is masked against its own
+    /// author — see `init(from:)`.
+    let title: String?
+    let period: String?
+    let rejectionReason: String?
+    /// At least one authored field on this proposal is withheld from the viewer.
+    ///
+    /// The server sends this too, but as a single OR over both authors
+    /// (`FormatObligationConsolidationProposalAction.php:88-102`), so it can say
+    /// that something is hidden and never which thing. It is republished here
+    /// for a view that wants to say so, and is deliberately NOT used to decide
+    /// any individual field.
+    let contentHidden: Bool
     let sourceCurrencyCode: String?
     let targetCurrencyCode: String?
     let sourceTotal: Int?
@@ -1307,7 +1588,9 @@ struct ConsolidationProposal: Decodable, Identifiable, Hashable {
     let updatedAt: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, status, items
+        case id, status, items, title, period
+        case rejectionReason = "rejection_reason"
+        case contentHidden = "content_hidden"
         case pairId = "pair_id"
         case requesterId = "requester_id"
         case reviewerId = "reviewer_id"
@@ -1336,6 +1619,36 @@ struct ConsolidationProposal: Decodable, Identifiable, Hashable {
         creditorId = try container.decodeIfPresent(Int.self, forKey: .creditorId)
         status = try container.decodeFlexibleIntIfPresent(forKey: .status)
         statusLabel = try container.decodeIfPresent(String.self, forKey: .statusLabel)
+
+        // Per-author masking, which on this payload is the whole point: a
+        // proposal carries text from BOTH parties — the requester writes `title`
+        // and `period`, the reviewer writes `rejection_reason`
+        // (`FormatObligationConsolidationProposalAction.php:18-21`) — so blocking
+        // one of them must never blank the other's words.
+        //
+        // The server's `content_hidden` is NOT passed as `serverFlagged` here.
+        // That action runs `maskPayload` twice and ORs the two flags (:88-102),
+        // so a `true` caused by the reviewer would blank the requester's title.
+        // What the server did is already legible per field: it replaced whatever
+        // it masked with the sentinel, and `maskAuthored` recognises that on its
+        // own. Each field is therefore decided by its own author plus that
+        // sentinel; the row flag only feeds `contentHidden` below.
+        title = BlockedContentMasking.maskAuthored(
+            try container.decodeIfPresent(String.self, forKey: .title),
+            authorId: requesterId
+        )
+        period = BlockedContentMasking.maskAuthored(
+            try container.decodeIfPresent(String.self, forKey: .period),
+            authorId: requesterId
+        )
+        rejectionReason = BlockedContentMasking.maskAuthored(
+            try container.decodeIfPresent(String.self, forKey: .rejectionReason),
+            authorId: reviewerId
+        )
+        let hidden = (Self.decodeFlag(from: container, forKey: .contentHidden) ?? false)
+            || BlockedContentMasking.isAuthorBlocked(requesterId)
+            || BlockedContentMasking.isAuthorBlocked(reviewerId)
+        contentHidden = hidden
         sourceCurrencyCode = MoneyCodec.normalizedCurrencyCode(try container.decodeIfPresent(String.self, forKey: .sourceCurrencyCode))
         targetCurrencyCode = MoneyCodec.normalizedCurrencyCode(try container.decodeIfPresent(String.self, forKey: .targetCurrencyCode))
         sourceTotal = try container.decodeMinorUnitsIfPresent(forKey: .sourceTotal)
@@ -1344,9 +1657,47 @@ struct ConsolidationProposal: Decodable, Identifiable, Hashable {
             ?? container.decodeMinorUnitsIfPresent(forKey: .targetTotal)
         dueDate = try container.decodeIfPresent(String.self, forKey: .dueDate)
         acceptanceDocument = try container.decodeIfPresent(ObligationAcceptanceDocument.self, forKey: .acceptanceDocument)
-        items = try container.decodeIfPresent([ConsolidationProposalItem].self, forKey: .items)
+        // handoff §13.8.1 row 4: `items[].title` is one of the four surfaces the
+        // server still returns verbatim — the `items` list at
+        // `FormatObligationConsolidationProposalAction.php:60-81` is built inside
+        // the payload the two `maskPayload` calls run over, but neither names an
+        // items key, so the source titles come through untouched.
+        //
+        // An item names no author of its own, so either party blocked hides all
+        // of them. That is not a guess: a proposal has exactly two parties, and
+        // every obligation it folds in is a debt between those same two, so the
+        // only people who could have titled any of them are the requester and
+        // the reviewer. The local `hidden` rather than `self.contentHidden`
+        // because a closure may not capture `self` before every stored property
+        // is assigned.
+        items = try container.decodeIfPresent([ConsolidationProposalItem].self, forKey: .items)?
+            .map { $0.maskingSourceText(hidden: hidden) }
         createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
         updatedAt = try container.decodeIfPresent(String.self, forKey: .updatedAt)
+    }
+
+    /// Tolerant boolean read, the twin of `Debt.decodeFlag`: `content_hidden` is
+    /// a PHP bool on the wire, but a serializer elsewhere could render it as 0/1
+    /// or "true", and an unreadable flag must cost the row its redaction hint
+    /// rather than the whole proposal.
+    private static func decodeFlag(
+        from container: KeyedDecodingContainer<CodingKeys>,
+        forKey key: CodingKeys
+    ) -> Bool? {
+        if let value = try? container.decode(Bool.self, forKey: key) {
+            return value
+        }
+        if let value = try? container.decode(Int.self, forKey: key) {
+            return value != 0
+        }
+        if let value = try? container.decode(String.self, forKey: key) {
+            switch value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+            case "1", "true", "yes": return true
+            case "0", "false", "no": return false
+            default: return nil
+            }
+        }
+        return nil
     }
 }
 
@@ -1355,13 +1706,19 @@ struct ConsolidationProposalItem: Decodable, Identifiable, Hashable {
     let obligationId: Int?
     let sourceType: ObligationSourceType?
     let sourceId: Int?
-    let title: String?
+    /// The folded-in obligation's own title and period, copied off the source row
+    /// (`ObligationConsolidationItem::source_title` / `source_period`). Both are
+    /// user-authored and neither is masked server-side — handoff §13.8.1, row 4.
+    /// The item names no author, so the decision is taken by the enclosing
+    /// `ConsolidationProposal`; `private(set)` is what lets it be applied from
+    /// `maskingSourceText` without opening a setter to the rest of the app.
+    private(set) var title: String?
     let originalAmount: Int?
     let remainingAmount: Int?
     let convertedAmount: Int?
     let currencyCode: String?
     let targetCurrencyCode: String?
-    let period: String?
+    private(set) var period: String?
     let dueDate: String?
     let fxRate: String?
 
@@ -1391,7 +1748,13 @@ struct ConsolidationProposalItem: Decodable, Identifiable, Hashable {
         obligationId = try container.decodeIfPresent(Int.self, forKey: .obligationId)
         sourceType = try container.decodeIfPresent(ObligationSourceType.self, forKey: .sourceType)
         sourceId = try container.decodeIfPresent(Int.self, forKey: .sourceId)
-        title = try container.decodeIfPresent(String.self, forKey: .title)
+        // Sentinel defence only at this level — there is no author id on an item
+        // to check the blocked set against. The per-party pass runs in
+        // `ConsolidationProposal.init(from:)`.
+        title = BlockedContentMasking.maskAuthored(
+            try container.decodeIfPresent(String.self, forKey: .title),
+            authorId: nil
+        )
         originalAmount = try container.decodeFlexibleIntIfPresent(forKey: .originalAmountMinor)
             ?? container.decodeMinorUnitsIfPresent(forKey: .originalAmount)
         remainingAmount = try container.decodeFlexibleIntIfPresent(forKey: .remainingAmountMinor)
@@ -1405,9 +1768,22 @@ struct ConsolidationProposalItem: Decodable, Identifiable, Hashable {
         targetCurrencyCode = MoneyCodec.normalizedCurrencyCode(
             try container.decodeIfPresent(String.self, forKey: .targetCurrencyCode)
         )
-        period = try container.decodeIfPresent(String.self, forKey: .period)
+        period = BlockedContentMasking.maskAuthored(
+            try container.decodeIfPresent(String.self, forKey: .period),
+            authorId: nil
+        )
         dueDate = try container.decodeIfPresent(String.self, forKey: .dueDate)
         fxRate = try container.decodeIfPresent(String.self, forKey: .fxRate)
+    }
+
+    /// Withholds the two authored strings and nothing else: every amount, the FX
+    /// rate, the currency codes and the due date stay exactly as sent, because a
+    /// block hides words, never money (contract rule 14).
+    fileprivate func maskingSourceText(hidden: Bool) -> ConsolidationProposalItem {
+        var copy = self
+        copy.title = BlockedContentMasking.maskAuthored(title, authorId: nil, serverFlagged: hidden)
+        copy.period = BlockedContentMasking.maskAuthored(period, authorId: nil, serverFlagged: hidden)
+        return copy
     }
 }
 

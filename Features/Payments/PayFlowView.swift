@@ -123,6 +123,18 @@ struct PayFlowView: View {
 
     @ViewBuilder
     private var payFlowContent: some View {
+        // Read from `/enums` on every launch, not baked into the build: the flag lives
+        // in the `feature_flags` table behind a one-minute cache
+        // (`FeatureFlagResolver`), so an operator can take payments down between two
+        // launches. `AppCapabilities` prefers `features.payments.direct_enabled`
+        // (handoff §15.1) and falls back to the deprecated `payments.features.*` alias
+        // — a partial `features` node must not blank this sheet, because this is one
+        // of nine presentation sites and the only feedback here is an empty state.
+        //
+        // Fails closed on purpose: the server enforces the same flag with a 503
+        // `payments.direct.disabled` (`EnsurePaymentFeatureEnabledAction`), so showing
+        // the form when we could not read `/enums` would only spend the user's time on
+        // a submit that cannot succeed.
         if appState.capabilities.paymentsDirectEnabled {
             PayFlowScreen(
                 colorScheme: colorScheme,

@@ -23,6 +23,13 @@ struct ExpenseDetailView: View {
         _viewModel = StateObject(wrappedValue: ExpensesViewModel(scope: scope))
     }
 
+    /// Tags the report for the moderator. The server defaults it to `pair`, so
+    /// this only has to be right for the group case.
+    private var reportContext: ReportContext {
+        if case .group = scope { return .group }
+        return .pair
+    }
+
     private var currentExpense: Expense? {
         viewModel.selectedExpense ?? seedExpense
     }
@@ -61,6 +68,23 @@ struct ExpenseDetailView: View {
                         },
                         onReject: { showRejectConfirmation = true }
                     )
+
+                    // The visible flag, for the same reason as on
+                    // `DebtDetailView`: a tap on a 1:1 timeline row lands here,
+                    // and `ChatItemSummarySheet`'s Report control is only ever
+                    // raised from the interactive bubble a pair thread does not
+                    // render while the history endpoint is healthy.
+                    ReportContentButton(
+                        target: ReportContentTarget(
+                            reportableType: .expense,
+                            reportableId: currentExpense.id,
+                            context: reportContext,
+                            subject: currentExpense.title
+                        )
+                    )
+                    .appScreenGutter()
+                    .padding(.top, AppSpacing.large)
+                    .padding(.bottom, AppSpacing.medium)
                 }
                 .appBoundedScroll()
                 .refreshable {

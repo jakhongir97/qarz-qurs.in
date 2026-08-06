@@ -160,6 +160,54 @@ struct CashLoanAcceptanceDocument: Codable, Hashable {
         case loanTerms = "loan_terms"
         case cashHandover = "cash_handover"
     }
+
+    /// Hand-written only to withhold a blocked counterparty's memo text.
+    ///
+    /// **Nothing else on this document is masked, deliberately.** It is the
+    /// instrument the reader is about to sign, and `verified_name` is the
+    /// counterparty's MyID legal name — issued identity, not authored content,
+    /// and precisely what a person signing a loan agreement has to be able to
+    /// see. Guideline 1.2 is about objectionable text a user typed; blanking the
+    /// other party's legal name out of a contract would answer it by making the
+    /// contract unreadable. `title`, `acceptance_text`, `checkbox_label`,
+    /// `legal_note` and `activation_rule` are server-generated boilerplate and
+    /// are never masked either (handoff §13.8).
+    ///
+    /// Masking the memo cannot invalidate the signature: the client posts back
+    /// `content_hash` as a field and never recomputes a hash over this text —
+    /// there is no SHA-256 anywhere in the target.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        documentType = try container.decodeIfPresent(String.self, forKey: .documentType)
+        version = try container.decodeIfPresent(String.self, forKey: .version)
+        displayLocale = try container.decodeIfPresent(String.self, forKey: .displayLocale)
+        contentHash = try container.decode(String.self, forKey: .contentHash)
+        agreementHash = try container.decodeIfPresent(String.self, forKey: .agreementHash)
+        lenderDocumentHash = try container.decodeIfPresent(String.self, forKey: .lenderDocumentHash)
+        participantUserId = try container.decodeIfPresent(Int.self, forKey: .participantUserId)
+        acceptedRole = try container.decodeIfPresent(String.self, forKey: .acceptedRole)
+        sourceId = try container.decodeIfPresent(Int.self, forKey: .sourceId)
+        scopeId = try container.decodeIfPresent(Int.self, forKey: .scopeId)
+        title = try container.decodeIfPresent(String.self, forKey: .title)
+        acceptanceText = try container.decodeIfPresent(String.self, forKey: .acceptanceText)
+        checkboxLabel = try container.decodeIfPresent(String.self, forKey: .checkboxLabel)
+        legalNote = try container.decodeIfPresent(String.self, forKey: .legalNote)
+        activationRule = try container.decodeIfPresent(String.self, forKey: .activationRule)
+        loanTerms = try container.decodeIfPresent(CashLoanDocumentTerms.self, forKey: .loanTerms)
+        cashHandover = try container.decodeIfPresent(CashLoanDocumentHandover.self, forKey: .cashHandover)
+
+        // The memo is the request's own title and note, so its author is the
+        // party who is NOT the viewer. `participant_user_id` is the viewer by
+        // construction — the server renders one document per participant — so
+        // the other of lender/borrower is the author.
+        let viewerId = participantUserId
+        let counterpartyId = [loanTerms?.lender?.userId, loanTerms?.borrower?.userId]
+            .compactMap { $0 }
+            .first { $0 != viewerId }
+        memo = try container
+            .decodeIfPresent(CashLoanDocumentMemo.self, forKey: .memo)?
+            .masked(againstAuthor: counterpartyId)
+    }
 }
 
 struct CashLoanDocumentTerms: Codable, Hashable {
@@ -241,6 +289,28 @@ struct CashLoanDocumentMemo: Codable, Hashable {
     enum CodingKeys: String, CodingKey {
         case title, note, binding
         case mayModifyEconomicTerms = "may_modify_economic_terms"
+    }
+
+    /// The memo with a blocked author's words withheld.
+    ///
+    /// `BuildCashLoanAcceptanceDocumentAction` composes this from the request's
+    /// own `title`/`note` and never runs it through `BlockedContentPresenter`,
+    /// so it is a §13.8.1-class leak onto the acceptance sheet — the one screen
+    /// where the counterparty's text is unavoidably in front of the reader.
+    ///
+    /// Only the memo is masked, and only because the document says on its own
+    /// face that this part is not terms: `binding == false`,
+    /// `may_modify_economic_terms == false`. The amount, the repayment terms and
+    /// the parties' MyID names are left exactly as they are — see
+    /// `CashLoanAcceptanceDocument.init(from:)`.
+    func masked(againstAuthor authorId: Int?) -> CashLoanDocumentMemo {
+        guard BlockedContentMasking.isAuthorBlocked(authorId) else { return self }
+        return CashLoanDocumentMemo(
+            title: BlockedContentMasking.maskAuthored(title, authorId: authorId),
+            note: BlockedContentMasking.maskAuthored(note, authorId: authorId),
+            binding: binding,
+            mayModifyEconomicTerms: mayModifyEconomicTerms
+        )
     }
 }
 
@@ -784,7 +854,14 @@ struct CashLoanEvidenceResolution: Decodable, Hashable {
         guard reasonCode != nil else { return nil }
         guard let trimmed = reason?.trimmingCharacters(in: .whitespacesAndNewlines),
               !trimmed.isEmpty else { return nil }
-        return trimmed
+        // Up to 1000 characters the other party typed, and the evidence endpoint
+        // does not run it through `BlockedContentPresenter` — so this is the
+        // §13.8.1 class of leak, on a screen a blocked counterparty's dispute
+        // lands on. `actorUserId` names the author exactly, so the mask is
+        // per-person rather than per-record. `reasonCode` is a fixed wire token
+        // and `localizedReasonCode` still renders it, so the reader is told a
+        // dispute exists and on what grounds — only the free text is withheld.
+        return BlockedContentMasking.maskAuthored(trimmed, authorId: actorUserId)
     }
 
     /// The app's own label for the code, so a dispute reason reads in the user's

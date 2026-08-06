@@ -48,10 +48,12 @@ final class AppCapabilitiesTests: XCTestCase {
         let response = try JSONDecoder().decode(AppEnumsResponse.self, from: data)
 
         XCTAssertTrue(response.resolvedCapabilities.paymentsDirectEnabled)
-        // The branch every live response takes. Cash payment recovery is gated
-        // NOWHERE on the server — confirm/cancel/dispute carry no feature
-        // middleware — so an absent flag means "available". Failing it closed here
-        // pinned the Activity badge at zero while the inbox below it listed rows.
+        // The branch a server older than `GetEnumsAction.php:108` takes — no live
+        // server takes it any more, but a shipped build must survive one. Cash
+        // payment recovery is gated NOWHERE on the server — confirm/cancel/dispute
+        // carry no feature middleware — so an absent flag means "available". Failing
+        // it closed here pinned the Activity badge at zero while the inbox below it
+        // listed rows.
         XCTAssertTrue(response.resolvedCapabilities.cashPaymentRecoveryEnabled)
         XCTAssertFalse(response.resolvedCapabilities.obligationConsolidationEnabled)
         XCTAssertFalse(response.resolvedCapabilities.activityCSVExportEnabled)
@@ -61,6 +63,135 @@ final class AppCapabilitiesTests: XCTestCase {
         let response = try JSONDecoder().decode(AppEnumsResponse.self, from: Data("{}".utf8))
 
         XCTAssertEqual(response.resolvedCapabilities, .unavailable)
+    }
+
+    func testFeaturesNodeOutranksDeprecatedPaymentAlias() throws {
+        // `GetEnumsAction.php:89-93` and `:108-111` call the same gate, so the two
+        // paths cannot disagree in production — but handoff §15.1 names
+        // `payments.features.*` a deprecated alias, so if a deploy ever moves them
+        // apart the top-level node is the answer.
+        let data = Data(
+            #"{"payments":{"features":{"direct_enabled":false}},"features":{"payments":{"direct_enabled":true}}}"#.utf8
+        )
+
+        let response = try JSONDecoder().decode(AppEnumsResponse.self, from: data)
+
+        XCTAssertTrue(response.resolvedCapabilities.paymentsDirectEnabled)
+    }
+
+    func testPartialFeaturesNodeStillReadsPaymentsFromDeprecatedAlias() throws {
+        // The regression this exists for: a deploy that ships `features` without
+        // `features.payments`. Resolving the node as a whole would silently answer
+        // `paymentsDirectEnabled == false`, and all nine `PayFlowView` presentation
+        // sites would then render `PayFlowUnavailableScreen` — no error, no retry, no
+        // log, and nothing on screen that says the server was ever asked.
+        let data = Data(
+            #"{"payments":{"features":{"direct_enabled":true}},"features":{"obligation_consolidation":{"enabled":true}}}"#.utf8
+        )
+
+        let response = try JSONDecoder().decode(AppEnumsResponse.self, from: data)
+
+        XCTAssertTrue(response.resolvedCapabilities.paymentsDirectEnabled)
+        XCTAssertTrue(response.resolvedCapabilities.obligationConsolidationEnabled)
+    }
+
+    func testConsolidationAvailabilityComesFromTheFeaturesNode() throws {
+        // The migration itself (handoff §15.1): availability is stated on the wire,
+        // not inferred from whether `/pairs/{id}/obligation-consolidations` answered
+        // 200 or 404 `obligation_consolidation.disabled`.
+        let enabled = try JSONDecoder().decode(
+            AppEnumsResponse.self,
+            from: Data(#"{"features":{"obligation_consolidation":{"enabled":true}}}"#.utf8)
+        )
+        XCTAssertTrue(enabled.resolvedCapabilities.obligationConsolidationEnabled)
+
+        // Explicit false and absent both mean off: `config/obligations.php:22`
+        // defaults `OBLIGATION_CONSOLIDATION_ENABLED` false, `config/admin.php:89-94`
+        // registers the admin flag with `'default' => false`, and
+        // `EnsureObligationConsolidationEnabledAction` answers 404 either way.
+        let disabled = try JSONDecoder().decode(
+            AppEnumsResponse.self,
+            from: Data(#"{"features":{"obligation_consolidation":{"enabled":false}}}"#.utf8)
+        )
+        XCTAssertFalse(disabled.resolvedCapabilities.obligationConsolidationEnabled)
+    }
+
+    func testNullFeaturesNodeFallsBackToDeprecatedAlias() throws {
+        let data = Data(#"{"features":null,"payments":{"features":{"direct_enabled":true}}}"#.utf8)
+
+        let response = try JSONDecoder().decode(AppEnumsResponse.self, from: data)
+
+        XCTAssertTrue(response.resolvedCapabilities.paymentsDirectEnabled)
+    }
+
+    func testMalformedFeaturesNodeDoesNotTakeDownTheRestOfEnums() throws {
+        // `features` decodes inside the same `apiClient.request(.enums)` that carries
+        // the currency catalogue, and `AppState.fetchCapabilities` catches per
+        // request rather than per node — so a `features` that is not an object at all
+        // has to degrade to "no flags stated" instead of throwing and leaving the
+        // currency picker on its two-entry fallback.
+        // The row shape is `EnumHelpers::toArray`'s: value, key AND label.
+        let data = Data(
+            #"{"features":3,"shared":{"currency_code":[{"value":"UZS","key":"UZS","label":"Uzbek som"}]},"payments":{"features":{"direct_enabled":true}}}"#.utf8
+        )
+
+        let response = try JSONDecoder().decode(AppEnumsResponse.self, from: data)
+
+        XCTAssertTrue(response.resolvedCapabilities.paymentsDirectEnabled)
+        XCTAssertEqual(response.currencyCodes, ["UZS"])
+    }
+
+    /// The envelope's own field names are not data.
+    ///
+    /// `EnumHelpers::toArray` ships every enum row as
+    /// `{"value": …, "key": …, "label": …}`, and the candidate collector treated
+    /// each map KEY as a possible currency. `"key"` upper-cases to `KEY`, which
+    /// passes the whole of `isCurrencyCode` — three letters — so a phantom `KEY`
+    /// was harvested from every enum row in the payload and offered in the
+    /// currency picker beside the 76 real codes.
+    func testEnumEnvelopeFieldNamesAreNotHarvestedAsCurrencies() throws {
+        let data = Data(
+            #"{"shared":{"currency_code":[{"value":"UZS","key":"UZS","label":"Uzbek som"},{"value":"USD","key":"USD","label":"US dollar"}],"split_type":[{"value":1,"key":"EQUAL","label":"Equal"}]},"debts":{"mode":[{"value":1,"key":"COLLECT_ONLY","label":"Collect only"}]}}"#.utf8
+        )
+
+        let response = try JSONDecoder().decode(AppEnumsResponse.self, from: data)
+
+        XCTAssertEqual(response.currencyCodes, ["USD", "UZS"])
+        XCTAssertFalse(response.currencyCodes.contains("KEY"))
+    }
+
+    func testMistypedFeatureLeafCostsOnlyItsOwnSubNode() throws {
+        // One bad leaf must not retire the flags beside it: `features.payments` is
+        // discarded and falls through to the deprecated alias, while
+        // `features.obligation_consolidation` is still read.
+        let data = Data(
+            #"{"payments":{"features":{"direct_enabled":true}},"features":{"payments":{"direct_enabled":"true"},"obligation_consolidation":{"enabled":true}}}"#.utf8
+        )
+
+        let response = try JSONDecoder().decode(AppEnumsResponse.self, from: data)
+
+        XCTAssertTrue(response.resolvedCapabilities.paymentsDirectEnabled)
+        XCTAssertTrue(response.resolvedCapabilities.obligationConsolidationEnabled)
+    }
+
+    func testUnknownFeatureKeysAreIgnored() throws {
+        // A server that grows a third capability must not break a shipped build:
+        // handoff §15.1 says every later capability lands under `features`.
+        let data = Data(
+            #"{"features":{"payments":{"direct_enabled":true},"obligation_consolidation":{"enabled":true},"group_invites":{"enabled":true}}}"#.utf8
+        )
+
+        let response = try JSONDecoder().decode(AppEnumsResponse.self, from: data)
+
+        XCTAssertEqual(
+            response.resolvedCapabilities,
+            AppCapabilities(
+                paymentsDirectEnabled: true,
+                cashPaymentRecoveryEnabled: true,
+                obligationConsolidationEnabled: true,
+                activityCSVExportEnabled: false
+            )
+        )
     }
 
     func testProductionURLValidationRejectsLocalAndInsecureHosts() {

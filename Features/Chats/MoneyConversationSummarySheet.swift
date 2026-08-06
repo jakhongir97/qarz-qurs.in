@@ -43,6 +43,16 @@ struct ChatItemSummarySheet: View {
                             .font(.footnote)
                             .foregroundStyle(AppColors.textSecondary)
                     }
+
+                    // In the scroll content rather than beside Pay and Finalize,
+                    // because those live in a `safeAreaInset` that
+                    // `ChatItemSummarySupport.shouldShowActions` can withhold
+                    // entirely — and it withholds it on exactly the items a
+                    // report is most likely to be about (anything the viewer
+                    // cannot act on). App Review guideline 1.2 wants a flag the
+                    // tester can find on any piece of content, not only on the
+                    // ones with a button already on them.
+                    ChatItemSummaryReportSection(summary: summary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .appScreenGutter(top: true)
